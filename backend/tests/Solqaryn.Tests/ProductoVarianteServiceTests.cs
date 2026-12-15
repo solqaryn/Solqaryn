@@ -193,6 +193,26 @@ public class ProductoVarianteServiceTests
         _repository.Verify(r => r.AddAsync(It.IsAny<ProductoVariante>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreateAsync_CodigoHistorico_RechazaAntesDePersistir(bool sku)
+    {
+        _repository.Setup(r => r.ExisteSkuHistoricoAsync("HIST-SKU")).ReturnsAsync(sku);
+        _repository.Setup(r => r.ExisteCodigoBarrasHistoricoAsync("HIST-BAR")).ReturnsAsync(!sku);
+
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => _service.CreateAsync(1,
+            new CreateProductoVarianteDto
+            {
+                ColorId = 9, Sku = "HIST-SKU", CodigoBarras = "HIST-BAR",
+                Cantidad = 0, Costo = 10, Precio = 20
+            }));
+        Assert.Equal(sku ? "El SKU ya está utilizado por otra variante." :
+            "El código de barras ya está utilizado por otra variante.", error.Message);
+        _repository.Verify(r => r.AddAsync(It.IsAny<ProductoVariante>()), Times.Never);
+        _repository.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
     [Fact]
     public async Task CreateAsync_Sku_Duplicado_Lanza_Excepcion()
     {

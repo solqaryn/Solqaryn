@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 C07-01.M06.06: D03 prevalidación de códigos históricos
+- EVENT=DEV01-ABFFDA50-C0701-HISTORICAL-CODE; V17=2000001045. Mantiene búsquedas operativas y política del índice físico; la validación de SKU/código de barras histórico consulta únicamente existencia de baja lógica de empresa autorizada, falla cerrada sin contexto en multiempresa y conserva legado de 0–1 empresa. Rechazo temprano antes de persistir, sin exponer entidad histórica; índice físico sigue siendo autoridad ante carrera. Dos casos unitarios y ampliación Oracle MySQL A/B y negativo sin contexto; sin cambiar esquema, roles, política de inventario ni cuarentena. A0 estática; primera compilación/CI causal pendiente; no acredita D01–D08 ni LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV05 C02-03.M04.06: renderizado acotado de membresías
 - EVENT=DEV05-46466988-C0203-PAGINATION-FF; V17=2000000385. Paginación local de 20 filas con controles accesibles, reinicio al cambiar contexto y límite sin nuevas solicitudes. Mantiene forkJoin, verificación de roles y revocación; no altera autorización ni paginación del servidor. Regresión unitaria de 45 filas y cambio A/B; A0 estática, primera compilación/CI pendiente. Contraste dinámico, zoom nativo y carga progresiva de red no acreditados; no LISTO.
 

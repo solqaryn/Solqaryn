@@ -22,6 +22,9 @@ public interface IProductoVarianteRepository
     Task<ProductoVariante?> GetTecnicaByProductoIdAsync(int productoId, bool incluirEliminada = false);
     Task<ProductoVariante?> GetBySkuAsync(string sku);
     Task<ProductoVariante?> GetByCodigoBarrasAsync(string codigoBarras);
+    // Colisiones históricas: solo existencia, nunca devolver una variante eliminada.
+    Task<bool> ExisteSkuHistoricoAsync(string sku);
+    Task<bool> ExisteCodigoBarrasHistoricoAsync(string codigoBarras);
     Task<ProductoVariante?> GetByCombinacionAsync(
         int productoId,
         int? marcaId,

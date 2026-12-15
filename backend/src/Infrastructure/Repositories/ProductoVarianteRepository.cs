@@ -143,6 +143,24 @@ public class ProductoVarianteRepository : IProductoVarianteRepository
     public Task<ProductoVariante?> GetByCodigoBarrasAsync(string codigoBarras) =>
         Query().FirstOrDefaultAsync(v => !v.Eliminado && v.CodigoBarras == codigoBarras);
 
+    // Los índices físicos conservan códigos de variantes eliminadas. No ampliar
+    // las búsquedas operativas: consultar solo existencia del historial propio.
+    public async Task<bool> ExisteSkuHistoricoAsync(string sku)
+    {
+        var tenant = await CommercialTenantSqlLockScope.RequireAsync(_context);
+        if (tenant is not int empresaId) return false;
+        return await _context.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(v => v.EmpresaId == empresaId && v.Eliminado && v.Sku == sku);
+    }
+
+    public async Task<bool> ExisteCodigoBarrasHistoricoAsync(string codigoBarras)
+    {
+        var tenant = await CommercialTenantSqlLockScope.RequireAsync(_context);
+        if (tenant is not int empresaId) return false;
+        return await _context.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(v => v.EmpresaId == empresaId && v.Eliminado && v.CodigoBarras == codigoBarras);
+    }
+
     public Task<ProductoVariante?> GetByCombinacionAsync(
         int productoId,
         int? marcaId,

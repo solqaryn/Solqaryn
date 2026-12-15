@@ -2870,6 +2870,29 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
                 variant.Eliminado = true;
                 await deleteFence.SaveChangesAsync();
             }
+            // D03: historical precheck must match the physical index without returning deleted entities.
+            await using (var histA = SkuFenceContext(a.Id))
+            await using (var histB = SkuFenceContext(b.Id))
+            {
+                var repoA = new ProductoVarianteRepository(histA);
+                var repoB = new ProductoVarianteRepository(histB);
+                Assert.True(await repoA.ExisteSkuHistoricoAsync(skuFenceKey));
+                Assert.True(await repoA.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey));
+                Assert.False(await repoB.ExisteSkuHistoricoAsync(skuFenceKey));
+                Assert.False(await repoB.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey));
+                Assert.Null(await repoA.GetBySkuAsync(skuFenceKey));
+                Assert.Null(await repoA.GetByCodigoBarrasAsync(barcodeFenceKey));
+                Assert.False(await repoA.ExisteSkuHistoricoAsync(skuFenceKey + "Z"));
+                Assert.False(await repoA.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey + "Z"));
+            }
+            await using (var unverifiedHistory = new AppDbContext(options))
+            {
+                var repo = new ProductoVarianteRepository(unverifiedHistory);
+                await Assert.ThrowsAsync<Solqaryn.Application.Exceptions.ForbiddenAccessException>(
+                    () => repo.ExisteSkuHistoricoAsync(skuFenceKey));
+                await Assert.ThrowsAsync<Solqaryn.Application.Exceptions.ForbiddenAccessException>(
+                    () => repo.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey));
+            }
             // The current index retains the historical code even after logical deletion.
             await AssertSkuFenceConflictAsync(skuFenceKey, barcodeFenceKey + "Y");
             await AssertSkuFenceConflictAsync(skuFenceKey + "Y", barcodeFenceKey);

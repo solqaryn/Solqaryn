@@ -439,6 +439,8 @@ public class ProductoVarianteService : IProductoVarianteService
             var porSku = await _repository.GetBySkuAsync(sku);
             if (porSku is not null && porSku.Id != varianteId)
                 throw new BusinessRuleException($"El SKU '{sku}' ya está utilizado por otra variante.");
+            if (await _repository.ExisteSkuHistoricoAsync(sku))
+                throw new BusinessRuleException("El SKU ya está utilizado por otra variante.");
         }
 
         var codigo = NormalizarOpcional(dto.CodigoBarras);
@@ -446,6 +448,8 @@ public class ProductoVarianteService : IProductoVarianteService
         {
             var porCodigo = await _repository.GetByCodigoBarrasAsync(codigo);
             if (porCodigo is not null && porCodigo.Id != varianteId)
+                throw new BusinessRuleException("El código de barras ya está utilizado por otra variante.");
+            if (await _repository.ExisteCodigoBarrasHistoricoAsync(codigo))
                 throw new BusinessRuleException("El código de barras ya está utilizado por otra variante.");
         }
     }
@@ -458,7 +462,8 @@ public class ProductoVarianteService : IProductoVarianteService
         {
             var sku = $"VAR-{productoId:D6}-M{dto.MarcaId ?? 0}-O{dto.ModeloId ?? 0}-C{dto.ColorId ?? 0}-T{dto.TallaId ?? 0}-{Guid.NewGuid():N}";
             sku = sku[..Math.Min(sku.Length, 80)].ToUpperInvariant();
-            if (await _repository.GetBySkuAsync(sku) is null) return sku;
+            if (await _repository.GetBySkuAsync(sku) is null &&
+                !await _repository.ExisteSkuHistoricoAsync(sku)) return sku;
         }
         throw new BusinessRuleException("No fue posible generar un SKU único para la variante. Intenta nuevamente.");
     }
