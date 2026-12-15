@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lote 42 LIVE dirigido
+
+CI causal 49424791584 aprobado; se incorpora arnés de portada/detalle público con fixture temporal QA, guard InnoDB, huella antes de insertar, limpieza y evidencia de equivalencia. Scope QA exclusivo; ninguna ruta nueva se declara certificada antes del resultado. Sin cambios de runtime, datos permanentes, contratos, infraestructura ni dependencias; rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 42: portada y detalle público (en validación)
 
 - Alcance `/tienda` y `/tienda/producto/demo` (patrón dinámico). Base de certificación: 109/150 rutas, 54/54 prioritarias, lotes 01–41 cerrados. Cierre causal del lote 41: commit `4c5b2b95900c0e419334afa2195d7902a06dfa40`. No se inicia publicación del lote 43 mientras el 42 esté abierto.
