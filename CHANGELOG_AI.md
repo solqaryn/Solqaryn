@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48: CI causal aprobado y prueba LIVE dirigida
+
+- CI [49567165871](https://github.com/solqaryn/Solqaryn/actions/runs/49567165871), intento 1, SHA `be0ed408f6b72ef6383ebaa6fb351d176a8f4abe`: SUCCESS; diez jobs activos aprobados, incluido Scope Lock, lint, regresión bancaria y de conciliación, backend, cuatro barridos y smoke. No se repite CI sobre el árbol aplicativo equivalente.
+- Se incorpora un arnés LIVE QA de ejecución única: autoridad autenticada y empresarial, contrato paginado, formularios sin guardado, filtros, recuperación de transporte, 16 anchos y salida. Registra separadamente cobertura de registros existentes, edición, conciliación y página siguiente. No realiza escrituras comerciales ni fabrica datos poblados. Los escenarios sin registros se conservan como NOT_RUN; no constituyen cierre integral.
+- Preflight: sintaxis Node, YAML y bloques Bash/Python verificada; se exige identidad exacta y estable del despliegue QA, equivalencia del árbol, CI causal y artefacto sin secretos. No se cambian runtime, API, datos, RBAC, IAM, esquema, infraestructura, coordinador QA ni automatizaciones. Matriz: 119/150 y 47 lotes certificados; lote 48 pendiente de evidencia LIVE integral. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 48: corrección de política Angular
 
 - CI [49566673448](https://github.com/solqaryn/Solqaryn/actions/runs/49566673448), job frontend 152620970242: FAIL por proveedor de paginación declarado en providers en lugar de viewProviders. Se adopta el alcance local exacto exigido por la política institucional; no se altera el validador ni se desactivan pruebas. Revisión preventiva del predicado de política: PASS. Certificación pendiente de CI y LIVE propios.
