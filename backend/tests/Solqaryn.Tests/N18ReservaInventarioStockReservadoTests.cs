@@ -112,6 +112,11 @@ public sealed class N18ReservaInventarioStockReservadoTests
         Mock<IExistenciaVarianteConcurrencyService> existencias)
     {
         var variantes = new Mock<IProductoVarianteRepository>();
+        variantes.Setup(x => x.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<ProductoVariante> { new() { Id = 10, ProductoId = 1, Activo = true } });
+        var productos = new Mock<IProductoRepository>();
+        productos.Setup(x => x.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<Producto> { new() { Id = 1, Activo = true, TipoInventario = TipoInventario.MercaderiaVenta } });
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(x => x.EstaAutenticado).Returns(true);
         currentUser.SetupGet(x => x.UsuarioId).Returns(5);
@@ -141,7 +146,8 @@ public sealed class N18ReservaInventarioStockReservadoTests
             existencias.Object,
             currentUser.Object,
             auditoria.Object,
-            unitOfWork.Object);
+            unitOfWork.Object,
+            productos.Object);
     }
 
     private static ExistenciaVariante CrearExistencia(

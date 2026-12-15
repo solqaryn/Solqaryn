@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV01 C07-01.M06.06 reserva directa y clasificación vigente
+- EVENT=DEV01-E89F60BB-C0701-DIRECT-RESERVA; V17=2000001045. Alta, edición y activación de reservas directas validan catálogo vigente bajo locks producto→variante→existencia, sin reutilizar identidad EF para autorización de clasificación. Servicio no inventariable con variante histórica no adquiere stock; liberación/reversión histórica preservada. Regresión MySQL A/B: borrador previo, reclasificación desde segundo contexto, rechazo de alta/edición/activación y variante ajena, saldo sin cambio, activación física y liberación posterior. Fixtures unitarios existentes adaptados a dependencia de producto. Sin cambio de permisos, esquema, UI o entorno. A0 revisión estática; sin checkout/.NET local, primera compilación y CI pendientes. Sin A5/LISTO anticipado. Revert ordinario dev.
+
 ## 2026-12-14 — DEV03 C01-03.M04.03 reparación causal de evidencia Chromium
 - EVENT=DEV03-DEA439BE-C0103M0403-HOST-REPAIR; V17=2000000238. El job 152218147154 expiró esperando la lectura autenticada; Angular dev usa http://localhost:5005 y el filtro exigía 127.0.0.1. Se ajusta únicamente el origen exacto de la respuesta observada, manteniendo GET/ruta/tenant/200 y todas las aserciones JWT, contraste, zoom y foco. API directa loopback y reconstrucción histórica intactas. A0 revisión de diff, sin checkout/toolchain local; CI causal pendiente, no A5 ni cierre anticipado. Rollback: revert ordinario dev.
 

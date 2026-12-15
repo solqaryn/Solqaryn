@@ -166,6 +166,11 @@ public sealed class N18ReservaInventarioSecurityAuditTests
         repository.Setup(x => x.SaveChangesAsync()).Returns(Task.CompletedTask);
 
         var variantes = new Mock<IProductoVarianteRepository>();
+        variantes.Setup(x => x.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<ProductoVariante> { variante });
+        var productos = new Mock<IProductoRepository>();
+        productos.Setup(x => x.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<Producto> { new() { Id = 1, Activo = true, TipoInventario = TipoInventario.MercaderiaVenta } });
         var existencias = new Mock<IExistenciaVarianteConcurrencyService>();
         existencias.Setup(x => x.BloquearYValidarExistenciasAsync(
                 It.IsAny<IEnumerable<InventarioDemandaExistencia>>(), true))
@@ -206,6 +211,7 @@ public sealed class N18ReservaInventarioSecurityAuditTests
             existencias.Object,
             currentUser.Object,
             auditoria.Object,
-            unitOfWork.Object), auditoria);
+            unitOfWork.Object,
+            productos.Object), auditoria);
     }
 }

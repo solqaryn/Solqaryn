@@ -18,6 +18,7 @@ public sealed class ReservaInventarioService : IReservaInventarioService
 {
     private readonly IReservaInventarioRepository _repository;
     private readonly IProductoVarianteRepository _variantes;
+    private readonly IProductoRepository _productos;
     private readonly IExistenciaVarianteConcurrencyService _existencias;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
@@ -29,10 +30,12 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         IExistenciaVarianteConcurrencyService existencias,
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IProductoRepository productos)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _variantes = variantes ?? throw new ArgumentNullException(nameof(variantes));
+        _productos = productos ?? throw new ArgumentNullException(nameof(productos));
         _existencias = existencias ?? throw new ArgumentNullException(nameof(existencias));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
@@ -65,8 +68,6 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         var usuarioId = ObtenerUsuarioId();
         var ahora = DateTime.UtcNow;
         ValidarFechaExpiracionBorrador(dto.FechaExpiracion, ahora);
-        var detalles = await ConstruirDetallesAsync(dto.Detalles, usuarioId);
-
         var reserva = new ReservaInventario
         {
             Numero = await GenerarNumeroAsync(ahora),
@@ -77,13 +78,13 @@ public sealed class ReservaInventarioService : IReservaInventarioService
             CreadoPorUsuarioId = usuarioId,
             CreadoPorNombreUsuario = _currentUser.NombreUsuario,
             ActualizadoPorUsuarioId = usuarioId,
-            ActualizadoPorNombreUsuario = _currentUser.NombreUsuario,
-            Detalles = detalles
+            ActualizadoPorNombreUsuario = _currentUser.NombreUsuario
         };
-        reserva.ValidarDocumento();
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            reserva.Detalles = await ConstruirDetallesAsync(dto.Detalles, usuarioId);
+            reserva.ValidarDocumento();
             await _repository.AddAsync(reserva);
             await _repository.SaveChangesAsync();
             await AuditarEstrictoAsync(
@@ -101,7 +102,6 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         if (id <= 0) throw new BusinessRuleException("La reserva indicada no es válida.");
         var usuarioId = ObtenerUsuarioId();
         ValidarFechaExpiracionBorrador(dto.FechaExpiracion, DateTime.UtcNow);
-        var detalles = await ConstruirDetallesAsync(dto.Detalles, usuarioId);
         ReservaInventario? resultado = null;
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
@@ -111,6 +111,7 @@ public sealed class ReservaInventarioService : IReservaInventarioService
             if (reserva.Estado != EstadoReservaInventario.Borrador)
                 throw new BusinessRuleException("Solo una reserva en borrador puede editarse.");
 
+            var detalles = await ConstruirDetallesAsync(dto.Detalles, usuarioId);
             reserva.FechaExpiracion = dto.FechaExpiracion;
             reserva.Detalles.Clear();
             foreach (var detalle in detalles)
@@ -261,6 +262,11 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         bool validarDisponible)
     {
         reserva.ValidarDocumento();
+        // No impedir la descarga de reservas historicas si el catalogo cambio.
+        if (validarDisponible)
+            await ValidarCatalogoVigenteAsync(reserva.Detalles.Select(d =>
+                (d.ProductoVariante.ProductoId, d.ProductoVarianteId)));
+
         var demandas = reserva.Detalles.Select(detalle => new InventarioDemandaExistencia(
             detalle.ProductoVariante.ProductoId,
             detalle.ProductoVarianteId,
@@ -301,20 +307,28 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         if (duplicada is not null)
             throw new BusinessRuleException("No puede repetirse la misma clave física dentro de una reserva.");
 
-        var detalles = new List<ReservaInventarioDetalle>(inputs.Count);
+        var descubiertas = new Dictionary<int, ProductoVariante>();
         foreach (var input in inputs)
         {
             if (input.ProductoVarianteId <= 0 || input.AlmacenId <= 0 || input.Cantidad <= 0)
                 throw new BusinessRuleException("Cada detalle requiere variante, almacén y cantidad válidos.");
 
-            var variante = await _variantes.GetByIdAsync(input.ProductoVarianteId);
-            if (variante is null || variante.Eliminado || !variante.Activo)
+            if (descubiertas.ContainsKey(input.ProductoVarianteId)) continue;
+            var candidata = await _variantes.GetByIdAsync(input.ProductoVarianteId);
+            if (candidata is null)
                 throw new BusinessRuleException($"La variante {input.ProductoVarianteId} no existe o no está activa.");
+            descubiertas.Add(candidata.Id, candidata);
+        }
 
+        var vigentes = await ValidarCatalogoVigenteAsync(descubiertas.Values.Select(v => (v.ProductoId, v.Id)));
+        var detalles = new List<ReservaInventarioDetalle>(inputs.Count);
+        foreach (var input in inputs)
+        {
+            var variante = vigentes[input.ProductoVarianteId];
             var detalle = new ReservaInventarioDetalle
             {
                 ProductoVarianteId = variante.Id,
-                ProductoVariante = variante,
+                ProductoVariante = descubiertas[variante.Id],
                 AlmacenId = input.AlmacenId,
                 UbicacionAlmacenId = input.UbicacionAlmacenId,
                 ProductoSkuSnapshot = variante.Sku,
@@ -333,6 +347,33 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         }
 
         return detalles;
+    }
+
+    // Mantener el orden producto -> variante -> existencia y no confiar en el
+    // identity map de EF para decisiones de clasificacion o propiedad vigentes.
+    private async Task<Dictionary<int, ProductoVariante>> ValidarCatalogoVigenteAsync(
+        IEnumerable<(int ProductoId, int VarianteId)> referencias)
+    {
+        var pares = referencias.Distinct().ToArray();
+        var idsProductos = pares.Select(x => x.ProductoId).Distinct().OrderBy(x => x).ToArray();
+        var productos = await _productos.GetByIdsForReadLockAsync(idsProductos);
+        if (productos.Count != idsProductos.Length ||
+            !productos.Select(p => p.Id).ToHashSet().SetEquals(idsProductos) ||
+            productos.Any(p => !p.Activo || p.Eliminado ||
+                p.TipoInventario == TipoInventario.ServicioNoInventariable))
+            throw new BusinessRuleException("La reserva requiere productos inventariables activos.");
+
+        var idsVariantes = pares.Select(x => x.VarianteId).Distinct().OrderBy(x => x).ToArray();
+        var variantes = await _variantes.GetByIdsForReadLockAsync(idsVariantes);
+        if (variantes.Count != idsVariantes.Length ||
+            !variantes.Select(v => v.Id).ToHashSet().SetEquals(idsVariantes) ||
+            variantes.Any(v => !v.Activo || v.Eliminado))
+            throw new BusinessRuleException("La reserva requiere variantes inventariables activas.");
+
+        var porId = variantes.ToDictionary(v => v.Id);
+        if (pares.Any(x => porId[x.VarianteId].ProductoId != x.ProductoId))
+            throw new BusinessRuleException("La variante no corresponde al producto de la reserva.");
+        return porId;
     }
 
     private async Task<string> GenerarNumeroAsync(DateTime fechaUtc)

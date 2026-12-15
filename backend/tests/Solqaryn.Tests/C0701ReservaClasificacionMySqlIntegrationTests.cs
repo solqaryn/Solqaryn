@@ -66,6 +66,16 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 new ProductoRepository(db));
         }
 
+        ReservaInventarioService ComposeReserva(AppDbContext db, HttpContextAccessor access)
+        {
+            var current = new CurrentUserService(access);
+            return new ReservaInventarioService(new ReservaInventarioRepository(db),
+                new ProductoVarianteRepository(db),
+                new ExistenciaVarianteConcurrencyService(db, new ExistenciaVarianteRepository(db)),
+                current, new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
+                new UnitOfWork(db), new ProductoRepository(db));
+        }
+
         PreparacionPedidoVentaService ComposePreparacion(AppDbContext db, HttpContextAccessor access)
         {
             var current = new CurrentUserService(access);
@@ -555,6 +565,84 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                         x.Entidad == nameof(PreparacionPedidoVenta) && x.ReferenciaId == preparationId));
                 }
                 await VerifyAsync(tenant, seed, true);
+            }
+            // Direct reservations: the same physical row must not allow a legacy
+            // service variant to acquire stock after the draft has been created.
+            foreach (var (tenant, seed, foreign) in new[] { (a, sa, sb), (b, sb, sa) })
+            {
+                var access = Access(tenant);
+                List<ReservaInventarioDetalleInputDto> Inputs(Seed source) => new()
+                {
+                    new() { ProductoVarianteId = source.Variants[0], AlmacenId = source.WarehouseId, Cantidad = 1 }
+                };
+                int reservaId;
+                int stockInicial;
+                await using (var create = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    stockInicial = await create.ExistenciasVariante.Where(x => x.Id == seed.Stocks[0])
+                        .Select(x => x.StockReservado).SingleAsync();
+                    var draft = await ComposeReserva(create, access).CreateAsync(new() { Detalles = Inputs(seed) });
+                    reservaId = draft.Id;
+                    Assert.Equal(EstadoReservaInventario.Borrador.ToString(), draft.Estado);
+                }
+
+                async Task ReclasificarAsync(TipoInventario tipo)
+                {
+                    await using var writer = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant));
+                    var current = await writer.Productos.SingleAsync(x => x.Id == seed.Products[0]);
+                    current.TipoInventario = tipo;
+                    await writer.SaveChangesAsync();
+                }
+
+                await using (var stale = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var cached = await stale.Productos.SingleAsync(x => x.Id == seed.Products[0]);
+                    Assert.Equal(TipoInventario.MercaderiaVenta, cached.TipoInventario);
+                    await ReclasificarAsync(TipoInventario.ServicioNoInventariable);
+                    Assert.Equal(TipoInventario.MercaderiaVenta, cached.TipoInventario);
+                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposeReserva(stale, access).ActivarAsync(reservaId));
+                    Assert.Contains("productos inventariables activos", error.Message);
+                }
+                await using (var deniedDraft = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposeReserva(deniedDraft, access).CreateAsync(new() { Detalles = Inputs(seed) }));
+                await using (var deniedEdit = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposeReserva(deniedEdit, access).UpdateAsync(reservaId, new() { Detalles = Inputs(seed) }));
+                await using (var deniedForeign = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposeReserva(deniedForeign, access).CreateAsync(new() { Detalles = Inputs(foreign) }));
+
+                await using (var read = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var persisted = await read.Set<ReservaInventario>().AsNoTracking().Include(x => x.Detalles)
+                        .SingleAsync(x => x.Id == reservaId);
+                    Assert.Equal(EstadoReservaInventario.Borrador, persisted.Estado);
+                    Assert.Equal(seed.Variants[0], Assert.Single(persisted.Detalles).ProductoVarianteId);
+                    Assert.Equal(stockInicial, await read.ExistenciasVariante.Where(x => x.Id == seed.Stocks[0])
+                        .Select(x => x.StockReservado).SingleAsync());
+                    Assert.Equal(0, await read.RegistrosAuditoria.CountAsync(x => x.EmpresaId == tenant &&
+                        x.Entidad == nameof(ReservaInventario) && x.ReferenciaId == reservaId &&
+                        x.Accion == AccionPermiso.Confirmar));
+                }
+
+                await ReclasificarAsync(TipoInventario.MercaderiaVenta);
+                await using (var activate = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.Equal(EstadoReservaInventario.Activa.ToString(),
+                        (await ComposeReserva(activate, access).ActivarAsync(reservaId)).Estado);
+                await using (var read = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.Equal(stockInicial + 1, await read.ExistenciasVariante.Where(x => x.Id == seed.Stocks[0])
+                        .Select(x => x.StockReservado).SingleAsync());
+                // A historic reservation remains releasable after reclassification.
+                await ReclasificarAsync(TipoInventario.ServicioNoInventariable);
+                await using (var release = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.Equal(EstadoReservaInventario.Liberada.ToString(),
+                        (await ComposeReserva(release, access).LiberarAsync(reservaId, new() { Motivo = "QA rollback" })).Estado);
+                await ReclasificarAsync(TipoInventario.MercaderiaVenta);
+                await using (var read = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.Equal(stockInicial, await read.ExistenciasVariante.Where(x => x.Id == seed.Stocks[0])
+                        .Select(x => x.StockReservado).SingleAsync());
             }
         }
         finally
