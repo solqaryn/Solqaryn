@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV04 C03-03.M04.02 estados seguros de bitácora
+- EVENT=DEV04-5BDA838F-C0303M0402-FF; V17=2000000525. R2: separa carga, vacío, error y permisos; cancela lecturas obsoletas, oculta filas y detalle al invalidar contexto verificado, no muestra payload de error, permite reconsulta. Regresiones unitarias de respuestas tardías A/B, 401/403/404/429/500/red y recuperación. UI existente y API/RBAC intactas; SKREF-03/10 consultadas. A0 diff estático, sin checkout Node 24/Angular local; CI compilación, unitarias, Chromium y evidencia causal JWT/MySQL pendientes. No A5/LISTO anticipados. Revert ordinario dev.
+
 ## 2026-12-14 — DEV01 C07-01.M06.06 reserva directa y clasificación vigente
 - EVENT=DEV01-E89F60BB-C0701-DIRECT-RESERVA; V17=2000001045. Alta, edición y activación de reservas directas validan catálogo vigente bajo locks producto→variante→existencia, sin reutilizar identidad EF para autorización de clasificación. Servicio no inventariable con variante histórica no adquiere stock; liberación/reversión histórica preservada. Regresión MySQL A/B: borrador previo, reclasificación desde segundo contexto, rechazo de alta/edición/activación y variante ajena, saldo sin cambio, activación física y liberación posterior. Fixtures unitarios existentes adaptados a dependencia de producto. Sin cambio de permisos, esquema, UI o entorno. A0 revisión estática; sin checkout/.NET local, primera compilación y CI pendientes. Sin A5/LISTO anticipado. Revert ordinario dev.
 

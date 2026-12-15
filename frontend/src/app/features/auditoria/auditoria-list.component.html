@@ -48,8 +48,11 @@
   </mat-form-field>
 </div>
 
-<div class="card audit-results-card">
-  @if (loading()) {
+<div class="card audit-results-card" [attr.aria-busy]="loading()">
+  @if (!contextoVigente() || error()) {
+    <div class="empty" role="alert">{{ error() || 'Verifica tu sesión de empresa antes de consultar la bitácora.' }}</div>
+    <button mat-stroked-button type="button" (click)="cargar()">Volver a consultar</button>
+  } @else if (loading()) {
     <div class="loading" aria-live="polite"><mat-spinner></mat-spinner><span class="sr-only">Cargando registros de auditoría...</span></div>
   } @else {
     <div class="table-scroll audit-table-scroll" tabindex="0" aria-label="Tabla de registros de auditoría; desplázate horizontalmente cuando sea necesario">
