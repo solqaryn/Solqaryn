@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 60 QA: Límite de unidades devueltas
+
+- El exceso se rechaza como regla de negocio en vez de error interno. Al confirmar, se bloquea la venta y se verifica el saldo de unidades: dos borradores de la misma línea no pueden devolver las mismas unidades. Regresión aislada conserva el borrador rechazado y los documentos de origen. Sin migraciones ni cambios de permisos. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.
+
 ## 2026-12-16 Honduras — Lote 60 QA: Alta de devolución de cliente
 
 - Valida IDs Int32, cantidades y líneas únicas; confirma el resultado mediante envoltorio, venta y factura. Un guardado incierto retiene la clave y el contenido exactos sin permitir doble envío. Cinco regresiones dirigidas. No cambia listado, detalle, API, IAM ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.

@@ -89,6 +89,7 @@ test('devolucion-lote60 detalle confirma y anula sin alterar venta o factura',as
  test.setTimeout(165000);const admin=await actor(1,'e2e_admin');
  try{
   const {body,venta}=await seed(admin,'transiciones');const a=await create(admin,body,tag('transiciones'));
+  const competidora=await create(admin,{...body,observaciones:tag('borrador-competidor')},tag('borrador-competidor'));
   const facturaAntes=await data<{id:number;ventaId:number;saldoPendiente:number}>(await admin.get('/facturas/'+body.facturaId,{maxRedirects:0}),'factura original');
   await start(page);await page.goto(route+'/'+a.id);const d=detail(page);
   await expect(d.getByRole('heading',{name:'Devolución #'+a.id,exact:true})).toBeVisible();
@@ -96,6 +97,9 @@ test('devolucion-lote60 detalle confirma y anula sin alterar venta o factura',as
   const confirm=response(page,route+'/'+a.id+'/confirmar','POST');await d.getByTestId('confirmar-devolucion-cliente').click();
   expect(state(await data<Devolucion>(await confirm,'confirmación UI'),2,'Confirmada')).toBe(true);
   const b=await read(admin,a.id);expect(state(b,2,'Confirmada')).toBe(true);
+  const noCupo=await admin.post(route+'/'+competidora.id+'/confirmar',{data:{},maxRedirects:0});
+  expect(noCupo.status()).toBe(400);expect(JSON.stringify(await noCupo.json())).toMatch(/cantidad originalmente vendida/i);
+  expect(state(await read(admin,competidora.id),1,'Borrador')).toBe(true);
   const motivo=tag('motivo');await d.getByLabel('Motivo de anulación').fill(motivo);
   const cancel=response(page,route+'/'+a.id+'/anular','POST');await d.getByRole('button',{name:'Anular',exact:true}).click();
   expect(state(await data<Devolucion>(await cancel,'anulación UI'),3,'Anulada')).toBe(true);
@@ -121,7 +125,7 @@ test('devolucion-lote60 aislamiento y rechazo sin cambios persistidos',async({pa
   }finally{await own.dispose();}
   const malformed={...body,observaciones:tag('exceso'),detalles:[{...body.detalles[0],cantidad:venta.detalles[0].cantidad+1}]};
   const rejected=await admin.post(route,{data:malformed,headers:{'Idempotency-Key':tag('exceso')},maxRedirects:0});
-  expect(rejected.status()).toBe(400);expect(JSON.stringify(await rejected.json())).toMatch(/cantidad/i);
+  expect(rejected.status()).toBe(400);expect(JSON.stringify(await rejected.json())).toMatch(/cantidad originalmente vendida/i);
   expect(await read(admin,a.id)).toEqual(a);
   const list=await data<{items:Devolucion[]}>(await admin.get(route,{params:{ventaId:body.ventaId,page:1,pageSize:20},maxRedirects:0}),'sin alta excedida');
   expect(list.items.some(x=>x.observaciones===malformed.observaciones)).toBe(false);

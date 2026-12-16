@@ -86,6 +86,7 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                     if (!Enum.IsDefined(typeof(TipoResolucionDevolucionCliente), linea.Resolucion)) throw new BusinessRuleException("La resolución de devolución no es válida.");
                     var detalleVenta = venta.Detalles.FirstOrDefault(x => x.Id == linea.VentaDetalleId) ?? throw new BusinessRuleException($"El detalle de venta {linea.VentaDetalleId} no pertenece a la venta.");
                     var yaDevuelta = await _repository.GetCantidadConfirmadaPorVentaDetalleAsync(linea.VentaDetalleId);
+                    ValidarCantidadDisponible(detalleVenta.Cantidad, yaDevuelta, linea.Cantidad);
                     devolucion.AgregarDetalle(detalleVenta, linea.Cantidad, yaDevuelta, linea.Resolucion);
                 }
                 devolucion.ActualizarObservaciones(dto.Observaciones);
@@ -112,10 +113,25 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
     public async Task<DevolucionClienteDto> ConfirmarAsync(int id)
     {
         var (usuarioId, nombre) = RequerirUsuario();
+        if (id <= 0) throw new BusinessRuleException("El identificador de la devolución debe ser mayor que cero.");
+        var referencia = await _repository.GetByIdAsync(id, asNoTracking: true)
+            ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            // Serializa confirmaciones de borradores distintos de la misma venta.
+            var venta = await _ventas.GetByIdForUpdateAsync(referencia.VentaId)
+                ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
             var item = await RequerirForUpdateAsync(id);
+            if (item.VentaId != venta.Id) throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
             if (item.Estado == EstadoDevolucionCliente.Confirmada) return;
+            if (item.Estado != EstadoDevolucionCliente.Borrador) throw new BusinessRuleException("Solo una devolución en borrador puede confirmarse.");
+            foreach (var linea in item.Detalles)
+            {
+                var detalleVenta = venta.Detalles.FirstOrDefault(x => x.Id == linea.VentaDetalleId)
+                    ?? throw new BusinessRuleException("El detalle de venta no pertenece a la venta de origen.");
+                var yaDevuelta = await _repository.GetCantidadConfirmadaPorVentaDetalleAsync(linea.VentaDetalleId);
+                ValidarCantidadDisponible(detalleVenta.Cantidad, yaDevuelta, linea.Cantidad);
+            }
             item.Confirmar(usuarioId, nombre, DateTime.UtcNow);
             _repository.Update(item);
             await _repository.SaveChangesAsync();
@@ -137,6 +153,12 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
             await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular, "Devolución de cliente anulada.", item.Id, nameof(DevolucionCliente), valoresNuevos: new { item.Estado }, motivo: motivo.Trim());
         });
         return await GetByIdAsync(id);
+    }
+
+    private static void ValidarCantidadDisponible(int vendida, int yaDevuelta, int solicitada)
+    {
+        if ((long)yaDevuelta + solicitada > vendida)
+            throw new BusinessRuleException("La devolución acumulada no puede superar la cantidad originalmente vendida.");
     }
 
     private async Task<DevolucionCliente> RequerirForUpdateAsync(int id)
