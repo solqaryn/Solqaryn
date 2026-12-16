@@ -15,7 +15,7 @@ const evidence={cases:[],head:pair.head,backend:pair.back,frontend:pair.front,ch
 const widths=[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 const mark=n=>{evidence.checks.push(n);console.log('QAUI02_'+n+'=PASS');};
 const isApi=(r,p,m='GET')=>{const u=new URL(r.url());return u.origin===base&&u.pathname===p&&r.request().method()===m;};
-const qa=(r,status=200)=>assert(r.status()===status&&r.headers()['x-solqaryn-environment']==='QA');
+const qa=(r,status=200)=>{const marker=r.headers()['x-solqaryn-environment']==='QA';if(r.status()!==status||!marker)console.error('QAUI02_HTTP_DIAG stage='+stage+' http='+r.status()+' expected='+status+' qaMarker='+marker);assert(r.status()===status&&marker);};
 const loginUrl=u=>u.origin===base&&u.pathname==='/login';
 
 
@@ -48,13 +48,13 @@ try{
   await login.locator('input[autocomplete="username"]').fill(env.QA_LIVE_USERNAME);
   await login.locator('input[autocomplete="current-password"]').fill(env.QA_LIVE_PASSWORD);
   const [authenticated]=await Promise.all([page.waitForResponse(r=>isApi(r,'/api/auth/login','POST')),login.locator('button[type="submit"]').click()]);
-  qa(authenticated);const auth=await authenticated.json();
+  stage='login-response';qa(authenticated);const auth=await authenticated.json();
   assert(auth.success===true&&typeof auth.data?.token==='string'&&auth.data.token.trim()&&Date.parse(auth.data.expiraEn)>Date.now());
   const enterprise=page.locator('#empresa-id');await expect(enterprise).toBeVisible();await enterprise.fill(tenant);
   const [membership,grants]=await Promise.all([page.waitForResponse(r=>isApi(r,'/api/tenant-context/'+tenant),{timeout:90000}),
     page.waitForResponse(r=>isApi(r,'/api/permisos/mis-permisos/empresa/'+tenant),{timeout:90000}),
     page.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
-  qa(membership);qa(grants);const m=await membership.json(),g=await grants.json();
+  stage='membership-response';qa(membership);stage='grants-response';qa(grants);const m=await membership.json(),g=await grants.json();
   assert(m.success===true&&String(m.data?.empresaId)===tenant&&(await membership.request().allHeaders()).authorization?.startsWith('Bearer '));
   assert(g.success===true&&typeof g.data?.esAdministrador==='boolean'&&Array.isArray(g.data?.permisos));
   const gh=await grants.request().allHeaders();assert(gh.authorization?.startsWith('Bearer ')&&gh['x-empresa-id']===tenant);
