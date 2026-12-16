@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 57 QA: borrador de alta y edición de cotizaciones
+
+- El formulario distingue alta de edición, descarta respuestas de otro ID, carga catálogos paginados y bloquea reenvíos cuyo guardado no se puede confirmar. El rechazo queda visible dentro del formulario. Sin cambios de API, permisos, esquema, listado o detalle. MAPA_ARQUITECTURA: SIN_CAMBIO. Pendientes pruebas y certificación.
+
 ## 2026-12-16 Honduras — Lote 56 certificado en QA
 
 - Alta y edición de Ventas verificadas. La matriz registra el CI completo, el guardado y la relectura en MySQL aislado, y el cambio de borrador en QA desplegado sin escrituras. 135/150 rutas certificadas. MAPA_ARQUITECTURA: SIN_CAMBIO.
