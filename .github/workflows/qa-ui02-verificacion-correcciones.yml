@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2df5304ce40a49fc362c5cb98965b4703bdd8add' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e0be77b8e550b8b33ac9422172565b605c0eba88' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 85
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 2df5304ce40a49fc362c5cb98965b4703bdd8add
+          test "$(git rev-parse HEAD^)" = e0be77b8e550b8b33ac9422172565b605c0eba88
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui02-verificacion-correcciones.yml'
           test "$(git rev-parse HEAD:frontend)" = 70a304b60b95163c2b76dc54e60dc56f3d10b056
           test "$(git rev-parse HEAD:backend)" = 1d03a7d5e7e0dee7cc8c7a3e4c4ed49b0c406464
@@ -58,14 +58,15 @@ jobs:
                 test -n "$job"
                 test "$run" = 49923907415 && test "$job" = 153889392357
                 log="$RUNNER_TEMP/qa-ui02-coordinated.log"
-                # Los códigos de color van a un archivo, nunca a la terminal ni al ejecutor.
                 gh api --allow-escape-sequences "repos/solqaryn/Solqaryn/actions/jobs/$job/logs" > "$log"
                 python3 - "$log" <<'PY'
           import re, sys
           from pathlib import Path
           raw=Path(sys.argv[1]).read_bytes()
           clean=re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw)
-          assert re.search(rb'(?m)^\d{4}-\d\d-\d\dT\S+Z QA_REQUIRED_CLOSURE=PASS[ \r]*
+          assert any(re.fullmatch(rb'\d{4}-\d\d-\d\dT\S+Z QA_REQUIRED_CLOSURE=PASS',line.strip()) for line in clean.splitlines())
+          PY
+                rm -f "$log"
                 echo QAUI02_COORDINATED_CLOSURE_VERIFIED=PASS
                 exit 0
               fi
