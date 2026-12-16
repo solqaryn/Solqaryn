@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e0be77b8e550b8b33ac9422172565b605c0eba88' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ca7c757559ea6b8b12eba3d920259c16e3e5ac26' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 85
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = e0be77b8e550b8b33ac9422172565b605c0eba88
+          test "$(git rev-parse HEAD^)" = ca7c757559ea6b8b12eba3d920259c16e3e5ac26
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui02-verificacion-correcciones.yml'
           test "$(git rev-parse HEAD:frontend)" = 70a304b60b95163c2b76dc54e60dc56f3d10b056
           test "$(git rev-parse HEAD:backend)" = 1d03a7d5e7e0dee7cc8c7a3e4c4ed49b0c406464
@@ -65,80 +65,6 @@ jobs:
           raw=Path(sys.argv[1]).read_bytes()
           clean=re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw)
           assert any(re.fullmatch(rb'\d{4}-\d\d-\d\dT\S+Z QA_REQUIRED_CLOSURE=PASS',line.strip()) for line in clean.splitlines())
-          PY
-                rm -f "$log"
-                echo QAUI02_COORDINATED_CLOSURE_VERIFIED=PASS
-                exit 0
-              fi
-            fi
-            sleep 20
-          done
-          exit 1
-      - name: Chromium desde lockfile
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Identidad QA antes de autenticar
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PYTHONPATH=.github/qa python3 - <<'PY'
-          import json, os, subprocess, time
-          from pathlib import Path
-          from qa_catalog_recovery import identity
-          head=os.environ['GITHUB_SHA']; previous=None; stable=0
-          for _ in range(36):
-              try:
-                  pair=identity(head)
-                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
-                  previous=pair
-                  if stable==3:
-                      Path(os.environ['RUNNER_TEMP'],'qa-ui02-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
-                      print('QAUI02_IDENTITY=PASS'); break
-              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
-                  previous=None; stable=0
-              time.sleep(10)
-          else:
-              raise SystemExit('QAUI02 stable deployment unavailable')
-          PY
-      - name: LIVE autenticado y escenarios controlados sin escrituras
-        timeout-minutes: 20
-        env:
-          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
-          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
-          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
-        run: node .github/qa/qa-ui02-verificacion-correcciones.mjs
-      - name: Identidad final y evidencia de sólo lectura
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PYTHONPATH=.github/qa python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          from qa_catalog_recovery import identity
-          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
-          pair=json.loads((p/'qa-ui02-identity.json').read_text()); e=json.loads((p/'qa-ui02-evidence.json').read_text())
-          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
-          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
-          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','VISUAL_FIXES_6_CASES','LOGOUT']
-          assert len(e['cases'])==6 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in ('/categorias/nueva','/tipo-clientes/nuevo','/facturas/9') for w in (390,1280)}
-          assert all(c['findings']==[] for c in e['cases'])
-          assert e['unexpectedWrites']==0 and e['result']=='PASS'
-          print('QAUI02_VISUAL_FIXES_LIVE=PASS cases=6 writes=0')
-          PY
-      - name: Publicar evidencia sin secretos
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-ui02-estandar-visual-live
-          path: |
-            ${{ runner.temp }}/qa-ui02-evidence.json
-            ${{ runner.temp }}/qa-ui02-identity.json
-          if-no-files-found: warn
-          retention-days: 14
-,clean)
           PY
                 rm -f "$log"
                 echo QAUI02_COORDINATED_CLOSURE_VERIFIED=PASS
