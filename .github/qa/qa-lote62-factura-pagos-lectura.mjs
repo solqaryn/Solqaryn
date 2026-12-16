@@ -22,6 +22,11 @@ let stage='launch';
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
+ const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/bancos']);
+ const rawId=env.QA62_FIXTURE_ID||'';
+ const fixtureId=/^[1-9]\d{0,9}$/.test(rawId)&&Number(rawId)<missing?Number(rawId):null;
+ if(rawId) assert(fixtureId!==null,'ID de fixture fuera de contrato');
+ if(fixtureId){readPaths.add('/api/facturas/'+fixtureId);readPaths.add('/api/facturas/'+fixtureId+'/historial-envios');}
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
