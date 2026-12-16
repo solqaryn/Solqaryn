@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 56 certificado en QA
+
+- Alta y edición de Ventas verificadas. La matriz registra el CI completo, el guardado y la relectura en MySQL aislado, y el cambio de borrador en QA desplegado sin escrituras. 135/150 rutas certificadas. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-16 Honduras — Lote 56 QA: cambio de borrador en una misma pantalla
 
 - Al cambiar el ID de edición sin desmontar el formulario, se limpia el borrador anterior, se carga únicamente el nuevo y se descartan respuestas o confirmaciones antiguas. Sin cambios de API, permisos, datos ni otras rutas. MAPA_ARQUITECTURA: SIN_CAMBIO.
