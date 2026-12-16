@@ -1,0 +1,58 @@
+name: QA - Ensayo aislado de actualización de dependencias
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui02-dependencias-candidato.yml'
+permissions:
+  contents: read
+jobs:
+  trial:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ef8a5ad754931abef0427fcb3b81ae3fde43a44b' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance y padre
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = ef8a5ad754931abef0427fcb3b81ae3fde43a44b
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/qa-ui02-dependencias-candidato.yml"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Ensayar parche de la misma serie sin publicar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          test "$(npm config get registry)" = 'https://registry.npmjs.org/'
+          test "$(npm view vite@8.3.7 version --registry=https://registry.npmjs.org/)" = '8.3.7'
+          node -e "if(require('./package.json').overrides.vite!=='8.3.4')process.exit(1)"
+          npm pkg set overrides.vite=8.3.7
+          npm install --package-lock-only --ignore-scripts
+          node -e "const p=require('./package-lock.json'); if(p.packages['node_modules/vite'].version!=='8.3.7')process.exit(1)"
+          git diff --check
+          test "$(git diff --name-only)" = "$(printf '%s\n' 'frontend/package-lock.json' 'frontend/package.json')"
+          set +e
+          npm audit --audit-level=high --json > "$RUNNER_TEMP/qa-ui02-audit.json"
+          audit_rc=$?
+          set -e
+          node -e "const a=require(process.argv[1]);const v=a.vulnerabilities||{};console.log('QAUI02_AUDIT_SUMMARY '+JSON.stringify({packages:Object.entries(v).filter(([,d])=>['high','critical'].includes(d.severity)).map(([p,d])=>[p,d.severity]),total:a.metadata?.vulnerabilities?.total??null}));" "$RUNNER_TEMP/qa-ui02-audit.json"
+          test "$audit_rc" = 0
+          npm ci
+          npm run build -- --configuration production
+          echo QAUI02_DEPENDENCY_TRIAL=PASS
+      - name: Publicar manifiestos del candidato aprobado
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui02-dependencias-candidato
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
