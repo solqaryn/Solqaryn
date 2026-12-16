@@ -23,7 +23,7 @@ let stage='launch';
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
- const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/9','/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard/resumen','/api/dashboard/kpis/configuracion','/api/dashboard/kpis/resueltos','/api/automatizaciones/sugerencias','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
+ const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/9','/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/cuentas-bancarias','/api/costos-envio/administracion','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard/resumen','/api/dashboard/kpis/configuracion','/api/dashboard/kpis/resueltos','/api/automatizaciones/sugerencias','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -56,38 +56,42 @@ try{
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
 
-  stage='dashboard-mobile-diagnostic';
-  await page.setViewportSize({width:390,height:900});
-  const item={route:'/dashboard',width:390};
-  evidence.cases.push(item);
-  const capture=response=>{
-    if(isApi(response,'/api/dashboard/resumen'))item.summaryHttp=response.status();
-  };
-  page.on('response',capture);
-  let partial='navigate';
-  try {
-    const resp=await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded'});
-    assert(resp?.ok());
-    partial='route';
-    await page.waitForURL(u=>u.origin===base&&u.pathname==='/dashboard',{timeout:16000});
-    partial='summary-heading';
-    const heading=page.locator('#main-content').getByRole('heading',{name:'Dashboard de empresa',exact:true});
-    await expect(heading).toBeVisible({timeout:40000});
-    partial='fonts';
-    await page.evaluate(()=>document.fonts.ready.then(()=>true));
-    partial='measure';
-    item.measurement=await auditQaUi02(page);
-  }catch(error){item.failure=error.name;item.phase=partial;}
-  finally{page.off('response',capture);}
-  console.log('QAUI02_DASHBOARD_MOBILE '+JSON.stringify({summaryHttp:item.summaryHttp??null,phase:item.phase??null,findings:item.measurement?.findings??null}));
+  const targets=[
+    ['/cuentas-bancarias','/api/cuentas-bancarias','Cuentas bancarias'],
+    ['/metodos-pago','/api/metodos-pago',null],
+    ['/costos-envio','/api/costos-envio/administracion',null]
+  ];
+  stage='catalogs-readonly';
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:900});
+    for(const [route,api,title] of targets){
+      const item={route,width};evidence.cases.push(item);
+      let phase='navigation-and-live-read';
+      try{
+        const [response,document]=await Promise.all([
+          page.waitForResponse(r=>isApi(r,api),{timeout:45000}),page.goto(base+route,{waitUntil:'domcontentloaded'})
+        ]);
+        item.http=response.status();qa(response);
+        assert(document?.ok());
+        await page.waitForURL(u=>u.origin===base&&u.pathname===route,{timeout:12000});
+        phase='visible-heading';
+        const main=page.locator('#main-content');
+        const heading=title?main.getByRole('heading',{name:title,exact:true}):main.getByRole('heading',{level:1}).first();
+        await expect(heading).toBeVisible({timeout:15000});
+        phase='accessibility-and-icons';
+        await page.evaluate(()=>document.fonts.ready.then(()=>true));
+        item.measurement=await auditQaUi02(page);
+      }catch(error){item.failure=error.name;item.phase=phase;}
+    }
+  }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=1 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
-  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null}));
-  assert(evidence.cases.length===1&&evidence.unexpectedWrites===0);
+  console.log('QAUI02_READONLY_SWEEP expected=6 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null}));
+  assert(evidence.cases.length===6&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===1&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===6&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
