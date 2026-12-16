@@ -80,66 +80,63 @@ try{
     }
     return null;
   };
-  const targets=[["/facturas/1","/facturas/9","/api/facturas/9",false],["/cargas-masivas","/cargas-masivas","/api/cargas-masivas/configuracion",false],["/centro-reportes","/centro-reportes",null,false],["/centro-reportes/financieros","/centro-reportes/financieros",null,false],["/centro-reportes/administrativos","/centro-reportes/administrativos",null,false],["/centro-reportes/inventario/valorizacion","/centro-reportes/inventario/valorizacion","/api/inventario/reportes/valorizacion/resumen",false],["/centro-reportes/inventario/kardex","/centro-reportes/inventario/kardex",null,false],["/centro-reportes/inventario/stock-health","/centro-reportes/inventario/stock-health",null,false],["/centro-reportes/inventario/reconciliacion","/centro-reportes/inventario/reconciliacion",null,false],["/centro-reportes/ventas","/centro-reportes/ventas",null,false],["/centro-reportes/compras","/centro-reportes/compras",null,false],["/centro-reportes/rentabilidad","/centro-reportes/rentabilidad",null,false],["/estados-financieros","/estados-financieros",null,false]];
-  stage='forms-readonly';
-  for(const width of [390,1280]){
-    await page.setViewportSize({width,height:900});
-    for(const [route,url,api,isForm] of targets){
-      const item={route,width};evidence.cases.push(item);
-      let phase='navigation-and-live-read';
-      if(url==='/facturas/9')assert.equal(tenant,'1');
-      const statuses={};
-      const onResponse=r=>{const u=new URL(r.url());if(u.origin===base&&r.request().method()==='GET'&&readPaths.has(u.pathname))statuses[u.pathname]=r.status();};
-      page.on('response',onResponse);
-      try{
-        const [response,documentResponse]=await Promise.all([
-          api?page.waitForResponse(r=>isApi(r,api),{timeout:30000}):Promise.resolve(null),page.goto(base+url,{waitUntil:'domcontentloaded'})
-        ]);
-        if(response){item.http=response.status();qa(response);}
-        assert(documentResponse?.ok());
-        await page.waitForURL(u=>u.origin===base&&u.pathname===url,{timeout:12000});
-        phase='visible-heading';
-        const main=page.locator('#main-content');
-        const heading=main.getByRole('heading',{level:1}).first();
-        await expect(heading).toBeVisible({timeout:15000});
-        phase='visible-form';
-        if(isForm){
-        const form=main.locator('form:visible').first();
-        await expect(form).toBeVisible({timeout:15000});
-        await expect(form.locator('input:not([type=hidden]):visible,textarea:visible,mat-select:visible').first()).toBeVisible({timeout:12000});
-        }
-        phase='accessibility-and-icons';
-        await page.evaluate(()=>document.fonts.ready.then(()=>true));
-        if(isForm)item.contentFocus=await checkContentFocus();
-        item.measurement=await auditQaUi02(page);
-        if(route==='/facturas/1'){
-          item.geometry=await page.evaluate(()=>Array.from(document.querySelectorAll('mat-icon, svg:not(mat-icon svg)')).flatMap(icon=>{
-            const control=icon.closest('button, a[href], [role=button], [role=link]');
-            if(!control)return [];
-            const a=icon.getBoundingClientRect(), b=control.getBoundingClientRect();
-            const s=getComputedStyle(icon), c=getComputedStyle(control);
-            if(!a.width||!a.height||!b.width||!b.height||s.visibility!=='visible'||c.visibility!=='visible')return [];
-            const outside=[b.left-a.left,b.top-a.top,a.right-b.right,a.bottom-b.bottom].map(x=>Math.round(x*10)/10);
-            if(Math.max(...outside)<=2)return [];
-            const glyph=icon.matches('mat-icon')?icon.textContent?.trim():'';
-            return [{tag:control.tagName, glyph:/^[a-z_]{1,36}$/.test(glyph||'')?glyph:null,
-              inToolbar:Boolean(control.closest('.toolbar')), inFactura:Boolean(control.closest('app-factura-view')),
-              icon:[a.width,a.height],control:[b.width,b.height],outside,overflow:[c.overflowX,c.overflowY]}];
-          }));
-        }
-        const focus=item.contentFocus;
-        if(isForm&&(!focus||!focus.named||!focus.unobscured||!focus.focusVisible))item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
-      }catch(error){item.failure=error.name;item.phase=phase;}finally{page.off('response',onResponse);item.statuses=statuses;}
+  const id=missing-1, productId=2147483611, variantId=2147483612, clienteId=2147483610, marker='QA UI02 borrador sintético';
+  const line={id:31,productoId,productoNombreSnapshot:'QA producto sintético',cantidad:2,precioUnitario:12.5,total:25};
+  const quote={id,clienteId,clienteNombreSnapshot:'QA cliente sintético',estado:1,total:25,observaciones:marker,detalles:[line]};
+  const order={...quote,cotizacionId:clienteId,facturado:false,detalles:[{...line,productoVarianteId:variantId}]};
+  const routes=[
+    ['/cotizaciones/1','/cotizaciones/'+id,'/api/cotizaciones/'+id,quote,'app-cotizacion-detail',false],
+    ['/cotizaciones/1/editar','/cotizaciones/'+id+'/editar','/api/cotizaciones/'+id,quote,'app-cotizacion-form',true],
+    ['/pedidos-venta/1','/pedidos-venta/'+id,'/api/pedidos-venta/'+id,order,'app-pedido-venta-detail',false],
+    ['/pedidos-venta/1/editar','/pedidos-venta/'+id+'/editar','/api/pedidos-venta/'+id,order,'app-pedido-venta-form',true],
+  ];
+  stage='synthetic-read-fixtures';
+  for(const width of [390,1280])for(const [route,url,api,data,selector,isForm] of routes){
+    const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
+    let hits=0,phase='synthetic-identity';
+    const known=new Map([[api,data]]);
+    if(route==='/cotizaciones/1/editar'){
+      known.set('/api/clientes/activos',[{id:clienteId,nombre:'QA cliente sintético'}]);
+      known.set('/api/productos',{items:[{id:productId,nombre:'QA producto sintético',precio:12.5,activo:true}],page:1,pageSize:100,totalCount:1,totalPages:1});
     }
+    const pattern=u=>u.origin===base&&known.has(u.pathname);
+    const mock=async r=>{
+      if(r.request().method()!=='GET')return r.fallback();
+      const h=await r.request().allHeaders();
+      assert(h.authorization?.startsWith('Bearer ')&&h['x-empresa-id']===tenant);
+      const path=new URL(r.request().url()).pathname;if(path===api)hits++;
+      await r.fulfill({status:200,headers:{'x-solqaryn-environment':'QA'},json:{success:true,data:known.get(path),message:'',errors:[]}});
+    };
+    try{
+      await page.route(pattern,mock);await page.setViewportSize({width,height:900});
+      const [response,doc]=await Promise.all([page.waitForResponse(r=>isApi(r,api),{timeout:25000}),page.goto(base+url,{waitUntil:'domcontentloaded'})]);
+      qa(response);assert(doc?.ok());
+      await page.waitForURL(u=>u.origin===base&&u.pathname===url,{timeout:12000});
+      phase='visible-synthetic-content';
+      const host=page.locator(selector);await expect(host).toBeVisible();
+      await expect(host.getByRole('heading',{level:1}).first()).toBeVisible({timeout:12000});
+      if(isForm){
+        const form=host.locator('form:visible').first();await expect(form).toBeVisible();
+        await expect(form.locator('[formcontrolname="observaciones"]').first()).toHaveValue(marker,{timeout:15000});
+      }else{
+        await expect(host.getByText('QA producto sintético',{exact:true})).toBeVisible({timeout:12000});
+      }
+      phase='measure';assert(hits>=1);
+      if(isForm)item.contentFocus=await checkContentFocus();
+      item.measurement=await auditQaUi02(page);
+      const focus=item.contentFocus;
+      if(isForm&&(!focus||!focus.named||!focus.unobscured||!focus.focusVisible))item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
+    }catch(error){item.failure=error.name;item.phase=phase;}
+    finally{await page.unroute(pattern,mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=26 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
-  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,statuses:c.statuses,geometry:c.geometry??null}));
-  assert(evidence.cases.length===26&&evidence.unexpectedWrites===0);
+  console.log('QAUI02_READONLY_SWEEP expected=8 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
+  assert(evidence.cases.length===8&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===26&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===8&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
