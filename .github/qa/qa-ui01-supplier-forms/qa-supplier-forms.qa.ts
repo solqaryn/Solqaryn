@@ -291,7 +291,7 @@ async function geometryForm(page:Page,host:Locator){
   }
   await page.setViewportSize({width:1280,height:900});
 }
-async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method:'POST'|'PUT',reject:boolean,writes:string[],expected:Record<string,unknown>){
+async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method:'POST'|'PUT',reject:boolean|'envelope',writes:string[],expected:Record<string,unknown>){
   let release!:()=>void,seen=0;
   const gate=new Promise<void>(r=>{release=r;});
   const matches=(u:URL)=>local(u)&&u.pathname===endpoint;
@@ -300,7 +300,7 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
     if(route.request().method()!==method){await route.continue();return;}
     seen++;
     await gate;
-    if(reject)await route.fulfill({status:503,contentType:'application/json',
+    if(reject)await route.fulfill({status:reject==='envelope'?200:503,contentType:'application/json',
       headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
       body:JSON.stringify({success:false,data:null,message,errors:[]})});
     else await route.continue();
@@ -320,7 +320,7 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
     expect(r.request().postDataJSON()).toMatchObject(expected);
     if(c.kind==='return'&&method==='POST')expect((await r.request().allHeaders())['idempotency-key']).toBeTruthy();
     if(reject){
-      expect(r.status()).toBe(503);
+      expect(r.status()).toBe(reject==='envelope'?200:503);
       await expect(page.getByText(message,{exact:true})).toBeVisible();
       await expect(submitButton(host)).toBeEnabled();
       expect(writes.slice(prior)).toEqual([method+' '+endpoint]);
@@ -373,6 +373,12 @@ for(const c of cases){
           await expect(control(host,'observaciones')).toHaveValue(observation);
           expect(await list(admin)).toEqual(prior);
           if(before)expect(await read(admin,endpoint)).toEqual(before);
+          if(c.kind==='invoice'){
+            expect(await saveWithGate(page,c,host,endpoint,method,'envelope',writes,expected)).toBeNull();
+            await expect(control(host,'observaciones')).toHaveValue(observation);
+            expect(await list(admin)).toEqual(prior);
+            if(before)expect(await read(admin,endpoint)).toEqual(before);
+          }
           const saved=await saveWithGate(page,c,host,endpoint,method,false,writes,expected);
           expect(saved).not.toBeNull();
           const actual=await read(admin,c.base+'/'+saved!.id);
@@ -391,7 +397,7 @@ for(const c of cases){
           expect((await list(admin)).totalCount).toBe(prior.totalCount+(draft?0:1));
           expect([403,404]).toContain((await foreign.get(c.base+'/'+actual.id,{maxRedirects:0})).status());
           expect((await list(foreign)).items).toEqual([]);
-          expect(writes).toEqual([method+' '+endpoint,method+' '+endpoint]);
+          expect(writes).toEqual(Array(c.kind==='invoice'?3:2).fill(method+' '+endpoint));
           // Reload the newly saved record, no synthetic response.
           const reread=response(page,c.base+'/'+actual.id);await page.reload();
           expect((await browserData<Document>(await reread,'reload persisted detail')).id).toBe(actual.id);
@@ -431,3 +437,46 @@ for(const c of cases){
     }finally{await ctx.dispose();}
   });
 }
+
+test('supplier-form facturas Dependencia vigente',async({page})=>{
+  test.setTimeout(180000);
+  const c=cases.find(x=>x.kind==='invoice')!;
+  const user=purchaseUser('Crear'), ctx=await authenticated(user,purchasePermissions('Crear'));
+  try {
+    await loginProfile(page,user);
+    await actors(async(admin)=>{
+      const tag=label(), productRow=await product(admin,tag);
+      const first=await data<FullDoc>(await admin.post('/proveedores',{data:{nombre:tag+'-A',correo:'primero@example.invalid'},maxRedirects:0}),'first provider');
+      const second=await data<FullDoc>(await admin.post('/proveedores',{data:{nombre:tag+'-B',correo:'segundo@example.invalid'},maxRedirects:0}),'second provider');
+      const firstDoc=await candidate(admin,c,tag+'-A',first.id,productRow);
+      const secondDoc=await candidate(admin,c,tag+'-B',second.id,productRow);
+      const firstOrder=await lookup(admin,'/ordenes-compra/'+firstDoc.body.ordenCompraId);
+      const secondOrder=await lookup(admin,'/ordenes-compra/'+secondDoc.body.ordenCompraId);
+      const target=(u:URL)=>local(u)&&u.pathname==='/ordenes-compra'&&u.searchParams.get('proveedorId')===String(first.id);
+      let unblock!:()=>void;const gate=new Promise<void>(resolve=>unblock=resolve);
+      let reached=false;
+      await page.route(target,async route=>{
+        const result=await route.fetch({maxRedirects:0});
+        reached=true;await gate;
+        await route.fulfill({response:result});
+      });
+      try {
+        const providerReady=response(page,'/proveedores/activos');
+        await page.goto(c.base+'/nueva');
+        await browserData(await providerReady,'provider catalog');
+        const host=page.locator(c.form),supplier=control(host,'proveedorId'),order=control(host,'ordenCompraId');
+        const writes=trackWrites(page,[c.base]);
+        const late=page.waitForResponse(r=>target(new URL(r.url()))&&r.request().method()==='GET');
+        await choose(page,supplier,String(first.nombre));await expect.poll(()=>reached).toBe(true);
+        const ready=page.waitForResponse(r=>{const u=new URL(r.url());return local(u)&&u.pathname==='/ordenes-compra'&&u.searchParams.get('proveedorId')===String(second.id)&&r.request().method()==='GET';});
+        await choose(page,supplier,String(second.nombre));await browserData(await ready,'selected provider orders');
+        unblock();await browserData(await late,'outdated provider orders');
+        await order.locator('.mat-mdc-select-arrow-wrapper').click();
+        await expect(page.getByRole('option',{name:String(secondOrder.numeroOrden),exact:true})).toBeVisible();
+        await expect(page.getByRole('option',{name:String(firstOrder.numeroOrden),exact:true})).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        expect(writes).toEqual([]);
+      } finally {unblock();await page.unroute(target);}
+    });
+  } finally {await ctx.dispose();}
+});

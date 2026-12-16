@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: alta y edición de facturas de proveedor
+
+- Cambio acotado a los dos editores. Se verifica contexto vigente e identidad de factura/orden/proveedor, se descartan respuestas obsoletas, se bloquea el guardado con dependencias pendientes y se ofrece reintento de sus cargas. El editor conserva el borrador si se rechaza el guardado y solo navega cuando el resultado confirma el identificador esperado. Se mantienen permisos y autoridad del backend.
+- Se amplía la prueba existente de facturas con rechazo de negocio en HTTP 200 y una respuesta tardía del proveedor anterior. La ejecución separada prueba únicamente alta, edición, identificador y dependencia, con API y MySQL desechables; no se escribe en QA compartido. CI coordinado conserva sus controles. La matriz no cambia sin evidencia integral. Sin migración, cambios a otras rutas, IAM o infra. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 50: cierre de alta y edición de Compras
 
 - Se certifican exclusivamente `/compras/nueva` y `/compras/1/editar`; se conservan las 122 rutas anteriores. No se modifica el alcance de listado, detalle, confirmación, anulación ni conciliación.

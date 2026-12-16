@@ -3,7 +3,8 @@ import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-
 import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, lineasProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subscription } from 'rxjs';
+import { EMPTY, Subscription, forkJoin, map, switchMap } from 'rxjs';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -129,31 +130,194 @@ export class FacturasProveedorListComponent implements OnInit {
 
 @Component({
   selector:'app-factura-proveedor-form',standalone:true,imports:[...UI,ReactiveFormsModule],
-  template:`<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} factura de proveedor</h1><a mat-stroked-button routerLink="/facturas-proveedor">Cancelar</a></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><mat-select formControlName="proveedorId" (selectionChange)="proveedor($event.value)">@for(p of proveedores();track p.id){<mat-option [value]="p.id">{{p.nombre}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Orden de compra</mat-label><mat-select formControlName="ordenCompraId" (selectionChange)="orden($event.value)">@for(o of ordenes();track o.id){<mat-option [value]="o.id">{{o.numeroOrden}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroFactura"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Vencimiento</mat-label><input matInput type="date" formControlName="fechaVencimientoUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones"></textarea></mat-form-field></mat-card-content></mat-card><mat-card><mat-card-content><div class="row"><h2>Detalles</h2><button mat-stroked-button type="button" (click)="agregar()">Agregar línea</button></div><div formArrayName="detalles">@for(c of detalles.controls;track $index;let i=$index){<div class="detail" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Producto</mat-label><mat-select formControlName="ordenCompraDetalleId" (selectionChange)="detalle(i)">@for(d of detallesOrden();track d.id){<mat-option [value]="d.id">{{d.productoNombreSnapshot||('Producto #'+d.productoId)}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" formControlName="cantidadFacturada"></mat-form-field><mat-form-field appearance="outline"><mat-label>Precio</mat-label><input matInput type="number" formControlName="precioUnitario"></mat-form-field><mat-form-field appearance="outline"><mat-label>Descuento</mat-label><input matInput type="number" formControlName="descuento"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto</mat-label><input matInput type="number" formControlName="impuesto"></mat-form-field><button mat-icon-button type="button" (click)="quitar(i)"><mat-icon>delete</mat-icon></button></div>}</div><p class="total">Total estimado: {{total()|number:'1.2-2'}}</p></mat-card-content></mat-card><div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando()">Guardar</button></div></form>}</section>`,
+  template:`<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} factura de proveedor</h1><a mat-stroked-button routerLink="/facturas-proveedor">Cancelar</a></header>@if(!contextoVigente()){<p role="alert">El contexto de empresa cambió. Vuelva al listado.</p>}@else if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{@if(errorEditor();as error){<p role="alert">{{error}}</p><button mat-button type="button" (click)="reintentar()">Reintentar</button>}@if(cargandoDependencia()){<p role="status" aria-busy="true">Cargando datos de la orden…</p>}<form [formGroup]="form" (ngSubmit)="guardar()"  [attr.aria-busy]="guardando()"><mat-card [attr.inert]="guardando() ? '' : null"><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><mat-select formControlName="proveedorId" (selectionChange)="proveedor($event.value)">@for(p of proveedores();track p.id){<mat-option [value]="p.id">{{p.nombre}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Orden de compra</mat-label><mat-select formControlName="ordenCompraId" (selectionChange)="orden($event.value)">@for(o of ordenes();track o.id){<mat-option [value]="o.id">{{o.numeroOrden}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroFactura"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Vencimiento</mat-label><input matInput type="date" formControlName="fechaVencimientoUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones"></textarea></mat-form-field></mat-card-content></mat-card><mat-card [attr.inert]="guardando() ? '' : null"><mat-card-content><div class="row"><h2>Detalles</h2><button mat-stroked-button type="button" (click)="agregar()">Agregar línea</button></div><div formArrayName="detalles">@for(c of detalles.controls;track $index;let i=$index){<div class="detail" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Producto</mat-label><mat-select formControlName="ordenCompraDetalleId" (selectionChange)="detalle(i)">@for(d of detallesOrden();track d.id){<mat-option [value]="d.id">{{d.productoNombreSnapshot||('Producto #'+d.productoId)}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" formControlName="cantidadFacturada"></mat-form-field><mat-form-field appearance="outline"><mat-label>Precio</mat-label><input matInput type="number" formControlName="precioUnitario"></mat-form-field><mat-form-field appearance="outline"><mat-label>Descuento</mat-label><input matInput type="number" formControlName="descuento"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto</mat-label><input matInput type="number" formControlName="impuesto"></mat-form-field><button mat-icon-button type="button" (click)="quitar(i)"><mat-icon>delete</mat-icon></button></div>}</div><p class="total">Total estimado: {{total()|number:'1.2-2'}}</p></mat-card-content></mat-card><div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando()||cargandoDependencia()||!!errorEditor()">Guardar</button></div></form>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles:[`.page{max-width:1200px;margin:auto;padding:16px}header,.row,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}mat-card{margin-bottom:16px}.detail{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) 48px;gap:8px}.total{text-align:right;font-weight:700}.center{text-align:center;padding:36px}header,.row,.actions{flex-wrap:wrap}mat-form-field{min-width:0;max-width:100%}h1{overflow-wrap:anywhere;min-width:0}@media(max-width:1050px){.grid,.detail{grid-template-columns:minmax(0,1fr)}}`]
 })
 export class FacturaProveedorFormComponent implements OnInit {
-  private readonly fb=inject(FormBuilder);private readonly route=inject(ActivatedRoute);private readonly router=inject(Router);private readonly service=inject(FacturaProveedorService);private readonly proveedoresService=inject(ProveedorService);private readonly ordenesService=inject(OrdenCompraService);private readonly permisos=inject(PermisosRuntimeService);private readonly snack=inject(MatSnackBar);
-  readonly proveedores=signal<Proveedor[]>([]);readonly ordenes=signal<OrdenCompra[]>([]);readonly detallesOrden=signal<OrdenCompraDetalle[]>([]);readonly cargando=signal(false);readonly guardando=signal(false);readonly total=signal(0);esEdicion=false;facturaId?:number;
+  private readonly fb=inject(FormBuilder);
+  private readonly route=inject(ActivatedRoute);
+  private readonly router=inject(Router);
+  private readonly service=inject(FacturaProveedorService);
+  private readonly proveedoresService=inject(ProveedorService);
+  private readonly ordenesService=inject(OrdenCompraService);
+  private readonly permisos=inject(PermisosRuntimeService);
+  private readonly tenant=inject(TenantContextService);
+  private readonly destroyRef=inject(DestroyRef);
+  private readonly snack=inject(MatSnackBar);
+
+  readonly proveedores=signal<Proveedor[]>([]);
+  readonly ordenes=signal<OrdenCompra[]>([]);
+  readonly detallesOrden=signal<OrdenCompraDetalle[]>([]);
+  readonly cargando=signal(false);
+  readonly cargandoDependencia=signal(false);
+  readonly guardando=signal(false);
+  readonly total=signal(0);
+  readonly errorEditor=signal<string|null>(null);
+  esEdicion=false;
+  facturaId?:number;
+  private revision=0;
+  private contexto: ReturnType<TenantContextService['contextoVerificado']>=null;
+  private recuperar?:()=>void;
+
   readonly form=this.fb.group({proveedorId:[null as number|null,Validators.required],ordenCompraId:[null as number|null,Validators.required],numeroFactura:['',[Validators.required,Validators.maxLength(80)]],fechaEmisionUtc:[new Date().toISOString().slice(0,10),Validators.required],fechaVencimientoUtc:[''],moneda:['HNL',Validators.required],referenciaFiscal:[''],observaciones:[''],detalles:this.fb.array([])});
   get detalles(){return this.form.controls.detalles as FormArray;}
+  contextoVigente(){return this.contexto!==null&&this.contexto===this.tenant.contextoVerificado();}
+  private vigente(revision:number){return revision===this.revision&&this.contextoVigente();}
+  private puedeGuardar(){return this.contextoVigente()&&this.permisos.puede('Compras',this.esEdicion?'Editar':'Crear');}
+
   ngOnInit(){
-    const raw=this.route.snapshot.paramMap.get('id');
-    const id=idDetalleProveedor(raw);
-    if(raw!==null&&id===null){this.cargando.set(true);this.snack.open('Identificador de factura de proveedor inválido.','Cerrar',{duration:4000});void this.router.navigate(['/facturas-proveedor']);return;}
-    this.proveedoresService.getActivos().subscribe({next:r=>this.proveedores.set(r.data)});
-    this.form.valueChanges.subscribe(()=>this.recalcular());
-    if(id!==null){this.esEdicion=true;this.facturaId=id;this.cargar(id);}
+    this.contexto=this.tenant.contextoVerificado();
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(()=>this.recalcular());
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params=>{
+      const raw=params.get('id');
+      const id=idDetalleProveedor(raw);
+      if(raw!==null&&id===null){
+        ++this.revision;this.cargando.set(true);
+        this.snack.open('Identificador de factura de proveedor inválido.','Cerrar',{duration:4000});
+        void this.router.navigate(['/facturas-proveedor']);return;
+      }
+      this.esEdicion=id!==null;this.facturaId=id??undefined;
+      this.iniciar();
+    });
   }
-  proveedor(id:number){this.form.controls.ordenCompraId.setValue(null);this.detalles.clear();this.detallesOrden.set([]);this.ordenes.set([]);if(id)this.ordenesService.getPaged({page:1,pageSize:100,proveedorId:id}).subscribe({next:r=>this.ordenes.set(r.data.items)});}
-  orden(id:number){this.detalles.clear();this.detallesOrden.set([]);if(id)this.cargarOrden(id,!this.esEdicion);}
-  agregar(){this.detalles.push(this.grupo());} quitar(i:number){this.detalles.removeAt(i);} detalle(i:number){const g=this.detalles.at(i),d=this.detallesOrden().find(x=>x.id===Number(g.get('ordenCompraDetalleId')?.value));if(d)g.patchValue({cantidadFacturada:d.cantidadOrdenada,precioUnitario:d.precioUnitario,descuento:d.descuento,impuesto:d.impuesto});}
-  guardar(){if(this.guardando()||this.cargando())return;const accion=this.esEdicion?'Editar':'Crear';if(!this.permisos.puede('Compras',accion)){this.snack.open('No tiene permiso para esta acción.','Cerrar',{duration:3500});return;}if(this.form.invalid||!this.detalles.length){this.form.markAllAsTouched();this.snack.open('Complete los datos requeridos.','Cerrar',{duration:3500});return;}const r=this.form.getRawValue();const payload:FacturaProveedorFormValue={proveedorId:Number(r.proveedorId),ordenCompraId:Number(r.ordenCompraId),numeroFactura:r.numeroFactura?.trim()||'',fechaEmisionUtc:this.iso(r.fechaEmisionUtc||''),fechaVencimientoUtc:r.fechaVencimientoUtc?this.iso(r.fechaVencimientoUtc):null,moneda:(r.moneda||'HNL').trim().toUpperCase(),referenciaFiscal:r.referenciaFiscal?.trim()||null,observaciones:r.observaciones?.trim()||null,detalles:r.detalles.map((d:any)=>({ordenCompraDetalleId:Number(d.ordenCompraDetalleId),cantidadFacturada:Number(d.cantidadFacturada),precioUnitario:Number(d.precioUnitario),descuento:Number(d.descuento||0),impuesto:Number(d.impuesto||0),observacion:d.observacion?.trim()||null}))};this.guardando.set(true);const q=this.esEdicion&&this.facturaId?this.service.update(this.facturaId,payload):this.service.create(payload);q.subscribe({next:x=>{this.guardando.set(false);void this.router.navigate(['/facturas-proveedor',x.data.id]);},error:e=>{this.guardando.set(false);this.snack.open(e.error?.detail||e.error?.message||'No fue posible guardar.','Cerrar',{duration:5000});}});}
-  private cargar(id:number){this.cargando.set(true);this.service.getById(id).subscribe({next:r=>{const f=r.data;if(!f.esEditable){void this.router.navigate(['/facturas-proveedor',f.id]);return;}this.ordenesService.getPaged({page:1,pageSize:100,proveedorId:f.proveedorId}).subscribe({next:o=>{this.ordenes.set(o.data.items);this.ordenesService.getById(f.ordenCompraId).subscribe({next:oc=>{this.detallesOrden.set(oc.data.detalles);this.form.patchValue({proveedorId:f.proveedorId,ordenCompraId:f.ordenCompraId,numeroFactura:f.numeroFactura,fechaEmisionUtc:f.fechaEmisionUtc.slice(0,10),fechaVencimientoUtc:f.fechaVencimientoUtc?.slice(0,10)||'',moneda:f.moneda,referenciaFiscal:f.referenciaFiscal||'',observaciones:f.observaciones||''});this.detalles.clear();f.detalles.forEach(d=>this.detalles.push(this.grupo(d)));this.cargando.set(false);},error:()=>this.fallo()});},error:()=>this.fallo()});},error:()=>this.fallo()});}
-  private cargarOrden(id:number,poblar:boolean){this.ordenesService.getById(id).subscribe({next:r=>{this.detallesOrden.set(r.data.detalles);this.form.controls.moneda.setValue(r.data.moneda);if(poblar)r.data.detalles.forEach(d=>this.detalles.push(this.grupo(d)));}});}
+
+  private iniciar(){
+    const rev=++this.revision, id=this.facturaId;
+    this.guardando.set(false);this.cargando.set(true);this.cargandoDependencia.set(false);
+    this.errorEditor.set(null);this.recuperar=undefined;this.ordenes.set([]);this.detallesOrden.set([]);this.proveedores.set([]);
+    this.detalles.clear();
+    this.form.reset({fechaEmisionUtc:new Date().toISOString().slice(0,10),moneda:'HNL'});
+    if(!this.vigente(rev))return;
+    const proveedores=this.proveedoresService.getActivos().pipe(map(r=>{
+      if(!r.success||!Array.isArray(r.data))throw Error('Proveedores no disponibles');
+      return r.data;
+    }));
+    if(id===undefined){
+      proveedores.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next:lista=>{if(!this.vigente(rev))return;this.proveedores.set(lista);this.cargando.set(false);},
+        error:()=>this.fallo(rev,'No fue posible cargar los proveedores.',()=>this.iniciar())
+      });
+      return;
+    }
+    forkJoin({proveedores,factura:this.service.getById(id)}).pipe(
+      switchMap(({proveedores,factura:r})=>{
+        if(!this.vigente(rev))return EMPTY;
+        const f=r.data;
+        if(!r.success||!f||f.id!==id||!Array.isArray(f.detalles))throw Error('Factura inválida');
+        if(!f.esEditable){void this.router.navigate(['/facturas-proveedor',id]);return EMPTY;}
+        return forkJoin({ordenes:this.ordenesService.getPaged({page:1,pageSize:100,proveedorId:f.proveedorId}),orden:this.ordenesService.getById(f.ordenCompraId)}).pipe(map(dep=>({...dep,f,proveedores})));
+      }),takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next:({ordenes,orden,f,proveedores})=>{
+        if(!this.vigente(rev))return;
+        const oc=orden.data;
+        if(!ordenes.success||!Array.isArray(ordenes.data?.items)||!orden.success||oc?.id!==f.ordenCompraId||oc.proveedorId!==f.proveedorId||!Array.isArray(oc.detalles)){
+          this.fallo(rev,'No fue posible verificar la orden de esta factura.',()=>this.iniciar());return;
+        }
+        this.proveedores.set(proveedores);
+        this.ordenes.set([...ordenes.data.items.filter(o=>o.proveedorId===f.proveedorId&&o.id!==oc.id),oc]);
+        this.detallesOrden.set(oc.detalles);
+        this.form.patchValue({proveedorId:f.proveedorId,ordenCompraId:f.ordenCompraId,numeroFactura:f.numeroFactura,fechaEmisionUtc:f.fechaEmisionUtc?.slice(0,10)||'',fechaVencimientoUtc:f.fechaVencimientoUtc?.slice(0,10)||'',moneda:f.moneda,referenciaFiscal:f.referenciaFiscal||'',observaciones:f.observaciones||''});
+        f.detalles.forEach(d=>this.detalles.push(this.grupo(d)));
+        this.cargando.set(false);
+      },
+      error:e=>{
+        if(!this.vigente(rev))return;
+        if(e?.status===404){this.snack.open('No fue posible cargar la factura.','Cerrar',{duration:3500});void this.router.navigate(['/facturas-proveedor']);return;}
+        this.fallo(rev,'No fue posible cargar la factura o sus catálogos.',()=>this.iniciar());
+      }
+    });
+  }
+
+  proveedor(id:number){
+    if(this.guardando()||!this.contextoVigente())return;
+    const rev=++this.revision;
+    this.form.controls.ordenCompraId.setValue(null);
+    this.detalles.clear();this.detallesOrden.set([]);this.ordenes.set([]);this.errorEditor.set(null);this.recuperar=undefined;
+    this.cargandoDependencia.set(Boolean(id));
+    if(!id)return;
+    this.ordenesService.getPaged({page:1,pageSize:100,proveedorId:id}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:r=>{
+        if(!this.vigente(rev)||this.form.controls.proveedorId.value!==id)return;
+        if(!r.success||!Array.isArray(r.data?.items)){this.fallo(rev,'No fue posible cargar las órdenes del proveedor.',()=>this.proveedor(id));return;}
+        this.ordenes.set(r.data.items.filter(o=>o.proveedorId===id));this.cargandoDependencia.set(false);
+      },
+      error:()=>this.fallo(rev,'No fue posible cargar las órdenes del proveedor.',()=>this.proveedor(id))
+    });
+  }
+
+  orden(id:number){
+    if(this.guardando()||!this.contextoVigente())return;
+    const rev=++this.revision, proveedorId=this.form.controls.proveedorId.value;
+    this.detalles.clear();this.detallesOrden.set([]);this.errorEditor.set(null);this.recuperar=undefined;
+    this.cargandoDependencia.set(Boolean(id));
+    if(!id)return;
+    this.ordenesService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:r=>{
+        if(!this.vigente(rev)||this.form.controls.ordenCompraId.value!==id||this.form.controls.proveedorId.value!==proveedorId)return;
+        const oc=r.data;
+        if(!r.success||oc?.id!==id||oc.proveedorId!==proveedorId||!Array.isArray(oc.detalles)){
+          this.fallo(rev,'No fue posible verificar la orden seleccionada.',()=>this.orden(id));return;
+        }
+        this.detallesOrden.set(oc.detalles);this.form.controls.moneda.setValue(oc.moneda);
+        if(!this.esEdicion)oc.detalles.forEach(d=>this.detalles.push(this.grupo(d)));
+        this.cargandoDependencia.set(false);
+      },
+      error:()=>this.fallo(rev,'No fue posible cargar las líneas de la orden.',()=>this.orden(id))
+    });
+  }
+
+  reintentar(){if(this.contextoVigente()&&!this.guardando())this.recuperar?.();}
+  private fallo(rev:number,mensaje:string,recuperar:()=>void){
+    if(!this.vigente(rev))return;
+    this.cargando.set(false);this.cargandoDependencia.set(false);this.errorEditor.set(mensaje);this.recuperar=recuperar;
+  }
+  agregar(){if(!this.guardando()&&!this.cargandoDependencia())this.detalles.push(this.grupo());}
+  quitar(i:number){if(!this.guardando())this.detalles.removeAt(i);}
+  detalle(i:number){
+    if(this.guardando())return;
+    const group=this.detalles.at(i),d=this.detallesOrden().find(x=>x.id===Number(group?.get('ordenCompraDetalleId')?.value));
+    if(d)group.patchValue({cantidadFacturada:d.cantidadOrdenada,precioUnitario:d.precioUnitario,descuento:d.descuento,impuesto:d.impuesto});
+  }
+  guardar(){
+    if(this.guardando()||this.cargando()||this.cargandoDependencia()||this.errorEditor())return;
+    if(!this.puedeGuardar()){this.snack.open('No tiene permiso para esta acción.','Cerrar',{duration:3500});return;}
+    if(this.form.invalid||!this.detalles.length){this.form.markAllAsTouched();this.snack.open('Complete los datos requeridos.','Cerrar',{duration:3500});return;}
+    const r=this.form.getRawValue(),fecha=this.iso(r.fechaEmisionUtc||''),vencimiento=r.fechaVencimientoUtc?this.iso(r.fechaVencimientoUtc):null;
+    const comprobados=new Set(this.detallesOrden().map(x=>x.id));
+    if(!fecha||(r.fechaVencimientoUtc&&!vencimiento)||(vencimiento&&vencimiento<fecha)||!r.numeroFactura?.trim()||!r.moneda?.trim()
+      ||!r.detalles.every((d:any)=>comprobados.has(Number(d.ordenCompraDetalleId))&&[d.cantidadFacturada,d.precioUnitario,d.descuento||0,d.impuesto||0].every(x=>Number.isFinite(Number(x))))){
+      this.snack.open('Revise el número, las fechas y las líneas de la factura.','Cerrar',{duration:5000});return;
+    }
+    const payload:FacturaProveedorFormValue={proveedorId:Number(r.proveedorId),ordenCompraId:Number(r.ordenCompraId),numeroFactura:r.numeroFactura.trim(),fechaEmisionUtc:fecha,fechaVencimientoUtc:vencimiento,moneda:r.moneda.trim().toUpperCase(),referenciaFiscal:r.referenciaFiscal?.trim()||null,observaciones:r.observaciones?.trim()||null,detalles:r.detalles.map((d:any)=>({ordenCompraDetalleId:Number(d.ordenCompraDetalleId),cantidadFacturada:Number(d.cantidadFacturada),precioUnitario:Number(d.precioUnitario),descuento:Number(d.descuento||0),impuesto:Number(d.impuesto||0),observacion:d.observacion?.trim()||null}))};
+    const rev=this.revision,id=this.facturaId;
+    this.guardando.set(true);
+    const q=id===undefined?this.service.create(payload):this.service.update(id,payload);
+    q.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:x=>{
+        if(!this.vigente(rev))return;
+        this.guardando.set(false);
+        if(!this.puedeGuardar())return;
+        const saved=x.data?.id;
+        if(!x.success||typeof saved!=='number'||!Number.isSafeInteger(saved)||saved<=0||(id!==undefined&&id!==saved)){
+          this.snack.open(x.success?'No se pudo comprobar el guardado.':x.message||'No fue posible guardar.','Cerrar',{duration:5000});return;
+        }
+        void this.router.navigate(['/facturas-proveedor',saved]);
+      },
+      error:e=>{
+        if(!this.vigente(rev))return;
+        this.guardando.set(false);this.snack.open(e.error?.detail||e.error?.message||'No fue posible guardar.','Cerrar',{duration:5000});
+      }
+    });
+  }
   private grupo(d?:any){return this.fb.group({ordenCompraDetalleId:[d?.ordenCompraDetalleId??d?.id??null,Validators.required],cantidadFacturada:[d?.cantidadFacturada??d?.cantidadOrdenada??0,[Validators.required,Validators.min(.0001)]],precioUnitario:[d?.precioUnitario??0,[Validators.required,Validators.min(0)]],descuento:[d?.descuento??0,Validators.min(0)],impuesto:[d?.impuesto??0,Validators.min(0)],observacion:[d?.observacion??null]});}
-  private recalcular(){let t=0;this.detalles.controls.forEach(c=>t+=Number(c.get('cantidadFacturada')?.value||0)*Number(c.get('precioUnitario')?.value||0)-Number(c.get('descuento')?.value||0)+Number(c.get('impuesto')?.value||0));this.total.set(t);}private iso(v:string){return new Date(`${v}T00:00:00`).toISOString();}private fallo(){this.cargando.set(false);this.snack.open('No fue posible cargar la factura.','Cerrar',{duration:3500});void this.router.navigate(['/facturas-proveedor']);}
+  private recalcular(){let t=0;this.detalles.controls.forEach(c=>t+=Number(c.get('cantidadFacturada')?.value||0)*Number(c.get('precioUnitario')?.value||0)-Number(c.get('descuento')?.value||0)+Number(c.get('impuesto')?.value||0));this.total.set(t);}
+  private iso(value:string):string|null{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+    const date=new Date(value+'T00:00:00.000Z');
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?date.toISOString():null;
+  }
 }
 
 @Component({
