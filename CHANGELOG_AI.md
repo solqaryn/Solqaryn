@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — QA-UI-02: conciliación de Permisos
+
+- Catálogo de Permisos comprobado en QA a 390 y 1280 px, sin hallazgos ni escrituras; se conserva la medición válida de escritorio del primer intento. No se acreditan ediciones ni cambios de roles. Quedan 44 rutas sin medir.
+
 ## 2026-12-16 Honduras — QA-UI-02: evidencia de detalle y edición de Ventas
 
 - Conciliadas cuatro comprobaciones a 390 y 1280 px, sin hallazgos ni escrituras. Foco visible y no obstruido en edición. Datos simulados, no persistidos. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49933694559/job/153903607120). Sin cambios de aplicación ni de QA-UI-01; quedan 45 rutas sin medir.

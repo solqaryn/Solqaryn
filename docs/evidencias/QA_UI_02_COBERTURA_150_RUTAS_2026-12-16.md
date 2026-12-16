@@ -1,6 +1,6 @@
 # QA-UI-02 — Conciliación de accesibilidad e iconografía por ruta
 
-**Estado: abierto. Corte 2026-12-16 17:42 Honduras.** 150 rutas canónicas: 98 con barrido inicial sin hallazgos a ambos tamaños, siete adicionales verificadas con lecturas simuladas de navegador y 45 todavía sin medición. Las simuladas no acreditan persistencia, datos reales ni accesibilidad integral. QA-UI-01 conserva 150/150 funcionales.
+**Estado: abierto. Corte 2026-12-16 17:51 Honduras.** 150 rutas canónicas: 99 con barrido inicial sin hallazgos a ambos tamaños, siete adicionales verificadas con lecturas simuladas de navegador y 44 todavía sin medición. Las simuladas no acreditan persistencia, datos reales ni accesibilidad integral. QA-UI-01 conserva 150/150 funcionales.
 
 El barrido inicial de sólo lectura observa el árbol de accesibilidad para nombres de controles, idioma/estructura, navegación básica por Tab y medidas de iconos visibles. No demuestra por sí solo contraste efectivo en cada estado, lector de pantalla, foco dentro del contenido o todos los componentes y variantes. El foco en un campo del formulario, no completamente obstruido, se anota aparte cuando el caso lo exigió. Las corridas con hallazgos preservan la evidencia individual válida, pero no se tratan como aprobadas globalmente.
 
@@ -58,7 +58,7 @@ El barrido inicial de sólo lectura observa el árbol de accesibilidad para nomb
 | `/roles` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | Pendiente de verificación específica o no aplica a formulario |
 | `/roles/nuevo` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49910011619/job/153820343487) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49910011619/job/153820343487) | Pendiente de verificación específica o no aplica a formulario |
 | `/roles/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
-| `/permisos` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
+| `/permisos` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49935341099/job/153909254023) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49934506255/job/153906378135) | Catálogo y pantalla en solo lectura; no se comprobó edición |
 | `/descuentos` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | Pendiente de verificación específica o no aplica a formulario |
 | `/descuentos/nuevo` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49910011619/job/153820343487) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49910011619/job/153820343487) | Pendiente de verificación específica o no aplica a formulario |
 | `/descuentos/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
