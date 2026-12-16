@@ -1,0 +1,120 @@
+name: QA - Lote 55 residual poblado LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote55-poblado-residual.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '657650f9bb0cf5ad0c1037e704f2a89511b54d49' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 657650f9bb0cf5ad0c1037e704f2a89511b54d49
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui01-equivalence/receipt-lote55-residual-detail.mjs' '.github/qa/qa-ui01-equivalence/receipt-lote55-residual-form.mjs' '.github/workflows/qa-ui01-lote55-poblado-residual.yml' | sort)"
+
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet c7ea09b606aa7858b2be1d9c4c3331a254adaa2d HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49726172510 | jq -e '.head_sha=="c7ea09b606aa7858b2be1d9c4c3331a254adaa2d" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49726172510/jobs?per_page=100' | jq -e '[.jobs[] | select(.name=="verify-required-closure" and .head_sha=="c7ea09b606aa7858b2be1d9c4c3331a254adaa2d" and .conclusion=="success")] | length==1'
+          gh run view 49726172510 --repo solqaryn/Solqaryn --job "$(gh api 'repos/solqaryn/Solqaryn/actions/runs/49726172510/jobs?per_page=100' --jq '.jobs[] | select(.name=="verify-required-closure") | .id')" --log | grep -E 'QA_REQUIRED_CLOSURE=PASS[[:space:]]*$'
+          git diff --quiet f630e6a8a555c415434c8e2809d4fad36eff0511 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49733010186 | jq -e '.head_sha=="f630e6a8a555c415434c8e2809d4fad36eff0511" and .head_branch=="qa" and .conclusion=="success"'
+          gh run view 49733010186 --repo solqaryn/Solqaryn --job 153203355193 --log | grep -E 'QA_LOTE55_REAL=PASS cases=10[[:space:]]*$'
+          gh run view 49733010186 --repo solqaryn/Solqaryn --job 153205517863 --log | grep -E 'QA_LOTE55_REAL_CLOSURE=PASS[[:space:]]*$'
+          gh run view 49785692832 --repo solqaryn/Solqaryn --job 153380021815 --log | grep -E 'QA55_SYNTHETIC_READY=PASS approved=101 draft_receipts=1 tenant=1[[:space:]]*$'
+          node --check .github/qa/qa-ui01-equivalence/receipt-lote55-residual-detail.mjs
+          node --check .github/qa/qa-ui01-equivalence/receipt-lote55-residual-form.mjs
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa55-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QA55_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QA55 stable deployment unavailable')
+          PY
+      - name: Validar el detalle poblado y saldo de la página 2 sin escrituras
+        timeout-minutes: 36
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$QA_LIVE_TENANT" = 1
+          node .github/qa/qa-ui01-equivalence/receipt-lote55-residual-detail.mjs
+          node .github/qa/qa-ui01-equivalence/receipt-lote55-residual-form.mjs
+      - name: Identidad final y cobertura exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa55-identity.json').read_text())
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
+          d=json.loads((p/'qa-receipt-live-results.json').read_text()); f=json.loads((p/'qa-receipt-form-live-results.json').read_text())
+          for e in (d,f):
+              assert e['sha']==head and e['environment']=='QA' and e['viewports']==16 and e['businessWrites']==0 and e['anonymousRoutes']==1
+          assert d['populatedDetail']=='PASS' and d['details']==[{'state':'Borrador','cancelDialog':'PASS'}]
+          assert f['catalog']=='POPULATED' and f['laterPage']==f['orderBalance']==f['balanceRecovery']==f['cancel']=='PASS'
+          print('QA55_LIVE_COMPLEMENT=PASS detail=real draft=1 pending_balance=real later_page=2 writes=0')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote55-poblado-residual
+          path: |
+            ${{ runner.temp }}/qa-receipt-live-results.json
+            ${{ runner.temp }}/qa-receipt-form-live-results.json
+            ${{ runner.temp }}/qa55-identity.json
+          if-no-files-found: error
+          retention-days: 14
