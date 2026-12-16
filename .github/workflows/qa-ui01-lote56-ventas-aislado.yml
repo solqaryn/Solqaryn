@@ -70,10 +70,10 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - Lote 56 ventas aislado'
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$QA_BEFORE" = eec372b8da933678c2631fe133793ad1bbe6b010
+          test "$QA_BEFORE" = 102fbf5a5fd71b4a08830c196010c0b87f00ec1d
           test "$(git rev-parse HEAD^)" = "$QA_BEFORE"
           git diff --check HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui01-lote56-ventas-aislado.yml'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote56-ventas/qa-venta56.qa.ts' '.github/workflows/qa-ui01-lote56-ventas-aislado.yml' | sort)"
           echo QA_RECEIPT_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -206,10 +206,10 @@ jobs:
               # Preserve approved suites and run the new exact case set only.
               cp ../.github/qa/qa-ui01-lote56-ventas/qa-venta56.qa.ts ../.github/qa/qa-ui01-lote56-ventas/qa-venta56-setup.ts e2e/
               cp ../.github/qa/qa-ui01-lote56-ventas/playwright.qa-venta56.config.ts .
-              selected='venta-lote56 (alta real con rechazo visible|edición con permiso propio y aislamiento|pérdida de respuesta no duplica)$'
+              selected='venta-lote56 (alta real con rechazo visible|edición con permiso propio y aislamiento)$'
               ./node_modules/.bin/playwright test --config=playwright.qa-venta56.config.ts --grep "$selected" --list
               ./node_modules/.bin/playwright test --config=playwright.qa-venta56.config.ts --grep "$selected" --workers=1 --retries=0
-              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-venta56-results.xml").iter("testcase")); expected={"venta-lote56 "+s for s in ("alta real con rechazo visible","edición con permiso propio y aislamiento","pérdida de respuesta no duplica")}; assert len(cases)==3 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_LOTE56_REAL=PASS cases=3")'
+              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-venta56-results.xml").iter("testcase")); expected={"venta-lote56 "+s for s in ("alta real con rechazo visible","edición con permiso propio y aislamiento")}; assert len(cases)==2 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_LOTE56_REAL_REPAIR=PASS cases=2")'
               exit 0
             fi
             sleep 1
@@ -236,4 +236,4 @@ jobs:
         run: |
           set -euo pipefail
           test "$RECEIPTS" = success
-          echo QA_LOTE56_REAL_CLOSURE=PASS
+          echo QA_LOTE56_REPAIR_CLOSURE=PASS

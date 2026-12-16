@@ -75,8 +75,8 @@ async function confirm(page:Page){
  await page.getByRole('dialog').getByRole('button',{name:'Guardar',exact:true}).click();
 }
 async function geometry(page:Page){
- for(const width of RESPONSIVE_VIEWPORTS){
-  await page.setViewportSize({width,height:900});await expect(editor(page).getByRole('button',{name:'Guardar borrador',exact:true})).toBeVisible();
+ for(const {width,height} of RESPONSIVE_VIEWPORTS){
+  await page.setViewportSize({width,height});await expect(editor(page).getByRole('button',{name:'Guardar borrador',exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(2);
  }
  await page.setViewportSize({width:1280,height:900});
