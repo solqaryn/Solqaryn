@@ -104,13 +104,17 @@ try {
   await page.setViewportSize({width:390,height:844});
  }
  async function rejectSave(method,target,where,observaciones){
-  await note.fill(observaciones);
+  stage=method+'-fill-observation';await note.fill(observaciones);
+  stage=method+'-wait-save-ready';
   await expect(save).toBeEnabled();
   const message=method==='POST'?'QA51 rechazo de alta':'QA51 rechazo de edicion';
   planned={method,path:target,note:observaciones,message};
+  stage=method+'-request-and-rejection';
   const [r]=await Promise.all([page.waitForResponse(r=>isApi(r,target,method)),save.click()]);
   assert((await r.json()).success===false);
-  await expect(page.locator('.mat-mdc-snack-bar-label').filter({hasText:message})).toBeVisible();
+  stage=method+'-reject-alert';
+  await expect(page.locator('.mat-mdc-snack-bar-label').filter({hasText:message})).toHaveText(message);
+  stage=method+'-retain-route-and-draft';
   await at(where);await expect(note).toHaveValue(observaciones);await expect(save).toBeEnabled();
  }
  stage='real-reads';
@@ -119,12 +123,17 @@ try {
  await apiRead(endpoint+'/'+missing,404);
  await nav(editPath);await at(path);await expect(host).toHaveCount(0);
  mark('REAL_READS_AND_MISSING_EDIT');
- stage='controlled-create';controlled=true;await nav(createPath);
+ stage='create-route';controlled=true;await nav(createPath);
+ await expect(host.getByRole('heading',{name:'Nueva factura de proveedor',exact:true})).toBeVisible();
+ stage='create-select-provider';
  await select(host.locator('mat-select[formcontrolname="proveedorId"]'),provider.nombre);
+ stage='create-select-order';
  await select(orderField,order.numeroOrden);
+ stage='create-line-hydration';
  await expect(host.locator('input[formcontrolname="cantidadFacturada"]')).toHaveValue('4');
  await number.fill(invoice.numeroFactura);
- await layout();await rejectSave('POST',endpoint,createPath,'QA51 alta conserva texto');mark('CONTROLLED_CREATE');
+ stage='create-responsive';await layout();
+ stage='create-save';await rejectSave('POST',endpoint,createPath,'QA51 alta conserva texto');mark('CONTROLLED_CREATE');
  stage='controlled-edit';readFailure=true;await nav(editPath);
  await expect(host.getByRole('alert')).toContainText('No fue posible cargar la factura');
  await expect(save).toBeDisabled();
@@ -135,5 +144,12 @@ try {
  stage='logout';controlled=false;await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);await expect(login).toBeVisible();mark('LOGOUT');
  assert(evidence.unexpectedWrites===0&&evidence.simulatedSaves===2&&evidence.authenticReads===2);
  evidence.result='PASS';await ctx.close();
-}catch{evidence.failureStage=stage;console.error('QA51_FAILURE_STAGE='+stage);process.exitCode=1;}
+}catch(error){
+ evidence.failureStage=stage;
+ const frame=String(error?.stack??'').match(/qa-lote51-facturas-live\.mjs:(\d+):\d+/);
+ evidence.failureLine=frame?Number(frame[1]):null;
+ evidence.failureClass=['AssertionError','TimeoutError','TypeError','Error'].includes(error?.name)?error.name:'Other';
+ console.error('QA51_FAILURE_STAGE='+stage+' class='+evidence.failureClass+' line='+(evidence.failureLine??'unknown')+' reads='+evidence.authenticReads+' simulatedSaves='+evidence.simulatedSaves+' unexpectedWrites='+evidence.unexpectedWrites);
+ process.exitCode=1;
+}
 finally{await browser.close();writeFileSync(resolve(env.RUNNER_TEMP,'qa51-evidence.json'),JSON.stringify(evidence)+'\n');}

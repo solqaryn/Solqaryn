@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: diagnóstico preciso del alta simulada
+
+- La corrida 49698925460 acreditó identidad, permisos y lecturas reales. El alta simulada se detuvo sin identificar a nivel de paso qué condición falló. Se separan selección de proveedor/orden, carga de líneas, geometría, envío, aviso y conservación del borrador. Se registra únicamente etapa, clase de error, línea del arnés y conteos sin datos comerciales ni secretos; se verifica el contenido exacto del aviso. No se quitan controles ni se cambia el aplicativo. Queda abierta la certificación.
+
 ## 2026-12-15 Honduras — Lote 51: complemento de facturas desplegadas, sin escrituras
 
 - Se agrega una prueba focalizada exclusivamente en alta y edición de facturas de proveedor. Verifica revisión y autoridad desde QA desplegado, lecturas reales y 404, escenarios controlados de carga/recuperación, rechazo de guardado, bloqueo de estado no editable, 16 anchos por formulario y salida, con cero escrituras comerciales. La persistencia se acredita separadamente con el JUnit de MySQL descartable. No se modifica la matriz antes de la evidencia completa.
