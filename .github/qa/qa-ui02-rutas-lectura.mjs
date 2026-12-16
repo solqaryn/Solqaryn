@@ -81,7 +81,7 @@ try{
     return null;
   };
   const id=missing-1, productId=2147483611, variantId=2147483612, clienteId=2147483610, marker='QA UI02 borrador sintético';
-  const line={id:31,productoId,productoNombreSnapshot:'QA producto sintético',cantidad:2,precioUnitario:12.5,total:25};
+  const line={id:31,productoId:productId,productoNombreSnapshot:'QA producto sintético',cantidad:2,precioUnitario:12.5,total:25};
   const quote={id,clienteId,clienteNombreSnapshot:'QA cliente sintético',estado:1,total:25,observaciones:marker,detalles:[line]};
   const order={...quote,cotizacionId:clienteId,facturado:false,detalles:[{...line,productoVarianteId:variantId}]};
   const routes=[
@@ -139,7 +139,8 @@ try{
   await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===8&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
- console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
+ const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
+ console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name+' line='+(frame?.[1]??'unknown'));
  process.exitCode=1;
 }
 finally{await browser.close();writeFileSync(resolve(env.RUNNER_TEMP,'qa-ui02-evidence.json'),JSON.stringify(evidence)+'\n');}
