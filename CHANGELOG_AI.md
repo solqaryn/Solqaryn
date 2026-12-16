@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 61 QA certificado
+
+- Certificadas la consulta por ID, el alta y el detalle de notas de crédito de clientes. CI y cuatro barridos, 7 unitarias, 3 casos en MySQL aislado y QA desplegado sin escrituras. Matriz 148/150, dos pendientes; 54/54 prioritarias. Sin cambios fiscales, de esquema ni IAM.
+
 ## 2026-12-16 Honduras — Lote 61 QA: evidencia de pérdida de respuesta
 
 - Añadida una regresión por fallo de transporte que conserva el formulario y bloquea un segundo POST. Sin cambio en aplicación, schema ni configuración de entornos.
