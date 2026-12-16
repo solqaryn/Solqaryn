@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 54: evidencia complementaria de notas de proveedor
+
+- Arneses exclusivos de QA para guardado, relectura, aislamiento y reintento por número de nota con MySQL descartable, más lectura autenticada y rechazos controlados en QA desplegado sin escrituras comerciales.
+- Cambio sólo de pruebas y documentación; sin cambios de aplicación, esquema, IAM, migraciones ni datos compartidos. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 54 QA: formularios de notas de crédito de proveedor
 
 - Alta y edición verifican contexto, identidad de borrador, vínculos, fecha UTC y montos. Ningún cambio en el detalle, listado, registro o anulación.
