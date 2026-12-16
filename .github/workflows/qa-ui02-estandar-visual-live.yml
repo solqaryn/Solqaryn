@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '28090fff5ce265ba6bc9f9c05ab89ee198045bdc' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '293683e211b152d8fc6467493c4c021f07c55e2b' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 28090fff5ce265ba6bc9f9c05ab89ee198045bdc
+          test "$(git rev-parse HEAD^)" = 293683e211b152d8fc6467493c4c021f07c55e2b
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-estandar-visual-live.mjs' '.github/workflows/qa-ui02-estandar-visual-live.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -92,6 +92,7 @@ jobs:
           expected={(p,w,r) for p in ('claro','oscuro','mixto') for w in (390,1280) for r in ('/ordenes-compra','/periodos-contables','/cuentas-por-cobrar')}
           assert len(e['matrix'])==18 and {(i['palette'],i['width'],i['path']) for i in e['matrix']}==expected
           assert e['feedback']['simulatedResponse']==503 and e['feedback']['realRecovery']==200 and e['feedback']['intercepted']==1 and e['feedback']['state'] in ('table','empty')
+          assert e['motion']['matched'] and len(e['motion']['nodes'])==2
           assert e['unexpectedWrites']==0 and e['result']=='PASS'
           print('QAUI02_TRANSVERSAL_SAMPLE=PASS palettes=3 routes=3 widths=2 cases=18 writes=0')
           PY

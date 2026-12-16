@@ -245,8 +245,20 @@ try{
   await expect(page.getByRole('button',{name:'Cerrar menú',exact:true})).toBeFocused();
   await page.keyboard.press('Escape');await expect(page.locator('#menu-toggle')).toBeFocused();
   await expect(page.locator('#menu-toggle')).toHaveAttribute('aria-expanded','false');
+  stage='reduced-motion-computed';
   await page.emulateMedia({reducedMotion:'reduce'});
-  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--motion-normal').trim()),'0.01ms');
+  const motion=await page.evaluate(()=>{
+    const nodeIds=['#menu-toggle','main#main-content'];
+    const toMs=x=>x.trim().endsWith('ms')?parseFloat(x):x.trim().endsWith('s')?parseFloat(x)*1000:NaN;
+    return {matched:matchMedia('(prefers-reduced-motion: reduce)').matches,nodes:nodeIds.map(selector=>{
+      const node=document.querySelector(selector);if(!node)return null;
+      const style=getComputedStyle(node);
+      return {selector,animation:style.animationDuration.split(',').map(toMs),transition:style.transitionDuration.split(',').map(toMs),scroll:style.scrollBehavior};
+    })};
+  });
+  evidence.motion=motion;
+  assert(motion.matched&&motion.nodes.every(n=>n&&n.scroll==='auto'&&[...n.animation,...n.transition].every(ms=>Number.isFinite(ms)&&ms>=0&&ms<=0.011)),'Movimiento reducido en controles reales');
+
   mark('KEYBOARD_AND_REDUCED_MOTION');
   assert(evidence.matrix.length===18&&evidence.unexpectedWrites===0);
   stage='logout';await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
