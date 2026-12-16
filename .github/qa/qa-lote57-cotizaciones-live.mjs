@@ -71,7 +71,7 @@ try{
   const notes=host.getByLabel('Observaciones'),button=host.getByRole('button',{name:'Guardar',exact:true}),alert=host.getByTestId('cotizacion-guardado-error');
   const exact=(u,p)=>u.origin===base&&u.pathname===p;
   const fake=(r,data)=>r.fulfill({status:200,json:{success:true,data,message:'',errors:[]},headers:{'x-solqaryn-environment':'QA'}});
-  let mode='none',planned=null,held=false,delivered=false,release=null;
+  let mode='none',planned=null,held=false,delivered=false,release=null,detailReads=0;
   const pause=new Promise(r=>{release=r;});
   await page.route(u=>u.origin===base&&['/api/clientes/activos','/api/productos',endpoint,endpoint+'/'+missing,endpoint+'/'+missingB,endpoint+'/'+missingB+'/enviar'].includes(u.pathname),async r=>{
     const req=r.request(),u=new URL(req.url()),method=req.method();
@@ -80,7 +80,7 @@ try{
     if(method==='GET'&&exact(u,'/api/clientes/activos')){await fake(r,[cliente]);return;}
     if(method==='GET'&&exact(u,'/api/productos')){assert(u.searchParams.get('page')==='1'&&u.searchParams.get('pageSize')==='100');await fake(r,{items:[producto],page:1,pageSize:100,totalCount:1,totalPages:1});return;}
     if(method==='GET'&&exact(u,endpoint+'/'+missing)&&mode==='edit'){held=true;await pause;try{await fake(r,draft(missing,'QA57 versión A'));}catch(error){if(!/aborted|already handled|canceled/i.test(String(error)))throw error;}finally{delivered=true;}return;}
-    if(method==='GET'&&exact(u,endpoint+'/'+missingB)&&['edit','detail'].includes(mode)){await fake(r,draft(missingB,'QA57 versión B'));return;}
+    if(method==='GET'&&exact(u,endpoint+'/'+missingB)&&['edit','detail'].includes(mode)){if(mode==='detail')detailReads++;await fake(r,draft(missingB,'QA57 versión B'));return;}
     if(planned&&planned.method===method&&planned.path===u.pathname){
       if(planned.note!==undefined){const body=req.postDataJSON();assert(body.clienteId===clienteId&&body.observaciones===planned.note);if(method==='PUT')assert(body.id===missingB);}
       const message=planned.message;planned=null;evidence.simulatedSaves++;
@@ -123,7 +123,16 @@ try{
     planned={method:'POST',path:endpoint+'/'+missingB+'/enviar',message:'QA57 transición rechazada'};
     await send.click();
     await expect.poll(()=>planned===null).toBe(true);
-    await expect(detail.getByText('QA57 versión B',{exact:true})).toBeVisible();
+    stage='detail-uncertain-after-send';
+    await expect(detail.getByText('No fue posible verificar el resultado de la operación. Consulta el documento antes de volver a realizarla.',{exact:true})).toBeVisible();
+    await expect(send).toHaveCount(0);
+    const antes=detailReads;
+    stage='detail-reread';
+    await detail.getByRole('button',{name:'Reintentar',exact:true}).click();
+    await expect.poll(()=>detailReads).toBe(antes+1);
+    await expect(title).toBeVisible();
+    await expect(observation).toHaveText(/^Observaciones:\s*QA57 versión B$/);
+    await expect(send).toBeEnabled();
   }else await expect(send).toHaveCount(0);
   await expect(detail.getByRole('button',{name:'Aceptar',exact:true})).toHaveCount(0);
   evidence.detailCanSend=allowSend;mark('CONTROLLED_DETAIL');
