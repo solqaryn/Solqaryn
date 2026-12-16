@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 56 QA: cambio de borrador en una misma pantalla
+
+- Al cambiar el ID de edición sin desmontar el formulario, se limpia el borrador anterior, se carga únicamente el nuevo y se descartan respuestas o confirmaciones antiguas. Sin cambios de API, permisos, datos ni otras rutas. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-16 Honduras — Lote 56 QA: alta y edición de ventas
 
 - Valida identidad y éxito de borrador, descarta cálculos obsoletos, muestra el rechazo junto al formulario y bloquea repetir un guardado de resultado incierto hasta verificarlo. La vista previa de edición exige Ventas:Editar sobre borrador de la empresa; no otorga Crear. No modifica el listado, detalle, transiciones, esquema ni datos. MAPA_ARQUITECTURA: SIN_CAMBIO. Pendiente CI y validaciones de ambos formularios.
