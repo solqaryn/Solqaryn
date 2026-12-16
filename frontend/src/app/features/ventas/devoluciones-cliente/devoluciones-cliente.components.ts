@@ -14,7 +14,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import {
   CreateDevolucionCliente,
@@ -118,24 +117,111 @@ export class DevolucionesClienteListComponent implements OnInit {
     <mat-form-field appearance="outline"><mat-label>Venta ID</mat-label><input matInput type="number" min="1" formControlName="ventaId" data-testid="devolucion-venta-id"><mat-error>Venta requerida.</mat-error></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Factura ID (opcional)</mat-label><input matInput type="number" min="1" formControlName="facturaId"></mat-form-field>
     <mat-form-field class="span-2" appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput rows="2" maxlength="1000" formControlName="observaciones"></textarea></mat-form-field>
-    <div class="span-2 toolbar"><h2>Detalle</h2><button mat-stroked-button type="button" (click)="agregarDetalle()"><mat-icon>add</mat-icon>Agregar línea</button></div>
-    <div class="span-2 lines" formArrayName="detalles">@for(g of detalles.controls;track $index;let i=$index){<article class="line" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Venta detalle ID</mat-label><input matInput type="number" min="1" formControlName="ventaDetalleId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="1" formControlName="cantidad"></mat-form-field><mat-form-field appearance="outline"><mat-label>Resolución</mat-label><mat-select formControlName="resolucion"><mat-option [value]="1">Reintegro</mat-option><mat-option [value]="2">Cambio</mat-option><mat-option [value]="3">Crédito a favor</mat-option></mat-select></mat-form-field><button mat-icon-button type="button" (click)="quitarDetalle(i)" aria-label="Quitar línea"><mat-icon>delete</mat-icon></button></article>}</div>
-    @if(error()){<div class="span-2 state error" role="alert">{{error()}}</div>}
-    <div class="span-2 actions"><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button type="submit" [disabled]="saving()||form.invalid||detalles.length===0" data-testid="guardar-devolucion-cliente">@if(saving()){<mat-spinner diameter="20"></mat-spinner>}@else{<mat-icon>save</mat-icon>}Guardar borrador</button></div>
+    <div class="span-2 toolbar"><h2>Detalle</h2><button mat-stroked-button type="button" (click)="agregarDetalle()" [disabled]="saving()||incierto()"><mat-icon>add</mat-icon>Agregar línea</button></div>
+    <div class="span-2 lines" formArrayName="detalles">@for(g of detalles.controls;track $index;let i=$index){<article class="line" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Venta detalle ID</mat-label><input matInput type="number" min="1" formControlName="ventaDetalleId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="1" formControlName="cantidad"></mat-form-field><mat-form-field appearance="outline"><mat-label>Resolución</mat-label><mat-select formControlName="resolucion"><mat-option [value]="1">Reintegro</mat-option><mat-option [value]="2">Cambio</mat-option><mat-option [value]="3">Crédito a favor</mat-option></mat-select></mat-form-field><button mat-icon-button type="button" (click)="quitarDetalle(i)" [disabled]="saving()||incierto()" aria-label="Quitar línea"><mat-icon>delete</mat-icon></button></article>}</div>
+    @if(error()){<div class="span-2 state error" role="alert" data-testid="devolucion-cliente-error">{{error()}}</div>}
+    <div class="span-2 actions"><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button type="submit" [disabled]="saving()||(!incierto()&&(form.invalid||detalles.length===0))" data-testid="guardar-devolucion-cliente">@if(saving()){<mat-spinner diameter="20"></mat-spinner>}@else{<mat-icon>save</mat-icon>}{{incierto()?'Reintentar el mismo envío':'Guardar borrador'}}</button></div>
   </form></section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles:[`.page-shell{display:grid;gap:1rem;max-width:980px;margin:0 auto}.page-header,.toolbar,.actions,.line{display:flex;gap:1rem;align-items:center;justify-content:space-between}.page-header{align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.span-2{grid-column:1/-1}.lines{display:grid;gap:.75rem}.line{padding:1rem;border:1px solid rgba(127,127,127,.2);border-radius:12px}.line mat-form-field{flex:1}.error{color:var(--mat-sys-error,#b3261e)}@media(max-width:760px){.form-grid{grid-template-columns:1fr}.span-2{grid-column:1}.line,.page-header{flex-direction:column;align-items:stretch}}`]
 })
 export class DevolucionClienteFormComponent implements OnInit {
-  private readonly fb=inject(FormBuilder);private readonly service=inject(DevolucionClienteService);private readonly router=inject(Router);private readonly route=inject(ActivatedRoute);
-  readonly saving=signal(false);readonly error=signal('');
-  readonly form=this.fb.group({ventaId:[null as number|null,[Validators.required,Validators.min(1)]],facturaId:[null as number|null,[Validators.min(1)]],observaciones:[''],detalles:this.fb.array([])});
+  private readonly fb=inject(FormBuilder);
+  private readonly service=inject(DevolucionClienteService);
+  private readonly router=inject(Router);
+  private readonly route=inject(ActivatedRoute);
+  private readonly destroyRef=inject(DestroyRef);
+  private intento?: { key:string; signature:string; payload:CreateDevolucionCliente };
+  readonly saving=signal(false);
+  readonly error=signal('');
+  readonly incierto=signal(false);
+  readonly form=this.fb.group({ventaId:[null as number|null,[Validators.required,Validators.min(1)]],facturaId:[null as number|null,[Validators.min(1)]],observaciones:['',[Validators.maxLength(1000)]],detalles:this.fb.array([])});
   get detalles():FormArray{return this.form.controls.detalles as FormArray;}
-  ngOnInit():void{const ventaId=Number(this.route.snapshot.queryParamMap.get('ventaId'));if(Number.isInteger(ventaId)&&ventaId>0)this.form.controls.ventaId.setValue(ventaId);this.agregarDetalle();}
-  agregarDetalle():void{this.detalles.push(this.fb.group({ventaDetalleId:[null,[Validators.required,Validators.min(1)]],cantidad:[1,[Validators.required,Validators.min(1)]],resolucion:[1,[Validators.required]]}));}
-  quitarDetalle(i:number):void{if(this.detalles.length>1)this.detalles.removeAt(i);}
-  guardar():void{if(this.form.invalid||!this.detalles.length){this.form.markAllAsTouched();return;}const raw=this.form.getRawValue();const value:CreateDevolucionCliente={ventaId:Number(raw.ventaId),facturaId:raw.facturaId?Number(raw.facturaId):null,observaciones:raw.observaciones?.trim()||null,detalles:(raw.detalles??[]).map((d:any)=>({ventaDetalleId:Number(d.ventaDetalleId),cantidad:Number(d.cantidad),resolucion:Number(d.resolucion) as TipoResolucionDevolucionCliente}))};this.saving.set(true);this.error.set('');this.service.create(value).pipe(finalize(()=>this.saving.set(false))).subscribe({next:r=>{if(r.data?.id)this.router.navigate(['/devoluciones-clientes',r.data.id]);else this.router.navigate(['/devoluciones-clientes']);},error:()=>this.error.set('No fue posible guardar la devolución. Verifica la venta, las cantidades y vuelve a intentar.')});}
-  volver():void{this.router.navigate(['/devoluciones-clientes']);}
+
+  ngOnInit():void {
+    const raw=this.route.snapshot.queryParamMap.get('ventaId');
+    if(raw && /^[1-9][0-9]{0,9}$/.test(raw)&&idComercial(Number(raw))) this.form.controls.ventaId.setValue(Number(raw));
+    this.agregarDetalle();
+  }
+
+  agregarDetalle():void {
+    if(this.saving()||this.incierto()) return;
+    this.detalles.push(this.fb.group({ventaDetalleId:[null,[Validators.required,Validators.min(1)]],cantidad:[1,[Validators.required,Validators.min(1)]],resolucion:[1,[Validators.required]]}));
+  }
+
+  quitarDetalle(i:number):void {
+    if(!this.saving()&&!this.incierto()&&Number.isInteger(i)&&i>=0&&i<this.detalles.length&&this.detalles.length>1) this.detalles.removeAt(i);
+  }
+
+  private generarClave():string {
+    const uuid=globalThis.crypto?.randomUUID?.();
+    return 'devolucion-cliente:'+(uuid??(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)));
+  }
+
+  private valor():CreateDevolucionCliente|null {
+    if(this.form.invalid||!this.detalles.length){this.form.markAllAsTouched();return null;}
+    const raw=this.form.getRawValue();
+    const ventaId=raw.ventaId,facturaId=raw.facturaId??null;
+    const lines=this.detalles.getRawValue() as {ventaDetalleId:unknown;cantidad:unknown;resolucion:unknown}[];
+    if(!idComercial(ventaId)||(facturaId!==null&&!idComercial(facturaId))) return null;
+    const used=new Set<number>(),detalles:CreateDevolucionCliente['detalles']=[];
+    for(const l of lines){
+      if(!idComercial(l.ventaDetalleId)||!idComercial(l.cantidad)||used.has(l.ventaDetalleId)||
+          (l.resolucion!==1&&l.resolucion!==2&&l.resolucion!==3)) return null;
+      used.add(l.ventaDetalleId);
+      detalles.push({ventaDetalleId:l.ventaDetalleId,cantidad:l.cantidad,resolucion:l.resolucion});
+    }
+    detalles.sort((a,b)=>a.ventaDetalleId-b.ventaDetalleId);
+    return {ventaId,facturaId,observaciones:raw.observaciones?.trim()||null,detalles};
+  }
+
+  guardar():void {
+    if(this.saving()) return;
+    const reintento=this.incierto();
+    if(!reintento){
+      const payload=this.valor();
+      if(!payload){this.error.set('Verifica los identificadores, las cantidades y las líneas sin duplicados.');return;}
+      const signature=JSON.stringify(payload);
+      if(this.intento?.signature!==signature) this.intento={payload,signature,key:this.generarClave()};
+    }
+    const intento=this.intento;
+    if(!intento) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.form.disable({emitEvent:false});
+    const noVerificado=()=>{
+      if(!this.saving()) return;
+      this.incierto.set(true);
+      this.saving.set(false);
+      this.error.set('No se pudo confirmar el guardado. Reintenta el mismo envío sin cambiar sus datos.');
+    };
+    this.service.create(intento.payload,intento.key).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:r=>{
+        if(!this.saving()) return;
+        const d=r?.data;
+        if(r?.success===true&&d&&idComercial(d.id)&&d.ventaId===intento.payload.ventaId&&
+            (d.facturaId??null)===(intento.payload.facturaId??null)){
+          this.incierto.set(true);
+          void this.router.navigate(['/devoluciones-clientes',d.id]).then(ok=>{
+            if(!this.destroyRef.destroyed&&!ok) noVerificado();
+          },()=>{if(!this.destroyRef.destroyed) noVerificado();});
+          return;
+        }
+        noVerificado();
+      },
+      error:e=>{
+        const status=e?.status;
+        if(!reintento&&[400,401,403,404,422].includes(status)){
+          this.saving.set(false);
+          this.form.enable({emitEvent:false});
+          this.error.set('No fue posible guardar la devolución. Verifica la venta, la factura y las cantidades antes de reenviar.');
+        }else noVerificado();
+      },
+      complete:()=>{if(!this.incierto()) noVerificado();}
+    });
+  }
+
+  volver():void { if(!this.saving()) void this.router.navigate(['/devoluciones-clientes']); }
 }
 
 @Component({

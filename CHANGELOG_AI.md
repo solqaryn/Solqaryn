@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 60 QA: Alta de devolución de cliente
+
+- Valida IDs Int32, cantidades y líneas únicas; confirma el resultado mediante envoltorio, venta y factura. Un guardado incierto retiene la clave y el contenido exactos sin permitir doble envío. Cinco regresiones dirigidas. No cambia listado, detalle, API, IAM ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.
+
 ## 2026-12-16 Honduras — Lote 59 certificado en QA
 
 - Certificadas Preparación de pedidos y consulta logística por ID. CI integral, seis unitarias, tres escenarios aislados y QA desplegado sin escrituras. Matriz: 143/150. MAPA_ARQUITECTURA: SIN_CAMBIO.
