@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — QA-UI-02: conciliación de Configuración de la empresa
+
+- El formulario empresarial pasó a 390 y 1280 px, sin hallazgos ni escrituras. El foco permaneció visible, nombrado y sin obstrucción tras estabilizar el desplazamiento nativo; el muestreo inicial inmediato observaba el campo aún fuera de pantalla. Sin cambios de aplicación, integraciones ni certificación funcional. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49936409751/job/153912925722). Quedan 43 rutas sin medir.
+
 ## 2026-12-16 Honduras — QA-UI-02: conciliación de Permisos
 
 - Catálogo de Permisos comprobado en QA a 390 y 1280 px, sin hallazgos ni escrituras; se conserva la medición válida de escritorio del primer intento. No se acreditan ediciones ni cambios de roles. Quedan 44 rutas sin medir.
