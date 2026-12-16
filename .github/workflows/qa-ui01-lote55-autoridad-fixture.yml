@@ -1,0 +1,69 @@
+name: QA - Lote 55 autoridad de plataforma
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-ui01-lote55-autoridad-fixture.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  authority:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'efefd037778bd72c98571a270c4eed4eb1ae1efe' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance, padre e identidad
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'efefd037778bd72c98571a270c4eed4eb1ae1efe'
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui01-lote55-autoridad-fixture.yml'
+      - name: Comprobar asignacion efectiva en transaccion de solo lectura
+        env:
+          QA_ACTOR: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          MYSQL_PWD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          test -n "$MYSQL_PWD"
+          docker pull mysql:8.4 >/dev/null
+          python3 - <<'PY'
+          import os, subprocess
+          actor=os.environ['QA_ACTOR'].strip()
+          assert 0<len(actor)<=100
+          actor_hex=actor.encode().hex()
+          sql=f"""START TRANSACTION READ ONLY;
+          SELECT IF(DATABASE()='solqaryn_qa' AND SUBSTRING_INDEX(CURRENT_USER(),'@',1)='solqaryn_qa_user' AND @@transaction_read_only=1,1,0);
+          SELECT COUNT(*) FROM Usuarios WHERE UPPER(NombreUsuario)=UPPER(CONVERT(UNHEX('{actor_hex}') USING utf8mb4)) AND Activo=1 AND Bloqueado=0 AND Eliminado=0;
+          SELECT EXISTS(
+            SELECT 1 FROM UsuarioRolesPlataforma a JOIN Usuarios u ON u.Id=a.UsuarioId
+            JOIN Roles r ON r.Id=a.RolId JOIN RolPermisos g ON g.RolId=r.Id JOIN Permisos p ON p.Id=g.PermisoId
+            WHERE UPPER(u.NombreUsuario)=UPPER(CONVERT(UNHEX('{actor_hex}') USING utf8mb4))
+              AND a.Activa=1 AND u.Activo=1 AND u.Bloqueado=0 AND u.Eliminado=0
+              AND r.Activo=1 AND r.Eliminado=0 AND r.Ambito=2 AND r.EmpresaId IS NULL
+              AND p.Activo=1 AND p.Eliminado=0 AND p.Ambito=2 AND p.Modulo=32 AND p.Accion=2);
+          ROLLBACK;"""
+          argv=['docker','run','--rm','-i','--network','host','-e','MYSQL_PWD','--entrypoint','mysql','mysql:8.4',
+                '--protocol=TCP','--ssl-mode=REQUIRED','--connect-timeout=12','--default-character-set=utf8mb4',
+                '--init-command=SET SESSION TRANSACTION READ ONLY','--batch','--skip-column-names',
+                '-h',os.environ['DB_HOST'],'-P',os.environ['DB_PORT'],'-u',os.environ['DB_USER'],os.environ['DB_NAME']]
+          result=subprocess.run(argv,input=sql,text=True,capture_output=True,timeout=40)
+          if result.returncode!=0: raise SystemExit('QA read-only authority query failed')
+          lines=result.stdout.splitlines()
+          assert len(lines)==3 and lines[:2]==['1','1'] and lines[2] in ('0','1')
+          print('QA55_PLATFORM_CREATE_EFFECTIVE='+('YES' if lines[2]=='1' else 'NO'))
+          print('QA55_PLATFORM_READ_ONLY=PASS')
+          PY
