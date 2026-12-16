@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — QA lote 52: abrir conciliación desde la orden de compra
+
+- Ruta protegida por Compras:Ver y enlace desde el detalle verificado; recibe ID de orden, no ID de Compra. Lectura GET existente; sin cambios API, escrituras, esquema ni migraciones.
+- La vista descarta respuestas obsoletas, separa error recuperable de ID inválido o falta de acceso y muestra diferencias de moneda con sus códigos. Se añade regresión Angular al CI existente; la certificación queda pendiente de los controles y QA desplegado.
+- MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 51 CERTIFICADO; cierre integral 01–51
 
 **Dictamen vigente: 126/150 rutas CERTIFICADAS (84 %), 24 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–51: 51/51 CERTIFICADOS.**

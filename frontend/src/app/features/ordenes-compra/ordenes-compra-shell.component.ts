@@ -3,7 +3,7 @@ import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -27,6 +27,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -161,6 +162,9 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
             <div class="row-actions">
               @if (esBorrador(orden) && permisosRuntime.puede('Compras', 'Editar')) {
                 <button mat-stroked-button type="button" (click)="editarOrden(orden.id)" [disabled]="accionLoading() || confirmando()"><mat-icon>edit</mat-icon> Editar</button>
+              }
+              @if (permisosRuntime.puede('Compras', 'Ver')) {
+                <a mat-stroked-button [routerLink]="['/ordenes-compra', orden.id, 'three-way-match']">Ver conciliación</a>
               }
               <button mat-icon-button type="button" (click)="cerrarDetalle()" aria-label="Cerrar detalle" [disabled]="accionLoading() || confirmando()"><mat-icon>close</mat-icon></button>
             </div>

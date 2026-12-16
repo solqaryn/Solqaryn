@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
@@ -9,7 +9,14 @@ import { MatTableModule } from '@angular/material/table';
 import { MatChipsModule } from '@angular/material/chips';
 import { ThreeWayMatchService } from '../../../services/three-way-match.service';
 import { ThreeWayMatchResultDto, ThreeWayMatchStatus, ThreeWayMatchDiscrepancyType } from '../../../core/models/three-way-match.model';
-import { finalize } from 'rxjs/operators';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, combineLatest, distinctUntilChanged, map, of, startWith, Subject, switchMap } from 'rxjs';
+import { TenantContextService, TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
+import { idComercial } from '../../../shared/detalle-documental/pagina-comercial';
+
+type MatchView =
+  | { kind: 'loading' | 'invalid' | 'missing' | 'denied' | 'error' }
+  | { kind: 'result'; value: ThreeWayMatchResultDto; context: TenantContextoVerificado };
 
 @Component({
   selector: 'app-three-way-match',
@@ -24,57 +31,57 @@ import { finalize } from 'rxjs/operators';
     MatChipsModule
 ],
   templateUrl: './three-way-match.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./three-way-match.component.scss']
 })
-export class ThreeWayMatchComponent implements OnInit {
-  ordenCompraId: number | null = null;
-  loading = false;
-  error: string | null = null;
-  result: ThreeWayMatchResultDto | null = null;
+export class ThreeWayMatchComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(ThreeWayMatchService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly retry = new Subject<void>();
+  private readonly requestView = toSignal(combineLatest([
+    this.route.paramMap.pipe(map(params => params.get('ordenCompraId')), distinctUntilChanged()),
+    toObservable(this.tenant.contextoVerificado),
+    this.retry.pipe(startWith(undefined))
+  ]).pipe(switchMap(([rawId, context]) => {
+    const id = rawId && /^[1-9]\d{0,9}$/.test(rawId) ? Number(rawId) : null;
+    if (!idComercial(id)) return of<MatchView>({ kind: 'invalid' });
+    if (!context) return of<MatchView>({ kind: 'denied' });
+    return this.api.getThreeWayMatchResult(id).pipe(
+      map(response => {
+        if (context !== this.tenant.contextoVerificado()) return { kind: 'denied' } as MatchView;
+        const value = response?.data;
+        if (response?.success !== true || !value || value.ordenCompraId !== id ||
+          ![ThreeWayMatchStatus.Pendiente, ThreeWayMatchStatus.Aprobado, ThreeWayMatchStatus.Discrepancia].includes(value.estado) ||
+          !Array.isArray(value.discrepancias) ||
+          (value.estado === ThreeWayMatchStatus.Discrepancia) !== (value.discrepancias.length > 0) ||
+          !value.discrepancias.every(line => line && typeof line.mensaje === 'string' &&
+            (idComercial(line.ordenCompraDetalleId) ||
+              (line.ordenCompraDetalleId === 0 && line.tipo === ThreeWayMatchDiscrepancyType.Moneda)) &&
+            [1, 2, 3, 4, 5].includes(line.tipo) &&
+            [line.esperadoOrdenado, line.valorRecepcion, line.valorFacturado].every(Number.isFinite))) {
+          return { kind: 'error' } as MatchView;
+        }
+        return { kind: 'result', value, context } as MatchView;
+      }),
+      catchError((error: { status?: number }) => of<MatchView>({
+        kind: error?.status === 404 ? 'missing' : error?.status === 401 || error?.status === 403 ? 'denied' : 'error'
+      })),
+      startWith({ kind: 'loading' } as MatchView)
+    );
+  })), { initialValue: { kind: 'loading' } as MatchView });
 
-  displayedColumns: string[] = ['tipo', 'esperado', 'recibidoFacturado', 'mensaje'];
-
-  ThreeWayMatchStatus = ThreeWayMatchStatus;
-  ThreeWayMatchDiscrepancyType = ThreeWayMatchDiscrepancyType;
-
-  constructor(
-    private route: ActivatedRoute,
-    private threeWayMatchService: ThreeWayMatchService
-  ) {}
-
-  ngOnInit(): void {
-    const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) {
-      this.ordenCompraId = parseInt(idParam, 10);
-      this.loadMatchResult();
-    } else {
-      this.error = 'ID de Orden de Compra no proporcionado';
-    }
-  }
+  readonly view = computed<MatchView>(() => {
+    const state = this.requestView();
+    return state.kind === 'result' && state.context !== this.tenant.contextoVerificado()
+      ? { kind: 'denied' } : state;
+  });
+  readonly displayedColumns = ['tipo', 'esperado', 'recibidoFacturado', 'mensaje'];
+  readonly ThreeWayMatchStatus = ThreeWayMatchStatus;
+  readonly ThreeWayMatchDiscrepancyType = ThreeWayMatchDiscrepancyType;
 
   loadMatchResult(): void {
-    if (!this.ordenCompraId) return;
-
-    this.loading = true;
-    this.error = null;
-    this.result = null;
-
-    this.threeWayMatchService.getThreeWayMatchResult(this.ordenCompraId)
-      .pipe(finalize(() => this.loading = false))
-      .subscribe({
-        next: (response) => {
-          if (response.success && response.data) {
-            this.result = response.data;
-          } else {
-            this.error = response.message || 'Error al cargar el resultado de conciliación';
-          }
-        },
-        error: (err) => {
-          console.error('Error fetching three-way match', err);
-          this.error = err.error?.message || 'Error de conexión al cargar la conciliación';
-        }
-      });
+    if (this.view().kind === 'error') this.retry.next();
   }
 
   getStatusClass(status: ThreeWayMatchStatus): string {

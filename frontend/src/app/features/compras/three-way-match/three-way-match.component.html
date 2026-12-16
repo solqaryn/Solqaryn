@@ -1,31 +1,42 @@
 <div class="three-way-match-container">
   <div class="header-actions">
-    <button mat-icon-button routerLink="../../" aria-label="Volver a Compras">
+    <button mat-icon-button routerLink="/ordenes-compra" aria-label="Volver a Órdenes de compra">
       <mat-icon>arrow_back</mat-icon>
     </button>
-    <h1>Conciliación Three-way Match</h1>
+    <h1>Conciliación de orden de compra</h1>
   </div>
 
-  @if (loading) {
-    <div class="loading-container">
+  @let estadoVista = view();
+  @if (estadoVista.kind === 'loading') {
+    <div class="loading-container" role="status">
       <mat-spinner diameter="40"></mat-spinner>
       <p>Cargando resultado de conciliación...</p>
     </div>
   }
 
-  @if (error) {
+  @if (estadoVista.kind !== 'loading' && estadoVista.kind !== 'result') {
     <div class="error-container">
       <mat-card class="error-card">
         <mat-card-content>
           <mat-icon color="warn">error</mat-icon>
-          <p>{{ error }}</p>
-          <button mat-stroked-button color="primary" (click)="loadMatchResult()">Reintentar</button>
+          <p role="alert">
+            @switch (estadoVista.kind) {
+              @case ('invalid') { El identificador de la orden no es válido. }
+              @case ('missing') { No se encontró la orden de compra. }
+              @case ('denied') { No tenés acceso a la conciliación de esta orden. }
+              @default { No fue posible cargar la conciliación. }
+            }
+          </p>
+          @if (estadoVista.kind === 'error') {
+            <button mat-stroked-button color="primary" (click)="loadMatchResult()">Reintentar</button>
+          }
         </mat-card-content>
       </mat-card>
     </div>
   }
 
-  @if (!loading && !error && result) {
+  @if (estadoVista.kind === 'result') {
+    @let result = estadoVista.value;
     <div class="content-container">
       <mat-card class="status-card">
         <mat-card-header>
@@ -53,6 +64,7 @@
           @if (result.estado === ThreeWayMatchStatus.Discrepancia && result.discrepancias?.length) {
             <div class="discrepancies-section">
               <h2>Discrepancias Encontradas</h2>
+              <div class="table-scroll" role="region" aria-label="Discrepancias de conciliación" tabindex="0">
               <table mat-table [dataSource]="result.discrepancias" class="mat-elevation-z2">
                 <ng-container matColumnDef="tipo">
                   <th mat-header-cell *matHeaderCellDef> Tipo </th>
@@ -66,7 +78,9 @@
                   <th mat-header-cell *matHeaderCellDef> Recibido / Facturado </th>
                   <td mat-cell *matCellDef="let element">
                     <div class="values-comparison">
-                      <span class="label">Recibido:</span> {{ element.valorRecepcion }}<br>
+                      @if (element.tipo !== ThreeWayMatchDiscrepancyType.Moneda) {
+                        <span class="label">Recibido:</span> {{ element.valorRecepcion }}<br>
+                      }
                       <span class="label">Facturado:</span> {{ element.valorFacturadoTexto || element.valorFacturado }}
                     </div>
                   </td>
@@ -78,6 +92,7 @@
                 <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
               </table>
+              </div>
             </div>
           }
         </mat-card-content>
