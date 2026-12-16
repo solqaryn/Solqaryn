@@ -29,6 +29,7 @@ try{
  for(const path of ["/api/categorias/activas","/api/empresas","/api/almacenes/tipos","/api/ubicaciones-almacen/tipos","/api/tipo-clientes/activos","/api/proveedores/activos","/api/metodos-pago/activos","/api/costos-envio","/api/ordenes-compra","/api/almacenes/activos","/api/existencias-variante","/api/productos","/api/colores","/api/colores/activos","/api/tallas","/api/tallas/activas","/api/marcas","/api/marcas/activas","/api/modelos","/api/metodos-pago","/api/productos/paged"])readPaths.add(path);
  for(const path of ['/api/colores/activos','/api/tallas/activos','/api/marcas/activas'])readPaths.add(path);
  for(const path of ["/api/proveedores/activos","/api/recepciones-compra","/api/clientes/activos","/api/cuentas-por-pagar","/api/facturas/9","/api/facturas-proveedor","/api/clientes","/api/ventas","/api/pedidos-venta","/api/cotizaciones","/api/devoluciones-clientes","/api/notas-credito-cliente","/api/notas-credito-proveedor","/api/preparaciones-pedido-venta","/api/facturas/formatos-pdf"])readPaths.add(path);
+ for(const path of ["/api/cargas-masivas","/api/cargas-masivas/configuracion","/api/reportes-administrativos/resumen","/api/reportes-administrativos/usuarios-accesos","/api/reportes-administrativos/roles-permisos","/api/reportes-administrativos/auditoria-resumen","/api/inventario/reportes/valorizacion/resumen","/api/inventario/reportes/kardex","/api/inventario/reportes/stock-health","/api/inventario/reportes/reconciliacion","/api/ventas/reportes/resumen","/api/ventas/reportes/detalle","/api/compras/reportes/detalle","/api/ventas/rentabilidad","/api/estados-financieros/1","/api/estados-financieros/2","/api/estados-financieros/3","/api/estados-financieros/4"])readPaths.add(path);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -79,7 +80,7 @@ try{
     }
     return null;
   };
-  const targets=[["/facturas-proveedor/nueva","/facturas-proveedor/nueva","/api/proveedores/activos",true],["/devoluciones-proveedor/nueva","/devoluciones-proveedor/nueva","/api/recepciones-compra",true],["/notas-credito-proveedor/nueva","/notas-credito-proveedor/nueva",null,true],["/cotizaciones/nueva","/cotizaciones/nueva","/api/clientes/activos",true],["/pedidos-venta/nuevo","/pedidos-venta/nuevo",null,true],["/devoluciones-clientes/nueva","/devoluciones-clientes/nueva",null,true],["/notas-credito-cliente/nueva","/notas-credito-cliente/nueva",null,true],["/notas-credito-cliente","/notas-credito-cliente",null,false],["/preparaciones-pedido-venta","/preparaciones-pedido-venta",null,false],["/cuentas-por-pagar","/cuentas-por-pagar","/api/cuentas-por-pagar",false],["/facturas/1","/facturas/9","/api/facturas/9",false]];
+  const targets=[["/facturas/1","/facturas/9","/api/facturas/9",false],["/cargas-masivas","/cargas-masivas","/api/cargas-masivas/configuracion",false],["/centro-reportes","/centro-reportes",null,false],["/centro-reportes/financieros","/centro-reportes/financieros",null,false],["/centro-reportes/administrativos","/centro-reportes/administrativos",null,false],["/centro-reportes/inventario/valorizacion","/centro-reportes/inventario/valorizacion","/api/inventario/reportes/valorizacion/resumen",false],["/centro-reportes/inventario/kardex","/centro-reportes/inventario/kardex",null,false],["/centro-reportes/inventario/stock-health","/centro-reportes/inventario/stock-health",null,false],["/centro-reportes/inventario/reconciliacion","/centro-reportes/inventario/reconciliacion",null,false],["/centro-reportes/ventas","/centro-reportes/ventas",null,false],["/centro-reportes/compras","/centro-reportes/compras",null,false],["/centro-reportes/rentabilidad","/centro-reportes/rentabilidad",null,false],["/estados-financieros","/estados-financieros",null,false]];
   stage='forms-readonly';
   for(const width of [390,1280]){
     await page.setViewportSize({width,height:900});
@@ -111,19 +112,34 @@ try{
         await page.evaluate(()=>document.fonts.ready.then(()=>true));
         if(isForm)item.contentFocus=await checkContentFocus();
         item.measurement=await auditQaUi02(page);
+        if(route==='/facturas/1'){
+          item.geometry=await page.evaluate(()=>Array.from(document.querySelectorAll('mat-icon, svg:not(mat-icon svg)')).flatMap(icon=>{
+            const control=icon.closest('button, a[href], [role=button], [role=link]');
+            if(!control)return [];
+            const a=icon.getBoundingClientRect(), b=control.getBoundingClientRect();
+            const s=getComputedStyle(icon), c=getComputedStyle(control);
+            if(!a.width||!a.height||!b.width||!b.height||s.visibility!=='visible'||c.visibility!=='visible')return [];
+            const outside=[b.left-a.left,b.top-a.top,a.right-b.right,a.bottom-b.bottom].map(x=>Math.round(x*10)/10);
+            if(Math.max(...outside)<=2)return [];
+            const glyph=icon.matches('mat-icon')?icon.textContent?.trim():'';
+            return [{tag:control.tagName, glyph:/^[a-z_]{1,36}$/.test(glyph||'')?glyph:null,
+              inToolbar:Boolean(control.closest('.toolbar')), inFactura:Boolean(control.closest('app-factura-view')),
+              icon:[a.width,a.height],control:[b.width,b.height],outside,overflow:[c.overflowX,c.overflowY]}];
+          }));
+        }
         const focus=item.contentFocus;
         if(isForm&&(!focus||!focus.named||!focus.unobscured||!focus.focusVisible))item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
       }catch(error){item.failure=error.name;item.phase=phase;}finally{page.off('response',onResponse);item.statuses=statuses;}
     }
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=22 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
-  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,statuses:c.statuses}));
-  assert(evidence.cases.length===22&&evidence.unexpectedWrites===0);
+  console.log('QAUI02_READONLY_SWEEP expected=26 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,statuses:c.statuses,geometry:c.geometry??null}));
+  assert(evidence.cases.length===26&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===22&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===26&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
