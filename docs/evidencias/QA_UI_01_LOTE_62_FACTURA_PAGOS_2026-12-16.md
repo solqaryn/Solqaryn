@@ -1,6 +1,6 @@
 # QA-UI-01 — Lote 62: Detalle de factura y pagos
 
-Fecha: 2026-12-16, Honduras. Entorno y rama: QA. **En validación: matriz 148/150; se mantienen pendientes `/facturas/1` y `/facturas/1/pagos`.** No equivale a una certificación integral.
+Fecha: 2026-12-16, Honduras. Entorno y rama: QA. **Certificado para los flujos internos habilitados: matriz 150/150 en QA.** Integraciones externas excluidas y no certificadas.
 
 | Superficie | Evidencia aprobada | Límite |
 | --- | --- | --- |
@@ -24,4 +24,8 @@ La corrección del reintento distingue el aviso de inicio de pago del error de c
 
 Se creó por autorización expresa una factura comercial **sintética** en la empresa 1 de QA (ID 9), y se asentó un abono manual **ficticio** (ID 13), sin cargo, emisión fiscal ni envío. [Run 49890662476](https://github.com/solqaryn/Solqaryn/actions/runs/49890662476), SHA `ffe56fb5e2764c1b17a0ca0d471c9d4befbea159`, job 153750474018: identidad de QA y tenant acreditadas; factura con línea y abono persistidos; lectura posterior y saldo comparados; detalle y pagos visibles a 16 anchos. Literales `QA62_POPULATED_API_READBACK=PASS`, `QA62_POPULATED_BROWSER_READBACK=PASS` y `QA62_SYNTHETIC_FIXTURE=PASS invoice=9 payment=13 tenant=1`. No duplicar la carga de datos.
 
-Artefacto 17043201569; SHA-256 declarado por GitHub `85e12079e0eced5facf2a7a67617d03d262640f005a6b32b92097af7a16a3f1d`. Se resuelve la falta de datos en QA para las dos rutas internas. Quedan fuera de esta evidencia un proveedor de pagos operativo, la emisión fiscal y los envíos externos. La matriz permanece en 148/150 hasta que se acredite esa evidencia o se delimite expresamente su alcance. No se cambió aplicación, configuración, esquema ni producción.
+Artefacto 17043201569; SHA-256 declarado por GitHub `85e12079e0eced5facf2a7a67617d03d262640f005a6b32b92097af7a16a3f1d`. Se resuelve la falta de datos en QA para las dos rutas internas. Quedan fuera de esta evidencia un proveedor de pagos operativo, la emisión fiscal y los envíos externos. La matriz alcanza 150/150 para las funciones habilitadas tras la delimitación expresa del alcance. No se cambió aplicación, configuración, esquema ni producción.
+
+## Cierre autorizado, 14:08 Honduras
+
+Javier confirmó que las integraciones aún no están configuradas, se dejarán preparadas para implementarlas más adelante y autorizó certificar si el flujo interno funciona. Ambas rutas pasan a CERTIFICADA sólo en ese alcance. Las comprobaciones de historial y rechazo sin proveedor no acreditan procesamiento externo. Quedan excluidos pasarela de pago, emisión fiscal y envíos externos; deberán validarse por separado cuando se habiliten en QA. El CI causal 45ee1a076a07e9656971d0bf5e53642ddac9cef7 (run 49870107536, cuatro barridos y cierre obligatorio) conserva validez por ausencia de cambios a los archivos de aplicación. No promover a producción.

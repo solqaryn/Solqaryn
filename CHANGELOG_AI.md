@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 62 certificado en alcance interno de QA
+
+- Certificadas las dos últimas rutas internas: detalle de factura y pagos. Matriz 150/150 habilitadas, 54/54 prioritarias. Validación en MySQL aislado y factura 9 con abono ficticio 13 verificada en QA desplegado. Pasarela externa, emisión fiscal y entregas externas pendientes de integración y certificación independiente. Sin cambios de aplicación, esquema, IAM ni producción.
+
 ## 2026-12-16 Honduras — Lote 62 QA: evidencia de factura y pagos
 
 - Se conservan tres suites aprobadas en MySQL aislado y la prueba de sólo lectura en QA desplegado. Siguen pendientes la factura sintética poblada y el alcance de operaciones externas. La matriz permanece en 148/150. Sin cambios de aplicación, esquema, IAM ni datos compartidos.
