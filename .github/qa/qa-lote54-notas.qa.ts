@@ -399,7 +399,8 @@ for(const c of cases){
           expect((await list(admin)).totalCount).toBe(prior.totalCount+(draft?0:1));
           expect([403,404]).toContain((await foreign.get(c.base+'/'+actual.id,{maxRedirects:0})).status());
           if(c.kind==='note' && draft){
-            const blocked=await foreign.put(c.base+'/'+actual.id,{data:expected,maxRedirects:0});
+            const approvedBody={...expected,fechaEmisionUtc:String(input.body.fechaEmisionUtc).slice(0,10)+'T00:00:00.000Z',referenciaFiscal:null};
+            const blocked=await foreign.put(c.base+'/'+actual.id,{data:approvedBody,maxRedirects:0});
             expect(blocked.status()).toBe(404);
             expect(await blocked.json()).toMatchObject({status:404,detail:'Nota de crédito de proveedor no encontrada.'});
             expect(await read(admin,c.base+'/'+actual.id)).toEqual(actual);
@@ -435,6 +436,11 @@ for(const c of cases){
       if(c.kind==='return'){
         const host=page.locator(c.form);
         await expect(host.getByRole('alert')).toContainText('No fue posible cargar la devolución.');
+        await expect(submitButton(host)).toBeDisabled();
+      }else if(c.kind==='note'){
+        const host=page.locator(c.form);
+        await expect(page).toHaveURL(u=>u.pathname===missing+'/editar');
+        await expect(host.getByTestId('nota-proveedor-error-guardado')).toHaveText('No fue posible cargar la nota.');
         await expect(submitButton(host)).toBeDisabled();
       }else{
         await page.waitForURL(u=>u.pathname===c.base);
