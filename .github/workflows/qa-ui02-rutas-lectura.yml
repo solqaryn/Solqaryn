@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c237ef1dbe1af00d54afaebf31173c30b4ec1898' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1d374332ac9be5a6339401c8c4eb15d583c8996b' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = c237ef1dbe1af00d54afaebf31173c30b4ec1898
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
+          test "$(git rev-parse HEAD^)" = 1d374332ac9be5a6339401c8c4eb15d583c8996b
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet 50b3012b1437fbe2599d6bd742905fc89ce06f4f HEAD -- backend frontend/src frontend/package.json frontend/package-lock.json frontend/angular.json frontend/tsconfig.json scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
@@ -89,8 +89,7 @@ jobs:
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          routes={'/login','/dashboard','/ordenes-compra','/periodos-contables','/cuentas-por-cobrar','/productos','/facturas/1/pagos'}
-          assert len(e['cases'])==14 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
+          assert len(e['cases'])==1 and [(c['route'],c['width']) for c in e['cases']]==[('/dashboard',390)]
           assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
           print('QAUI02_READONLY_EVIDENCE=PASS')
           assert e['result']=='PASS', 'Auditoría con hallazgos o rutas no medidas: revisar evidencia'

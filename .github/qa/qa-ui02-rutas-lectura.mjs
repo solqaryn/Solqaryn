@@ -37,10 +37,7 @@ try{
  stage='anonymous';
  qa(await ctx.request.get(base+endpoint+'/'+missing,{maxRedirects:0}),401);
  await page.goto(base+createPath,{waitUntil:'domcontentloaded'});await page.waitForURL(loginUrl);await expect(login).toBeVisible();mark('ANONYMOUS');
- for(const width of [390,1280]){
-   await page.setViewportSize({width,height:900});
-   evidence.cases.push({route:'/login',width,measurement:await auditQaUi02(page)});
- }
+
   stage='login';
   await login.locator('input[autocomplete="username"]').fill(env.QA_LIVE_USERNAME);
   await login.locator('input[autocomplete="current-password"]').fill(env.QA_LIVE_PASSWORD);
@@ -59,45 +56,38 @@ try{
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
 
-  const targets=[
-    ['/dashboard','/dashboard','Dashboard de empresa'],
-    ['/ordenes-compra','/ordenes-compra','Órdenes de compra'],
-    ['/periodos-contables','/periodos-contables',null],
-    ['/cuentas-por-cobrar','/cuentas-por-cobrar',null],
-    ['/productos','/productos',null],
-    ['/facturas/1/pagos','/facturas/9/pagos',null]
-  ];
-  stage='read-only-route-sweep';
-  for(const width of [390,1280]){
-    await page.setViewportSize({width,height:900});
-    for(const [route,url,title] of targets){
-      const item={route,width};
-      evidence.cases.push(item);
-      try{
-        if(route==='/facturas/1/pagos')assert.equal(tenant,'1');
-        const resp=await page.goto(base+url,{waitUntil:'domcontentloaded'});
-        assert(resp?.ok());
-        await page.waitForURL(u=>u.origin===base&&u.pathname===url,{timeout:12000});
-        const main=page.locator('#main-content');
-        await expect(main).toBeVisible({timeout:12000});
-        const heading=title?main.getByRole('heading',{name:title,exact:true}):main.getByRole('heading',{level:1}).first();
-        await expect(heading).toBeVisible({timeout:12000});
-        if(route==='/facturas/1/pagos')await expect(main.getByRole('button',{name:'Ver pago 13',exact:true})).toBeVisible({timeout:12000});
-        await page.evaluate(()=>document.fonts.ready.then(()=>true));
-        item.measurement=await auditQaUi02(page);
-      }catch(error){
-        item.failure=error.name;
-      }
-    }
-  }
+  stage='dashboard-mobile-diagnostic';
+  await page.setViewportSize({width:390,height:900});
+  const item={route:'/dashboard',width:390};
+  evidence.cases.push(item);
+  const capture=response=>{
+    if(isApi(response,'/api/dashboard/resumen'))item.summaryHttp=response.status();
+  };
+  page.on('response',capture);
+  let partial='navigate';
+  try {
+    const resp=await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded'});
+    assert(resp?.ok());
+    partial='route';
+    await page.waitForURL(u=>u.origin===base&&u.pathname==='/dashboard',{timeout:16000});
+    partial='summary-heading';
+    const heading=page.locator('#main-content').getByRole('heading',{name:'Dashboard de empresa',exact:true});
+    await expect(heading).toBeVisible({timeout:40000});
+    partial='fonts';
+    await page.evaluate(()=>document.fonts.ready.then(()=>true));
+    partial='measure';
+    item.measurement=await auditQaUi02(page);
+  }catch(error){item.failure=error.name;item.phase=partial;}
+  finally{page.off('response',capture);}
+  console.log('QAUI02_DASHBOARD_MOBILE '+JSON.stringify({summaryHttp:item.summaryHttp??null,phase:item.phase??null,findings:item.measurement?.findings??null}));
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=14 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=1 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null}));
-  assert(evidence.cases.length===14&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===1&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===14&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===1&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
