@@ -1,0 +1,117 @@
+name: QA - Lote 61 notas de crédito de cliente LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote61-nota-credito-cliente-live.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '45ee1a076a07e9656971d0bf5e53642ddac9cef7' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 45ee1a076a07e9656971d0bf5e53642ddac9cef7
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-lote61-nota-credito-cliente-live.mjs' '.github/workflows/qa-ui01-lote61-nota-credito-cliente-live.yml' | sort)"
+
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet 45ee1a076a07e9656971d0bf5e53642ddac9cef7 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49870107536 | jq -e '.head_sha=="45ee1a076a07e9656971d0bf5e53642ddac9cef7" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49870107536/jobs?per_page=100' | jq -e '[.jobs[] | select(.name=="verify-required-closure" and .head_sha=="45ee1a076a07e9656971d0bf5e53642ddac9cef7" and .conclusion=="success")] | length==1'
+          gh run view 49870107536 --repo solqaryn/Solqaryn --job "$(gh api 'repos/solqaryn/Solqaryn/actions/runs/49870107536/jobs?per_page=100' --jq '.jobs[] | select(.name=="verify-required-closure") | .id')" --log | grep -E 'Z QA_REQUIRED_CLOSURE=PASS[[:space:]]*$'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49870107536/jobs?per_page=100' | jq -e '[.jobs[] | select(.name|startswith("sweep / Rutas y tema - "))] as $s | ($s|length)==4 and all($s[]; .conclusion=="success" and .head_sha=="45ee1a076a07e9656971d0bf5e53642ddac9cef7")'
+          git diff --quiet c32d3bb7ac6a3d53035f9471185b4753a5fa6973 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ':(exclude)frontend/src/app/features/ventas/notas-credito-cliente/nota-credito-cliente-lote61.spec.ts'
+          git diff --quiet 5d4578c71f634f947b792dbcfdf0b47168d13dc4 HEAD -- backend/src backend/tools scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49869266482 | jq -e '.head_sha=="c32d3bb7ac6a3d53035f9471185b4753a5fa6973" and .status=="completed" and .conclusion=="success"'
+          gh run view 49869266482 --repo solqaryn/Solqaryn --job 153677710335 --log | grep -E 'Z QA61_NOTA_CREDITO_CLIENTE_CLOSURE=PASS[[:space:]]*$'
+          gh run view 49869266482 --repo solqaryn/Solqaryn --job 153674783646 --log | grep -E 'Z QA61_NOTA_CREDITO_CLIENTE=PASS cases=3[[:space:]]*$'
+          git diff --quiet 45ee1a076a07e9656971d0bf5e53642ddac9cef7 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/49867438069 | jq -e '.head_sha=="5d4578c71f634f947b792dbcfdf0b47168d13dc4" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49870107272 | jq -e '.head_sha=="45ee1a076a07e9656971d0bf5e53642ddac9cef7" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh run view 49870107272 --repo solqaryn/Solqaryn --job 153677726088 --log | grep -E 'Z QA61_NOTA_CREDITO_CLIENTE_UNIT=PASS cases=7[[:space:]]*$'
+          node --check .github/qa/qa-lote61-nota-credito-cliente-live.mjs
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa61-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QA61_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QA61 stable deployment unavailable')
+          PY
+      - name: LIVE autenticado y escenarios controlados sin escrituras
+        timeout-minutes: 20
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-lote61-nota-credito-cliente-live.mjs
+      - name: Identidad final y cobertura exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa61-identity.json').read_text()); e=json.loads((p/'qa61-evidence.json').read_text())
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
+          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_READS','HOME_VALIDATION_AND_REAL_ABSENCE','CREATE_REJECT_AND_LOST_RESPONSE','DETAIL_NAVIGATION_AND_RECOVERY','LOGOUT']
+          assert e['unexpectedWrites']==0 and e['simulatedSaves']==2 and e['authenticReads']==4 and e['result']=='PASS'
+          print('QA61_LIVE_NOTA_CREDITO_CLIENTE=PASS')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote61-nota-credito-cliente-live
+          path: |
+            ${{ runner.temp }}/qa61-evidence.json
+            ${{ runner.temp }}/qa61-identity.json
+          if-no-files-found: warn
+          retention-days: 14
