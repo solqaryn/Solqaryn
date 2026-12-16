@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c7ea09b606aa7858b2be1d9c4c3331a254adaa2d' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e71b570f9944f8dc36b1d5f7f4c5453df51919f8' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = f630e6a8a555c415434c8e2809d4fad36eff0511
+          test "$(git rev-parse HEAD^)" = e71b570f9944f8dc36b1d5f7f4c5453df51919f8
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui01-lote55-recepciones-live.yml'
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet c7ea09b606aa7858b2be1d9c4c3331a254adaa2d HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
