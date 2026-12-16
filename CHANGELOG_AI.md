@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 50: profundidad del checkout de persistencia
+
+- La corrida 49688305922 pasó Scope Lock pero falló antes del backend al comparar HEAD con su padre ausente en la copia superficial. Se recupera el padre inmediato y se vuelve a ejecutar el mismo alcance; no se cambia la prueba, los controles o la aplicación.
+
 ## 2026-12-15 Honduras — Lote 50: persistencia real en una base descartable
 
 - Nueva prueba de navegador y API real sobre MySQL propio del runner: guardar alta y edición de Compras, comprobar relectura independiente de proveedor, variante, cantidad y notas, y denegación de lectura bajo la segunda empresa. Usa exclusivamente credenciales temporales y datos sintéticos. Conserva la evidencia desplegada 49687228162; no remite escrituras a QA compartido ni repite el navegador desplegado.
