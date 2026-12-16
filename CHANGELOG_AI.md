@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 50: prueba focalizada de compras desplegadas en QA
+
+- Se añade una corrida de navegador limitada a las rutas directas de alta y edición de Compras. Conserva el CI causal, la auditoría física y el ensayo de restauración ya aprobados. Exige Scope Lock, versión desplegada identificada antes y después, permisos de la empresa designada, lecturas auténticas y 404, cálculos y guardados controlados sin enviar escrituras comerciales. Verifica rechazo, reintento, borrador y 16 anchos por formulario. La prueba no acredita persistencia física por sí sola.
+- No se altera aplicación, datos, infraestructura, esquema, IAM ni automatizaciones existentes. La matriz queda en 122/150. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 50: continuidad del contrato de respaldo V13
 
 - La actualización del auditor V13 en `bbb870e` activó también el ensayo de respaldo/restauración 49641197638. Se identificó preventivamente que su admisión de snapshot terminaba en 121 migraciones. Se agrega exclusivamente la tupla 142:122:1:1:1:1:1:1:1, con marcador exacto de costeo tanto en origen como en copia restaurada, conservación de las tuplas históricas con V13 ausente, y pruebas negativas de predecesor, conteo, marcador y tabla.
