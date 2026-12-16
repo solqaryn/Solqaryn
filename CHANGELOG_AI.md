@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 57 certificado en QA
+
+- Certificadas alta, detalle y edición de Cotizaciones con CI completo, seis pruebas del editor, tres escenarios en MySQL aislado y validación final sin escrituras en QA desplegado. Matriz: 138 de 150 rutas. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-16 Honduras — Lote 57 QA: borrador de alta y edición de cotizaciones
 
 - El formulario distingue alta de edición, descarta respuestas de otro ID, carga catálogos paginados y bloquea reenvíos cuyo guardado no se puede confirmar. El rechazo queda visible dentro del formulario. Sin cambios de API, permisos, esquema, listado o detalle. MAPA_ARQUITECTURA: SIN_CAMBIO. Pendientes pruebas y certificación.
