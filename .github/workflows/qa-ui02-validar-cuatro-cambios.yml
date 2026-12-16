@@ -1,0 +1,54 @@
+name: QA - Validar cuatro cambios sin desplegar
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui02-validar-cuatro-cambios.yml'
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd06580b2e5bef63788a3d04180f63ae7c31723c6' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar la rama y el alcance
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = d06580b2e5bef63788a3d04180f63ae7c31723c6
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/qa-ui02-validar-cuatro-cambios.yml"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '28f1ac2e622ae0838e49036ece43c165ba03e24e'
+          path: candidato
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar seis archivos y los dos hashes ensayados
+        working-directory: candidato
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 28f1ac2e622ae0838e49036ece43c165ba03e24e
+          test "$(git rev-parse HEAD^)" = d06580b2e5bef63788a3d04180f63ae7c31723c6
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' 'frontend/package-lock.json' 'frontend/package.json' 'frontend/src/app/features/categorias/categoria-form.component.html' 'frontend/src/app/features/facturas/factura-view.component.html' 'frontend/src/app/features/facturas/factura-view.component.scss' 'frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.html' | sort)"
+          printf '%s\n' 'c3b7e73d93732f837829ecd64dafe1e90282f780b6bc5e27ff5705db613fb981  frontend/package-lock.json' 'f5885501843a41a84833af61fa597a449552b7721ea5fbf7ba07e93e2224d2b6  frontend/package.json' | sha256sum --check
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: candidato/frontend/package-lock.json
+      - name: Auditoría alta o crítica, lint, regresión y compilación
+        working-directory: candidato/frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm audit --audit-level=high
+          npm run lint
+          npm run test:unit
+          npm run build:prod
+          echo QAUI02_FOUR_CANDIDATE_FRONTEND=PASS
