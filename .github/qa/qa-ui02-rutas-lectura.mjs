@@ -80,22 +80,16 @@ try{
     }
     return null;
   };
-  const id=missing-1, productId=2147483611, variantId=2147483612, clienteId=2147483610, marker='QA UI02 borrador sintético';
-  const line={id:31,productoId:productId,productoNombreSnapshot:'QA producto sintético',cantidad:2,precioUnitario:12.5,total:25};
-  const quote={id,clienteId,clienteNombreSnapshot:'QA cliente sintético',estado:1,total:25,observaciones:marker,detalles:[line]};
-  const order={...quote,cotizacionId:clienteId,facturado:false,detalles:[{...line,productoVarianteId:variantId}]};
-  const routes=[
-    ['/pedidos-venta/1','/pedidos-venta/'+id,'/api/pedidos-venta/'+id,order,'app-pedido-venta-detail',false],
-  ];
+  const id=missing-1;
+  const apiPath='/api/preparaciones-pedido-venta/pedido/'+id;
+  qa(await ctx.request.get(base+apiPath,{headers,maxRedirects:0}),404);
+  const row={id:missing-2,pedidoVentaId:id,reservaInventarioId:missing-3,estado:1,detalles:[{id:1,productoVarianteId:missing-4,almacenId:missing-5,ubicacionAlmacenId:null,cantidadPreparar:2,productoSkuSnapshot:'QA59-SINTETICO'}]};
+  const routes=[['/pedidos-venta/1/preparacion','/pedidos-venta/'+id+'/preparacion',apiPath,row,'app-preparaciones-pedido-venta',false]];
   stage='synthetic-read-fixtures';
   for(const width of [390,1280])for(const [route,url,api,data,selector,isForm] of routes){
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
     let hits=0,phase='synthetic-identity';
     const known=new Map([[api,data]]);
-    if(route==='/cotizaciones/1/editar'){
-      known.set('/api/clientes/activos',[{id:clienteId,nombre:'QA cliente sintético'}]);
-      known.set('/api/productos',{items:[{id:productId,nombre:'QA producto sintético',precio:12.5,activo:true}],page:1,pageSize:100,totalCount:1,totalPages:1});
-    }
     const pattern=u=>u.origin===base&&known.has(u.pathname);
     const mock=async r=>{
       if(r.request().method()!=='GET')return r.fallback();
@@ -116,8 +110,8 @@ try{
         const form=host.locator('form:visible').first();await expect(form).toBeVisible();
         await expect(form.locator('[formcontrolname="observaciones"]').first()).toHaveValue(marker,{timeout:15000});
       }else{
-        await expect(host.getByRole('heading',{name:'Pedido PED-'+id,exact:true})).toBeVisible();
-        await expect(host.getByRole('cell',{name:'QA producto sintético',exact:true})).toBeVisible({timeout:12000});
+        await expect(host.getByRole('heading',{name:'Preparación y despacho',exact:true})).toBeVisible();
+        await expect(host.getByRole('cell',{name:'QA59-SINTETICO',exact:true})).toBeVisible({timeout:12000});
       }
       phase='measure';assert(hits>=1);
       if(isForm)item.contentFocus=await checkContentFocus();
