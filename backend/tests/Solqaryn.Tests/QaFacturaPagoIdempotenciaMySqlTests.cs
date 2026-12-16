@@ -179,7 +179,7 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             await using(var db=new AppDbContext(options,httpContextAccessor:authCredit))
             {
                 var audit=new AuditoriaService(new AuditoriaRepository(db),current.Object,authCredit,NullLogger<AuditoriaService>.Instance);
-                var notas=new NotaCreditoClienteService(new NotaCreditoClienteRepository(db),new FacturaRepository(db,scope.Object,authCredit),
+                var notas=new NotaCreditoClienteService(new NotaCreditoClienteRepository(db,scope.Object),new FacturaRepository(db,scope.Object,authCredit),
                     current.Object,new UnitOfWork(db),audit);
                 var creada=await notas.CreateAsync(new CreateNotaCreditoClienteDto {FacturaId=fa,MontoCredito=1m,Motivo="QA regresión de cobro"});
                 Assert.Equal(fa,creada.FacturaId);
