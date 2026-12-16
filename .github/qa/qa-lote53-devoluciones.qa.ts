@@ -400,7 +400,10 @@ for(const c of cases){
           expect([403,404]).toContain((await foreign.get(c.base+'/'+actual.id,{maxRedirects:0})).status());
           if(c.kind==='return' && draft){
             const blocked=await foreign.put(c.base+'/'+actual.id,{data:expected,maxRedirects:0});
-            expect([403,404]).toContain(blocked.status());
+            // PUT of an out-of-tenant id follows the application's not-visible
+            // business rule, not the GET controller's 404 mapping.
+            expect(blocked.status()).toBe(400);
+            expect(await blocked.json()).toMatchObject({success:false,message:'La devolución a proveedor indicada no existe.'});
             expect(await read(admin,c.base+'/'+actual.id)).toEqual(actual);
           }
           expect((await list(foreign)).items).toEqual([]);

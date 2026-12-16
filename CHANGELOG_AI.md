@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 53: contrato exacto de edición fuera de empresa
+
+- Se conserva QA LIVE aprobado y la CI causal. En prueba MySQL, GET ajeno continúa exigiendo 403/404. Para PUT, el servicio responde HTTP 400 con no existencia contextual exacta cuando el repositorio no devuelve la fila. Se comprueba ese problema concreto y que el documento de la empresa dueña no cambió; no se acepta un 400 genérico.
+- Sólo arnés y registro; sin cambios en aplicación, permisos ni datos compartidos. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-15 Honduras — Lote 53: comprobar texto exacto del aviso sin incluir el icono
 
 - En 49723285073 aprobaron identificador inválido y reintento sin duplicar tras persistencia real. Los dos casos de guardado llegaron al aviso, pero el selector comparó además el texto del icono Material. En LIVE 49723285168 pasaron identidad, autoridad y lecturas; falló después del rechazo de alta. La expectativa sigue exacta sobre el texto visible dentro del aviso único y conserva roles, borrador, controles y guardados reales aislados.
