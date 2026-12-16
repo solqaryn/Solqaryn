@@ -1,5 +1,15 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 53 CERTIFICADO; cierre integral 01–53
+
+**Dictamen vigente: 129/150 rutas CERTIFICADAS (86 %), 21 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–53: 53/53 CERTIFICADOS.**
+
+- Exclusivamente `/devoluciones-proveedor/nueva` y `/devoluciones-proveedor/1/editar`; no cambia alcance de listado, detalle, confirmación ni anulación.
+- CI [49718673780](https://github.com/solqaryn/Solqaryn/actions/runs/49718673780) en `3e8183bf999832d6f7ed4c02b40215ee8270fe2f`: frontend, backend, scope, smoke, cuatro unitarias dirigidas, cuatro barridos y cierre obligatorio `QA_REQUIRED_CLOSURE=PASS` job 153170606436.
+- QA LIVE [49724243850](https://github.com/solqaryn/Solqaryn/actions/runs/49724243850) en `c09b3e0c03d5bcb8d3fc35ec3830574814cfae7f`, job 153174870175, `QA53_LIVE_COMPLEMENT=PASS`: identidad, guard anónimo, permisos y tenant comprobados, lectura auténtica y 404, rechazos controlados de alta/edición con aviso y borrador conservado, 16 anchos por formulario, cero escrituras comerciales. Artefacto 16965815338, digest GitHub `875b8cf3cacee956aeed1917bd02050c78dbc5530084ca70effa75d683b09731`.
+- MySQL aislado [49725080025](https://github.com/solqaryn/Solqaryn/actions/runs/49725080025) en `a2b62dd035ee19453f572980552043da65e26f37`, jobs 153177548366 y 153179425305: 4/4 sin omisiones, `QA_LOTE53_REAL=PASS cases=4` y `QA_LOTE53_CLOSURE=PASS`. Alta y edición persistidas, relectura, ID inválido, y respuesta perdida tras POST real seguida de reintento con misma clave/carga y un solo registro. GET ajeno denegado, PUT responde 400 con motivo exacto de no existencia y los datos del dueño siguen intactos. Artefacto 16965856487, digest GitHub `f3f77fa022e0d09b14ca540ef9effed9301991874d2161a1f83b2f02b3ba46dd`.
+- Equivalencia de aplicación y gobernanza entre revisiones: complementos sólo arneses, workflows y changelog. Cierre documental sin cambios en datos compartidos, esquema, IAM ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 53: contrato exacto de edición fuera de empresa
 
 - Se conserva QA LIVE aprobado y la CI causal. En prueba MySQL, GET ajeno continúa exigiendo 403/404. Para PUT, el servicio responde HTTP 400 con no existencia contextual exacta cuando el repositorio no devuelve la fila. Se comprueba ese problema concreto y que el documento de la empresa dueña no cambió; no se acepta un 400 genérico.
