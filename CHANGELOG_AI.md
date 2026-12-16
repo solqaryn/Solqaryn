@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — QA-UI-02: evidencia de detalle y edición de Ventas
+
+- Conciliadas cuatro comprobaciones a 390 y 1280 px, sin hallazgos ni escrituras. Foco visible y no obstruido en edición. Datos simulados, no persistidos. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49933694559/job/153903607120). Sin cambios de aplicación ni de QA-UI-01; quedan 45 rutas sin medir.
+
 ## 2026-12-16 Honduras — Cierre de tres correcciones verificadas en QA
 
 - Se acredita el cierre de Categorías, Tipos de cliente y Pagos y saldo. [Acta y alcance](docs/evidencias/QA_UI_02_CIERRE_TRES_CORRECCIONES_2026-12-16.md). QA-UI-01 intacto; QA-UI-02 integral abierto.
