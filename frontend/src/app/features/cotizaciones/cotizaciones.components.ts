@@ -149,7 +149,7 @@ export class CotizacionFormComponent implements OnInit {
     );
     const cotizacion$ = idSolicitado === undefined ? null : this.svc.getById(idSolicitado);
     const catalogos$ = forkJoin({clientes:clientes$,productos:productos$});
-    const contexto$ = cotizacion$ ? forkJoin({catalogos:catalogos$,detalle:cotizacion$})
+    const contexto$: Observable<{catalogos:{clientes:Cliente[];productos:Producto[]};detalle:ApiResponse<Cotizacion>|null}> = cotizacion$ ? forkJoin({catalogos:catalogos$,detalle:cotizacion$})
       : catalogos$.pipe(map(catalogos => ({catalogos,detalle:null})));
 
     this.carga = contexto$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
