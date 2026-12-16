@@ -1,6 +1,6 @@
 # QA-UI-02 — Conciliación de accesibilidad e iconografía por ruta
 
-**Estado: abierto. Corte 2026-12-16 17:23 Honduras.** 150 rutas canónicas: 98 sin hallazgos en el barrido inicial a ambos tamaños (95 aprobadas y tres verificadas tras corregirlas); 52 pendientes de esta medición. No hay certificación integral por esta matriz. QA-UI-01 conserva 150/150 funcionales.
+**Estado: abierto. Corte 2026-12-16 17:33 Honduras.** 150 rutas canónicas: 98 con barrido inicial sin hallazgos a ambos tamaños, cuatro adicionales verificadas con lecturas simuladas de navegador y 48 todavía sin medición. Las simuladas no acreditan persistencia, datos reales ni accesibilidad integral. QA-UI-01 conserva 150/150 funcionales.
 
 El barrido inicial de sólo lectura observa el árbol de accesibilidad para nombres de controles, idioma/estructura, navegación básica por Tab y medidas de iconos visibles. No demuestra por sí solo contraste efectivo en cada estado, lector de pantalla, foco dentro del contenido o todos los componentes y variantes. El foco en un campo del formulario, no completamente obstruido, se anota aparte cuando el caso lo exigió. Las corridas con hallazgos preservan la evidencia individual válida, pero no se tratan como aprobadas globalmente.
 
@@ -102,12 +102,12 @@ El barrido inicial de sólo lectura observa el árbol de accesibilidad para nomb
 | `/ventas/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
 | `/cotizaciones` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49909184923/job/153817357740) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49909184923/job/153817357740) | Pendiente de verificación específica o no aplica a formulario |
 | `/cotizaciones/nueva` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49912776040/job/153830205571) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49912776040/job/153830205571) | Verificado en campo del formulario |
-| `/cotizaciones/1` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
-| `/cotizaciones/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
+| `/cotizaciones/1` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49931831390) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49931831390) | Detalle medido con fixture simulado |
+| `/cotizaciones/1/editar` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49931831390) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49931831390) | Campo nombrado y visible verificado con fixture simulado |
 | `/pedidos-venta` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49909184923/job/153817357740) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49909184923/job/153817357740) | Pendiente de verificación específica o no aplica a formulario |
 | `/pedidos-venta/nuevo` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49912776040/job/153830205571) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49912776040/job/153830205571) | Verificado en campo del formulario |
-| `/pedidos-venta/1` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
-| `/pedidos-venta/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
+| `/pedidos-venta/1` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49932306204) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49932306204) | Detalle medido con fixture simulado |
+| `/pedidos-venta/1/editar` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49931831390) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49931831390) | Campo nombrado y visible verificado con fixture simulado |
 | `/pedidos-venta/1/preparacion` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
 | `/preparaciones-pedido-venta` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49912776040/job/153830205571) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49912776040/job/153830205571) | Pendiente de verificación específica o no aplica a formulario |
 | `/devoluciones-clientes` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | Pendiente de verificación específica o no aplica a formulario |
