@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: rechazo de guardado visible dentro del formulario
+
+- 49699589524 pasó identidad, permisos, 404 y lecturas; interceptó un POST sin escrituras reales y se detuvo en la comprobación del aviso transitorio. El editor de facturas ahora presenta el rechazo del guardado en un estado de error accesible dentro del formulario, separado de recuperación de catálogos y de edición. El mensaje se conserva hasta el siguiente intento, mantiene borrador y URL y no se duplican avisos por guardado. Las pruebas distinguen ambos rechazos y verifican su texto por el elemento propio del editor.
+- Solo los dos editores de factura de proveedor, sin cambios de API, RBAC, datos, esquema o lotes 52/53. Exigir nuevo CI causal, prueba dirigida aislada y complemento desplegado antes de cerrar. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 51: diagnóstico preciso del alta simulada
 
 - La corrida 49698925460 acreditó identidad, permisos y lecturas reales. El alta simulada se detuvo sin identificar a nivel de paso qué condición falló. Se separan selección de proveedor/orden, carga de líneas, geometría, envío, aviso y conservación del borrador. Se registra únicamente etapa, clase de error, línea del arnés y conteos sin datos comerciales ni secretos; se verifica el contenido exacto del aviso. No se quitan controles ni se cambia el aplicativo. Queda abierta la certificación.

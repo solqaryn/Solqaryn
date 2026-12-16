@@ -321,7 +321,8 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
     if(c.kind==='return'&&method==='POST')expect((await r.request().allHeaders())['idempotency-key']).toBeTruthy();
     if(reject){
       expect(r.status()).toBe(reject==='envelope'?200:503);
-      await expect(page.getByText(message,{exact:true})).toBeVisible();
+      if(c.kind==='invoice')await expect(host.getByTestId('factura-proveedor-error-guardado')).toHaveText(message);
+      else await expect(page.getByText(message,{exact:true})).toBeVisible();
       await expect(submitButton(host)).toBeEnabled();
       expect(writes.slice(prior)).toEqual([method+' '+endpoint]);
       expect(seen).toBe(1);

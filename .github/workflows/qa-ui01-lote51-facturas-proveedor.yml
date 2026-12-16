@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   supplier-forms:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9a33dbe2e34783c7f9298ad5a9e4782c9e83186c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a250201979149674ee43498a42737ce1714c24b3'
     name: Alta, edicion e identificador de factura de proveedor
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -81,7 +81,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
-          test "$QA_BEFORE" = 9a33dbe2e34783c7f9298ad5a9e4782c9e83186c
+          test "$QA_BEFORE" = a250201979149674ee43498a42737ce1714c24b3
           test "$(git rev-parse HEAD^)" = "$QA_BEFORE"
           git diff --check HEAD^ HEAD
           pass="Aa1!$(openssl rand -hex 24)"
