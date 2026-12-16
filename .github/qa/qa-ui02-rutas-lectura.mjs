@@ -28,6 +28,7 @@ try{
  for(const path of ["/api/auditoria","/api/perfil","/api/cotizaciones","/api/pedidos-venta","/api/evaluaciones-proveedor","/api/facturas-proveedor","/api/cuentas-contables","/api/asientos-contables","/api/finanzas/resumen","/api/inventario/movimientos/paged","/api/transferencias-inventario","/api/conteos-inventario","/api/reservas-inventario","/api/inventario/ajustes","/api/existencias-variante","/api/costeo-inventario/politica-vigente","/api/inventario/movimientos","/api/costeo-inventario/politicas","/api/costeo-inventario/metodos","/api/finanzas/movimientos","/api/finanzas/revisiones","/api/cuentas-contables/raices","/api/ubicaciones-almacen/activas"])readPaths.add(path);
  for(const path of ["/api/categorias/activas","/api/empresas","/api/almacenes/tipos","/api/ubicaciones-almacen/tipos","/api/tipo-clientes/activos","/api/proveedores/activos","/api/metodos-pago/activos","/api/costos-envio","/api/ordenes-compra","/api/almacenes/activos","/api/existencias-variante","/api/productos","/api/colores","/api/colores/activos","/api/tallas","/api/tallas/activas","/api/marcas","/api/marcas/activas","/api/modelos","/api/metodos-pago","/api/productos/paged"])readPaths.add(path);
  for(const path of ['/api/colores/activos','/api/tallas/activos','/api/marcas/activas'])readPaths.add(path);
+ for(const path of ["/api/proveedores/activos","/api/recepciones-compra","/api/clientes/activos","/api/cuentas-por-pagar","/api/facturas/9","/api/facturas-proveedor","/api/clientes","/api/ventas","/api/pedidos-venta","/api/cotizaciones","/api/devoluciones-clientes","/api/notas-credito-cliente","/api/notas-credito-proveedor","/api/preparaciones-pedido-venta","/api/facturas/formatos-pdf"])readPaths.add(path);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -60,51 +61,69 @@ try{
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
 
-  const routes=[["/tienda","/api/tienda/bootstrap",true],["/tienda/productos","/api/tienda/productos",true],["/tienda/ofertas","/api/tienda/productos",true],["/tienda/categorias","/api/tienda/categorias",true],["/tienda/carrito",null,true],["/tienda/checkout",null,true],["/colores","/api/colores",false],["/tallas","/api/tallas",false],["/marcas","/api/marcas",false],["/modelos","/api/modelos",false]];
-  const guest=await browser.newContext({serviceWorkers:'block',acceptDownloads:false});
-  const publicApi=new Set(['/api/tienda/bootstrap','/api/tienda/productos','/api/tienda/categorias','/api/tienda/productos/destacados','/api/tienda/destacados']);
-  await guest.route('**/*',async handler=>{
-    const request=handler.request(),u=new URL(request.url()),method=request.method();
-    if(['GET','HEAD','OPTIONS'].includes(method)&&u.origin===base&&(!u.pathname.startsWith('/api/')||publicApi.has(u.pathname)))return handler.continue();
-    if(!['GET','HEAD','OPTIONS'].includes(method))evidence.unexpectedWrites++;
-    return handler.abort();
-  });
-  const guestPage=await guest.newPage();
-  stage='public-store-and-catalogs';
-  for(const width of [390,1280])for(const [route,api,isPublic] of routes){
-    const target=isPublic?guestPage:page;
-    const item={route,width};evidence.cases.push(item);
-    let phase='navigation-and-live-read';
-    try{
-      await target.setViewportSize({width,height:900});
-      const [response,doc]=await Promise.all([
-        api?target.waitForResponse(r=>isApi(r,api),{timeout:20000}):Promise.resolve(null),
-        target.goto(base+route,{waitUntil:'domcontentloaded'})
-      ]);
-      if(response){
-        item.http=response.status();qa(response);
-        const headers=await response.request().allHeaders();
-        if(isPublic)assert(!headers.authorization&&!headers['x-empresa-id'],'Navegador público sin sesión de empresa');
-      }
-      assert(doc?.ok());
-      await target.waitForURL(u=>u.origin===base&&u.pathname===route,{timeout:12000});
-      phase='visible-heading';
-      const main=target.locator(isPublic?'main':'#main-content').first();
-      await expect(main.getByRole('heading',{level:1}).first()).toBeVisible({timeout:14000});
-      phase='accessibility-and-icons';
-      await target.evaluate(()=>document.fonts.ready.then(()=>true));
-      item.measurement=await auditQaUi02(target);
-    }catch(error){item.failure=error.name;item.phase=phase;}
+  const checkContentFocus=async()=>{
+    for(let step=1;step<=64;step++){
+      await page.keyboard.press('Tab');
+      const x=await page.evaluate(()=>{
+        const el=document.activeElement;
+        if(!el||!el.closest('#main-content form')||!el.matches('input:not([type=hidden]),textarea,select,[role=combobox],[role=switch]'))return null;
+        const r=el.getBoundingClientRect(),clip={left:Math.max(0,r.left),right:Math.min(innerWidth,r.right),top:Math.max(0,r.top),bottom:Math.min(innerHeight,r.bottom)};
+        if(clip.right<=clip.left||clip.bottom<=clip.top)return {unobscured:false,focusVisible:el.matches(':focus-visible')};
+        const visible=[.16,.5,.84].some(dx=>[.16,.5,.84].some(dy=>{
+          const hit=document.elementFromPoint(clip.left+(clip.right-clip.left)*dx,clip.top+(clip.bottom-clip.top)*dy);
+          return hit===el||Boolean(hit&&el.contains(hit));
+        }));
+        return {unobscured:visible,focusVisible:el.matches(':focus-visible')};
+      });
+      if(x){const name=await page.locator(':focus').ariaSnapshot();return {...x,step,named:/^\s*- [a-z]+ "(?:[^"\\]|\\.)+"/.test(name)};}
+    }
+    return null;
+  };
+  const targets=[["/facturas-proveedor/nueva","/facturas-proveedor/nueva","/api/proveedores/activos",true],["/devoluciones-proveedor/nueva","/devoluciones-proveedor/nueva","/api/recepciones-compra",true],["/notas-credito-proveedor/nueva","/notas-credito-proveedor/nueva",null,true],["/cotizaciones/nueva","/cotizaciones/nueva","/api/clientes/activos",true],["/pedidos-venta/nuevo","/pedidos-venta/nuevo",null,true],["/devoluciones-clientes/nueva","/devoluciones-clientes/nueva",null,true],["/notas-credito-cliente/nueva","/notas-credito-cliente/nueva",null,true],["/notas-credito-cliente","/notas-credito-cliente",null,false],["/preparaciones-pedido-venta","/preparaciones-pedido-venta",null,false],["/cuentas-por-pagar","/cuentas-por-pagar","/api/cuentas-por-pagar",false],["/facturas/1","/facturas/9","/api/facturas/9",false]];
+  stage='forms-readonly';
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:900});
+    for(const [route,url,api,isForm] of targets){
+      const item={route,width};evidence.cases.push(item);
+      let phase='navigation-and-live-read';
+      if(url==='/facturas/9')assert.equal(tenant,'1');
+      const statuses={};
+      const onResponse=r=>{const u=new URL(r.url());if(u.origin===base&&r.request().method()==='GET'&&readPaths.has(u.pathname))statuses[u.pathname]=r.status();};
+      page.on('response',onResponse);
+      try{
+        const [response,documentResponse]=await Promise.all([
+          api?page.waitForResponse(r=>isApi(r,api),{timeout:30000}):Promise.resolve(null),page.goto(base+url,{waitUntil:'domcontentloaded'})
+        ]);
+        if(response){item.http=response.status();qa(response);}
+        assert(documentResponse?.ok());
+        await page.waitForURL(u=>u.origin===base&&u.pathname===url,{timeout:12000});
+        phase='visible-heading';
+        const main=page.locator('#main-content');
+        const heading=main.getByRole('heading',{level:1}).first();
+        await expect(heading).toBeVisible({timeout:15000});
+        phase='visible-form';
+        if(isForm){
+        const form=main.locator('form:visible').first();
+        await expect(form).toBeVisible({timeout:15000});
+        await expect(form.locator('input:not([type=hidden]):visible,textarea:visible,mat-select:visible').first()).toBeVisible({timeout:12000});
+        }
+        phase='accessibility-and-icons';
+        await page.evaluate(()=>document.fonts.ready.then(()=>true));
+        if(isForm)item.contentFocus=await checkContentFocus();
+        item.measurement=await auditQaUi02(page);
+        const focus=item.contentFocus;
+        if(isForm&&(!focus||!focus.named||!focus.unobscured||!focus.focusVisible))item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
+      }catch(error){item.failure=error.name;item.phase=phase;}finally{page.off('response',onResponse);item.statuses=statuses;}
+    }
   }
-  await guest.close();
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=20 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=22 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,statuses:c.statuses}));
-  assert(evidence.cases.length===20&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===22&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===20&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===22&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
