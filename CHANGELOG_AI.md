@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 59 certificado en QA
+
+- Certificadas Preparación de pedidos y consulta logística por ID. CI integral, seis unitarias, tres escenarios aislados y QA desplegado sin escrituras. Matriz: 143/150. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-16 Honduras — Lote 59 QA: Preparación de pedidos
 
 - La consulta sigue el pedido activo y descarta respuestas obsoletas. Una ausencia confirmada se distingue de un fallo. Cada transición requiere permiso, estado e identidad; un resultado incierto exige relectura. Se añaden seis pruebas dirigidas. Sin cambios de API, IAM ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.
