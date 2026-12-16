@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 50: persistencia real en una base descartable
+
+- Nueva prueba de navegador y API real sobre MySQL propio del runner: guardar alta y edición de Compras, comprobar relectura independiente de proveedor, variante, cantidad y notas, y denegación de lectura bajo la segunda empresa. Usa exclusivamente credenciales temporales y datos sintéticos. Conserva la evidencia desplegada 49687228162; no remite escrituras a QA compartido ni repite el navegador desplegado.
+- Sin cambios aplicativos, de esquema compartido, permisos, infraestructura, ramas ajenas ni automatizaciones existentes. MAPA_ARQUITECTURA: SIN_CAMBIO. Matriz 122/150 hasta evidenciar cierre. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 50: prueba focalizada de compras desplegadas en QA
 
 - Se añade una corrida de navegador limitada a las rutas directas de alta y edición de Compras. Conserva el CI causal, la auditoría física y el ensayo de restauración ya aprobados. Exige Scope Lock, versión desplegada identificada antes y después, permisos de la empresa designada, lecturas auténticas y 404, cálculos y guardados controlados sin enviar escrituras comerciales. Verifica rechazo, reintento, borrador y 16 anchos por formulario. La prueba no acredita persistencia física por sí sola.
