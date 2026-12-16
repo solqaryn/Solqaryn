@@ -174,6 +174,43 @@ try{
   await expect(page.getByRole('listbox')).toHaveCount(0);await expect(combo).toBeFocused();
   mark('SHARED_FILTER_KEYBOARD');
 
+
+  stage='feedback-loading-error-recovery';
+  const poPath=u=>u.origin===base&&u.pathname==='/api/ordenes-compra';
+  let finishResponse;
+  const hold=new Promise(resolve=>{finishResponse=resolve;});
+  let intercepted=0;
+  const forced=async r=>{
+    if(r.request().method()!=='GET')return r.fallback();
+    intercepted++;
+    assert.equal(intercepted,1,'Una única lectura de órdenes simulada');
+    const h=await r.request().allHeaders();
+    assert(h.authorization?.startsWith('Bearer ')&&h['x-empresa-id']===tenant);
+    await hold;
+    await r.fulfill({status:503,headers:{'x-solqaryn-environment':'QA'},json:{success:false,data:null,message:'Indisponibilidad simulada en el navegador',errors:[]}});
+  };
+  const loadingTitle='Cargando órdenes de compra',errorTitle='No fue posible cargar las órdenes de compra';
+  const loading=page.getByRole('status').filter({has:page.getByRole('heading',{name:loadingTitle,exact:true})});
+  const errorBanner=page.getByRole('alert').filter({has:page.getByRole('heading',{name:errorTitle,exact:true})});
+  await page.route(poPath,forced);
+  try{
+    await page.goto(base+'/ordenes-compra',{waitUntil:'domcontentloaded'});
+    await expect(loading).toBeVisible();await expect(loading).toHaveAttribute('aria-busy','true');
+    finishResponse();
+    await expect(errorBanner).toBeVisible();await expect(errorBanner).toHaveAttribute('aria-live','assertive');
+    await expect(loading).toHaveCount(0);
+  }finally{finishResponse();await page.unroute(poPath,forced);}
+  const retry=errorBanner.getByRole('button',{name:'Reintentar',exact:true});
+  await expect(retry).toBeEnabled();await retry.focus();await expect(retry).toBeFocused();
+  const [recovered]=await Promise.all([page.waitForResponse(r=>isApi(r,'/api/ordenes-compra')),page.keyboard.press('Enter')]);
+  qa(recovered);assert.equal((await recovered.json()).success,true);
+  await expect(errorBanner).toHaveCount(0);
+  const table=page.getByRole('region',{name:'Tabla de órdenes de compra',exact:true});
+  const empty=page.getByRole('status').filter({hasText:'No se encontraron órdenes'});
+  await expect(table.or(empty)).toBeVisible();
+  evidence.feedback={simulatedResponse:503,realRecovery:200,state:await table.isVisible()?'table':'empty',intercepted};
+  assert.equal(intercepted,1);mark('FEEDBACK_STATES_RECOVERY');
+
   stage='shared-modal';
   assert.equal(tenant,'1','Fixture sintético autorizado sólo para empresa QA 1');
   await page.goto(base+'/facturas/9/pagos',{waitUntil:'domcontentloaded'});
@@ -185,7 +222,16 @@ try{
   await expect.poll(focusInside).toBe(true);
   await page.keyboard.press('Tab');await expect.poll(focusInside).toBe(true);
   await page.keyboard.press('Shift+Tab');await expect.poll(focusInside).toBe(true);
-  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(opener).toBeFocused();
+  stage='shared-modal-institutional-exit';
+  // El modal institucional prohíbe el cierre implícito. Se debe poder salir con teclado por Cerrar.
+  await page.keyboard.press('Escape');await expect(dialog).toBeVisible();
+  const close=dialog.getByRole('button',{name:'Cerrar',exact:true});await expect(close).toBeEnabled();
+  for(let i=0;i<6&&!(await close.evaluate(el=>el===document.activeElement));i++){
+    await page.keyboard.press('Tab');await expect.poll(focusInside).toBe(true);
+  }
+  await expect(close).toBeFocused();await page.keyboard.press('Enter');await expect(dialog).toHaveCount(0);
+  stage='shared-modal-focus-return';
+  await expect(opener).toBeFocused();
   mark('SHARED_MODAL_FOCUS');
   stage='keyboard';
   await page.setViewportSize({width:390,height:844});
