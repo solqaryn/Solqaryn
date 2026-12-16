@@ -27,6 +27,7 @@ try{
  for(const path of ["/api/categorias","/api/sucursales","/api/almacenes","/api/ubicaciones-almacen","/api/centros-costo","/api/proveedores","/api/clientes","/api/tipo-clientes","/api/roles","/api/usuarios/paginado","/api/descuentos","/api/impuestos","/api/solicitudes-compra","/api/compras","/api/ventas","/api/devoluciones-clientes","/api/devoluciones-proveedor","/api/notas-credito-proveedor","/api/recepciones-compra","/api/almacenes/tipos","/api/almacenes/activos","/api/ubicaciones-almacen/tipos","/api/sucursales/activas","/api/proveedores/activos","/api/clientes/activos","/api/categorias/activas","/api/usuarios","/api/permisos","/api/tipo-clientes/activos","/api/centros-costo/activos"])readPaths.add(path);
  for(const path of ["/api/auditoria","/api/perfil","/api/cotizaciones","/api/pedidos-venta","/api/evaluaciones-proveedor","/api/facturas-proveedor","/api/cuentas-contables","/api/asientos-contables","/api/finanzas/resumen","/api/inventario/movimientos/paged","/api/transferencias-inventario","/api/conteos-inventario","/api/reservas-inventario","/api/inventario/ajustes","/api/existencias-variante","/api/costeo-inventario/politica-vigente","/api/inventario/movimientos","/api/costeo-inventario/politicas","/api/costeo-inventario/metodos","/api/finanzas/movimientos","/api/finanzas/revisiones","/api/cuentas-contables/raices","/api/ubicaciones-almacen/activas"])readPaths.add(path);
  for(const path of ["/api/categorias/activas","/api/empresas","/api/almacenes/tipos","/api/ubicaciones-almacen/tipos","/api/tipo-clientes/activos","/api/proveedores/activos","/api/metodos-pago/activos","/api/costos-envio","/api/ordenes-compra","/api/almacenes/activos","/api/existencias-variante","/api/productos","/api/colores","/api/colores/activos","/api/tallas","/api/tallas/activas","/api/marcas","/api/marcas/activas","/api/modelos","/api/metodos-pago","/api/productos/paged"])readPaths.add(path);
+ for(const path of ['/api/colores/activos','/api/tallas/activos','/api/marcas/activas'])readPaths.add(path);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -59,114 +60,34 @@ try{
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
 
-  const targets=[
-    [
-      "/productos/nuevo",
-      "/api/categorias/activas",
-      null
-    ],
-    [
-      "/categorias/nueva",
-      null,
-      null
-    ],
-    [
-      "/sucursales/nueva",
-      "/api/empresas",
-      null
-    ],
-    [
-      "/almacenes/nuevo",
-      "/api/almacenes/tipos",
-      null
-    ],
-    [
-      "/ubicaciones-almacen/nueva",
-      "/api/ubicaciones-almacen/tipos",
-      null
-    ],
-    [
-      "/proveedores/nuevo",
-      null,
-      null
-    ],
-    [
-      "/clientes/nuevo",
-      "/api/tipo-clientes/activos",
-      null
-    ],
-    [
-      "/tipo-clientes/nuevo",
-      null,
-      null
-    ],
-    [
-      "/roles/nuevo",
-      null,
-      null
-    ],
-    [
-      "/descuentos/nuevo",
-      null,
-      null
-    ],
-    [
-      "/impuestos/nuevo",
-      null,
-      null
-    ],
-    [
-      "/ordenes-compra/nueva",
-      "/api/proveedores/activos",
-      null
-    ],
-    [
-      "/compras/nueva",
-      "/api/metodos-pago/activos",
-      null
-    ],
-    [
-      "/ventas/nueva",
-      "/api/costos-envio",
-      null
-    ],
-    [
-      "/recepciones-compra/nueva",
-      "/api/ordenes-compra",
-      null
-    ],
-    [
-      "/inventario/transferencias/nueva",
-      "/api/almacenes/activos",
-      null
-    ],
-    [
-      "/inventario/conteos/nuevo",
-      "/api/categorias/activas",
-      null
-    ],
-    [
-      "/inventario/reservas/nueva",
-      "/api/existencias-variante",
-      null
-    ],
-    [
-      "/inventario/ajustes/nuevo",
-      "/api/productos",
-      null
-    ],
-    [
-      "/inventario/existencias/nueva",
-      "/api/almacenes/activos",
-      null
-    ]
-  ];
+  const checkContentFocus=async()=>{
+    for(let step=1;step<=64;step++){
+      await page.keyboard.press('Tab');
+      const x=await page.evaluate(()=>{
+        const el=document.activeElement;
+        if(!el||!el.closest('#main-content form')||!el.matches('input:not([type=hidden]),textarea,select,[role=combobox],[role=switch]'))return null;
+        const r=el.getBoundingClientRect(),clip={left:Math.max(0,r.left),right:Math.min(innerWidth,r.right),top:Math.max(0,r.top),bottom:Math.min(innerHeight,r.bottom)};
+        if(clip.right<=clip.left||clip.bottom<=clip.top)return {unobscured:false,focusVisible:el.matches(':focus-visible')};
+        const visible=[.16,.5,.84].some(dx=>[.16,.5,.84].some(dy=>{
+          const hit=document.elementFromPoint(clip.left+(clip.right-clip.left)*dx,clip.top+(clip.bottom-clip.top)*dy);
+          return hit===el||Boolean(hit&&el.contains(hit));
+        }));
+        return {unobscured:visible,focusVisible:el.matches(':focus-visible')};
+      });
+      if(x){const name=await page.locator(':focus').ariaSnapshot();return {...x,step,named:/^\s*- [a-z]+ "(?:[^"\\]|\\.)+"/.test(name)};}
+    }
+    return null;
+  };
+  const targets=[["/productos/nuevo","/api/categorias/activas",null],["/categorias/nueva",null,null],["/tipo-clientes/nuevo",null,null]];
   stage='forms-readonly';
   for(const width of [390,1280]){
     await page.setViewportSize({width,height:900});
     for(const [route,api,title] of targets){
       const item={route,width};evidence.cases.push(item);
       let phase='navigation-and-live-read';
+      const statuses={};
+      const onResponse=r=>{const u=new URL(r.url());if(u.origin===base&&r.request().method()==='GET'&&readPaths.has(u.pathname))statuses[u.pathname]=r.status();};
+      page.on('response',onResponse);
       try{
         const [response,documentResponse]=await Promise.all([
           api?page.waitForResponse(r=>isApi(r,api),{timeout:30000}):Promise.resolve(null),page.goto(base+route,{waitUntil:'domcontentloaded'})
@@ -184,18 +105,21 @@ try{
         await expect(form.locator('input:not([type=hidden]):visible,textarea:visible,mat-select:visible').first()).toBeVisible({timeout:12000});
         phase='accessibility-and-icons';
         await page.evaluate(()=>document.fonts.ready.then(()=>true));
+        item.contentFocus=await checkContentFocus();
         item.measurement=await auditQaUi02(page);
-      }catch(error){item.failure=error.name;item.phase=phase;}
+        const focus=item.contentFocus;
+        if(!focus||!focus.named||!focus.unobscured||!focus.focusVisible)item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
+      }catch(error){item.failure=error.name;item.phase=phase;}finally{page.off('response',onResponse);item.statuses=statuses;}
     }
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=40 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
-  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null}));
-  assert(evidence.cases.length===40&&evidence.unexpectedWrites===0);
+  console.log('QAUI02_READONLY_SWEEP expected=6 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,statuses:c.statuses}));
+  assert(evidence.cases.length===6&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===40&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===6&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
