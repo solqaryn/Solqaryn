@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 60 QA certificado
+
+- Alta y detalle de devoluciones de clientes: CI obligatorio, 5 unitarias, 3 casos exactos sobre MySQL desechable y QA desplegado sin escrituras. Matriz 145/150, cinco pendientes y 54/54 prioritarias. Sin cambios de arquitectura, esquema ni IAM.
+
 ## 2026-12-16 Honduras — Lote 60 QA: Límite de unidades devueltas
 
 - El exceso se rechaza como regla de negocio en vez de error interno. Al confirmar, se bloquea la venta y se verifica el saldo de unidades: dos borradores de la misma línea no pueden devolver las mismas unidades. Regresión aislada conserva el borrador rechazado y los documentos de origen. Sin migraciones ni cambios de permisos. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.
