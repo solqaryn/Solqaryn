@@ -1,0 +1,54 @@
+name: QA - Verificar delta exacto de dependencia
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui02-verificar-lock-candidato.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fbbbd226bd996c4ad33ad5e682937a5f333d7691' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance y artefacto autorizado
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = fbbbd226bd996c4ad33ad5e682937a5f333d7691
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/qa-ui02-verificar-lock-candidato.yml"
+          test "$(gh api repos/solqaryn/Solqaryn/actions/runs/49914708063 --jq '.conclusion')" = success
+          test "$(gh api repos/solqaryn/Solqaryn/actions/runs/49914708063 --jq '.head_sha')" = fbbbd226bd996c4ad33ad5e682937a5f333d7691
+          archive="$RUNNER_TEMP/qa-ui02-lock.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/17052859494/zip > "$archive"
+          printf '%s  %s\n' '5f9e26472fae4c012752ab8067ece97d61adbba40c51aadd3a23601fe5b1f7fc' "$archive" | sha256sum --check
+          actual="$(unzip -Z1 "$archive" | sort)"
+          test "$actual" = "$(printf '%s\n' 'package-lock.json' 'package.json' | sort)"
+          unzip -p "$archive" package.json > frontend/package.json
+          unzip -p "$archive" package-lock.json > frontend/package-lock.json
+          test "$(git diff --name-only)" = "$(printf '%s\n' 'frontend/package-lock.json' 'frontend/package.json')"
+          git diff --check
+          node - <<'JS'
+          const {execFileSync}=require('node:child_process');
+          const assert=require('node:assert/strict');
+          const before=JSON.parse(execFileSync('git',['show','HEAD:frontend/package.json'],{encoding:'utf8'}));
+          const after=require('./frontend/package.json');
+          assert.equal(before.overrides.vite,'8.3.4');
+          before.overrides.vite='8.3.7';
+          assert.deepEqual(after,before);
+          assert.equal(require('./frontend/package-lock.json').packages['node_modules/vite'].version,'8.3.7');
+          JS
+          git diff --unified=0 > "$RUNNER_TEMP/qa-ui02-lock.diff"
+          test "$(wc -c < "$RUNNER_TEMP/qa-ui02-lock.diff")" -le 65000
+          sha256sum frontend/package.json frontend/package-lock.json
+          echo QAUI02_LOCK_DELTA_BEGIN
+          cat "$RUNNER_TEMP/qa-ui02-lock.diff"
+          echo QAUI02_LOCK_DELTA_END
