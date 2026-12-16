@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7f4f57acac909ce7af7f9745facbd263f8904734' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '50b3012b1437fbe2599d6bd742905fc89ce06f4f' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,11 +34,11 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 7f4f57acac909ce7af7f9745facbd263f8904734
+          test "$(git rev-parse HEAD^)" = 50b3012b1437fbe2599d6bd742905fc89ce06f4f
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-estandar-visual-live.mjs' '.github/workflows/qa-ui02-estandar-visual-live.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --quiet 7f4f57acac909ce7af7f9745facbd263f8904734 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --quiet 50b3012b1437fbe2599d6bd742905fc89ce06f4f HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           node --check .github/qa/qa-ui02-estandar-visual-live.mjs
       - name: Chromium desde lockfile
         working-directory: frontend
@@ -88,7 +88,7 @@ jobs:
           pair=json.loads((p/'qa-ui02-identity.json').read_text()); e=json.loads((p/'qa-ui02-evidence.json').read_text())
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
-          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','CONFIGURED_THEME_BASELINE','PALETTES_COMPONENTS_CONTRAST','KEYBOARD_AND_REDUCED_MOTION','LOGOUT']
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','CONFIGURED_THEME_BASELINE','PALETTES_COMPONENTS_CONTRAST','SHARED_FILTER_KEYBOARD','SHARED_MODAL_FOCUS','KEYBOARD_AND_REDUCED_MOTION','LOGOUT']
           expected={(p,w,r) for p in ('claro','oscuro','mixto') for w in (390,1280) for r in ('/ordenes-compra','/periodos-contables','/cuentas-por-cobrar')}
           assert len(e['matrix'])==18 and {(i['palette'],i['width'],i['path']) for i in e['matrix']}==expected
           assert e['unexpectedWrites']==0 and e['result']=='PASS'

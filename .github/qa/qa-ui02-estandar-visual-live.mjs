@@ -22,7 +22,7 @@ let stage='launch';
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
- const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard/resumen','/api/dashboard/kpis/configuracion','/api/dashboard/kpis/resueltos','/api/automatizaciones/sugerencias','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
+ const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/9','/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard/resumen','/api/dashboard/kpis/configuracion','/api/dashboard/kpis/resueltos','/api/automatizaciones/sugerencias','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -86,7 +86,7 @@ try{
       const st=title?getComputedStyle(title):null;
       const visible=e=>{const r=e.getBoundingClientRect();const c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none';};
       const topbar=document.querySelector('.topbar');
-      const iconButtons=[...(topbar?.querySelectorAll('button, a, [role=button]')||[])].filter(e=>visible(e)&&e.querySelector('mat-icon'));
+      const iconButtons=[...(topbar?.querySelectorAll('button, a, [role=button]')||[])].filter(e=>visible(e)&&e.querySelector('svg.shell-icon, mat-icon'));
       const badIcons=iconButtons.filter(e=>{
         if(e.getAttribute('aria-label')?.trim()||e.getAttribute('title')?.trim())return false;
         const id=e.getAttribute('aria-labelledby');
@@ -95,7 +95,7 @@ try{
         return !copy.textContent?.trim();
       }).length;
       const clippedIcons=iconButtons.filter(e=>{
-        const i=e.querySelector('mat-icon').getBoundingClientRect(),r=e.getBoundingClientRect();
+        const i=e.querySelector('svg.shell-icon, mat-icon').getBoundingClientRect(),r=e.getBoundingClientRect();
         return i.width<1||i.height<1||i.left<r.left-2||i.right>r.right+2||i.top<r.top-2||i.bottom>r.bottom+2;
       }).length;
       const surface=document.querySelector('.card.app-list-surface');
@@ -161,6 +161,32 @@ try{
   }
   stage='palette-findings';assert(evidence.findings.length===0,'Hallazgos de paletas; revisar evidencia');
   mark('PALETTES_COMPONENTS_CONTRAST');
+
+  stage='shared-filters';
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto(base+'/ordenes-compra',{waitUntil:'domcontentloaded'});
+  const filter=page.getByRole('form',{name:'Filtros de órdenes de compra',exact:true});
+  await expect(filter).toBeVisible();
+  const combo=filter.getByRole('combobox').first();
+  await expect(combo).toBeVisible();await expect(combo).toHaveAccessibleName(/\S/);
+  await combo.focus();await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toBeVisible();await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);await expect(combo).toBeFocused();
+  mark('SHARED_FILTER_KEYBOARD');
+
+  stage='shared-modal';
+  assert.equal(tenant,'1','Fixture sintético autorizado sólo para empresa QA 1');
+  await page.goto(base+'/facturas/9/pagos',{waitUntil:'domcontentloaded'});
+  const opener=page.getByRole('button',{name:'Ver pago 13',exact:true});
+  await expect(opener).toBeVisible();await opener.focus();await page.keyboard.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Pago #13',exact:true});await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading',{name:'Pago #13',exact:true})).toBeVisible();
+  const focusInside=()=>dialog.evaluate(e=>e.contains(document.activeElement));
+  await expect.poll(focusInside).toBe(true);
+  await page.keyboard.press('Tab');await expect.poll(focusInside).toBe(true);
+  await page.keyboard.press('Shift+Tab');await expect.poll(focusInside).toBe(true);
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(opener).toBeFocused();
+  mark('SHARED_MODAL_FOCUS');
   stage='keyboard';
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded'});
