@@ -25,6 +25,7 @@ try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
  const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/9','/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/cuentas-bancarias','/api/costos-envio/administracion','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard/resumen','/api/dashboard/kpis/configuracion','/api/dashboard/kpis/resueltos','/api/automatizaciones/sugerencias','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
  for(const path of ["/api/categorias","/api/sucursales","/api/almacenes","/api/ubicaciones-almacen","/api/centros-costo","/api/proveedores","/api/clientes","/api/tipo-clientes","/api/roles","/api/usuarios/paginado","/api/descuentos","/api/impuestos","/api/solicitudes-compra","/api/compras","/api/ventas","/api/devoluciones-clientes","/api/devoluciones-proveedor","/api/notas-credito-proveedor","/api/recepciones-compra","/api/almacenes/tipos","/api/almacenes/activos","/api/ubicaciones-almacen/tipos","/api/sucursales/activas","/api/proveedores/activos","/api/clientes/activos","/api/categorias/activas","/api/usuarios","/api/permisos","/api/tipo-clientes/activos","/api/centros-costo/activos"])readPaths.add(path);
+ for(const path of ["/api/auditoria","/api/perfil","/api/cotizaciones","/api/pedidos-venta","/api/evaluaciones-proveedor","/api/facturas-proveedor","/api/cuentas-contables","/api/asientos-contables","/api/finanzas/resumen","/api/inventario/movimientos/paged","/api/transferencias-inventario","/api/conteos-inventario","/api/reservas-inventario","/api/inventario/ajustes","/api/existencias-variante","/api/costeo-inventario/politica-vigente","/api/inventario/movimientos","/api/costeo-inventario/politicas","/api/costeo-inventario/metodos","/api/finanzas/movimientos","/api/finanzas/revisiones","/api/cuentas-contables/raices","/api/ubicaciones-almacen/activas"])readPaths.add(path);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -59,98 +60,83 @@ try{
 
   const targets=[
     [
-      "/categorias",
-      "/api/categorias",
+      "/auditoria",
+      "/api/auditoria",
       null
     ],
     [
-      "/sucursales",
-      "/api/sucursales",
+      "/perfil",
+      "/api/perfil",
       null
     ],
     [
-      "/almacenes",
-      "/api/almacenes",
+      "/cotizaciones",
+      "/api/cotizaciones",
       null
     ],
     [
-      "/ubicaciones-almacen",
-      "/api/ubicaciones-almacen",
+      "/pedidos-venta",
+      "/api/pedidos-venta",
       null
     ],
     [
-      "/centros-costo",
-      "/api/centros-costo",
+      "/evaluaciones-proveedor",
+      "/api/evaluaciones-proveedor",
       null
     ],
     [
-      "/proveedores",
-      "/api/proveedores",
+      "/facturas-proveedor",
+      "/api/facturas-proveedor",
       null
     ],
     [
-      "/clientes",
-      "/api/clientes",
+      "/plan-cuentas",
+      "/api/cuentas-contables",
       null
     ],
     [
-      "/tipo-clientes",
-      "/api/tipo-clientes",
+      "/asientos-contables",
+      "/api/asientos-contables",
       null
     ],
     [
-      "/roles",
-      "/api/roles",
+      "/finanzas",
+      "/api/finanzas/resumen",
       null
     ],
     [
-      "/usuarios",
-      "/api/usuarios/paginado",
+      "/inventario/movimientos",
+      "/api/inventario/movimientos/paged",
       null
     ],
     [
-      "/descuentos",
-      "/api/descuentos",
+      "/inventario/transferencias",
+      "/api/transferencias-inventario",
       null
     ],
     [
-      "/impuestos",
-      "/api/impuestos",
+      "/inventario/conteos",
+      "/api/conteos-inventario",
       null
     ],
     [
-      "/solicitudes-compra",
-      "/api/solicitudes-compra",
+      "/inventario/reservas",
+      "/api/reservas-inventario",
       null
     ],
     [
-      "/compras",
-      "/api/compras",
+      "/inventario/ajustes",
+      "/api/inventario/ajustes",
       null
     ],
     [
-      "/ventas",
-      "/api/ventas",
+      "/inventario/existencias",
+      "/api/existencias-variante",
       null
     ],
     [
-      "/devoluciones-clientes",
-      "/api/devoluciones-clientes",
-      null
-    ],
-    [
-      "/devoluciones-proveedor",
-      "/api/devoluciones-proveedor",
-      null
-    ],
-    [
-      "/notas-credito-proveedor",
-      "/api/notas-credito-proveedor",
-      null
-    ],
-    [
-      "/recepciones-compra",
-      "/api/recepciones-compra",
+      "/inventario/costeo",
+      "/api/costeo-inventario/politica-vigente",
       null
     ]
   ];
@@ -178,13 +164,13 @@ try{
     }
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=38 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=32 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null}));
-  assert(evidence.cases.length===38&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===32&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===38&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===32&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  console.error('QAUI02_FAILURE_STAGE='+stage+' class='+error.name);
