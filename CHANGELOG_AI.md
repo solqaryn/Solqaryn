@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Certificación del estándar visual QA-UI-02
+
+- Se documenta la evidencia transversal de temas, iconos institucionales, contraste, tipografía, filtros, recuperación, foco y movimiento reducido. [Acta de QA](docs/evidencias/QA_UI_02_ESTANDAR_VISUAL_2026-12-16.md). Sin cambios de aplicación ni de QA-UI-01.
+
 ## 2026-12-16 Honduras — Integraciones externas del lote 62 registradas como pendientes
 
 - El registro canónico documenta pasarela de pagos, emisión fiscal y envíos externos como integración posterior, con condiciones de reanudación y cierre. Se conserva 150/150 en el alcance habilitado de QA; sin cambios de aplicación, esquema, IAM ni configuración.
