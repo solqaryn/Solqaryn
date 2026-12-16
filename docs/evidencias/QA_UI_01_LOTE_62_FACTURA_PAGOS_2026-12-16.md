@@ -19,3 +19,9 @@ Los siguientes SHA-256 son los declarados por GitHub para los artefactos; no se 
 - qa-lote62-factura-pagos-lectura: GitHub 17038393094, `sha256:bb729c761be19f0bd1c6092eef0a0a5572038b1c7be6ab66f4488a18ed68f2ec`, vence 2026-12-30T19:24:29Z.
 
 La corrección del reintento distingue el aviso de inicio de pago del error de consulta del historial sin cambiar la aplicación ni debilitar aserciones. No se tocó producción, IAM, configuración de proveedores ni esquema. Para certificar, cerrar la evidencia poblada y acreditar las operaciones externas en sandbox autorizado o conseguir una delimitación expresa del alcance. La aceptación previa de simulación en QA-FN-05 no cambia por sí sola la matriz QA-UI-01.
+
+## Validación poblada posterior, 16 de diciembre, 13:59 Honduras
+
+Se creó por autorización expresa una factura comercial **sintética** en la empresa 1 de QA (ID 9), y se asentó un abono manual **ficticio** (ID 13), sin cargo, emisión fiscal ni envío. [Run 49890662476](https://github.com/solqaryn/Solqaryn/actions/runs/49890662476), SHA `ffe56fb5e2764c1b17a0ca0d471c9d4befbea159`, job 153750474018: identidad de QA y tenant acreditadas; factura con línea y abono persistidos; lectura posterior y saldo comparados; detalle y pagos visibles a 16 anchos. Literales `QA62_POPULATED_API_READBACK=PASS`, `QA62_POPULATED_BROWSER_READBACK=PASS` y `QA62_SYNTHETIC_FIXTURE=PASS invoice=9 payment=13 tenant=1`. No duplicar la carga de datos.
+
+Artefacto 17043201569; SHA-256 declarado por GitHub `85e12079e0eced5facf2a7a67617d03d262640f005a6b32b92097af7a16a3f1d`. Se resuelve la falta de datos en QA para las dos rutas internas. Quedan fuera de esta evidencia un proveedor de pagos operativo, la emisión fiscal y los envíos externos. La matriz permanece en 148/150 hasta que se acredite esa evidencia o se delimite expresamente su alcance. No se cambió aplicación, configuración, esquema ni producción.
