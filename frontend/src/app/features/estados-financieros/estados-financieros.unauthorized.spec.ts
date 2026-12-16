@@ -1,8 +1,16 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TestBed } from '@angular/core/testing';
-import { throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { EstadosFinancierosComponent } from './estados-financieros.component';
 import { EstadoFinancieroService } from '../../services/estado-financiero.service';
 import { TipoEstadoFinanciero } from '../../core/models/estado-financiero.model';
+
+const estado = {
+  nombre: 'Balance general', fechaInicio: '2026-09-01', fechaFin: '2026-09-30',
+  lineas: [{ cuentaContableId: 1, cuentaCodigo: '1101', cuentaNombre: 'Caja', saldo: 100, esRaiz: false }],
+  totales: [],
+};
 
 describe('EstadosFinancierosComponent unauthorized response contract', () => {
   let component: EstadosFinancierosComponent;
@@ -11,9 +19,12 @@ describe('EstadosFinancierosComponent unauthorized response contract', () => {
   beforeEach(() => {
     generarSpy = vi.fn();
 
+    const tenant = Object.freeze({ empresaId: 1 });
     TestBed.configureTestingModule({
       imports: [EstadosFinancierosComponent],
       providers: [
+        { provide: TenantContextService, useValue: { contextoVerificado: () => tenant } },
+        { provide: PermisosRuntimeService, useValue: { puede: (recurso: string, accion: string) => recurso === 'Finanzas' && accion === 'Ver' } },
         {
           provide: EstadoFinancieroService,
           useValue: { generar: generarSpy },
@@ -31,7 +42,10 @@ describe('EstadosFinancierosComponent unauthorized response contract', () => {
   });
 
   it('sanitizes 401 details, clears stale data and leaves loading', () => {
-    component.resultado = { lineas: [] } as any;
+    generarSpy.mockReturnValue(of({ success: true, data: estado }));
+    component.generar();
+    expect(component.resultado).toBe(estado);
+    generarSpy.mockClear();
     generarSpy.mockReturnValue(
       throwError(() => ({
         status: 401,

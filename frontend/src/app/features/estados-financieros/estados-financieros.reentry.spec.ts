@@ -1,3 +1,5 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { EstadosFinancierosComponent } from './estados-financieros.component';
@@ -9,9 +11,14 @@ describe('EstadosFinancierosComponent request reentry contract', () => {
     const response$ = new Subject<any>();
     const generar = vi.fn(() => response$.asObservable());
 
+    const tenant = Object.freeze({ empresaId: 1 });
     TestBed.configureTestingModule({
       imports: [EstadosFinancierosComponent],
-      providers: [{ provide: EstadoFinancieroService, useValue: { generar } }],
+      providers: [
+        { provide: EstadoFinancieroService, useValue: { generar } },
+        { provide: TenantContextService, useValue: { contextoVerificado: () => tenant } },
+        { provide: PermisosRuntimeService, useValue: { puede: (m: string, a: string) => m === 'Finanzas' && a === 'Ver' } },
+      ],
     });
 
     const fixture = TestBed.createComponent(EstadosFinancierosComponent);

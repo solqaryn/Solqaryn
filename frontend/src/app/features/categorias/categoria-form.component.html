@@ -1,7 +1,7 @@
 <div [class.app-dialog-layout]="!!modalRef">
 @if (modalRef) { <h2 mat-dialog-title>{{ isEdit() ? 'Editar categoría' : 'Nueva categoría' }}</h2> } @else {
 <div class="header-row">
-  <a routerLink="/categorias" mat-icon-button><mat-icon>arrow_back</mat-icon></a>
+  <a routerLink="/categorias" mat-icon-button aria-label="Volver a categorías"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
   <h1 class="page-title">{{ isEdit() ? 'Editar categoría' : 'Nueva categoría' }}</h1>
 </div>
 }

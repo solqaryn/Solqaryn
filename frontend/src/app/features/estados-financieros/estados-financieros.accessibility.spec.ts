@@ -1,16 +1,29 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { EstadosFinancierosComponent } from './estados-financieros.component';
 import { EstadoFinancieroService } from '../../services/estado-financiero.service';
 
+const estado = {
+  nombre: 'Balance general', fechaInicio: '2026-09-01', fechaFin: '2026-09-30',
+  lineas: [{ cuentaContableId: 1, cuentaCodigo: '1101', cuentaNombre: 'Caja', saldo: 100, esRaiz: false }],
+  totales: [],
+};
+
 describe('EstadosFinancierosComponent accessibility contract', () => {
+  let generarSpy: ReturnType<typeof vi.fn>;
   beforeEach(() => {
+    generarSpy = vi.fn(() => of({ success: true, data: estado }));
+    const tenant = Object.freeze({ empresaId: 1 });
     TestBed.configureTestingModule({
       imports: [EstadosFinancierosComponent],
       providers: [
+        { provide: TenantContextService, useValue: { contextoVerificado: () => tenant } },
+        { provide: PermisosRuntimeService, useValue: { puede: (recurso: string, accion: string) => recurso === 'Finanzas' && accion === 'Ver' } },
         {
           provide: EstadoFinancieroService,
-          useValue: { generar: vi.fn(() => of({ success: true, data: null })) },
+          useValue: { generar: generarSpy },
         },
       ],
     });
@@ -51,15 +64,19 @@ describe('EstadosFinancierosComponent accessibility contract', () => {
     const fixture = TestBed.createComponent(EstadosFinancierosComponent);
     const component = fixture.componentInstance;
 
-    component.error = 'Error controlado';
-    component.loading = true;
+    component.form.controls.periodoContableId.setValue(0);
+    component.generar();
     fixture.detectChanges();
 
     const error = fixture.nativeElement.querySelector('.status.error') as HTMLElement;
-    const loading = fixture.nativeElement.querySelector('.status[aria-live="polite"]') as HTMLElement;
-
     expect(error?.getAttribute('role')).toBe('alert');
-    expect(error?.textContent?.trim()).toBe('Error controlado');
+    expect(error?.textContent?.trim()).toBe('Seleccione un período contable válido.');
+    const pending = new Subject();
+    generarSpy.mockReturnValue(pending);
+    component.form.controls.periodoContableId.setValue(7);
+    component.generar();
+    fixture.detectChanges();
+    const loading = fixture.nativeElement.querySelector('.status[aria-live="polite"]') as HTMLElement;
     expect(loading?.getAttribute('aria-live')).toBe('polite');
     expect(loading?.textContent).toContain('Consultando información financiera');
   });
@@ -68,21 +85,8 @@ describe('EstadosFinancierosComponent accessibility contract', () => {
     const fixture = TestBed.createComponent(EstadosFinancierosComponent);
     const component = fixture.componentInstance;
 
-    component.resultado = {
-      nombre: 'Balance general',
-      fechaInicio: '2026-09-01',
-      fechaFin: '2026-09-30',
-      lineas: [
-        {
-          cuentaContableId: 1,
-          cuentaCodigo: '1101',
-          cuentaNombre: 'Caja',
-          saldo: 100,
-          esRaiz: false,
-        },
-      ],
-      totales: [],
-    } as any;
+    component.form.controls.periodoContableId.setValue(7);
+    component.generar();
     fixture.detectChanges();
 
     const caption = fixture.nativeElement.querySelector('table caption') as HTMLElement;

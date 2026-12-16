@@ -70,7 +70,15 @@
   -webkit-overflow-scrolling: touch;
 
   .spacer { flex: 1 0 12px; }
-  button { flex: 0 0 auto; white-space: nowrap; }
+  button, .toolbar-pagos { flex: 0 0 auto; white-space: nowrap; }
+  .toolbar-pagos {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .toolbar-pagos > mat-icon {
+    flex: 0 0 auto;
+    margin-inline: 0 8px;
+  }
   .btn-whatsapp { background: #25d366; color: white; }
 }
 
@@ -364,7 +372,8 @@
     grid-template-columns: 44px minmax(0, 1fr);
     overflow: visible;
 
-    > a { grid-column: 1; }
+    > a:not(.toolbar-pagos) { grid-column: 1; }
+    > .toolbar-pagos { grid-column: 1 / -1; width: 100%; justify-content: center; }
     > button { grid-column: 1 / -1; width: 100%; justify-content: center; }
   }
 

@@ -1,7 +1,10 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { HttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { convertToParamMap, ActivatedRoute, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { SucursalService } from '../../services/sucursal.service';
 import { SucursalFormComponent } from './sucursal-form.component';
@@ -9,6 +12,10 @@ import { SucursalFormComponent } from './sucursal-form.component';
 describe('SucursalFormComponent tenant ownership', () => {
   let fixture: ComponentFixture<SucursalFormComponent>;
   let component: SucursalFormComponent;
+  const tenant = Object.freeze({ empresaId: 7 });
+  const route = { snapshot: { paramMap: convertToParamMap({}) } };
+  const rol = { puede: (m: string, a: string) => m === 'Sucursales' && ['Crear', 'Editar'].includes(a) };
+  const alerts = { confirmar: vi.fn(async () => true) };
   const sucursalService = {
     getById: vi.fn(),
     create: vi.fn(),
@@ -18,11 +25,12 @@ describe('SucursalFormComponent tenant ownership', () => {
     navigate: vi.fn()
   };
   const http = {
-    get: vi.fn(() => of({ data: [{ id: 7, nombre: 'Empresa Siete', activa: true }] }))
+    get: vi.fn(() => of({ success: true, data: [{ id: 7, nombre: 'Empresa Siete', activa: true }] }))
   };
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    route.snapshot.paramMap = convertToParamMap({});
 
     await TestBed.configureTestingModule({
       imports: [SucursalFormComponent],
@@ -30,10 +38,10 @@ describe('SucursalFormComponent tenant ownership', () => {
         { provide: SucursalService, useValue: sucursalService },
         { provide: HttpClient, useValue: http },
         { provide: Router, useValue: router },
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({}) } }
-        }
+        { provide: TenantContextService, useValue: { contextoVerificado: () => tenant, empresaIdVerificada: () => tenant.empresaId } },
+        { provide: PermisosRuntimeService, useValue: rol },
+        { provide: AppAlertService, useValue: alerts },
+        { provide: ActivatedRoute, useValue: route }
       ]
     })
       .overrideComponent(SucursalFormComponent, { set: { template: '' } })
@@ -62,33 +70,30 @@ describe('SucursalFormComponent tenant ownership', () => {
     expect(empresaId.valid).toBe(true);
   });
 
-  it('keeps Empresa ownership fail-closed when catalog loading fails before edit data arrives', () => {
+  it('keeps Empresa ownership fail-closed when catalog loading fails before edit data arrives', async () => {
+    fixture.destroy();
+    route.snapshot.paramMap = convertToParamMap({ id: '1' });
     http.get.mockReturnValueOnce(throwError(() => new Error('catalog unavailable')));
-    (component as unknown as { cargarEmpresas: () => void }).cargarEmpresas();
-
-    sucursalService.getById.mockReturnValueOnce(of({
-      data: {
-        empresaId: 7,
-        codigo: 'TGU-01',
-        nombre: 'Tegucigalpa',
-        direccion: null,
-        telefono: null,
-        correo: null,
-        zonaHoraria: 'America/Tegucigalpa'
-      }
-    }));
-    (component as unknown as { cargarSucursal: (id: number) => void }).cargarSucursal(1);
+    const detail = new Subject<unknown>();
+    sucursalService.getById.mockReturnValueOnce(detail);
+    fixture = TestBed.createComponent(SucursalFormComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    detail.next({
+      success: true,
+      data: { id: 1, empresaId: 7, codigo: 'TGU-01', nombre: 'Tegucigalpa', zonaHoraria: 'America/Tegucigalpa' }
+    });
+    detail.complete();
 
     expect(component.empresasError()).toBe('No se pudieron cargar las empresas. Reintenta antes de guardar.');
     expect(component.form.controls.empresaId.disabled).toBe(true);
-
-    component.submit();
+    await component.submit();
 
     expect(sucursalService.create).not.toHaveBeenCalled();
     expect(sucursalService.update).not.toHaveBeenCalled();
   });
 
-  it('does not write a sucursal without tenant ownership', () => {
+  it('does not write a sucursal without tenant ownership', async () => {
     component.form.patchValue({
       empresaId: null,
       codigo: 'TGU-01',
@@ -96,14 +101,14 @@ describe('SucursalFormComponent tenant ownership', () => {
       zonaHoraria: 'America/Tegucigalpa'
     });
 
-    component.submit();
+    await component.submit();
 
     expect(sucursalService.create).not.toHaveBeenCalled();
     expect(sucursalService.update).not.toHaveBeenCalled();
   });
 
-  it('sends the explicit EmpresaId in the create contract', () => {
-    sucursalService.create.mockReturnValue(of({ data: {} } as never));
+  it('sends the explicit EmpresaId in the create contract', async () => {
+    sucursalService.create.mockReturnValue(of({ success: true, data: { id: 1, empresaId: 7 } }));
     component.form.patchValue({
       empresaId: 7,
       codigo: 'TGU-01',
@@ -114,7 +119,7 @@ describe('SucursalFormComponent tenant ownership', () => {
       zonaHoraria: 'America/Tegucigalpa'
     });
 
-    component.submit();
+    await component.submit();
 
     expect(sucursalService.create).toHaveBeenCalledWith(expect.objectContaining({ empresaId: 7 }));
     expect(router.navigate).toHaveBeenCalledWith(['/sucursales']);

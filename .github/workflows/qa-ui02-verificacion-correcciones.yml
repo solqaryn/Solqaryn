@@ -1,0 +1,130 @@
+name: QA - Verificar las tres correcciones desplegadas
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui02-verificacion-correcciones.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd2225fbe6477c5fe47fb851785ce2454f81d9d46' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = d2225fbe6477c5fe47fb851785ce2454f81d9d46
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 13
+          test "$(git rev-parse HEAD:frontend)" = 70a304b60b95163c2b76dc54e60dc56f3d10b056
+          test "$(git rev-parse HEAD:backend)" = 1d03a7d5e7e0dee7cc8c7a3e4c4ed49b0c406464
+
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          node --check .github/qa/qa-ui02-verificacion-correcciones.mjs
+      - name: Esperar el cierre obligatorio del mismo SHA
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 125); do
+            row="$(gh api "repos/solqaryn/Solqaryn/actions/runs?branch=qa&head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.path==".github/workflows/qa-ui01-cierre-unico.yml" and .run_attempt==1)][0] | if . then [.id,.status,.conclusion] | @tsv else empty end')"
+            if [ -n "$row" ]; then
+              read -r run state conclusion <<< "$row"
+              if [ "$state" = completed ]; then
+                test "$conclusion" = success
+                job="$(gh api "repos/solqaryn/Solqaryn/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name=="verify-required-closure" and .conclusion=="success") | .id')"
+                test -n "$job"
+                gh api "repos/solqaryn/Solqaryn/actions/jobs/$job/logs" | grep -E 'Z QA_REQUIRED_CLOSURE=PASS([[:space:]]|$)' >/dev/null
+                echo QAUI02_COORDINATED_CLOSURE_VERIFIED=PASS
+                exit 0
+              fi
+            fi
+            sleep 20
+          done
+          exit 1
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa-ui02-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QAUI02_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QAUI02 stable deployment unavailable')
+          PY
+      - name: LIVE autenticado y escenarios controlados sin escrituras
+        timeout-minutes: 20
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui02-verificacion-correcciones.mjs
+      - name: Identidad final y evidencia de sólo lectura
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa-ui02-identity.json').read_text()); e=json.loads((p/'qa-ui02-evidence.json').read_text())
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
+          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','VISUAL_FIXES_6_CASES','LOGOUT']
+          assert len(e['cases'])==6 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in ('/categorias/nueva','/tipo-clientes/nuevo','/facturas/9') for w in (390,1280)}
+          assert all(c['findings']==[] for c in e['cases'])
+          assert e['unexpectedWrites']==0 and e['result']=='PASS'
+          print('QAUI02_VISUAL_FIXES_LIVE=PASS cases=6 writes=0')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui02-estandar-visual-live
+          path: |
+            ${{ runner.temp }}/qa-ui02-evidence.json
+            ${{ runner.temp }}/qa-ui02-identity.json
+          if-no-files-found: warn
+          retention-days: 14

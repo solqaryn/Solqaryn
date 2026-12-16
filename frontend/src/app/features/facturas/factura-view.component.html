@@ -55,8 +55,8 @@
   <span class="spacer"></span>
 
   @if (factura(); as f) {
-    <a mat-button [routerLink]="['/facturas', f.id, 'pagos']">
-      <mat-icon>payments</mat-icon> Pagos y saldo
+    <a mat-button class="toolbar-pagos" [routerLink]="['/facturas', f.id, 'pagos']">
+      <mat-icon aria-hidden="true">payments</mat-icon> Pagos y saldo
     </a>
   }
 

@@ -1,8 +1,16 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { EstadosFinancierosComponent } from './estados-financieros.component';
 import { EstadoFinancieroService } from '../../services/estado-financiero.service';
 import { TipoEstadoFinanciero } from '../../core/models/estado-financiero.model';
+
+const estado = {
+  nombre: 'Balance general', fechaInicio: '2026-09-01', fechaFin: '2026-09-30',
+  lineas: [{ cuentaContableId: 1, cuentaCodigo: '1101', cuentaNombre: 'Caja', saldo: 100, esRaiz: false }],
+  totales: [],
+};
 
 describe('EstadosFinancierosComponent core regression contract', () => {
   let component: EstadosFinancierosComponent;
@@ -11,9 +19,12 @@ describe('EstadosFinancierosComponent core regression contract', () => {
   beforeEach(() => {
     generarSpy = vi.fn();
 
+    const tenant = Object.freeze({ empresaId: 1 });
     TestBed.configureTestingModule({
       imports: [EstadosFinancierosComponent],
       providers: [
+        { provide: TenantContextService, useValue: { contextoVerificado: () => tenant } },
+        { provide: PermisosRuntimeService, useValue: { puede: (recurso: string, accion: string) => recurso === 'Finanzas' && accion === 'Ver' } },
         {
           provide: EstadoFinancieroService,
           useValue: { generar: generarSpy },
@@ -25,22 +36,24 @@ describe('EstadosFinancierosComponent core regression contract', () => {
     component = fixture.componentInstance;
   });
 
-  it('generates a period statement, replaces stale state and leaves loading deterministically', () => {
-    const estado = {
-      lineas: [
-        { cuentaContableId: 101, cuenta: 'Caja', saldo: 1250 },
-        { cuentaContableId: 202, cuenta: 'Proveedores', saldo: 400 },
-      ],
-    } as any;
+  const seed = () => {
+    component.form.controls.periodoContableId.setValue(7);
+    generarSpy.mockReturnValue(of({ success: true, data: estado }));
+    component.generar();
+    expect(component.resultado).toBe(estado);
+    generarSpy.mockClear();
+  };
 
-    component.resultado = { lineas: [{ cuentaContableId: 999 }] } as any;
-    component.error = 'stale error';
+  it('generates a period statement, replaces stale state and leaves loading deterministically', () => {
+    const siguiente = { ...estado, nombre: 'Balance actualizado' };
+
+    seed();
     component.form.patchValue({
       tipo: TipoEstadoFinanciero.BalanceGeneral,
       modo: 'periodo',
       periodoContableId: 7,
     });
-    generarSpy.mockReturnValue(of({ success: true, data: estado }));
+    generarSpy.mockReturnValue(of({ success: true, data: siguiente }));
 
     component.generar();
 
@@ -49,13 +62,13 @@ describe('EstadosFinancierosComponent core regression contract', () => {
       TipoEstadoFinanciero.BalanceGeneral,
       { periodoContableId: 7 },
     );
-    expect(component.resultado).toBe(estado);
+    expect(component.resultado).toBe(siguiente);
     expect(component.error).toBe('');
     expect(component.loading).toBe(false);
   });
 
   it('keeps invalid period input fail-closed without calling the API or retaining stale output', () => {
-    component.resultado = { lineas: [{ cuentaContableId: 999 }] } as any;
+    seed();
     component.form.patchValue({
       tipo: TipoEstadoFinanciero.BalanceGeneral,
       modo: 'periodo',
@@ -71,8 +84,7 @@ describe('EstadosFinancierosComponent core regression contract', () => {
   });
 
   it('switches query mode by clearing mutually exclusive criteria and stale result state', () => {
-    component.resultado = { lineas: [{ cuentaContableId: 999 }] } as any;
-    component.error = 'stale error';
+    seed();
     component.form.patchValue({
       modo: 'rango',
       periodoContableId: 9,
