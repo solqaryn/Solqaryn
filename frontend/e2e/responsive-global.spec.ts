@@ -1,3 +1,5 @@
+import { auditQaUi02 } from './qa-ui02-audit';
+import type { AuditEvidence } from './qa-ui02-audit';
 import { expect, Page, test } from '@playwright/test';
 import type { Request } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -593,7 +595,7 @@ test.describe('Responsive global — route sweep y regression gate', () => {
       const manifest: RouteFixtureManifest = JSON.parse(process.env.QA_ROUTE_FIXTURE_MANIFEST ?? '{}');
       if (process.env.QA_RESPONSIVE_WIDTHS && !process.env.QA_ROUTE_FIXTURE_MANIFEST) throw new Error('Falta manifest de fixtures reales.');
       const resultados: { ruta: string; urlProbada?: string; estado: 'PASS' | 'FAIL' | 'NOT_RUN'; motivo?: string;
-        modo?: 'LOGIN' | 'TIENDA_PREVIEW' | 'AUTH_FIXTURE' | 'AUTH_BASE'; interfaz?: InterfaceEvidence }[] =
+        modo?: 'LOGIN' | 'TIENDA_PREVIEW' | 'AUTH_FIXTURE' | 'AUTH_BASE'; interfaz?: InterfaceEvidence; accesibilidad?: AuditEvidence }[] =
         RESPONSIVE_ROUTES.map(ruta => ({ ruta, estado: 'NOT_RUN' }));
       const errors: string[] = [];
       const guestErrors: string[] = [];
@@ -693,6 +695,9 @@ test.describe('Responsive global — route sweep y regression gate', () => {
             if (process.env.QA_RESPONSIVE_WIDTHS && !resultado.interfaz) {
               throw new Error('Evidencia del estado cargado ausente.');
             }
+            if (process.env.QA_UI02_ROUTES === 'true') {
+              resultado.accesibilidad = await test.step('QA-UI-02: ' + route, () => auditQaUi02(target));
+            }
             resultado.estado = 'PASS';
           } catch (error) {
             resultado.estado = 'FAIL';
@@ -706,6 +711,15 @@ test.describe('Responsive global — route sweep y regression gate', () => {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, JSON.stringify({ width: viewport.width, sha: process.env['GITHUB_SHA'] ?? null, resultados }, null, 2));
         await guestContext.close();
+      }
+      if (process.env.QA_UI02_ROUTES === 'true') {
+        const count = resultados.filter(r => r.accesibilidad).length;
+        const affected = resultados.filter(r => r.accesibilidad?.findings.length).length;
+        console.info('QAUI02_ROUTE_COVERAGE width=' + viewport.width + ' measured=' + count + ' affected=' + affected);
+        expect(resultados, 'Matriz oficial: 150 rutas únicas').toHaveLength(150);
+        expect(count, 'No certificar rutas que no se pudieron medir').toBe(150);
+        expect(resultados.flatMap(r => (r.accesibilidad?.findings ?? []).map(f => ({ ruta: r.ruta, ...f }))),
+          'Hallazgos de accesibilidad e iconografía').toEqual([]);
       }
       // Include the precise failure in CI output as well as the JSON artifact.
       expect(resultados.filter(resultado => resultado.estado !== 'PASS')
