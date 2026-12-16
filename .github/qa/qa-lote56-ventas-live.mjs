@@ -62,10 +62,10 @@ try{
   mark('AUTHENTIC_READS');
   const productId=2147483611,variantId=2147483612,sku='QA56-SYNTHETIC-SKU';
   const input={productoId:productId,productoVarianteId:variantId,productoNombre:'QA56 Producto sintético controlado',marca:'QA',modelo:'56',esVarianteTecnica:false,sku,cantidadDisponible:30,precio:100,colorId:2147483613,colorNombre:'QA'};
-  const variant={id:variantId,productoId,sku,cantidad:30,costo:12,precio:100,activo:true,estaAgotada:false,colorNombre:'QA'};
+  const variant={id:variantId,productoId:productId,sku,cantidad:30,costo:12,precio:100,activo:true,estaAgotada:false,colorNombre:'QA'};
   const p={id:productId,nombre:input.productoNombre,marca:'QA',modelo:'56',cantidad:30,costo:12,precio:100,activo:true,estaAgotado:false,usaVariantes:true,variantes:[variant]};
   const calc={importeBruto:100,importeProductos:100,subtotal:100,descuentosAplicados:[],totalDescuento:0,impuestosAplicados:[],totalImpuesto:0,impuestoIncluido:0,impuestoAdicional:0,costoEnvio:0,envioExonerado:true,motivoExoneracionEnvio:'Retiro en mostrador QA',total:100};
-  const draft={...calc,id:missing,numeroVenta:'QA56-BORRADOR',clienteNombre:'QA56 Cliente controlado',estado:'Borrador',estadoPago:'Pendiente',metodoPago:'Efectivo',notas:'QA56 borrador no persistido',detalles:[{productoId,productoVarianteId:variantId,cantidad:1,precioUnitario:100}],descuento:0,impuesto:0};
+  const draft={...calc,id:missing,numeroVenta:'QA56-BORRADOR',clienteNombre:'QA56 Cliente controlado',estado:'Borrador',estadoPago:'Pendiente',metodoPago:'Efectivo',notas:'QA56 borrador no persistido',detalles:[{productoId:productId,productoVarianteId:variantId,cantidad:1,precioUnitario:100}],descuento:0,impuesto:0};
   let mode='none',planned=null,calcCreate=0,calcEdit=0;
   await ctx.route(u=>u.origin===base&&u.pathname.startsWith('/api/'),async route=>{
     const req=route.request(),u=new URL(req.url()),method=req.method();
