@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 53: pruebas complementarias de devoluciones
+
+- Arneses QA: guardado y relectura reales de alta/edición (incluye rechazo A/B), identificador inválido y pérdida de respuesta seguida por reintento idempotente en MySQL descartable. El despliegue QA se valida con identidad, permisos, lectura real y guardados controlados, sin escrituras comerciales.
+- Las corridas complementarias no cambian aplicación, esquema, IAM ni datos compartidos. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. Pendiente verificar los resultados antes de certificar.
+
 ## 2026-12-15 Honduras — Lote 53 QA: alta y edición de devoluciones a proveedor
 
 - Se limita al editor. Catálogos paginados verificados, recepción y factura de la orden y contexto vigentes; se cancela y descarta la respuesta de la selección anterior. La edición conserva vínculos del borrador.
