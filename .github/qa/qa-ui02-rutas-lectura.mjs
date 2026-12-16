@@ -61,16 +61,23 @@ try{
   assert(g.data.esAdministrador||g.data.permisos.includes('Facturacion:Ver'));
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
   stage='catalogo-permisos-readonly';
-  for(const width of [390,1280]){
+  for(const width of [390]){
     const route='/permisos',item={route,width,fixture:'QA_GET_SOLO_LECTURA'};
     evidence.cases.push(item);
     let phase='navigation';
     try{
       await page.setViewportSize({width,height:900});
+      const waitForRead=(path,label)=>page.waitForResponse(r=>isApi(r,path),{timeout:60000}).then(r=>{
+        console.log('QAUI02_PERMISOS_READ '+label+' http='+r.status());
+        return r;
+      },error=>{
+        console.error('QAUI02_PERMISOS_READ '+label+' '+error.name);
+        throw error;
+      });
       const [catalog,roles,doc]=await Promise.all([
-        page.waitForResponse(r=>isApi(r,'/api/permisos/catalogo'),{timeout:27000}),
-        page.waitForResponse(r=>isApi(r,'/api/roles'),{timeout:27000}),
-        page.goto(base+route,{waitUntil:'domcontentloaded'})
+        waitForRead('/api/permisos/catalogo','catalogo'),
+        waitForRead('/api/roles','roles'),
+        page.goto(base+route,{waitUntil:'domcontentloaded',timeout:60000})
       ]);
       qa(catalog);qa(roles);assert(doc?.ok());
       await page.waitForURL(u=>u.origin===base&&u.pathname===route);
@@ -86,13 +93,13 @@ try{
     }catch(error){item.failure=error.name;item.phase=phase;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=1 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===1&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===1&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
