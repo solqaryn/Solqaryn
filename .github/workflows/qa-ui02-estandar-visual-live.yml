@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '85be46c00901896e40223b92e2ed614581ac9d20' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '28090fff5ce265ba6bc9f9c05ab89ee198045bdc' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 85be46c00901896e40223b92e2ed614581ac9d20
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-estandar-visual-live.yml' | sort)"
+          test "$(git rev-parse HEAD^)" = 28090fff5ce265ba6bc9f9c05ab89ee198045bdc
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-estandar-visual-live.mjs' '.github/workflows/qa-ui02-estandar-visual-live.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet 50b3012b1437fbe2599d6bd742905fc89ce06f4f HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml

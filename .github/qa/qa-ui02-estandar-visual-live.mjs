@@ -111,10 +111,14 @@ try{
   };
   const out=()=>writeFileSync(resolve(env.RUNNER_TEMP,'qa-ui02-evidence.json'),JSON.stringify(evidence)+'\n');
   stage='configured-theme';
-  await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded'});
+  const configuredPath='/ordenes-compra';
+  const configuredThemeResponse=page.waitForResponse(r=>isApi(r,'/api/tema-visual'),{timeout:60000});
+  await page.goto(base+configuredPath,{waitUntil:'domcontentloaded'});
+  qa(await configuredThemeResponse);
+  await page.waitForURL(u=>u.origin===base&&u.pathname===configuredPath);
   await expect(page.locator('main#main-content')).toBeVisible();
   stage='configured-theme-heading';
-  await expect(page.getByRole('heading',{name:'Dashboard de empresa',exact:true})).toBeVisible();
+  await expect(page.locator('main#main-content').getByRole('heading',{name:'Órdenes de compra',exact:true})).toBeVisible();
   stage='configured-theme-tokens';
   await page.evaluate(()=>document.fonts.ready.then(()=>true));
   const actual=await stats(page,null);evidence.configuredTheme=actual;
