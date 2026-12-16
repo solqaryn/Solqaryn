@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Cierre de tres correcciones verificadas en QA
+
+- Se acredita el cierre de Categorías, Tipos de cliente y Pagos y saldo. [Acta y alcance](docs/evidencias/QA_UI_02_CIERRE_TRES_CORRECCIONES_2026-12-16.md). QA-UI-01 intacto; QA-UI-02 integral abierto.
+
 ## 2026-12-16 Honduras — Certificación del estándar visual QA-UI-02
 
 - Se documenta la evidencia transversal de temas, iconos institucionales, contraste, tipografía, filtros, recuperación, foco y movimiento reducido. [Acta de QA](docs/evidencias/QA_UI_02_ESTANDAR_VISUAL_2026-12-16.md). Sin cambios de aplicación ni de QA-UI-01.
