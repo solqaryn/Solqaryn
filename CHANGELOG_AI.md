@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 58 certificado en QA
+
+- Certificadas alta, detalle y edición de Pedidos de venta. CI completo, cinco unitarias, tres casos reales en MySQL aislado y QA desplegado sin escrituras. Matriz: 141/150. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-16 Honduras — Lote 58 QA: formulario de Pedidos de venta
 
 - Distingue alta de edición y valida el ID. Al cambiar de borrador descarta respuestas anteriores. El rechazo conserva el formulario; si el resultado del POST es incierto, sólo permite repetir el contenido y la clave originales. Se añadieron cinco unitarias. Sin cambios de API, permisos, esquema ni detalle. MAPA_ARQUITECTURA: SIN_CAMBIO. Certificación pendiente.
