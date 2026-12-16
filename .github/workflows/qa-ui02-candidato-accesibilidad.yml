@@ -1,0 +1,54 @@
+name: QA - Validar candidato de accesibilidad sin publicar
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui02-candidato-accesibilidad.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '851f11e96c0ceac9cfeaa458804ac499e42e84a8' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 851f11e96c0ceac9cfeaa458804ac499e42e84a8
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/qa-ui02-candidato-accesibilidad.yml"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '7656e7c26618d1e2190b07b61e798095038786fc'
+          path: candidato
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar sólo los cuatro archivos de interfaz
+        working-directory: candidato
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7656e7c26618d1e2190b07b61e798095038786fc
+          test "$(git rev-parse HEAD^)" = 851f11e96c0ceac9cfeaa458804ac499e42e84a8
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' 'frontend/src/app/features/facturas/factura-view.component.scss' 'frontend/src/app/features/facturas/factura-view.component.html' 'frontend/src/app/features/categorias/categoria-form.component.html' 'frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.html' | sort)"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: candidato/frontend/package-lock.json
+      - name: Compilar candidato sin despliegue
+        working-directory: candidato/frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build -- --configuration production
+          echo QAUI02_CANDIDATE_BUILD=PASS
+      - name: Auditar dependencias sin omitir bloqueos
+        if: always()
+        working-directory: candidato/frontend
+        run: npm audit --audit-level=high
