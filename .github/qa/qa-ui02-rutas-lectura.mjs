@@ -60,82 +60,39 @@ try{
   const gh=await grants.request().allHeaders();assert(gh.authorization?.startsWith('Bearer ')&&gh['x-empresa-id']===tenant);
   assert(g.data.esAdministrador||g.data.permisos.includes('Facturacion:Ver'));
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
-  const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
-
-  const checkContentFocus=async()=>{
-    for(let step=1;step<=64;step++){
-      await page.keyboard.press('Tab');
-      const x=await page.evaluate(()=>{
-        const el=document.activeElement;
-        if(!el||!el.closest('#main-content form')||!el.matches('input:not([type=hidden]),textarea,select,[role=combobox],[role=switch]'))return null;
-        const r=el.getBoundingClientRect(),clip={left:Math.max(0,r.left),right:Math.min(innerWidth,r.right),top:Math.max(0,r.top),bottom:Math.min(innerHeight,r.bottom)};
-        if(clip.right<=clip.left||clip.bottom<=clip.top)return {unobscured:false,focusVisible:el.matches(':focus-visible')};
-        const visible=[.16,.5,.84].some(dx=>[.16,.5,.84].some(dy=>{
-          const hit=document.elementFromPoint(clip.left+(clip.right-clip.left)*dx,clip.top+(clip.bottom-clip.top)*dy);
-          return hit===el||Boolean(hit&&el.contains(hit));
-        }));
-        return {unobscured:visible,focusVisible:el.matches(':focus-visible')};
-      });
-      if(x){const name=await page.locator(':focus').ariaSnapshot();return {...x,step,named:/^\s*- [a-z]+ "(?:[^"\\]|\\.)+"/.test(name)};}
-    }
-    return null;
-  };
-  const id=missing-1, productId=2147483611, variantId=2147483612, marker='QA UI02 venta sintética';
-  const apiPath='/api/ventas/'+id;
-  stage='verify-fixture-absence';
-  qa(await ctx.request.get(base+apiPath,{headers,maxRedirects:0}),404);
-  const variant={id:variantId,productoId:productId,sku:'QA56-SINTETICO',cantidad:30,costo:12,precio:100,activo:true,estaAgotada:false,colorNombre:'QA'};
-  const product={id:productId,nombre:'QA producto sintético',marca:'QA',modelo:'56',cantidad:30,costo:12,precio:100,activo:true,estaAgotado:false,usaVariantes:true,variantes:[variant]};
-  const sale={id,numeroVenta:'QA56-BORRADOR',clienteNombre:'QA cliente sintético',estado:'Borrador',estadoPago:'Pendiente',metodoPago:'Efectivo',notas:marker,fecha:'2026-12-16T12:00:00Z',fechaCreacion:'2026-12-16T12:00:00Z',utilidadBruta:88,detalles:[{id:1,productoId:productId,productoVarianteId:variantId,productoNombre:product.nombre,cantidad:1,precioUnitario:100,subtotal:100}],importeBruto:100,importeProductos:100,subtotal:100,descuentosAplicados:[],totalDescuento:0,impuestosAplicados:[],totalImpuesto:0,impuestoIncluido:0,impuestoAdicional:0,costoEnvio:0,envioExonerado:true,motivoExoneracionEnvio:'Retiro en mostrador QA',total:100,descuento:0,impuesto:0};
-  const routes=[
-    ['/ventas/1','/ventas/'+id,apiPath,sale,'app-venta-detail',false],
-    ['/ventas/1/editar','/ventas/'+id+'/editar',apiPath,sale,'app-venta-form',true]
-  ];
-  stage='synthetic-read-fixtures';
-  for(const width of [390,1280])for(const [route,url,api,data,selector,isForm] of routes){
-    const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
-    let hits=0,phase='synthetic-identity';
-    const known=new Map([[api,data]]);
-    if(isForm)known.set('/api/productos/'+productId,product);
-    const pattern=u=>u.origin===base&&known.has(u.pathname);
-    const mock=async r=>{
-      if(r.request().method()!=='GET')return r.fallback();
-      const h=await r.request().allHeaders();
-      assert(h.authorization?.startsWith('Bearer ')&&h['x-empresa-id']===tenant);
-      const path=new URL(r.request().url()).pathname;if(path===api)hits++;
-      await r.fulfill({status:200,headers:{'x-solqaryn-environment':'QA'},json:{success:true,data:known.get(path),message:'',errors:[]}});
-    };
+  stage='catalogo-permisos-readonly';
+  for(const width of [390,1280]){
+    const route='/permisos',item={route,width,fixture:'QA_GET_SOLO_LECTURA'};
+    evidence.cases.push(item);
+    let phase='navigation';
     try{
-      await page.route(pattern,mock);await page.setViewportSize({width,height:900});
-      const [response,doc]=await Promise.all([page.waitForResponse(r=>isApi(r,api),{timeout:25000}),page.goto(base+url,{waitUntil:'domcontentloaded'})]);
-      qa(response);assert(doc?.ok());
-      await page.waitForURL(u=>u.origin===base&&u.pathname===url,{timeout:12000});
-      phase='visible-synthetic-content';
-      const host=page.locator(selector);await expect(host).toBeVisible();
-      await expect(host.getByRole('heading',{level:1}).first()).toBeVisible({timeout:12000});
-      if(isForm){
-        const form=host.locator('form:visible').first();await expect(form).toBeVisible();
-        await expect(form.locator('[formcontrolname="notas"]').first()).toHaveValue(marker,{timeout:15000});
-      }else{
-        await expect(host.getByRole('heading',{name:'QA56-BORRADOR',exact:true})).toBeVisible();
-        await expect(host.getByRole('cell',{name:'QA producto sintético',exact:true})).toBeVisible({timeout:12000});
-      }
-      phase='measure';assert(hits>=1);
-      if(isForm)item.contentFocus=await checkContentFocus();
+      await page.setViewportSize({width,height:900});
+      const [catalog,roles,doc]=await Promise.all([
+        page.waitForResponse(r=>isApi(r,'/api/permisos/catalogo'),{timeout:27000}),
+        page.waitForResponse(r=>isApi(r,'/api/roles'),{timeout:27000}),
+        page.goto(base+route,{waitUntil:'domcontentloaded'})
+      ]);
+      qa(catalog);qa(roles);assert(doc?.ok());
+      await page.waitForURL(u=>u.origin===base&&u.pathname===route);
+      phase='visible-catalog';
+      const host=page.locator('app-permisos-matrix');
+      await expect(host.getByRole('heading',{level:1,name:'Permisos por rol',exact:true})).toBeVisible();
+      await expect(host.getByRole('textbox',{name:'Buscar permiso',exact:true})).toBeVisible();
+      await expect(host.getByRole('region',{name:'Catálogo de permisos',exact:true}).getByRole('table')).toBeVisible();
+      await expect(host.locator('.loading')).toHaveCount(0);
+      await expect(host.locator('[role="alert"]')).toHaveCount(0);
+      phase='audit';
       item.measurement=await auditQaUi02(page);
-      const focus=item.contentFocus;
-      if(isForm&&(!focus||!focus.named||!focus.unobscured||!focus.focusVisible))item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
     }catch(error){item.failure=error.name;item.phase=phase;}
-    finally{await page.unroute(pattern,mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=4 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===4&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===4&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
