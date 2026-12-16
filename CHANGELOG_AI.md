@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 62 QA: evidencia de factura y pagos
+
+- Se conservan tres suites aprobadas en MySQL aislado y la prueba de sólo lectura en QA desplegado. Siguen pendientes la factura sintética poblada y el alcance de operaciones externas. La matriz permanece en 148/150. Sin cambios de aplicación, esquema, IAM ni datos compartidos.
+
 ## 2026-12-16 Honduras — Lote 61 QA certificado
 
 - Certificadas la consulta por ID, el alta y el detalle de notas de crédito de clientes. CI y cuatro barridos, 7 unitarias, 3 casos en MySQL aislado y QA desplegado sin escrituras. Matriz 148/150, dos pendientes; 54/54 prioritarias. Sin cambios fiscales, de esquema ni IAM.
