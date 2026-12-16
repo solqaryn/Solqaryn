@@ -69,9 +69,167 @@ private svc=inject(PedidoVentaService);private permisos=inject(PermisosRuntimeSe
   }
 }
 
-@Component({selector:'app-pedido-venta-form',standalone:true,imports:[...UI,ReactiveFormsModule],template:`<section class="page"><header><h1>{{editando?'Editar':'Nuevo'}} pedido de venta</h1><a mat-stroked-button routerLink="/pedidos-venta">Cancelar</a></header>@if(loading()){<div class="center" role="status"><mat-spinner diameter="40"/></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>ID de cotización aceptada</mat-label><input matInput type="number" min="1" formControlName="cotizacionId" [readonly]="editando"><mat-hint>El pedido se crea exclusivamente desde una cotización aceptada.</mat-hint></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones" rows="5"></textarea></mat-form-field></mat-card-content></mat-card><div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving()">Guardar</button></div></form>}</section>`,changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'app-pedido-venta-form',standalone:true,imports:[...UI,ReactiveFormsModule,FeedbackStateComponent],template:`<section class="page"><header><h1>{{editando?'Editar':'Nuevo'}} pedido de venta</h1><a mat-stroked-button routerLink="/pedidos-venta">Cancelar</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando pedido de venta"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>ID de cotización aceptada</mat-label><input matInput type="number" min="1" formControlName="cotizacionId" [readonly]="editando || incierto()"><mat-hint>El pedido se crea exclusivamente desde una cotización aceptada.</mat-hint></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones" rows="5" [readonly]="incierto()"></textarea></mat-form-field></mat-card-content></mat-card>@if(guardadoError()){<p role="alert" data-testid="pedido-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || (incierto() && editando)">{{saving()?"Guardando…":(incierto()?"Reintentar el mismo envío":"Guardar")}}</button></div></form>}</section>`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:900px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.center{text-align:center;padding:36px}@media(max-width:700px){header,.grid{grid-template-columns:1fr;align-items:flex-start;flex-direction:column}}`]})
-export class PedidoVentaFormComponent implements OnInit{private fb=inject(FormBuilder);private svc=inject(PedidoVentaService);private route=inject(ActivatedRoute);private router=inject(Router);private snack=inject(MatSnackBar);readonly loading=signal(false);readonly saving=signal(false);editando=false;id?:number;private createKey=globalThis.crypto?.randomUUID?.()??`pedido-${Date.now()}-${Math.random().toString(16).slice(2)}`;readonly form=this.fb.group({cotizacionId:[null as number|null,Validators.required],observaciones:['']});ngOnInit(){const cotizacionId=Number(this.route.snapshot.queryParamMap.get('cotizacionId'));if(Number.isInteger(cotizacionId)&&cotizacionId>0)this.form.patchValue({cotizacionId});const id=Number(this.route.snapshot.paramMap.get('id'));if(Number.isInteger(id)&&id>0){this.editando=true;this.id=id;this.cargar(id)}}private cargar(id:number){this.loading.set(true);this.svc.getById(id).subscribe({next:r=>{const p=r.data;if(p.estado!==EstadoPedidoVenta.Borrador){void this.router.navigate(['/pedidos-venta',id]);return}this.form.patchValue({cotizacionId:p.cotizacionId??null,observaciones:p.observaciones??''});this.loading.set(false)},error:()=>{this.loading.set(false);this.snack.open('No fue posible cargar el pedido.','Cerrar',{duration:4000})}})}guardar(){if(this.form.invalid){this.form.markAllAsTouched();return}const v=this.form.getRawValue();this.saving.set(true);const q=this.editando&&this.id?this.svc.update(this.id,{id:this.id,observaciones:v.observaciones?.trim()||null}):this.svc.create({cotizacionId:Number(v.cotizacionId),observaciones:v.observaciones?.trim()||null},this.createKey);q.subscribe({next:r=>{this.saving.set(false);void this.router.navigate(['/pedidos-venta',r.data.id])},error:e=>{this.saving.set(false);this.snack.open(e.error?.detail||e.error?.message||'No fue posible guardar el pedido.','Cerrar',{duration:5000})}})}}
+export class PedidoVentaFormComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly svc = inject(PedidoVentaService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private carga?: Subscription;
+  private revision = 0;
+  private id?: number;
+  private intento?: { key:string; payload:{cotizacionId:number;observaciones:string|null} };
+
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly cargaError = signal('');
+  readonly guardadoError = signal('');
+  readonly reintentable = signal(false);
+  readonly incierto = signal(false);
+  editando = false;
+  readonly form = this.fb.group({cotizacionId:[null as number|null],observaciones:['']});
+
+  ngOnInit(): void {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => this.cargar(p.get('id')));
+  }
+
+  reintentar(): void {
+    if (this.reintentable() && !this.loading()) this.cargar(this.route.snapshot.paramMap.get('id'));
+  }
+
+  private numero(raw: string|null): number|undefined {
+    const id = raw !== null && /^[1-9][0-9]*$/.test(raw) ? Number(raw) : undefined;
+    return idComercial(id) ? id : undefined;
+  }
+
+  private borrador(p: PedidoVenta): boolean {
+    return p.estado === EstadoPedidoVenta.Borrador || String(p.estado) === 'Borrador';
+  }
+
+  private cargar(raw: string|null): void {
+    const revision = ++this.revision;
+    this.carga?.unsubscribe();
+    this.editando = raw !== null || this.route.routeConfig?.path?.includes(':id') === true;
+    const id = this.numero(raw);
+    this.id = id;
+    this.intento = undefined;
+    this.incierto.set(false);
+    this.saving.set(false);
+    this.cargaError.set('');
+    this.guardadoError.set('');
+    this.reintentable.set(false);
+    this.form.enable({emitEvent:false});
+    this.form.reset({cotizacionId:null,observaciones:''});
+    this.loading.set(this.editando);
+    if (!this.editando) {
+      const cotizacionId = this.numero(this.route.snapshot.queryParamMap.get('cotizacionId'));
+      if (cotizacionId !== undefined) this.form.controls.cotizacionId.setValue(cotizacionId);
+      return;
+    }
+    if (id === undefined) {
+      this.falloCarga('Identificador de pedido inválido.',false);
+      return;
+    }
+    this.carga = this.svc.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => {
+        if (revision !== this.revision) return;
+        const p = r?.data;
+        if (r?.success !== true || !p || p.id !== id || (p.cotizacionId != null && !idComercial(p.cotizacionId))) {
+          this.falloCarga('No se encontró el pedido o no está disponible.',true);
+          return;
+        }
+        if (!this.borrador(p)) {
+          this.falloCarga('Solo se pueden editar pedidos en borrador.',false);
+          return;
+        }
+        this.form.patchValue({cotizacionId:p.cotizacionId ?? null,observaciones:p.observaciones ?? ''});
+        this.loading.set(false);
+      },
+      error: e => {
+        if (revision !== this.revision) return;
+        const noDisponible = [403,404].includes(e?.status);
+        this.falloCarga(noDisponible ? 'No se encontró el pedido o no está disponible.' : 'No fue posible cargar el pedido.',!noDisponible);
+      },
+      complete: () => {
+        if (!this.destroyRef.destroyed && revision === this.revision && this.loading()) this.falloCarga('No fue posible cargar el pedido.',true);
+      }
+    });
+  }
+
+  private falloCarga(mensaje: string,reintentar: boolean): void {
+    this.cargaError.set(mensaje);
+    this.reintentable.set(reintentar);
+    this.loading.set(false);
+  }
+
+  guardar(): void {
+    const id = this.id;
+    if (this.loading() || this.cargaError() || this.saving() || (this.editando && (id === undefined || this.incierto()))) return;
+    const revision = this.revision;
+    const v = this.form.getRawValue(), observaciones = v.observaciones?.trim() || null;
+    const recuperando = this.incierto();
+    let intento = this.intento;
+    if (id === undefined && !recuperando) {
+      if (!idComercial(v.cotizacionId)) {
+        this.form.markAllAsTouched();
+        this.guardadoError.set('Ingresá el ID válido de una cotización aceptada.');
+        return;
+      }
+      if (!intento || intento.payload.cotizacionId !== v.cotizacionId || intento.payload.observaciones !== observaciones) {
+        const key = globalThis.crypto?.randomUUID?.() ?? ('pedido-'+Date.now()+'-'+Math.random().toString(16).slice(2));
+        intento = {key,payload:{cotizacionId:v.cotizacionId,observaciones}};
+        this.intento = intento;
+      }
+    }
+    if (id === undefined && !intento) return;
+    this.guardadoError.set('');
+    this.saving.set(true);
+    this.form.disable({emitEvent:false});
+    const desbloquear = () => { this.saving.set(false); this.form.enable({emitEvent:false}); };
+    const incierto = () => {
+      desbloquear();
+      this.incierto.set(true);
+      this.guardadoError.set(id === undefined
+        ? 'No se pudo confirmar el guardado. Podés reintentar el mismo envío sin cambiar sus datos.'
+        : 'No se pudo confirmar el guardado. Consulta el pedido antes de volver a editarlo.');
+    };
+    let recibida = false;
+    const guardar = id === undefined ? this.svc.create(intento!.payload,intento!.key) : this.svc.update(id,{id,observaciones});
+    guardar.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => {
+        recibida = true;
+        if (revision !== this.revision) return;
+        const p = r?.data;
+        if (r?.success === false && !recuperando) {
+          desbloquear();
+          this.guardadoError.set(r.message || 'No fue posible guardar el pedido.');
+        } else if (r?.success === true && p && idComercial(p.id) &&
+            (id === undefined ? p.cotizacionId === intento?.payload.cotizacionId : p.id === id)) {
+          this.incierto.set(true);
+          const noAbierto = () => {
+            if (this.destroyRef.destroyed || revision !== this.revision) return;
+            desbloquear();
+            this.guardadoError.set('Pedido guardado. Consultalo desde el listado.');
+          };
+          void this.router.navigate(['/pedidos-venta',p.id]).then(ok=>{if(!ok)noAbierto();}).catch(noAbierto);
+        } else incierto();
+      },
+      error: e => {
+        if (revision !== this.revision) return;
+        if (!recuperando && [400,401,403,404,409,422].includes(e?.status)) {
+          desbloquear();
+          const mensaje = e?.error?.detail || e?.error?.message;
+          this.guardadoError.set(typeof mensaje === 'string' && mensaje ? mensaje : 'No fue posible guardar el pedido.');
+        } else incierto();
+      },
+      complete: () => {
+        if (!recibida && !this.destroyRef.destroyed && revision === this.revision) incierto();
+      }
+    });
+  }
+}
 
 @Component({selector:'app-pedido-venta-detail',standalone:true,imports:[...UI,ReactiveFormsModule,MetodoPagoSelectComponent,FeedbackStateComponent],template:`<section class="page">@if(loading()){<app-feedback-state type="loading" title="Cargando pedido de venta"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/pedidos-venta">Volver</a></app-feedback-state>}@else if(pedido();as p){<header><div><h1>Pedido PED-{{p.id}}</h1><p>{{p.clienteNombreSnapshot}} · {{nombre(p.estado)}}</p></div><a mat-stroked-button routerLink="/pedidos-venta">Volver</a></header><div class="actions">@if(esEstado(p.estado,EstadoPedidoVenta.Borrador)&&puede('Editar')){<a mat-stroked-button [routerLink]="['/pedidos-venta',p.id,'editar']">Editar</a>}@if(esEstado(p.estado,EstadoPedidoVenta.Borrador)&&puede('Confirmar')){<button mat-flat-button color="primary" (click)="confirmar()" [disabled]="ocupado()">Confirmar y reservar</button>}@if(esEstado(p.estado,EstadoPedidoVenta.Confirmado)&&!p.facturado&&puede('Anular')){<button mat-stroked-button color="warn" (click)="anular()" [disabled]="ocupado()">Anular</button>}</div>@if(p.facturado){<mat-card class="reserva"><mat-card-content><h2>Pedido facturado</h2><p>La conversión ya está registrada. Consulta la factura vinculada.</p>@if(p.facturaId&&puedeVerFactura()){<a mat-stroked-button [routerLink]="['/facturas',p.facturaId]"><mat-icon>receipt_long</mat-icon>Ver factura</a>}</mat-card-content></mat-card>}@else if(esEstado(p.estado,EstadoPedidoVenta.Confirmado)&&puedeFacturar()){<mat-card class="reserva"><mat-card-content><h2>Facturar pedido</h2><p>Se conservará el total del pedido y se consumirá su reserva de inventario. La factura quedará pendiente de pago.</p><div class="facturacion"><app-metodo-pago-select label="Método de pago previsto" [formControl]="metodoFactura"/><button mat-flat-button color="primary" (click)="facturar()" [disabled]="ocupado()||metodoFactura.invalid"><mat-icon>receipt_long</mat-icon>{{facturando()?'Facturando…':'Facturar pedido'}}</button></div></mat-card-content></mat-card>}@if(esEstado(p.estado,EstadoPedidoVenta.Borrador)&&puede('Confirmar')){<mat-card class="reserva"><mat-card-content><h2>Asignación física de reserva</h2><p>Indica almacén, ubicación y cantidad para cada variante. No se selecciona almacén automáticamente.</p>@for(d of p.detalles;track d.id){<div class="asignacion"><strong>{{d.productoNombreSnapshot||('Producto #'+d.productoId)}}</strong><span>Variante {{d.productoVarianteId??'sin variante'}} · requerida {{d.cantidad|number:'1.0-4'}}</span><mat-form-field appearance="outline"><mat-label>Almacén ID</mat-label><input matInput type="number" min="1" [disabled]="ocupado()" [value]="valor(d.id,'almacenId')" (input)="cambiar(d.id,'almacenId',$any($event.target).value)"></mat-form-field><mat-form-field appearance="outline"><mat-label>Ubicación ID (opcional)</mat-label><input matInput type="number" min="1" [disabled]="ocupado()" [value]="valor(d.id,'ubicacionAlmacenId')" (input)="cambiar(d.id,'ubicacionAlmacenId',$any($event.target).value)"></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="1" step="1" [disabled]="ocupado()" [value]="valor(d.id,'cantidad')" (input)="cambiar(d.id,'cantidad',$any($event.target).value)"></mat-form-field></div>}</mat-card-content></mat-card>}<mat-card><mat-card-content><p><strong>Cotización:</strong> {{p.cotizacionId?('COT-'+p.cotizacionId):'—'}}</p><p><strong>Cliente:</strong> {{p.clienteNombreSnapshot}}</p><p><strong>Documento:</strong> {{p.clienteDocumentoSnapshot||'—'}}</p>@if(p.fiscalCheckout;as fiscal){<p><strong>Productos:</strong> {{fiscal.importeProductos|number:'1.2-2'}}</p><p><strong>Descuentos:</strong> −{{fiscal.totalDescuento|number:'1.2-2'}}</p><p><strong>Subtotal:</strong> {{fiscal.subtotal|number:'1.2-2'}}</p><p><strong>Impuestos incluidos (informativo):</strong> {{fiscal.impuestoIncluido|number:'1.2-2'}}</p><p><strong>Impuestos adicionales:</strong> {{fiscal.impuestoAdicional|number:'1.2-2'}}</p><p><strong>Envío:</strong> {{p.costoEnvio|number:'1.2-2'}}</p>}<p><strong>Total:</strong> {{p.total|number:'1.2-2'}}</p>@if(p.observaciones){<p><strong>Observaciones:</strong> {{p.observaciones}}</p>}@if(p.motivoAnulacion){<p><strong>Motivo anulación:</strong> {{p.motivoAnulacion}}</p>}<div class="table"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>@for(d of p.detalles;track d.id){<tr><td>{{d.productoNombreSnapshot||('Producto #'+d.productoId)}}</td><td>{{d.cantidad|number:'1.0-4'}}</td><td>{{d.precioUnitario|number:'1.2-4'}}</td><td>{{d.total|number:'1.2-4'}}</td></tr>}@empty{<tr><td colspan="4">Sin detalles.</td></tr>}</tbody></table></div></mat-card-content></mat-card>}</section>`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:1100px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}.actions{justify-content:flex-start;flex-wrap:wrap}.center{text-align:center;padding:36px}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--color-border)}.reserva{margin-bottom:16px}.reserva h2{margin-top:0}.facturacion{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.facturacion app-metodo-pago-select{flex:1 1 260px;max-width:360px;min-width:0}.asignacion{display:grid;grid-template-columns:minmax(180px,1.5fr) minmax(180px,1.2fr) repeat(3,minmax(130px,1fr));gap:10px;align-items:center;margin-top:12px}.asignacion span{opacity:.72}@media(max-width:1200px){.asignacion{grid-template-columns:repeat(2,minmax(0,1fr))}.asignacion>*{min-width:0;max-width:100%}}@media(max-width:700px){header{align-items:flex-start;flex-direction:column}.asignacion{grid-template-columns:1fr}}`]})
