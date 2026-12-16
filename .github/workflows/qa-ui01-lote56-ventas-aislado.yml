@@ -70,7 +70,7 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - Lote 56 ventas aislado'
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$QA_BEFORE" = 74b99944d453de8de5b4f520d26f28023a7dd4fd
+          test "$QA_BEFORE" = 5893d3a361400cc5e13d3ca131556120b78a3966
           test "$(git rev-parse HEAD^)" = "$QA_BEFORE"
           git diff --check HEAD^ HEAD
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote56-ventas/qa-venta56.qa.ts' '.github/qa/qa-ui01-lote56-ventas/qa-venta56-setup.ts' '.github/qa/qa-ui01-lote56-ventas/playwright.qa-venta56.config.ts' '.github/workflows/qa-ui01-lote56-ventas-aislado.yml' | sort)"

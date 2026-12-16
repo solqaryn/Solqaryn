@@ -19,7 +19,8 @@ function fixture(path:string){
 }
 function match(u:URL,path:string){return u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)&&u.port==='5005'&&u.pathname===path&&!u.username&&!u.password;}
 async function data<T>(r:{ok():boolean;status():number;json():Promise<unknown>},stage:string){
-  expect(r.ok(),stage+' HTTP '+r.status()).toBe(true);const j=await r.json() as Envelope<T>;
+  const j=await r.json() as Envelope<T>&{message?:string;title?:string;detail?:string};
+  expect(r.ok(),stage+' HTTP '+r.status()+': '+String(j.message??j.detail??j.title??'sin detalle').slice(0,160)).toBe(true);
   expect(j.success,stage).toBe(true);expect(j.data).not.toBeNull();return j.data;
 }
 async function actor(tenant:number,user:string){
@@ -60,6 +61,8 @@ async function openNew(page:Page,item:Awaited<ReturnType<typeof catalog>>,value:
  await page.goto('/ventas/nueva');const host=editor(page);
  await expect(host.getByRole('heading',{name:'Nueva venta',exact:true})).toBeVisible();
  await host.locator('[formcontrolname="clienteNombre"]').fill(value);
+ await host.getByRole('checkbox',{name:'Exonerar excepcionalmente el costo de envío'}).check();
+ await host.locator('[formcontrolname="motivoExoneracionEnvio"]').fill('Retiro en mostrador QA');
  await host.getByTestId('venta-producto-autocomplete').fill(item.sku);
  await page.getByRole('option').filter({hasText:item.sku}).click();
  await host.locator('[formcontrolname="notas"]').fill(value);
@@ -113,10 +116,13 @@ test('venta-lote56 edición con permiso propio y aislamiento',async({page})=>{
  try{
   const item=await catalog(admin),value=tag('edita');
   const detalles=[{productoId:item.productoId,productoVarianteId:item.productoVarianteId,cantidad:1,precioUnitario:item.precioUnitario}];
-  const body={clienteNombre:value,metodoPago:'Efectivo',estadoPago:'Pendiente',notas:value,detalles};
+  const methods=await data<{codigo:string;tipo:string;activo:boolean}[]>(await admin.get('/metodos-pago/activos',{maxRedirects:0}),'active payment methods');
+  const cash=methods.find(m=>m.activo===true&&m.tipo==='Efectivo');expect(cash?.codigo).toBeTruthy();
+  const envio={envioExonerado:true,motivoExoneracionEnvio:'Retiro en mostrador QA'};
+  const body={clienteNombre:value,metodoPago:cash!.codigo,estadoPago:'Pendiente',notas:value,detalles,...envio};
   const draft=await data<Venta56>(await editorApi.post(endpoint,{data:body,maxRedirects:0}),'own draft');
   quitarCrearVenta();
-  const preview={detalles,clienteId:item.clienteId};
+  const preview={detalles,clienteId:item.clienteId,...envio};
   const blocked=await foreign.post(endpoint+'/'+draft.id+'/calcular',{data:preview,maxRedirects:0});expect(blocked.status()).toBe(404);
   expect(await blocked.json()).toMatchObject({success:false,message:'Venta no encontrada.'});
   expect((await editorApi.post(endpoint+'/calcular',{data:preview,maxRedirects:0})).status()).toBe(403);
