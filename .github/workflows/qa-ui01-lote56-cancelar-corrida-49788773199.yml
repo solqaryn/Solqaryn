@@ -1,0 +1,33 @@
+name: QA - Detener corrida fallida 49788773199 lote 56
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-ui01-lote56-cancelar-corrida-49788773199.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  cancel-approved-run:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '70a5907d64a22a0110e7f4ef9cf552026ce2c3b9' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Cancelar solo la corrida fallida anterior de QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint=repos/solqaryn/Solqaryn/actions/runs/49788773199
+          run="$(gh api "$endpoint")"
+          jq -e '.id==49788773199 and .head_sha=="70a5907d64a22a0110e7f4ef9cf552026ce2c3b9" and .head_branch=="qa" and .event=="push" and .name=="QA - Cierre coordinado integral"' <<<"$run" >/dev/null
+          if jq -e '.status=="completed"' <<<"$run" >/dev/null; then
+            echo QA56_CANCEL_PREVIOUS=ALREADY_COMPLETED
+            exit 0
+          fi
+          gh api "$endpoint/jobs?per_page=100" | jq -e '[.jobs[]|select(.id==153390782917 and .conclusion=="failure")]|length==1' >/dev/null
+          if gh api --method POST "$endpoint/cancel"; then
+            echo QA56_CANCEL_PREVIOUS=REQUESTED
+          else
+            gh api "$endpoint" | jq -e '.status=="completed"' >/dev/null
+            echo QA56_CANCEL_PREVIOUS=ALREADY_COMPLETED
+          fi

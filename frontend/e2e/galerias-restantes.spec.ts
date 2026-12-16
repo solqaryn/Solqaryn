@@ -237,11 +237,18 @@ function transaccionConsumo(n: number) {
     notas: '', detalles: n === 0 ? detallesConsumo : [detallesConsumo[n]] };
 }
 async function setupConsumidores(page: Page) {
-  const state = await setup(page);
+  const state = Object.assign(await setup(page), { calculosEdicionVenta: 0 });
   await page.route(media + 'rota.png', route => route.abort('failed'));
   await page.route(url => url.origin === API, async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
-    if (/^\/(?:compras|ventas)\/calcular$/.test(path) && req.method() === 'POST') return route.fulfill({ json: ok(calculoConsumo) });
+    if (path === '/compras/calcular' && req.method() === 'POST') return route.fulfill({ json: ok(calculoConsumo) });
+    if (path === '/ventas/601/calcular' && req.method() === 'POST') {
+      const body = req.postDataJSON();
+      expect(body.detalles.map((detalle: { productoId: number; cantidad: number }) => [detalle.productoId, detalle.cantidad]))
+        .toEqual(detallesConsumo.map(detalle => [detalle.productoId, detalle.cantidad]));
+      state.calculosEdicionVenta++;
+      return route.fulfill({ json: ok(calculoConsumo) });
+    }
     if (req.method() !== 'GET') return route.fallback();
     if (path === '/productos/502') return route.fulfill({ json: ok(sinImagen) });
     if (path === '/productos/505') return route.fulfill({ json: ok(imagenRota) });
@@ -297,6 +304,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         await expect(dialog).toHaveCount(0);
         await table.getByRole('button', { name: 'Editar ' + numero, exact: true }).click();
         await verificarMiniaturas(dialog, '.col-imagen', 'line');
+        if (modulo === 'ventas') await expect.poll(() => state.calculosEdicionVenta).toBe(1);
         await sinDesborde(dialog);
         await dialog.screenshot({ path: testInfo.outputPath(modulo + '-miniaturas-editor.png') });
         await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
