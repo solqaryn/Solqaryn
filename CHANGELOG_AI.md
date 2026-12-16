@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 61 QA: consultas y alta de notas de crédito de cliente
+
+- Consulta por ID y alta validan identificadores y datos; el detalle descarta respuestas previas y separa ausencia de error recuperable. Un resultado de alta incierto no se reenvía sin confirmación. Lectura limitada a la factura de la empresa autorizada y al alcance del usuario. Sin migraciones, escrituras en QA compartido ni cambios fiscales, IAM, permisos o rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.
+
 ## 2026-12-16 Honduras — Lote 60 QA certificado
 
 - Alta y detalle de devoluciones de clientes: CI obligatorio, 5 unitarias, 3 casos exactos sobre MySQL desechable y QA desplegado sin escrituras. Matriz 145/150, cinco pendientes y 54/54 prioritarias. Sin cambios de arquitectura, esquema ni IAM.

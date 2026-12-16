@@ -1,0 +1,42 @@
+name: QA - Lote 61 unitarias de nota de crédito de cliente
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-ui01-lote61-nota-credito-cliente-unitarias.yml']
+permissions:
+  contents: read
+jobs:
+  nota-credito:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '78fe2de57f57ec88af7fbe067854126511e1bcc2' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Alcance y prueba dirigida
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '78fe2de57f57ec88af7fbe067854126511e1bcc2'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui01-lote61-nota-credito-cliente-unitarias.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/ventas/notas-credito-cliente/nota-credito-cliente-lote61.spec.ts' 'frontend/src/app/features/ventas/notas-credito-cliente/notas-credito-cliente.components.ts' 'backend/src/Infrastructure/Repositories/NotaCreditoClienteRepository.cs' | sort)"
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          cd frontend
+          npm ci
+          NO_COLOR=1 npm run test:unit -- --include=src/app/features/ventas/notas-credito-cliente/nota-credito-cliente-lote61.spec.ts | tee "$RUNNER_TEMP/qa61-unit.log"
+          python3 -c 'import os,re,pathlib; t=pathlib.Path(os.environ["RUNNER_TEMP"],"qa61-unit.log").read_text(); t=re.sub(r"\x1b\[[0-9;]*m","",t); assert "nota-credito-cliente-lote61.spec.ts" in t and re.search(r"Tests\s+6 passed\s+\(6\)",t); print("QA61_NOTA_CREDITO_CLIENTE_UNIT=PASS cases=6")'
+      - name: Evidencia
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa61-unitarias-nota-credito
+          path: ${{ runner.temp }}/qa61-unit.log
+          if-no-files-found: warn
+          retention-days: 14
