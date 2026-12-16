@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 56 QA: alta y edición de ventas
+
+- Valida identidad y éxito de borrador, descarta cálculos obsoletos, muestra el rechazo junto al formulario y bloquea repetir un guardado de resultado incierto hasta verificarlo. La vista previa de edición exige Ventas:Editar sobre borrador de la empresa; no otorga Crear. No modifica el listado, detalle, transiciones, esquema ni datos. MAPA_ARQUITECTURA: SIN_CAMBIO. Pendiente CI y validaciones de ambos formularios.
+
 ## 2026-12-16 Honduras — Lote 55 CERTIFICADO; cierre integral 01–55
 
 **Dictamen vigente: 133/150 rutas CERTIFICADAS (88,67 %), 17 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–55: 55/55 CERTIFICADOS.**
@@ -989,7 +993,7 @@ Evidencia LIVE [49115384898](https://github.com/solqaryn/Solqaryn/actions/runs/4
 Revisión transversal de /configuracion: se detectó que WhatsApp conservaba número/QR y aceptaba respuestas tardías después de cambiar identidad o permisos; suscripción reutilizaba estado y resultados de filtros por ID, sin generación de consulta secundaria, y permitía reenvío directo de onboarding y clave sin identidad. Se corrigen ambas superficies vinculando resultados al objeto de contexto verificado, invalidando visualización y descartando respuestas/finalizadores obsoletos; se validan sobres de suscripción, límites, módulos y respuestas WhatsApp; se exige permiso Ver para lectura SaaS y Crear más ausencia confirmada para onboarding; se serializa onboarding, valida fecha y acota clave de reintento a empresa/usuario/payload; se conservan permisos Editar en WhatsApp y no se inicia automáticamente conexión. Se incorporan 6 nuevas pruebas WhatsApp (10 totales), 10 nuevas de suscripción y se conserva la suite de 12 casos empresariales, en el gate dirigido ya existente. Sin API, esquema, dependencias ni conexiones externas modificadas. No se ha ejecutado la nueva regresión al publicar; se exige CI causal y LIVE de las superficies afectadas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
 
 Lote 29: preaplicación restaurada 49113177674 SUCCESS, respaldo 16675877811; sigue pendiente autorización específica de la ventana de V12 y exclusión de escritores, sin DDL real. Se conservan las 79 rutas CERTIFICADAS, 71 NO CERTIFICADAS y los lotes 01–28 cerrados.
- 
+
 ## 2026-12-13 Honduras — Lotes 29 y 30: ensayo V12 y CI aprobados
 
 Lote 29: [49113177674](https://github.com/solqaryn/Solqaryn/actions/runs/49113177674) SUCCESS, job 151077409142 sobre `0a9cdeaf1b3c7501496cf6461fa630616cd3ddc3`: respaldo cifrado, restore de 142 tablas con conteos exactos, huellas históricas, aplicación V12 únicamente local, historia 120→121, integridad de FK/índices y grants preservados, cero cargas históricas sin titularidad, cero escrituras origen. Artefacto 16675877811 (digest registrado sha256:01650a84c038e56b76454a8aed7e7b6d1bae98dcbbbd14b6960e5e8487a531d6). Procedimiento [V12](docs/evidencias/QA_LOTE29_V12_PREAPLICACION_2026-12-13.md) preparado, sin activar DDL ni integrar el candidato hasta ventana expresamente autorizada y comprobada.

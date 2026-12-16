@@ -62,9 +62,11 @@ export class VentaService {
     detalles: VentaDetalleInput[],
     costoEnvioId?: number | null,
     envioExonerado = false,
-    motivoExoneracionEnvio?: string | null
+    motivoExoneracionEnvio?: string | null,
+    ventaId: number | null = null
   ): Observable<ApiResponse<ResultadoCalculo>> {
-    return this.http.post<ApiResponse<ResultadoCalculo>>(`${this.apiUrl}/calcular`, {
+    const endpoint = ventaId === null ? `${this.apiUrl}/calcular` : `${this.apiUrl}/${ventaId}/calcular`;
+    return this.http.post<ApiResponse<ResultadoCalculo>>(endpoint, {
       clienteId,
       codigoPromocional,
       costoEnvioId,

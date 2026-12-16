@@ -153,13 +153,14 @@
     </div>
 
     @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
+    @if (errorGuardado()) { <p class="error" role="alert" data-testid="venta-error-guardado">{{ errorGuardado() }}</p> }
     @if (!editor.ref) {
-<div class="form-actions"><a routerLink="/ventas" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving()">Guardar borrador</button></div>
+<div class="form-actions"><a routerLink="/ventas" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()">Guardar borrador</button></div>
 }
   </form>
 }
 </div>
 @if (editor.ref) {
-<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="venta-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
+<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="venta-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
 }
 </div>

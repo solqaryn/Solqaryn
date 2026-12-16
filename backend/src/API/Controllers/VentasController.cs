@@ -90,6 +90,18 @@ public class VentasController : ControllerBase
         return Ok(ApiResponse<ResultadoCalculoDto>.Ok(resultado));
     }
 
+    [HttpPost("{id:int}/calcular")]
+    [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Editar)]
+    public async Task<IActionResult> CalcularEdicion(int id, [FromBody] CalcularVentaRequest request)
+    {
+        var existente = await _ventaService.GetByIdAsync(id);
+        if (existente is null) return NotFound(ApiResponse<object>.Fail("Venta no encontrada."));
+        if (existente.Estado != "Borrador") return Conflict(ApiResponse<object>.Fail("Solo se pueden editar borradores."));
+        await ValidarProductosVendiblesAsync(request.Detalles.Select(d => d.ProductoId));
+        var resultado = await _ventaService.CalcularVistaPreviaAsync(request);
+        return Ok(ApiResponse<ResultadoCalculoDto>.Ok(resultado));
+    }
+
     [HttpPut("{id:int}")]
     [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Editar)]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateVentaDto dto)

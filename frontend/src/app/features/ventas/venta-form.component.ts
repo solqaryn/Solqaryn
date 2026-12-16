@@ -6,7 +6,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { of } from 'rxjs';
-import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize, tap } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -23,6 +23,7 @@ import { Producto, ProductoEscaneadoVenta, ProductoVariante } from '../../core/m
 import { Cliente } from '../../core/models/cliente.model';
 import { CostoEnvio } from '../../core/models/costo-envio.model';
 import { ResultadoCalculo } from '../../core/models/venta.model';
+import { idVenta, VentaCalculoVigente, ventaGuardada } from './venta-form-contrato';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/codigo-scanner-input.component';
 import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metodo-pago-select.component';
@@ -30,7 +31,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 @Component({
   selector: 'app-venta-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [MatDialogModule,
     CommonModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatCheckboxModule, ProductoImagenComponent,
@@ -50,6 +51,9 @@ export class VentaFormComponent implements OnInit {
   readonly saving = signal(false);
   readonly calculando = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly errorGuardado = signal<string | null>(null);
+  readonly guardadoIncierto = signal(false);
+  private readonly vigenciaCalculo = new VentaCalculoVigente();
   readonly isEdit = signal(false);
   readonly productos = signal<Producto[]>([]);
   readonly costosEnvio = signal<CostoEnvio[]>([]);
@@ -93,7 +97,8 @@ export class VentaFormComponent implements OnInit {
 
   ngOnInit(): void {
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
-    if (!this.editor.valido(idParam ? 'Editar' : 'Crear') || (idParam && (!Number.isInteger(Number(idParam)) || Number(idParam) <= 0))) {
+    const enEdicion = idParam !== null && idParam !== undefined;
+    if (!this.editor.valido(enEdicion ? 'Editar' : 'Crear') || (enEdicion && idVenta(String(idParam)) === null)) {
       this.form.disable(); this.editor.cerrar(false); this.errorMessage.set('No tienes autorización para este borrador.'); return;
     }
     this.costoEnvioService.getAll().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
@@ -108,8 +113,9 @@ export class VentaFormComponent implements OnInit {
       error: () => this.errorMessage.set('No se pudieron cargar los costos de envío vigentes.')
     });
 
-    if (idParam) {
-      this.isEdit.set(true); this.ventaId = Number(idParam); this.cargarVenta(this.ventaId);
+    if (enEdicion) {
+      const id = idVenta(String(idParam))!;
+      this.isEdit.set(true); this.ventaId = id; this.cargarVenta(id);
     } else this.agregarDetalle();
 
     this.buscadorCliente.valueChanges.pipe(
@@ -157,7 +163,8 @@ export class VentaFormComponent implements OnInit {
     });
 
     this.form.valueChanges.pipe(
-      debounceTime(500), distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b))
+      tap(() => { this.vigenciaCalculo.invalidar(); this.calculando.set(true); }),
+      debounceTime(500)
     ).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(() => this.recalcular());
   }
 
@@ -339,7 +346,10 @@ export class VentaFormComponent implements OnInit {
     this.loading.set(true);
     this.ventaService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (res) => {
-        const v = res.data;
+        const v = res?.data;
+        if (res?.success !== true || v?.id !== id || !Array.isArray(v.detalles) || !Array.isArray(v.impuestosAplicados)) {
+          this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo verificar el borrador solicitado.'); return;
+        }
         if (v.estado !== 'Borrador') { this.form.disable(); this.loading.set(false); this.errorMessage.set('Solo se pueden editar borradores.'); return; }
         this.form.patchValue({
           clienteNombre: v.clienteNombre, clienteTelefono: v.clienteTelefono,
@@ -360,6 +370,8 @@ export class VentaFormComponent implements OnInit {
           costoEnvioId: v.costoEnvioId, costoEnvioNombre: v.costoEnvioNombre, costoEnvio: v.costoEnvio,
           envioExonerado: v.envioExonerado, motivoExoneracionEnvio: v.motivoExoneracionEnvio, total: v.total
         });
+        const firma = this.firmaCalculo();
+        this.vigenciaCalculo.resolver(this.vigenciaCalculo.iniciar(), firma, firma);
         this.loading.set(false);
       },
       error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el borrador.'); }
@@ -424,44 +436,87 @@ export class VentaFormComponent implements OnInit {
     return this.productos().find((producto) => producto.id === productoId);
   }
 
-  quitarDetalle(index: number): void { this.detalles.removeAt(index); this.recalcular(); }
+  quitarDetalle(index: number): void { this.detalles.removeAt(index); }
   subtotalDetalle(group: AbstractControl): number { return (group.value.cantidad || 0) * (group.value.precioUnitario || 0); }
 
+  private firmaCalculo(): string {
+    const raw = this.form.getRawValue();
+    return JSON.stringify([this.clienteId, raw.codigoPromocional, raw.costoEnvioId, raw.envioExonerado, raw.motivoExoneracionEnvio, this.detalles.getRawValue()]);
+  }
+
   recalcular(): void {
+    const turno = this.vigenciaCalculo.iniciar();
+    const firma = this.firmaCalculo();
     const detallesValidos = this.detalles.controls.map((g) => g.value)
       .filter((d) => d.productoId && d.cantidad > 0 && d.precioUnitario >= 0);
-    if (detallesValidos.length === 0) { this.resultado.set(null); return; }
-    if (this.detalles.controls.some((g) => this.requiereVariante(g) && !g.value.productoVarianteId)) {
-      this.resultado.set(null); return;
-    }
-
     const exonerado = this.form.value.envioExonerado === true;
     const motivo = this.form.value.motivoExoneracionEnvio || null;
-    if (exonerado && !motivo?.trim()) { this.resultado.set(null); return; }
-
+    if (this.form.disabled || !detallesValidos.length ||
+        this.detalles.controls.some((g) => this.requiereVariante(g) && !g.value.productoVarianteId) ||
+        (exonerado && !motivo?.trim())) {
+      this.resultado.set(null); this.calculando.set(false); return;
+    }
     this.calculando.set(true);
     this.ventaService.calcular(
       this.clienteId, this.form.value.codigoPromocional || null, detallesValidos,
-      this.form.value.costoEnvioId, exonerado, motivo
+      this.form.value.costoEnvioId, exonerado, motivo, this.ventaId
     ).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { this.resultado.set(res.data); this.calculando.set(false); this.errorMessage.set(null); },
-      error: (err) => { this.calculando.set(false); this.resultado.set(null); this.errorMessage.set(err.error?.message ?? 'No se pudo calcular el total de la venta.'); }
+      next: (res) => {
+        if (!this.vigenciaCalculo.esActual(turno, firma, this.firmaCalculo())) return;
+        this.calculando.set(false);
+        if (res?.success !== true || !res.data || !Number.isFinite(res.data.total)) {
+          this.resultado.set(null); this.errorMessage.set('No se pudo verificar el total de la venta.'); return;
+        }
+        this.vigenciaCalculo.resolver(turno, firma, this.firmaCalculo());
+        this.resultado.set(res.data); this.errorMessage.set(null);
+      },
+      error: () => {
+        if (!this.vigenciaCalculo.esActual(turno, firma, this.firmaCalculo())) return;
+        this.calculando.set(false); this.resultado.set(null); this.errorMessage.set('No se pudo calcular el total de la venta.');
+      }
     });
   }
 
   async submit(): Promise<void> {
-    if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.calculando() || this.detalles.length === 0 || !this.resultado()) return;
-    this.saving.set(true); this.errorMessage.set(null);
+    if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.guardadoIncierto() ||
+        this.calculando() || this.detalles.length === 0 || !this.resultado() || !this.vigenciaCalculo.coincide(this.firmaCalculo())) return;
+    this.saving.set(true); this.errorGuardado.set(null);
     const raw = this.form.getRawValue();
+    const firmaCompleta = JSON.stringify(raw);
     const value = { ...raw, descuento: 0, impuesto: 0 } as any;
-    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    const id = this.ventaId, accion = id === null ? 'Crear' : 'Editar';
     if (!await this.editor.confirmar(accion, { titulo: 'Guardar borrador de venta', mensaje: '¿Deseas guardar los datos y las líneas de este borrador?', confirmarTexto: 'Guardar' })) {
       this.saving.set(false); return;
     }
-    const request$ = this.isEdit() ? this.ventaService.update(this.ventaId!, value) : this.ventaService.create(value);
+    if (!this.editor.valido(accion) || firmaCompleta !== JSON.stringify(this.form.getRawValue()) ||
+        !this.vigenciaCalculo.coincide(this.firmaCalculo()) || this.calculando()) {
+      this.saving.set(false); this.errorGuardado.set('Los datos del borrador cambiaron. Revisá el total antes de guardar.'); return;
+    }
+    const request$ = id === null ? this.ventaService.create(value) : this.ventaService.update(id, value);
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { this.saving.set(false); if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/ventas', res.data.id]); },
-      error: (err) => { this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la venta.'); }
+      next: (res) => {
+        this.saving.set(false);
+        if (!this.editor.valido(accion)) return;
+        if (res?.success === false) {
+          this.errorGuardado.set(res.message || 'El servidor rechazó el guardado de la venta.'); return;
+        }
+        const guardada = ventaGuardada(res, id);
+        if (guardada === null) { this.marcarGuardadoIncierto(); return; }
+        if (this.editor.ref) this.editor.cerrar(true);
+        else void this.router.navigate(['/ventas', guardada]);
+      },
+      error: (err) => {
+        this.saving.set(false);
+        if (!this.editor.valido(accion)) return;
+        if ([400, 401, 403, 404, 409, 422, 429].includes(err?.status ?? 0)) {
+          this.errorGuardado.set('El servidor rechazó el guardado de la venta.');
+        } else this.marcarGuardadoIncierto();
+      }
     });
+  }
+
+  private marcarGuardadoIncierto(): void {
+    this.guardadoIncierto.set(true);
+    this.errorGuardado.set('No se pudo confirmar el guardado. Revisá el listado o volvé a abrir el borrador antes de volver a guardar.');
   }
 }
