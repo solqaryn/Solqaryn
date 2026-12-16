@@ -74,4 +74,13 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     t.reads[1].answer.error(new HttpErrorResponse({status: 404})); expect(t.detail.reintentable).toBe(false);
     expect(t.detail.error).toBe('Nota de crédito no encontrada.');
   });
+  it('bloquea otro POST si el transporte pierde la respuesta del alta', () => {
+    const t = setup(); t.form.guardar(); expect(t.writes.length).toBe(1);
+    t.writes[0].answer.error(new HttpErrorResponse({status: 0}));
+    expect(t.form.incierto).toBe(true);
+    expect(t.form.error).toContain('No se pudo confirmar si la nota fue creada');
+    expect(t.form.dto.facturaId).toBe(14);
+    expect(t.form.dto.montoCredito).toBe(3.1221);
+    t.form.guardar(); expect(t.writes.length).toBe(1); expect(t.destinations).toEqual([]);
+  });
 });
