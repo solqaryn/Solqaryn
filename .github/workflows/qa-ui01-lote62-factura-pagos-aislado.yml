@@ -34,7 +34,7 @@ jobs:
           git diff --check HEAD^ HEAD
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD^)" = 'eac85a60ded24241b7044c24a831f9a376dcfc63'
+          test "$(git rev-parse HEAD^)" = 'd259c01a415acba349d4e602e8242bb56810bdfc'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui01-lote62-factura-pagos-aislado.yml'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           echo QA62_ISOLATED_SCOPE=PASS
@@ -240,7 +240,7 @@ jobs:
               fi
               report="test-results/qa-$QA62_SUITE-results.xml"
               ./node_modules/.bin/playwright test --config="$config" --list | tee "$RUNNER_TEMP/qa62-selected.txt"
-              python3 -c 'import os,json,pathlib; n=os.environ["QA62_SUITE"]; t=pathlib.Path(os.environ["RUNNER_TEMP"],"qa62-selected.txt").read_text().splitlines(); actual=[x.split(" › ")[-1].strip() for x in t if " › " in x and ".qa.ts:" in x]; expected=json.loads(os.environ["QA62_CASES"])[n]; assert sorted(actual)==sorted(expected),actual; print("QA62_SELECTION=PASS "+n)' 
+              python3 -c 'import os,json,pathlib; n=os.environ["QA62_SUITE"]; t=pathlib.Path(os.environ["RUNNER_TEMP"],"qa62-selected.txt").read_text().splitlines(); actual=[x.split(" › ")[-1].strip() for x in t if " › " in x and ".qa.ts:" in x]; expected=json.loads(os.environ["QA62_CASES"])[n]; assert sorted(actual)==sorted(expected),actual; print("QA62_SELECTION=PASS "+n)'
               ./node_modules/.bin/playwright test --config="$config" --workers=1 --retries=0
               python3 -c 'import os,json,sys,xml.etree.ElementTree as E; n=os.environ["QA62_SUITE"]; cs=list(E.parse(sys.argv[1]).iter("testcase")); assert sorted(c.attrib["name"] for c in cs)==sorted(json.loads(os.environ["QA62_CASES"])[n]); assert all(c.find(k) is None for c in cs for k in ("failure","error","skipped")); out="\n".join(c.findtext("system-out") or "" for c in cs); assert n!="invoice-view" or (out.count("QA_INVOICE_PDF=PASS format=")==7 and out.count("QA_INVOICE_VIEWPORT=PASS format=")==32 and "QA_INVOICE_RESIDUAL=PASS" in out and "QA_INVOICE_ADMIN=PASS" in out); print("QA62_ISOLATED_EXACT=PASS "+n)' "$report"
               if [ "$QA62_SUITE" != invoice-view ]; then python3 "$src/verify.py" junit "$report"; fi
