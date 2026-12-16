@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Integraciones externas del lote 62 registradas como pendientes
+
+- El registro canónico documenta pasarela de pagos, emisión fiscal y envíos externos como integración posterior, con condiciones de reanudación y cierre. Se conserva 150/150 en el alcance habilitado de QA; sin cambios de aplicación, esquema, IAM ni configuración.
+
 ## 2026-12-16 Honduras — Lote 62 certificado en alcance interno de QA
 
 - Certificadas las dos últimas rutas internas: detalle de factura y pagos. Matriz 150/150 habilitadas, 54/54 prioritarias. Validación en MySQL aislado y factura 9 con abono ficticio 13 verificada en QA desplegado. Pasarela externa, emisión fiscal y entregas externas pendientes de integración y certificación independiente. Sin cambios de aplicación, esquema, IAM ni producción.

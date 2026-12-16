@@ -2,7 +2,7 @@
 
 Este archivo es la fuente canónica de pendientes deliberadamente aplazados o decisiones todavía no ejecutadas por el propietario. No deben bloquear trabajo no dependiente y no deben reinterpretarse como fallos de DEV, QA o PROD.
 
-Última reconciliación: **2026-10-12**.
+Última reconciliación general: **2026-10-12**. Actualización del alcance QA-UI-01: **2026-12-16**, punto 7.
 
 ## Estado resumido
 
@@ -10,7 +10,7 @@ Este archivo es la fuente canónica de pendientes deliberadamente aplazados o de
 - Render DEV/QA/PROD: contrato canónico **28/28 PASS**.
 - Aiven: bases y usuarios aislados por entorno.
 - Vercel -> API: binding fail-closed y smoke certificados por entorno.
-- Los seis puntos numerados de este archivo representan únicamente trabajo deliberadamente diferido o futuro. No son autorización para comprar, reactivar VAEP ni tocar el dominio.
+- Los puntos numerados de este archivo representan únicamente trabajo deliberadamente diferido o futuro. No son autorización para comprar, reactivar VAEP ni tocar el dominio.
 - La incidencia de descarga de imágenes individual y ZIP de DEV fue confirmada como resuelta por el propietario tras el PR #3569; la normalización física de locators históricos es trabajo técnico activo distinto del aplazamiento de estas decisiones. Su evidencia reside en `docs/CLOUDINARY_AISLAMIENTO.md`.
 
 ---
@@ -131,7 +131,7 @@ Auditoría exact-head DEV del 2026-10-12: 11 de 11 imágenes de producto almacen
 
 ## Dictamen de pendientes
 
-Con la reconciliación del 2026-10-12, **no existe otro pendiente deliberadamente aplazado conocido fuera de estos seis puntos** en las fuentes canónicas actuales de SOLQARYN.
+La reconciliación del 2026-10-12 registró los puntos 1–6. El 2026-12-16 se añadió el punto 7 para las integraciones externas expresamente diferidas del lote 62 de QA-UI-01.
 
 Esto no significa que el producto esté terminado: el punto 5 engloba el trabajo futuro normal del Plan Maestro/ERP. Los puntos 1-4 son decisiones operativas o de infraestructura diferidas explícitamente.
 
@@ -158,3 +158,19 @@ Agregar aquí únicamente pendientes deliberadamente pospuestos, decisiones dife
 **Se retoma cuando:** exista una incompatibilidad real, una vulnerabilidad relevante, un cambio de APIs web/cámara o una alternativa claramente superior que justifique migración controlada.
 
 **Al retomar, validar:** contratos de escaneo, permisos de cámara, dispositivos móviles, códigos QR/barra soportados, accesibilidad, rendimiento, privacidad, bundle y Playwright E2E.
+
+## 7. Integraciones externas de factura y pagos (QA-UI-01, lote 62)
+
+**Estado al 2026-12-16:** APLAZADO POR DECISIÓN DEL PROPIETARIO / NO BLOQUEANTE PARA EL ALCANCE INTERNO YA CERTIFICADO.
+
+El detalle de factura, los PDF internos, el abono manual y la relectura del saldo están acreditados en QA. El lote 62 y el cierre de **150/150 rutas habilitadas en QA** se mantienen. El propietario confirmó que los siguientes flujos no están configurados para estas pruebas y se integrarán después. La evidencia interna no certifica los flujos externos.
+
+| Pendiente | Se retoma cuando | Para cerrar la integración |
+| --- | --- | --- |
+| Pasarela de pagos en línea | Se elija un proveedor y se autorice un entorno de pruebas para QA. | Probar inicio, confirmación, rechazo, cancelación, reintentos sin duplicados, relectura e aislamiento entre empresas. Sin cargos reales. |
+| Emisión fiscal/electrónica | Se confirme el proveedor o entorno fiscal de pruebas y el alcance aplicable. | Probar emisión, rechazo, recuperación e integridad de la factura, con documentos sintéticos y sin emisión fiscal real. |
+| Envíos externos de factura | Se autorice el canal y el destinatario de prueba. Para correo, coordinar con el pendiente SMTP del punto 2; no es un segundo pendiente de infraestructura de correo. | Probar entrega y recepción controladas, PDF correcto, trazabilidad, permisos y aislamiento. No contactar a clientes reales. |
+
+**Acción actual:** ninguna integración, compra, activación ni cambio de configuración. Al retomarlo, validar únicamente en QA con cuentas y datos de prueba y certificar cada flujo externo por separado. No se autoriza promover a otra rama o entorno.
+
+**Evidencia:** [cierre del lote 62](evidencias/QA_UI_01_LOTE_62_FACTURA_PAGOS_2026-12-16.md) y [matriz QA-UI-01](evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md).
