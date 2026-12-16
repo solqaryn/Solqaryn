@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 52: evidencia complementaria de conciliación
+
+- Arneses exclusivos de QA: cotas de aislamiento, conciliación con y sin documentos vigentes en MySQL descartable, y lectura autenticada, recuperación y pantalla en QA desplegado. No realizan escrituras comerciales en QA desplegado.
+- Sin cambios de aplicación, API, datos compartidos, esquema, IAM ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 52: reemplazo efectivo de la ruta anterior
 
 - La auditoría del router detectó que el registro anterior seguía activo a través de las rutas de Facturas de proveedor. Se quita exclusivamente esa inscripción: la conciliación debe usar ID de Orden de compra, no de Compra.
