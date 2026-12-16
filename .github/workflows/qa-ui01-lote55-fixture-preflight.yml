@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0bbd5095718e69b12c335e067b70ed3f9a058ee8' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '57cb528ac3d3bd85b529a6cadf286d993a092279' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 0bbd5095718e69b12c335e067b70ed3f9a058ee8
+          test "$(git rev-parse HEAD^)" = 57cb528ac3d3bd85b529a6cadf286d993a092279
 
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"

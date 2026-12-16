@@ -18,10 +18,7 @@ const qa=(r,status=200)=>assert(r.status()===status&&r.headers()['x-solqaryn-env
 const loginUrl=u=>u.origin===base&&u.pathname==='/login';
 
 
-const draft={id:missing,facturaProveedorId:2147483611,devolucionProveedorId:null,numeroNotaCredito:'QA55_FIXTURE-NC',
- fechaEmisionUtc:'2026-12-15T00:00:00.000Z',moneda:'HNL',motivo:'Ensayo QA55_FIXTURE',observaciones:'QA55_FIXTURE borrador',
- subtotalCredito:25,impuestoCredito:0,estado:1,proveedorId:2147483612,proveedorNombreSnapshot:'QA55_FIXTURE proveedor'};
-let stage='launch',controlled=false,planned=null;
+let stage='launch';
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
@@ -53,7 +50,7 @@ try{
   assert(['Ver','Crear','Editar'].every(a=>g.data.esAdministrador||g.data.permisos.includes('Compras:'+a)));
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
- 
+
  stage='platform-permissions';
  const p=await ctx.request.get(base+'/api/permisos/mis-permisos',{headers:{Authorization:headers.Authorization,'Cache-Control':'no-cache'},maxRedirects:0,timeout:30000});
  qa(p);const pp=await p.json();assert(pp.success===true&&Array.isArray(pp.data?.permisos));
