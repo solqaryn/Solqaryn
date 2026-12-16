@@ -1,0 +1,51 @@
+name: QA - Lote 56 barridos del reinicio
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-ui01-lote56-barridos-reinicio.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-lote56-sweeps-restart
+  cancel-in-progress: false
+jobs:
+  validate-parent:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6ebb3a1f46713671a481cc9086bde45ef7a2d9f2' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar rama, padre y equivalencia de aplicación
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = '6ebb3a1f46713671a481cc9086bde45ef7a2d9f2'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui01-lote56-barridos-reinicio.yml'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49788773199 | jq -e '.head_branch=="qa" and .conclusion=="cancelled"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49791647637/jobs?per_page=100' | jq -e '[.jobs[] | select(.name=="sweep" and .conclusion=="skipped")] | length==1'
+  sweep:
+    needs: validate-parent
+    uses: ./.github/workflows/qa-responsive-audit.yml
+  required-closure:
+    needs: [validate-parent,sweep]
+    if: ${{ always() && !cancelled() && github.repository=='solqaryn/Solqaryn' && github.ref=='refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    env:
+      PLAN: ${{ needs.validate-parent.result }}
+      SWEEP: ${{ needs.sweep.result }}
+    steps:
+      - name: Exigir los cuatro barridos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$SWEEP" = success
+          gh api "repos/solqaryn/Solqaryn/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" | jq -e '[.jobs[] | select(.conclusion=="success" and (.name|startswith("sweep / Rutas y tema - "))) | .name] | sort == ["sweep / Rutas y tema - 1920,2048,2400,2560","sweep / Rutas y tema - 320,360,375,390","sweep / Rutas y tema - 412,414,430,480","sweep / Rutas y tema - 768,1024,1280,1440"]'
+          echo QA56_SWEEPS_CLOSURE=PASS
