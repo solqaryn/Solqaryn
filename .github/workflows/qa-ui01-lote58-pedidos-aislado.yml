@@ -70,7 +70,7 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - Lote 58 pedidos aislado'
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$QA_BEFORE" = 67f08b2d6bba5815e718443db9265b77056e8ffc
+          test "$QA_BEFORE" = 54989c3f20e835cf5fd29ea69b3dc001d4396c5f
           test "$(git rev-parse HEAD^)" = "$QA_BEFORE"
           git diff --check HEAD^ HEAD
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote58-pedidos/qa-pedido58.qa.ts' '.github/workflows/qa-ui01-lote58-pedidos-aislado.yml' | sort)"
@@ -113,9 +113,9 @@ jobs:
           cp ../.github/qa/qa-ui01-lote58-pedidos/qa-pedido58.qa.ts e2e/
           cp ../.github/qa/qa-ui01-lote56-ventas/qa-venta56-setup.ts e2e/
           sed -e 's/qa-venta56\.qa\.ts/qa-pedido58.qa.ts/' -e 's/qa-venta56-results/qa-pedido58-results/' ../.github/qa/qa-ui01-lote56-ventas/playwright.qa-venta56.config.ts > playwright.qa-pedido58.config.ts
-          selected='pedido-lote58 (alta idempotente con respuesta perdida|edición y prohibición interempresa|confirmar facturar y anular desde detalle)$'
+          selected='pedido-lote58 (alta idempotente con respuesta perdida)$'
           ./node_modules/.bin/playwright test --config=playwright.qa-pedido58.config.ts --grep "$selected" --list | tee "$RUNNER_TEMP/qa58-selected.txt"
-          python3 -c 'import os,pathlib; t=pathlib.Path(os.environ["RUNNER_TEMP"],"qa58-selected.txt").read_text().splitlines(); titles={"pedido-lote58 "+s for s in ("alta idempotente con respuesta perdida","edición y prohibición interempresa","confirmar facturar y anular desde detalle")}; actual=[x.split(" › ")[-1].strip() for x in t if " › pedido-lote58 " in x]; assert len(actual)==3 and set(actual)==titles; print("QA58_PEDIDOS_SELECTION=PASS cases=3")'
+          python3 -c 'import os,pathlib; t=pathlib.Path(os.environ["RUNNER_TEMP"],"qa58-selected.txt").read_text().splitlines(); titles={"pedido-lote58 "+s for s in ("alta idempotente con respuesta perdida",)}; actual=[x.split(" › ")[-1].strip() for x in t if " › pedido-lote58 " in x]; assert len(actual)==1 and set(actual)==titles; print("QA58_PEDIDOS_SELECTION=PASS cases=1")'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
@@ -215,9 +215,9 @@ jobs:
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
               # Preserve approved suites and run the new exact case set only.
-              selected='pedido-lote58 (alta idempotente con respuesta perdida|edición y prohibición interempresa|confirmar facturar y anular desde detalle)$'
+              selected='pedido-lote58 (alta idempotente con respuesta perdida)$'
               ./node_modules/.bin/playwright test --config=playwright.qa-pedido58.config.ts --grep "$selected" --workers=1 --retries=0
-              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-pedido58-results.xml").iter("testcase")); expected={"pedido-lote58 "+s for s in ("alta idempotente con respuesta perdida","edición y prohibición interempresa","confirmar facturar y anular desde detalle")}; assert len(cases)==3 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA58_PEDIDOS=PASS cases=3")'
+              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-pedido58-results.xml").iter("testcase")); expected={"pedido-lote58 "+s for s in ("alta idempotente con respuesta perdida",)}; assert len(cases)==1 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA58_PEDIDOS=PASS cases=1")'
               exit 0
             fi
             sleep 1

@@ -73,7 +73,7 @@ test('pedido-lote58 alta idempotente con respuesta perdida',async({page})=>{
   await expect(form(page).getByTestId('pedido-guardado-error')).toContainText('reintentar el mismo envío');
   expect(first?.id).toBeGreaterThan(0);const saved=first!;
   expect((await read(admin,saved.id)).observaciones).toBe(text);
-  await expect(form(page).getByLabel('Observaciones')).toHaveAttribute('readonly','');
+  await expect(form(page).getByLabel('Observaciones')).toHaveJSProperty('readOnly',true);
   const retry=response(page,endpoint,'POST');await form(page).getByRole('button',{name:'Reintentar el mismo envío',exact:true}).click();
   const replay=await data<Pedido>(await retry,'reintento idéntico');expect(replay.id).toBe(saved.id);expect(second).toBe(1);
   const list=await data<{items:Pedido[]}>(await admin.get(endpoint,{params:{cotizacionId,page:1,pageSize:10},maxRedirects:0}),'pedidos por cotización');
