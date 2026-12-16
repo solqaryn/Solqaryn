@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4771fbdf8220ef0b49c43da555d918d74e703f49' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '59f7ce86367b74591d760260c311dc3917ef29ed' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,11 +34,11 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 4771fbdf8220ef0b49c43da555d918d74e703f49
+          test "$(git rev-parse HEAD^)" = 59f7ce86367b74591d760260c311dc3917ef29ed
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-lote62-factura-sintetica.mjs' '.github/workflows/qa-ui01-lote62-factura-sintetica.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --quiet 4771fbdf8220ef0b49c43da555d918d74e703f49 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --quiet 59f7ce86367b74591d760260c311dc3917ef29ed HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           node --check .github/qa/qa-lote62-factura-sintetica.mjs
       - name: Chromium desde lockfile
         working-directory: frontend
@@ -88,7 +88,7 @@ jobs:
           pair=json.loads((p/'qa62-identity.json').read_text()); e=json.loads((p/'qa62-evidence.json').read_text())
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
-          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','SYNTHETIC_INVENTORY','INTERNAL_INVOICE','SYNTHETIC_MANUAL_PAYMENT','POPULATED_API_READBACK','POPULATED_BROWSER_READBACK','LOGOUT']
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','INVENTARIO_SINTETICO','INTERNAL_INVOICE','SYNTHETIC_MANUAL_PAYMENT','POPULATED_API_READBACK','POPULATED_BROWSER_READBACK','LOGOUT']
           assert e['tenant']==1 and e['writes']==7 and e['unexpectedWrites']==0 and not e['realExternalEffects'] and e['result']=='PASS'
           assert all(isinstance(e[k],int) and 0<e[k]<2147483647 for k in ('product','sale','invoice','payment'))
           print(f"QA62_SYNTHETIC_FIXTURE=PASS invoice={e['invoice']} payment={e['payment']} tenant=1")

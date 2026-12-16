@@ -102,12 +102,12 @@ try{
  stage='synthetic-color';
  const color=await api('POST','/api/colores',201,{nombre:tag+' QA color sintético',codigoVisual:'#355C7D'});
  assert(id(color.id));evidence.color=color.id;saveEvidence();
- stage='synthetic-inventory';
+ stage='inventario-sintetico';
  const sku=code+'P',product=await api('POST','/api/productos',201,{Nombre:tag+' QA producto sintético, no comercial',Descripcion:'Fixture sintético de QA-UI-01 lote 62; no comercial',AlmacenInicialId:String(wh.id),Cantidad:'1',Costo:'1',Precio:'10',UmbralStockBajo:'0','Variantes[0].ColorId':String(color.id),'Variantes[0].Sku':sku,'Variantes[0].Cantidad':'1','Variantes[0].Costo':'1','Variantes[0].Precio':'10','Variantes[0].UmbralStockBajo':'0','Variantes[0].Activo':'true'},true);
  assert(id(product.id)&&product.nombre.startsWith(tag));evidence.product=product.id;saveEvidence();
  const variantsPath='/api/productos/'+product.id+'/variantes';readSet.add(variantsPath);
  const variants=await api('GET',variantsPath,200),own=variants.filter(x=>x.sku===sku&&x.productoId===product.id&&x.activo===true);
- assert(own.length===1&&id(own[0].id));evidence.variant=own[0].id;saveEvidence();mark('SYNTHETIC_INVENTORY');
+ assert(own.length===1&&id(own[0].id));evidence.variant=own[0].id;saveEvidence();mark('INVENTARIO_SINTETICO');
  stage='synthetic-sale';
  const sale=await api('POST','/api/ventas',201,{clienteNombre:tag+' Cliente ficticio',metodoPago:method,estadoPago:'Pendiente',notas:tag+' dato de prueba sin efectos externos',envioExonerado:true,motivoExoneracionEnvio:'Retiro en mostrador QA',detalles:[{productoId:product.id,productoVarianteId:own[0].id,cantidad:1,precioUnitario:10}]});
  assert(id(sale.id)&&sale.clienteNombre.startsWith(tag)&&sale.estado==='Borrador'&&sale.estadoPago==='Pendiente');
