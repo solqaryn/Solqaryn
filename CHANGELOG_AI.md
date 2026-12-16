@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 53: comprobar texto exacto del aviso sin incluir el icono
+
+- En 49723285073 aprobaron identificador inválido y reintento sin duplicar tras persistencia real. Los dos casos de guardado llegaron al aviso, pero el selector comparó además el texto del icono Material. En LIVE 49723285168 pasaron identidad, autoridad y lecturas; falló después del rechazo de alta. La expectativa sigue exacta sobre el texto visible dentro del aviso único y conserva roles, borrador, controles y guardados reales aislados.
+- Se añade localización de línea sin datos sensibles al diagnóstico LIVE. No cambia aplicación ni se repite CI validado 49718673780. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 53: pruebas complementarias de devoluciones
 
 - Arneses QA: guardado y relectura reales de alta/edición (incluye rechazo A/B), identificador inválido y pérdida de respuesta seguida por reintento idempotente en MySQL descartable. El despliegue QA se valida con identidad, permisos, lectura real y guardados controlados, sin escrituras comerciales.

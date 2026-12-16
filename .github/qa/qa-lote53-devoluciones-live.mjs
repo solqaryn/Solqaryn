@@ -117,7 +117,7 @@ try{
   planned={method,path:target,note:text};
   const [r]=await Promise.all([page.waitForResponse(r=>isApi(r,target,method)),save.click()]);
   assert((await r.json()).success===false&&planned===null);
-  await expect(error).toHaveCount(1);await expect(error).toHaveAttribute('role','alert');await expect(error).toHaveText(expected);
+  await expect(error).toHaveCount(1);await expect(error).toHaveAttribute('role','alert');await expect(error.locator('span')).toHaveText(expected);
   await at(where);await expect(note).toHaveValue(text);await expect(save).toBeEnabled();
  }
  stage='authentic-reads';
@@ -143,7 +143,9 @@ try{
 }catch(error){
  evidence.failureStage=stage;
  evidence.failureClass=['AssertionError','TimeoutError','TypeError','Error'].includes(error?.name)?error.name:'Other';
- console.error('QA53_FAILURE_STAGE='+stage+' class='+evidence.failureClass+' reads='+evidence.authenticReads+' simulatedSaves='+evidence.simulatedSaves+' unexpectedWrites='+evidence.unexpectedWrites);
+ const frame=String(error?.stack??'').match(/qa-lote53-devoluciones-live\.mjs:(\d+):\d+/);
+ evidence.failureLine=frame?Number(frame[1]):null;
+ console.error('QA53_FAILURE_STAGE='+stage+' line='+(evidence.failureLine??'unknown')+' class='+evidence.failureClass+' reads='+evidence.authenticReads+' simulatedSaves='+evidence.simulatedSaves+' unexpectedWrites='+evidence.unexpectedWrites);
  process.exitCode=1;
 }
 finally{await browser.close();writeFileSync(resolve(env.RUNNER_TEMP,'qa53-evidence.json'),JSON.stringify(evidence)+'\n');}

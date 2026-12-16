@@ -322,7 +322,7 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
     if(reject){
       expect(r.status()).toBe(reject==='envelope'?200:503);
       if(c.kind==='invoice')await expect(host.getByTestId('factura-proveedor-error-guardado')).toHaveText(message);
-      else if(c.kind==='return')await expect(host.getByTestId('devolucion-form-error')).toHaveText(method==='POST'?'El servidor rechazó el alta de la devolución.':'El servidor rechazó la edición de la devolución.');
+      else if(c.kind==='return')await expect(host.getByTestId('devolucion-form-error').locator('span')).toHaveText(method==='POST'?'El servidor rechazó el alta de la devolución.':'El servidor rechazó la edición de la devolución.');
       else await expect(page.getByText(message,{exact:true})).toBeVisible();
       await expect(submitButton(host)).toBeEnabled();
       expect(writes.slice(prior)).toEqual([method+' '+endpoint]);
