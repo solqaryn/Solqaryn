@@ -35,10 +35,18 @@ async function actor(tenant:number,user:string){
 
 const route='/notas-credito-cliente';
 type Factura={id:number;ventaId:number;estado:string;total:number;moneda:string};
-type Nota={id:number;facturaId:number;ventaId:number;moneda:string;montoCredito:number;motivo:string;observaciones:string|null};
+type Nota={id:number;facturaId:number;ventaId:number;moneda:string;montoCredito:number;motivo:string;observaciones:string|null;fechaCreacion:string;fechaActualizacion:string};
 async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
 const readFactura=async(c:APIRequestContext,id:number)=>data<Factura>(await c.get('/facturas/'+id,{maxRedirects:0}),'factura sintética');
 const readNota=async(c:APIRequestContext,id:number)=>data<Nota>(await c.get(route+'/'+id,{maxRedirects:0}),'nota sintética');
+function mysqlTimestampUtc(value:string){
+ const m=/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,7}))?(?:Z)?$/.exec(value);
+ if(!m) throw Error('Formato de fecha no esperado');
+ return m[1]+'.'+(m[2]||'').padEnd(6,'0').slice(0,6)+'Z';
+}
+function persisted(note:Nota & {fechaCreacion:string;fechaActualizacion:string}){
+ return {...note,fechaCreacion:mysqlTimestampUtc(note.fechaCreacion),fechaActualizacion:mysqlTimestampUtc(note.fechaActualizacion)};
+}
 const tag=(s:string)=>'QA61-'+s+'-'+process.env.GITHUB_RUN_ID;
 function received(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
 async function fill(p:Page,facturaId:number,monto:number,motivo:string){
@@ -65,7 +73,7 @@ test('nota-lote61 consulta alta y detalle con persistencia',async({page})=>{
    expect(n).toMatchObject({facturaId:f.id,ventaId:f.ventaId,moneda:f.moneda,montoCredito:1,motivo:mot,observaciones:'Dato sintético'});
    await expect(page).toHaveURL(new RegExp(route+'/'+n.id+'$'));
    await expect(page.locator('app-nota-credito-cliente-detail').getByRole('article')).toContainText(mot);
-   expect(await readNota(c,n.id)).toEqual(n);
+   expect(persisted(await readNota(c,n.id))).toEqual(persisted(n));
    expect(await readFactura(c,f.id)).toEqual(f);
    await page.goto(route);
    await home.getByLabel('Identificador de la nota').fill(String(n.id));
@@ -97,7 +105,7 @@ test('nota-lote61 visibilidad limitada a la empresa de la factura',async()=>{
    const note=await data<Nota>(await owner.post(route,{data:create,maxRedirects:0}),'nota de empresa de prueba');
    const denied=await other.get(route+'/'+note.id,{maxRedirects:0});expect(denied.status()).toBe(404);
    expect(JSON.stringify(await denied.json())).toMatch(/nota de cr[eé]dito de cliente no encontrada/i);
-   expect(await readNota(owner,note.id)).toEqual(note);
+   expect(persisted(await readNota(owner,note.id))).toEqual(persisted(note));
    expect(await readFactura(owner,f.id)).toEqual(f);
  }finally{await Promise.all([owner.dispose(),other.dispose()]);}
 });

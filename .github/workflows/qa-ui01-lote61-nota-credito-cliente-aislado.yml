@@ -70,10 +70,10 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - Lote 61 nota de crédito de cliente en MySQL aislado'
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$QA_BEFORE" = 86123ad5c4f0bae59ce910ebc66277191e3261b5
+          test "$QA_BEFORE" = 5d4578c71f634f947b792dbcfdf0b47168d13dc4
           test "$(git rev-parse HEAD^)" = "$QA_BEFORE"
           git diff --check HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote61-nota-credito-cliente/qa-nota61.qa.ts' '.github/workflows/qa-ui01-lote61-nota-credito-cliente-aislado.yml' 'backend/tests/Solqaryn.Tests/QaFacturaPagoIdempotenciaMySqlTests.cs' 'CHANGELOG_AI.md' | sort)"
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote61-nota-credito-cliente/qa-nota61.qa.ts' '.github/workflows/qa-ui01-lote61-nota-credito-cliente-aislado.yml' | sort)"
           echo QA_NOTA61_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
