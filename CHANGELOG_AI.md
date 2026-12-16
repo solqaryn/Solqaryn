@@ -1,5 +1,15 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51 CERTIFICADO; cierre integral 01–51
+
+**Dictamen vigente: 126/150 rutas CERTIFICADAS (84 %), 24 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–51: 51/51 CERTIFICADOS.**
+
+- Exclusivamente `/facturas-proveedor/nueva` y `/facturas-proveedor/1/editar`. No cambia alcance de listado, detalle, registro ni anulación.
+- SHA aplicativo `86f7da3a2e8dc1431c0fc97fe15e78411cf56b51`: [CI coordinado 49700186625](https://github.com/solqaryn/Solqaryn/actions/runs/49700186625) SUCCESS, alcance, smoke, backend, frontend, cuatro barridos y cierre obligatorio 153109784605 `QA_REQUIRED_CLOSURE=PASS`.
+- [Aislado 49700186330](https://github.com/solqaryn/Solqaryn/actions/runs/49700186330) SUCCESS, 4/4, alta y edición reales con MySQL descartable, rechazos sin mutación, relectura independiente, recarga y denegación/ausencia en empresa ajena, ID inválido y respuesta tardía descartada. JUnit 16955132608, SHA-256 `02f9d5679f267854505ed85d40b9394e0ef6ac91e3a4b1310ccf85f862e2a9d6`.
+- [QA LIVE 49704724310](https://github.com/solqaryn/Solqaryn/actions/runs/49704724310) SUCCESS, job 153110419956, SHA `bedf8db4850e1e1b602e1c002e96dfc041d175f2` (sólo arnés, workflow y changelog), `QA51_CAUSAL_JUNIT=PASS` y `QA51_LIVE_COMPLEMENT=PASS`. Versión, autoridad de empresa, lecturas reales y 404, altas/ediciones controladas, aviso persistente y retención del borrador, no borrador bloqueado y 16 anchos por formulario. Dos guardados simulados, cero escrituras comerciales LIVE. Artefacto 16956228229, SHA-256 `663c45bfd74c3d525bbb14d59ed02027f20f4a6fc094c4d9283c7027a261706a`.
+- Cierre sólo documental. MAPA_ARQUITECTURA: SIN_CAMBIO. Sin cambios de datos, esquema, IAM, infraestructura ni automatizaciones; rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 51: comprobación del aviso estable en QA desplegado
 
 - Complemento limitado a alta y edición de facturas. Comprueba el aviso accesible dentro del editor y su texto específico, además de conservar URL y borrador tras el rechazo, lecturas reales, versión servida, aislamiento y geometría. Anclado al CI y al JUnit aislado de la corrección de interfaz; sin repetir la prueba de persistencia ni efectuar escrituras comerciales en QA compartido.
