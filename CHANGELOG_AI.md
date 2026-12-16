@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 54 QA: formularios de notas de crédito de proveedor
+
+- Alta y edición verifican contexto, identidad de borrador, vínculos, fecha UTC y montos. Ningún cambio en el detalle, listado, registro o anulación.
+- Rechazo persistente dentro del formulario. El alta incierta sólo permite reintentar el mismo contenido bajo la clave comercial proveedor+número; PUT incierto requiere releer, sin cambiar vínculos ni confirmar la nota.
+- Cuatro casos dirigidos se incluyen en CI. Pendiente evidencia real y LIVE. Sin cambios API, RBAC, esquema ni datos compartidos. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 53 CERTIFICADO; cierre integral 01–53
 
 **Dictamen vigente: 129/150 rutas CERTIFICADAS (86 %), 21 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–53: 53/53 CERTIFICADOS.**

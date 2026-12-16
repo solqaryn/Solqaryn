@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -15,7 +15,9 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { debounceTime, Subject, take, throwError } from 'rxjs';
+import { combineLatest, debounceTime, distinctUntilChanged, finalize, map, Subject, take, throwError } from 'rxjs';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
+import type { TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import {
   CreateNotaCreditoProveedor,
@@ -154,7 +156,7 @@ export class NotasCreditoProveedorListComponent implements OnInit {
   selector: 'app-nota-credito-proveedor-form',
   standalone: true,
   imports: [...UI, ReactiveFormsModule],
-  template: `<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} nota de crédito</h1><a mat-stroked-button routerLink="/notas-credito-proveedor">Cancelar</a></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroNotaCredito"></mat-form-field>@if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Factura proveedor ID</mat-label><input matInput type="number" formControlName="facturaProveedorId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Devolución proveedor ID (opcional)</mat-label><input matInput type="number" formControlName="devolucionProveedorId"></mat-form-field>}<mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput maxlength="3" formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput maxlength="120" formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput maxlength="500" formControlName="motivo"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput maxlength="1000" formControlName="observaciones"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Subtotal crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="subtotalCredito"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuestoCredito"></mat-form-field></mat-card-content></mat-card><div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando()">Guardar</button></div></form>}</section>`,
+  template: `<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} nota de crédito</h1><button mat-stroked-button type="button" (click)="cancelar()">Cancelar</button></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroNotaCredito"></mat-form-field>@if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Factura proveedor ID</mat-label><input matInput type="number" formControlName="facturaProveedorId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Devolución proveedor ID (opcional)</mat-label><input matInput type="number" formControlName="devolucionProveedorId"></mat-form-field>}<mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput maxlength="3" formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput maxlength="120" formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput maxlength="500" formControlName="motivo"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput maxlength="1000" formControlName="observaciones"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Subtotal crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="subtotalCredito"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuestoCredito"></mat-form-field></mat-card-content></mat-card>@if(aviso()){<p role="alert" data-testid="nota-proveedor-error-guardado">{{aviso()}}</p>}@if(requiereRelectura() || (esEdicion && aviso() && !actual())){<button mat-stroked-button type="button" (click)="recargar()">Volver a leer la nota</button>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando() || requiereRelectura() || (esEdicion && !actual())">Guardar</button></div></form>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.page{max-width:980px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center{text-align:center;padding:36px}header,.actions{flex-wrap:wrap}mat-form-field{min-width:0;max-width:100%}h1{min-width:0;overflow-wrap:anywhere}@media(max-width:850px){.grid{grid-template-columns:minmax(0,1fr)}}`]
 })
@@ -164,11 +166,19 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly service = inject(NotaCreditoProveedorService);
   private readonly permisos = inject(PermisosRuntimeService);
-  private readonly snack = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant = inject(TenantContextService);
+  private readonly empresa$ = toObservable(this.tenant.contextoVerificado);
+  private contexto: TenantContextoVerificado | null = null;
+  private epoch = 0;
+  private altaIncierta: string | null = null;
   readonly cargando = signal(false);
   readonly guardando = signal(false);
+  readonly requiereRelectura = signal(false);
+  readonly aviso = signal('');
+  readonly actual = signal<NotaCreditoProveedor | null>(null);
   esEdicion = false;
-  notaId?: number;
+  notaId: number | null = null;
   readonly form = this.fb.group({
     numeroNotaCredito: ['', [Validators.required, Validators.maxLength(80)]],
     facturaProveedorId: [null as number | null, Validators.required],
@@ -182,97 +192,169 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     impuestoCredito: [0, [Validators.required, Validators.min(0)]]
   });
 
-  ngOnInit() {
-    const raw = this.route.snapshot.paramMap.get('id');
-    const id = idDetalleProveedor(raw);
-    if (raw !== null && id === null) {
-      this.cargando.set(true);
-      this.snack.open('Identificador de nota de crédito de proveedor inválido.', 'Cerrar', { duration: 4000 });
-      void this.router.navigate(['/notas-credito-proveedor']);
-      return;
-    }
-    if (id !== null) {
-      this.esEdicion = true;
-      this.notaId = id;
-      this.form.controls.facturaProveedorId.clearValidators();
-      this.form.controls.facturaProveedorId.updateValueAndValidity();
-      this.cargar(id);
-    }
+  ngOnInit(): void {
+    combineLatest([this.route.paramMap.pipe(map(p => p.get('id')), distinctUntilChanged()), this.empresa$])
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([raw, ctx]) => this.iniciar(raw, ctx));
   }
 
-  guardar() {
-    if (this.guardando() || this.cargando()) return;
-    const accion = this.esEdicion ? 'Editar' : 'Crear';
-    if (!this.permisos.puede('Compras', accion)) {
-      this.snack.open('No tiene permiso para esta acción.', 'Cerrar', { duration: 3500 });
-      return;
+  private iniciar(raw: string | null, ctx: TenantContextoVerificado | null): void {
+    const version = ++this.epoch;
+    this.contexto = ctx;
+    this.altaIncierta = null;
+    this.actual.set(null);
+    this.aviso.set('');
+    this.cargando.set(false);
+    this.guardando.set(false);
+    this.requiereRelectura.set(false);
+    this.form.enable({emitEvent:false});
+    this.form.reset({
+      fechaEmisionUtc: new Date().toISOString().slice(0, 10), moneda: 'HNL', subtotalCredito: 0, impuestoCredito: 0
+    });
+    this.esEdicion = raw !== null;
+    this.notaId = idDetalleProveedor(raw);
+    this.form.controls.facturaProveedorId.setValidators(this.esEdicion ? null : Validators.required);
+    this.form.controls.facturaProveedorId.updateValueAndValidity({emitEvent:false});
+    if (this.esEdicion && this.notaId === null) {
+      void this.router.navigate(['/notas-credito-proveedor']); return;
     }
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      this.snack.open('Complete los datos requeridos.', 'Cerrar', { duration: 3500 });
-      return;
+    if (!ctx || !this.permisos.puede('Compras', this.esEdicion ? 'Editar' : 'Crear')) {
+      this.aviso.set('No tiene permiso para esta acción.'); return;
+    }
+    if (this.notaId !== null) this.cargar(this.notaId, version);
+  }
+
+  private vigente(v: number): boolean {
+    return v === this.epoch && this.contexto !== null && this.contexto === this.tenant.contextoVerificado();
+  }
+
+  guardar(): void {
+    if (this.guardando() || this.cargando() || this.requiereRelectura() || !this.vigente(this.epoch)) return;
+    const id = this.notaId, actual = this.actual();
+    if (!this.permisos.puede('Compras', this.esEdicion ? 'Editar' : 'Crear') ||
+        (this.esEdicion && (!actual || actual.id !== id || estadoNombre(actual.estado) !== 'Borrador'))) {
+      this.aviso.set('No tiene permiso para esta acción.'); return;
     }
     const r = this.form.getRawValue();
+    const numero = (r.numeroNotaCredito ?? '').trim(), motivo = (r.motivo ?? '').trim();
+    const moneda = (r.moneda ?? '').trim().toUpperCase(), fecha = this.iso(r.fechaEmisionUtc ?? '');
+    const subtotal = r.subtotalCredito, impuesto = r.impuestoCredito;
+    if (this.form.invalid || !numero || !motivo || moneda.length !== 3 || !fecha ||
+      typeof subtotal !== 'number' || typeof impuesto !== 'number' || !Number.isFinite(subtotal) ||
+      !Number.isFinite(impuesto) || subtotal < 0 || impuesto < 0 || subtotal + impuesto < 0.00005 ||
+      (!this.esEdicion && (!idComercial(r.facturaProveedorId) ||
+        (r.devolucionProveedorId !== null && !idComercial(r.devolucionProveedorId))))) {
+      this.form.markAllAsTouched();
+      this.aviso.set('Complete los datos requeridos.'); return;
+    }
     const common: UpdateNotaCreditoProveedor = {
-      numeroNotaCredito: (r.numeroNotaCredito || '').trim(),
-      fechaEmisionUtc: this.iso(r.fechaEmisionUtc || ''),
-      moneda: (r.moneda || 'HNL').trim().toUpperCase(),
-      referenciaFiscal: r.referenciaFiscal?.trim() || null,
-      motivo: (r.motivo || '').trim(),
-      observaciones: r.observaciones?.trim() || null,
-      subtotalCredito: Number(r.subtotalCredito || 0),
-      impuestoCredito: Number(r.impuestoCredito || 0)
+      numeroNotaCredito: numero, motivo, moneda, fechaEmisionUtc: fecha,
+      referenciaFiscal: r.referenciaFiscal?.trim() || null, observaciones: r.observaciones?.trim() || null,
+      subtotalCredito: subtotal, impuestoCredito: impuesto
     };
+    const payload: CreateNotaCreditoProveedor = {
+      ...common, facturaProveedorId: Number(r.facturaProveedorId), devolucionProveedorId: r.devolucionProveedorId
+    };
+    const firma = JSON.stringify({...payload,numeroNotaCredito: payload.numeroNotaCredito.toUpperCase()});
+    if (id === null && this.altaIncierta && this.altaIncierta !== firma) {
+      this.aviso.set('Hay un envío pendiente. Restablezca los datos originales antes de reintentar.'); return;
+    }
+    const version = this.epoch;
     this.guardando.set(true);
-    const q = this.esEdicion && this.notaId
-      ? this.service.update(this.notaId, common)
-      : this.service.create({
-          ...common,
-          facturaProveedorId: Number(r.facturaProveedorId),
-          devolucionProveedorId: r.devolucionProveedorId ? Number(r.devolucionProveedorId) : null
-        } as CreateNotaCreditoProveedor);
-    q.subscribe({
-      next: x => {
+    this.form.disable({emitEvent:false});
+    this.aviso.set('');
+    let recibida = false;
+    const incierto = () => {
+      if (id === null) this.altaIncierta = firma;
+      else this.requiereRelectura.set(true);
+      this.aviso.set(id === null ? 'No se confirmó el alta. Reintente con los mismos datos para evitar duplicados.' :
+        'No se confirmó la edición. Vuelva a leer la nota antes de reintentar.');
+    };
+    const q = id === null ? this.service.create(payload) : this.service.update(id, common);
+    q.pipe(take(1), takeUntilDestroyed(this.destroyRef), finalize(() => {
+      if (this.vigente(version)) {
         this.guardando.set(false);
-        void this.router.navigate(['/notas-credito-proveedor', x.data.id]);
-      },
-      error: e => {
-        this.guardando.set(false);
-        this.snack.open(e.error?.detail || e.error?.message || 'No fue posible guardar.', 'Cerrar', { duration: 5000 });
+        this.form.enable({emitEvent:false});
       }
+    })).subscribe({
+      next: x => {
+        if (!this.vigente(version)) return;
+        recibida = true;
+        if (x?.success === false) { this.aviso.set('El servidor rechazó el guardado de la nota.'); return; }
+        const n = x?.data;
+        if (x?.success !== true || !n || !idComercial(n.id) || estadoNombre(n.estado) !== 'Borrador' ||
+            (id === null ? n.facturaProveedorId !== payload.facturaProveedorId ||
+              (n.devolucionProveedorId ?? null) !== payload.devolucionProveedorId :
+              n.id !== id || n.facturaProveedorId !== actual?.facturaProveedorId ||
+              (n.devolucionProveedorId ?? null) !== (actual?.devolucionProveedorId ?? null))) {
+          incierto(); return;
+        }
+        this.altaIncierta = null;
+        void this.router.navigate(['/notas-credito-proveedor', n.id]);
+      },
+      error: (e: {status?: number}) => {
+        if (!this.vigente(version)) return;
+        if ([400, 401, 403, 404, 409, 422].includes(e?.status ?? 0)) {
+          this.aviso.set('El servidor rechazó el guardado de la nota.');
+        } else incierto();
+      },
+      complete: () => { if (!recibida && this.vigente(version)) incierto(); }
     });
   }
 
-  private cargar(id: number) {
+  recargar(): void {
+    if (this.guardando() || this.altaIncierta) return;
+    this.iniciar(this.route.snapshot.paramMap.get('id'), this.tenant.contextoVerificado());
+  }
+  cancelar(): void {
+    if (this.guardando()) return;
+    if (this.altaIncierta) {
+      this.aviso.set('Confirme el envío pendiente con los mismos datos antes de salir.'); return;
+    }
+    void this.router.navigate(['/notas-credito-proveedor']);
+  }
+
+  private cargar(id: number, v: number): void {
     this.cargando.set(true);
-    this.service.getById(id).subscribe({
+    this.service.getById(id).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
-        const n = r.data;
+        if (!this.vigente(v)) return;
+        this.cargando.set(false);
+        const n = r?.data;
+        if (r?.success !== true || !n || id !== n.id || !idComercial(n.facturaProveedorId) ||
+          (n.devolucionProveedorId != null && !idComercial(n.devolucionProveedorId)) ||
+          typeof n.numeroNotaCredito !== 'string' || typeof n.motivo !== 'string' ||
+          typeof n.moneda !== 'string' || !fechaProveedor(n.fechaEmisionUtc) ||
+          !importeProveedor(n.subtotalCredito) || !importeProveedor(n.impuestoCredito)) {
+          this.aviso.set('No fue posible verificar la nota solicitada.'); return;
+        }
         if (estadoNombre(n.estado) !== 'Borrador') {
-          void this.router.navigate(['/notas-credito-proveedor', n.id]);
+          if (['Registrada','Anulada'].includes(estadoNombre(n.estado))) {
+            void this.router.navigate(['/notas-credito-proveedor',id]);
+          } else this.aviso.set('La nota no está disponible para edición.');
           return;
         }
+        this.actual.set(n);
         this.form.patchValue({
-          numeroNotaCredito: n.numeroNotaCredito,
-          fechaEmisionUtc: n.fechaEmisionUtc.slice(0, 10),
-          moneda: n.moneda,
-          referenciaFiscal: n.referenciaFiscal || '',
-          motivo: n.motivo,
-          observaciones: n.observaciones || '',
-          subtotalCredito: n.subtotalCredito,
-          impuestoCredito: n.impuestoCredito
+          numeroNotaCredito:n.numeroNotaCredito, fechaEmisionUtc:n.fechaEmisionUtc.slice(0,10),
+          moneda:n.moneda, referenciaFiscal:n.referenciaFiscal ?? '', motivo:n.motivo,
+          observaciones:n.observaciones ?? '', subtotalCredito:n.subtotalCredito, impuestoCredito:n.impuestoCredito
         });
-        this.cargando.set(false);
       },
       error: () => {
-        this.snack.open('No fue posible cargar la nota.', 'Cerrar', { duration: 4000 });
-        void this.router.navigate(['/notas-credito-proveedor']);
+        if (!this.vigente(v)) return;
+        this.cargando.set(false);
+        this.aviso.set('No fue posible cargar la nota.');
       }
     });
   }
 
-  private iso(v: string) { return new Date(v + 'T00:00:00.000Z').toISOString(); }
+  private iso(text: string): string | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+    const date = new Date(text+'T00:00:00.000Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === text ? date.toISOString() : null;
+  }
 }
+
 
 @Component({
   selector: 'app-nota-credito-proveedor-detail',
