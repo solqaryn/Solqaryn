@@ -58,7 +58,7 @@ export async function prepareRouteFixtures(): Promise<void> {
     preparacion: ['/pedidos-venta/1/preparacion'],
     quotes: ['/cotizaciones/1', '/cotizaciones/1/editar', '/pedidos-venta/1', '/pedidos-venta/1/editar'],
     purchases: ['/compras/1', '/compras/1/editar', '/ordenes-compra/1/editar',
-      '/compras/1/three-way-match', '/recepciones-compra/1', '/facturas-proveedor/1',
+      '/ordenes-compra/1/three-way-match', '/recepciones-compra/1', '/facturas-proveedor/1',
       '/facturas-proveedor/1/editar', '/devoluciones-proveedor/1', '/devoluciones-proveedor/1/editar']
   } as const;
   const manifest: RouteFixtureManifest = Object.fromEntries(
@@ -432,7 +432,7 @@ export async function prepareRouteFixtures(): Promise<void> {
       if (registrada.estado !== 2 && registrada.estado !== 'Registrada') throw new Error('Factura de proveedor no registrada');
       bind('/facturas-proveedor/1', '/facturas-proveedor/' + facturaId);
       await call('/conciliacion/ordenes-compra/' + ordenId + '/three-way-match');
-      bind('/compras/1/three-way-match', '/compras/' + ordenId + '/three-way-match');
+      bind('/ordenes-compra/1/three-way-match', '/ordenes-compra/' + ordenId + '/three-way-match');
       const devolucionId = idOf(await call('/devoluciones-proveedor', 'POST', { recepcionCompraId: recepcionId, facturaProveedorId: facturaId, motivo: label, detalles: [{ recepcionCompraDetalleId: detailId(recepcion), cantidad: 1 }] }));
       await persisted('/devoluciones-proveedor', devolucionId);
       bind('/devoluciones-proveedor/1', '/devoluciones-proveedor/' + devolucionId);

@@ -25,7 +25,7 @@ export const RESPONSIVE_ROUTES = [
   '/solicitudes-compra', '/ordenes-compra', '/ordenes-compra/nueva', '/ordenes-compra/1/editar',
   '/compras', '/compras/nueva', '/compras/1', '/compras/1/editar',
   '/facturas-proveedor', '/facturas-proveedor/nueva', '/facturas-proveedor/1', '/facturas-proveedor/1/editar',
-  '/compras/1/three-way-match', '/devoluciones-proveedor', '/devoluciones-proveedor/nueva', '/devoluciones-proveedor/1', '/devoluciones-proveedor/1/editar',
+  '/ordenes-compra/1/three-way-match', '/devoluciones-proveedor', '/devoluciones-proveedor/nueva', '/devoluciones-proveedor/1', '/devoluciones-proveedor/1/editar',
   '/notas-credito-proveedor', '/notas-credito-proveedor/nueva', '/notas-credito-proveedor/1', '/notas-credito-proveedor/1/editar', '/evaluaciones-proveedor',
   '/recepciones-compra', '/recepciones-compra/nueva', '/recepciones-compra/1',
   '/ventas', '/ventas/nueva', '/ventas/1', '/ventas/1/editar',

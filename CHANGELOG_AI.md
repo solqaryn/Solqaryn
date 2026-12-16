@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 52: reemplazo efectivo de la ruta anterior
+
+- La auditoría del router detectó que el registro anterior seguía activo a través de las rutas de Facturas de proveedor. Se quita exclusivamente esa inscripción: la conciliación debe usar ID de Orden de compra, no de Compra.
+- El contrato RBAC conserva 151 inscripciones efectivas y exige una única ruta de conciliación. El catálogo visual y el fixture se alinean a la ruta canónica, usando la orden efectivamente creada en MySQL desechable. No se alteran pruebas históricas ni conteo de la matriz.
+- MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert; sin cambios API ni DDL.
+
 ## 2026-12-15 Honduras — QA lote 52: abrir conciliación desde la orden de compra
 
 - Ruta protegida por Compras:Ver y enlace desde el detalle verificado; recibe ID de orden, no ID de Compra. Lectura GET existente; sin cambios API, escrituras, esquema ni migraciones.

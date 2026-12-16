@@ -46,6 +46,7 @@ describe('QA — Registro único de rutas institucionales', () => {
     expect(router.config.at(-1)?.path).toBe('**');
     expect(paths).toContain('centro-reportes/ventas');
     expect(paths).toContain('centro-reportes/compras');
+    expect(paths.filter(path => path.endsWith('/three-way-match'))).toEqual(['ordenes-compra/:ordenCompraId/three-way-match']);
   });
 
   it('conserva los permisos de los documentos, transferencias y cuentas por cobrar', () => {
@@ -62,7 +63,7 @@ describe('QA — Registro único de rutas institucionales', () => {
       ['facturas-proveedor/:id', 'Compras', 'Ver'],
       ['cuentas-por-cobrar', 'Facturacion', 'Ver'],
       ['cuentas-por-pagar', 'Finanzas', 'Ver'],
-      ['compras/:id/three-way-match', 'Compras', 'Ver']
+      ['ordenes-compra/:ordenCompraId/three-way-match', 'Compras', 'Ver']
     ];
     for (const [path, modulo, accion] of contracts) {
       const matching = routes.filter(route => route.path === path);
