@@ -113,7 +113,10 @@ try{
   await reject('PUT',endpoint+'/'+missingB,editB,'QA57 edición preservada');mark('CONTROLLED_EDIT_REJECTION');
   stage='detail';mode='detail';await page.goto(base+path+'/'+missingB);
   const title=detail.getByRole('heading',{name:'Cotización COT-'+missingB,exact:true});
-  await geometry(title);await expect(detail.getByText('QA57 versión B',{exact:true})).toBeVisible();
+  stage='detail-responsive';await geometry(title);
+  stage='detail-observations';const observation=detail.locator('p').filter({has:page.locator('strong').filter({hasText:/^Observaciones:$/})});
+  await expect(observation).toHaveCount(1);await expect(observation).toHaveText(/^Observaciones:\s*QA57 versión B$/);
+  stage='detail-permitted-action';
   const allowSend=g.data.esAdministrador||g.data.permisos.includes('Ventas:Confirmar');
   const send=detail.getByRole('button',{name:'Enviar',exact:true});
   if(allowSend){
