@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1a2cf7bee3b85db985eefe38624a46857c9806e8' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '094d773bc19eaf174a9cf0adfbe30d584e26d2b5' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 1a2cf7bee3b85db985eefe38624a46857c9806e8
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-lote57-cotizaciones-live.mjs' '.github/workflows/qa-ui01-lote57-cotizaciones-live.yml' | sort)"
+          test "$(git rev-parse HEAD^)" = 094d773bc19eaf174a9cf0adfbe30d584e26d2b5
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui01-lote57-cotizaciones-live.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet 7504137a7432d7a7165c943ae54f4866616fb90c HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
@@ -45,7 +45,8 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/runs/49819143556 | jq -e '.head_sha=="1a2cf7bee3b85db985eefe38624a46857c9806e8" and .status=="completed" and .conclusion=="success"'
           gh run view 49819143556 --repo solqaryn/Solqaryn --job 153498987006 --log | grep -E 'QA57_COTIZACIONES_CLOSURE=PASS[[:space:]]*$'
           gh api repos/solqaryn/Solqaryn/actions/runs/49818985814 | jq -e '.head_sha=="2dc6bdf8d355e9286b9cc936e24755478b5ee2e3" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
-          gh run view 49818985814 --repo solqaryn/Solqaryn --job 153495885856 --log | grep -E 'QA57_COTIZACIONES_UNIT=PASS cases=6[[:space:]]* .github/qa/qa-lote57-cotizaciones-live.mjs
+          gh run view 49818985814 --repo solqaryn/Solqaryn --job 153495885856 --log | grep -E 'QA57_COTIZACIONES_UNIT=PASS cases=6[[:space:]]*$'
+          node --check .github/qa/qa-lote57-cotizaciones-live.mjs
       - name: Chromium desde lockfile
         working-directory: frontend
         run: |
@@ -96,70 +97,6 @@ jobs:
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_READS','CONTROLLED_CREATE_REJECTION','CONTROLLED_EDIT_REJECTION','CONTROLLED_DETAIL','LOGOUT']
           assert e['unexpectedWrites']==0 and e['simulatedSaves']==(3 if e['detailCanSend'] else 2) and e['authenticReads']==5 and e['result']=='PASS'
-          print('QA57_LIVE_COTIZACIONES=PASS')
-          PY
-      - name: Publicar evidencia sin secretos
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-lote57-cotizaciones-live
-          path: |
-            ${{ runner.temp }}/qa57-evidence.json
-            ${{ runner.temp }}/qa57-identity.json
-          if-no-files-found: warn
-          retention-days: 14
-
-          node --check .github/qa/qa-lote57-cotizaciones-live.mjs
-      - name: Chromium desde lockfile
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Identidad QA antes de autenticar
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PYTHONPATH=.github/qa python3 - <<'PY'
-          import json, os, subprocess, time
-          from pathlib import Path
-          from qa_catalog_recovery import identity
-          head=os.environ['GITHUB_SHA']; previous=None; stable=0
-          for _ in range(36):
-              try:
-                  pair=identity(head)
-                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
-                  previous=pair
-                  if stable==3:
-                      Path(os.environ['RUNNER_TEMP'],'qa57-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
-                      print('QA57_IDENTITY=PASS'); break
-              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
-                  previous=None; stable=0
-              time.sleep(10)
-          else:
-              raise SystemExit('QA57 stable deployment unavailable')
-          PY
-      - name: LIVE autenticado y escenarios controlados sin escrituras
-        timeout-minutes: 20
-        env:
-          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
-          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
-          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
-        run: node .github/qa/qa-lote57-cotizaciones-live.mjs
-      - name: Identidad final y cobertura exacta
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PYTHONPATH=.github/qa python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          from qa_catalog_recovery import identity
-          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
-          pair=json.loads((p/'qa57-identity.json').read_text()); e=json.loads((p/'qa57-evidence.json').read_text())
-          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
-          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
-          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_READS','CONTROLLED_ROUTE_EDIT_REJECTION','LOGOUT']
-          assert e['unexpectedWrites']==0 and e['simulatedSaves']==1 and e['authenticReads']==5 and e['result']=='PASS'
           print('QA57_LIVE_COTIZACIONES=PASS')
           PY
       - name: Publicar evidencia sin secretos
