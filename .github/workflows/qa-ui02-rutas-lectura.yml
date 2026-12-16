@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ba9a9f605c883acb123f2b2504b142ff06ba49f4' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd3ceb906c4f28e2af5bf30d4867ab2bf449fcaaa' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = ba9a9f605c883acb123f2b2504b142ff06ba49f4
+          test "$(git rev-parse HEAD^)" = d3ceb906c4f28e2af5bf30d4867ab2bf449fcaaa
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -89,8 +89,8 @@ jobs:
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          routes={'/cuentas-bancarias','/metodos-pago','/costos-envio'}
-          assert len(e['cases'])==6 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
+          routes={'/categorias','/sucursales','/almacenes','/ubicaciones-almacen','/centros-costo','/proveedores','/clientes','/tipo-clientes','/roles','/usuarios','/descuentos','/impuestos','/solicitudes-compra','/compras','/ventas','/devoluciones-clientes','/devoluciones-proveedor','/notas-credito-proveedor','/recepciones-compra'}
+          assert len(e['cases'])==38 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
           assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
           print('QAUI02_READONLY_EVIDENCE=PASS')
           assert e['result']=='PASS', 'Auditoría con hallazgos o rutas no medidas: revisar evidencia'
