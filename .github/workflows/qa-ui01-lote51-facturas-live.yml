@@ -1,0 +1,119 @@
+name: QA - Lote 51 facturas proveedor LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote51-facturas-live.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cbae63d06e33c1b63ad2a162a42e69476b72b875' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = cbae63d06e33c1b63ad2a162a42e69476b72b875
+
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet 4ea332eb9576afb2833415838778f1e7362bc906 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49692308425 | jq -e '.head_sha=="4ea332eb9576afb2833415838778f1e7362bc906" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/153082961920 | jq -e '.conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49698064153 | jq -e '.head_sha=="cbae63d06e33c1b63ad2a162a42e69476b72b875" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16954425471 | jq -e '.expired==false and .digest=="sha256:92dad779e90a24868becbd933b487be982e2134cd6929c662d268c48e339baee" and .workflow_run.id==49698064153 and .workflow_run.head_sha=="cbae63d06e33c1b63ad2a162a42e69476b72b875"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16954425471/zip > "$RUNNER_TEMP/qa51-local.zip"
+          echo '92dad779e90a24868becbd933b487be982e2134cd6929c662d268c48e339baee  '"$RUNNER_TEMP/qa51-local.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os, zipfile, xml.etree.ElementTree as E
+          from pathlib import Path
+          with zipfile.ZipFile(Path(os.environ['RUNNER_TEMP'],'qa51-local.zip')) as z:
+              assert z.namelist()==['qa-supplier-forms-results.xml']
+              cases=list(E.fromstring(z.read(z.namelist()[0])).iter('testcase'))
+          assert len(cases)==4 and {c.attrib['name'] for c in cases}=={'supplier-form facturas '+x for x in ('Crear','Editar','Identificador','Dependencia vigente')}
+          assert all(c.find(t) is None for c in cases for t in ('failure','error','skipped'))
+          print('QA51_CAUSAL_JUNIT=PASS')
+          PY
+          node --check .github/qa/qa-lote51-facturas-live.mjs
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa51-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QA51_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QA51 stable deployment unavailable')
+          PY
+      - name: LIVE autenticado y escenarios controlados sin escrituras
+        timeout-minutes: 20
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-lote51-facturas-live.mjs
+      - name: Identidad final y cobertura exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa51-identity.json').read_text()); e=json.loads((p/'qa51-evidence.json').read_text())
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
+          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','REAL_READS_AND_MISSING_EDIT','CONTROLLED_CREATE','CONTROLLED_EDIT_RECOVERY','NON_DRAFT_DENIED','LOGOUT']
+          assert e['unexpectedWrites']==0 and e['simulatedSaves']==2 and e['authenticReads']==2 and e['result']=='PASS'
+          print('QA51_LIVE_COMPLEMENT=PASS')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote51-facturas-live
+          path: |
+            ${{ runner.temp }}/qa51-evidence.json
+            ${{ runner.temp }}/qa51-identity.json
+          if-no-files-found: warn
+          retention-days: 14

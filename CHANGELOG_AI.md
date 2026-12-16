@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: complemento de facturas desplegadas, sin escrituras
+
+- Se agrega una prueba focalizada exclusivamente en alta y edición de facturas de proveedor. Verifica revisión y autoridad desde QA desplegado, lecturas reales y 404, escenarios controlados de carga/recuperación, rechazo de guardado, bloqueo de estado no editable, 16 anchos por formulario y salida, con cero escrituras comerciales. La persistencia se acredita separadamente con el JUnit de MySQL descartable. No se modifica la matriz antes de la evidencia completa.
+- CI causal y cierre obligatorio aprobados; conservar los controles. Sin cambios aplicativos, esquema, IAM o infraestructura. No toca otros lotes. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 51: alinear los dos controles de padre exacto
 
 - 49697072450 acreditó Scope Lock, pero se detuvo antes de navegador por una comparación de HEAD^ que aún apuntaba al padre del primer intento. Se alinea la condición de evento y el control de checkout al padre exacto de este relanzamiento, sin mover otros controles. Solo workflow y changelog; sin cambiar aplicación ni pruebas, esquema o datos. La matriz conserva 124/150.
