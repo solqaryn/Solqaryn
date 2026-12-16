@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '23079c5dcb45e86232f14782c337c47a3f449d5b' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a281737c0a5b23cf4c24880c49bd96f3709bbb54' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 23079c5dcb45e86232f14782c337c47a3f449d5b
+          test "$(git rev-parse HEAD^)" = a281737c0a5b23cf4c24880c49bd96f3709bbb54
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -89,8 +89,8 @@ jobs:
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          routes={'/auditoria','/perfil','/cotizaciones','/pedidos-venta','/evaluaciones-proveedor','/facturas-proveedor','/plan-cuentas','/asientos-contables','/finanzas','/inventario/movimientos','/inventario/transferencias','/inventario/conteos','/inventario/reservas','/inventario/ajustes','/inventario/existencias','/inventario/costeo'}
-          assert len(e['cases'])==32 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
+          routes={'/productos/nuevo','/categorias/nueva','/sucursales/nueva','/almacenes/nuevo','/ubicaciones-almacen/nueva','/proveedores/nuevo','/clientes/nuevo','/tipo-clientes/nuevo','/roles/nuevo','/descuentos/nuevo','/impuestos/nuevo','/ordenes-compra/nueva','/compras/nueva','/ventas/nueva','/recepciones-compra/nueva','/inventario/transferencias/nueva','/inventario/conteos/nuevo','/inventario/reservas/nueva','/inventario/ajustes/nuevo','/inventario/existencias/nueva'}
+          assert len(e['cases'])==40 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
           assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
           print('QAUI02_READONLY_EVIDENCE=PASS')
           assert e['result']=='PASS', 'Auditoría con hallazgos o rutas no medidas: revisar evidencia'
