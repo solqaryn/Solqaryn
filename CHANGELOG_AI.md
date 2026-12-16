@@ -1,5 +1,14 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 50: cierre de alta y edición de Compras
+
+- Se certifican exclusivamente `/compras/nueva` y `/compras/1/editar`; se conservan las 122 rutas anteriores. No se modifica el alcance de listado, detalle, confirmación, anulación ni conciliación.
+- CI causal `72ac2bb7385d6b7cbd0523da6c6f5ebc7b6653c1`: 49635419431 (7/7 regresiones), 49635419502 (reintento 2 aprobado), 49641197556 (auditoría física) y 49641539119 (restauración aislada) aprobados. La comparación causal no cambia frontend, backend, scripts ni gobernanza; sólo arneses, auditoría y documentación.
+- LIVE [49687228162](https://github.com/solqaryn/Solqaryn/actions/runs/49687228162), SHA `46fb9a46c25892e62378fec6270f4ac9b0e47524`: QA50_LIVE_COMPLEMENT=PASS. Identidades comprobadas antes y después, guard anónimo y autoridad de empresa, lecturas auténticas y 404, alta/edición controladas con rechazo y recuperación, bloqueo de no borrador, 16 anchos por formulario, salida. Guardados simulados; cero escrituras comerciales. Artefacto 16949755537, SHA-256 GitHub `6c5bb5ed3b8d84fd6c5e9857c70e835d7b5a45f44b1b981467b0b36486d6f561`.
+- Persistencia [49689716535](https://github.com/solqaryn/Solqaryn/actions/runs/49689716535), job 153060005744, SHA `1bb90af596958c543f5223b53d16f9a903b46e8f`: Scope Lock y QA50_PERSISTENCIA_AISLADA=PASS, JUnit 1/1. Alta y edición desde ambos formularios vía API y MySQL descartables; relectura independiente y recarga del editor comprobaron identidad, proveedor, variante, cantidad, notas y estado borrador, con denegación de lectura desde la segunda empresa antes y después de editar. No se afirman escrituras en QA compartido, ni certificación de otras operaciones. Artefacto JUnit 16951075677, SHA-256 GitHub `4ceaafb740898f7916d053887fe211bbed734bbced63a0131a4fae162bf38281`.
+- Cierre exclusivamente documental. Sin cambios de aplicación, esquema, datos, IAM, infraestructura ni automatizaciones. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
+
 ## 2026-12-15 Honduras — Lote 50: profundidad del checkout de persistencia
 
 - La corrida 49688305922 pasó Scope Lock pero falló antes del backend al comparar HEAD con su padre ausente en la copia superficial. Se recupera el padre inmediato y se vuelve a ejecutar el mismo alcance; no se cambia la prueba, los controles o la aplicación.
