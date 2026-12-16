@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: distinguir rechazos consecutivos de la prueba
+
+- La corrida 49692308055 pasó identificador y dependencia vigente. Alta y edición se detuvieron porque el rechazo de transporte y el rechazo de negocio tenían el mismo texto y la aserción identificaba dos avisos simultáneos. Se distinguen por su texto y se conservan las aserciones de visibilidad exacta, bloqueo y relectura. Sin cambios de aplicación, datos, permisos ni alcance. No se actualiza la matriz.
+
 ## 2026-12-15 Honduras — Lote 51: alta y edición de facturas de proveedor
 
 - Cambio acotado a los dos editores. Se verifica contexto vigente e identidad de factura/orden/proveedor, se descartan respuestas obsoletas, se bloquea el guardado con dependencias pendientes y se ofrece reintento de sus cargas. El editor conserva el borrador si se rechaza el guardado y solo navega cuando el resultado confirma el identificador esperado. Se mantienen permisos y autoridad del backend.

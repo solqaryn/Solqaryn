@@ -295,7 +295,7 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
   let release!:()=>void,seen=0;
   const gate=new Promise<void>(r=>{release=r;});
   const matches=(u:URL)=>local(u)&&u.pathname===endpoint;
-  const message='Indisponibilidad controlada del documento.';
+  const message=reject==='envelope'?'Rechazo de negocio controlado del documento.':'Indisponibilidad controlada del documento.';
   const handler=async(route:Route)=>{
     if(route.request().method()!==method){await route.continue();return;}
     seen++;

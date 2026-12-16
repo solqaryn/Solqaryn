@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   supplier-forms:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5a0d8af2b105da66fc7d0c1c41221637075e077a'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4ea332eb9576afb2833415838778f1e7362bc906'
     name: Alta, edicion e identificador de factura de proveedor
     runs-on: ubuntu-24.04
     timeout-minutes: 50
