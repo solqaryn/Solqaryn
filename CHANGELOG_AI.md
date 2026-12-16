@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: alinear los dos controles de padre exacto
+
+- 49697072450 acreditó Scope Lock, pero se detuvo antes de navegador por una comparación de HEAD^ que aún apuntaba al padre del primer intento. Se alinea la condición de evento y el control de checkout al padre exacto de este relanzamiento, sin mover otros controles. Solo workflow y changelog; sin cambiar aplicación ni pruebas, esquema o datos. La matriz conserva 124/150.
+
 ## 2026-12-15 Honduras — Lote 51: distinguir rechazos consecutivos de la prueba
 
 - La corrida 49692308055 pasó identificador y dependencia vigente. Alta y edición se detuvieron porque el rechazo de transporte y el rechazo de negocio tenían el mismo texto y la aserción identificaba dos avisos simultáneos. Se distinguen por su texto y se conservan las aserciones de visibilidad exacta, bloqueo y relectura. Sin cambios de aplicación, datos, permisos ni alcance. No se actualiza la matriz.
