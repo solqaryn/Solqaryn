@@ -80,16 +80,23 @@ try{
     }
     return null;
   };
-  const id=missing-1;
-  const apiPath='/api/preparaciones-pedido-venta/pedido/'+id;
+  const id=missing-1, productId=2147483611, variantId=2147483612, marker='QA UI02 venta sintética';
+  const apiPath='/api/ventas/'+id;
+  stage='verify-fixture-absence';
   qa(await ctx.request.get(base+apiPath,{headers,maxRedirects:0}),404);
-  const row={id:missing-2,pedidoVentaId:id,reservaInventarioId:missing-3,estado:1,detalles:[{id:1,productoVarianteId:missing-4,almacenId:missing-5,ubicacionAlmacenId:null,cantidadPreparar:2,productoSkuSnapshot:'QA59-SINTETICO'}]};
-  const routes=[['/pedidos-venta/1/preparacion','/pedidos-venta/'+id+'/preparacion',apiPath,row,'app-preparaciones-pedido-venta',false]];
+  const variant={id:variantId,productoId:productId,sku:'QA56-SINTETICO',cantidad:30,costo:12,precio:100,activo:true,estaAgotada:false,colorNombre:'QA'};
+  const product={id:productId,nombre:'QA producto sintético',marca:'QA',modelo:'56',cantidad:30,costo:12,precio:100,activo:true,estaAgotado:false,usaVariantes:true,variantes:[variant]};
+  const sale={id,numeroVenta:'QA56-BORRADOR',clienteNombre:'QA cliente sintético',estado:'Borrador',estadoPago:'Pendiente',metodoPago:'Efectivo',notas:marker,fecha:'2026-12-16T12:00:00Z',fechaCreacion:'2026-12-16T12:00:00Z',utilidadBruta:88,detalles:[{id:1,productoId:productId,productoVarianteId:variantId,productoNombre:product.nombre,cantidad:1,precioUnitario:100,subtotal:100}],importeBruto:100,importeProductos:100,subtotal:100,descuentosAplicados:[],totalDescuento:0,impuestosAplicados:[],totalImpuesto:0,impuestoIncluido:0,impuestoAdicional:0,costoEnvio:0,envioExonerado:true,motivoExoneracionEnvio:'Retiro en mostrador QA',total:100,descuento:0,impuesto:0};
+  const routes=[
+    ['/ventas/1','/ventas/'+id,apiPath,sale,'app-venta-detail',false],
+    ['/ventas/1/editar','/ventas/'+id+'/editar',apiPath,sale,'app-venta-form',true]
+  ];
   stage='synthetic-read-fixtures';
   for(const width of [390,1280])for(const [route,url,api,data,selector,isForm] of routes){
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
     let hits=0,phase='synthetic-identity';
     const known=new Map([[api,data]]);
+    if(isForm)known.set('/api/productos/'+productId,product);
     const pattern=u=>u.origin===base&&known.has(u.pathname);
     const mock=async r=>{
       if(r.request().method()!=='GET')return r.fallback();
@@ -108,10 +115,10 @@ try{
       await expect(host.getByRole('heading',{level:1}).first()).toBeVisible({timeout:12000});
       if(isForm){
         const form=host.locator('form:visible').first();await expect(form).toBeVisible();
-        await expect(form.locator('[formcontrolname="observaciones"]').first()).toHaveValue(marker,{timeout:15000});
+        await expect(form.locator('[formcontrolname="notas"]').first()).toHaveValue(marker,{timeout:15000});
       }else{
-        await expect(host.getByRole('heading',{name:'Preparación y despacho',exact:true})).toBeVisible();
-        await expect(host.getByRole('cell',{name:'QA59-SINTETICO',exact:true})).toBeVisible({timeout:12000});
+        await expect(host.getByRole('heading',{name:'QA56-BORRADOR',exact:true})).toBeVisible();
+        await expect(host.getByRole('cell',{name:'QA producto sintético',exact:true})).toBeVisible({timeout:12000});
       }
       phase='measure';assert(hits>=1);
       if(isForm)item.contentFocus=await checkContentFocus();
@@ -122,13 +129,13 @@ try{
     finally{await page.unroute(pattern,mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=4 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===4&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===4&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
