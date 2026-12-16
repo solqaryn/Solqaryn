@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 52: recuperación de pruebas complementarias
+
+- Se conserva CI 49710200769. Aislado 49714637326 no seleccionó casos: el selector estaba anclado al inicio del título, pero Playwright antepone el archivo/proyecto. Se conserva la expectativa de exactamente dos casos y ningún omitido.
+- LIVE 49714637280 acreditó identidad, guard anónimo y autoridad antes de no encontrar una orden en la empresa designada. Si la API confirma listado vacío y 404 real, la UI poblada se comprueba de forma controlada, con marcador de modalidad; no se acredita una orden real desplegada por simulación. La conciliación positiva y negativa y su aislamiento siguen siendo pruebas reales en MySQL desechable.
+- Sólo arneses QA; sin cambios de aplicación, esquema, IAM o datos compartidos. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-15 Honduras — Lote 52: evidencia complementaria de conciliación
 
 - Arneses exclusivos de QA: cotas de aislamiento, conciliación con y sin documentos vigentes en MySQL descartable, y lectura autenticada, recuperación y pantalla en QA desplegado. No realizan escrituras comerciales en QA desplegado.

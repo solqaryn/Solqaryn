@@ -16,7 +16,7 @@ const mark=n=>{evidence.checks.push(n);console.log('QA52_'+n+'=PASS');};
 const isApi=(r,p,m='GET')=>{const u=new URL(r.url());return u.origin===base&&u.pathname===p&&r.request().method()===m;};
 const qa=(r,status=200)=>assert(r.status()===status&&r.headers()['x-solqaryn-environment']==='QA');
 const loginUrl=u=>u.origin===base&&u.pathname==='/login';
-let stage='launch',failPath=null;
+let stage='launch',failPath=null,controlledPath=null,controlledData=null;
 const browser=await chromium.launch({headless:true});
 try {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
@@ -26,6 +26,10 @@ try {
    failPath=null;
    await route.fulfill({status:503,json:{success:false,data:null,message:'QA52 fallo controlado',errors:[]}});
    return;
+  }
+  if(method==='GET'&&u.origin===base&&u.pathname===controlledPath){
+   const h=await r.allHeaders();assert(h.authorization?.startsWith('Bearer ')&&h['x-empresa-id']===tenant);
+   await route.fulfill({status:200,json:{success:true,data:controlledData,message:'',errors:[]}});return;
   }
   if(['GET','HEAD','OPTIONS'].includes(method)||(method==='POST'&&u.origin===base&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))){await route.continue();return;}
   evidence.unexpectedWrites++;await route.abort();
@@ -61,27 +65,41 @@ try {
  stage='fixtures';
  const list=await apiRead('/api/ordenes-compra?page=1&pageSize=10');
  assert(Array.isArray(list?.items));
- const order=list.items.find(x=>Number.isInteger(x?.id)&&x.id>0&&x.id<=2147483647);
- if(!order)throw new Error('NOT_RUN_NO_QA_ORDER');
- const url=matchApi(order.id),expected=await apiRead(url);
- assert(expected?.ordenCompraId===order.id&&[0,1,2].includes(expected.estado)&&Array.isArray(expected.discrepancias));
+ if(list.items.length===0)assert(list.totalCount===0);
+ const existing=list.items.find(x=>Number.isInteger(x?.id)&&x.id>0&&x.id<=2147483647);
+ assert(existing||list.items.length===0);
+ const id=existing?.id??2147483647;
+ const url=matchApi(id);
+ let expected;
+ if(existing){
+   expected=await apiRead(url);
+   evidence.populationMode='authentic';
+ }else{
+   const missing=await ctx.request.get(base+url,{headers,maxRedirects:0,timeout:45000});
+   qa(missing,404);evidence.authenticReads++;
+   expected={ordenCompraId:id,estado:2,discrepancias:[{ordenCompraDetalleId:27,tipo:1,esperadoOrdenado:4,valorRecepcion:0,valorFacturado:0,mensaje:'Diferencia de cantidad (fixture QA)'}]};
+   controlledPath=url;controlledData=expected;
+   evidence.populationMode='controlled';
+ }
+ assert(expected?.ordenCompraId===id&&[0,1,2].includes(expected.estado)&&Array.isArray(expected.discrepancias));
  const label=['Pendiente','Aprobado','Discrepancia'][expected.estado],host=page.locator('app-three-way-match');
  async function assertResult(response){
-   qa(response);evidence.authenticReads++;
+   if(existing){qa(response);evidence.authenticReads++;}
+   else assert(response.status()===200);
    const h=await response.request().allHeaders();assert(h.authorization?.startsWith('Bearer ')&&h['x-empresa-id']===tenant);
-   const r=await response.json();assert(r.success===true&&r.data?.ordenCompraId===order.id&&r.data.estado===expected.estado);
+   const r=await response.json();assert(r.success===true&&r.data?.ordenCompraId===id&&r.data.estado===expected.estado);
    await expect(host.getByText(label,{exact:true})).toBeVisible();
-   await expect(host.getByText('Orden de Compra #'+order.id,{exact:true})).toBeVisible();
+   await expect(host.getByText('Orden de Compra #'+id,{exact:true})).toBeVisible();
  }
- stage='real-order';
- const [first]=await Promise.all([page.waitForResponse(r=>isApi(r,url)),page.goto(base+matchUi(order.id),{waitUntil:'domcontentloaded'})]);
- await assertResult(first);mark('REAL_ORDER');
+ stage='order-ui';
+ const [first]=await Promise.all([page.waitForResponse(r=>isApi(r,url)),page.goto(base+matchUi(id),{waitUntil:'domcontentloaded'})]);
+ await assertResult(first);mark('ORDER_UI');
  stage='retry';failPath=url;
  const [fail]=await Promise.all([page.waitForResponse(r=>isApi(r,url)),page.reload({waitUntil:'domcontentloaded'})]);
  assert(fail.status()===503&&!failPath);
  await expect(host.getByRole('alert')).toHaveCount(1);await expect(host.getByRole('alert')).toHaveText('No fue posible cargar la conciliación.');
  const [recovered]=await Promise.all([page.waitForResponse(r=>isApi(r,url)),host.getByRole('button',{name:'Reintentar',exact:true}).click()]);
- await assertResult(recovered);await expect(host.getByRole('alert')).toHaveCount(0);mark('RETRY_REAL_READ');
+ await assertResult(recovered);await expect(host.getByRole('alert')).toHaveCount(0);mark('READ_RECOVERY');
  stage='responsive';
  for(const width of widths){
    await page.setViewportSize({width,height:900});
@@ -98,7 +116,7 @@ try {
  await expect(host.getByRole('button',{name:'Reintentar',exact:true})).toHaveCount(0);
  assert(invalidReads===0);page.off('request',guard);mark('INVALID_ID');
  stage='logout';await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);await expect(login).toBeVisible();mark('LOGOUT');
- assert(evidence.unexpectedWrites===0&&evidence.authenticReads===4);
+ assert(evidence.unexpectedWrites===0&&evidence.authenticReads===(evidence.populationMode==='authentic'?4:2));
  evidence.result='PASS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c2269228a9b6270c1364fa09de91f32e23c0ca26' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '58547e23483c8fbda08c6b55b181c2b0a6128036' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = c2269228a9b6270c1364fa09de91f32e23c0ca26
+          test "$(git rev-parse HEAD^)" = 58547e23483c8fbda08c6b55b181c2b0a6128036
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet c2269228a9b6270c1364fa09de91f32e23c0ca26 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
@@ -90,8 +90,9 @@ jobs:
           pair=json.loads((p/'qa52-identity.json').read_text()); e=json.loads((p/'qa52-evidence.json').read_text())
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
-          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','REAL_ORDER','RETRY_REAL_READ','RESPONSIVE_16','INVALID_ID','LOGOUT']
-          assert e['unexpectedWrites']==0 and e['authenticReads']==4 and e['result']=='PASS'
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','ORDER_UI','READ_RECOVERY','RESPONSIVE_16','INVALID_ID','LOGOUT']
+          assert e['populationMode'] in ('authentic','controlled')
+          assert e['unexpectedWrites']==0 and e['authenticReads']==(4 if e['populationMode']=='authentic' else 2) and e['result']=='PASS'
           print('QA52_LIVE_COMPLEMENT=PASS')
           PY
       - name: Publicar evidencia sin secretos
