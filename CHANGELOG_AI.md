@@ -1,5 +1,15 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 54 CERTIFICADO; cierre integral 01–54
+
+**Dictamen vigente: 131/150 rutas CERTIFICADAS (87,33 %), 19 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–54: 54/54 CERTIFICADOS.**
+
+- Exclusivamente `/notas-credito-proveedor/nueva` y `/notas-credito-proveedor/1/editar`. Sin ampliar a listado, detalle, registro o anulación.
+- CI [49726172510](https://github.com/solqaryn/Solqaryn/actions/runs/49726172510), SHA `c7ea09b606aa7858b2be1d9c4c3331a254adaa2d`: frontend, backend, alcance, smoke, cuatro unitarias dirigidas, cuatro barridos y `QA_REQUIRED_CLOSURE=PASS` (153194552000).
+- QA LIVE [49730749529](https://github.com/solqaryn/Solqaryn/actions/runs/49730749529), SHA `dd05639eade2fc6303f59cdff60cb6e147084169`: identidad, guard anónimo, permisos, lecturas autenticadas y rechazos controlados de alta/edición, sin escrituras comerciales; `QA54_LIVE_COMPLEMENT=PASS`. Artefacto 16968555779, SHA-256 declarado `a28fba335241de1c41ba30aa210a75db1592e939ee75a8bc4b4623c428b0910d`.
+- MySQL aislado: alta y respuesta perdida tras alta persistida pasaron en [49730749510](https://github.com/solqaryn/Solqaryn/actions/runs/49730749510), dos casos aprobados en una corrida global fallida (artefacto 16968146890, SHA-256 declarado `6f1355dd7703f8a7375a5dcab07c802d28c1d379c3dbeec3cb9e9704d0e7d7cc`). Edición y verificación de identificadores 2/2 en [49731692617](https://github.com/solqaryn/Solqaryn/actions/runs/49731692617), SHA `0c847ed4d61c9ac0f3d86f4f63cf574049cf655e`, `QA_LOTE54_REAL_REPAIR=PASS cases=2` y `QA_LOTE54_REPAIR_CLOSURE=PASS` (153200427811). Artefacto 16969160317, SHA-256 declarado `09d3f7495b36449ec6782b6260aa5dc40b5dda3d89f30f50943d32f2b900cf0f`. Resultado combinado: cuatro casos, con persistencia/relectura, reintento sin duplicado, IDs inválidos/inexistentes y rechazo exacto del PUT ajeno con registro intacto. SHA-256 de artefactos tomado de metadatos GitHub; no se afirma recálculo de ZIP.
+- Equivalencia causal: las revisiones posteriores al CI sólo modificaron arneses QA y documentación. Sin cambios en datos compartidos, esquema, IAM ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback de documentación por revert.
+
 ## 2026-12-15 Honduras — Lote 54: evidencia complementaria de notas de proveedor
 
 - Arneses exclusivos de QA para guardado, relectura, aislamiento y reintento por número de nota con MySQL descartable, más lectura autenticada y rechazos controlados en QA desplegado sin escrituras comerciales.
