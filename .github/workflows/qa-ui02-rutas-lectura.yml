@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fe0e331f1e4242b04ee5d1928e68b44af2c30368' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f70ba7ebe1a42d3f849cdeacead6518f87d1e904' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = fe0e331f1e4242b04ee5d1928e68b44af2c30368
+          test "$(git rev-parse HEAD^)" = f70ba7ebe1a42d3f849cdeacead6518f87d1e904
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -90,9 +90,9 @@ jobs:
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          routes={'/permisos'}
-          assert len(e['cases'])==1 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,)}
-          assert all(c['fixture']=='QA_GET_SOLO_LECTURA' for c in e['cases'])
+          routes={'/configuracion'}
+          assert len(e['cases'])==2 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
+          assert all(c['fixture']=='QA_GET_CONFIG_EMPRESA' for c in e['cases'])
           assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
           print('QAUI02_READONLY_EVIDENCE=PASS')
           assert e['result']=='PASS', 'Auditoría con hallazgos o rutas no medidas: revisar evidencia'

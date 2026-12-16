@@ -30,6 +30,7 @@ try{
  for(const path of ['/api/colores/activos','/api/tallas/activos','/api/marcas/activas'])readPaths.add(path);
  for(const path of ["/api/proveedores/activos","/api/recepciones-compra","/api/clientes/activos","/api/cuentas-por-pagar","/api/facturas/9","/api/facturas-proveedor","/api/clientes","/api/ventas","/api/pedidos-venta","/api/cotizaciones","/api/devoluciones-clientes","/api/notas-credito-cliente","/api/notas-credito-proveedor","/api/preparaciones-pedido-venta","/api/facturas/formatos-pdf"])readPaths.add(path);
  for(const path of ["/api/cargas-masivas","/api/cargas-masivas/configuracion","/api/reportes-administrativos/resumen","/api/reportes-administrativos/usuarios-accesos","/api/reportes-administrativos/roles-permisos","/api/reportes-administrativos/auditoria-resumen","/api/inventario/reportes/valorizacion/resumen","/api/inventario/reportes/kardex","/api/inventario/reportes/stock-health","/api/inventario/reportes/reconciliacion","/api/ventas/reportes/resumen","/api/ventas/reportes/detalle","/api/compras/reportes/detalle","/api/ventas/rentabilidad","/api/estados-financieros/1","/api/estados-financieros/2","/api/estados-financieros/3","/api/estados-financieros/4"])readPaths.add(path);
+ for(const path of ['/api/empresa-configuracion/plataforma/capacidades','/api/empresa-configuracion/tenant/'+tenant,'/api/empresa-configuracion','/api/empresa-configuracion/publica'])readPaths.add(path);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -60,46 +61,56 @@ try{
   const gh=await grants.request().allHeaders();assert(gh.authorization?.startsWith('Bearer ')&&gh['x-empresa-id']===tenant);
   assert(g.data.esAdministrador||g.data.permisos.includes('Facturacion:Ver'));
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
-  stage='catalogo-permisos-readonly';
-  for(const width of [390]){
-    const route='/permisos',item={route,width,fixture:'QA_GET_SOLO_LECTURA'};
+  stage='configuracion-empresa-readonly';
+  const tenantConfig='/api/empresa-configuracion/tenant/'+tenant;
+  for(const width of [390,1280]){
+    const route='/configuracion',item={route,width,fixture:'QA_GET_CONFIG_EMPRESA'};
     evidence.cases.push(item);
     let phase='navigation';
     try{
       await page.setViewportSize({width,height:900});
-      const waitForRead=(path,label)=>page.waitForResponse(r=>isApi(r,path),{timeout:60000}).then(r=>{
-        console.log('QAUI02_PERMISOS_READ '+label+' http='+r.status());
-        return r;
-      },error=>{
-        console.error('QAUI02_PERMISOS_READ '+label+' '+error.name);
-        throw error;
-      });
-      const [catalog,roles,doc]=await Promise.all([
-        waitForRead('/api/permisos/catalogo','catalogo'),
-        waitForRead('/api/roles','roles'),
+      const [config,doc]=await Promise.all([
+        page.waitForResponse(r=>isApi(r,tenantConfig),{timeout:65000}),
         page.goto(base+route,{waitUntil:'domcontentloaded',timeout:60000})
       ]);
-      qa(catalog);qa(roles);assert(doc?.ok());
+      qa(config);assert(doc?.ok());
+      const requestHeaders=await config.request().allHeaders();
+      assert(requestHeaders['x-empresa-id']===tenant&&requestHeaders.authorization?.startsWith('Bearer '));
       await page.waitForURL(u=>u.origin===base&&u.pathname===route);
-      phase='visible-catalog';
-      const host=page.locator('app-permisos-matrix');
-      await expect(host.getByRole('heading',{level:1,name:'Permisos por rol',exact:true})).toBeVisible();
-      await expect(host.getByRole('textbox',{name:'Buscar permiso',exact:true})).toBeVisible();
-      await expect(host.getByRole('region',{name:'Catálogo de permisos',exact:true}).getByRole('table')).toBeVisible();
-      await expect(host.locator('.loading')).toHaveCount(0);
-      await expect(host.locator('[role="alert"]')).toHaveCount(0);
+      phase='visible-tenant-form';
+      const host=page.locator('app-configuracion');
+      await expect(host.getByRole('heading',{level:1,name:'Configuración de la empresa',exact:true})).toBeVisible();
+      const form=host.getByRole('form',{name:'Configuración de la empresa activa',exact:true});
+      await expect(form.getByRole('textbox',{name:'Nombre',exact:true})).toBeVisible();
+      await expect(form.locator('[role="alert"]')).toHaveCount(0);
       phase='audit';
       item.measurement=await auditQaUi02(page);
+      for(let i=0;i<140;i++){
+        await page.keyboard.press('Tab');
+        const key=await form.evaluate(el=>{
+          const active=document.activeElement;
+          if(!active||!el.contains(active)||!active.matches('input,select,textarea'))return null;
+          const r=active.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+          return {focusVisible:active.matches(':focus-visible'),unobscured:document.elementFromPoint(x,y)===active};
+        });
+        if(key){
+          const name=await page.locator(':focus').ariaSnapshot();
+          item.contentFocus={...key,named:/^\s*- [a-z]+ "[^"]+"/.test(name)};
+          break;
+        }
+      }
+      if(!item.contentFocus?.named||!item.contentFocus?.unobscured||!item.contentFocus?.focusVisible)
+        item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
     }catch(error){item.failure=error.name;item.phase=phase;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=1 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===1&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===1&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
