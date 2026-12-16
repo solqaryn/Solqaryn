@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   supplier-forms:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '58547e23483c8fbda08c6b55b181c2b0a6128036'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '591c61f163b389982d118e3223c0b7a028286e14'
     name: Conciliacion de orden e aislamiento real
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -81,7 +81,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
-          test "$QA_BEFORE" = 58547e23483c8fbda08c6b55b181c2b0a6128036
+          test "$QA_BEFORE" = 591c61f163b389982d118e3223c0b7a028286e14
           test "$(git rev-parse HEAD^)" = "$QA_BEFORE"
           git diff --check HEAD^ HEAD
           pass="Aa1!$(openssl rand -hex 24)"
@@ -205,67 +205,8 @@ jobs:
               cp ../.github/qa/qa-lote52-conciliacion.qa.ts e2e/qa-supplier-forms.qa.ts
               cp ../.github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac-setup.ts e2e/
               cp ../.github/qa/qa-ui01-supplier-forms/playwright.qa-supplier-forms.config.ts .
-              ./node_modules/.bin/playwright test --config=playwright.qa-supplier-forms.config.ts --grep 'QA52 (conciliación confirmada y discrepancia real|aislamiento entre empresas) --list
-              ./node_modules/.bin/playwright test --config=playwright.qa-supplier-forms.config.ts --grep '^QA52 ' --workers=1 --retries=0
-              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-supplier-forms-results.xml").iter("testcase")); expected={"QA52 conciliación confirmada y discrepancia real","QA52 aislamiento entre empresas"}; assert len(cases)==2 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_LOTE52_REAL=PASS cases=2")'
-              exit 0
-            fi
-            sleep 1
-          done
-          echo 'El frontend local no sirvio el index compilado.' >&2
-          exit 1
-      - name: Publicar evidencia individual de cierre
-        if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-lote52-conciliacion-${{ github.run_id }}
-          path: frontend/test-results/qa-supplier-forms-results.xml
-          if-no-files-found: error
-          retention-days: 14
-  required-closure:
-    needs: [supplier-forms]
-    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      FORMS: ${{ needs.supplier-forms.result }}
-    steps:
-      - name: Cierre obligatorio de conciliacion
-        run: |
-          set -euo pipefail
-          test "$FORMS" = success
-          echo QA_LOTE52_CLOSURE=PASS
- --list
-              ./node_modules/.bin/playwright test --config=playwright.qa-supplier-forms.config.ts --grep 'QA52 (conciliación confirmada y discrepancia real|aislamiento entre empresas) --workers=1 --retries=0
-              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-supplier-forms-results.xml").iter("testcase")); expected={"QA52 conciliación confirmada y discrepancia real","QA52 aislamiento entre empresas"}; assert len(cases)==2 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_LOTE52_REAL=PASS cases=2")'
-              exit 0
-            fi
-            sleep 1
-          done
-          echo 'El frontend local no sirvio el index compilado.' >&2
-          exit 1
-      - name: Publicar evidencia individual de cierre
-        if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-lote52-conciliacion-${{ github.run_id }}
-          path: frontend/test-results/qa-supplier-forms-results.xml
-          if-no-files-found: error
-          retention-days: 14
-  required-closure:
-    needs: [supplier-forms]
-    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      FORMS: ${{ needs.supplier-forms.result }}
-    steps:
-      - name: Cierre obligatorio de conciliacion
-        run: |
-          set -euo pipefail
-          test "$FORMS" = success
-          echo QA_LOTE52_CLOSURE=PASS
- --workers=1 --retries=0
+              ./node_modules/.bin/playwright test --config=playwright.qa-supplier-forms.config.ts --grep 'QA52 (conciliación confirmada y discrepancia real|aislamiento entre empresas)$' --list
+              ./node_modules/.bin/playwright test --config=playwright.qa-supplier-forms.config.ts --grep 'QA52 (conciliación confirmada y discrepancia real|aislamiento entre empresas)$' --workers=1 --retries=0
               python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-supplier-forms-results.xml").iter("testcase")); expected={"QA52 conciliación confirmada y discrepancia real","QA52 aislamiento entre empresas"}; assert len(cases)==2 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_LOTE52_REAL=PASS cases=2")'
               exit 0
             fi
