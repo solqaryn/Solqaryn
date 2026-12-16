@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e25eaafe5abb7886eb00daef9008a3fd32b6e837' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7f4f57acac909ce7af7f9745facbd263f8904734' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,11 +34,11 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = e25eaafe5abb7886eb00daef9008a3fd32b6e837
+          test "$(git rev-parse HEAD^)" = 7f4f57acac909ce7af7f9745facbd263f8904734
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-estandar-visual-live.mjs' '.github/workflows/qa-ui02-estandar-visual-live.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --quiet e25eaafe5abb7886eb00daef9008a3fd32b6e837 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --quiet 7f4f57acac909ce7af7f9745facbd263f8904734 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           node --check .github/qa/qa-ui02-estandar-visual-live.mjs
       - name: Chromium desde lockfile
         working-directory: frontend

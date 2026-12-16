@@ -22,7 +22,7 @@ let stage='launch';
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:false});
- const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard','/api/dashboard/kpis','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
+ const readPaths=new Set(['/api/facturas/formatos-pdf','/api/facturas/'+missing,'/api/facturas/correo/estado','/api/pagos-online','/api/metodos-pago','/api/bancos','/api/tema-visual','/api/ordenes-compra','/api/periodos-contables','/api/cuentas-por-cobrar','/api/productos','/api/dashboard/resumen','/api/dashboard/kpis/configuracion','/api/dashboard/kpis/resueltos','/api/automatizaciones/sugerencias','/api/categorias','/api/marcas','/api/modelos','/api/colores','/api/tallas','/api/almacenes/activos','/api/proveedores/activos']);
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
   const localRead=u.origin===base&&['GET','HEAD','OPTIONS'].includes(method)&&(!u.pathname.startsWith('/api/')||readPaths.has(u.pathname)||/^(?:\/api\/)(?:tenant-context\/|permisos\/|sucursales\/|usuarios\/me|auth\/perfil)/.test(u.pathname));
@@ -64,7 +64,7 @@ try{
   const routes=['/ordenes-compra','/periodos-contables','/cuentas-por-cobrar'];
   const widthsDirected=[390,1280];
   const paletteNames=Object.keys(palettes);
-  evidence.matrix=[];
+  evidence.matrix=[];evidence.findings=[];
   const stats=async(page,own)=>{
     return page.evaluate(({own})=>{
       const root=getComputedStyle(document.documentElement),token=n=>root.getPropertyValue(n).trim();
@@ -113,8 +113,13 @@ try{
   stage='configured-theme';
   await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded'});
   await expect(page.locator('main#main-content')).toBeVisible();
-  const actual=await stats(page,null);
-  assert(actual.fontToken&&actual.hasTitle,'Faltan tokens o encabezado del tema configurado');evidence.configuredTheme=actual;
+  stage='configured-theme-heading';
+  await expect(page.getByRole('heading',{name:'Dashboard de empresa',exact:true})).toBeVisible();
+  stage='configured-theme-tokens';
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
+  const actual=await stats(page,null);evidence.configuredTheme=actual;
+  console.log('QAUI02_CONFIGURED_DIAG font='+actual.fontToken+' heading='+actual.hasTitle);
+  assert(actual.fontToken,'Token tipográfico ausente');assert(actual.hasTitle,'Falta encabezado visible');
   mark('CONFIGURED_THEME_BASELINE');
   stage='palette-matrix';
   for(const palette of paletteNames){
@@ -136,19 +141,25 @@ try{
           await page.waitForURL(u=>u.origin===base&&u.pathname===path);
           await expect(page.locator('main#main-content')).toBeVisible();
           await expect.poll(async()=> (await stats(page,theme.fondoPrincipal)).applied).toBe(true);
+          await expect(page.locator('main#main-content').getByRole('heading').first()).toBeVisible();
+          await page.evaluate(()=>document.fonts.ready.then(()=>true));
           const a=await stats(page,theme.fondoPrincipal);
           evidence.matrix.push({palette,path,...a});out();
-          assert.equal(a.width,width);
-          assert(a.hasTitle&&a.fontToken&&a.titleFont>=16,'Tipografía o título');
-          assert(a.overflow<=2,'Desbordamiento');
-          assert(a.painted!==false,'Fondo incorrecto de tarjeta');
-          assert(a.iconButtons>=1&&a.badIcons===0&&a.clippedIcons===0,'Iconos sin nombre o desalineados');
-          assert(a.ink.every(([, , ratio])=>Number.isFinite(ratio)&&ratio>=4.5),'Contraste de texto insuficiente en pares exigidos');
-          assert(a.focusSurface===null||a.focusSurface>=3,'Contraste del indicador de foco');
+          const failures=[];
+          if(a.width!==width||a.overflow>2) failures.push('geometria');
+          if(!a.hasTitle||!a.fontToken||!Number.isFinite(a.titleFont)||a.titleFont<16) failures.push('tipografia');
+          if(a.painted===false) failures.push('superficie');
+          if(a.iconButtons<1||a.badIcons||a.clippedIcons) failures.push('iconos '+a.iconButtons+'/'+a.badIcons+'/'+a.clippedIcons);
+          const badPairs=a.ink.filter(([, ,ratio])=>!Number.isFinite(ratio)||ratio<4.5);
+          if(badPairs.length) failures.push('contraste '+badPairs.map(([fg,bg,r])=>fg+'/'+bg+' '+(r===null?'sin-color':r.toFixed(2))).join(','));
+          if(!Number.isFinite(a.focusSurface)||a.focusSurface<3) failures.push('foco '+a.focusSurface);
+          if(failures.length){evidence.findings.push({palette,path,width,failures});console.log('QAUI02_FINDING '+JSON.stringify({palette,path,width,failures}));}
+          out();
         }
       }
     }finally{await page.unroute(routeTheme,route);}
   }
+  stage='palette-findings';assert(evidence.findings.length===0,'Hallazgos de paletas; revisar evidencia');
   mark('PALETTES_COMPONENTS_CONTRAST');
   stage='keyboard';
   await page.setViewportSize({width:390,height:844});
