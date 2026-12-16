@@ -87,11 +87,23 @@ try{
       item.measurement=await auditQaUi02(page);
       for(let i=0;i<140;i++){
         await page.keyboard.press('Tab');
-        const key=await form.evaluate(el=>{
+        const key=await form.evaluate(async el=>{
           const active=document.activeElement;
           if(!active||!el.contains(active)||!active.matches('input,select,textarea'))return null;
-          const r=active.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-          return {focusVisible:active.matches(':focus-visible'),unobscured:document.elementFromPoint(x,y)===active};
+          const round=v=>Math.round(v);
+          const describe=node=>node?{tag:node.tagName.toLowerCase(),role:node.getAttribute('role'),position:getComputedStyle(node).position,pointerEvents:getComputedStyle(node).pointerEvents}:null;
+          const sample=()=>{
+            const r=active.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+            const hit=document.elementFromPoint(x,y);
+            return {focusVisible:active.matches(':focus-visible'),unobscured:hit===active,stillFocused:document.activeElement===active,
+              rect:[r.left,r.top,r.right,r.bottom].map(round),viewport:[innerWidth,innerHeight],
+              centerInViewport:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,
+              hit:describe(hit),hitContainer:describe(hit?.parentElement)};
+          };
+          const first=sample();
+          await new Promise(resolve=>setTimeout(resolve,500));
+          const last=sample();
+          return {...last,unobscured:last.stillFocused&&last.unobscured,initial:first};
         });
         if(key){
           const name=await page.locator(':focus').ariaSnapshot();
