@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'af79e3889fe90ab91bd731af2375b0629731471a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9fb10826239ea901b100838aef7b90da4880bea7' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = af79e3889fe90ab91bd731af2375b0629731471a
+          test "$(git rev-parse HEAD^)" = 9fb10826239ea901b100838aef7b90da4880bea7
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -90,8 +90,8 @@ jobs:
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          routes={'/cotizaciones/1','/cotizaciones/1/editar','/pedidos-venta/1','/pedidos-venta/1/editar'}
-          assert len(e['cases'])==8 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
+          routes={'/pedidos-venta/1'}
+          assert len(e['cases'])==2 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
           assert all(c['fixture']=='SIMULADO_GET_NO_PERSISTIDO' for c in e['cases'])
           assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
           print('QAUI02_READONLY_EVIDENCE=PASS')

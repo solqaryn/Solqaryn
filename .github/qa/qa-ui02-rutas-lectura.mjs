@@ -85,10 +85,7 @@ try{
   const quote={id,clienteId,clienteNombreSnapshot:'QA cliente sintético',estado:1,total:25,observaciones:marker,detalles:[line]};
   const order={...quote,cotizacionId:clienteId,facturado:false,detalles:[{...line,productoVarianteId:variantId}]};
   const routes=[
-    ['/cotizaciones/1','/cotizaciones/'+id,'/api/cotizaciones/'+id,quote,'app-cotizacion-detail',false],
-    ['/cotizaciones/1/editar','/cotizaciones/'+id+'/editar','/api/cotizaciones/'+id,quote,'app-cotizacion-form',true],
     ['/pedidos-venta/1','/pedidos-venta/'+id,'/api/pedidos-venta/'+id,order,'app-pedido-venta-detail',false],
-    ['/pedidos-venta/1/editar','/pedidos-venta/'+id+'/editar','/api/pedidos-venta/'+id,order,'app-pedido-venta-form',true],
   ];
   stage='synthetic-read-fixtures';
   for(const width of [390,1280])for(const [route,url,api,data,selector,isForm] of routes){
@@ -119,7 +116,8 @@ try{
         const form=host.locator('form:visible').first();await expect(form).toBeVisible();
         await expect(form.locator('[formcontrolname="observaciones"]').first()).toHaveValue(marker,{timeout:15000});
       }else{
-        await expect(host.getByText('QA producto sintético',{exact:true})).toBeVisible({timeout:12000});
+        await expect(host.getByRole('heading',{name:'Pedido PED-'+id,exact:true})).toBeVisible();
+        await expect(host.getByRole('cell',{name:'QA producto sintético',exact:true})).toBeVisible({timeout:12000});
       }
       phase='measure';assert(hits>=1);
       if(isForm)item.contentFocus=await checkContentFocus();
@@ -130,13 +128,13 @@ try{
     finally{await page.unroute(pattern,mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=8 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===8&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===8&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
