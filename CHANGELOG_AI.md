@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 59 QA: Preparación de pedidos
+
+- La consulta sigue el pedido activo y descarta respuestas obsoletas. Una ausencia confirmada se distingue de un fallo. Cada transición requiere permiso, estado e identidad; un resultado incierto exige relectura. Se añaden seis pruebas dirigidas. Sin cambios de API, IAM ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO; certificación pendiente.
+
 ## 2026-12-16 Honduras — Lote 58 certificado en QA
 
 - Certificadas alta, detalle y edición de Pedidos de venta. CI completo, cinco unitarias, tres casos reales en MySQL aislado y QA desplegado sin escrituras. Matriz: 141/150. MAPA_ARQUITECTURA: SIN_CAMBIO.

@@ -1,5 +1,8 @@
 
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, Subscription, combineLatest } from 'rxjs';
+import { ApiResponse } from '../../core/models/api-response.model';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -36,7 +39,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
               <input matInput type="number" min="1" [value]="pedidoBuscado() ?? ''" (input)="actualizarPedido($any($event.target).value)" aria-describedby="pedido-ayuda">
               <mat-hint id="pedido-ayuda">Consulta una preparación existente o inicia una para un pedido confirmado.</mat-hint>
             </mat-form-field>
-            <button mat-flat-button color="primary" type="submit" [disabled]="!pedidoBuscado() || loading()">
+            <button mat-flat-button color="primary" type="submit" [disabled]="!pedidoBuscado() || loading() || saving()">
               <mat-icon>search</mat-icon> Consultar
             </button>
           </form>
@@ -49,10 +52,13 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
         <mat-card class="empty" role="alert">
           <mat-card-content>
             <mat-icon>warehouse</mat-icon>
-            <h2>No hay preparación disponible</h2>
-            <p>{{ error() }}</p>
-            @if (pedidoBuscado() && puede('Crear')) {
-              <button mat-flat-button color="primary" (click)="iniciar()" [disabled]="saving()">
+            <h2>{{ sinPreparacion() ? 'No hay preparación disponible' : 'No se pudo mostrar la preparación' }}</h2>
+            <p data-testid="preparacion-error">{{ error() }}</p>
+            @if (consultado() && !sinPreparacion()) {
+              <button mat-stroked-button type="button" (click)="reintentar()">Reintentar consulta</button>
+            }
+            @if (puedeIniciar()) {
+              <button mat-flat-button color="primary" (click)="iniciar()" [disabled]="saving() || pedidoBuscado() !== consultado()">
                 <mat-icon>play_arrow</mat-icon> Iniciar preparación
               </button>
             }
@@ -81,19 +87,19 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
             }
             <div class="actions">
               @if (p.estado === Estado.PendientePicking && puede('Editar')) {
-                <button mat-flat-button color="primary" (click)="accion('picking')" [disabled]="saving()"><mat-icon>checklist</mat-icon> Completar picking</button>
+                <button mat-flat-button color="primary" (click)="accion('picking')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>checklist</mat-icon> Completar picking</button>
               }
               @if (p.estado === Estado.PickingCompletado && puede('Editar')) {
-                <button mat-flat-button color="primary" (click)="accion('packing')" [disabled]="saving()"><mat-icon>check_circle</mat-icon> Completar packing</button>
+                <button mat-flat-button color="primary" (click)="accion('packing')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>check_circle</mat-icon> Completar packing</button>
               }
               @if (p.estado === Estado.PackingCompletado && puede('Confirmar')) {
-                <button mat-flat-button color="primary" (click)="accion('despachar')" [disabled]="saving()"><mat-icon>local_shipping</mat-icon> Marcar despachado</button>
+                <button mat-flat-button color="primary" (click)="accion('despachar')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>local_shipping</mat-icon> Marcar despachado</button>
               }
               @if (p.estado === Estado.Despachado && puede('Confirmar')) {
-                <button mat-flat-button color="primary" (click)="accion('entregar')" [disabled]="saving()"><mat-icon>task_alt</mat-icon> Marcar entregado</button>
+                <button mat-flat-button color="primary" (click)="accion('entregar')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>task_alt</mat-icon> Marcar entregado</button>
               }
               @if (p.estado < Estado.Despachado && puede('Anular')) {
-                <button mat-stroked-button color="warn" (click)="cancelar()" [disabled]="saving()"><mat-icon>cancel</mat-icon> Cancelar</button>
+                <button mat-stroked-button color="warn" (click)="cancelar()" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>cancel</mat-icon> Cancelar</button>
               }
             </div>
           </mat-card-content>
@@ -143,6 +149,11 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
+  private lectura?: Subscription;
+  private revision = 0;
+  readonly consultado = signal<number | null>(null);
+  readonly sinPreparacion = signal(false);
   readonly Estado = EstadoPreparacionPedidoVenta;
   readonly pasos = [
     { estado: EstadoPreparacionPedidoVenta.PendientePicking, numero: 1, titulo: 'Picking', descripcion: 'Preparar unidades reservadas.' },
@@ -152,71 +163,169 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    const pedidoVentaId = Number(this.route.snapshot.paramMap.get('pedidoVentaId') ?? this.route.snapshot.queryParamMap.get('pedidoVentaId'));
-    if (Number.isInteger(pedidoVentaId) && pedidoVentaId > 0) {
-      this.pedidoBuscado.set(pedidoVentaId);
-      this.cargar(pedidoVentaId);
-    }
+    combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([path, query]) => {
+      const raw = path.get('pedidoVentaId') ?? query.get('pedidoVentaId');
+      const id = this.identificador(raw);
+      if (id !== null && this.consultado() === id) return;
+      this.pedidoBuscado.set(id);
+      if (id !== null) this.cargar(id);
+      else {
+        this.reiniciar(null);
+        if (raw !== null) this.error.set('Identificador de pedido inválido.');
+      }
+    });
   }
 
   puede(accion: string): boolean { return this.permisos.puede('Ventas', accion); }
 
-  actualizarPedido(raw: string): void {
-    const id = Number(raw);
-    this.pedidoBuscado.set(Number.isInteger(id) && id > 0 ? id : null);
+  private identificador(raw: string | null): number | null {
+    if (raw === null || !/^[1-9][0-9]{0,9}$/.test(raw)) return null;
+    const n = Number(raw);
+    return n <= 2147483647 ? n : null;
   }
+
+  actualizarPedido(raw: string): void { this.pedidoBuscado.set(this.identificador(raw)); }
 
   buscar(event: Event): void {
     event.preventDefault();
     const id = this.pedidoBuscado();
-    if (!id) return;
-    void this.router.navigate(['/pedidos-venta', id, 'preparacion']);
-    this.cargar(id);
+    if (id === null || this.saving()) return;
+    if (this.consultado() === id) this.cargar(id);
+    else void this.router.navigate(['/pedidos-venta', id, 'preparacion']);
   }
 
-  cargar(pedidoVentaId: number): void {
-    this.loading.set(true); this.error.set(null); this.preparacion.set(null);
-    this.svc.getByPedidoVentaId(pedidoVentaId).subscribe({
-      next: r => { this.preparacion.set(r.data); this.loading.set(false); },
-      error: e => { this.loading.set(false); this.error.set(e.error?.message || e.error?.detail || 'No existe una preparación para este pedido.'); }
+  reintentar(): void {
+    const id = this.consultado();
+    if (id !== null && !this.saving() && id === this.pedidoBuscado()) this.cargar(id);
+  }
+
+  puedeIniciar(): boolean {
+    return this.sinPreparacion() && this.consultado() !== null &&
+      this.pedidoBuscado() === this.consultado() && this.puede('Ver') && this.puede('Crear');
+  }
+
+  private reiniciar(id: number | null): number {
+    const revision = ++this.revision;
+    this.lectura?.unsubscribe();
+    this.consultado.set(id);
+    this.loading.set(false);
+    this.saving.set(false);
+    this.error.set(null);
+    this.sinPreparacion.set(false);
+    this.preparacion.set(null);
+    return revision;
+  }
+
+  private valida(data: PreparacionPedidoVenta | null | undefined, pedido: number, id?: number): data is PreparacionPedidoVenta {
+    return !!data && data.pedidoVentaId === pedido && this.identificador(String(data.id)) !== null &&
+      (id === undefined || data.id === id) && [1, 2, 3, 4, 5, 6].includes(data.estado) && Array.isArray(data.detalles);
+  }
+
+  private cargar(id: number): void {
+    const revision = this.reiniciar(id);
+    if (!this.puede('Ver')) { this.error.set('No tienes permiso para consultar la preparación.'); return; }
+    this.loading.set(true);
+    const fallo = (mensaje: string, vacio = false) => {
+      if (revision !== this.revision) return;
+      this.loading.set(false);
+      this.error.set(mensaje);
+      this.sinPreparacion.set(vacio);
+    };
+    this.lectura = this.svc.getByPedidoVentaId(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => {
+        if (revision !== this.revision) return;
+        if (r?.success !== true || !this.valida(r.data, id)) {
+          fallo('No se pudo verificar la preparación. Vuelve a consultar.'); return;
+        }
+        this.preparacion.set(r.data);
+        this.loading.set(false);
+      },
+      error: e => {
+        if (e?.status === 404) fallo('No existe una preparación para este pedido.', true);
+        else if (e?.status === 401 || e?.status === 403) fallo('No tienes permiso para consultar la preparación.');
+        else fallo('No fue posible consultar la preparación. Vuelve a intentar.');
+      },
+      complete: () => { if (revision === this.revision && this.loading()) fallo('La consulta terminó sin un resultado verificable.'); }
     });
   }
 
   iniciar(): void {
-    const pedidoVentaId = this.pedidoBuscado();
-    if (!pedidoVentaId || this.saving()) return;
-    this.saving.set(true);
-    this.svc.iniciar(pedidoVentaId).subscribe({
-      next: r => { this.preparacion.set(r.data); this.error.set(null); this.saving.set(false); this.snack.open('Preparación iniciada.','Cerrar',{duration:3000}); },
-      error: e => { this.saving.set(false); this.snack.open(e.error?.message || e.error?.detail || 'No fue posible iniciar la preparación.','Cerrar',{duration:5000}); }
-    });
+    const pedido = this.consultado();
+    if (pedido === null || !this.puedeIniciar() || this.saving()) return;
+    this.mutar(() => this.svc.iniciar(pedido), pedido, EstadoPreparacionPedidoVenta.PendientePicking, 'Preparación iniciada.');
   }
 
   accion(tipo: 'picking' | 'packing' | 'despachar' | 'entregar'): void {
-    const p = this.preparacion(); if (!p || this.saving()) return;
-    this.saving.set(true);
-    const request = tipo === 'picking' ? this.svc.completarPicking(p.id) : tipo === 'packing' ? this.svc.completarPacking(p.id) : tipo === 'despachar' ? this.svc.despachar(p.id) : this.svc.entregar(p.id);
-    request.subscribe({
-      next: r => { this.preparacion.set(r.data); this.saving.set(false); this.snack.open('Estado actualizado correctamente.','Cerrar',{duration:3000}); },
-      error: e => { this.saving.set(false); this.snack.open(e.error?.message || e.error?.detail || 'No fue posible actualizar la preparación.','Cerrar',{duration:5000}); }
-    });
+    const p = this.preparacion();
+    if (!p || !this.puedeActuar(p)) return;
+    const e = EstadoPreparacionPedidoVenta;
+    const opciones = {
+      picking: { desde:e.PendientePicking, hasta:e.PickingCompletado, permiso:'Editar', fn:()=>this.svc.completarPicking(p.id) },
+      packing: { desde:e.PickingCompletado, hasta:e.PackingCompletado, permiso:'Editar', fn:()=>this.svc.completarPacking(p.id) },
+      despachar: { desde:e.PackingCompletado, hasta:e.Despachado, permiso:'Confirmar', fn:()=>this.svc.despachar(p.id) },
+      entregar: { desde:e.Despachado, hasta:e.Entregado, permiso:'Confirmar', fn:()=>this.svc.entregar(p.id) }
+    };
+    const op = opciones[tipo];
+    if (!op || p.estado !== op.desde || !this.puede(op.permiso)) return;
+    this.mutar(op.fn, p.pedidoVentaId, op.hasta, 'Estado actualizado correctamente.', p.id);
+  }
+
+  private puedeActuar(p: PreparacionPedidoVenta): boolean {
+    return !this.saving() && !this.loading() && this.puede('Ver') &&
+      this.pedidoBuscado() === p.pedidoVentaId && this.consultado() === p.pedidoVentaId;
   }
 
   async cancelar(): Promise<void> {
-    const p = this.preparacion(); if (!p || this.saving()) return;
-    const motivo = await this.alerts.solicitarTexto({
-      titulo: 'Cancelar preparación',
-      mensaje: 'La preparación se marcará como cancelada y dejará de avanzar en el despacho.',
-      detalle: 'Indica un motivo trazable para la auditoría.',
-      tipo: 'peligro',
-      entrada: { etiqueta: 'Motivo de cancelación', requerida: true },
-      confirmarTexto: 'Cancelar preparación'
-    });
-    if (!motivo) return;
+    const p = this.preparacion();
+    if (!p || !this.puedeActuar(p) || p.estado >= EstadoPreparacionPedidoVenta.Despachado || !this.puede('Anular')) return;
+    const revision = this.revision;
     this.saving.set(true);
-    this.svc.cancelar(p.id, motivo).subscribe({
-      next: r => { this.preparacion.set(r.data); this.saving.set(false); this.snack.open('Preparación cancelada.','Cerrar',{duration:3000}); },
-      error: e => { this.saving.set(false); this.snack.open(e.error?.message || e.error?.detail || 'No fue posible cancelar la preparación.','Cerrar',{duration:5000}); }
+    let motivo: string | null | undefined;
+    try {
+      motivo = await this.alerts.solicitarTexto({
+        titulo: 'Cancelar preparación',
+        mensaje: 'La preparación se marcará como cancelada y dejará de avanzar en el despacho.',
+        detalle: 'Indica un motivo trazable para la auditoría.',
+        tipo: 'peligro',
+        entrada: { etiqueta: 'Motivo de cancelación', requerida: true },
+        confirmarTexto: 'Cancelar preparación'
+      });
+    } catch {
+      return;
+    } finally {
+      if (!this.destroyRef.destroyed && revision === this.revision) this.saving.set(false);
+    }
+    if (this.destroyRef.destroyed || revision !== this.revision || !motivo?.trim() ||
+        this.preparacion() !== p || !this.puedeActuar(p) || !this.puede('Anular')) return;
+    const motivoConfirmado = motivo.trim();
+    this.mutar(() => this.svc.cancelar(p.id, motivoConfirmado), p.pedidoVentaId, EstadoPreparacionPedidoVenta.Cancelado, 'Preparación cancelada.', p.id);
+  }
+
+  private mutar(solicitud: () => Observable<ApiResponse<PreparacionPedidoVenta>>, pedido: number,
+      esperado: EstadoPreparacionPedidoVenta, mensaje: string, id?: number): void {
+    const revision = this.revision;
+    this.saving.set(true);
+    const noVerificado = () => {
+      if (revision !== this.revision || !this.saving()) return;
+      this.saving.set(false);
+      this.preparacion.set(null);
+      this.sinPreparacion.set(false);
+      this.error.set('No se pudo verificar la operación. Vuelve a consultar antes de repetirla.');
+    };
+    solicitud().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => {
+        if (revision !== this.revision || !this.saving()) return;
+        if (r?.success !== true || !this.valida(r.data, pedido, id) || r.data.estado !== esperado) {
+          noVerificado(); return;
+        }
+        this.preparacion.set(r.data);
+        this.sinPreparacion.set(false);
+        this.error.set(null);
+        this.saving.set(false);
+        this.snack.open(mensaje,'Cerrar',{duration:3000});
+      },
+      error: noVerificado,
+      complete: noVerificado
     });
   }
 
