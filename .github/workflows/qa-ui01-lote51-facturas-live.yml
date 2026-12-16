@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4c903d16cab089d57d4c32370535fbbe4cefded6' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '86f7da3a2e8dc1431c0fc97fe15e78411cf56b51' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,16 +34,16 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 4c903d16cab089d57d4c32370535fbbe4cefded6
+          test "$(git rev-parse HEAD^)" = 86f7da3a2e8dc1431c0fc97fe15e78411cf56b51
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --quiet 4ea332eb9576afb2833415838778f1e7362bc906 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
-          gh api repos/solqaryn/Solqaryn/actions/runs/49692308425 | jq -e '.head_sha=="4ea332eb9576afb2833415838778f1e7362bc906" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
-          gh api repos/solqaryn/Solqaryn/actions/jobs/153082961920 | jq -e '.conclusion=="success"'
-          gh api repos/solqaryn/Solqaryn/actions/runs/49698064153 | jq -e '.head_sha=="cbae63d06e33c1b63ad2a162a42e69476b72b875" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
-          gh api repos/solqaryn/Solqaryn/actions/artifacts/16954425471 | jq -e '.expired==false and .digest=="sha256:92dad779e90a24868becbd933b487be982e2134cd6929c662d268c48e339baee" and .workflow_run.id==49698064153 and .workflow_run.head_sha=="cbae63d06e33c1b63ad2a162a42e69476b72b875"'
-          gh api repos/solqaryn/Solqaryn/actions/artifacts/16954425471/zip > "$RUNNER_TEMP/qa51-local.zip"
-          echo '92dad779e90a24868becbd933b487be982e2134cd6929c662d268c48e339baee  '"$RUNNER_TEMP/qa51-local.zip" | sha256sum -c -
+          git diff --quiet 86f7da3a2e8dc1431c0fc97fe15e78411cf56b51 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49700186625 | jq -e '.head_sha=="86f7da3a2e8dc1431c0fc97fe15e78411cf56b51" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49700186625/jobs?per_page=100' | jq -e '[.jobs[] | select(.name=="verify-required-closure" and .head_sha=="86f7da3a2e8dc1431c0fc97fe15e78411cf56b51" and .conclusion=="success")] | length==1'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49700186330 | jq -e '.head_sha=="86f7da3a2e8dc1431c0fc97fe15e78411cf56b51" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16955132608 | jq -e '.expired==false and .digest=="sha256:02f9d5679f267854505ed85d40b9394e0ef6ac91e3a4b1310ccf85f862e2a9d6" and .workflow_run.id==49700186330 and .workflow_run.head_sha=="86f7da3a2e8dc1431c0fc97fe15e78411cf56b51"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16955132608/zip > "$RUNNER_TEMP/qa51-local.zip"
+          echo '02f9d5679f267854505ed85d40b9394e0ef6ac91e3a4b1310ccf85f862e2a9d6  '"$RUNNER_TEMP/qa51-local.zip" | sha256sum -c -
           python3 - <<'PY'
           import os, zipfile, xml.etree.ElementTree as E
           from pathlib import Path

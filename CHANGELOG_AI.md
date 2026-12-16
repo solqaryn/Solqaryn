@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 51: comprobación del aviso estable en QA desplegado
+
+- Complemento limitado a alta y edición de facturas. Comprueba el aviso accesible dentro del editor y su texto específico, además de conservar URL y borrador tras el rechazo, lecturas reales, versión servida, aislamiento y geometría. Anclado al CI y al JUnit aislado de la corrección de interfaz; sin repetir la prueba de persistencia ni efectuar escrituras comerciales en QA compartido.
+- Solo arnés, workflow de alcance focalizado y changelog; sin cambios aplicativo, schema, IAM, datos, infraestructura o lotes 52/53. La matriz permanece abierta hasta recibir el resultado. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 51: rechazo de guardado visible dentro del formulario
 
 - 49699589524 pasó identidad, permisos, 404 y lecturas; interceptó un POST sin escrituras reales y se detuvo en la comprobación del aviso transitorio. El editor de facturas ahora presenta el rechazo del guardado en un estado de error accesible dentro del formulario, separado de recuperación de catálogos y de edición. El mensaje se conserva hasta el siguiente intento, mantiene borrador y URL y no se duplican avisos por guardado. Las pruebas distinguen ambos rechazos y verifican su texto por el elemento propio del editor.

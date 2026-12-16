@@ -113,7 +113,11 @@ try {
   const [r]=await Promise.all([page.waitForResponse(r=>isApi(r,target,method)),save.click()]);
   assert((await r.json()).success===false);
   stage=method+'-reject-alert';
-  await expect(page.locator('.mat-mdc-snack-bar-label').filter({hasText:message})).toHaveText(message);
+  const alert=host.getByTestId('factura-proveedor-error-guardado');
+  await expect(alert).toHaveCount(1);
+  await expect(alert).toHaveAttribute('role','alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toHaveText(message);
   stage=method+'-retain-route-and-draft';
   await at(where);await expect(note).toHaveValue(observaciones);await expect(save).toBeEnabled();
  }
