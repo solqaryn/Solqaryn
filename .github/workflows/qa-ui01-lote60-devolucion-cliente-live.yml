@@ -1,0 +1,114 @@
+name: QA - Lote 60 devolución cliente LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote60-devolucion-cliente-live.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e72bf60d3ebebdbb88e440a4229fc8b87eb83411' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = e72bf60d3ebebdbb88e440a4229fc8b87eb83411
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-lote60-devolucion-cliente-live.mjs' '.github/workflows/qa-ui01-lote60-devolucion-cliente-live.yml' | sort)"
+
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet e72bf60d3ebebdbb88e440a4229fc8b87eb83411 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/49850355656 | jq -e '.head_sha=="e72bf60d3ebebdbb88e440a4229fc8b87eb83411" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49850355656/jobs?per_page=100' | jq -e '[.jobs[] | select(.name=="verify-required-closure" and .head_sha=="e72bf60d3ebebdbb88e440a4229fc8b87eb83411" and .conclusion=="success")] | length==1'
+          gh run view 49850355656 --repo solqaryn/Solqaryn --job "$(gh api 'repos/solqaryn/Solqaryn/actions/runs/49850355656/jobs?per_page=100' --jq '.jobs[] | select(.name=="verify-required-closure") | .id')" --log | grep -E 'Z QA_REQUIRED_CLOSURE=PASS[[:space:]]*$'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49850355012 | jq -e '.head_sha=="e72bf60d3ebebdbb88e440a4229fc8b87eb83411" and .status=="completed" and .conclusion=="success"'
+          gh run view 49850355012 --repo solqaryn/Solqaryn --job 153610104337 --log | grep -E 'Z QA60_DEVOLUCION_CLIENTE_CLOSURE=PASS[[:space:]]*$'
+          gh run view 49850355012 --repo solqaryn/Solqaryn --job 153607615020 --log | grep -E 'Z QA60_DEVOLUCION_CLIENTE=PASS cases=3[[:space:]]*$'
+          git diff --quiet 821577b993fea8d6946cfa80e79570a9b6b415db HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/49850355208 | jq -e '.head_sha=="e72bf60d3ebebdbb88e440a4229fc8b87eb83411" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49848324091 | jq -e '.head_sha=="821577b993fea8d6946cfa80e79570a9b6b415db" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh run view 49848324091 --repo solqaryn/Solqaryn --job 153600335703 --log | grep -E 'Z QA60_DEVOLUCION_CLIENTE_UNIT=PASS cases=5[[:space:]]*$'
+          node --check .github/qa/qa-lote60-devolucion-cliente-live.mjs
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa60-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QA60_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QA60 stable deployment unavailable')
+          PY
+      - name: LIVE autenticado y escenarios controlados sin escrituras
+        timeout-minutes: 20
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-lote60-devolucion-cliente-live.mjs
+      - name: Identidad final y cobertura exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa60-identity.json').read_text()); e=json.loads((p/'qa60-evidence.json').read_text())
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
+          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_READS','CREATE_LOST_RESPONSE_AND_SAME_RETRY','DETAIL_NAVIGATION_AND_WIDTHS','DETAIL_PERMISSION_AND_RECOVERY','LOGOUT']
+          assert e['unexpectedWrites']==0 and e['simulatedSaves']==(3 if e['canConfirm'] else 2) and e['authenticReads']==5 and e['result']=='PASS'
+          print('QA60_LIVE_DEVOLUCION_CLIENTE=PASS')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote60-devolucion-cliente-live
+          path: |
+            ${{ runner.temp }}/qa60-evidence.json
+            ${{ runner.temp }}/qa60-identity.json
+          if-no-files-found: warn
+          retention-days: 14
