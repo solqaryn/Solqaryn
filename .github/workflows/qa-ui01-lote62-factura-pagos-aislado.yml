@@ -34,9 +34,12 @@ jobs:
           git diff --check HEAD^ HEAD
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD^)" = 'd259c01a415acba349d4e602e8242bb56810bdfc'
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ui01-lote62-factura-pagos-aislado.yml'
+          test "$(git rev-parse HEAD^)" = 'e1c17d810eaad440baf791afd1a06f5b78c4a96b'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui01-lote62-factura-pagos-aislado.yml' '.github/qa/qa-ui01-payment-online/qa-payment-online.qa.ts' | sort)"
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49885928761/jobs?per_page=100' | jq -e '[.jobs[] | select(.name=="Factura y pagos local / invoice-view" or .name=="Factura y pagos local / payment-form")] as $j | ($j|length)==2 and all($j[]; .conclusion=="success" and .head_sha=="e1c17d810eaad440baf791afd1a06f5b78c4a96b")'
+          gh run view 49885928761 --repo solqaryn/Solqaryn --job 153734250363 --log | grep -E 'Z QA62_ISOLATED_EXACT=PASS invoice-view[[:space:]]*$'
+          gh run view 49885928761 --repo solqaryn/Solqaryn --job 153734250497 --log | grep -E 'Z QA62_ISOLATED_EXACT=PASS payment-form[[:space:]]*$'
           echo QA62_ISOLATED_SCOPE=PASS
   cxc:
     needs: plan
@@ -44,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [invoice-view, payment-form, payment-online]
+        suite: [payment-online]
     name: Factura y pagos local / ${{ matrix.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -272,4 +275,4 @@ jobs:
           set -euo pipefail
           test "$PLAN" = success
           test "$CXC" = success
-          echo QA62_ISOLATED_CLOSURE=PASS suites=3 cases=4
+          echo QA62_ISOLATED_CLOSURE=PASS suites=3 cases=4 previous_suites_reused=2

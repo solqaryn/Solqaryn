@@ -127,7 +127,10 @@ test('online payment real rejection, persisted filters, recovery and tenant boun
     const refresh=online.getByRole('button',{name:'Actualizar',exact:true});
     const empty=online.getByText('No hay pagos online para esta factura y filtro.',{exact:true});
     const table=online.locator('table.online-tabla');
-    const error=online.locator('.online-error');
+    const error=online.getByRole('alert');
+    const startError=error.filter({hasText:'no está configurado en este entorno'});
+    const listError=error.filter({hasText:/^(No se pudieron cargar los pagos online\. Reintenta la consulta\.|No se recibieron datos válidos del historial de pagos online\.)$/});
+    const retryList=online.getByRole('button',{name:'Reintentar historial online',exact:true});
     const listMatch=(u:URL)=>match(u,onlinePath)&&u.searchParams.get('empresaId')==='1'&&u.searchParams.get('facturaId')===String(id);
     const listReply=()=>page.waitForResponse(r=>r.request().method()==='GET'&&listMatch(new URL(r.url())),{timeout:45000});
     const load=listReply();await page.goto(paymentPath,{waitUntil:'domcontentloaded'});
@@ -157,7 +160,7 @@ test('online payment real rejection, persisted filters, recovery and tenant boun
     const rejectedBody=await rejected.json();
     expect(rejectedBody.success).toBe(false);
     expect(rejectedBody.message).toContain('no está configurado en este entorno');
-    await expect(error).toContainText('no está configurado en este entorno');
+    await expect(startError).toHaveText(rejectedBody.message);
     await expect(start).toBeEnabled();
     expect((await read<OnlinePage>(a,listPath)).total).toBe(0);
     expect((await read<Invoice>(a,endpoint)).saldoPendiente).toBe(initial.saldoPendiente);
@@ -171,7 +174,7 @@ test('online payment real rejection, persisted filters, recovery and tenant boun
       expect(await read<OnlineRow>(a,onlinePath+'/'+row.id+'?empresaId=1')).toEqual(row);
     }
     const refreshed=listReply();await refresh.click();expect((await data<OnlinePage>(await refreshed,'populated list')).total).toBe(3);
-    await expect(table).toBeVisible();await expect(error).toHaveCount(0);await expect(empty).toHaveCount(0);
+    await expect(table).toBeVisible();await expect(listError).toHaveCount(0);await expect(retryList).toHaveCount(0);await expect(startError).toHaveText(rejectedBody.message);await expect(empty).toHaveCount(0);
     const rowFor=(ref:string)=>table.locator('tbody tr').filter({has:page.getByText(ref,{exact:true})});
     const secure=rowFor('qa-online-pending').getByRole('link',{name:'Ir al proveedor'});
     await expect(secure).toHaveAttribute('href','https://qa-online.invalid/checkout/pending');
@@ -204,18 +207,18 @@ test('online payment real rejection, persisted filters, recovery and tenant boun
       const q=listReply();await refresh.click();
       await expect(online.locator('.online-estado')).toBeVisible();
       await expect(table).toHaveCount(0);await expect(empty).toHaveCount(0);
-      release();expect((await q).status()).toBe(503);await expect(error).toBeVisible();await expect(table).toHaveCount(0);
+      release();expect((await q).status()).toBe(503);await expect(listError).toHaveText('No se pudieron cargar los pagos online. Reintenta la consulta.');await expect(retryList).toBeVisible();await expect(table).toHaveCount(0);
     }finally{release();await page.unroute(listMatch,delay);}
     async function recover(){
       const q=listReply();await refresh.click();expect((await data<OnlinePage>(await q,'online recovery')).total).toBe(3);
-      await expect(table.locator('tbody tr:not(.online-detalle-error)')).toHaveCount(3);await expect(error).toHaveCount(0);
+      await expect(table.locator('tbody tr:not(.online-detalle-error)')).toHaveCount(3);await expect(listError).toHaveCount(0);await expect(retryList).toHaveCount(0);await expect(startError).toHaveText(rejectedBody.message);
     }
     await recover();
     for(const bad of [null,{...persisted.items[0],empresaId:2},{...persisted.items[0],estado:4},persisted.items[0]]){
       const items=bad===persisted.items[0]?[bad,bad]:[bad];
       const corrupt=async(route:Route)=>{if(route.request().method()!=='GET')return route.fallback();const upstream=await route.fetch({maxRedirects:0});expect(upstream.ok()).toBe(true);await route.fulfill({response:upstream,json:{success:true,data:{...persisted,items},message:'QA respuesta inválida'}});};
       await page.route(listMatch,corrupt);
-      try{const q=listReply();await refresh.click();expect((await q).status()).toBe(200);await expect(error).toBeVisible();await expect(table).toHaveCount(0);}
+      try{const q=listReply();await refresh.click();expect((await q).status()).toBe(200);await expect(listError).toHaveText('No se recibieron datos válidos del historial de pagos online.');await expect(retryList).toBeVisible();await expect(table).toHaveCount(0);}
       finally{await page.unroute(listMatch,corrupt);}
       await recover();
     }
