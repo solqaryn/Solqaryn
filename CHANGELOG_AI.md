@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 53 QA: alta y edición de devoluciones a proveedor
+
+- Se limita al editor. Catálogos paginados verificados, recepción y factura de la orden y contexto vigentes; se cancela y descarta la respuesta de la selección anterior. La edición conserva vínculos del borrador.
+- El alta incierta conserva la clave y sólo se reintenta con la misma carga. La edición incierta exige volver a leer; el rechazo se muestra dentro del formulario sin navegar. Sólo respuestas exitosas y con identidad exacta permiten salir.
+- Se incorporan cuatro regresiones dirigidas al CI. Pendientes ejecución y certificación. Sin cambios API, listado, detalle, confirmación, anulación, esquema ni datos compartidos. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-15 Honduras — Lote 52 CERTIFICADO; cierre integral 01–52
 
 **Dictamen vigente: 127/150 rutas CERTIFICADAS (84,67 %), 23 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–52: 52/52 CERTIFICADOS.**

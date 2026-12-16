@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, lineasProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -14,7 +14,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin, take, throwError } from 'rxjs';
+import { combineLatest, distinctUntilChanged, EMPTY, expand, finalize, forkJoin, map, take, throwError, toArray } from 'rxjs';
+import type { Observable } from 'rxjs';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
+import type { TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
+import type { ApiResponse, PagedResult } from '../../../core/models/api-response.model';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import {
   DevolucionProveedor,
@@ -175,25 +179,303 @@ export class DevolucionesProveedorListComponent implements OnInit {
   @if(loading()){<div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando información…</span></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()" class="form-grid" novalidate>
   @if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Recepción recibida</mat-label><mat-select formControlName="recepcionCompraId" (selectionChange)="seleccionarRecepcion($event.value)" data-testid="recepcion-devolucion">@for(r of recepciones();track r.id){<mat-option [value]="r.id">{{r.numeroRecepcion}} — Orden #{{r.ordenCompraId}}</mat-option>}</mat-select>@if(form.controls.recepcionCompraId.touched&&form.controls.recepcionCompraId.invalid){<mat-error>Selecciona una recepción.</mat-error>}</mat-form-field><mat-form-field appearance="outline"><mat-label>Factura registrada</mat-label><mat-select formControlName="facturaProveedorId" data-testid="factura-devolucion">@for(f of facturasFiltradas();track f.id){<mat-option [value]="f.id">{{f.numeroFactura}} — {{f.proveedorNombreSnapshot}}</mat-option>}</mat-select>@if(form.controls.facturaProveedorId.touched&&form.controls.facturaProveedorId.invalid){<mat-error>Selecciona una factura de la misma orden.</mat-error>}</mat-form-field>}@else if(actual();as item){<div class="summary span-2"><span><strong>{{item.numeroDevolucion}}</strong> · {{item.proveedorNombreSnapshot}}</span><span>Recepción #{{item.recepcionCompraId}} · Factura #{{item.facturaProveedorId}}</span></div>}
   <mat-form-field appearance="outline" class="span-2"><mat-label>Motivo</mat-label><textarea matInput rows="3" formControlName="motivo" maxlength="500"></textarea>@if(form.controls.motivo.touched&&form.controls.motivo.invalid){<mat-error>El motivo es obligatorio y admite hasta 500 caracteres.</mat-error>}</mat-form-field><mat-form-field appearance="outline" class="span-2"><mat-label>Observaciones</mat-label><textarea matInput rows="2" formControlName="observaciones" maxlength="1000"></textarea></mat-form-field>
-  @if(error()){<div class="state-panel error span-2" role="alert"><mat-icon>error_outline</mat-icon><span>{{error()}}</span></div>}
-  @if(lineas().length){<div class="lines span-2" formArrayName="detalles">@for(linea of lineas();track linea.id;let i=$index){<article class="line-card" [formGroupName]="i"><div><strong>{{linea.productoSkuSnapshot||('Producto #'+linea.productoId)}}</strong><span>{{linea.productoNombreSnapshot||'Producto recibido'}}</span></div><div class="accepted"><small>Aceptada</small><strong>{{linea.cantidadAceptada}}</strong></div><mat-form-field appearance="outline"><mat-label>Cantidad a devolver</mat-label><input matInput type="number" min="0" [max]="linea.cantidadAceptada" step="0.0001" formControlName="cantidad" [attr.data-testid]="'cantidad-devolver-'+i">@if(detalle(i).controls['cantidad'].invalid&&detalle(i).controls['cantidad'].touched){<mat-error>Entre 0 y {{linea.cantidadAceptada}}.</mat-error>}</mat-form-field></article>}</div>}@else if(form.controls.recepcionCompraId.value){<div class="state-panel span-2">La recepción seleccionada no contiene líneas aceptadas devolvibles.</div>}
+  @if(error()){<div class="state-panel error span-2" role="alert" data-testid="devolucion-form-error"><mat-icon>error_outline</mat-icon><span>{{error()}}</span></div>}
+  @if(requiereRelectura() || (error() && esEdicion && !actual())){<div class="span-2"><button mat-stroked-button type="button" (click)="recargar()">Volver a leer el borrador</button></div>}
+  @if(error() && !esEdicion && !recepciones().length && !facturas().length){<div class="span-2"><button mat-stroked-button type="button" (click)="recargar()">Reintentar carga</button></div>}
+  @if(cargandoLineas()){<div class="state-panel span-2" role="status"><mat-spinner diameter="28"></mat-spinner><span>Cargando líneas de la recepción…</span></div>}@else if(lineas().length){<div class="lines span-2" formArrayName="detalles">@for(linea of lineas();track linea.id;let i=$index){<article class="line-card" [formGroupName]="i"><div><strong>{{linea.productoSkuSnapshot||('Producto #'+linea.productoId)}}</strong><span>{{linea.productoNombreSnapshot||'Producto recibido'}}</span></div><div class="accepted"><small>Aceptada</small><strong>{{linea.cantidadAceptada}}</strong></div><mat-form-field appearance="outline"><mat-label>Cantidad a devolver</mat-label><input matInput type="number" min="0" [max]="linea.cantidadAceptada" step="0.0001" formControlName="cantidad" [attr.data-testid]="'cantidad-devolver-'+i">@if(detalle(i).controls['cantidad'].invalid&&detalle(i).controls['cantidad'].touched){<mat-error>Entre 0 y {{linea.cantidadAceptada}}.</mat-error>}</mat-form-field></article>}</div>}@else if(form.controls.recepcionCompraId.value){<div class="state-panel span-2">La recepción seleccionada no contiene líneas aceptadas devolvibles.</div>}
   <div class="actions span-2"><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button type="submit" [disabled]="!puedeGuardar()" data-testid="guardar-devolucion">@if(saving()){<mat-spinner diameter="20" aria-label="Guardando devolución"></mat-spinner>}@else{<mat-icon>save</mat-icon>} {{esEdicion?'Guardar cambios':'Guardar borrador'}}</button></div></form>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles:[`.page-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;width:100%;min-width:0;max-width:1120px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.span-2{grid-column:1/-1}.state-panel{min-height:96px;display:flex;align-items:center;justify-content:center;gap:.75rem}.error{color:var(--mat-sys-error,#b3261e)}.summary{display:flex;justify-content:space-between;gap:1rem;padding:1rem;border-radius:12px;background:rgba(127,127,127,.08)}.lines{display:grid;gap:.75rem}.line-card{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,110px) minmax(0,1fr);align-items:center;gap:1rem;padding:1rem;border:1px solid rgba(127,127,127,.2);border-radius:14px}.line-card>div:first-child,.accepted{display:grid;gap:.2rem}.line-card span{opacity:.72}.accepted{text-align:right}.actions{display:flex;justify-content:flex-end;gap:.75rem;align-items:center}.page-header,.actions,.summary{flex-wrap:wrap}mat-form-field,.line-card>div{min-width:0;max-width:100%}.line-card>div,.summary,h1{overflow-wrap:anywhere}@media(max-width:900px){.page-header{flex-direction:column}.form-grid,.line-card{grid-template-columns:minmax(0,1fr)}.span-2{grid-column:1}.summary{flex-direction:column}.accepted{text-align:left}}`]
 })
-export class DevolucionProveedorFormComponent implements OnInit{
-  private readonly fb=inject(FormBuilder);private readonly route=inject(ActivatedRoute);private readonly router=inject(Router);private readonly devoluciones=inject(DevolucionProveedorService);private readonly recepcionesService=inject(RecepcionCompraService);private readonly facturasService=inject(FacturaProveedorService);private readonly permisos=inject(PermisosRuntimeService);
-  readonly recepciones=signal<RecepcionCompra[]>([]);readonly facturas=signal<FacturaProveedor[]>([]);readonly facturasFiltradas=signal<FacturaProveedor[]>([]);readonly lineas=signal<RecepcionCompraDetalle[]>([]);readonly actual=signal<DevolucionProveedor|null>(null);readonly loading=signal(false);readonly saving=signal(false);readonly error=signal('');esEdicion=false;devolucionId:number|null=null;
-  readonly form=this.fb.group({recepcionCompraId:[null as number|null,Validators.required],facturaProveedorId:[null as number|null,Validators.required],motivo:['',[Validators.required,Validators.maxLength(500)]],observaciones:['',Validators.maxLength(1000)],detalles:this.fb.array([])});get detalles():FormArray{return this.form.controls.detalles;}
-  ngOnInit():void{const raw=this.route.snapshot.paramMap.get('id');const id=idDetalleProveedor(raw);if(raw!==null&&id===null){this.loading.set(true);void this.router.navigate(['/devoluciones-proveedor']);return;}this.esEdicion=id!==null;this.devolucionId=id;this.loading.set(true);forkJoin({recepciones:this.recepcionesService.getPaged({page:1,pageSize:100,estado:'Recibida'}),facturas:this.facturasService.getPaged({page:1,pageSize:100,estado:'Registrada'})}).subscribe({next:({recepciones,facturas})=>{this.recepciones.set(recepciones.data?.items??[]);this.facturas.set(facturas.data?.items??[]);this.facturasFiltradas.set(this.facturas());if(this.esEdicion&&this.devolucionId)this.cargarEdicion(this.devolucionId);else this.loading.set(false);},error:()=>{this.loading.set(false);this.error.set('No fue posible cargar recepciones y facturas elegibles.');}});}
-  seleccionarRecepcion(id:number|null):void{this.form.controls.facturaProveedorId.setValue(null);this.detalles.clear();this.lineas.set([]);if(!id){this.facturasFiltradas.set(this.facturas());return;}const r=this.recepciones().find(x=>x.id===id);this.facturasFiltradas.set(r?this.facturas().filter(x=>x.ordenCompraId===r.ordenCompraId):[]);this.cargarLineasRecepcion(id);}
-  detalle(i:number):FormGroup{return this.detalles.at(i) as FormGroup;} puedeGuardar():boolean{const permiso=this.permisos.puede('Compras',this.esEdicion?'Editar':'Crear');return permiso&&!this.saving()&&!this.loading()&&this.form.controls.motivo.valid&&(this.esEdicion||(this.form.controls.recepcionCompraId.valid&&this.form.controls.facturaProveedorId.valid))&&this.detalles.controls.some(x=>Number(x.get('cantidad')?.value??0)>0)&&this.detalles.controls.every(x=>x.valid);}
-  guardar():void{if(this.saving()||this.loading())return;if(!this.puedeGuardar()){this.form.markAllAsTouched();this.error.set('Revisa los datos y registra al menos una cantidad a devolver.');return;}const detalles=this.detalles.controls.map(c=>c.getRawValue()).filter(v=>Number(v.cantidad)>0).map(v=>({recepcionCompraDetalleId:Number(v.recepcionCompraDetalleId),cantidad:Number(v.cantidad)}));const motivo=this.form.controls.motivo.value?.trim()||'';const observaciones=this.form.controls.observaciones.value?.trim()||null;this.saving.set(true);this.error.set('');if(this.esEdicion&&this.devolucionId){const payload:DevolucionProveedorUpdateValue={motivo,observaciones,detalles};this.devoluciones.update(this.devolucionId,payload).pipe(finalize(()=>this.saving.set(false))).subscribe({next:r=>void this.router.navigate(['/devoluciones-proveedor',r.data.id]),error:e=>this.error.set(this.mensajeError(e,'No fue posible actualizar la devolución.'))});return;}const payload:DevolucionProveedorCreateValue={recepcionCompraId:Number(this.form.controls.recepcionCompraId.value),facturaProveedorId:Number(this.form.controls.facturaProveedorId.value),motivo,observaciones,detalles};this.devoluciones.create(payload).pipe(finalize(()=>this.saving.set(false))).subscribe({next:r=>void this.router.navigate(['/devoluciones-proveedor',r.data.id]),error:e=>this.error.set(this.mensajeError(e,'No fue posible crear la devolución.'))});}
-  volver():void{void this.router.navigate(['/devoluciones-proveedor']);}
-  private cargarEdicion(id:number):void{this.devoluciones.getById(id).subscribe({next:r=>{const item=r.data;if(this.estadoNombre(item.estado)!=='Borrador'){void this.router.navigate(['/devoluciones-proveedor',item.id]);return;}this.actual.set(item);this.form.patchValue({recepcionCompraId:item.recepcionCompraId,facturaProveedorId:item.facturaProveedorId,motivo:item.motivo,observaciones:item.observaciones??''});const rec=this.recepciones().find(x=>x.id===item.recepcionCompraId);this.facturasFiltradas.set(this.facturas().filter(x=>!rec||x.ordenCompraId===rec.ordenCompraId));this.cargarLineasRecepcion(item.recepcionCompraId,item.detalles);},error:()=>{this.loading.set(false);this.error.set('No fue posible cargar la devolución.');}});}
-  private cargarLineasRecepcion(id:number,existentes:DevolucionProveedorDetalle[]=[]):void{this.loading.set(true);this.recepcionesService.getById(id).pipe(finalize(()=>this.loading.set(false))).subscribe({next:r=>{const lineas=(r.data?.detalles??[]).filter(x=>x.cantidadAceptada>0);this.lineas.set(lineas);this.detalles.clear();for(const linea of lineas){const previa=existentes.find(x=>x.recepcionCompraDetalleId===linea.id);this.detalles.push(this.fb.group({recepcionCompraDetalleId:[linea.id,Validators.required],cantidad:[previa?.cantidad??0,[Validators.min(0),Validators.max(linea.cantidadAceptada)]]}));}},error:()=>this.error.set('No fue posible cargar las líneas de la recepción.')});}
-  private estadoNombre(e:EstadoDevolucionProveedor):string{return e===1||e==='Borrador'?'Borrador':e===2||e==='Confirmada'?'Confirmada':e===3||e==='Anulada'?'Anulada':String(e);}private mensajeError(e:any,f:string):string{return e?.error?.detail||e?.error?.message||f;}
+export class DevolucionProveedorFormComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly devoluciones = inject(DevolucionProveedorService);
+  private readonly recepcionesService = inject(RecepcionCompraService);
+  private readonly facturasService = inject(FacturaProveedorService);
+  private readonly permisos = inject(PermisosRuntimeService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly tenant$ = toObservable(this.tenant.contextoVerificado);
+  private readonly destroyRef = inject(DestroyRef);
+  private version = 0;
+  private consultaLineas?: Subscription;
+  private intento: { firma: string; clave: string } | null = null;
+  private sesion: TenantContextoVerificado | null = null;
+  readonly recepciones = signal<RecepcionCompra[]>([]);
+  readonly facturas = signal<FacturaProveedor[]>([]);
+  readonly facturasFiltradas = signal<FacturaProveedor[]>([]);
+  readonly lineas = signal<RecepcionCompraDetalle[]>([]);
+  readonly actual = signal<DevolucionProveedor | null>(null);
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly cargandoLineas = signal(false);
+  readonly requiereRelectura = signal(false);
+  readonly error = signal('');
+  esEdicion = false;
+  devolucionId: number | null = null;
+  readonly form = this.fb.group({
+    recepcionCompraId: [null as number | null, Validators.required],
+    facturaProveedorId: [null as number | null, Validators.required],
+    motivo: ['', [Validators.required, Validators.maxLength(500)]],
+    observaciones: ['', Validators.maxLength(1000)],
+    detalles: this.fb.array([])
+  });
+  get detalles(): FormArray { return this.form.controls.detalles; }
+
+  ngOnInit(): void {
+    combineLatest([this.route.paramMap.pipe(map(p => p.get('id')), distinctUntilChanged()), this.tenant$])
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([raw, ctx]) => this.iniciar(raw, ctx));
+  }
+
+  private iniciar(raw: string | null, ctx: TenantContextoVerificado | null): void {
+    const version = ++this.version;
+    this.consultaLineas?.unsubscribe();
+    this.sesion = ctx;
+    this.intento = null;
+    this.loading.set(false);
+    this.saving.set(false);
+    this.cargandoLineas.set(false);
+    this.requiereRelectura.set(false);
+    this.error.set('');
+    this.actual.set(null);
+    this.recepciones.set([]);
+    this.facturas.set([]);
+    this.facturasFiltradas.set([]);
+    this.lineas.set([]);
+    this.detalles.clear();
+    this.form.reset();
+    this.form.enable({emitEvent: false});
+    const id = idDetalleProveedor(raw);
+    this.esEdicion = raw !== null;
+    this.devolucionId = id;
+    if (raw !== null && id === null) { void this.router.navigate(['/devoluciones-proveedor']); return; }
+    if (!ctx || !this.permisos.puede('Compras', this.esEdicion ? 'Editar' : 'Crear')) {
+      this.error.set('No hay un contexto de empresa autorizado para este formulario.');
+      return;
+    }
+    this.loading.set(true);
+    if (id !== null) { this.cargarEdicion(id, version); return; }
+    forkJoin({
+      recepciones: this.catalogo((page, pageSize) => this.recepcionesService.getPaged({page,pageSize,estado:'Recibida'}),
+        (r: RecepcionCompra) => !!r && idComercial(r.id) && idComercial(r.ordenCompraId) && this.recibida(r)),
+      facturas: this.catalogo((page, pageSize) => this.facturasService.getPaged({page,pageSize,estado:'Registrada'}),
+        (f: FacturaProveedor) => !!f && idComercial(f.id) && idComercial(f.ordenCompraId) &&
+          (f.estado === 2 || f.estado === 'Registrada'))
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: value => {
+        if (!this.vigente(version)) return;
+        this.recepciones.set(value.recepciones);
+        this.facturas.set(value.facturas);
+        this.loading.set(false);
+      },
+      error: () => {
+        if (!this.vigente(version)) return;
+        this.loading.set(false);
+        this.error.set('No fue posible cargar recepciones y facturas elegibles.');
+      }
+    });
+  }
+
+  private catalogo<T extends {id: number}>(
+    consulta: (page: number, size: number) => Observable<ApiResponse<PagedResult<T>>>,
+    valido: (item: T) => boolean
+  ): Observable<T[]> {
+    const size = 100;
+    const pagina = (n: number) => consulta(n, size).pipe(map(response => {
+      const result = paginaComercial(response, n, size, valido);
+      if (!result || result.totalPages > 20) throw new Error('Catálogo incompleto');
+      return result;
+    }));
+    return pagina(1).pipe(
+      expand(value => value.page < value.totalPages ? pagina(value.page+1) : EMPTY, 1),
+      toArray(),
+      map(pages => {
+        const items = pages.flatMap(p => p.items);
+        if (!pages.length || pages.some(p => p.totalCount !== pages[0].totalCount) ||
+          items.length !== pages[0].totalCount || new Set(items.map(x => x.id)).size !== items.length) {
+          throw new Error('Catálogo incoherente');
+        }
+        return items;
+      })
+    );
+  }
+
+  private vigente(version: number): boolean {
+    return version === this.version && this.sesion !== null && this.sesion === this.tenant.contextoVerificado();
+  }
+  private recibida(r: RecepcionCompra): boolean { return r.estado === 2 || r.estado === 'Recibida'; }
+  private borrador(d: DevolucionProveedor): boolean { return d.estado === 1 || d.estado === 'Borrador'; }
+
+  seleccionarRecepcion(id: number | null): void {
+    if (this.saving() || this.esEdicion || this.intento || !this.vigente(this.version)) return;
+    this.consultaLineas?.unsubscribe();
+    this.form.controls.facturaProveedorId.setValue(null);
+    this.detalles.clear();
+    this.lineas.set([]);
+    this.error.set('');
+    const r = this.recepciones().find(x => x.id === id);
+    this.facturasFiltradas.set(r ? this.facturas().filter(f => f.ordenCompraId === r.ordenCompraId) : []);
+    if (r) this.cargarLineas(r.id, r.ordenCompraId, []);
+  }
+
+  detalle(i: number): FormGroup { return this.detalles.at(i) as FormGroup; }
+
+  puedeGuardar(): boolean {
+    const rec = this.form.controls.recepcionCompraId.value, fac = this.form.controls.facturaProveedorId.value;
+    const valida = this.esEdicion ? !!this.actual() && this.actual()?.id === this.devolucionId :
+      this.recepciones().some(r => r.id === rec) && this.facturasFiltradas().some(f => f.id === fac);
+    return this.vigente(this.version) && this.permisos.puede('Compras', this.esEdicion ? 'Editar' : 'Crear') &&
+      !this.loading() && !this.cargandoLineas() && !this.saving() && !this.requiereRelectura() && valida &&
+      !!this.form.controls.motivo.value?.trim() && this.form.controls.motivo.valid && this.form.controls.observaciones.valid &&
+      this.detalles.controls.some(c => Number(c.get('cantidad')?.value ?? 0) > 0) &&
+      this.detalles.controls.every(c => c.valid && Number.isFinite(Number(c.get('cantidad')?.value ?? 0)));
+  }
+
+  guardar(): void {
+    if (!this.puedeGuardar()) return;
+    const datos = this.form.getRawValue();
+    const detalles = this.detalles.controls.map(c => c.getRawValue())
+      .filter(v => Number(v.cantidad) > 0)
+      .map(v => ({recepcionCompraDetalleId: Number(v.recepcionCompraDetalleId), cantidad: Number(v.cantidad)}));
+    if (detalles.some(d => !idComercial(d.recepcionCompraDetalleId)) ||
+        new Set(detalles.map(d => d.recepcionCompraDetalleId)).size !== detalles.length) return;
+    const base: DevolucionProveedorUpdateValue = {
+      motivo: datos.motivo?.trim() || '', observaciones: datos.observaciones?.trim() || null, detalles
+    };
+    const actual = this.actual(), id = actual?.id;
+    const payload: DevolucionProveedorCreateValue = {
+      ...base, recepcionCompraId: Number(datos.recepcionCompraId), facturaProveedorId: Number(datos.facturaProveedorId)
+    };
+    if (!id && (!idComercial(payload.recepcionCompraId) || !idComercial(payload.facturaProveedorId))) return;
+    const version = this.version;
+    const firma = JSON.stringify(payload);
+    if (!id) {
+      if (this.intento && this.intento.firma !== firma) {
+        this.error.set('Hay un envío sin confirmar. Restablecé los datos originales para reintentar sin duplicar la devolución.');
+        return;
+      }
+      this.intento ??= {firma, clave: 'devolucion-proveedor:' + globalThis.crypto.randomUUID()};
+    }
+    const request = id ? this.devoluciones.update(id, base) : this.devoluciones.create(payload, this.intento!.clave);
+    this.saving.set(true);
+    this.form.disable({emitEvent: false});
+    this.error.set('');
+    let respuesta = false;
+    const incierto = () => {
+      if (id) this.requiereRelectura.set(true);
+      this.error.set(id ? 'No se confirmó el guardado. Volvé a leer el borrador antes de reintentar.' :
+        'No se confirmó el guardado. Reintentá con los mismos datos para no duplicar la devolución.');
+    };
+    request.pipe(take(1), takeUntilDestroyed(this.destroyRef), finalize(() => {
+      if (this.vigente(version)) {
+        this.saving.set(false);
+        this.form.enable({emitEvent: false});
+        if (this.intento) {
+          this.form.controls.recepcionCompraId.disable({emitEvent: false});
+          this.form.controls.facturaProveedorId.disable({emitEvent: false});
+        }
+      }
+    })).subscribe({
+      next: r => {
+        if (!this.vigente(version)) return;
+        respuesta = true;
+        if (r?.success === false) {
+          this.intento = null;
+          this.error.set(id ? 'El servidor rechazó la edición de la devolución.' : 'El servidor rechazó el alta de la devolución.');
+          return;
+        }
+        const d = r?.data;
+        if (r?.success !== true || !d || !idComercial(d.id) || !this.borrador(d) ||
+          (id ? d.id !== id || d.facturaProveedorId !== actual?.facturaProveedorId || d.recepcionCompraId !== actual?.recepcionCompraId
+            : d.recepcionCompraId !== payload.recepcionCompraId || d.facturaProveedorId !== payload.facturaProveedorId)) {
+          incierto(); return;
+        }
+        this.intento = null;
+        void this.router.navigate(['/devoluciones-proveedor', d.id]);
+      },
+      error: (e: {status?: number}) => {
+        if (!this.vigente(version)) return;
+        if ([400, 401, 403, 404, 409, 422].includes(e?.status ?? 0)) {
+          this.intento = null;
+          this.error.set(id ? 'El servidor rechazó la edición de la devolución.' : 'El servidor rechazó el alta de la devolución.');
+        } else incierto();
+      },
+      complete: () => { if (!respuesta && this.vigente(version)) incierto(); }
+    });
+  }
+
+  recargar(): void {
+    if (this.saving() || this.intento) return;
+    this.iniciar(this.route.snapshot.paramMap.get('id'), this.tenant.contextoVerificado());
+  }
+  volver(): void {
+    if (this.saving() || this.intento) {
+      if (!this.saving()) this.error.set('Confirmá el envío pendiente con el mismo contenido antes de salir.');
+      return;
+    }
+    void this.router.navigate(['/devoluciones-proveedor']);
+  }
+
+  private cargarEdicion(id: number, version: number): void {
+    this.devoluciones.getById(id).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => {
+        if (!this.vigente(version)) return;
+        this.loading.set(false);
+        const d = r?.data;
+        if (r?.success !== true || !d || d.id !== id || !idComercial(d.recepcionCompraId) ||
+          !idComercial(d.facturaProveedorId) || !idComercial(d.ordenCompraId) ||
+          typeof d.motivo !== 'string' || !Array.isArray(d.detalles)) {
+          this.error.set('No fue posible cargar una devolución válida.'); return;
+        }
+        if (!this.borrador(d)) {
+          if (d.estado === 2 || d.estado === 3 || d.estado === 'Confirmada' || d.estado === 'Anulada') {
+            void this.router.navigate(['/devoluciones-proveedor', id]);
+          } else this.error.set('La devolución no está disponible para edición.');
+          return;
+        }
+        this.actual.set(d);
+        this.form.patchValue({recepcionCompraId:d.recepcionCompraId,facturaProveedorId:d.facturaProveedorId,
+          motivo:d.motivo,observaciones:d.observaciones ?? ''});
+        this.cargarLineas(d.recepcionCompraId, d.ordenCompraId, d.detalles);
+      },
+      error: () => {
+        if (!this.vigente(version)) return;
+        this.loading.set(false);
+        this.error.set('No fue posible cargar la devolución.');
+      }
+    });
+  }
+
+  private cargarLineas(id: number, ordenId: number, anteriores: DevolucionProveedorDetalle[]): void {
+    const version = this.version;
+    this.consultaLineas?.unsubscribe();
+    this.cargandoLineas.set(true);
+    this.consultaLineas = this.recepcionesService.getById(id).pipe(take(1), takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (this.vigente(version)) this.cargandoLineas.set(false); })).subscribe({
+      next: r => {
+        if (!this.vigente(version) || this.form.controls.recepcionCompraId.value !== id) return;
+        const rec = r?.data;
+        if (r?.success !== true || !rec || rec.id !== id || rec.ordenCompraId !== ordenId || !this.recibida(rec)
+          || !Array.isArray(rec.detalles) || rec.detalles.some(l => !l || !idComercial(l.id) ||
+            !Number.isFinite(l.cantidadAceptada) || l.cantidadAceptada < 0) ||
+            new Set(rec.detalles.map(l => l.id)).size !== rec.detalles.length) {
+          this.error.set('No se pudieron verificar las líneas de la recepción.'); return;
+        }
+        const lineas = rec.detalles.filter(l => l.cantidadAceptada > 0);
+        this.lineas.set(lineas);
+        this.detalles.clear();
+        for (const l of lineas) {
+          const previa = anteriores.find(d => d.recepcionCompraDetalleId === l.id);
+          this.detalles.push(this.fb.group({recepcionCompraDetalleId:[l.id,Validators.required],
+            cantidad:[previa?.cantidad ?? 0,[Validators.min(0),Validators.max(l.cantidadAceptada)]]}));
+        }
+      },
+      error: () => { if (this.vigente(version)) this.error.set('No fue posible cargar las líneas de la recepción.'); }
+    });
+  }
 }
+
 
 @Component({
   selector:'app-devolucion-proveedor-detail',standalone:true,imports:[...UI,RouterLink,ReactiveFormsModule,FeedbackStateComponent],
