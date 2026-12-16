@@ -164,3 +164,47 @@ test('venta-lote56 pérdida de respuesta no duplica',async({page})=>{
   console.log('QA56_SALES_UNCERTAIN=PASS');
  }finally{await admin.dispose();}
 });
+
+test('venta-lote56 cambio de un borrador a otro sin reutilizar datos',async({page})=>{
+ test.setTimeout(170000);
+ const admin=await actor(1,'e2e_admin');
+ let release=()=>{};let observedA=false,returnedA=false;
+ const writes:string[]=[];
+ try{
+  const item=await catalog(admin);
+  const detalles=[{productoId:item.productoId,productoVarianteId:item.productoVarianteId,cantidad:1,precioUnitario:item.precioUnitario}];
+  const dataBase={metodoPago:'Efectivo',estadoPago:'Pendiente',envioExonerado:true,motivoExoneracionEnvio:'Retiro en mostrador QA',detalles};
+  const methods=await data<{codigo:string;tipo:string;activo:boolean}[]>(await admin.get('/metodos-pago/activos',{maxRedirects:0}),'active payment methods');
+  const cash=methods.find(m=>m.activo===true&&m.tipo==='Efectivo');expect(cash?.codigo).toBeTruthy();
+  const labelA=tag('routea'),labelB=tag('routeb');
+  const a=await post(admin,endpoint,{...dataBase,metodoPago:cash!.codigo,notas:labelA,clienteNombre:labelA});
+  const b=await post(admin,endpoint,{...dataBase,metodoPago:cash!.codigo,notas:labelB,clienteNombre:labelB});
+  expect(a.id).not.toBe(b.id);const before=await leer(admin,a.id);
+  await login(page,'e2e_admin');
+  const wait=new Promise<void>(resolve=>{release=resolve;});
+  await page.route(u=>urlApi(u,endpoint+'/'+a.id),async route=>{
+   if(route.request().method()!=='GET'){await route.fallback();return;}
+   const response=await route.fetch({maxRedirects:0,maxRetries:0});
+   expect(response.status()).toBe(200);observedA=true;await wait;
+   await route.fulfill({response});returnedA=true;
+  });
+  page.on('request',r=>{const u=new URL(r.url());if(r.method()==='PUT'&&(urlApi(u,endpoint+'/'+a.id)||urlApi(u,endpoint+'/'+b.id)))writes.push(u.pathname);});
+  await page.goto(endpoint+'/'+a.id+'/editar');
+  const host=editor(page),notesInput=host.locator('[formcontrolname="notas"]');
+  await expect.poll(()=>observedA).toBe(true);
+  await host.evaluate(e=>e.setAttribute('data-qa56-reuse','same-instance'));
+  const change=endpoint+'/'+b.id+'/editar';
+  await page.evaluate(next=>{history.pushState(history.state,'',next);window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));},change);
+  await page.waitForURL(u=>u.pathname===change);
+  await expect(host).toHaveAttribute('data-qa56-reuse','same-instance');
+  await expect(notesInput).toHaveValue(labelB);
+  release();await expect.poll(()=>returnedA).toBe(true);
+  await expect(notesInput).toHaveValue(labelB);
+  const changed=labelB+' guardado';await notesInput.fill(changed);
+  const saved=request(page,endpoint+'/'+b.id,'PUT');await confirm(page);expect((await saved).status()).toBe(200);
+  await page.waitForURL(u=>u.pathname===endpoint+'/'+b.id);
+  expect(writes).toEqual([endpoint+'/'+b.id]);
+  expect((await leer(admin,b.id)).notas).toBe(changed);expect(await leer(admin,a.id)).toEqual(before);
+  console.log('QA56_SALES_ROUTE_REUSE=PASS retained=B stale=A rejected=YES writes=1');
+ }finally{release();await admin.dispose();}
+});
