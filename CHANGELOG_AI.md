@@ -1,5 +1,16 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Lote 55 CERTIFICADO; cierre integral 01–55
+
+**Dictamen vigente: 133/150 rutas CERTIFICADAS (88,67 %), 17 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–55: 55/55 CERTIFICADOS.**
+
+- Alcance exacto: `/recepciones-compra/nueva` y `/recepciones-compra/1`. No amplía la certificación de listado ni otras rutas.
+- CI causal [49726172510](https://github.com/solqaryn/Solqaryn/actions/runs/49726172510) con cuatro barridos y `QA_REQUIRED_CLOSURE=PASS` (153194552000); sólo arneses/documentación posteriores, sin cambio aplicativo.
+- [49733010186](https://github.com/solqaryn/Solqaryn/actions/runs/49733010186), SHA `f630e6a8a555c415434c8e2809d4fad36eff0511`: MySQL aislado 10/10 no omitidos; ocho perfiles, alta persistida, recuperación idempotente, detalle y transiciones autorizadas, aislamiento, catálogos, saldo, recuperación y 102 órdenes con selección posterior. `QA_LOTE55_REAL_CLOSURE=PASS`, job 153205517863. JUnit 16969491943, SHA-256 declarado `88dde222a7a72e66d56084f6aef094efb541f4de1b3e8d0892cf1f5ed6f0057f`.
+- [49734024268](https://github.com/solqaryn/Solqaryn/actions/runs/49734024268), QA autenticado sin escrituras y 16 resoluciones: apertura/cancelación, recuperación de catálogo, ID inválido y 404/reintento; entonces no había documentos poblados. [49785692832](https://github.com/solqaryn/Solqaryn/actions/runs/49785692832) acredita carga expresamente autorizada, sólo empresa sintética de pruebas 1: 101 órdenes aprobadas y una recepción en borrador no confirmada, con referencias sintéticas y verificación independiente de saldo. Artefacto 16993538277, SHA-256 declarado `733d366d6d6cc960fe5c73b5e1ef42604dc1408d22638ff960787c087ba44150`. Esa corrida falló posteriormente en la expectativa del arnés antiguo; no se le atribuye cierre LIVE.
+- [49787468906](https://github.com/solqaryn/Solqaryn/actions/runs/49787468906), SHA `125b4b827f83ec3d645727e2a2e628fe148bfef9`, job 153386130245: identidad desplegada estable, detalle real de borrador, cancelación de diálogo, selección de orden de página 2, 503 controlado y recuperación de saldo real positivo, 16 resoluciones y cero escrituras nuevas. `QA55_LIVE_COMPLEMENT=PASS detail=real draft=1 pending_balance=real later_page=2 writes=0`. Artefacto 16995185994, SHA-256 declarado `f342d1e9c901b96b01e462dc83953f021896cd67a8fd0adb137fc2778d9b2f6a`.
+- Combinación de evidencia por casos y SHA, sin afirmar recálculo de ZIP. Sólo QA; sin cambios de producto, esquema, IAM ni otras empresas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback documental por revert.
+
 ## 2026-12-16 Honduras — Lote 54 CERTIFICADO; cierre integral 01–54
 
 **Dictamen vigente: 131/150 rutas CERTIFICADAS (87,33 %), 19 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–54: 54/54 CERTIFICADOS.**
