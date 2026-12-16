@@ -1,5 +1,15 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 52 CERTIFICADO; cierre integral 01–52
+
+**Dictamen vigente: 127/150 rutas CERTIFICADAS (84,67 %), 23 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–52: 52/52 CERTIFICADOS.**
+
+- Se certifica `/ordenes-compra/1/three-way-match`, reemplazo de la fila histórica `/compras/1/three-way-match`, sin duplicar rutas en la matriz. La ruta protegida usa ID de orden, no ID de Compra; Compras:Ver y GET existente, sin escrituras.
+- CI [49710200769](https://github.com/solqaryn/Solqaryn/actions/runs/49710200769), SHA `c2269228a9b6270c1364fa09de91f32e23c0ca26`: scope, backend, frontend, 8 unitarias dirigidas, cuatro barridos y `QA_REQUIRED_CLOSURE=PASS` (153142966462).
+- QA desplegado [49715858706](https://github.com/solqaryn/Solqaryn/actions/runs/49715858706), SHA `591c61f163b389982d118e3223c0b7a028286e14`, job 153147282045, `QA52_LIVE_COMPLEMENT=PASS`: identidad causal, guard anónimo, Compras:Ver y empresa verificada, catálogo vacío/404 reales, estado poblado mediante respuesta controlada, rechazo y recuperación, ID no válido, 16 anchos y cero escrituras comerciales. El arnés no acredita una orden poblada real en el tenant desplegado. Artefacto 16961406844, digest GitHub `6148564f76974ffa4c32ba0e4212d261a8312510f690dc66566db79b659baf7f`.
+- MySQL descartable [49716930373](https://github.com/solqaryn/Solqaryn/actions/runs/49716930373), SHA `d339356081a89a959c7a782f06f02168c9456a00`: navegador/API reales con orden coincidente, discrepancia sin documentos vigentes y rechazo de lectura en empresa ajena; 2/2, `QA_LOTE52_REAL=PASS cases=2` y cierre 153152344254 `QA_LOTE52_CLOSURE=PASS`. Artefacto 16961427900, digest GitHub `357caa7a6a58cb9b92025810427270b335547cefcd84c97d551918081d05faf9`.
+- Equivalencia de frontend, backend y gobernanza entre revisiones; los complementos sólo cambian arneses y changelog. Cierre documental, sin cambios en datos compartidos, esquema, IAM ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 52: recuperación de pruebas complementarias
 
 - Se conserva CI 49710200769. Aislado 49714637326 no seleccionó casos: el selector estaba anclado al inicio del título, pero Playwright antepone el archivo/proyecto. Se conserva la expectativa de exactamente dos casos y ningún omitido.
