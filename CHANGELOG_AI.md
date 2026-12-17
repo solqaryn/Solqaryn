@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: verifica en QA la prevalidación causal de Detalle de compra a partir del cierre obligatorio, compilación y cuatro barridos aprobados del commit exacto. No repite el CI ni modifica aplicación, producción o rama predeterminada.
+
 - 2026-12-17 · QA-UI-02: el enlace Volver a compras conserva foco visible al retroceder desde contenido desplazado detrás de la barra fija; prueba teclado Shift+Tab. Sin cambio de permisos, datos o iconos.
 
 - 2026-12-17 · QA-UI-02: diagnóstico móvil dirigido del foco de Volver a compras con Tab inicial e inverso; se conserva la evidencia de escritorio.

@@ -1,0 +1,56 @@
+name: QA - Evidencia de prevalidación para Detalle de compra
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-vercel-detalle-compra-evidence.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '484a664219eade246462e54b9e03454c2bf98e61'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Verificar alcance y reutilizar cierre obligatorio exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          candidate='484a664219eade246462e54b9e03454c2bf98e61'
+          run='50043880947'
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git diff --name-only "$candidate" HEAD)" = "$(printf '%s\n' '.github/workflows/qa-vercel-detalle-compra-evidence.yml' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
+          git diff --check "$candidate" HEAD
+          git diff --quiet "$candidate" HEAD -- frontend backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml Dockerfile .dockerignore
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          node -e 'const c=require("./frontend/vercel.json"); if(c.git?.deploymentEnabled?.qa!==false) process.exit(1)'
+          gh api "repos/solqaryn/Solqaryn/actions/runs/$run" > "$RUNNER_TEMP/causal-run.json"
+          gh api "repos/solqaryn/Solqaryn/actions/runs/$run/jobs?per_page=100" > "$RUNNER_TEMP/causal-jobs.json"
+          CANDIDATE="$candidate" node <<'JS'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs'), {RUNNER_TEMP,CANDIDATE}=process.env;
+          const run=JSON.parse(fs.readFileSync(RUNNER_TEMP+'/causal-run.json'));
+          const jobs=JSON.parse(fs.readFileSync(RUNNER_TEMP+'/causal-jobs.json'));
+          assert(run.id===50043880947&&run.head_sha===CANDIDATE&&run.head_branch==='qa'&&run.status==='completed'&&run.conclusion==='success'&&run.path==='.github/workflows/qa-ui01-cierre-unico.yml'&&run.run_attempt===1&&run.head_repository.full_name==='solqaryn/Solqaryn');
+          for(const [id,name] of [
+            [154273194073,'ci / Higiene y scope'],
+            [154273194309,'ci / Backend Release y pruebas'],
+            [154273194393,'ci / Frontend producción y routing'],
+            [154273193584,'smoke / QA disponibilidad, aislamiento y smoke'],
+            [154273192754,'sweep / Rutas y tema - 320,360,375,390'],
+            [154273192755,'sweep / Rutas y tema - 1920,2048,2400,2560'],
+            [154273192911,'sweep / Rutas y tema - 768,1024,1280,1440'],
+            [154273192935,'sweep / Rutas y tema - 412,414,430,480'],
+            [154290840894,'verify-required-closure']
+          ]) assert(jobs.jobs.some(j=>j.id===id&&j.name===name&&j.head_sha===CANDIDATE&&j.status==='completed'&&j.conclusion==='success'),name);
+          JS
+          printf 'QA_VERCEL_PREDEPLOY_EQUIVALENT=PASS sha=%s source_run=%s\n' "$candidate" "$run"
