@@ -61,42 +61,56 @@ try{
   const gh=await grants.request().allHeaders();assert(gh.authorization?.startsWith('Bearer ')&&gh['x-empresa-id']===tenant);
   assert(g.data.esAdministrador||g.data.permisos.includes('Facturacion:Ver'));
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_AUTHORITY');
-  stage='producto-sintetico-solo-lectura';
-  const id=2147483646,api='/api/productos/'+id,resource=base+api;
+  stage='catalogos-sinteticos-solo-lectura';
+  const id=2147483646;
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
-  qa(await ctx.request.get(resource,{headers,maxRedirects:0}),404);
-  const nombre='Producto QA Accesibilidad',sku='QA-A11Y-PROD';
-  const variante={id:2147483645,productoId:id,productoNombre:nombre,sku,etiqueta:sku,activo:true,eliminado:false,esTecnica:false,cantidad:7,costo:30,precio:45,umbralStockBajo:1,estadoInventario:'Disponible',imagenes:[]};
-  const producto={id,nombre,descripcion:'Producto sintético de lectura QA',activo:true,cantidad:7,costo:30,precio:45,variantes:[variante],imagenes:[]};
   const routes=[
-    ['/productos/1','/productos/'+id,'app-producto-detail','Detalle de producto','detail'],
-    ['/productos/1/editar','/productos/'+id+'/editar','app-producto-form','Editar producto','form'],
-    ['/productos/1/variantes','/productos/'+id+'/variantes','app-producto-variantes','Variantes y existencias','variants']
+    ['categorias','app-categoria-form','Editar categoría',{nombre:'Categoría QA Accesibilidad',activa:true,descripcion:'Categoría simulada'},true],
+    ['tipo-clientes','app-tipo-cliente-form','Editar Clasificación',{nombre:'Clasificación QA Accesibilidad',codigo:'QA-A11Y',activo:true,esSistema:false,esPredeterminado:false,colorHex:'#345678',orden:10,descripcion:'Clasificación simulada'},false],
+    ['proveedores','app-proveedor-form','Editar Proveedor',{nombre:'Proveedor QA Accesibilidad',activo:true,telefono:null,correo:null,documento:null,direccion:null},false]
   ];
-  for(const width of [390,1280])for(const [route,url,hostTag,title,kind] of routes){
+  for(const [kind] of routes)qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
+  for(const width of [390,1280])for(const [kind,tag,title,data,gallery] of routes){
+    const route='/'+kind+'/1/editar',url='/'+kind+'/'+id+'/editar',api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
     let phase='navigation',hits=0;
     const mock=async r=>{
-      const req=r.request(),h=await req.allHeaders();
-      if(req.method()!=='GET'||req.url()!==resource||h['x-empresa-id']!==tenant||!h.authorization?.startsWith('Bearer '))return r.fallback();
-      hits++;
-      return r.fulfill({status:200,contentType:'application/json',headers:{'x-solqaryn-environment':'QA','cache-control':'no-store'},body:JSON.stringify({success:true,data:producto})});
+      const req=r.request(),h=await req.allHeaders(),u=new URL(req.url());
+      if(req.method()!=='GET'||u.origin!==base||u.search||h['x-empresa-id']!==tenant||!h.authorization?.startsWith('Bearer '))return r.fallback();
+      const entry=u.pathname===api?{id,...data}:gallery&&u.pathname===api+'/imagenes'?{version:'QA-LECTURA',imagenes:[]}:null;
+      if(!entry)return r.fallback();
+      if(u.pathname===api)hits++;
+      return r.fulfill({status:200,contentType:'application/json',headers:{'x-solqaryn-environment':'QA','cache-control':'no-store'},body:JSON.stringify({success:true,data:entry})});
     };
     await page.route(resource,mock);
+    if(gallery)await page.route(resource+'/imagenes',mock);
     try{
       await page.setViewportSize({width,height:900});
       const [r,doc]=await Promise.all([page.waitForResponse(resp=>isApi(resp,api),{timeout:62000}),page.goto(base+url,{waitUntil:'domcontentloaded',timeout:60000})]);
       qa(r);assert(doc?.ok()&&hits>0);
       await page.waitForURL(u=>u.origin===base&&u.pathname===url);
       phase='visible-fixture';
-      const host=page.locator(hostTag);
+      const host=page.locator(tag),input=host.locator('[formcontrolname="nombre"]');
       await expect(host.getByRole('heading',{name:title,level:1,exact:true})).toBeVisible();
-      if(kind==='form')await expect(host.locator('[formcontrolname="nombre"]')).toHaveValue(nombre);
-      else if(kind==='detail')await expect(host.getByText(nombre,{exact:true}).first()).toBeVisible();
-      else await expect(host.getByRole('button',{name:'Ver '+sku,exact:true})).toBeVisible();
+      await expect(input).toHaveValue(data.nombre);
+      await expect(input).toBeEnabled();
       phase='audit';item.measurement=await auditQaUi02(page);
-    }catch(error){item.failure=error.name;item.phase=phase;}
-    finally{await page.unroute(resource,mock);item.mockReads=hits;}
+      for(let i=0;i<100;i++){
+        await page.keyboard.press('Tab');
+        if(!await input.evaluate(el=>el===document.activeElement))continue;
+        await page.waitForTimeout(500);
+        const f=await input.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return {focusVisible:el.matches(':focus-visible'),unobscured:el===document.activeElement&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el};
+        });
+        const name=await input.ariaSnapshot();
+        item.contentFocus={...f,named:/^\s*- textbox "[^"]+"/.test(name)};
+        break;
+      }
+      if(!item.contentFocus?.named||!item.contentFocus?.unobscured||!item.contentFocus?.focusVisible)
+        item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
+    }catch(error){item.failure=error.name;item.phase=phase;delete item.measurement;}
+    finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
   console.log('QAUI02_READONLY_SWEEP expected=6 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
