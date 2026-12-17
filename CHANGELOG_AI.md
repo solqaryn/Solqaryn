@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia la alerta de Plantillas y dos etiquetas de Pagos verificadas en móvil y escritorio con lecturas simuladas.
 - 2026-12-17 · QA-UI-04: verifica la alerta de Plantillas y dos etiquetas de Pagos con lecturas controladas en QA. No modifica la aplicación ni inicia cobros o envíos.
 - 2026-12-17 · QA-UI-04: registra tres textos de Cuenta de Tienda verificados con escenarios simulados y distingue los siete estados restantes.
 - 2026-12-17 · QA-UI-04: concilia los dos textos del carrito y prepara la comprobación local de tres mensajes de cuenta con respuestas simuladas. No crea cuentas, sesiones de servidor ni pedidos.

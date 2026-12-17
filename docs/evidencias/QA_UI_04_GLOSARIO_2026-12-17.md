@@ -6,13 +6,13 @@ Fuente: [clasificador del inventario original](https://github.com/solqaryn/Solqa
 |---|---:|
 | Referencia interna o formato técnico | 34 |
 | Término admitido en este contexto | 76 |
-| Corrección ya verificada en navegador QA | 15 |
-| Corrección incluida; pendiente de evidencia según el estado | 7 |
+| Corrección ya verificada en navegador QA | 18 |
+| Corrección incluida; falta conciliar evidencia aislada | 4 |
 | Rastrear consumo o ajustar redacción; sigue pendiente | 78 |
 
 Las dos descripciones operativas adicionales (Evaluación de proveedores y Preparación y despacho) también pasaron en móvil y escritorio. Se conservan únicamente los cuatro casos aprobados de esa [corrida parcial](https://github.com/solqaryn/Solqaryn/actions/runs/50163702417/job/154693163534). Estas comprobaciones no suman rutas nuevas al inventario de 150.
 
-De las siete correcciones restantes, tres se pueden verificar en el navegador con lecturas simuladas (#127, #137 y #138). Las otras cuatro requieren evidencia de componente o modo aislado (#125, #126, #139 y #190); no se activará el modo demostración en QA ni se enviarán correos o pagos para observarlas. La cifra de 78 señales por rastrear es un inventario separado y no equivale a defectos confirmados.
+El navegador ya confirmó el error HTTP simulado de Plantillas (#127) y dos etiquetas de Pagos (#137–138). Las cuatro correcciones restantes requieren evidencia de componente o modo aislado (#125, #126, #139 y #190); no se activará el modo demostración en QA ni se enviarán correos o pagos para observarlas. La cifra de 78 señales por rastrear es un inventario separado y no equivale a defectos confirmados.
 
 ## Disposición por ubicación
 
@@ -144,7 +144,7 @@ De las siete correcciones restantes, tres se pueden verificar en el navegador co
 | 124 | [email-empresarial-card.component.ts:64](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/configuracion/email-empresarial-card.component.ts#L64) | email | Referencia interna o formato técnico |
 | 125 | [email-empresarial-card.component.ts:361](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/configuracion/email-empresarial-card.component.ts#L361) | tenant | Corrección visible incluida; falta verificar en QA |
 | 126 | [empresa-configuracion-plantillas-tenant-card.component.ts:209](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.ts#L209) | tenant | Corrección visible incluida; falta verificar en QA |
-| 127 | [empresa-configuracion-plantillas-tenant-card.component.ts:216](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.ts#L216) | tenant | Corrección visible incluida; falta verificar en QA |
+| 127 | [empresa-configuracion-plantillas-tenant-card.component.ts:216](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.ts#L216) | tenant | [Verificada en navegador QA con lecturas simuladas](https://github.com/solqaryn/Solqaryn/actions/runs/50174973664/job/154732605596) |
 | 128 | [empresa-configuracion-tenant-card.component.ts:22](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts#L22) | tenant | Referencia interna o formato técnico |
 | 129 | [dashboard.component.html:2](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/dashboard/dashboard.component.html#L2) | dashboard | Término admitido en este contexto |
 | 130 | [dashboard.component.html:8](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/dashboard/dashboard.component.html#L8) | dashboard | Término admitido en este contexto |
@@ -154,8 +154,8 @@ De las siete correcciones restantes, tres se pueden verificar en el navegador co
 | 134 | [dashboard.component.html:110](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/dashboard/dashboard.component.html#L110) | dashboard | Término admitido en este contexto |
 | 135 | [dashboard.component.html:137](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/dashboard/dashboard.component.html#L137) | dashboard | Término admitido en este contexto |
 | 136 | [dashboard.component.ts:277](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/dashboard/dashboard.component.ts#L277) | stock | Término admitido en este contexto |
-| 137 | [factura-pagos.component.html:159](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-pagos.component.html#L159) | checkout | Corrección visible incluida; falta verificar en QA |
-| 138 | [factura-pagos.component.html:201](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-pagos.component.html#L201) | checkout | Corrección visible incluida; falta verificar en QA |
+| 137 | [factura-pagos.component.html:159](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-pagos.component.html#L159) | checkout | [Verificada en navegador QA con lecturas simuladas](https://github.com/solqaryn/Solqaryn/actions/runs/50174973664/job/154732605596) |
+| 138 | [factura-pagos.component.html:201](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-pagos.component.html#L201) | checkout | [Verificada en navegador QA con lecturas simuladas](https://github.com/solqaryn/Solqaryn/actions/runs/50174973664/job/154732605596) |
 | 139 | [factura-pagos.component.ts:492](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-pagos.component.ts#L492) | checkout | Corrección visible incluida; falta verificar en QA |
 | 140 | [factura-view.component.html:90](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-view.component.html#L90) | email | Referencia interna o formato técnico |
 | 141 | [factura-view.component.html:127](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/facturas/factura-view.component.html#L127) | email | Referencia interna o formato técnico |
