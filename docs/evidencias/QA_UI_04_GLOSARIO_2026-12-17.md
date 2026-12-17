@@ -6,11 +6,13 @@ Fuente: [clasificador del inventario original](https://github.com/solqaryn/Solqa
 |---|---:|
 | Referencia interna o formato técnico | 34 |
 | Término admitido en este contexto | 76 |
-| Corrección ya verificada en navegador QA | 12 |
-| Corrección incluida; falta verificar en navegador QA | 10 |
+| Corrección ya verificada en navegador QA | 15 |
+| Corrección incluida; pendiente de evidencia según el estado | 7 |
 | Rastrear consumo o ajustar redacción; sigue pendiente | 78 |
 
 Las dos descripciones operativas adicionales (Evaluación de proveedores y Preparación y despacho) también pasaron en móvil y escritorio. Se conservan únicamente los cuatro casos aprobados de esa [corrida parcial](https://github.com/solqaryn/Solqaryn/actions/runs/50163702417/job/154693163534). Estas comprobaciones no suman rutas nuevas al inventario de 150.
+
+De las siete correcciones restantes, tres se pueden verificar en el navegador con lecturas simuladas (#127, #137 y #138). Las otras cuatro requieren evidencia de componente o modo aislado (#125, #126, #139 y #190); no se activará el modo demostración en QA ni se enviarán correos o pagos para observarlas. La cifra de 78 señales por rastrear es un inventario separado y no equivale a defectos confirmados.
 
 ## Disposición por ubicación
 
@@ -209,9 +211,9 @@ Las dos descripciones operativas adicionales (Evaluación de proveedores y Prepa
 | 191 | [storefront-checkout.component.html:18](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-checkout.component.html#L18) | checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
 | 192 | [storefront-checkout.component.html:37](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-checkout.component.html#L37) | checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
 | 193 | [storefront-cuenta.component.html:9](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.html#L9) | checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
-| 194 | [storefront-cuenta.component.html:156](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.html#L156) | stock | Corrección visible incluida; falta verificar en QA |
-| 195 | [storefront-cuenta.component.html:161](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.html#L161) | checkout | Corrección visible incluida; falta verificar en QA |
-| 196 | [storefront-cuenta.component.ts:105](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.ts#L105) | checkout | Corrección visible incluida; falta verificar en QA |
+| 194 | [storefront-cuenta.component.html:156](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.html#L156) | stock | [Verificada en navegador QA con acceso simulado](https://github.com/solqaryn/Solqaryn/actions/runs/50174123358/job/154729609566) |
+| 195 | [storefront-cuenta.component.html:161](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.html#L161) | checkout | [Verificada en navegador QA con acceso simulado](https://github.com/solqaryn/Solqaryn/actions/runs/50174123358/job/154729609566) |
+| 196 | [storefront-cuenta.component.ts:105](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-cuenta.component.ts#L105) | checkout | [Verificada en navegador QA con acceso simulado](https://github.com/solqaryn/Solqaryn/actions/runs/50174123358/job/154729609566) |
 | 197 | [storefront-pedido.component.html:69](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-pedido.component.html#L69) | snapshot, checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
 | 198 | [storefront-pedido.component.html:84](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-pedido.component.html#L84) | checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
 | 199 | [storefront-producto.component.html:204](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-producto.component.html#L204) | stock | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
