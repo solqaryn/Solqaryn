@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — Gate de Vercel para QA
+
+- Deshabilitado el disparador por push en la rama QA. Se separa la prevalidación de compilación, pruebas y barrido integral de la comprobación posterior del entorno desplegado. La publicación explícita exige el SHA exacto en verde y no modifica DEV ni producción. [Proceso](docs/evidencias/QA_VERCEL_ORDEN_CI_DESPLIEGUE.md).
+
 ## 2026-12-16 Honduras — QA-UI-02: edición de Categorías, Tipos de cliente y Proveedores
 
 - Seis comprobaciones en QA a 390 y 1280 px sin hallazgos ni escrituras. El campo Nombre recibió foco con Tab, quedó visible y tiene nombre accesible. Datos simulados sin persistencia. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49938990007/job/153921776959). Quedan 35 rutas sin medir.

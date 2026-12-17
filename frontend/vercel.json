@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "qa": false } },
   "ignoreCommand": "node scripts/vercel-ignore-build.mjs",
   "functions": {
     "api/backend-proxy.js": { "maxDuration": 90 }
