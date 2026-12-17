@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide detalle de devolución a proveedor con línea sintética y foco en «Volver» a 390/1280, sin ejecutar transiciones ni escribir datos.
+
 - 2026-12-17 · QA-UI-02: conciliación de orden de compra aprobada a 390/1280, tabla y foco verificados, cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50078544568/job/154392672627). Quedan 17 rutas.
 
 - 2026-12-17 · QA-UI-02: audita la conciliación de orden de compra con discrepancia sintética y foco en la tabla a 390/1280, sin escrituras.
