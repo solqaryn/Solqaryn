@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide el detalle de nota de crédito de cliente con motivo y observaciones sintéticos y foco en «Volver» a 390/1280, sin escribir datos.
+
 - 2026-12-17 · QA-UI-02: Detalle de devolución de cliente pasó en QA a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50088894061/job/154429445878). Quedan 11 rutas.
 
 - 2026-12-17 · QA-UI-02: mide detalle de devolución de cliente con línea sintética y foco en «Volver» a 390/1280, sin transiciones ni escrituras.
