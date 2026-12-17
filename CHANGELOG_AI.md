@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: Detalle de recepción de compra pasó en QA a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50087714643/job/154425233472). Quedan 12 rutas.
+
 - 2026-12-17 · QA-UI-02: mide detalle de recepción de compra con línea sintética y foco en «Volver» a 390/1280 sin confirmar, anular ni escribir datos.
 
 - 2026-12-17 · QA-UI-02: Edición de nota de crédito de proveedor pasó en QA a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50085430777/job/154417102172). Quedan 13 rutas.
