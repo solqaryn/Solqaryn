@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia cuatro comprobaciones de motivos y mejora siete textos operativos en Cotizaciones, Pedidos y Reportes. Sólo literales de Angular; pendiente CI y verificación QA desplegada.
+
 - 2026-12-17 · QA-UI-04: conserva diez resultados comerciales y corrige el selector de las dos etiquetas de motivo para repetir cuatro comprobaciones. Sin escrituras ni despliegue.
 
 - 2026-12-17 · QA-UI-04: concilia catorce pruebas de detalle operativo y añade comprobaciones de textos condicionados de Cotizaciones, Pedidos y Ventas. Sin escrituras ni despliegue.
