@@ -53,3 +53,9 @@ Bloque 5 publicado: diez listados de catálogos/administración con filtros de b
 [20/20 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50112693840/job/154513590380) a 390/1280 y cero escrituras: Categorías, Clientes, Proveedores, Clasificaciones, Sucursales, Almacenes, Ubicaciones, Descuentos, Impuestos y Roles. Se verificaron las etiquetas de búsqueda y el texto visible de lista vacía o sin coincidencias. Acumulado dirigido: **56 comprobaciones en 28 rutas**.
 
 Bloque 6 publicado: nueve formularios, dieciocho comprobaciones de validación local de campos obligatorios y formatos inválidos. No se envían formularios.
+
+## Bloque 6 de navegador: validaciones de formularios (aprobado)
+
+[18/18 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50113599041/job/154516786513) a 390/1280, cero escrituras. Nueve formularios: Sucursales, Almacenes, Ubicaciones, Proveedores, Clientes, Roles, Descuentos, Impuestos y Productos. Se confirmaron los mensajes de campos requeridos, espacios, correo inválido e IDs separados por comas según el control, sin envío de formulario. Acumulado dirigido: **74 comprobaciones en 37 rutas**.
+
+Bloque 7 publicado: once listados de Inventario y Administración. Se verifica terminología como «En tránsito» y «Bajo mínimo» en opciones visibles, sin seleccionar ni guardar.
