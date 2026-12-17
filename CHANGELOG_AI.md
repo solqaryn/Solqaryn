@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: foco dirigido aprobado y asentado en las otras doce altas, 24/24 a 390/1280 sin escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50101992972/job/154475762490). Queda la verificación transversal de temas, contraste, estados y componentes compartidos.
+
 - 2026-12-17 · QA-UI-02: foco documentado en cinco altas de Inventario y Edición de producto, 12/12 sin escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50101203225/job/154473007675). Se mide foco de las otras doce altas sin repetir barrido básico.
 
 - 2026-12-17 · QA-UI-02: arranca verificación transversal de foco en cinco altas de Inventario y edición de Producto, 390/1280. Prueba dirigida sin repetir el barrido básico, sin escrituras ni desplegar.
