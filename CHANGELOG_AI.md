@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: prueba Edición de orden de compra con borrador y catálogos sintéticos de solo lectura; no crea ni guarda órdenes.
+
 - 2026-12-17 · QA-UI-02: Edición de roles conciliada en ambos tamaños con cero escrituras, sin alterar permisos. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/50039165782/job/154256532941). Quedan 23.
 
 - 2026-12-17 · QA-UI-02: prepara prueba de Edición de rol con cuenta QA autorizada, registro simulado y bloqueo de todas las escrituras de negocio.
