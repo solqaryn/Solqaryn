@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: agrupa edición de reserva y detalle de ajuste en QA, con foco y evidencia separada a 390/1280, sin guardar ni ejecutar transiciones.
+
 - 2026-12-17 · QA-UI-02: Edición de conteo y Detalle de reserva conciliados en QA: 4/4 a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50096707900/job/154457200458). Quedan cinco rutas.
 
 - 2026-12-17 · QA-UI-02: corrige sintaxis YAML del nombre de la corrida agrupada; sin cambios de aplicación, escenarios o controles.
