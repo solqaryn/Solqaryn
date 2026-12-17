@@ -1,0 +1,123 @@
+name: 'QA - Accesibilidad inventario ajuste existencia y trazabilidad'
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui02-inventario-ajuste-existencia-traza.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '347cd6ea238486c566376e3c92afa6493abc7048' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 347cd6ea238486c566376e3c92afa6493abc7048
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-inventario-ajuste-existencia-traza.yml' '.github/qa/qa-ui02-inventario-ajuste-existencia-traza.mjs' 'CHANGELOG_AI.md' 'docs/evidencias/QA_UI_02_COBERTURA_150_RUTAS_2026-12-16.md' | LC_ALL=C sort)"
+
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet 8b138de959602d0c15f208f9746e599a4b1dd5ae HEAD -- frontend
+          git diff --quiet 8b138de959602d0c15f208f9746e599a4b1dd5ae HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml Dockerfile .dockerignore
+          test "$(git rev-parse HEAD:backend)" = 1d03a7d5e7e0dee7cc8c7a3e4c4ed49b0c406464
+          node --check .github/qa/qa-ui02-inventario-ajuste-existencia-traza.mjs
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          import qa_catalog_recovery as qa_identity
+          qa_identity.PROXY = 'https://solqarynqa-nu.vercel.app/api'
+          identity = qa_identity.identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          expected_front = '8b138de959602d0c15f208f9746e599a4b1dd5ae'
+          from qa_catalog_recovery import api
+          assert any(s.get('context') == 'Vercel – solqaryn_qa' and s.get('state') == 'success' and s.get('target_url') == 'https://vercel.com/solqaryn-platform/solqaryn_qa/ugLPbH1Ms3DReeCqUgBSJbPBX7jf' for s in api(f'commits/{expected_front}/status')['statuses'])
+          for _ in range(12):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==expected_front else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa-ui02-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QAUI02_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError) as error:
+                  safe = {'Health contract','QA readiness','QA layer identity','QA HEAD changed','Exact Vercel QA status not approved'}
+                  reason = str(error) if isinstance(error,RuntimeError) and str(error) in safe else type(error).__name__
+                  print('QAUI02_IDENTITY_RETRY=' + reason, flush=True)
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QAUI02 stable deployment unavailable')
+          PY
+      - name: LIVE autenticado y escenarios controlados sin escrituras
+        timeout-minutes: 20
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui02-inventario-ajuste-existencia-traza.mjs
+      - name: Identidad final y evidencia de sólo lectura
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          import qa_catalog_recovery as qa_identity
+          qa_identity.PROXY = 'https://solqarynqa-nu.vercel.app/api'
+          identity = qa_identity.identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa-ui02-identity.json').read_text()); e=json.loads((p/'qa-ui02-evidence.json').read_text())
+          expected_front = '8b138de959602d0c15f208f9746e599a4b1dd5ae'
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==expected_front
+          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==expected_front
+          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
+          expected={(p,w) for p in ('/inventario/ajustes/1/editar','/inventario/existencias/1/editar','/inventario/trazabilidad/1') for w in (390,1280)}
+          assert len(e['cases'])==6 and {(c['route'],c['width']) for c in e['cases']}==expected
+          assert all(c['fixture']=='SIMULADO_GET_NO_PERSISTIDO' for c in e['cases'])
+          assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
+          print('QAUI02_READONLY_EVIDENCE=PASS')
+          assert all(c.get('mockReads')==1 and c.get('contentFocus',{}).get('named') and c['contentFocus']['unobscured'] for c in e['cases'])
+          assert all(c.get('catalogReads')== ({'/inventario/ajustes/1/editar':2,'/inventario/existencias/1/editar':4,'/inventario/trazabilidad/1':2}[c['route']]) for c in e['cases'])
+          assert e['result']=='PASS', 'Auditoría con hallazgos o rutas no medidas: revisar evidencia'
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui02-inventario-ajuste-existencia-traza-live
+          path: |
+            ${{ runner.temp }}/qa-ui02-evidence.json
+            ${{ runner.temp }}/qa-ui02-identity.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: Edición de reserva y Detalle de ajuste conciliados 4/4, sin hallazgos ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50097497567/job/154459945898). Quedan tres rutas. Se agrupan Edición de ajuste, Existencias y Trazabilidad en otra corrida sin despliegue.
+
 - 2026-12-17 · QA-UI-02: agrupa edición de reserva y detalle de ajuste en QA, con foco y evidencia separada a 390/1280, sin guardar ni ejecutar transiciones.
 
 - 2026-12-17 · QA-UI-02: Edición de conteo y Detalle de reserva conciliados en QA: 4/4 a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50096707900/job/154457200458). Quedan cinco rutas.
