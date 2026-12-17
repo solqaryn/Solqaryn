@@ -206,14 +206,14 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
       finalize(() => {
         if (!this.vigente(contexto, generation)) return;
         this.loading.set(false);
-        if (!this.contextoCargado() && !this.error()) this.error.set('No se pudieron cargar las plantillas del tenant.');
+        if (!this.contextoCargado() && !this.error()) this.error.set('No se pudieron cargar las plantillas de la empresa.');
       })
     ).subscribe({
       next: res => {
         if (this.vigente(contexto, generation)) this.aplicar(res, contexto);
       },
       error: err => {
-        if (this.vigente(contexto, generation)) this.error.set(err.error?.message ?? 'No se pudieron cargar las plantillas del tenant.');
+        if (this.vigente(contexto, generation)) this.error.set(err.error?.message ?? 'No se pudieron cargar las plantillas de la empresa.');
       }
     });
   }

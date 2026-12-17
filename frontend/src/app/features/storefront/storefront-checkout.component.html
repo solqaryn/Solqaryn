@@ -8,14 +8,14 @@
     (carritoSolicitado)="abrirCarrito()" />
 
   @if (!utilizarDatosBaseDatos()) {
-    <p class="container demo-note"><strong>Modo demostración:</strong> puedes recorrer todo el checkout, pero no se genera ningún cobro ni pedido real.</p>
+    <p class="container demo-note"><strong>Modo demostración:</strong> puedes probar todo el proceso de compra sin generar un pedido ni un cobro real.</p>
   }
 
   <main id="checkout-principal" class="container checkout-page" tabindex="-1" [attr.aria-busy]="estado() === 'loading' || procesando()">
     <nav class="breadcrumbs" aria-label="Migas de pan">
       <a [href]="enlaces.inicio">Inicio</a><span aria-hidden="true">/</span>
       <a [href]="enlaces.carrito">Carrito</a><span aria-hidden="true">/</span>
-      <span aria-current="page">Checkout</span>
+      <span aria-current="page">Finalizar compra</span>
     </nav>
 
     <header class="checkout-heading">
@@ -34,7 +34,7 @@
       <section class="state-card" role="status">
         <app-store-icon nombre="bolsa" />
         <h2>Tu carrito está vacío</h2>
-        <p>Agrega al menos un producto antes de continuar al checkout.</p>
+        <p>Agrega al menos un producto antes de continuar con la compra.</p>
         <div class="state-actions">
           <a class="button primary" [href]="enlaces.productos">Explorar productos</a>
           <a class="button ghost" [href]="enlaces.carrito">Volver al carrito</a>

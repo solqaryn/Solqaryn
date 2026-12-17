@@ -180,3 +180,9 @@ Seis comprobaciones a 390/1280: Productos carga, muestra error sin el detalle t�
 ## Bloque 18: advertencia y éxito en Cargas masivas (en verificación)
 
 Se usa una carga ficticia de dos filas, exclusivamente en memoria del navegador. Se verifica el aviso que la aplicación genera, el texto y la acción de cancelar. En un segundo caso se devuelve un acuse simulado desde el navegador para comprobar el mensaje de éxito y el estado de historial. El interceptor responde localmente a una única confirmación del registro ficticio; ninguna confirmación llega al servidor, no se suben archivos ni se importan datos. Las escrituras de negocio siguen bloqueadas.
+
+[4/4 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50141889815/job/154616163260), móvil y escritorio, identidad QA y cero escrituras de negocio. La advertencia informó las dos filas; cancelar no emitió confirmaciones. La confirmación simulada produjo el aviso de éxito y el estado «Confirmada» con provecho exclusivamente local. No acredita una importación real.
+
+## Disposición de terminología y segundo parche
+
+[Registro por señal](QA_UI_04_GLOSARIO_2026-12-17.md): 34 referencias internas, 76 términos admitidos en su contexto, 22 señales abordadas en el parche y 78 que aún requieren rastrear al consumidor o ajustar redacción. El parche también aborda las dos descripciones ya observadas de Evaluación de proveedores y Preparación y despacho. Sólo cambia redacción de interfaz. No cambian rutas, integraciones, estados, permisos ni persistencia. El parche queda pendiente de CI coordinado, prevalidación y navegador en QA. El primer barrido de 298 comprobaciones, 149 pantallas y una redirección se conserva sin duplicarlo.

@@ -358,7 +358,7 @@ export class EmailEmpresarialCardComponent implements OnInit {
     const contexto = this.contexto();
     if (this.sending()) return;
     if (!contexto || !this.puedeVer() || !this.puedeCrear() || !this.envioValido()) {
-      this.error.set('No existe un tenant verificado, permiso suficiente o un borrador válido.');
+      this.error.set('Verifica que estés en la empresa correcta, que tengas permiso y que el borrador sea válido.');
       return;
     }
     const generacion = this.generacion;

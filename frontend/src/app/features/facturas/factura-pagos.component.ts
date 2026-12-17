@@ -489,7 +489,7 @@ export class FacturaPagosComponent implements OnInit {
         this.paginaOnline.set(1);
         this.cargarPagosOnline();
         if (!this.urlPagoSegura(pagoCreado)) {
-          this.errorOnline.set('El proveedor no devolvió todavía una URL HTTPS de checkout.');
+          this.errorOnline.set('El proveedor aún no devolvió un enlace HTTPS para continuar con el pago.');
         }
       },
       error: (error) => {

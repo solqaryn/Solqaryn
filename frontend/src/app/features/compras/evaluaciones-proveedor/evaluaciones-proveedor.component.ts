@@ -33,7 +33,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
       <header>
         <div>
           <h1 id="evaluaciones-title">Evaluación de proveedores</h1>
-          <p>Consulta evidencia objetiva de entrega y recepción. Este módulo no calcula scoring ni ranking.</p>
+          <p>Consulta los registros de entrega y recepción de cada proveedor. Este reporte no asigna puntos ni clasifica proveedores.</p>
         </div>
       </header>
 

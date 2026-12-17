@@ -26,7 +26,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
         <div>
           <p class="eyebrow">Ventas · logística</p>
           <h1>Preparación y despacho</h1>
-          <p>Picking, packing, despacho y entrega vinculados al pedido confirmado y su reserva de inventario.</p>
+          <p>Consulta la recogida, el empaque, el despacho y la entrega del pedido confirmado y su reserva de inventario.</p>
         </div>
         <a mat-stroked-button routerLink="/pedidos-venta"><mat-icon>shopping_bag</mat-icon> Pedidos</a>
       </header>

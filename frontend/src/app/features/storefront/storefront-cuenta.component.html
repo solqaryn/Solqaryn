@@ -6,7 +6,7 @@
       <div>
         <p class="eyebrow">TU CUENTA, SI LA QUIERES</p>
         <h1>Compra como invitado o guarda tus preferencias</h1>
-        <p>La cuenta es opcional. El catálogo, carrito y checkout siguen funcionando sin iniciar sesión.</p>
+        <p>La cuenta es opcional. Puedes consultar el catálogo y comprar como invitado.</p>
       </div>
       <a class="secondary-link" [routerLink]="enlaces.productos">Seguir comprando</a>
     </header>
@@ -153,12 +153,12 @@
                     <div><span>{{ linea.nombre }} @if (linea.modelo) { · {{ linea.modelo }} }</span><strong>{{ linea.cantidad }} × {{ moneda(linea.precioUnitario) }}</strong></div>
                   }
                 </div>
-                <button type="button" class="primary-button" [disabled]="procesando()" (click)="recompra(pedido)">Recomprar con stock y precio actuales</button>
+                <button type="button" class="primary-button" [disabled]="procesando()" (click)="recompra(pedido)">Volver a comprar con existencias y precios actuales</button>
               </details>
             }
           </div>
         } @else {
-          <p>No hay pedidos ERP asociados a esta cuenta todavía. El checkout invitado sigue disponible.</p>
+          <p>Todavía no hay pedidos asociados a esta cuenta. Puedes seguir comprando como invitado.</p>
         }
       </section>
     }

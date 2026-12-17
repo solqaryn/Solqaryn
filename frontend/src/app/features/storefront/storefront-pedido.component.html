@@ -66,7 +66,7 @@
             @if (pedido.costoEnvio != null) { <span>Envío: {{ moneda(pedido.costoEnvio, pedido.moneda) }}</span> }
             <span>Total validado</span>
             <strong>{{ moneda(pedido.total, pedido.moneda) }}</strong>
-            <small>Este importe es el snapshot validado durante el checkout y no sustituye la confirmación comercial o del proveedor de pago.</small>
+            <small>Este importe se validó al finalizar la compra. No confirma que la tienda haya aceptado el pedido ni que se haya realizado un pago.</small>
           </aside>
         </div>
 
@@ -81,7 +81,7 @@
         <app-store-icon nombre="escudo" />
         <p class="eyebrow">REFERENCIA NO DISPONIBLE</p>
         <h1>No encontramos una confirmación vigente en esta sesión</h1>
-        <p>Puede haber expirado, haberse abierto en otro navegador o no corresponder a un checkout realizado aquí. No inventamos un estado de pedido cuando no podemos comprobarlo.</p>
+        <p>La confirmación pudo vencer o haberse abierto en otro navegador. Si no finalizaste la compra en este navegador, no podemos comprobar aquí el estado del pedido.</p>
         <div class="actions">
           <a class="button primary" [href]="enlaces.carrito">Volver al carrito</a>
           <a class="button ghost" [href]="enlaces.productos">Ver productos</a>

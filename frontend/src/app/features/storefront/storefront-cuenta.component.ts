@@ -102,7 +102,7 @@ export class StorefrontCuentaComponent implements OnInit {
       next: () => {
         this.procesando.set(false);
         this.loginForm.controls.clave.reset();
-        this.aviso.set('Sesión iniciada. Tu catálogo y checkout siguen disponibles como siempre.');
+        this.aviso.set('Iniciaste sesión. Puedes seguir comprando.');
         this.cargarPanel();
       },
       error: error => this.fallar(error)

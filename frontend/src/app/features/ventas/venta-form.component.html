@@ -64,7 +64,7 @@
             <mat-option disabled>No se encontraron variantes disponibles para la venta.</mat-option>
           }
         </mat-autocomplete>
-        <mat-hint>Nombre, marca, modelo, color, SKU o código de barras. La consulta es remota y devuelve como máximo 30 variantes con stock.</mat-hint>
+        <mat-hint>Nombre, marca, modelo, color, SKU o código de barras. Se muestran hasta 30 variantes con existencias.</mat-hint>
         @if (errorBusquedaProducto()) { <mat-error>{{ errorBusquedaProducto() }}</mat-error> }
       </mat-form-field>
       @if (mensajeBusquedaProducto()) { <p class="producto-busqueda-mensaje" role="status"><mat-icon>check_circle</mat-icon>{{ mensajeBusquedaProducto() }}</p> }
