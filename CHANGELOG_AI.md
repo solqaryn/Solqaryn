@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: actualiza el diff exacto permitido del reintento a sus dos archivos reales. Mantiene activo el Scope Lock y no cambia la aplicación.
+
 - 2026-12-17 · QA-UI-04: ajusta el nombre del marcador de la línea base para respetar el Scope Lock. No modifica el validador ni cambia la aplicación.
 
 - 2026-12-17 · QA-UI-04: inicia conciliación de textos en QA con un inventario estricto UTF-8 y candidatos editoriales por fuente. Sin cambios de aplicación, datos, permisos o despliegue; no se acredita cobertura lingüística por el inventario.

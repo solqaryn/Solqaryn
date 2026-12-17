@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   baseline:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'dcee0624b5ae89e4627344d26c139c5ea66e18ef' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9f3a51ac2515bf3db4e6e22154f2bb3a592977fe' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -22,9 +22,9 @@ jobs:
       - name: Identidad y alcance de QA sin cambios de aplicación
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'dcee0624b5ae89e4627344d26c139c5ea66e18ef'
+          test "$(git rev-parse HEAD^)" = '9f3a51ac2515bf3db4e6e22154f2bb3a592977fe'
           git diff --check HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui04-linea-base-textos.mjs' '.github/workflows/qa-ui04-linea-base-textos.yml' 'docs/evidencias/QA_UI_04_MATRIZ_TEXTOS_2026-12-17.md' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui04-linea-base-textos.yml' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
           git diff --quiet HEAD^ HEAD -- frontend backend scripts AGENTS.md .agents docs/PROJECT_SCOPE_LOCK.md frontend/vercel.json render.yaml
           node scripts/verify-project-scope.mjs
       - name: Línea base UTF-8 e inventario de candidatos editoriales
