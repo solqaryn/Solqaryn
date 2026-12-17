@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia el reintento de Permisos y publica la revisión de textos de once rutas de reportes. Sin escrituras de negocio ni despliegue.
+
 - 2026-12-17 · QA-UI-04: conserva veinte resultados de Inventario y Administración, registra treinta falsas alarmas de expresiones internas y repite sólo Permisos. Sin escrituras de negocio ni despliegue.
 
 - 2026-12-17 · QA-UI-04: concilia 18 validaciones locales y agrupa 22 comprobaciones de Inventario y Administración, incluida terminología visible. Sin escrituras ni despliegue.

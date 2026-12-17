@@ -92,3 +92,9 @@ Se descartaron 30 señales de posible inglés, no defectos de texto visible: cor
 - `frontend/src/app/features/reportes-inventario/kardex/kardex.component.ts`: [5](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/reportes-inventario/kardex/kardex.component.ts#L5)
 
 </details>
+
+**Permisos, reintento aprobado:** [2/2 a 390/1280](https://github.com/solqaryn/Solqaryn/actions/runs/50115272128/job/154522642810). Catálogo y roles respondieron correctamente; pasaron el título, la etiqueta «Buscar permiso», el texto de ayuda y el mensaje sin coincidencias. Identidad QA acreditada, cero escrituras. El bloque conserva 22 comprobaciones válidas en once rutas. Acumulado dirigido: **96 comprobaciones en 48 rutas**.
+
+## Bloque 8: textos visibles de reportes (en verificación)
+
+Once rutas a 390 y 1280 px: centro, estados financieros, administración, inventario, ventas, compras y rentabilidad. Se verifican encabezados y descripciones; no se consultan manualmente, no se exporta y no se cambian datos. Se marcan para revisión editorial las descripciones técnicas de Valorización, Kardex, Salud de inventario, Reconciliación y Compras. Que una descripción se vea no acredita que su redacción sea adecuada.
