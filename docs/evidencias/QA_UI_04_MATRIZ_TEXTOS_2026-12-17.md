@@ -138,3 +138,9 @@ Diez rutas a 390 y 1280 px: Dashboard, Productos, Colores, Tallas, Marcas, Model
 ## Bloque 13: Operación y Finanzas (en verificación)
 
 Once rutas y 22 pruebas a 390/1280. Se contrastan títulos, etiquetas y descripciones en Compras, Ventas, Recepciones, Preparación, Evaluación de proveedores, Finanzas, Plan de cuentas, Cuentas bancarias, Kardex y Costeo. Se dejan marcados términos operativos de Evaluación y Preparación para revisión, separados del resultado de que el texto aparece. No se guarda ni se despliega.
+
+[22/22 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50131100829/job/154578335536) en once rutas a 390/1280, con identidad QA y cero escrituras. Quedan por revisar dos descripciones que se vieron en pantalla: «scoring ni ranking» en Evaluación de proveedores y «Picking, packing» en Preparación y despacho. Se registran como redacción pendiente, no como errores funcionales. Acumulado dirigido: **206 pares únicos en 103 rutas**. Quedan 46 pantallas sin pruebas dirigidas; la raíz ya está conciliada como redirección.
+
+## Bloque 14: formularios y detalles de inventario (en verificación)
+
+Catorce rutas, veintiocho comprobaciones. Incluye altas, ediciones y detalles pendientes de transferencias, conteos, reservas, ajustes, existencias y trazabilidad, más la edición de producto. Se contrastan títulos y etiquetas, valores mostrados de registros simulados y el aviso local de motivo obligatorio. No se guarda nada ni hay nuevo despliegue.

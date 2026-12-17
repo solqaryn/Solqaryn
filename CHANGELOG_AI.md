@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia 22 pruebas de Operación y Finanzas y publica el bloque de catorce formularios y detalles de inventario y producto.
+
 - 2026-12-17 · QA-UI-04: concilia veinte comprobaciones de Catálogos y Perfil; publica el bloque de Operación y Finanzas en QA existente.
 
 - 2026-12-17 · QA-UI-04: concilia 18 comprobaciones de Tienda y publica 20 comprobaciones de catálogos, perfil y administración; sin despliegue.
