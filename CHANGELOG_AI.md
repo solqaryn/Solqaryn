@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: prepara prueba de Edición de rol con cuenta QA autorizada, registro simulado y bloqueo de todas las escrituras de negocio.
+
 - 2026-12-17 · QA-UI-02: conciliado el recibo público de Tienda, cuatro casos en verde, sin pedido ERP, cobro ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50037852128/job/154252019923). Quedan 24.
 
 - 2026-12-17 · QA-UI-02: audita la vista de recibo de Tienda en QA con sesión vacía y recibo de demostración, sin crear pedido ni escribir en el backend.
