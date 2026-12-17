@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   audit:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9acdcd03f9bd5cc29faed1f0623bf0625d89e68a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f1a67e0548a9c11ea9a247d38db838342e8650d9' && github.run_attempt == 1
     name: Accesibilidad de rutas - ${{ matrix.widths }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -81,7 +81,7 @@ jobs:
           esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 9acdcd03f9bd5cc29faed1f0623bf0625d89e68a
+          test "$(git rev-parse HEAD^)" = f1a67e0548a9c11ea9a247d38db838342e8650d9
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-auditoria-150.yml' 'frontend/e2e/qa-ui02-foco-fiscal-local.spec.ts' | sort)"
           gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha' | grep -Fx "$GITHUB_SHA"
           pass="Aa1!$(openssl rand -hex 24)"

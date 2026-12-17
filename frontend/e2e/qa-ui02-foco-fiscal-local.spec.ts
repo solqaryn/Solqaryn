@@ -23,7 +23,7 @@ for (const route of routes) {
     await page.route('**/*', async requestRoute => {
       const req = requestRoute.request();
       const u = new URL(req.url());
-      if (localLoginAllowed && req.method()==='POST' && localApi.has(u.origin) && u.pathname==='/api/auth/login') {
+      if (localLoginAllowed && req.method()==='POST' && localApi.has(u.origin) && u.pathname==='/auth/login') {
         localLoginAllowed=false;
         return requestRoute.continue();
       }
@@ -35,6 +35,10 @@ for (const route of routes) {
     await page.emulateMedia({ reducedMotion:'no-preference' });
     const username=process.env.PHASE7_ADMIN_USERNAME,password=process.env.PHASE7_ADMIN_PASSWORD;
     if(!username||!password)throw new Error('Faltan credenciales desechables del runner');
+    page.on('requestfailed', r=>{
+      const u=new URL(r.url());
+      if(localApi.has(u.origin)&&u.pathname==='/auth/login')console.log('QAUI02_FISCAL_LOCAL_LOGIN request-failed');
+    });
     await page.goto('/login');
     const form=page.locator('app-login form[aria-labelledby="login-title"]');
     await form.locator('input[autocomplete="username"]').fill(username);
@@ -42,10 +46,11 @@ for (const route of routes) {
     const [auth]=await Promise.all([
       page.waitForResponse(r=>{
         const u=new URL(r.url());
-        return localApi.has(u.origin)&&u.pathname==='/api/auth/login'&&r.request().method()==='POST';
+        return localApi.has(u.origin)&&u.pathname==='/auth/login'&&r.request().method()==='POST';
       },{timeout:20000}),
       form.locator('button[type="submit"]').click()
     ]);
+    console.log('QAUI02_FISCAL_LOCAL_LOGIN http='+auth.status());
     expect(auth.ok()).toBe(true);
     expect(localLoginAllowed).toBe(false);
     await page.waitForURL(u=>u.origin==='http://127.0.0.1:4200'&&u.pathname!=='/login');
