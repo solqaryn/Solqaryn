@@ -150,3 +150,9 @@ Catorce rutas, veintiocho comprobaciones. Incluye altas, ediciones y detalles pe
 ## Bloque 15: edición de catálogos y administración (en verificación)
 
 Dieciséis rutas a 390/1280. Incluye detalle y variantes de Producto; alta/edición de Categoría y Tipo de cliente; edición de Sucursal, Almacén y Ubicación; Proveedores, Clientes, Usuarios y Roles; edición de Descuentos e Impuestos. Se contrastan títulos, etiquetas, textos y valores de registros simulados, y una validación local sin envío. No se cambian cuentas, permisos ni registros; no se despliega.
+
+[32/32 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50133838459/job/154587970247) en dieciséis pantallas a 390/1280, con identidad QA y cero escrituras. Incluye títulos, controles, valores simulados y la validación local del nombre de clasificación. Acumulado dirigido: **266 pares únicos en 133 rutas**; quedan 16 pantallas sin esta primera medición y la raíz ya se concilió como redirección.
+
+## Bloque 16: últimas pantallas del primer barrido dirigido (en verificación)
+
+Dieciséis pantallas y 32 comprobaciones: altas y ediciones de documentos, detalle de Compra y Factura de proveedor, conciliación de orden, Factura y Pagos. En Factura y Pagos sólo se lee el documento sintético de la empresa QA autorizada, sin exponer datos en el registro; los demás detalles y el cálculo de edición de compra son simulados en navegador. No se envía, guarda, emite ni cobra nada. Completar estas rutas no sustituye el cierre editorial ni la verificación de mensajes dinámicos no cubiertos.

@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia 32 pruebas de edición y administración; publica las últimas dieciséis pantallas del barrido dirigido de textos, sin despliegue.
+
 - 2026-12-17 · QA-UI-04: concilia 28 comprobaciones de Inventario y publica 32 de edición de catálogos y administración, sin despliegue.
 
 - 2026-12-17 · QA-UI-04: concilia 22 pruebas de Operación y Finanzas y publica el bloque de catorce formularios y detalles de inventario y producto.
