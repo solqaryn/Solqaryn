@@ -8,4 +8,9 @@ Alcance: QA únicamente. La cobertura de rutas (150/150) y foco dirigido (36/36)
 
 - Carga anunciada como estado ocupado y error como alerta. El botón Reintentar recibió foco visible y restauró contenido con Enter.
 - Contraste medido en título, mensaje, reintento y fila repoblada: mínimo **15,12:1** en la muestra de texto; SVG del menú móvil y de salida **15,32:1 o superior**, contenidos en sus botones. El control negativo de **4,14:1** se detectó como insuficiente, pero no corresponde al tema QA.
-- Esto no prueba cada color, estado, componente, tecnología de asistencia ni configuración. Quedan por medir plataforma, Tienda pública y otros estados y contrastes de componentes compartidos.
+- Esto no prueba cada color, estado, componente, tecnología de asistencia ni configuración. La plataforma y Tienda pública se conciliaron por separado. Quedan otros estados y contrastes de componentes compartidos.
+
+## Contraste público: Plataforma y Tienda
+
+- [Reintento de texto sobre degradados](https://github.com/solqaryn/Solqaryn/actions/runs/50104407348/job/154484295066): 4/4 escenarios a 390/1280 sin autenticación ni escrituras, identidad inicial/final confirmada. Inicio de sesión: título y etiquetas de usuario y contraseña, mínimo 5,49:1 en texto normal. Tienda: texto destacado sobre degradado, mínimo 3,862:1 para texto grande (umbral 3:1). No se modificaron fondos ni estilos de la aplicación.
+- [Evidencia complementaria previa](https://github.com/solqaryn/Solqaryn/actions/runs/50103767824/job/154482039615): categorías, destacados y SVG de búsqueda pasaron en ambos tamaños, mínimo de 16,584:1 en esos títulos y 5,128:1 en ese icono. El flujo completo anterior quedó rojo por las muestras de degradado, no por estas seis mediciones; el reintento separado cubrió ese faltante.
