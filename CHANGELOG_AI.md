@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: alinea la referencia local del carrito de prueba al bootstrap público sin ID empresarial. Conserva los controles de origen e interceptación del catálogo.
 - 2026-12-17 · QA-UI-04: verifica los dos textos del carrito poblado en QA con referencias locales y catálogo simulado en el navegador. No modifica producto ni inicia pedidos.
 - 2026-12-17 · QA-UI-04: registra el verde en navegador de los textos de inicio de Tienda (2/2, sin escrituras).
 - 2026-12-17 · QA-UI-04: corrige el selector relativo del paso 04 en la prueba de inicio de Tienda. Mantiene las dos comprobaciones de texto visible, sin cambiar la aplicación.

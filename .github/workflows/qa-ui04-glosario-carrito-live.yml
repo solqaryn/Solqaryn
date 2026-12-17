@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '83a2ffd2babc37ab95aaa8f74424dd3800208410' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '21b2538dee464ba7c49b479fc2932b192abd2333' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 83a2ffd2babc37ab95aaa8f74424dd3800208410
+          test "$(git rev-parse HEAD^)" = 21b2538dee464ba7c49b479fc2932b192abd2333
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui04-glosario-carrito-live.yml' '.github/qa/qa-ui04-glosario-carrito-live.mjs' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"

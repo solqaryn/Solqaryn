@@ -33,11 +33,16 @@ try {
        sessionStorage.setItem('storefront:pedido:v1:'+sample.referencia,JSON.stringify({...sample,creadoUtc:new Date(now).toISOString(),expiraUtc:new Date(now+1200000).toISOString()}));
       }
      },{base,url,sample});
+     phase='bootstrap-publico';
      const publicConfig=await ctx.request.get(base+bootstrap,{maxRedirects:0});
      assert(publicConfig.status()===200&&publicConfig.headers()['x-solqaryn-environment']==='QA');
      const publicBody=await publicConfig.json();
-     const company=publicBody.data?.identidad?.id;
-     assert(publicBody.success===true&&Number.isSafeInteger(company)&&company>0);
+     phase='identidad-publica';
+     // El contrato público no expone ID. Igual que StorefrontIdentidadService,
+     // se usa 0 como espacio neutro del carrito local, nunca como empresa del API.
+     const identity=publicBody.data?.identidad;
+     assert(publicBody.success===true&&identity&&typeof identity.nombreComercial==='string'&&!Object.hasOwn(identity,'id'));
+     const company=0;
      await ctx.addInitScript(({base,company,id})=>{
        if(location.origin===base&&location.pathname==='/tienda/carrito'&&window===window.top)
          localStorage.setItem('storefront:carrito:v2:'+company+':bd',JSON.stringify([{productoId:id,modeloClave:'base',unidades:1}]));
