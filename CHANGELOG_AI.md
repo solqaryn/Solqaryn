@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: vuelve a comprobar únicamente las ayudas de Compras y Ventas, con identificación semántica del campo, texto visible exacto y asociación accesible. Conserva la evidencia de Evaluación y Preparación; sin cambios de aplicación ni despliegue.
 - 2026-12-17 · QA-UI-04: añade evidencia en QA para dos guías de búsqueda y dos descripciones operativas. No modifica la aplicación ni realiza escrituras de negocio.
 - 2026-12-17 · QA-UI-04: añade una comprobación dirigida de la redacción desplegada en Tienda (compra, cuenta, producto y confirmación). No modifica la aplicación ni realiza escrituras de negocio.
 - 2026-12-17 · QA-UI-04: publica la prevalidación del glosario y los textos para el candidato a13e5ac con el cierre exacto 50150038444. No cambia la aplicación ni activa despliegues por push.
