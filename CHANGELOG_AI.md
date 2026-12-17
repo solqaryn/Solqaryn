@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: el enlace Volver a compras conserva foco visible al retroceder desde contenido desplazado detrás de la barra fija; prueba teclado Shift+Tab. Sin cambio de permisos, datos o iconos.
+
 - 2026-12-17 · QA-UI-02: diagnóstico móvil dirigido del foco de Volver a compras con Tab inicial e inverso; se conserva la evidencia de escritorio.
 
 - 2026-12-17 · QA-UI-02: prueba de Detalle de compra en QA con compra y documentos sintéticos, foco en «Volver a compras» y bloqueo de escrituras.

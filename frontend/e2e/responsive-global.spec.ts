@@ -468,6 +468,28 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
     expect(bounds.height, 'El botón Actualizar debe medir al menos 44 px de alto').toBeGreaterThanOrEqual(44);
     console.log('QAUI02_CLIENTE_ACTUALIZAR=PASS width=' + (await page.evaluate(() => innerWidth)));
   }
+  if (settled && /^\/compras\/\d+$/.test(route)) {
+    const back = page.locator('app-compra-detail').getByRole('link', { name: 'Volver a compras', exact: true });
+    await expect(back).toBeVisible();
+    for (let i = 0; i < 100 && !await back.evaluate(a => document.activeElement === a); i++) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(back).not.toBeFocused();
+    await page.evaluate(() => window.scrollBy({ top: 180, behavior: 'instant' }));
+    await page.keyboard.press('Shift+Tab');
+    await expect(back).toBeFocused();
+    await expect.poll(() => back.evaluate(a => {
+      const r = a.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const barra = a.ownerDocument.querySelector('header.topbar');
+      const floor = Math.max(0, barra?.getBoundingClientRect().bottom ?? 0);
+      return document.activeElement === a && a.matches(':focus-visible') && r.top >= floor - 1 &&
+        r.bottom <= innerHeight && hit !== null && a.contains(hit);
+    }), { message: 'El enlace Volver a compras debe seguir visible al retroceder con el teclado' }).toBe(true);
+    console.log('QAUI02_COMPRA_VOLVER=PASS width=' + await page.evaluate(() => innerWidth));
+  }
   if (route.startsWith('/tienda')) await auditGeometry(page, route, mobile);
   if (route !== '/' && !route.startsWith('/tienda') && route !== '/login') {
     await auditGeometry(page, route, mobile);

@@ -68,6 +68,21 @@ export class CompraDetailComponent implements OnInit {
   private consultaDocumentos?: Subscription;
   private versionDocumentos = 0;
 
+  mantenerVisibleVolver(event: FocusEvent): void {
+    const enlace = event.currentTarget as HTMLAnchorElement | null;
+    const vista = enlace?.ownerDocument.defaultView;
+    if (!enlace || !vista || !enlace.matches(':focus-visible')) return;
+    vista.requestAnimationFrame(() => {
+      if (enlace.ownerDocument.activeElement !== enlace) return;
+      const barra = enlace.ownerDocument.querySelector('header.topbar');
+      const limite = Math.max(0, barra?.getBoundingClientRect().bottom ?? 0);
+      const rect = enlace.getBoundingClientRect();
+      if (rect.top < limite || rect.bottom > vista.innerHeight) {
+        enlace.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.editor.destroyRef.onDestroy(() => { this.versionDocumentos++; this.consultaDocumentos?.unsubscribe(); });
     if (this.editor.ref) this.cargarIdentidad(String(this.editor.id ?? ''));

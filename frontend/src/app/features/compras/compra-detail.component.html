@@ -2,7 +2,7 @@
 @if (editor.ref) { <h2 mat-dialog-title>Detalle de compra {{ compra()?.numeroCompra }}</h2> }
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
-<div class="header-row"><a routerLink="/compras" mat-icon-button aria-label="Volver a compras"><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ compra()?.numeroCompra }}</h1>@if (compra(); as c) { <span class="badge" [class.borrador]="c.estado === 'Borrador'" [class.confirmada]="c.estado === 'Confirmada'" [class.anulada]="c.estado === 'Anulada'">{{ c.estado }}</span> }</div>
+<div class="header-row"><a routerLink="/compras" mat-icon-button aria-label="Volver a compras" (focus)="mantenerVisibleVolver($event)"><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ compra()?.numeroCompra }}</h1>@if (compra(); as c) { <span class="badge" [class.borrador]="c.estado === 'Borrador'" [class.confirmada]="c.estado === 'Confirmada'" [class.anulada]="c.estado === 'Anulada'">{{ c.estado }}</span> }</div>
 } @else if (compra(); as c) { <p><strong>Estado:</strong> {{ c.estado }}</p> }
 @if (errorOperacion(); as error) { <p class="error" role="alert">{{ error }}</p> }
 @if (loading()) { <div class="loading" role="status" aria-busy="true"><mat-spinner aria-label="Cargando compra"></mat-spinner></div> }
