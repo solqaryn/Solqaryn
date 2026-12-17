@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: alinea el validador estático de Fase 12 con la etiqueta de recompra ya aprobada para el candidato. Sin cambios funcionales ni despliegue.
+
 - 2026-12-17 · QA-UI-04: alinea las expectativas de texto de Tienda con la redacción nueva y mantiene las comprobaciones de navegación y recompra.
 
 - 2026-12-17 · QA-UI-04: concilia cuatro mensajes simulados; documenta la disposición de 210 señales y mejora textos visibles de Tienda, Compras, Ventas, Facturas, Configuración y Preparación. Sin cambios de contrato ni despliegue automático.

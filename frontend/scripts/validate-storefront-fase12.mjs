@@ -100,7 +100,7 @@ expect(accountHtml.includes('La cuenta es opcional'), 'La UI debe explicar que l
 expect((accountHtml.match(/maxlength="150"/g) || []).length >= 2, 'Login y registro deben reflejar el límite ERP de correo de 150 caracteres.');
 expect(accountComponent.includes("item.nombre.trim() === linea.modelo!.trim()"), 'La recompra histórica sin variante debe resolver por snapshot de modelo.');
 expect(accountComponent.includes('producto.modelos.length === 1'), 'La recompra sin snapshot solo puede asumir modelo cuando existe una única opción segura.');
-expect(accountHtml.includes('Recomprar con stock y precio actuales'), 'La recompra debe declarar que usa stock/precio vigentes.');
+expect(accountHtml.includes('Volver a comprar con existencias y precios actuales'), 'La recompra debe declarar que usa stock/precio vigentes.');
 expect(productHtml.includes('alternarFavorito()'), 'El detalle de producto debe permitir guardar favoritos.');
 expect(productTs.includes('this.cuentaCliente.agregarFavorito'), 'Favoritos deben persistirse en la cuenta, no solo localmente.');
 
