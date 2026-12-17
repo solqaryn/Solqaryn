@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: verificación aislada del botón Actualizar en Clientes (390/1280) contra el preview de QA del commit aprobado, con lecturas sintéticas y sin escrituras. No modifica la aplicación ni el alias estable.
+
 ## 2026-12-16 — QA-UI-02: botón Actualizar de Clientes
 
 - Evita que el encabezado Crédito del cliente comprima su botón en móvil. Conserva icono, etiqueta y reglas existentes. El barrido comprueba geometría y altura del control en la edición real del fixture desechable. Vercel no se ejecuta por push de QA.
