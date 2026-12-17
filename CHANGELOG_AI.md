@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — QA-UI-02: edición de Categorías, Tipos de cliente y Proveedores
+
+- Seis comprobaciones en QA a 390 y 1280 px sin hallazgos ni escrituras. El campo Nombre recibió foco con Tab, quedó visible y tiene nombre accesible. Datos simulados sin persistencia. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49938990007/job/153921776959). Quedan 35 rutas sin medir.
+
 ## 2026-12-16 Honduras — QA-UI-02: detalle, edición y variantes de Productos
 
 - Seis comprobaciones a 390 y 1280 px sin hallazgos ni escrituras, con GET simulado de un producto y una variante. No acredita guardado, datos persistidos ni foco específico del campo de edición. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530). Quedan 38 rutas sin medir.
