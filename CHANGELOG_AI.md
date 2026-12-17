@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: prueba el detalle de factura de proveedor con documento ficticio, foco por teclado y lectura autenticada sin registrar ni anular.
+
 - 2026-12-17 · QA-UI-02: Edición de compra verificada en QA desplegado a 390/1280. Etiqueta de proveedor, foco y cálculo simulado correctos; cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50062751553/job/154337535173). Quedan 20.
 
 - 2026-12-17 · QA-UI-02: verifica en QA desplegado el nombre accesible de Quitar proveedor seleccionado a 390/1280, sin guardar datos.
