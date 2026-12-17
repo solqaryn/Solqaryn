@@ -98,3 +98,9 @@ Se descartaron 30 señales de posible inglés, no defectos de texto visible: cor
 ## Bloque 8: textos visibles de reportes (en verificación)
 
 Once rutas a 390 y 1280 px: centro, estados financieros, administración, inventario, ventas, compras y rentabilidad. Se verifican encabezados y descripciones; no se consultan manualmente, no se exporta y no se cambian datos. Se marcan para revisión editorial las descripciones técnicas de Valorización, Kardex, Salud de inventario, Reconciliación y Compras. Que una descripción se vea no acredita que su redacción sea adecuada.
+
+[22/22 comprobaciones aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50115969895/job/154525095878) en once rutas a 390/1280 y cero escrituras. Los encabezados y descripciones aparecieron sin corrupción de caracteres en el alcance medido. **Cinco descripciones técnicas quedan por corregir**: Valorización, Kardex, Salud de inventario, Reconciliación y Reporte de compras. Las pruebas verdes no las avalan editorialmente. Acumulado dirigido: **118 comprobaciones en 59 rutas**.
+
+## Bloque 9: detalles operativos (en verificación)
+
+Siete rutas canónicas de devoluciones, notas de crédito, recepciones, transferencias y conteos, en móvil y escritorio. Se contrastan títulos, textos condicionados por los datos y estados visibles de ejemplos sintéticos. Sólo se simula la lectura del registro ficticio; no se crean ni confirman documentos.
