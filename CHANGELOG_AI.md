@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: verifica en QA desplegado el nombre accesible de Quitar proveedor seleccionado a 390/1280, sin guardar datos.
+
 - 2026-12-17 · QA-UI-02: verifica prevalidación causal del parche de Edición de compra a partir del cierre coordinado exacto. No repite pruebas ni cambia la aplicación.
 
 - 2026-12-17 · QA-UI-02: agrega el nombre accesible al botón de quitar proveedor en Compras. Conserva icono y comportamiento; sin cambios en permisos ni persistencia. La revalidación comprueba el nombre con proveedor seleccionado.
