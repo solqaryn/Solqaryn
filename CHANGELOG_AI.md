@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: publica la prevalidación del glosario y los textos para el candidato a13e5ac con el cierre exacto 50150038444. No cambia la aplicación ni activa despliegues por push.
 - 2026-12-17 · QA-UI-04: alinea las pruebas de recibo no vigente y aviso de correo empresarial a la redacción del candidato. Se conservan sus aserciones y el código de producto.
 
 - 2026-12-17 · QA-UI-04: alinea el validador estático de Fase 12 con la etiqueta de recompra ya aprobada para el candidato. Sin cambios funcionales ni despliegue.
