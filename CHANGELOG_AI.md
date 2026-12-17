@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: Edición de ajuste, configuración de existencia y trazabilidad conciliadas en QA 6/6, sin hallazgos ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50099007275/job/154465305122). Matriz con evidencia de 150/150 rutas; conciliación transversal abierta.
+
 - 2026-12-17 · QA-UI-02: corrige la referencia al ID del producto en el escenario sintético de Ajuste. No modifica aplicación, permisos ni controles.
 
 - 2026-12-17 · QA-UI-02: Edición de reserva y Detalle de ajuste conciliados 4/4, sin hallazgos ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50097497567/job/154459945898). Quedan tres rutas. Se agrupan Edición de ajuste, Existencias y Trazabilidad en otra corrida sin despliegue.
