@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: foco documentado en cinco altas de Inventario y Edición de producto, 12/12 sin escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50101203225/job/154473007675). Se mide foco de las otras doce altas sin repetir barrido básico.
+
 - 2026-12-17 · QA-UI-02: arranca verificación transversal de foco en cinco altas de Inventario y edición de Producto, 390/1280. Prueba dirigida sin repetir el barrido básico, sin escrituras ni desplegar.
 
 - 2026-12-17 · QA-UI-02: Edición de ajuste, configuración de existencia y trazabilidad conciliadas en QA 6/6, sin hallazgos ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50099007275/job/154465305122). Matriz con evidencia de 150/150 rutas; conciliación transversal abierta.
