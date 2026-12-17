@@ -126,3 +126,9 @@ Se actualizan los dos motivos a «Motivo de rechazo» y «Motivo de anulación»
 ## Bloque 11: textos de Tienda pública (en verificación)
 
 Nueve rutas en dos tamaños: Productos, Ofertas, Categorías, Carrito, Finalizar compra, Cuenta, Producto, Categoría y Recibo. Incluye estados de carrito vacío, acceso/registro sin envío, y recibo presente y ausente; los detalles usan datos simulados en el navegador. Ningún formulario se envía, no salen peticiones de escritura ni se activan integraciones. No se despliega nuevamente. La ruta raíz `/` se registra aparte como [redirección a Inicio de sesión](https://github.com/solqaryn/Solqaryn/actions/runs/49937138156/job/153915459971); no aporta una segunda superficie de texto.
+
+[18/18 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50128453564/job/154568975908) en nueve rutas a 390 y 1280 px, identidad QA acreditada y cero escrituras. Pasaron estados de carrito vacío y compra sin artículos, ambos formularios de Cuenta sin enviar, descripciones de ejemplo y estados de Recibo con y sin confirmación en la sesión. Esto no acredita el envío de formularios ni cobros. Acumulado dirigido: **164 pares únicos en 82 rutas**. Quedan 67 pantallas sin pares dirigidos y la ruta raíz, ya conciliada como redirección. Las catorce revalidaciones del parche se cuentan por separado.
+
+## Bloque 12: Catálogos, perfil y administración (en verificación)
+
+Diez rutas a 390 y 1280 px: Dashboard, Productos, Colores, Tallas, Marcas, Modelos, Cargas masivas, Auditoría, Configuración y Perfil. Se verifican títulos, etiquetas y texto al filtrar sin coincidencias en los cuatro catálogos. No se importan archivos, guardan ajustes, modifican cuentas ni tocan integraciones.
