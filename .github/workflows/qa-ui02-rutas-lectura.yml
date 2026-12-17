@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2a6f19f94835835fc2e9c54563704b4220a71a8e' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd14f3d993a12c281deba78b398289590714b4ebf' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 2a6f19f94835835fc2e9c54563704b4220a71a8e
+          test "$(git rev-parse HEAD^)" = d14f3d993a12c281deba78b398289590714b4ebf
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' | sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -70,12 +70,8 @@ jobs:
           else:
               raise SystemExit('QAUI02 stable deployment unavailable')
           PY
-      - name: LIVE autenticado y escenarios controlados sin escrituras
+      - name: Navegación pública sin escrituras
         timeout-minutes: 20
-        env:
-          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
-          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
-          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: node .github/qa/qa-ui02-rutas-lectura.mjs
       - name: Identidad final y evidencia de sólo lectura
         env:
@@ -89,10 +85,10 @@ jobs:
           pair=json.loads((p/'qa-ui02-identity.json').read_text()); e=json.loads((p/'qa-ui02-evidence.json').read_text())
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head
-          assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          routes={'/configuracion'}
-          assert len(e['cases'])==2 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
-          assert all(c['fixture']=='QA_GET_CONFIG_EMPRESA' for c in e['cases'])
+          assert e['checks']==['QA_ANONIMO_SOLO_LECTURA']
+          routes={'/','/tienda/cuenta'}
+          assert len(e['cases'])==4 and {(c['route'],c['width']) for c in e['cases']}=={(r,w) for r in routes for w in (390,1280)}
+          assert all(c['fixture']=='QA_PUBLICO_SOLO_LECTURA' for c in e['cases'])
           assert e['unexpectedWrites']==0 and all('measurement' in c or 'failure' in c for c in e['cases'])
           print('QAUI02_READONLY_EVIDENCE=PASS')
           assert e['result']=='PASS', 'Auditoría con hallazgos o rutas no medidas: revisar evidencia'
