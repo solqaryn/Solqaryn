@@ -38,4 +38,4 @@ console.log('QAUI04_BASELINE '+JSON.stringify({routes:routes.length,files:files.
 for(const x of proof.mojibake.slice(0,20))console.log('QAUI04_ENCODING_CANDIDATE '+JSON.stringify(x));
 for(const x of proof.candidates.filter(x=>x.label!=='terminologia_revisar_clave').slice(0,30))console.log('QAUI04_EDITORIAL_CANDIDATE '+JSON.stringify(x));
 assert.equal(proof.invalidUtf8.length,0,'Hay archivos de texto que no son UTF-8 válido.');
-console.log('QAUI04_BASELINE_INVENTORY=PASS');
+console.log('QAUI04_BASELINE_MAP=PASS');

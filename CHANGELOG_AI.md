@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: ajusta el nombre del marcador de la línea base para respetar el Scope Lock. No modifica el validador ni cambia la aplicación.
+
 - 2026-12-17 · QA-UI-04: inicia conciliación de textos en QA con un inventario estricto UTF-8 y candidatos editoriales por fuente. Sin cambios de aplicación, datos, permisos o despliegue; no se acredita cobertura lingüística por el inventario.
 
 - 2026-12-17 · QA-UI-02: cierra el alcance interno en QA con 150/150 rutas, 36/36 comprobaciones de foco y validación de estados, contraste y componentes compartidos. [Acta](docs/evidencias/QA_UI_02_VERIFICACION_TRANSVERSAL_2026-12-17.md). Sin cambios de aplicación ni despliegue.
