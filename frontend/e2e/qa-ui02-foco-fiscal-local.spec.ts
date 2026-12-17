@@ -18,15 +18,33 @@ for (const route of routes) {
     if (!fixture || !('url' in fixture)) throw new Error('Falta fixture local');
     expect(fixture.url).toMatch(/^\/(descuentos|impuestos)\/[1-9]\d*\/editar$/);
     let writes = 0;
+    let localLoginAllowed = true;
     await page.route('**/*', async requestRoute => {
       const req = requestRoute.request();
       const u = new URL(req.url());
+      if (localLoginAllowed && req.method()==='POST' && u.origin==='http://127.0.0.1:5005' && u.pathname==='/api/auth/login') {
+        localLoginAllowed=false;
+        return requestRoute.continue();
+      }
       if (!['GET','HEAD','OPTIONS'].includes(req.method())) { writes++; return requestRoute.abort(); }
       if (u.origin !== 'http://127.0.0.1:4200' && u.origin !== 'http://127.0.0.1:5005') return requestRoute.abort();
       return requestRoute.continue();
     });
     await page.setViewportSize({ width:390, height:900 });
     await page.emulateMedia({ reducedMotion:'no-preference' });
+    const username=process.env.PHASE7_ADMIN_USERNAME,password=process.env.PHASE7_ADMIN_PASSWORD;
+    if(!username||!password)throw new Error('Faltan credenciales desechables del runner');
+    await page.goto('/login');
+    const form=page.locator('app-login form[aria-labelledby="login-title"]');
+    await form.locator('input[autocomplete="username"]').fill(username);
+    await form.locator('input[autocomplete="current-password"]').fill(password);
+    const [auth]=await Promise.all([
+      page.waitForResponse(r=>r.url()==='http://127.0.0.1:5005/api/auth/login'&&r.request().method()==='POST'),
+      form.locator('button[type="submit"]').click()
+    ]);
+    expect(auth.ok()).toBe(true);
+    expect(localLoginAllowed).toBe(false);
+    await page.waitForURL(u=>u.origin==='http://127.0.0.1:4200'&&u.pathname!=='/login');
     const doc = await page.goto(fixture.url, { waitUntil:'domcontentloaded' });
     expect(doc?.ok()).toBe(true);
     await expect(page).toHaveURL('http://127.0.0.1:4200' + fixture.url);

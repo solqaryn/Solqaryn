@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   audit:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0a21101595a047a5ab4a563325af6ce99f3e913d' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cfa87fe37c0a2a5d53d6eca28a2bffe51a8ca07c' && github.run_attempt == 1
     name: Accesibilidad de rutas - ${{ matrix.widths }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -81,14 +81,30 @@ jobs:
           esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 0a21101595a047a5ab4a563325af6ce99f3e913d
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-auditoria-150.yml' 'frontend/e2e/qa-ui02-foco-fiscal-local.spec.ts' | sort)"
+          test "$(git rev-parse HEAD^)" = cfa87fe37c0a2a5d53d6eca28a2bffe51a8ca07c
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-auditoria-150.yml' 'frontend/e2e/qa-ui02-foco-fiscal-local.spec.ts' 'frontend/playwright.qa-ui02-foco-fiscal.config.ts' | sort)"
           gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha' | grep -Fx "$GITHUB_SHA"
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Confirmar que se seleccionan exactamente los dos casos móviles
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          listing="$(npx playwright test --config=playwright.qa-ui02-foco-fiscal.config.ts --list)"
+          printf '%s\n' "$listing"
+          grep -F 'foco en móvil aislado: /descuentos/1/editar' <<< "$listing"
+          grep -F 'foco en móvil aislado: /impuestos/1/editar' <<< "$listing"
+          grep -F 'Total: 2 tests in 1 file' <<< "$listing"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
@@ -127,17 +143,11 @@ jobs:
           grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
           kill "$api_pid" 2>/dev/null || true
           exit 1
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - name: Preparar navegador y frontend local
         working-directory: frontend
         shell: bash
         run: |
           set -euo pipefail
-          npm ci
           bash ../.github/qa/install-chromium.sh --mysql-client
           # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
           # no queda oculto detras de un timeout de nohup/ng serve.
@@ -161,7 +171,7 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              npx playwright test e2e/qa-ui02-foco-fiscal-local.spec.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0
+              npx playwright test e2e/qa-ui02-foco-fiscal-local.spec.ts --config=playwright.qa-ui02-foco-fiscal.config.ts --workers=1 --retries=0
               exit 0
             fi
             sleep 1
