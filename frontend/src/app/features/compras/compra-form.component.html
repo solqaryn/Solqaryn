@@ -16,7 +16,7 @@
     <mat-form-field appearance="outline" class="full-width">
       <mat-label>Buscar proveedor existente</mat-label>
       <input matInput [formControl]="buscadorProveedor" [matAutocomplete]="autoProveedor" placeholder="Escribe al menos 2 caracteres...">
-      @if (buscandoProveedor()) { <mat-spinner matSuffix diameter="18"></mat-spinner> } @else if (proveedorSeleccionado()) { <button matSuffix mat-icon-button type="button" (click)="limpiarProveedorSeleccionado()"><mat-icon>close</mat-icon></button> }
+      @if (buscandoProveedor()) { <mat-spinner matSuffix diameter="18"></mat-spinner> } @else if (proveedorSeleccionado()) { <button matSuffix mat-icon-button type="button" aria-label="Quitar proveedor seleccionado" (click)="limpiarProveedorSeleccionado()"><mat-icon aria-hidden="true">close</mat-icon></button> }
       <mat-autocomplete #autoProveedor="matAutocomplete" [displayWith]="displayProveedor" (optionSelected)="onProveedorSeleccionado($event)">
         @for (p of opcionesProveedor(); track p.id) { <mat-option [value]="p"><strong>{{ p.nombre }}</strong><span class="opcion-detalle">{{ p.documento || p.telefono || '' }}</span></mat-option> }
       </mat-autocomplete>

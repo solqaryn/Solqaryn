@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: agrega el nombre accesible al botón de quitar proveedor en Compras. Conserva icono y comportamiento; sin cambios en permisos ni persistencia. La revalidación comprueba el nombre con proveedor seleccionado.
+
 - 2026-12-17 · QA-UI-02: prueba de Edición de compra en QA con borrador ficticio, catálogos de lectura y cálculo simulado en navegador. Ninguna escritura comercial sale del navegador.
 
 - 2026-12-17 · QA-UI-02: Detalle de compra conciliado con Tab y Shift+Tab en QA desplegado a 390/1280, cero escrituras. [Verificación](https://github.com/solqaryn/Solqaryn/actions/runs/50053353596/job/154305185240). Quedan 21.

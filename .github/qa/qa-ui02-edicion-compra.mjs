@@ -114,6 +114,7 @@ try{
       }else await expect(input).toHaveValue(data[field]);
       await expect(input).toBeEnabled();
       await expect(host.locator('.totales .total')).toContainText('25');
+      await expect(host.getByRole('button',{name:'Quitar proveedor seleccionado',exact:true})).toBeVisible();
       await expect.poll(()=>item.simulatedCalculation).toBeGreaterThan(0);
       await expect.poll(()=>catalogHits.size).toBe(catalogs.size);
       phase='first-keyboard-pass';

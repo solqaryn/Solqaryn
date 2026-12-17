@@ -490,6 +490,15 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
     }), { message: 'El enlace Volver a compras debe seguir visible al retroceder con el teclado' }).toBe(true);
     console.log('QAUI02_COMPRA_VOLVER=PASS width=' + await page.evaluate(() => innerWidth));
   }
+  if (settled && /^\/compras\/\d+\/editar$/.test(route)) {
+    const form = page.locator('app-compra-form');
+    if (await form.locator('.proveedor-existente').isVisible()) {
+      const quitar = form.getByRole('button', { name: 'Quitar proveedor seleccionado', exact: true });
+      await expect(quitar).toBeVisible();
+      await expect(quitar.locator('mat-icon')).toHaveAttribute('aria-hidden', 'true');
+      console.log('QAUI02_COMPRA_PROVEEDOR=PASS width=' + await page.evaluate(() => innerWidth));
+    }
+  }
   if (route.startsWith('/tienda')) await auditGeometry(page, route, mobile);
   if (route !== '/' && !route.startsWith('/tienda') && route !== '/login') {
     await auditGeometry(page, route, mobile);
