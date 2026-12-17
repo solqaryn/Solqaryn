@@ -65,9 +65,8 @@ try{
   const id=2147483646;
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
   const routes=[
-    ['categorias','app-categoria-form','Editar categoría',{nombre:'Categoría QA Accesibilidad',activa:true,descripcion:'Categoría simulada'},true],
-    ['tipo-clientes','app-tipo-cliente-form','Editar Clasificación',{nombre:'Clasificación QA Accesibilidad',codigo:'QA-A11Y',activo:true,esSistema:false,esPredeterminado:false,colorHex:'#345678',orden:10,descripcion:'Clasificación simulada'},false],
-    ['proveedores','app-proveedor-form','Editar Proveedor',{nombre:'Proveedor QA Accesibilidad',activo:true,telefono:null,correo:null,documento:null,direccion:null},false]
+    ['descuentos','app-descuento-form','Editar descuento',{nombre:'Descuento QA Accesibilidad',tipo:'Porcentaje',valor:5,prioridad:1,activo:true,requiereAprobacion:false,acumulable:false,productoIds:[],categoriaIds:[],clienteIds:[],rolIds:[]},false],
+    ['impuestos','app-impuesto-form','Editar impuesto',{nombre:'Impuesto QA Accesibilidad',codigo:'QA-A11Y',tipo:'Porcentaje',tasa:15,prioridad:1,activo:true,incluidoEnPrecio:false,seCalculaAntesDescuento:false,acumulativo:false,requiereRetencion:false,productoIds:[],categoriaIds:[],clienteExentoIds:[],proveedorExentoIds:[],operaciones:['Venta']},false]
   ];
   for(const [kind] of routes)qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
   for(const width of [390,1280])for(const [kind,tag,title,data,gallery] of routes){
@@ -113,13 +112,13 @@ try{
     finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=6 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=4 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===6&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===4&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===6&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===4&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
