@@ -2,6 +2,8 @@
 
 ## 2026-12-16 — QA-UI-02: topología de inventario
 
+- Conciliación QA desplegado: 6/6, sin hallazgos ni escrituras, en los tres formularios y ambos tamaños; quedan 30 rutas sin medición.
+
 - Añade el tramo de edición de Sucursales, Almacenes y Ubicaciones a 390/1280 px sobre el QA ya desplegado. Solo datos sintéticos de lectura, incluido el contexto de los selectores. No se modifica la aplicación ni se dispara Vercel.
 
 ## 2026-12-16 — QA-UI-02: revalidación móvil fiscal sin despliegue
