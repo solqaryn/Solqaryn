@@ -4,6 +4,7 @@ import { FIXTURE_ENV } from './qa-route-fixtures';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
 
 const manifest: RouteFixtureManifest = JSON.parse(process.env[FIXTURE_ENV] ?? '{}');
+const localApi = new Set(['http://127.0.0.1:5005','http://localhost:5005']);
 const routes = ['/descuentos/1/editar', '/impuestos/1/editar'] as const;
 
 for (const route of routes) {
@@ -22,12 +23,12 @@ for (const route of routes) {
     await page.route('**/*', async requestRoute => {
       const req = requestRoute.request();
       const u = new URL(req.url());
-      if (localLoginAllowed && req.method()==='POST' && u.origin==='http://127.0.0.1:5005' && u.pathname==='/api/auth/login') {
+      if (localLoginAllowed && req.method()==='POST' && localApi.has(u.origin) && u.pathname==='/api/auth/login') {
         localLoginAllowed=false;
         return requestRoute.continue();
       }
       if (!['GET','HEAD','OPTIONS'].includes(req.method())) { writes++; return requestRoute.abort(); }
-      if (u.origin !== 'http://127.0.0.1:4200' && u.origin !== 'http://127.0.0.1:5005') return requestRoute.abort();
+      if (u.origin !== 'http://127.0.0.1:4200' && !localApi.has(u.origin)) return requestRoute.abort();
       return requestRoute.continue();
     });
     await page.setViewportSize({ width:390, height:900 });
@@ -39,7 +40,10 @@ for (const route of routes) {
     await form.locator('input[autocomplete="username"]').fill(username);
     await form.locator('input[autocomplete="current-password"]').fill(password);
     const [auth]=await Promise.all([
-      page.waitForResponse(r=>r.url()==='http://127.0.0.1:5005/api/auth/login'&&r.request().method()==='POST'),
+      page.waitForResponse(r=>{
+        const u=new URL(r.url());
+        return localApi.has(u.origin)&&u.pathname==='/api/auth/login'&&r.request().method()==='POST';
+      },{timeout:20000}),
       form.locator('button[type="submit"]').click()
     ]);
     expect(auth.ok()).toBe(true);
