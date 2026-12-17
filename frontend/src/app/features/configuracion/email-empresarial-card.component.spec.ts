@@ -138,7 +138,7 @@ describe('N7.7.E correo empresarial UX', () => {
     httpMock.expectNone(request => request.url.includes('/email-empresarial/'));
     expect(component.items()).toEqual([]);
     expect(component.total()).toBe(0);
-    expect(component.error()).toBe('No existe un tenant verificado, permiso suficiente o un borrador válido.');
+    expect(component.error()).toBe('Verifica que estés en la empresa correcta, que tengas permiso y que el borrador sea válido.');
   });
 
   it('maps queue state labels and applies bounded filters', () => {

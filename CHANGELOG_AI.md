@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: alinea las pruebas de recibo no vigente y aviso de correo empresarial a la redacción del candidato. Se conservan sus aserciones y el código de producto.
+
 - 2026-12-17 · QA-UI-04: alinea el validador estático de Fase 12 con la etiqueta de recompra ya aprobada para el candidato. Sin cambios funcionales ni despliegue.
 
 - 2026-12-17 · QA-UI-04: alinea las expectativas de texto de Tienda con la redacción nueva y mantiene las comprobaciones de navegación y recompra.

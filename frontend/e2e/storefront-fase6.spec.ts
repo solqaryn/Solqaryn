@@ -603,7 +603,7 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     await page.goto('/tienda/pedido/referencia-inexistente-123');
 
     await expect(page.getByRole('heading', { level: 1, name: 'No encontramos una confirmación vigente en esta sesión' })).toBeVisible();
-    await expect(page.getByText('No inventamos un estado de pedido cuando no podemos comprobarlo.')).toBeVisible();
+    await expect(page.getByText('La confirmación pudo vencer o haberse abierto en otro navegador. Si no finalizaste la compra en este navegador, no podemos comprobar aquí el estado del pedido.', { exact: true })).toBeVisible();
     await expect(page.locator('.success-icon')).toHaveCount(0);
   });
 
