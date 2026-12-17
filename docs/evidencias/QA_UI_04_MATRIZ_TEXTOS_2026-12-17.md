@@ -27,3 +27,9 @@ El primer bloque de navegador revisa título, etiquetas, botones y mensajes de c
 [4/4 aprobados](https://github.com/solqaryn/Solqaryn/actions/runs/50108827523/job/154499981242) a 390/1280 y cero escrituras. `/login`: títulos, etiquetas, botón de acceso y dos mensajes obligatorios mediante validación local. `/tienda`: títulos y controles públicos seleccionados, tildes y texto visible observado. Ambas páginas declaran español. Esto no acredita mensajes de autenticación del servidor ni cada estado posible de Tienda.
 
 Siguiente bloque publicado: cuatro formularios de Compras y Ventas, ocho combinaciones, comprobaciones dirigidas de nombres, acciones y caracteres sin guardar documentos.
+
+## Bloque 2 de navegador: Compras y Ventas
+
+[8/8 aprobados](https://github.com/solqaryn/Solqaryn/actions/runs/50109369445/job/154501886221) a 390/1280, cero escrituras. Se contrastaron títulos, acentos y etiquetas en `/ordenes-compra/nueva`, `/compras/nueva`, `/recepciones-compra/nueva` y `/ventas/nueva`. No se certifican todas las validaciones o estados dinámicos de esos formularios por esta muestra.
+
+Siguiente bloque publicado: términos financieros en Cuentas por cobrar y pagar, más mensajes de error y reintento en Asientos y Períodos contables con errores de lectura controlados en el navegador.

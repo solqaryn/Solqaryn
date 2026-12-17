@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: registra ocho casos aprobados de textos comerciales y publica el bloque de redacción financiera y error contable simulado por GET; no guarda ni despliega.
+
 - 2026-12-17 · QA-UI-04: concilia cuatro casos de textos y validación local de acceso/Tienda en QA; publica bloque de textos visibles de Compras y Ventas, sin escrituras ni despliegue.
 
 - 2026-12-17 · QA-UI-04: línea base de codificación aprobada y primer bloque de texto visible y validación local de acceso/Tienda preparado a 390/1280, sin escrituras ni despliegue.
