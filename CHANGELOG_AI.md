@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: cierra las siete correcciones verificadas en QA desplegado y publica el bloque público de Tienda sin nuevas compilaciones ni escrituras.
+
 - 2026-12-17 · QA-UI-04: registra la prevalidación y el despliegue de los siete textos, y publica la verificación de navegador de sólo lectura.
 
 - 2026-12-17 · QA-UI-04: publica prevalidación de sólo evidencia para las siete correcciones de texto. Reutiliza el cierre coordinado del commit `c8965a9ce029111d07699c957bee0bc28c8555fc`, sin repetir CI ni invocar Vercel.
