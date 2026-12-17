@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide edición de devolución a proveedor con borrador y recepción sintéticos, foco en Motivo a 390/1280 y sin guardado.
+
 - 2026-12-17 · QA-UI-02: concilia detalle de devolución a proveedor a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50080838114/job/154400839531). Quedan 16 rutas.
 
 - 2026-12-17 · QA-UI-02: mide detalle de devolución a proveedor con línea sintética y foco en «Volver» a 390/1280, sin ejecutar transiciones ni escribir datos.
