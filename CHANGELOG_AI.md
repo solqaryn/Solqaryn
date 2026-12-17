@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: reverifica edición de factura de proveedor en el dominio habitual de QA, nombre accesible de quitar línea y foco a 390/1280, sin escrituras.
+
 - 2026-12-17 · QA-UI-02: prevalidación de Vercel para Edición de factura de proveedor en QA con evidencia del cierre obligatorio y cuatro barridos del commit exacto, sin repetir pruebas ni desplegar desde el verificador.
 
 - 2026-12-17 · QA-UI-02: identificó el botón de quitar línea sin nombre en factura de proveedor (390/1280). Agrega nombre accesible por fila, conserva icono, comportamiento, permisos y datos; añade prueba.
