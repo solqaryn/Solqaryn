@@ -499,6 +499,17 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
       console.log('QAUI02_COMPRA_PROVEEDOR=PASS width=' + await page.evaluate(() => innerWidth));
     }
   }
+  if (settled && /^\/facturas-proveedor\/(?:nueva|\d+\/editar)$/.test(route)) {
+    const form = page.locator('app-factura-proveedor-form');
+    const lines = form.locator('.detail');
+    const count = await lines.count();
+    for (let i = 0; i < count; i++) {
+      const quitar = lines.nth(i).getByRole('button', { name: 'Quitar línea ' + (i + 1), exact: true });
+      await expect(quitar).toBeVisible();
+      await expect(quitar.locator('mat-icon')).toHaveAttribute('aria-hidden', 'true');
+    }
+    if (count > 0) console.log('QAUI02_FACTURA_PROVEEDOR_LINEA=PASS width=' + await page.evaluate(() => innerWidth));
+  }
   if (route.startsWith('/tienda')) await auditGeometry(page, route, mobile);
   if (route !== '/' && !route.startsWith('/tienda') && route !== '/login') {
     await auditGeometry(page, route, mobile);

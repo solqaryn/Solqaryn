@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: identificó el botón de quitar línea sin nombre en factura de proveedor (390/1280). Agrega nombre accesible por fila, conserva icono, comportamiento, permisos y datos; añade prueba.
+
 - 2026-12-17 · QA-UI-02: mide edición de factura de proveedor con factura, orden y catálogo sintéticos por GET; no guarda ni registra.
 
 - 2026-12-17 · QA-UI-02: detalle de factura de proveedor conciliado a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50064327729/job/154343006624). Quedan 19.

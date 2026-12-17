@@ -103,6 +103,7 @@ try{
       }else await expect(input).toHaveValue(data[field]);
       await expect(input).toBeEnabled();
       await expect(host.locator('input[formcontrolname="cantidadFacturada"]')).toHaveValue('2');
+      await expect(host.getByRole('button',{name:'Quitar línea 1',exact:true})).toBeVisible();
       await expect(host.locator('mat-select[formcontrolname="proveedorId"]')).toContainText('Proveedor sintético QA');
       await expect.poll(()=>catalogHits.size).toBe(catalogs.size);
       phase='first-keyboard-pass';
