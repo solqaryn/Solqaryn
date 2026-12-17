@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 — QA-UI-02: topología de inventario
+
+- Añade el tramo de edición de Sucursales, Almacenes y Ubicaciones a 390/1280 px sobre el QA ya desplegado. Solo datos sintéticos de lectura, incluido el contexto de los selectores. No se modifica la aplicación ni se dispara Vercel.
+
 ## 2026-12-16 — QA-UI-02: revalidación móvil fiscal sin despliegue
 
 - Conciliadas las dos rutas de edición fiscal con evidencia diferenciada de escritorio y móvil. QA desplegado aprobó 2/2 en móvil, con lecturas simuladas y cero escrituras; quedan 33 filas pendientes.

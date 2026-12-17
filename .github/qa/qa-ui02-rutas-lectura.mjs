@@ -64,23 +64,33 @@ try{
   stage='catalogos-sinteticos-solo-lectura';
   const id=2147483646;
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
+  const tenantId=Number(tenant), fixtureDate='2026-12-16T00:00:00Z';
+  const stamps={fechaCreacion:fixtureDate,fechaActualizacion:fixtureDate};
+  const sucursal={id,empresaId:tenantId,codigo:'QA-A11Y-S',nombre:'Sucursal QA Accesibilidad',zonaHoraria:'America/Tegucigalpa',activa:true,...stamps};
+  const almacen={id,sucursalId:id,sucursalCodigo:sucursal.codigo,sucursalNombre:sucursal.nombre,codigo:'QA-A11Y-A',nombre:'Almacén QA Accesibilidad',tipo:'Bodega',activo:true,...stamps};
+  const ubicacion={id,almacenId:id,almacenCodigo:almacen.codigo,almacenNombre:almacen.nombre,ubicacionPadreId:null,codigo:'QA-A11Y-U',nombre:'Ubicación QA Accesibilidad',tipo:'Pasillo',activa:true,...stamps};
   const routes=[
-    ['descuentos','app-descuento-form','Editar descuento',{nombre:'Descuento QA Accesibilidad',tipo:'Porcentaje',valor:5,prioridad:1,activo:true,requiereAprobacion:false,acumulable:false,productoIds:[],categoriaIds:[],clienteIds:[],rolIds:[]},false],
-    ['impuestos','app-impuesto-form','Editar impuesto',{nombre:'Impuesto QA Accesibilidad',codigo:'QA-A11Y',tipo:'Porcentaje',tasa:15,prioridad:1,activo:true,incluidoEnPrecio:false,seCalculaAntesDescuento:false,acumulativo:false,requiereRetencion:false,productoIds:[],categoriaIds:[],clienteExentoIds:[],proveedorExentoIds:[],operaciones:['Venta']},false]
+    ['sucursales','app-sucursal-form','Editar sucursal',sucursal,true,new Map([['/api/empresas',[{id:tenantId,nombre:'Empresa sintética QA',activa:true}]]])],
+    ['almacenes','app-almacen-form','Editar almacén',almacen,true,new Map([['/api/sucursales/activas',[sucursal]],['/api/almacenes/tipos',[{codigo:'Bodega',nombre:'Bodega'}]]])],
+    ['ubicaciones-almacen','app-ubicacion-almacen-form','Editar ubicación',ubicacion,true,new Map([['/api/almacenes/activos',[almacen]],['/api/ubicaciones-almacen/tipos',[{codigo:'Pasillo',nombre:'Pasillo'}]],['/api/ubicaciones-almacen/activas?almacenId='+id,[]]])]
   ];
   for(const [kind] of routes)qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
-  for(const width of [390])for(const [kind,tag,title,data,gallery] of routes){
+  for(const width of [390,1280])for(const [kind,tag,title,data,gallery,catalogs] of routes){
     const route='/'+kind+'/1/editar',url='/'+kind+'/'+id+'/editar',api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
-    let phase='navigation',hits=0;
+    let phase='navigation',hits=0;const catalogHits=new Set();
     const mock=async r=>{
       const req=r.request(),h=await req.allHeaders(),u=new URL(req.url());
-      if(req.method()!=='GET'||u.origin!==base||u.search||h['x-empresa-id']!==tenant||!h.authorization?.startsWith('Bearer '))return r.fallback();
-      const entry=u.pathname===api?{id,...data}:gallery&&u.pathname===api+'/imagenes'?{version:'QA-LECTURA',imagenes:[]}:null;
+      if(req.method()!=='GET'||u.origin!==base||h['x-empresa-id']!==tenant||!h.authorization?.startsWith('Bearer '))return r.fallback();
+      const key=u.pathname+u.search;
+      const entry=key===api?data:gallery&&key===api+'/imagenes'?{version:'QA-LECTURA',imagenes:[]}:catalogs.get(key);
+      if(catalogs.has(key))catalogHits.add(key);
       if(!entry)return r.fallback();
-      if(u.pathname===api)hits++;
+      if(key===api)hits++;
       return r.fulfill({status:200,contentType:'application/json',headers:{'x-solqaryn-environment':'QA','cache-control':'no-store'},body:JSON.stringify({success:true,data:entry})});
     };
+    const catalogMatchers=[...catalogs.keys()].map(key=>u=>u.href===base+key);
+    for(const matches of catalogMatchers)await page.route(matches,mock);
     await page.route(resource,mock);
     if(gallery)await page.route(resource+'/imagenes',mock);
     try{
@@ -93,6 +103,7 @@ try{
       await expect(host.getByRole('heading',{name:title,level:1,exact:true})).toBeVisible();
       await expect(input).toHaveValue(data.nombre);
       await expect(input).toBeEnabled();
+      await expect.poll(()=>catalogHits.size).toBe(catalogs.size);
       phase='audit';item.measurement=await auditQaUi02(page);
       for(let i=0;i<100;i++){
         await page.keyboard.press('Tab');
@@ -119,16 +130,16 @@ try{
       if(!item.contentFocus?.named||!item.contentFocus?.unobscured||!item.contentFocus?.focusVisible)
         item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
     }catch(error){item.failure=error.name;item.phase=phase;delete item.measurement;}
-    finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);item.mockReads=hits;}
+    finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);for(const matches of catalogMatchers)await page.unroute(matches,mock);item.mockReads=hits;item.catalogReads=catalogHits.size;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=6 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===6&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===6&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
