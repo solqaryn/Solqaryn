@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: conserva diez resultados comerciales y corrige el selector de las dos etiquetas de motivo para repetir cuatro comprobaciones. Sin escrituras ni despliegue.
+
 - 2026-12-17 · QA-UI-04: concilia catorce pruebas de detalle operativo y añade comprobaciones de textos condicionados de Cotizaciones, Pedidos y Ventas. Sin escrituras ni despliegue.
 
 - 2026-12-17 · QA-UI-04: concilia 22 comprobaciones de Reportes y prepara siete detalles operativos con lecturas simuladas. Conserva cinco casos de redacción técnica pendientes. Sin escrituras ni despliegue.
