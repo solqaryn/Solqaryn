@@ -1,4 +1,4 @@
-name: QA - Accesibilidad inventario: edición conteo y detalle reserva
+name: 'QA - Accesibilidad inventario: edición conteo y detalle reserva'
 on:
   push:
     branches: [qa]
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '080eb4860e8b642fa98ca19e43ea9c2107701d4c' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bd06687a734447a35e4198d483efa633850407c7' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 080eb4860e8b642fa98ca19e43ea9c2107701d4c
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-inventario-conteo-edicion-reserva-detalle.mjs' '.github/workflows/qa-ui02-inventario-conteo-edicion-reserva-detalle.yml' 'CHANGELOG_AI.md' 'docs/evidencias/QA_UI_02_COBERTURA_150_RUTAS_2026-12-16.md' | LC_ALL=C sort)"
+          test "$(git rev-parse HEAD^)" = bd06687a734447a35e4198d483efa633850407c7
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-inventario-conteo-edicion-reserva-detalle.yml' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet 8b138de959602d0c15f208f9746e599a4b1dd5ae HEAD -- frontend

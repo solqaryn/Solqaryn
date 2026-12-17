@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: corrige sintaxis YAML del nombre de la corrida agrupada; sin cambios de aplicación, escenarios o controles.
+
 - 2026-12-17 · QA-UI-02: detalle de conteo aprobado 2/2 sin escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50094739693/job/154450149255). Quedan siete rutas. Agrupa la siguiente verificación de edición de conteo y detalle de reserva, con evidencia separada por ruta, sin despliegues.
 
 - 2026-12-17 · QA-UI-02: mide detalle de conteo de inventario con línea sintética y foco en región de tabla a 390/1280, sin capturar cantidades ni escribir datos.
