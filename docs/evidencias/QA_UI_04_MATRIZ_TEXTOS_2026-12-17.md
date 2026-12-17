@@ -156,3 +156,9 @@ Dieciséis rutas a 390/1280. Incluye detalle y variantes de Producto; alta/edici
 ## Bloque 16: últimas pantallas del primer barrido dirigido (en verificación)
 
 Dieciséis pantallas y 32 comprobaciones: altas y ediciones de documentos, detalle de Compra y Factura de proveedor, conciliación de orden, Factura y Pagos. En Factura y Pagos sólo se lee el documento sintético de la empresa QA autorizada, sin exponer datos en el registro; los demás detalles y el cálculo de edición de compra son simulados en navegador. No se envía, guarda, emite ni cobra nada. Completar estas rutas no sustituye el cierre editorial ni la verificación de mensajes dinámicos no cubiertos.
+
+[32/32 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50135642832/job/154594330970), dieciséis pantallas, cero escrituras. Las pruebas incluyeron discrepancias de conciliación, edición de compras con cálculo simulado, apertura de factura y saldo pendiente sin registrar pagos. Se cotejaron los resultados individuales de todos los bloques con el manifiesto: **149 pantallas con 298 pares únicos, y una redirección**, sin duplicar las catorce revalidaciones de la corrección anterior. [Matriz por ruta](QA_UI_04_CONCILIACION_150_RUTAS_2026-12-17.md).
+
+## Conciliación editorial y mensajes dinámicos (abierto)
+
+Se publica en QA un clasificador de la cola original: conserva las 30 señales internas verificadas, y separa las 213 restantes en terminología, posible inglés visible y diagnósticos técnicos para decidir cada caso. La clasificación no da los textos por aprobados. Siguen pendientes los textos de Evaluación de proveedores y Preparación y despacho, y la evidencia de mensajes reales de éxito, advertencia, error y validación no cubiertos por el primer barrido.

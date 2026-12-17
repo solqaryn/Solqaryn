@@ -1,0 +1,39 @@
+name: QA-UI-04 Conciliación editorial
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui04-conciliacion-editorial.yml'
+permissions:
+  contents: read
+jobs:
+  baseline:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '193d28fa273ded81c86164f25031a20c6aa3533e' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Identidad y alcance de QA sin cambios de aplicación
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '193d28fa273ded81c86164f25031a20c6aa3533e'
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui04-conciliacion-editorial.yml' '.github/qa/qa-ui04-conciliacion-editorial.mjs' 'docs/evidencias/QA_UI_04_CONCILIACION_150_RUTAS_2026-12-17.md' 'docs/evidencias/QA_UI_04_MATRIZ_TEXTOS_2026-12-17.md' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
+          git diff --quiet HEAD^ HEAD -- frontend backend scripts AGENTS.md .agents docs/PROJECT_SCOPE_LOCK.md frontend/vercel.json render.yaml
+          node scripts/verify-project-scope.mjs
+      - name: Conciliar 150 rutas y separar la cola editorial
+        run: node '.github/qa/qa-ui04-conciliacion-editorial.mjs'
+      - name: Publicar evidencia de la línea base
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui04-conciliacion-editorial
+          path: ${{ runner.temp }}/qa-ui04-conciliacion-editorial.json
+          if-no-files-found: warn
+          retention-days: 14
