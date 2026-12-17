@@ -6,8 +6,8 @@ Fuente: [clasificador del inventario original](https://github.com/solqaryn/Solqa
 |---|---:|
 | Referencia interna o formato técnico | 34 |
 | Término admitido en este contexto | 76 |
-| Corrección ya verificada en navegador QA | 8 |
-| Corrección incluida; falta verificar en navegador QA | 14 |
+| Corrección ya verificada en navegador QA | 10 |
+| Corrección incluida; falta verificar en navegador QA | 12 |
 | Rastrear consumo o ajustar redacción; sigue pendiente | 78 |
 
 Las dos descripciones operativas adicionales (Evaluación de proveedores y Preparación y despacho) también pasaron en móvil y escritorio. Se conservan únicamente los cuatro casos aprobados de esa [corrida parcial](https://github.com/solqaryn/Solqaryn/actions/runs/50163702417/job/154693163534). Estas comprobaciones no suman rutas nuevas al inventario de 150.
@@ -217,8 +217,8 @@ Las dos descripciones operativas adicionales (Evaluación de proveedores y Prepa
 | 199 | [storefront-producto.component.html:204](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront-producto.component.html#L204) | stock | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50161710565/job/154686169255) |
 | 200 | [storefront.catalog.ts:41](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront.catalog.ts#L41) | stock | Referencia interna o formato técnico |
 | 201 | [storefront.catalog.ts:87](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront.catalog.ts#L87) | sku | Referencia interna o formato técnico |
-| 202 | [storefront.component.html:187](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront.component.html#L187) | checkout | Corrección visible incluida; falta verificar en QA |
-| 203 | [storefront.component.html:193](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront.component.html#L193) | checkout | Corrección visible incluida; falta verificar en QA |
+| 202 | [storefront.component.html:187](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront.component.html#L187) | checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50171656301/job/154721001129) |
+| 203 | [storefront.component.html:193](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/storefront/storefront.component.html#L193) | checkout | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50171656301/job/154721001129) |
 | 204 | [venta-detail.component.html:15](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/ventas/venta-detail.component.html#L15) | sku | Término admitido en este contexto |
 | 205 | [venta-detail.component.ts:121](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/ventas/venta-detail.component.ts#L121) | stock | Término admitido en este contexto |
 | 206 | [venta-form.component.html:67](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/ventas/venta-form.component.html#L67) | sku, stock | [Verificada en navegador QA](https://github.com/solqaryn/Solqaryn/actions/runs/50167067082/job/154704985974) |
