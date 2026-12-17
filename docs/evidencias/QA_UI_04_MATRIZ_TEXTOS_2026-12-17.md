@@ -132,3 +132,9 @@ Nueve rutas en dos tamaños: Productos, Ofertas, Categorías, Carrito, Finalizar
 ## Bloque 12: Catálogos, perfil y administración (en verificación)
 
 Diez rutas a 390 y 1280 px: Dashboard, Productos, Colores, Tallas, Marcas, Modelos, Cargas masivas, Auditoría, Configuración y Perfil. Se verifican títulos, etiquetas y texto al filtrar sin coincidencias en los cuatro catálogos. No se importan archivos, guardan ajustes, modifican cuentas ni tocan integraciones.
+
+[20/20 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50129959203/job/154574291602), diez rutas a 390/1280, identidad QA y cero escrituras. Incluye títulos y etiquetas y, para Colores, Tallas, Marcas y Modelos, mensajes sin coincidencias. No se prueban persistencia ni integraciones. Acumulado dirigido: **184 pares únicos en 92 rutas**; faltan 57 pantallas sin pruebas dirigidas. La raíz ya está conciliada como redirección.
+
+## Bloque 13: Operación y Finanzas (en verificación)
+
+Once rutas y 22 pruebas a 390/1280. Se contrastan títulos, etiquetas y descripciones en Compras, Ventas, Recepciones, Preparación, Evaluación de proveedores, Finanzas, Plan de cuentas, Cuentas bancarias, Kardex y Costeo. Se dejan marcados términos operativos de Evaluación y Preparación para revisión, separados del resultado de que el texto aparece. No se guarda ni se despliega.

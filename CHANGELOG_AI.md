@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia veinte comprobaciones de Catálogos y Perfil; publica el bloque de Operación y Finanzas en QA existente.
+
 - 2026-12-17 · QA-UI-04: concilia 18 comprobaciones de Tienda y publica 20 comprobaciones de catálogos, perfil y administración; sin despliegue.
 
 - 2026-12-17 · QA-UI-04: cierra las siete correcciones verificadas en QA desplegado y publica el bloque público de Tienda sin nuevas compilaciones ni escrituras.
