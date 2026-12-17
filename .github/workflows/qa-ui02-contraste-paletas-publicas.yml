@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '88347e1d5dee6d9d0298189168d922f1fd0b3d71' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0f73ed065eb9c137abcb9c6aea8aac9655718beb' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 88347e1d5dee6d9d0298189168d922f1fd0b3d71
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-contraste-paletas-publicas.yml' '.github/qa/qa-ui02-contraste-paletas-publicas.mjs' 'CHANGELOG_AI.md' 'docs/evidencias/QA_UI_02_VERIFICACION_TRANSVERSAL_2026-12-17.md' | LC_ALL=C sort)"
+          test "$(git rev-parse HEAD^)" = 0f73ed065eb9c137abcb9c6aea8aac9655718beb
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-contraste-paletas-publicas.yml' '.github/qa/qa-ui02-contraste-paletas-publicas.mjs' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet 8b138de959602d0c15f208f9746e599a4b1dd5ae HEAD -- frontend
