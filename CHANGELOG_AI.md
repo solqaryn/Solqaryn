@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — QA-UI-02: vistas públicas de Cuenta de Tienda y redirección raíz
+
+- Pasaron cuatro casos de ruta/ancho en QA anónimo, sin escrituras: raíz como alias de Inicio de sesión y Cuenta de Tienda en modo invitado, vistas de ingreso y registro. No se crearon cuentas ni se enviaron formularios; queda fuera la cuenta autenticada. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49937138156/job/153915459971). Quedan 41 rutas sin medir.
+
 ## 2026-12-16 Honduras — QA-UI-02: conciliación de Configuración de la empresa
 
 - El formulario empresarial pasó a 390 y 1280 px, sin hallazgos ni escrituras. El foco permaneció visible, nombrado y sin obstrucción tras estabilizar el desplazamiento nativo; el muestreo inicial inmediato observaba el campo aún fuera de pantalla. Sin cambios de aplicación, integraciones ni certificación funcional. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49936409751/job/153912925722). Quedan 43 rutas sin medir.
