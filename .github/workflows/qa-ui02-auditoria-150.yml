@@ -1,4 +1,4 @@
-name: QA - Accesibilidad de 150 rutas
+name: QA - Diagnóstico móvil fiscal aislado
 on:
   push:
     branches: [qa]
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   audit:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '308ecbef8644719c992f98c61f5a4f3058a274a3' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0a21101595a047a5ab4a563325af6ce99f3e913d' && github.run_attempt == 1
     name: Accesibilidad de rutas - ${{ matrix.widths }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        widths: ['390', '1280']
+        widths: ['390']
     services:
       mysql:
         image: mysql:8.4
@@ -81,8 +81,8 @@ jobs:
           esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 308ecbef8644719c992f98c61f5a4f3058a274a3
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-auditoria-150.yml' | sort)"
+          test "$(git rev-parse HEAD^)" = 0a21101595a047a5ab4a563325af6ce99f3e913d
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui02-auditoria-150.yml' 'frontend/e2e/qa-ui02-foco-fiscal-local.spec.ts' | sort)"
           gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha' | grep -Fx "$GITHUB_SHA"
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -161,7 +161,7 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              npx playwright test e2e/responsive-global.spec.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0
+              npx playwright test e2e/qa-ui02-foco-fiscal-local.spec.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0
               exit 0
             fi
             sleep 1
