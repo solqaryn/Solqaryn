@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia cuatro casos de textos y validación local de acceso/Tienda en QA; publica bloque de textos visibles de Compras y Ventas, sin escrituras ni despliegue.
+
 - 2026-12-17 · QA-UI-04: línea base de codificación aprobada y primer bloque de texto visible y validación local de acceso/Tienda preparado a 390/1280, sin escrituras ni despliegue.
 
 - 2026-12-17 · QA-UI-04: actualiza el diff exacto permitido del reintento a sus dos archivos reales. Mantiene activo el Scope Lock y no cambia la aplicación.

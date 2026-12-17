@@ -21,3 +21,9 @@ La corrida inicial lee código versionado, no datos de clientes, y reporta sólo
 [Corrida aprobada](https://github.com/solqaryn/Solqaryn/actions/runs/50108686292/job/154499483754), revisión `5a5bfcd7849ed17c2aca18b671604e1151ac93f4`: **987 archivos**, 0 con UTF-8 inválido y 0 coincidencias de corrupción textual en el detector. 243 ubicaciones candidatas para revisión editorial (no son defectos confirmados). El manifiesto contiene 150 rutas canónicas únicas. Estos resultados no verifican texto que sólo aparece en ejecución o datos de entrada.
 
 El primer bloque de navegador revisa título, etiquetas, botones y mensajes de campos obligatorios en Inicio de sesión, y títulos y acciones en Tienda pública, a 390 y 1280 px. No envía formularios ni llama integraciones.
+
+## Bloque 1 de navegador: acceso y Tienda
+
+[4/4 aprobados](https://github.com/solqaryn/Solqaryn/actions/runs/50108827523/job/154499981242) a 390/1280 y cero escrituras. `/login`: títulos, etiquetas, botón de acceso y dos mensajes obligatorios mediante validación local. `/tienda`: títulos y controles públicos seleccionados, tildes y texto visible observado. Ambas páginas declaran español. Esto no acredita mensajes de autenticación del servidor ni cada estado posible de Tienda.
+
+Siguiente bloque publicado: cuatro formularios de Compras y Ventas, ocho combinaciones, comprobaciones dirigidas de nombres, acciones y caracteres sin guardar documentos.
