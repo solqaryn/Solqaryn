@@ -64,19 +64,16 @@ try{
   stage='catalogos-sinteticos-solo-lectura';
   const id=2147483646;
   const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
-  const tenantId=Number(tenant), fixtureDate='2026-12-16T00:00:00Z';
-  const stamps={fechaCreacion:fixtureDate,fechaActualizacion:fixtureDate};
-  const sucursal={id,empresaId:tenantId,codigo:'QA-A11Y-S',nombre:'Sucursal QA Accesibilidad',zonaHoraria:'America/Tegucigalpa',activa:true,...stamps};
-  const almacen={id,sucursalId:id,sucursalCodigo:sucursal.codigo,sucursalNombre:sucursal.nombre,codigo:'QA-A11Y-A',nombre:'Almacén QA Accesibilidad',tipo:'Bodega',activo:true,...stamps};
-  const ubicacion={id,almacenId:id,almacenCodigo:almacen.codigo,almacenNombre:almacen.nombre,ubicacionPadreId:null,codigo:'QA-A11Y-U',nombre:'Ubicación QA Accesibilidad',tipo:'Pasillo',activa:true,...stamps};
+  const cliente={id,nombre:'Cliente sintético QA',activo:true,totalVentas:0,totalVendido:0,tipoClienteId:id,tipoClienteNombre:'Tipo sintético QA'};
+  const usuario={id,nombreUsuario:'usuario.sintetico.qa',nombreCompleto:'Usuario sintético QA',rol:'Operador',rolId:id,rolNombre:'Rol sintético QA',activo:true,bloqueado:false,fechaCreacion:'2026-12-16T00:00:00Z'};
   const routes=[
-    ['sucursales','app-sucursal-form','Editar sucursal',sucursal,true,new Map([['/api/empresas',[{id:tenantId,nombre:'Empresa sintética QA',activa:true}]]])],
-    ['almacenes','app-almacen-form','Editar almacén',almacen,true,new Map([['/api/sucursales/activas',[sucursal]],['/api/almacenes/tipos',[{codigo:'Bodega',nombre:'Bodega'}]]])],
-    ['ubicaciones-almacen','app-ubicacion-almacen-form','Editar ubicación',ubicacion,true,new Map([['/api/almacenes/activos',[almacen]],['/api/ubicaciones-almacen/tipos',[{codigo:'Pasillo',nombre:'Pasillo'}]],['/api/ubicaciones-almacen/activas?almacenId='+id,[]]])]
-  ];
-  for(const [kind] of routes)qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
-  for(const width of [390,1280])for(const [kind,tag,title,data,gallery,catalogs] of routes){
-    const route='/'+kind+'/1/editar',url='/'+kind+'/'+id+'/editar',api='/api/'+kind+'/'+id,resource=base+api;
+    ['clientes','app-cliente-form','Editar Cliente',cliente,false,new Map([['/api/tipo-clientes/activos',[{id,nombre:cliente.tipoClienteNombre,activo:true,colorHex:'#334155'}]],['/api/creditos-clientes/cliente/'+id,[]]]),'nombre'],
+    ['usuarios','app-usuario-detail','Detalle de usuario',usuario,false,new Map(),null],
+    ['usuarios','app-usuario-form','Editar usuario',usuario,false,new Map(g.data.esAdministrador||g.data.permisos.includes('Usuarios:AsignarRol')?[['/api/roles?incluirEliminados=false',[{id,nombre:usuario.rolNombre,activo:true,esAdministrador:false}]]]:[]),'nombreCompleto']
+  ];  for(const kind of new Set(routes.map(r=>r[0])))qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
+  for(const width of [390,1280])for(const [kind,tag,title,data,gallery,catalogs,field] of routes){
+    const suffix=field===null?'':'/editar';
+    const route='/'+kind+'/1'+suffix,url='/'+kind+'/'+id+suffix,api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
     let phase='navigation',hits=0;const catalogHits=new Set();
     const mock=async r=>{
@@ -99,9 +96,13 @@ try{
       qa(r);assert(doc?.ok()&&hits>0);
       await page.waitForURL(u=>u.origin===base&&u.pathname===url);
       phase='visible-fixture';
-      const host=page.locator(tag),input=host.locator('[formcontrolname="nombre"]');
+      const host=page.locator(tag),input=field===null?host.getByRole('link',{name:'Volver a usuarios',exact:true}):host.locator('[formcontrolname="'+field+'"]');
       await expect(host.getByRole('heading',{name:title,level:1,exact:true})).toBeVisible();
-      await expect(input).toHaveValue(data.nombre);
+      if(field===null){
+        await expect(host.getByRole('heading',{name:data.nombreCompleto,level:2,exact:true})).toBeVisible();
+        await expect(host.getByText(data.rolNombre,{exact:true})).toBeVisible();
+        await expect(input).toHaveAttribute('href','/usuarios');
+      }else await expect(input).toHaveValue(data[field]);
       await expect(input).toBeEnabled();
       await expect.poll(()=>catalogHits.size).toBe(catalogs.size);
       phase='audit';item.measurement=await auditQaUi02(page);
@@ -124,7 +125,7 @@ try{
           return {...sample(),initial,settled};
         });
         const name=await input.ariaSnapshot();
-        item.contentFocus={...f,named:/^\s*- textbox "[^"]+"/.test(name)};
+        item.contentFocus={...f,named:(field===null?/^\s*- link "Volver a usuarios"/:/^\s*- textbox "[^"]+"/).test(name)};
         break;
       }
       if(!item.contentFocus?.named||!item.contentFocus?.unobscured||!item.contentFocus?.focusVisible)

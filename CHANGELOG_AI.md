@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 — QA-UI-02: Clientes y Usuarios
+
+- Comprueba edición de Clientes y detalle/edición de Usuarios en el QA publicado, con lecturas sintéticas, foco por teclado y sin guardar cuentas, roles ni datos comerciales.
+
 ## 2026-12-16 — QA-UI-02: topología de inventario
 
 - Conciliación QA desplegado: 6/6, sin hallazgos ni escrituras, en los tres formularios y ambos tamaños; quedan 30 rutas sin medición.
