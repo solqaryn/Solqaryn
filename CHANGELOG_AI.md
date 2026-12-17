@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: registra vacío de Cargas masivas y contraste aislado de éxito/advertencia a 390/1280, sin mutaciones. Revalida teclado y foco de los componentes compartidos sobre el despliegue vigente.
+
 - 2026-12-17 · QA-UI-02: documenta contraste público de Plataforma/Tienda con resultados de degradados así como las muestras complementarias. Inicia vacío real y estilos de éxito/advertencia aislados, sin mutaciones.
 
 - 2026-12-17 · QA-UI-02: reintenta únicamente texto sobre degradados de Inicio de sesión y Tienda mediante muestreo de píxeles del fondo realmente renderizado, sin cambiar CSS ni desplegar.
