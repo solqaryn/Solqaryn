@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: dos detalles públicos de Tienda verificados en 390/1280 con lecturas sintéticas, cero hallazgos y cero escrituras. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/50037024229/job/154249202582). Quedan 25.
+
 - 2026-12-17 · QA-UI-02: medición de detalle público de producto y categoría con GET sintéticos en QA desplegado; se bloquean escrituras y no se redespliega.
 
 - 2026-12-17 · QA-UI-02: conciliación de Clientes en QA desplegado, pruebas de 390/1280 sin hallazgos ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50035162702/job/154242765182). Quedan 27 rutas por medir.
