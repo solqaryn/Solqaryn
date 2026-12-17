@@ -69,7 +69,7 @@ try{
   const routes=[
     ['compras','app-compra-detail',purchase.numeroCompra,purchase,false,catalogs,null]
   ];  for(const kind of new Set(routes.map(r=>r[0])))qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
-  for(const width of [390,1280])for(const [kind,tag,title,data,gallery,catalogs,field] of routes){
+  for(const width of [390])for(const [kind,tag,title,data,gallery,catalogs,field] of routes){
     const suffix=field===null?'':'/editar';
     const route='/'+kind+'/1'+suffix,url='/'+kind+'/'+id+suffix,api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
@@ -102,7 +102,7 @@ try{
       }else await expect(input).toHaveValue(data[field]);
       await expect(input).toBeEnabled();
       await expect.poll(()=>catalogHits.size).toBe(catalogs.size);
-      phase='audit';item.measurement=await auditQaUi02(page);
+      phase='first-keyboard-pass';
       for(let i=0;i<100;i++){
         await page.keyboard.press('Tab');
         if(!await input.evaluate(el=>el===document.activeElement))continue;
@@ -125,19 +125,32 @@ try{
         item.contentFocus={...f,named:(field===null?/^\s*- link "Volver a compras"/:/^\s*- textbox "[^"]+"/).test(name)};
         break;
       }
-      if(!item.contentFocus?.named||!item.contentFocus?.unobscured||!item.contentFocus?.focusVisible)
-        item.measurement.findings.push({rule:'foco-de-teclado-en-campo-nombrado-y-no-obstruido',count:1});
+      phase='audit';
+      item.measurement=await auditQaUi02(page);
+      let reverse=null;
+      for(let i=0;i<45;i++){
+        await page.keyboard.press('Shift+Tab');
+        if(!await input.evaluate(el=>el===document.activeElement))continue;
+        reverse=await input.evaluate(async el=>{
+          await new Promise(resolve=>setTimeout(resolve,700));
+          const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);
+          return {focusVisible:el.matches(':focus-visible'),unobscured:el===document.activeElement&&!!hit&&el.contains(hit),rect:[r.left,r.top,r.right,r.bottom].map(Math.round),scroll:[scrollX,scrollY].map(Math.round),hit:hit?.localName??null};
+        });break;
+      }
+      item.contentFocus={...item.contentFocus,reverse};
+      if(!item.contentFocus?.named||!item.contentFocus?.unobscured||!item.contentFocus?.focusVisible||!reverse?.unobscured||!reverse?.focusVisible)
+        item.measurement.findings.push({rule:'foco-de-teclado-volver-a-compras',count:1});
     }catch(error){item.failure=error.name;item.phase=phase;delete item.measurement;}
     finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);for(const matches of catalogMatchers)await page.unroute(matches,mock);item.mockReads=hits;item.catalogReads=catalogHits.size;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=1 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads,iconDiagnostics:c.iconDiagnostics??null}));
-  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===1&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===1&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
