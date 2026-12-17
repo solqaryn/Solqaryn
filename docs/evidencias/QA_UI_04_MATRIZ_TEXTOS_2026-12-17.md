@@ -144,3 +144,9 @@ Once rutas y 22 pruebas a 390/1280. Se contrastan títulos, etiquetas y descripc
 ## Bloque 14: formularios y detalles de inventario (en verificación)
 
 Catorce rutas, veintiocho comprobaciones. Incluye altas, ediciones y detalles pendientes de transferencias, conteos, reservas, ajustes, existencias y trazabilidad, más la edición de producto. Se contrastan títulos y etiquetas, valores mostrados de registros simulados y el aviso local de motivo obligatorio. No se guarda nada ni hay nuevo despliegue.
+
+[28/28 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50131861609/job/154581043251) en catorce rutas a 390/1280, con identidad QA verificada y cero escrituras. Pasaron títulos y controles, datos simulados de formularios y detalles y el mensaje local «El motivo es obligatorio.» en alta de ajuste. Inventario ya no tiene rutas pendientes de este primer barrido dirigido. Acumulado: **234 pares únicos en 117 rutas**; faltan 32 pantallas sin pruebas dirigidas, con la raíz conciliada como redirección.
+
+## Bloque 15: edición de catálogos y administración (en verificación)
+
+Dieciséis rutas a 390/1280. Incluye detalle y variantes de Producto; alta/edición de Categoría y Tipo de cliente; edición de Sucursal, Almacén y Ubicación; Proveedores, Clientes, Usuarios y Roles; edición de Descuentos e Impuestos. Se contrastan títulos, etiquetas, textos y valores de registros simulados, y una validación local sin envío. No se cambian cuentas, permisos ni registros; no se despliega.
