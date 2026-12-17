@@ -47,3 +47,9 @@ Ocho rutas y dieciséis comprobaciones de encabezados, etiquetas, acciones y una
 [16/16 comprobaciones válidas](https://github.com/solqaryn/Solqaryn/actions/runs/50111958665/job/154511033287), móvil y escritorio, cero escrituras. Rutas: facturas y notas de crédito de proveedor, cotizaciones, pedidos, devoluciones de proveedor y de cliente, notas de crédito de cliente y alta de devolución de cliente. Se verificaron títulos, etiquetas y acciones; en esta última, el mensaje local «Venta requerida.» sin enviar el formulario. Acumulado dirigido: **36 comprobaciones en 18 rutas**.
 
 Bloque 5 publicado: diez listados de catálogos/administración con filtros de búsqueda y texto de lista vacía o sin coincidencias. No cambia registros.
+
+## Bloque 5 de navegador: búsqueda de catálogos y administración
+
+[20/20 aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50112693840/job/154513590380) a 390/1280 y cero escrituras: Categorías, Clientes, Proveedores, Clasificaciones, Sucursales, Almacenes, Ubicaciones, Descuentos, Impuestos y Roles. Se verificaron las etiquetas de búsqueda y el texto visible de lista vacía o sin coincidencias. Acumulado dirigido: **56 comprobaciones en 28 rutas**.
+
+Bloque 6 publicado: nueve formularios, dieciocho comprobaciones de validación local de campos obligatorios y formatos inválidos. No se envían formularios.

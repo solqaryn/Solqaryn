@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia veinte casos de filtros de catálogos; publica dieciocho verificaciones de mensajes de validación local, sin guardar ni desplegar.
+
 - 2026-12-17 · QA-UI-04: concilia los 16 casos de documentos comerciales y agrupa 20 pruebas de etiquetas y mensajes de búsqueda de catálogos. Sin escrituras ni despliegue.
 
 - 2026-12-17 · QA-UI-04: concilia los dos casos de error de Períodos contables y publica dieciséis comprobaciones de textos de documentos comerciales. Sin escrituras ni despliegue.
