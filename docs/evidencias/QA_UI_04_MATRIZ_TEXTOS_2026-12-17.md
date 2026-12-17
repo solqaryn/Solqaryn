@@ -33,3 +33,7 @@ Siguiente bloque publicado: cuatro formularios de Compras y Ventas, ocho combina
 [8/8 aprobados](https://github.com/solqaryn/Solqaryn/actions/runs/50109369445/job/154501886221) a 390/1280, cero escrituras. Se contrastaron títulos, acentos y etiquetas en `/ordenes-compra/nueva`, `/compras/nueva`, `/recepciones-compra/nueva` y `/ventas/nueva`. No se certifican todas las validaciones o estados dinámicos de esos formularios por esta muestra.
 
 Siguiente bloque publicado: términos financieros en Cuentas por cobrar y pagar, más mensajes de error y reintento en Asientos y Períodos contables con errores de lectura controlados en el navegador.
+
+## Bloque 3 de navegador: Finanzas y Contabilidad (parcial)
+
+[6/8 casos válidos](https://github.com/solqaryn/Solqaryn/actions/runs/50110117984/job/154504539595), identidad y cero escrituras acreditados. A 390/1280 pasaron los términos y acciones de `/cuentas-por-cobrar` y `/cuentas-por-pagar`, y la alerta de error contextual y «Reintentar» de `/asientos-contables`. Los dos casos de `/periodos-contables` no se midieron: el arnés esperaba una ruta de red distinta a la que el servicio de este módulo utiliza a través del proxy QA. El reintento se limita a los dos tamaños de Períodos, sin modificar el servicio ni descartar las seis pruebas válidas.
