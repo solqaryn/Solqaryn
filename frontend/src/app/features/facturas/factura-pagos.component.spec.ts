@@ -15,6 +15,7 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   const pago = { id: 3, anulado: false } as FacturaPago;
   const factura = { id: 1, estado: 'Emitida', numeroFactura: 'QA-1', moneda: 'USD', saldoPendiente: 100, cobroIdempotente: true, pagos: [pago] } as Factura;
   const service = { registrarPago: vi.fn(), recuperarPago: vi.fn(), anularPago: vi.fn() };
+  const online = { iniciar: vi.fn(), listar: vi.fn() };
   const permisos = { puede: vi.fn(() => true) };
   const tenant = { empresaIdVerificada: () => 1 };
   const snack = { open: vi.fn() };
@@ -27,7 +28,7 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }] });
     component = TestBed.runInInjectionContext(() => new FacturaPagosComponent(
       {} as ActivatedRoute, service as unknown as FacturaService, {} as MetodoPagoService,
-      {} as PagoOnlineService, tenant as unknown as TenantContextService, snack as unknown as MatSnackBar,
+      online as unknown as PagoOnlineService, tenant as unknown as TenantContextService, snack as unknown as MatSnackBar,
       alerts as unknown as AppAlertService
     ));
     component.factura.set(factura);
@@ -75,6 +76,18 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     expect(component.puedeIniciarPagoOnline()).toBe(false);
     component.pagoOnline.moneda = 'USD';
     expect(component.puedeIniciarPagoOnline()).toBe(true);
+  });
+  it('QA-UI-04 139: informa que falta el enlace HTTPS sin abrir proveedor', () => {
+    online.iniciar.mockReturnValue(of({success:true,data:{reutilizado:false,pago:{
+      id:7,empresaId:1,facturaId:factura.id,moneda:'USD',monto:25,proveedor:'demo',estado:1,urlPago:null
+    }}}));
+    online.listar.mockReturnValue(of({success:true,data:{items:[],total:0,pagina:1,tamanoPagina:25}}));
+    component.pagoOnline={monto:25,moneda:'USD',proveedor:'demo'};
+    component.iniciarPagoOnline();
+    expect(online.iniciar).toHaveBeenCalledTimes(1);
+    expect(component.iniciandoOnline()).toBe(false);
+    expect(component.errorOnline()).toBe('El proveedor aún no devolvió un enlace HTTPS para continuar con el pago.');
+    expect(service.registrarPago).not.toHaveBeenCalled();
   });
   it('expone solo los tres estados persistidos y rechaza fracciones inferiores al centavo', () => {
     expect(component.estadosOnline.map(item => item.value)).toEqual([1, 2, 3]);

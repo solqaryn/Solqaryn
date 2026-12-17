@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: agrega tres comprobaciones de componente y repite el caso dirigido de Correo sin red de aplicación. Sin cambios de producto ni despliegue.
 - 2026-12-17 · QA-UI-04: concilia la alerta de Plantillas y dos etiquetas de Pagos verificadas en móvil y escritorio con lecturas simuladas.
 - 2026-12-17 · QA-UI-04: verifica la alerta de Plantillas y dos etiquetas de Pagos con lecturas controladas en QA. No modifica la aplicación ni inicia cobros o envíos.
 - 2026-12-17 · QA-UI-04: registra tres textos de Cuenta de Tienda verificados con escenarios simulados y distingue los siete estados restantes.
