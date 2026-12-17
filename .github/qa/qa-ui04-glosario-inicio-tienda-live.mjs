@@ -58,12 +58,16 @@ try {
      phase='titulo';
      await expect(page.getByRole('heading',{name:/Todo lo que buscas,\s*sin complicar la compra\./,level:1})).toBeVisible({timeout:20000});
      const main=page.locator('#contenido-principal');
-     const exact=async label=>await expect(main.getByText(label,{exact:true})).toBeVisible({timeout:15000});
+     const section=main.locator('section[aria-labelledby="purchase-path-title"]');
+     const exact=async label=>await expect(section.getByText(label,{exact:true})).toBeVisible({timeout:15000});
      phase='texto-o-estado';
      await exact('Explora el catálogo, revisa los detalles y agrega tus productos al carrito. Antes de continuar, comprobamos precios y existencias.');
-     const step=main.locator('li').filter({has:main.getByText('Verifica tu compra',{exact:true})});
+     row.checks.push('DESCRIPCION_INICIO');
+     phase='paso-cuatro';
+     const step=section.getByRole('listitem').filter({has:page.getByText('Verifica tu compra',{exact:true})});
+     await expect(step.getByText('04',{exact:true})).toBeVisible();
      await expect(step.getByText('Continúa',{exact:true})).toBeVisible();
-     row.checks.push('DESCRIPCION_INICIO','PASO_CONTINUA');
+     row.checks.push('PASO_CONTINUA');
      assert(!/[\uFFFD]|[ÃÂ][\u0080-\u00BF]/u.test(await main.innerText()));
     }finally{await ctx.close();}
    }

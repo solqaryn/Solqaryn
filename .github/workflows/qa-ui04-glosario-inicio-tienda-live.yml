@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e11f322ecdfdb9f828c27e88c7874dd58dcf45b0' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'edd4d44ed4036f1376518544f4dbe455ef7762c0' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = e11f322ecdfdb9f828c27e88c7874dd58dcf45b0
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui04-glosario-inicio-tienda-live.yml' '.github/qa/qa-ui04-glosario-inicio-tienda-live.mjs' 'CHANGELOG_AI.md' 'docs/evidencias/QA_UI_04_GLOSARIO_2026-12-17.md' | LC_ALL=C sort)"
+          test "$(git rev-parse HEAD^)" = edd4d44ed4036f1376518544f4dbe455ef7762c0
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui04-glosario-inicio-tienda-live.yml' '.github/qa/qa-ui04-glosario-inicio-tienda-live.mjs' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet a13e5ac702d06d11fe5d3a84c96156c26975f8e6 HEAD -- frontend

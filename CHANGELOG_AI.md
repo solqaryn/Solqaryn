@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: corrige el selector relativo del paso 04 en la prueba de inicio de Tienda. Mantiene las dos comprobaciones de texto visible, sin cambiar la aplicación.
 - 2026-12-17 · QA-UI-04: concilia ocho señales y dos descripciones verificadas en navegador, y prepara la comprobación de dos textos de inicio de Tienda. Sin cambios de aplicación.
 - 2026-12-17 · QA-UI-04: vuelve a comprobar únicamente las ayudas de Compras y Ventas, con identificación semántica del campo, texto visible exacto y asociación accesible. Conserva la evidencia de Evaluación y Preparación; sin cambios de aplicación ni despliegue.
 - 2026-12-17 · QA-UI-04: añade evidencia en QA para dos guías de búsqueda y dos descripciones operativas. No modifica la aplicación ni realiza escrituras de negocio.
