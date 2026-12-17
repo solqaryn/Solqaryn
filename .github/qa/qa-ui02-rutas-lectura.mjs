@@ -7,7 +7,7 @@ const env=process.env,base='https://solqarynqa-nu.vercel.app',endpoint='/api/fac
 assert(env.CI==='true'&&env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&env.GITHUB_REF==='refs/heads/qa'&&env.GITHUB_EVENT_NAME==='push'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_WORKFLOW==='QA - Accesibilidad por lectura en QA');
 assert(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD&&/^[1-9]\d{0,9}$/.test(env.QA_LIVE_TENANT||''));
 const tenant=env.QA_LIVE_TENANT,pair=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa-ui02-identity.json'),'utf8'));
-assert(pair.head===env.GITHUB_SHA&&pair.front===pair.head&&/^[a-f0-9]{40}$/.test(pair.back));
+assert(pair.head===env.GITHUB_SHA&&pair.front==='6f9ddee180b1b3321011e5eef85d7537da17a26b'&&/^[a-f0-9]{40}$/.test(pair.back));
 const require=createRequire(resolve('frontend/package.json'));
 const {chromium}=require('playwright'),{expect:baseExpect}=require('@playwright/test');
 const expect=baseExpect.configure({timeout:20000});

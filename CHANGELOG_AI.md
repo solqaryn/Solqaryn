@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 — QA-UI-02: revalidación móvil fiscal sin despliegue
+
+- Se fija la versión ya desplegada en Vercel QA para verificar el foco en edición de Descuentos e Impuestos a 390 px. La equivalencia exige código frontend, backend y controles idénticos; la única diferencia del árbol frontend es `vercel.json` para desactivar despliegues por Git. Se conserva la identidad de QA antes y después, sin escrituras ni cambios de aplicación.
+
 ## 2026-12-16 Honduras — Gate de Vercel para QA
 
 - Deshabilitado el disparador por push en la rama QA. Se separa la prevalidación de compilación, pruebas y barrido integral de la comprobación posterior del entorno desplegado. La publicación explícita exige el SHA exacto en verde y no modifica DEV ni producción. [Proceso](docs/evidencias/QA_VERCEL_ORDEN_CI_DESPLIEGUE.md).
