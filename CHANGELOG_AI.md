@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide detalle de nota de crédito de proveedor con borrador sintético y foco en «Volver» a 390/1280, sin ejecutar transiciones.
+
 - 2026-12-17 · QA-UI-02: edición de devolución a proveedor conciliada a 390/1280, foco en Motivo y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50082984230/job/154408458199). Quedan 15 rutas.
 
 - 2026-12-17 · QA-UI-02: mide edición de devolución a proveedor con borrador y recepción sintéticos, foco en Motivo a 390/1280 y sin guardado.
