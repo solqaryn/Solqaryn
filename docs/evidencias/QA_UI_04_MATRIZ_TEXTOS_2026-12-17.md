@@ -37,3 +37,9 @@ Siguiente bloque publicado: términos financieros en Cuentas por cobrar y pagar,
 ## Bloque 3 de navegador: Finanzas y Contabilidad (parcial)
 
 [6/8 casos válidos](https://github.com/solqaryn/Solqaryn/actions/runs/50110117984/job/154504539595), identidad y cero escrituras acreditados. A 390/1280 pasaron los términos y acciones de `/cuentas-por-cobrar` y `/cuentas-por-pagar`, y la alerta de error contextual y «Reintentar» de `/asientos-contables`. Los dos casos de `/periodos-contables` no se midieron: el arnés esperaba una ruta de red distinta a la que el servicio de este módulo utiliza a través del proxy QA. El reintento se limita a los dos tamaños de Períodos, sin modificar el servicio ni descartar las seis pruebas válidas.
+
+**Períodos contables, reintento aprobado:** [2/2 a 390/1280](https://github.com/solqaryn/Solqaryn/actions/runs/50111298749/job/154508678511). Se verificaron alerta contextual y «Reintentar» con error de GET simulado, identidad y cero escrituras. Con los seis casos válidos anteriores, el bloque financiero suma ocho comprobaciones en cuatro rutas. Acumulado dirigido: 20 comprobaciones en diez rutas.
+
+## Bloque 4 de navegador: documentos comerciales (en ejecución)
+
+Ocho rutas y dieciséis comprobaciones de encabezados, etiquetas, acciones y una validación local de venta requerida. No se envían formularios ni se registran documentos.
