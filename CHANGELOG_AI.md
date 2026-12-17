@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide edición de transferencia con borrador y catálogos sintéticos, foco en «Observaciones» a 390/1280, sin guardado.
+
 - 2026-12-17 · QA-UI-02: Detalle de transferencia de inventario pasó en QA a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50091812447/job/154439715181). Quedan 9 rutas.
 
 - 2026-12-17 · QA-UI-02: mide detalle de transferencia con línea sintética y región de tabla enfocable a 390/1280, sin transiciones ni escrituras.
