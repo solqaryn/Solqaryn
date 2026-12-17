@@ -1,6 +1,6 @@
 # QA-UI-02 — Conciliación de accesibilidad e iconografía por ruta
 
-**Estado: abierto. Corte 2026-12-16 18:02 Honduras.** 150 rutas canónicas: 101 con barrido inicial sin hallazgos a ambos tamaños, siete adicionales verificadas con lecturas simuladas de navegador, una redirección validada sin pantalla propia y 41 rutas todavía sin medición. Las simuladas no acreditan persistencia, datos reales ni accesibilidad integral. QA-UI-01 conserva 150/150 funcionales.
+**Estado: abierto. Corte 2026-12-16 18:09 Honduras.** 150 rutas canónicas: 101 con barrido inicial sin hallazgos a ambos tamaños, diez adicionales verificadas con lecturas simuladas de navegador, una redirección validada sin pantalla propia y 38 rutas todavía sin medición. Las simuladas no acreditan persistencia, datos reales ni accesibilidad integral. QA-UI-01 conserva 150/150 funcionales.
 
 El barrido inicial de sólo lectura observa el árbol de accesibilidad para nombres de controles, idioma/estructura, navegación básica por Tab y medidas de iconos visibles. No demuestra por sí solo contraste efectivo en cada estado, lector de pantalla, foco dentro del contenido o todos los componentes y variantes. El foco en un campo del formulario, no completamente obstruido, se anota aparte cuando el caso lo exigió. Las corridas con hallazgos preservan la evidencia individual válida, pero no se tratan como aprobadas globalmente.
 
@@ -23,9 +23,9 @@ El barrido inicial de sólo lectura observa el árbol de accesibilidad para nomb
 | `/dashboard` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49907198626/job/153810163950) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49906301737/job/153806977888) | Pendiente de verificación específica o no aplica a formulario |
 | `/productos` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49906301737/job/153806977888) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49906301737/job/153806977888) | Pendiente de verificación específica o no aplica a formulario |
 | `/productos/nuevo` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49911103555/job/153824246513) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49911103555/job/153824246513) | Verificado en campo del formulario |
-| `/productos/1` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
-| `/productos/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
-| `/productos/1/variantes` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |
+| `/productos/1` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530) | Detalle con producto simulado |
+| `/productos/1/editar` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530) | Formulario con producto simulado; foco específico pendiente |
+| `/productos/1/variantes` | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530) | [SIMULADO SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530) | Vista con variante simulada; no guarda cambios |
 | `/categorias` | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | [SIN HALLAZGOS](https://github.com/solqaryn/Solqaryn/actions/runs/49908304516/job/153814154736) | Pendiente de verificación específica o no aplica a formulario |
 | `/categorias/nueva` | [CORREGIDO](https://github.com/solqaryn/Solqaryn/actions/runs/49930428868/job/153892239487) | [CORREGIDO](https://github.com/solqaryn/Solqaryn/actions/runs/49930428868/job/153892239487) | Verificado en campo del formulario |
 | `/categorias/1/editar` | PENDIENTE | PENDIENTE | Pendiente de verificación específica o no aplica a formulario |

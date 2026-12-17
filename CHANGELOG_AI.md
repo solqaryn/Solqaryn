@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 Honduras — QA-UI-02: detalle, edición y variantes de Productos
+
+- Seis comprobaciones a 390 y 1280 px sin hallazgos ni escrituras, con GET simulado de un producto y una variante. No acredita guardado, datos persistidos ni foco específico del campo de edición. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49938086840/job/153918680530). Quedan 38 rutas sin medir.
+
 ## 2026-12-16 Honduras — QA-UI-02: vistas públicas de Cuenta de Tienda y redirección raíz
 
 - Pasaron cuatro casos de ruta/ancho en QA anónimo, sin escrituras: raíz como alias de Inicio de sesión y Cuenta de Tienda en modo invitado, vistas de ingreso y registro. No se crearon cuentas ni se enviaron formularios; queda fuera la cuenta autenticada. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/49937138156/job/153915459971). Quedan 41 rutas sin medir.
