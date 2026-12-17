@@ -97,7 +97,7 @@ expect(cartService.includes('localStorage.setItem') && cartService.includes('loc
   'Carrito MVP debe persistir entre recargas.');
 expect(cartService.includes('referenciasCarrito') && cartService.includes('restaurarCarrito'),
   'Carrito persistente debe rehidratar referencias contra catálogo vigente.');
-expect(cartHtml.includes('Continuar al checkout'), 'Carrito MVP debe conectar con checkout.');
+expect(cartHtml.includes('Continuar con la compra'), 'Carrito MVP debe conectar con checkout.');
 
 expect(checkoutHtml.includes('Confirma tus datos y tu forma de compra'), 'MVP debe conservar checkout público.');
 expect(checkoutTs.includes('prepararWhatsapp()') && checkoutTs.includes('confirmarSalidaWhatsapp'),

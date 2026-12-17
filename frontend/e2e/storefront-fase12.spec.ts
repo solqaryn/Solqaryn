@@ -319,7 +319,7 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
 
     await page.goto('/tienda/cuenta');
     await page.locator('details summary').filter({ hasText: 'Pedido #7002' }).click();
-    await page.getByRole('button', { name: 'Recomprar con stock y precio actuales' }).click();
+    await page.getByRole('button', { name: 'Volver a comprar con existencias y precios actuales' }).click();
     await expect(page).toHaveURL(/\/tienda\/carrito/);
 
     const carrito = await page.evaluate(() => {
@@ -335,7 +335,7 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
 
     await page.goto('/tienda/cuenta');
     await page.locator('details summary').filter({ hasText: 'Pedido #7001' }).click();
-    await page.getByRole('button', { name: 'Recomprar con stock y precio actuales' }).click();
+    await page.getByRole('button', { name: 'Volver a comprar con existencias y precios actuales' }).click();
     await expect(page).toHaveURL(/\/tienda\/carrito/);
 
     const carrito = await page.evaluate(() => {
@@ -369,7 +369,7 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
     const previa = { productoId: 22, modeloClave: 'variante:221', unidades: 1 };
     await page.evaluate(({ key, previa }) => localStorage.setItem(key, JSON.stringify([previa])), { key, previa });
     await page.locator('details summary').filter({ hasText: 'Pedido #7001' }).click();
-    await page.getByRole('button', { name: 'Recomprar con stock y precio actuales' }).click();
+    await page.getByRole('button', { name: 'Volver a comprar con existencias y precios actuales' }).click();
     await expect(page).toHaveURL(/\/tienda\/carrito/);
     expect(solicitudes).toContainEqual([22, 11]);
     const refs = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]'), key);

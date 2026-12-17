@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: alinea las expectativas de texto de Tienda con la redacción nueva y mantiene las comprobaciones de navegación y recompra.
+
 - 2026-12-17 · QA-UI-04: concilia cuatro mensajes simulados; documenta la disposición de 210 señales y mejora textos visibles de Tienda, Compras, Ventas, Facturas, Configuración y Preparación. Sin cambios de contrato ni despliegue automático.
 
 - 2026-12-17 · QA-UI-04: concilia seis pruebas de mensajes y publica escenarios de aviso, cancelación y éxito completamente simulados en el navegador de QA.
