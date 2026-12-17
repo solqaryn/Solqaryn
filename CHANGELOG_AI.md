@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: prueba de Detalle de compra en QA con compra y documentos sintéticos, foco en «Volver a compras» y bloqueo de escrituras.
+
 - 2026-12-17 · QA-UI-02: Edición de orden de compra conciliada en ambos tamaños con cero escrituras. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/50040784628/job/154262091878). Quedan 22.
 
 - 2026-12-17 · QA-UI-02: prueba Edición de orden de compra con borrador y catálogos sintéticos de solo lectura; no crea ni guarda órdenes.
