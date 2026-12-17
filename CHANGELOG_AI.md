@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia los 16 casos de documentos comerciales y agrupa 20 pruebas de etiquetas y mensajes de búsqueda de catálogos. Sin escrituras ni despliegue.
+
 - 2026-12-17 · QA-UI-04: concilia los dos casos de error de Períodos contables y publica dieciséis comprobaciones de textos de documentos comerciales. Sin escrituras ni despliegue.
 
 - 2026-12-17 · QA-UI-04: preserva seis comprobaciones financieras y corrige el selector de red del ensayo de Períodos contables. Reintento sólo a 390/1280, sin cambios de aplicación o despliegue.

@@ -40,6 +40,10 @@ Siguiente bloque publicado: términos financieros en Cuentas por cobrar y pagar,
 
 **Períodos contables, reintento aprobado:** [2/2 a 390/1280](https://github.com/solqaryn/Solqaryn/actions/runs/50111298749/job/154508678511). Se verificaron alerta contextual y «Reintentar» con error de GET simulado, identidad y cero escrituras. Con los seis casos válidos anteriores, el bloque financiero suma ocho comprobaciones en cuatro rutas. Acumulado dirigido: 20 comprobaciones en diez rutas.
 
-## Bloque 4 de navegador: documentos comerciales (en ejecución)
+## Bloque 4 de navegador: documentos comerciales (aprobado)
 
 Ocho rutas y dieciséis comprobaciones de encabezados, etiquetas, acciones y una validación local de venta requerida. No se envían formularios ni se registran documentos.
+
+[16/16 comprobaciones válidas](https://github.com/solqaryn/Solqaryn/actions/runs/50111958665/job/154511033287), móvil y escritorio, cero escrituras. Rutas: facturas y notas de crédito de proveedor, cotizaciones, pedidos, devoluciones de proveedor y de cliente, notas de crédito de cliente y alta de devolución de cliente. Se verificaron títulos, etiquetas y acciones; en esta última, el mensaje local «Venta requerida.» sin enviar el formulario. Acumulado dirigido: **36 comprobaciones en 18 rutas**.
+
+Bloque 5 publicado: diez listados de catálogos/administración con filtros de búsqueda y texto de lista vacía o sin coincidencias. No cambia registros.
