@@ -2,6 +2,8 @@
 
 ## 2026-12-16 — QA-UI-02: revalidación móvil fiscal sin despliegue
 
+- Conciliadas las dos rutas de edición fiscal con evidencia diferenciada de escritorio y móvil. QA desplegado aprobó 2/2 en móvil, con lecturas simuladas y cero escrituras; quedan 33 filas pendientes.
+
 - Se fija la versión ya desplegada en Vercel QA para verificar el foco en edición de Descuentos e Impuestos a 390 px. La equivalencia exige código frontend, backend y controles idénticos; la única diferencia del árbol frontend es `vercel.json` para desactivar despliegues por Git. Se conserva la identidad de QA antes y después, sin escrituras ni cambios de aplicación.
 
 ## 2026-12-16 Honduras — Gate de Vercel para QA
