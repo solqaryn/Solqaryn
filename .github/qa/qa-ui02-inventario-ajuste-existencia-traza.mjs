@@ -68,7 +68,7 @@ try{
   const variant={id,productoId:productId,productoNombre:'Producto sintético QA',sku:'SKU-QA',activo:true,eliminado:false};
   const products=[{id:productId,nombre:'Producto sintético QA',variantes:[variant]}];
   const stock={id:stockId,productoVarianteId:id,almacenId:warehouseId,ubicacionAlmacenId:null,stockDisponible:8,stockFisico:8,stockReservado:0,stockTransito:0,stockMinimo:2,stockMaximo:20,productoNombre:'Producto sintético QA',varianteSku:'SKU-QA',almacenCodigo:'ALM-QA',almacenNombre:'Almacén QA'};
-  const adjustment={id,numeroAjuste:'AJUSTE-SINTETICO-QA',motivo:'Motivo sintético QA',observaciones:'Ensayo QA',estado:'Borrador',fechaAjuste:'2026-12-16T00:00:00Z',impactoCostoTotalSnapshot:0,detalles:[{id,productoId,productoVarianteId:id,almacenId:warehouseId,ubicacionAlmacenId:null,nombreSnapshot:'Producto sintético QA',skuSnapshot:'SKU-QA',cantidadObjetivo:8}]};
+  const adjustment={id,numeroAjuste:'AJUSTE-SINTETICO-QA',motivo:'Motivo sintético QA',observaciones:'Ensayo QA',estado:'Borrador',fechaAjuste:'2026-12-16T00:00:00Z',impactoCostoTotalSnapshot:0,detalles:[{id,productoId:productId,productoVarianteId:id,almacenId:warehouseId,ubicacionAlmacenId:null,nombreSnapshot:'Producto sintético QA',skuSnapshot:'SKU-QA',cantidadObjetivo:8}]};
   const trace={productoVarianteId:id,controlaLote:true,controlaNumeroSerie:false,controlaFechaVencimiento:false,diasAlertaVencimiento:null};
   const pageOf=(items,pageSize)=>({items,page:1,pageSize,totalCount:items.length,totalPages:items.length?1:0});
   const configs=[
