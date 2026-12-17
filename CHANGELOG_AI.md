@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: Detalle de compra conciliado con Tab y Shift+Tab en QA desplegado a 390/1280, cero escrituras. [Verificación](https://github.com/solqaryn/Solqaryn/actions/runs/50053353596/job/154305185240). Quedan 21.
+
 - 2026-12-17 · QA-UI-02: revalidación del foco de Volver a compras en el QA ya desplegado, a 390 y 1280 px; sin escrituras.
 
 - 2026-12-17 · QA-UI-02: verifica en QA la prevalidación causal de Detalle de compra a partir del cierre obligatorio, compilación y cuatro barridos aprobados del commit exacto. No repite el CI ni modifica aplicación, producción o rama predeterminada.
