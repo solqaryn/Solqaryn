@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia seis pruebas de mensajes y publica escenarios de aviso, cancelación y éxito completamente simulados en el navegador de QA.
+
 - 2026-12-17 · QA-UI-04: aísla seis pruebas de mensajes y corrige la sincronización y el cierre del simulador, sin cambios de producto ni despliegue.
 
 - 2026-12-17 · QA-UI-04: descarta las tres coincidencias restantes de inglés interno y publica seis pruebas de mensajes dinámicos sin guardado ni despliegue.
