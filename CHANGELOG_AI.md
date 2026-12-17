@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 — QA-UI-02: reintento dirigido de tres casos
+
+- Para el enlace enfocado, distingue un icono descendiente de una obstrucción ajena. Conserva las aserciones y añade geometría para localizar el icono fuera de su control en Clientes móvil. No repite los tres casos aprobados ni cambia la aplicación.
+
 ## 2026-12-16 — QA-UI-02: Clientes y Usuarios
 
 - Comprueba edición de Clientes y detalle/edición de Usuarios en el QA publicado, con lecturas sintéticas, foco por teclado y sin guardar cuentas, roles ni datos comerciales.

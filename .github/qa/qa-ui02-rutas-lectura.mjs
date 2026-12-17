@@ -72,6 +72,7 @@ try{
     ['usuarios','app-usuario-form','Editar usuario',usuario,false,new Map(g.data.esAdministrador||g.data.permisos.includes('Usuarios:AsignarRol')?[['/api/roles?incluirEliminados=false',[{id,nombre:usuario.rolNombre,activo:true,esAdministrador:false}]]]:[]),'nombreCompleto']
   ];  for(const kind of new Set(routes.map(r=>r[0])))qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
   for(const width of [390,1280])for(const [kind,tag,title,data,gallery,catalogs,field] of routes){
+    if(field==='nombreCompleto'||(kind==='clientes'&&width!==390))continue;
     const suffix=field===null?'':'/editar';
     const route='/'+kind+'/1'+suffix,url='/'+kind+'/'+id+suffix,api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
@@ -106,6 +107,18 @@ try{
       await expect(input).toBeEnabled();
       await expect.poll(()=>catalogHits.size).toBe(catalogs.size);
       phase='audit';item.measurement=await auditQaUi02(page);
+      if(kind==='clientes'&&item.measurement.findings.some(f=>f.rule==='icono-recortado-o-fuera-del-control')){
+        item.iconDiagnostics=await page.evaluate(()=>{
+          const visible=e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return b.width>0&&b.height>0&&s.visibility==='visible'&&s.display!=='none';};
+          const rect=e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom].map(n=>Math.round(n*10)/10);};
+          return [...document.querySelectorAll('mat-icon, svg:not(mat-icon svg)')].filter(visible).flatMap(icon=>{
+            const control=icon.closest('button, a[href], [role="button"], [role="link"]');
+            if(!control||!visible(control))return [];
+            const a=icon.getBoundingClientRect(),b=control.getBoundingClientRect();
+            return a.left<b.left-2||a.top<b.top-2||a.right>b.right+2||a.bottom>b.bottom+2?[{icon:icon.localName,control:control.localName,iconClass:[...icon.classList].slice(0,6),controlClass:[...control.classList].slice(0,7),aria:control.getAttribute('aria-label'),iconRect:rect(icon),controlRect:rect(control)}]:[];
+          });
+        });
+      }
       for(let i=0;i<100;i++){
         await page.keyboard.press('Tab');
         if(!await input.evaluate(el=>el===document.activeElement))continue;
@@ -113,7 +126,7 @@ try{
           const sample=()=>{
             const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);
             const describe=n=>n?{tag:n.localName,role:n.getAttribute('role'),classes:[...n.classList].slice(0,5),position:getComputedStyle(n).position}:null;
-            return {focusVisible:el.matches(':focus-visible'),unobscured:el===document.activeElement&&hit===el,stillFocused:el===document.activeElement,
+            return {focusVisible:el.matches(':focus-visible'),unobscured:el===document.activeElement&&!!hit&&(hit===el||(el.matches('a[href]')&&el.contains(hit))),stillFocused:el===document.activeElement,
               rect:[r.left,r.top,r.right,r.bottom].map(Math.round),viewport:[innerWidth,innerHeight],
               centerInViewport:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,scroll:[scrollX,scrollY].map(Math.round),
               hit:describe(hit),parent:describe(hit?.parentElement),container:describe(hit?.closest('header,nav,aside,main,[role="dialog"]'))};
@@ -134,13 +147,13 @@ try{
     finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);for(const matches of catalogMatchers)await page.unroute(matches,mock);item.mockReads=hits;item.catalogReads=catalogHits.size;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=6 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
-  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===6&&evidence.unexpectedWrites===0);
+  console.log('QAUI02_READONLY_SWEEP expected=3 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads,iconDiagnostics:c.iconDiagnostics??null}));
+  assert(evidence.cases.length===3&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===6&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===3&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
