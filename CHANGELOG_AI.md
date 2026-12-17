@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: publica prevalidación de sólo evidencia para las siete correcciones de texto. Reutiliza el cierre coordinado del commit `c8965a9ce029111d07699c957bee0bc28c8555fc`, sin repetir CI ni invocar Vercel.
+
 - 2026-12-17 · QA-UI-04: concilia cuatro comprobaciones de motivos y mejora siete textos operativos en Cotizaciones, Pedidos y Reportes. Sólo literales de Angular; pendiente CI y verificación QA desplegada.
 
 - 2026-12-17 · QA-UI-04: conserva diez resultados comerciales y corrige el selector de las dos etiquetas de motivo para repetir cuatro comprobaciones. Sin escrituras ni despliegue.
