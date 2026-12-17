@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: registra contraste y recuperación de Productos con tema empresarial QA, 2/2 sin escrituras; inicia verificación de paletas de plataforma y Tienda pública.
+
 - 2026-12-17 · QA-UI-02: mide contraste renderizado con tema empresarial de QA en carga, error y recuperación de Productos, reintento por teclado y SVG institucional, a 390/1280. Sólo lecturas simuladas, sin guardar ni desplegar.
 
 - 2026-12-17 · QA-UI-02: foco dirigido aprobado y asentado en las otras doce altas, 24/24 a 390/1280 sin escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50101992972/job/154475762490). Queda la verificación transversal de temas, contraste, estados y componentes compartidos.
