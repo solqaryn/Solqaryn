@@ -58,12 +58,12 @@
 
   @if (isEdit() && registroCargado()) {
     <section class="form-container" aria-labelledby="credito-cliente-title">
-      <div class="header">
+      <div class="header credito-header">
         <div>
           <h2 id="credito-cliente-title">Crédito del cliente</h2>
           <p>Política, bloqueo automático y excepción autorizada según el contrato vigente.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="cargarCredito()" [disabled]="creditoLoading() || creditoSaving()"><mat-icon>refresh</mat-icon> Actualizar</button>
+        <button mat-stroked-button class="credito-actualizar" type="button" (click)="cargarCredito()" [disabled]="creditoLoading() || creditoSaving()"><mat-icon>refresh</mat-icon> Actualizar</button>
       </div>
       @if (creditoLoading()) {
         <div class="loading-container"><mat-spinner diameter="36"></mat-spinner></div>

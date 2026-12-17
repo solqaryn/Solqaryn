@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-16 — QA-UI-02: botón Actualizar de Clientes
+
+- Evita que el encabezado Crédito del cliente comprima su botón en móvil. Conserva icono, etiqueta y reglas existentes. El barrido comprueba geometría y altura del control en la edición real del fixture desechable. Vercel no se ejecuta por push de QA.
+
 ## 2026-12-16 — QA-UI-02: reintento dirigido de tres casos
 
 - Se conciliaron detalle y edición de Usuarios. Clientes sigue abierto: un icono fuera del botón a 390 px, con escritorio aprobado. Quedan 28 rutas pendientes.

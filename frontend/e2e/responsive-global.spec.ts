@@ -453,6 +453,21 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
   assertNoRouteErrors(route, errors);
   const settled = process.env.QA_RESPONSIVE_WIDTHS ? await awaitSettledInterface(page, route, errors, activity) : undefined;
   if (settled) expect(await inspectRenderedUiCopy(page), 'Texto interno en interfaz cargada de ' + route).toEqual([]);
+  if (settled && /^\/clientes\/\d+\/editar$/.test(route)) {
+    const refresh = page.getByRole('region', { name: 'Crédito del cliente', exact: true })
+      .getByRole('button', { name: 'Actualizar', exact: true });
+    await expect(refresh).toBeVisible();
+    await expect(refresh.locator('mat-icon')).toBeVisible();
+    const bounds = await refresh.evaluate(button => {
+      const icon = button.querySelector('mat-icon');
+      if (!icon) throw new Error('Falta el icono del botón Actualizar');
+      const a = icon.getBoundingClientRect(), b = button.getBoundingClientRect();
+      return { outside: Math.max(b.left-a.left,b.top-a.top,a.right-b.right,a.bottom-b.bottom), height: b.height };
+    });
+    expect(bounds.outside, 'El icono Actualizar debe quedar dentro del botón').toBeLessThanOrEqual(2);
+    expect(bounds.height, 'El botón Actualizar debe medir al menos 44 px de alto').toBeGreaterThanOrEqual(44);
+    console.log('QAUI02_CLIENTE_ACTUALIZAR=PASS width=' + (await page.evaluate(() => innerWidth)));
+  }
   if (route.startsWith('/tienda')) await auditGeometry(page, route, mobile);
   if (route !== '/' && !route.startsWith('/tienda') && route !== '/login') {
     await auditGeometry(page, route, mobile);

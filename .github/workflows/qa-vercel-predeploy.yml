@@ -5,6 +5,8 @@ on:
     branches: [qa]
     paths:
       - '.github/workflows/qa-vercel-predeploy.yml'
+      - 'frontend/src/app/features/clientes/cliente-form.component.html'
+      - 'frontend/src/app/features/clientes/cliente-form.component.scss'
   workflow_dispatch:
 
 permissions:

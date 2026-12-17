@@ -90,3 +90,8 @@
 .catalogo-recuperacion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-inline-size: 0; }
 .catalogo-recuperacion > span { flex: 1 1 180px; min-inline-size: 0; overflow-wrap: anywhere; }
 .catalogo-recuperacion > button { min-height: 44px; max-inline-size: 100%; white-space: normal; }
+
+// El texto del encabezado puede ocupar su propia fila sin comprimir la acción.
+.cliente-form-container .credito-header { flex-wrap: wrap; gap: 8px 12px; }
+.credito-header > div { flex: 1 1 210px; min-inline-size: 0; overflow-wrap: anywhere; }
+.credito-header .credito-actualizar { flex: 0 0 auto; min-block-size: 44px; }
