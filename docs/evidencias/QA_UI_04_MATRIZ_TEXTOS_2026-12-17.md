@@ -4,7 +4,7 @@
 
 | Área | Evidencia que se exige | Inicio |
 | --- | --- | --- |
-| UTF-8, tildes, ñ y caracteres especiales | Decodificación estricta y detección de cadenas dañadas; comprobar ejemplos reales en navegador | Línea base en ejecución |
+| UTF-8, tildes, ñ y caracteres especiales | Decodificación estricta y detección de cadenas dañadas; comprobar ejemplos reales en navegador | Línea base de fuente aprobada; comprobación visible por lotes |
 | Redacción contextual, traducciones, acciones y terminología | Revisar texto visible por ruta en español QA; conservar identificadores y términos operativos válidos | Pendiente |
 | Mensajes dinámicos, éxito, error, advertencia y validación | Verificar condiciones, mensajes y datos con escenarios permitidos; no guardar ni llamar integraciones para medir texto | Pendiente |
 | Cobertura de las 150 rutas | Conciliar ruta, estado, fuente y evidencia; distinguir estado no aplicable, simulación y comportamiento real | 150 identificadas; ninguna se acredita por este inventario |
@@ -15,3 +15,9 @@ La corrida inicial lee código versionado, no datos de clientes, y reporta sólo
 
 - [Productos: carga, error y recuperación](https://github.com/solqaryn/Solqaryn/actions/runs/50103076357/job/154479566394) y [Cargas masivas: estado vacío](https://github.com/solqaryn/Solqaryn/actions/runs/50104993259/job/154486377033) confirmaron mensajes y acciones concretas en un alcance dirigido de QA-UI-02; éxito/advertencia se midieron allí sólo como estilos, no como flujos de mensajes.
 - [Edición de nota de crédito de proveedor](https://github.com/solqaryn/Solqaryn/actions/runs/50085430777/job/154417102172) y [Edición de devolución](https://github.com/solqaryn/Solqaryn/actions/runs/50082984230/job/154408458199) ejercitaron encabezados, campos y datos ficticios. Conservar esos casos sin extrapolarlos a traducciones ni a toda la familia de estados.
+
+## Línea base de codificación
+
+[Corrida aprobada](https://github.com/solqaryn/Solqaryn/actions/runs/50108686292/job/154499483754), revisión `5a5bfcd7849ed17c2aca18b671604e1151ac93f4`: **987 archivos**, 0 con UTF-8 inválido y 0 coincidencias de corrupción textual en el detector. 243 ubicaciones candidatas para revisión editorial (no son defectos confirmados). El manifiesto contiene 150 rutas canónicas únicas. Estos resultados no verifican texto que sólo aparece en ejecución o datos de entrada.
+
+El primer bloque de navegador revisa título, etiquetas, botones y mensajes de campos obligatorios en Inicio de sesión, y títulos y acciones en Tienda pública, a 390 y 1280 px. No envía formularios ni llama integraciones.
