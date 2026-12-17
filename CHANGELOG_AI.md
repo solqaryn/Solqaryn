@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide detalle de transferencia con línea sintética y región de tabla enfocable a 390/1280, sin transiciones ni escrituras.
+
 - 2026-12-17 · QA-UI-02: Detalle de nota de crédito de cliente pasó en QA a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50089952357/job/154433144661). Quedan 10 rutas.
 
 - 2026-12-17 · QA-UI-02: mide el detalle de nota de crédito de cliente con motivo y observaciones sintéticos y foco en «Volver» a 390/1280, sin escribir datos.
