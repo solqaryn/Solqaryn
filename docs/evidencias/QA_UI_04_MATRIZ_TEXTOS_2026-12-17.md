@@ -104,3 +104,9 @@ Once rutas a 390 y 1280 px: centro, estados financieros, administración, invent
 ## Bloque 9: detalles operativos (en verificación)
 
 Siete rutas canónicas de devoluciones, notas de crédito, recepciones, transferencias y conteos, en móvil y escritorio. Se contrastan títulos, textos condicionados por los datos y estados visibles de ejemplos sintéticos. Sólo se simula la lectura del registro ficticio; no se crean ni confirman documentos.
+
+[14/14 comprobaciones aprobadas](https://github.com/solqaryn/Solqaryn/actions/runs/50116751155/job/154527899610) a 390/1280 y cero escrituras. Pasaron los detalles dirigidos de devoluciones a proveedor y de cliente, notas de crédito de proveedor y cliente, recepciones, conteos y transferencias. Se comprobó texto visible de los registros simulados; no equivale a revisar todos los estados. Acumulado dirigido: **132 comprobaciones en 66 rutas**.
+
+## Bloque 10: Cotizaciones, Pedidos y Ventas (en verificación)
+
+Siete rutas y catorce comprobaciones. Se prueban títulos y etiquetas de edición, el texto que aparece para cotización rechazada y pedido anulado, y el aviso de preparación cancelada sin motivo registrado. Son estados de lecturas simuladas: no se rechaza, anula, cancela ni guarda nada. Las dos etiquetas con preposición faltante se registrarán como hallazgos editoriales si aparecen en el navegador.
