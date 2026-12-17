@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: prevalidación de Vercel para el parche de Recepciones sobre el cierre aprobado exacto, sin modificar la aplicación.
 - 2026-12-17 · QA-UI-04: concilia 14 señales por consumidor, identifica 4 mensajes visibles de correo y aclara los diálogos de confirmar y anular recepción sin alterar permisos ni lógica. Añade pruebas de cancelación sin escritura.
 - 2026-12-17 · QA-UI-04: documenta el cierre de las 22 correcciones del parche, con 18 evidencias en navegador y 4 aisladas. No cierra el inventario restante ni el punto integral.
 - 2026-12-17 · QA-UI-04: agrega tres comprobaciones de componente y repite el caso dirigido de Correo sin red de aplicación. Sin cambios de producto ni despliegue.
