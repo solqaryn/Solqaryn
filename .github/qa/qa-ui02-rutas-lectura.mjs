@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const env=process.env,base='https://solqarynqa-git-qa-solqaryn-platform.vercel.app',endpoint='/api/facturas',missing=2147483647;
+const env=process.env,base='https://solqaryn-7yus5bq9b-solqaryn-platform.vercel.app',endpoint='/api/facturas',missing=2147483647;
 assert(env.CI==='true'&&env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&env.GITHUB_REF==='refs/heads/qa'&&env.GITHUB_EVENT_NAME==='push'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_WORKFLOW==='QA - Accesibilidad por lectura en QA');
 assert(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD&&/^[1-9]\d{0,9}$/.test(env.QA_LIVE_TENANT||''));
 const tenant=env.QA_LIVE_TENANT,pair=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa-ui02-identity.json'),'utf8'));
