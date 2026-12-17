@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: Edición de compra verificada en QA desplegado a 390/1280. Etiqueta de proveedor, foco y cálculo simulado correctos; cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50062751553/job/154337535173). Quedan 20.
+
 - 2026-12-17 · QA-UI-02: verifica en QA desplegado el nombre accesible de Quitar proveedor seleccionado a 390/1280, sin guardar datos.
 
 - 2026-12-17 · QA-UI-02: verifica prevalidación causal del parche de Edición de compra a partir del cierre coordinado exacto. No repite pruebas ni cambia la aplicación.
