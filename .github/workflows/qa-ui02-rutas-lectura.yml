@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '69a9ff86a5c58cd4001d893a792bd25d56cac052' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b5cc11a28646e764f6fa91efb5efbb9e0995c410' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 69a9ff86a5c58cd4001d893a792bd25d56cac052
+          test "$(git rev-parse HEAD^)" = b5cc11a28646e764f6fa91efb5efbb9e0995c410
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/qa/qa-ui02-rutas-lectura.mjs' '.github/workflows/qa-ui02-rutas-lectura.yml' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -56,7 +56,7 @@ jobs:
           import json, os, subprocess, time
           from pathlib import Path
           import qa_catalog_recovery as qa_identity
-          qa_identity.PROXY = 'https://solqaryn-7yus5bq9b-solqaryn-platform.vercel.app/api'
+          qa_identity.PROXY = 'https://solqarynqa-nu.vercel.app/api'
           identity = qa_identity.identity
           head=os.environ['GITHUB_SHA']; previous=None; stable=0
           expected_front = 'e2679a3640936671beb1f129f34b22c5a213d4a7'
@@ -94,7 +94,7 @@ jobs:
           import json, os
           from pathlib import Path
           import qa_catalog_recovery as qa_identity
-          qa_identity.PROXY = 'https://solqaryn-7yus5bq9b-solqaryn-platform.vercel.app/api'
+          qa_identity.PROXY = 'https://solqarynqa-nu.vercel.app/api'
           identity = qa_identity.identity
           p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
           pair=json.loads((p/'qa-ui02-identity.json').read_text()); e=json.loads((p/'qa-ui02-evidence.json').read_text())

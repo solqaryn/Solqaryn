@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: verifica el botón Actualizar a 390/1280 en el dominio habitual de QA, con SHA publicado fijo, datos sintéticos y sin escrituras.
+
 - 2026-12-17 · QA-UI-02: reintento exclusivo de Clientes con URL inmutable de la vista previa aprobada, registrando sólo categorías de error de identidad; sin despliegue ni cambios de aplicación.
 
 - 2026-12-17 · QA-UI-02: verificación aislada del botón Actualizar en Clientes (390/1280) contra el preview de QA del commit aprobado, con lecturas sintéticas y sin escrituras. No modifica la aplicación ni el alias estable.
