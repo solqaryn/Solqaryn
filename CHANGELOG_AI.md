@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: descarta las tres coincidencias restantes de inglés interno y publica seis pruebas de mensajes dinámicos sin guardado ni despliegue.
+
 - 2026-12-17 · QA-UI-04: concilia 149 pantallas y la redirección de inicio; publica cola editorial agrupada sin cambios en la aplicación.
 
 - 2026-12-17 · QA-UI-04: concilia 32 pruebas de edición y administración; publica las últimas dieciséis pantallas del barrido dirigido de textos, sin despliegue.

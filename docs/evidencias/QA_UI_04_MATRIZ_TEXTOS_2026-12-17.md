@@ -162,3 +162,13 @@ Dieciséis pantallas y 32 comprobaciones: altas y ediciones de documentos, detal
 ## Conciliación editorial y mensajes dinámicos (abierto)
 
 Se publica en QA un clasificador de la cola original: conserva las 30 señales internas verificadas, y separa las 213 restantes en terminología, posible inglés visible y diagnósticos técnicos para decidir cada caso. La clasificación no da los textos por aprobados. Siguen pendientes los textos de Evaluación de proveedores y Preparación y despacho, y la evidencia de mensajes reales de éxito, advertencia, error y validación no cubiertos por el primer barrido.
+
+[Conciliación editorial aprobada](https://github.com/solqaryn/Solqaryn/actions/runs/50136699170/job/154598059488): de las 213 señales restantes, 210 son de terminología y tres de posible inglés; no hubo coincidencias de diagnósticos según ese detector. Las tres se inspeccionaron en su fuente fijada y en el equivalente vigente. No se quita la detección de texto visible «Loading…». Quedan 210 señales de glosario, no 210 errores confirmados.
+
+- [`frontend/src/app/features/reportes-inventario/reconciliacion/reconciliacion.component.ts:5`](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/reportes-inventario/reconciliacion/reconciliacion.component.ts#L5): estado interno `loading`, no inglés visible.
+- [`frontend/src/app/features/reportes-inventario/stock-health/stock-health.component.ts:5`](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/features/reportes-inventario/stock-health/stock-health.component.ts#L5): estado interno `loading`, no inglés visible.
+- [`frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts:26`](https://github.com/solqaryn/Solqaryn/blob/5a5bfcd7849ed17c2aca18b671604e1151ac93f4/frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts#L26): estado interno `loading`, no inglés visible.
+
+## Bloque 17: mensajes de lectura y validación local (en verificación)
+
+Seis comprobaciones a 390/1280: Productos carga, muestra error sin el detalle técnico del GET simulado y recupera la lista con «Reintentar»; Cargas masivas muestra el mensaje de historial vacío; Perfil muestra y retira el aviso de contraseñas distintas sin enviar el formulario. Son pruebas adicionales de estados en rutas ya medidas, no nuevos pares de cobertura. Éxito y advertencia en flujos reales siguen por conciliar.
