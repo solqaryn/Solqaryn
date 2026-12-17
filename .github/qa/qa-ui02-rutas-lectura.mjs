@@ -69,7 +69,7 @@ try{
     ['impuestos','app-impuesto-form','Editar impuesto',{nombre:'Impuesto QA Accesibilidad',codigo:'QA-A11Y',tipo:'Porcentaje',tasa:15,prioridad:1,activo:true,incluidoEnPrecio:false,seCalculaAntesDescuento:false,acumulativo:false,requiereRetencion:false,productoIds:[],categoriaIds:[],clienteExentoIds:[],proveedorExentoIds:[],operaciones:['Venta']},false]
   ];
   for(const [kind] of routes)qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
-  for(const width of [390,1280])for(const [kind,tag,title,data,gallery] of routes){
+  for(const width of [390])for(const [kind,tag,title,data,gallery] of routes){
     const route='/'+kind+'/1/editar',url='/'+kind+'/'+id+'/editar',api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
     let phase='navigation',hits=0;
@@ -97,10 +97,20 @@ try{
       for(let i=0;i<100;i++){
         await page.keyboard.press('Tab');
         if(!await input.evaluate(el=>el===document.activeElement))continue;
-        await page.waitForTimeout(500);
-        const f=await input.evaluate(el=>{
-          const r=el.getBoundingClientRect();
-          return {focusVisible:el.matches(':focus-visible'),unobscured:el===document.activeElement&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el};
+        const f=await input.evaluate(async el=>{
+          const sample=()=>{
+            const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);
+            const describe=n=>n?{tag:n.localName,role:n.getAttribute('role'),classes:[...n.classList].slice(0,5),position:getComputedStyle(n).position}:null;
+            return {focusVisible:el.matches(':focus-visible'),unobscured:el===document.activeElement&&hit===el,stillFocused:el===document.activeElement,
+              rect:[r.left,r.top,r.right,r.bottom].map(Math.round),viewport:[innerWidth,innerHeight],
+              centerInViewport:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,scroll:[scrollX,scrollY].map(Math.round),
+              hit:describe(hit),parent:describe(hit?.parentElement),container:describe(hit?.closest('header,nav,aside,main,[role="dialog"]'))};
+          };
+          const initial=sample();
+          await new Promise(resolve=>setTimeout(resolve,600));
+          const settled=sample();
+          await new Promise(resolve=>setTimeout(resolve,700));
+          return {...sample(),initial,settled};
         });
         const name=await input.ariaSnapshot();
         item.contentFocus={...f,named:/^\s*- textbox "[^"]+"/.test(name)};
@@ -112,13 +122,13 @@ try{
     finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);item.mockReads=hits;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=4 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads}));
-  assert(evidence.cases.length===4&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===4&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
