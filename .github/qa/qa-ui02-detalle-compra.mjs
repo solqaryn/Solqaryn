@@ -7,7 +7,7 @@ const env=process.env,base='https://solqarynqa-nu.vercel.app',endpoint='/api/fac
 assert(env.CI==='true'&&env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&env.GITHUB_REF==='refs/heads/qa'&&env.GITHUB_EVENT_NAME==='push'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_WORKFLOW==='QA - Accesibilidad de detalle de compra');
 assert(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD&&/^[1-9]\d{0,9}$/.test(env.QA_LIVE_TENANT||''));
 const tenant=env.QA_LIVE_TENANT,pair=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa-ui02-identity.json'),'utf8'));
-assert(pair.head===env.GITHUB_SHA&&pair.front==='e2679a3640936671beb1f129f34b22c5a213d4a7'&&/^[a-f0-9]{40}$/.test(pair.back));
+assert(pair.head===env.GITHUB_SHA&&pair.front==='484a664219eade246462e54b9e03454c2bf98e61'&&/^[a-f0-9]{40}$/.test(pair.back));
 const require=createRequire(resolve('frontend/package.json'));
 const {chromium}=require('playwright'),{expect:baseExpect}=require('@playwright/test');
 const expect=baseExpect.configure({timeout:20000});
@@ -69,7 +69,7 @@ try{
   const routes=[
     ['compras','app-compra-detail',purchase.numeroCompra,purchase,false,catalogs,null]
   ];  for(const kind of new Set(routes.map(r=>r[0])))qa(await ctx.request.get(base+'/api/'+kind+'/'+id,{headers,maxRedirects:0}),404);
-  for(const width of [390])for(const [kind,tag,title,data,gallery,catalogs,field] of routes){
+  for(const width of [390,1280])for(const [kind,tag,title,data,gallery,catalogs,field] of routes){
     const suffix=field===null?'':'/editar';
     const route='/'+kind+'/1'+suffix,url='/'+kind+'/'+id+suffix,api='/api/'+kind+'/'+id,resource=base+api;
     const item={route,width,fixture:'SIMULADO_GET_NO_PERSISTIDO'};evidence.cases.push(item);
@@ -144,13 +144,13 @@ try{
     finally{await page.unroute(resource,mock);if(gallery)await page.unroute(resource+'/imagenes',mock);for(const matches of catalogMatchers)await page.unroute(matches,mock);item.mockReads=hits;item.catalogReads=catalogHits.size;}
   }
   const measured=evidence.cases.filter(c=>c.measurement).length, findings=evidence.cases.filter(c=>c.measurement?.findings.length).length;
-  console.log('QAUI02_READONLY_SWEEP expected=1 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
+  console.log('QAUI02_READONLY_SWEEP expected=2 measured='+measured+' affected='+findings+' writes='+evidence.unexpectedWrites);
   for(const c of evidence.cases)console.log('QAUI02_READONLY_ROUTE '+JSON.stringify({route:c.route,width:c.width,findings:c.measurement?.findings??null,failure:c.failure??null,phase:c.phase??null,http:c.http??null,contentFocus:c.contentFocus??null,fixture:c.fixture,mockReads:c.mockReads,iconDiagnostics:c.iconDiagnostics??null}));
-  assert(evidence.cases.length===1&&evidence.unexpectedWrites===0);
+  assert(evidence.cases.length===2&&evidence.unexpectedWrites===0);
   stage='logout';
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
-  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===1&&findings===0?'PASS':'FINDINGS';await ctx.close();
+  await expect(login).toBeVisible();mark('LOGOUT');evidence.result=measured===2&&findings===0?'PASS':'FINDINGS';await ctx.close();
 }catch(error){
  evidence.failureStage=stage;
  const frame=String(error?.stack??'').match(/qa-ui02-rutas-lectura\.mjs:(\d+):\d+/);
