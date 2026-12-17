@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: medición de detalle público de producto y categoría con GET sintéticos en QA desplegado; se bloquean escrituras y no se redespliega.
+
 - 2026-12-17 · QA-UI-02: conciliación de Clientes en QA desplegado, pruebas de 390/1280 sin hallazgos ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50035162702/job/154242765182). Quedan 27 rutas por medir.
 
 - 2026-12-17 · QA-UI-02: verifica el botón Actualizar a 390/1280 en el dominio habitual de QA, con SHA publicado fijo, datos sintéticos y sin escrituras.
