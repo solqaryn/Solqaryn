@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: conciliado el recibo público de Tienda, cuatro casos en verde, sin pedido ERP, cobro ni escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50037852128/job/154252019923). Quedan 24.
+
 - 2026-12-17 · QA-UI-02: audita la vista de recibo de Tienda en QA con sesión vacía y recibo de demostración, sin crear pedido ni escribir en el backend.
 
 - 2026-12-17 · QA-UI-02: dos detalles públicos de Tienda verificados en 390/1280 con lecturas sintéticas, cero hallazgos y cero escrituras. [Corrida](https://github.com/solqaryn/Solqaryn/actions/runs/50037024229/job/154249202582). Quedan 25.
