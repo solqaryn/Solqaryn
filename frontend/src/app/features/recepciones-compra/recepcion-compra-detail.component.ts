@@ -163,7 +163,7 @@ export class RecepcionCompraDetailComponent implements OnInit {
       disableClose: true,
       data: {
         title: 'Confirmar recepción',
-        message: 'Al confirmar se materializará la cantidad aceptada en el stock físico. Esta acción queda auditada.'
+        message: 'Al confirmar, la cantidad aceptada se agregará al inventario. Esta acción quedará registrada.'
       }
     }));
     const cerrar = () => ref.close();
@@ -188,7 +188,7 @@ export class RecepcionCompraDetailComponent implements OnInit {
       disableClose: true,
       data: {
         title: 'Anular recepción de compra',
-        message: 'La anulación revertirá el stock materializado. Indica el motivo obligatorio:'
+        message: 'Al anular, se revertirá el ingreso al inventario. Indica el motivo obligatorio:'
       }
     }));
     const cerrar = () => ref.close();
