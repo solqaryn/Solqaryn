@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: cierra el alcance interno en QA con 150/150 rutas, 36/36 comprobaciones de foco y validación de estados, contraste y componentes compartidos. [Acta](docs/evidencias/QA_UI_02_VERIFICACION_TRANSVERSAL_2026-12-17.md). Sin cambios de aplicación ni despliegue.
+
 - 2026-12-17 · QA-UI-02: registra vacío de Cargas masivas y contraste aislado de éxito/advertencia a 390/1280, sin mutaciones. Revalida teclado y foco de los componentes compartidos sobre el despliegue vigente.
 
 - 2026-12-17 · QA-UI-02: documenta contraste público de Plataforma/Tienda con resultados de degradados así como las muestras complementarias. Inicia vacío real y estilos de éxito/advertencia aislados, sin mutaciones.
