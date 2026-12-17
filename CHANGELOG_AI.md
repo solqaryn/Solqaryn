@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-02: mide edición de factura de proveedor con factura, orden y catálogo sintéticos por GET; no guarda ni registra.
+
 - 2026-12-17 · QA-UI-02: detalle de factura de proveedor conciliado a 390/1280, foco visible y cero escrituras. [Evidencia](https://github.com/solqaryn/Solqaryn/actions/runs/50064327729/job/154343006624). Quedan 19.
 
 - 2026-12-17 · QA-UI-02: prueba el detalle de factura de proveedor con documento ficticio, foco por teclado y lectura autenticada sin registrar ni anular.
