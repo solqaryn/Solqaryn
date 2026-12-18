@@ -1,0 +1,126 @@
+name: QA-FN-03 P1 - Facturación HTTP real con costeo aislado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn03-p1-factura-api-mysql-aislado.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn03-p1-recepcion-costeada
+  cancel-in-progress: false
+jobs:
+  calculo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4b015e2d5344ed04560d8585182568bbbf747270' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance QA y candidato exacto on demand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '4b015e2d5344ed04560d8585182568bbbf747270'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50216240423' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '4b015e2d5344ed04560d8585182568bbbf747270:qa:completed:success'
+          reference='29843047399a6e07d499bd27869e3e66aa8a455e'
+          parent='4b015e2d5344ed04560d8585182568bbbf747270'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
+          importar() {
+            local ruta="$1" blob="$2" anterior="$3"
+            if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
+            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$reference" --jq '.sha' | grep -Fx "$blob"
+            gh api "repos/solqaryn/Solqaryn/git/blobs/$blob" --jq '.content' | base64 -d > "$ruta"
+            test "$(git hash-object "$ruta")" = "$blob"
+          }
+          importar '.github/qa/qa-fn03-p1-factura-api.py' 'd4c9292b90b5bb78442a68c589bd4156f083a28d' '-'
+          importar 'backend/src/API/Program.cs' 'dc2852575b311a88b9d550616e5eda2b193eeb1e' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
+          importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'bc5e34a66fe102a7bd504bd677ade0e051503de9' '-'
+          importar 'backend/src/Application/Interfaces/ICosteoSalidaPedidoConfirmado.cs' '0dfd7d1d7f74e6d6a788d5b88f003eca420f0418' '-'
+          importar 'backend/src/Application/Services/DistribucionCosteoVenta.cs' '9e8b44e5430507614e67878265a04a17e144445f' '-'
+          importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097' '-'
+          importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '4189289d9338fcdf20999d1ca45588711a0054d5' '71916ab0ebea4e0aa9ef595165cfc49500266455'
+          importar 'backend/src/Application/Services/RecepcionCompraService.cs' '1905b8ad9f35bc951f1cefee98366ed9c903ea5b' '722e0bea05ff36625d8a21180ee63bacde680b12'
+          importar 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' '23e6c03dee2dbf56c4f18d363d182e4bf975be6f' '5f2fa2fae2774fe28d3da4b922c16dda7546d16d'
+          importar 'backend/src/Application/Services/VentaService.cs' 'e4938f04c144dd09fe501591711390589fe43f7c' '4e1e28adc9b6655643777d8002a7863efa9ed2b1'
+          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' 'c0784aa806890f502f1e7a8d5f240208da7b0f95' '-'
+          importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' '4490fabc2763eed8e0ba8a98b7dca9d7c89ef76f' '-'
+          importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' 'dc84b97e38d31fac593b2c87cf0b048a6e24183a' '-'
+      - name: Facturar por HTTP y conciliar el Kardex real del runner
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5005
+          PHASE7_API_URL: http://127.0.0.1:5005
+          SOLQARYN_P1_API_FIXTURE: '1'
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+          P1_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          Database__ServerVersion: '8.4.0'
+          Database__ApplyMigrationsOnStartup: 'true'
+          Jwt__Issuer: Solqaryn.API
+          Jwt__Audience: Solqaryn.Frontend
+          Jwt__ExpiraMinutos: '120'
+          SeedAdmin__Username: e2e_admin
+          Security__LoginRateLimitPerMinute: '300'
+          AppSettings__BackendPublicUrl: https://qa-route-audit.invalid
+          AppSettings__LogoPublicUrl: https://qa-route-audit.invalid/logo.png
+          Cors__AllowedOrigins__0: http://127.0.0.1:4200
+          Cloudinary__CloudName: e2e-not-used
+          Cloudinary__ApiKey: '000000000000000'
+          Cloudinary__ApiSecret: ci-local-placeholder
+        run: |
+          set -euo pipefail
+          test -z "${RENDER:-}"
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          export SeedAdmin__Password="Aa1!$(openssl rand -hex 24)"
+          export PHASE7_ADMIN_PASSWORD="$SeedAdmin__Password"
+          export Jwt__Secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$SeedAdmin__Password"
+          echo "::add-mask::$Jwt__Secret"
+          (
+            cd backend
+            dotnet restore Solqaryn.sln
+            dotnet build Solqaryn.sln --configuration Release --no-restore
+            dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          )
+          log="$RUNNER_TEMP/qa-p1-api.log"
+          dotnet run --project backend/src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 80); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]*fail:' "$log" | tail -n 25 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 "$PHASE7_API_URL/health" >/dev/null && curl --fail --silent --max-time 3 "$PHASE7_API_URL/health/ready" >/dev/null; then
+              PYTHONDONTWRITEBYTECODE=1 python3 .github/qa/qa-fn03-p1-factura-api.py
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'API local no alcanzó readiness' >&2
+          exit 1
