@@ -75,9 +75,11 @@ public sealed class RecepcionesCompraController : ControllerBase
 
     [HttpPost("{id:int}/confirmar")]
     [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Confirmar)]
-    public async Task<IActionResult> Confirmar(int id)
+    public async Task<IActionResult> Confirmar(int id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ConfirmarRecepcionTrazableDto? solicitud = null)
     {
-        var recepcion = await _service.ConfirmarAsync(id);
+        var recepcion = solicitud is null ? await _service.ConfirmarAsync(id)
+            : await _service.ConfirmarAsync(id, solicitud);
         return Ok(ApiResponse<RecepcionCompraDto>.Ok(recepcion, "Recepción confirmada y stock físico materializado correctamente."));
     }
 

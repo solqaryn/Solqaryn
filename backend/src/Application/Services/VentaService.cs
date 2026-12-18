@@ -29,6 +29,9 @@ public partial class VentaService : IVentaService
     private readonly IKardexMovimientoWriter _kardex;
     private readonly IPedidoVentaRepository? _pedidos;
     private readonly IReservaInventarioRepository? _reservasPedido;
+    private readonly IPedidoTrazabilidadComercial? _trazabilidadPedidoDirecta;
+    private readonly Func<IPedidoTrazabilidadComercial?>? _resolverIPedidoTrazabilidadComercial;
+    private IPedidoTrazabilidadComercial? _trazabilidadPedido => _trazabilidadPedidoDirecta ?? _resolverIPedidoTrazabilidadComercial?.Invoke();
     private readonly IExistenciaVarianteConcurrencyService? _existenciasPedido;
     private readonly IPreparacionPedidoVentaRepository? _preparacionesPedido;
     private readonly ICosteoSalidaPedidoConfirmado? _costeoPedidoPredeterminado;
@@ -57,7 +60,9 @@ public partial class VentaService : IVentaService
         IExistenciaVarianteConcurrencyService? existenciasPedido = null,
         IPreparacionPedidoVentaRepository? preparacionesPedido = null,
         ICosteoSalidaPedidoConfirmado? costeoPedido = null,
-        Func<ICosteoSalidaPedidoConfirmado?>? resolverICosteoSalidaPedidoConfirmado = null)
+        Func<ICosteoSalidaPedidoConfirmado?>? resolverICosteoSalidaPedidoConfirmado = null,
+        IPedidoTrazabilidadComercial? trazabilidadPedido = null,
+        Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -69,6 +74,8 @@ public partial class VentaService : IVentaService
         _ventaKardexMovimientoRegistrar = new VentaKardexMovimientoRegistrar(_kardex);
         _pedidos = pedidos;
         _reservasPedido = reservasPedido;
+        _trazabilidadPedidoDirecta = trazabilidadPedido;
+        _resolverIPedidoTrazabilidadComercial = resolverIPedidoTrazabilidadComercial;
         _existenciasPedido = existenciasPedido;
         _preparacionesPedido = preparacionesPedido;
         _costeoPedidoPredeterminado = costeoPedido;
@@ -439,7 +446,7 @@ public partial class VentaService : IVentaService
         {
             var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
             if (venta is null)
-                throw new KeyNotFoundException($"Venta ID '{id}' no encontrada.");
+                throw new ResourceNotFoundException($"Venta ID '{id}' no encontrada.");
 
             if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
             {

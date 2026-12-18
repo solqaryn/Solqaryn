@@ -78,6 +78,13 @@ public sealed class AsignacionReservaPedidoDto
     public int AlmacenId { get; set; }
     public int? UbicacionAlmacenId { get; set; }
     public int Cantidad { get; set; }
+    public List<PartidaReservaPedidoInputDto> PartidasTrazables { get; set; } = [];
+}
+
+public sealed class PartidaReservaPedidoInputDto
+{
+    public int PartidaId { get; set; }
+    public int Cantidad { get; set; }
 }
 
 public sealed class AnularPedidoVentaDto

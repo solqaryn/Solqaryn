@@ -70,6 +70,12 @@ public class SerieInventario : AuditableEntity
         Estado = EstadoSerieInventario.Vendida;
     }
 
+    public void ReingresarPorReversionDeVenta()
+    {
+        ExigirEstado(EstadoSerieInventario.Vendida, "Solo la serie vendida del movimiento original puede reingresar.");
+        Estado = EstadoSerieInventario.Disponible;
+    }
+
     public void DarDeBaja()
     {
         if (Estado == EstadoSerieInventario.Vendida) throw new InvalidOperationException("Una serie vendida no puede darse de baja como inventario disponible.");

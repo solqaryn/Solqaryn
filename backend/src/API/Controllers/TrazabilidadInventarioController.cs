@@ -15,9 +15,32 @@ public sealed class TrazabilidadInventarioController : ControllerBase
 {
     private readonly ITrazabilidadInventarioService _service;
 
-    public TrazabilidadInventarioController(ITrazabilidadInventarioService service)
+    private readonly IConsultaTrazabilidadComercial? _consultaComercialDirecta;
+    private readonly Func<IConsultaTrazabilidadComercial?>? _resolverIConsultaTrazabilidadComercial;
+    private IConsultaTrazabilidadComercial? _consultaComercial => _consultaComercialDirecta ?? _resolverIConsultaTrazabilidadComercial?.Invoke();
+
+    public TrazabilidadInventarioController(ITrazabilidadInventarioService service,
+        IConsultaTrazabilidadComercial? consultaComercial = null,
+        Func<IConsultaTrazabilidadComercial?>? resolverIConsultaTrazabilidadComercial = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
+        _consultaComercialDirecta = consultaComercial;
+        _resolverIConsultaTrazabilidadComercial = resolverIConsultaTrazabilidadComercial;
+    }
+
+    [HttpGet("partidas")]
+    [RequierePermiso(ModuloSistema.MovimientosInventario, AccionPermiso.Ver)]
+    public async Task<IActionResult> GetPartidas(int productoVarianteId, int almacenId,
+        int? ubicacionAlmacenId, int despuesDe = 0, CancellationToken cancellationToken = default)
+    {
+        if (productoVarianteId <= 0 || almacenId <= 0 || ubicacionAlmacenId is <= 0 || despuesDe < 0)
+            return BadRequest(ApiResponse<object>.Fail("Indique una variante y ubicación válidas."));
+        if (_consultaComercial is null)
+            return NotFound(ApiResponse<object>.Fail("Consulta de partidas no disponible."));
+        var partidas = await _consultaComercial!.ListarAsync(productoVarianteId, almacenId, ubicacionAlmacenId, despuesDe, cancellationToken);
+        return partidas is null
+            ? NotFound(ApiResponse<object>.Fail("La variante no está disponible."))
+            : Ok(ApiResponse<IReadOnlyList<PartidaComercialDto>>.Ok(partidas));
     }
 
     [HttpGet("variantes/{productoVarianteId:int}/configuracion")]

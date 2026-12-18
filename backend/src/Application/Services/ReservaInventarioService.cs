@@ -22,6 +22,9 @@ public sealed class ReservaInventarioService : IReservaInventarioService
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPedidoTrazabilidadComercial? _trazabilidadPedidoDirecta;
+    private readonly Func<IPedidoTrazabilidadComercial?>? _resolverIPedidoTrazabilidadComercial;
+    private IPedidoTrazabilidadComercial? _trazabilidadPedido => _trazabilidadPedidoDirecta ?? _resolverIPedidoTrazabilidadComercial?.Invoke();
 
     public ReservaInventarioService(
         IReservaInventarioRepository repository,
@@ -29,7 +32,9 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         IExistenciaVarianteConcurrencyService existencias,
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IPedidoTrazabilidadComercial? trazabilidadPedido = null,
+        Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _variantes = variantes ?? throw new ArgumentNullException(nameof(variantes));
@@ -37,6 +42,8 @@ public sealed class ReservaInventarioService : IReservaInventarioService
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+        _trazabilidadPedidoDirecta = trazabilidadPedido;
+        _resolverIPedidoTrazabilidadComercial = resolverIPedidoTrazabilidadComercial;
     }
 
     public async Task<PagedResult<ReservaInventarioDto>> GetPagedAsync(ReservaInventarioQueryDto query)
@@ -275,6 +282,8 @@ public sealed class ReservaInventarioService : IReservaInventarioService
     private async Task RetirarStockReservadoAsync(ReservaInventario reserva)
     {
         var lockSet = await BloquearReservaAsync(reserva, validarDisponible: false);
+        if (_trazabilidadPedido is not null && reserva.PedidoVentaId.HasValue)
+            await _trazabilidadPedido!.RegistrarLiberacionAsync(reserva);
         foreach (var demanda in lockSet.Demandas)
         {
             var existencia = lockSet.Existencias[demanda.Clave];

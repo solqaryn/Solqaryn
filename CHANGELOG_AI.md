@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-18 · QA-FN-03 P3: trazabilidad comercial
+
+- Se conecta el lote y la serie de la recepción con reserva, venta y reversión interna sin pagos, con Kardex y saldo por empresa, almacén y ubicación. La consulta devuelve únicamente partidas de la empresa autorizada.
+- Se incorpora esquema aditivo de partidas y transiciones, sin modificar tablas de negocio previas. La activación permanece restringida a QA, al SHA autorizado y a dos empresas sintéticas seleccionadas; fuera de ese alcance se conserva el comportamiento anterior.
+- [Cadena aislada en MySQL](https://github.com/solqaryn/Solqaryn/actions/runs/50329318789/job/155252487941) y [pruebas de activación](https://github.com/solqaryn/Solqaryn/actions/runs/50330434130/job/155256341864). No sustituye la validación en QA desplegado.
+
 ## 2026-12-18 — QA-FN-03 P1: resolver costeo después de autorizar empresa
 
 - La selección de costeo y proyección se difiere a la operación para conservar el aislamiento cuando MVC crea el controlador antes del filtro.

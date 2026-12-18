@@ -24,6 +24,9 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly IRecepcionTrazabilidadComercial? _trazabilidadDirecta;
+    private readonly Func<IRecepcionTrazabilidadComercial?>? _resolverIRecepcionTrazabilidadComercial;
+    private IRecepcionTrazabilidadComercial? _trazabilidad => _trazabilidadDirecta ?? _resolverIRecepcionTrazabilidadComercial?.Invoke();
     private readonly RecepcionCompraProyeccionExistencias? _proyeccionPredeterminado;
     private readonly Func<RecepcionCompraProyeccionExistencias?>? _resolverRecepcionCompraProyeccionExistencias;
     private RecepcionCompraProyeccionExistencias? _proyeccion => _resolverRecepcionCompraProyeccionExistencias is null ? _proyeccionPredeterminado : _resolverRecepcionCompraProyeccionExistencias();
@@ -40,7 +43,9 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria,
         RecepcionCompraProyeccionExistencias? proyeccion = null,
-        Func<RecepcionCompraProyeccionExistencias?>? resolverRecepcionCompraProyeccionExistencias = null)
+        Func<RecepcionCompraProyeccionExistencias?>? resolverRecepcionCompraProyeccionExistencias = null,
+        IRecepcionTrazabilidadComercial? trazabilidad = null,
+        Func<IRecepcionTrazabilidadComercial?>? resolverIRecepcionTrazabilidadComercial = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenes = ordenes ?? throw new ArgumentNullException(nameof(ordenes));
@@ -53,6 +58,8 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
         _proyeccionPredeterminado = proyeccion;
+        _trazabilidadDirecta = trazabilidad;
+        _resolverIRecepcionTrazabilidadComercial = resolverIRecepcionTrazabilidadComercial;
         _resolverRecepcionCompraProyeccionExistencias = resolverRecepcionCompraProyeccionExistencias;
     }
 
@@ -208,8 +215,12 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         return Map(actualizada!);
     }
 
-    public async Task<RecepcionCompraDto> ConfirmarAsync(int id)
+    public Task<RecepcionCompraDto> ConfirmarAsync(int id) => ConfirmarAsync(id, null);
+
+    public async Task<RecepcionCompraDto> ConfirmarAsync(int id, ConfirmarRecepcionTrazableDto? solicitud)
     {
+        if (_trazabilidad is null && solicitud?.Detalles.Count > 0)
+            throw new BusinessRuleException("Las recepciones con selección de trazabilidad no están habilitadas.");
         RecepcionCompra? resultado = null;
         var usuarioId = ObtenerUsuarioId();
 
@@ -218,6 +229,8 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
             var recepcion = await ObtenerBloqueadaAsync(id);
             if (recepcion.Estado == EstadoRecepcionCompra.Recibida)
             {
+                if (_trazabilidad is not null)
+                    await _trazabilidad!.VerificarReintentoAsync(recepcion, solicitud);
                 resultado = recepcion;
                 return;
             }
@@ -231,8 +244,16 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
 
             await _kardex.PrepararCosteoConfirmacionAsync();
             var proyeccion = _proyeccion is null ? null : await _proyeccion.BloquearAsync(recepcion, revertir: false);
+            var partidas = _trazabilidad is null ? null
+                : await _trazabilidad!.ValidarYBloquearEntradaAsync(recepcion, solicitud);
             var transiciones = await _existencias.AplicarAsync(recepcion.Detalles);
             await _kardex.RegistrarConfirmacionAsync(recepcion, transiciones);
+            if (_trazabilidad is not null && partidas is { Count: > 0 })
+            {
+                // Guarda los IDs de Kardex dentro de la misma transacción, sin confirmar aún el documento.
+                await _repository.SaveChangesAsync();
+                await _trazabilidad!.RegistrarEntradaAsync(recepcion, partidas);
+            }
             if (proyeccion is not null) _proyeccion!.Aplicar(proyeccion, transiciones);
             ValidarDominio(() => recepcion.Confirmar(usuarioId, _currentUser.NombreUsuario, FechaUtcPersistible(DateTime.UtcNow)));
             MarcarActualizacion(recepcion);
@@ -275,8 +296,15 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
 
             var anterior = Snapshot(recepcion);
             var proyeccion = _proyeccion is null ? null : await _proyeccion.BloquearAsync(recepcion, revertir: true);
+            if (_trazabilidad is not null)
+                await _trazabilidad!.ValidarYBloquearAnulacionAsync(recepcion);
             var transiciones = await _existencias.RevertirAsync(recepcion.Detalles);
             await _kardex.RegistrarAnulacionAsync(recepcion, transiciones);
+            if (_trazabilidad is not null)
+            {
+                await _repository.SaveChangesAsync();
+                await _trazabilidad!.RegistrarAnulacionAsync(recepcion);
+            }
             if (proyeccion is not null) _proyeccion!.Aplicar(proyeccion, transiciones);
             ValidarDominio(() => recepcion.Anular(usuarioId, dto.Motivo, FechaUtcPersistible(DateTime.UtcNow)));
             MarcarActualizacion(recepcion);

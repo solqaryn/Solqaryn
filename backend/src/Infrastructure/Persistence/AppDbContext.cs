@@ -126,6 +126,8 @@ public class AppDbContext : DbContext
     public DbSet<ExistenciaVariante> ExistenciasVariante => Set<ExistenciaVariante>();
     public DbSet<LoteInventario> LotesInventario => Set<LoteInventario>();
     public DbSet<SerieInventario> SeriesInventario => Set<SerieInventario>();
+    public DbSet<PartidaTrazabilidadComercial> PartidasTrazabilidadComercial => Set<PartidaTrazabilidadComercial>();
+    public DbSet<TransicionTrazabilidadComercial> TransicionesTrazabilidadComercial => Set<TransicionTrazabilidadComercial>();
     public DbSet<ReservaInventario> ReservasInventario => Set<ReservaInventario>();
     public DbSet<ReservaInventarioDetalle> ReservaInventarioDetalles => Set<ReservaInventarioDetalle>();
     public DbSet<MovimientoFinanciero> MovimientosFinancieros => Set<MovimientoFinanciero>();
@@ -600,6 +602,10 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.Entity<PartidaTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", p =>
+            AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId.Value);
+        modelBuilder.Entity<TransicionTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", t =>
+            AuthorizedEmpresaId.HasValue && t.EmpresaId == AuthorizedEmpresaId.Value);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

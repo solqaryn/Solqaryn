@@ -21,6 +21,9 @@ public sealed class PedidoVentaService : IPedidoVentaService
     private readonly IProductoVarianteRepository? _variantes;
     private readonly IExistenciaVarianteConcurrencyService? _existencias;
     private readonly IVentaRepository? _ventas;
+    private readonly IPedidoTrazabilidadComercial? _trazabilidadPedidoDirecta;
+    private readonly Func<IPedidoTrazabilidadComercial?>? _resolverIPedidoTrazabilidadComercial;
+    private IPedidoTrazabilidadComercial? _trazabilidadPedido => _trazabilidadPedidoDirecta ?? _resolverIPedidoTrazabilidadComercial?.Invoke();
 
     public PedidoVentaService(
         IPedidoVentaRepository repository,
@@ -31,7 +34,9 @@ public sealed class PedidoVentaService : IPedidoVentaService
         IReservaInventarioRepository? reservaRepository = null,
         IProductoVarianteRepository? variantes = null,
         IExistenciaVarianteConcurrencyService? existencias = null,
-        IVentaRepository? ventas = null)
+        IVentaRepository? ventas = null,
+        IPedidoTrazabilidadComercial? trazabilidadPedido = null,
+        Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _cotizacionRepository = cotizacionRepository ?? throw new ArgumentNullException(nameof(cotizacionRepository));
@@ -42,6 +47,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
         _variantes = variantes;
         _existencias = existencias;
         _ventas = ventas;
+        _trazabilidadPedidoDirecta = trazabilidadPedido;
+        _resolverIPedidoTrazabilidadComercial = resolverIPedidoTrazabilidadComercial;
     }
 
     public async Task<PedidoVentaDto> GetByIdAsync(int id)
@@ -191,6 +198,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
         var existencias = _existencias
             ?? throw new InvalidOperationException("IExistenciaVarianteConcurrencyService no está configurado para confirmar pedidos con reserva.");
         var (usuarioId, nombreUsuario) = RequerirUsuario();
+        if (_trazabilidadPedido is null && dto.Asignaciones.Any(x => x.PartidasTrazables is { Count: > 0 }))
+            throw new BusinessRuleException("La reserva con asignaciones trazables no está habilitada.");
         var asignaciones = dto.Asignaciones.Select(x =>
             AsignacionReservaAutomatica.Crear(x.ProductoVarianteId, x.AlmacenId, x.UbicacionAlmacenId, x.Cantidad)).ToArray();
 
@@ -205,6 +214,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
                     !(reservaExistente.Estado == EstadoReservaInventario.Consumida && reservaExistente.VentaId.HasValue)))
                     throw new BusinessRuleException("El pedido confirmado no tiene una reserva automática activa consistente.");
                 ValidarReplayReserva(reservaExistente, asignaciones);
+                if (_trazabilidadPedido is not null)
+                    await _trazabilidadPedido!.VerificarReintentoReservaAsync(reservaExistente, dto.Asignaciones);
                 return;
             }
 
@@ -282,6 +293,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
             reserva.ValidarDocumento();
             await reservas.AddAsync(reserva);
             await reservas.SaveChangesAsync();
+            if (_trazabilidadPedido is not null)
+                await _trazabilidadPedido!.RegistrarReservaAsync(reserva, dto.Asignaciones, porId);
 
             foreach (var demanda in lockSet.Demandas)
             {

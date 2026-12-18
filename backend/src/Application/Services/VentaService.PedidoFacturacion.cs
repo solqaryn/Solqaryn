@@ -108,7 +108,7 @@ public partial class VentaService
                 if (!stock.Productos.TryGetValue(d.ProductoId, out var p) || !p.Activo || p.Eliminado ||
                     p.TipoInventario != TipoInventario.MercaderiaVenta ||
                     !stock.Variantes.TryGetValue(d.ProductoVarianteId!.Value, out var v) ||
-                    !v.Activo || v.Eliminado || v.ProductoId != d.ProductoId || v.RequiereTrazabilidad)
+                    !v.Activo || v.Eliminado || v.ProductoId != d.ProductoId || (v.RequiereTrazabilidad && _trazabilidadPedido is null))
                     throw new BusinessRuleException("El pedido contiene productos no vendibles o variantes que requieren trazabilidad logística específica.");
             }
             foreach (var grupo in demanda.GroupBy(d => d.ProductoId))
@@ -129,6 +129,10 @@ public partial class VentaService
                 if (e.StockReservado < d.Cantidad || e.StockFisico < d.Cantidad)
                     throw new BusinessRuleException("La reserva física ya no dispone de las cantidades acordadas.");
             }
+
+            if (_trazabilidadPedido is not null)
+                await _trazabilidadPedido!.ValidarSalidaAsync(reserva, stock.Variantes.Values
+                    .Where(v => v.RequiereTrazabilidad).Select(v => v.Id).Distinct().ToArray());
 
             // For accepted quotes, prices are already agreed: tax may be broken
             // out, never silently increase the commercial total. No promotion
@@ -279,6 +283,13 @@ public partial class VentaService
                     var valorado = await _costeoPedido.ValorarAsync(movimiento);
                     costoAplicado += DistribucionCosteoVenta.Aplicar(valorado, relacionadas);
                 }
+                if (_trazabilidadPedido is not null && stock.Variantes[d.ProductoVarianteId].RequiereTrazabilidad)
+                {
+                    var reservado = asignaciones.Single(x => x.ProductoVarianteId == d.ProductoVarianteId &&
+                        x.AlmacenId == d.AlmacenId && x.UbicacionAlmacenId == d.UbicacionAlmacenId);
+                    await _ventaRepository.SaveChangesAsync();
+                    await _trazabilidadPedido!.RegistrarSalidaAsync(reservado, movimiento);
+                }
             }
             if (_costeoPedido is not null)
             {
@@ -378,6 +389,13 @@ public partial class VentaService
                 ContextoFisicoMovimientoInventario.Crear(h.ProductoVarianteId, h.AlmacenId,
                     h.UbicacionAlmacenId, KardexCorrelationId.VentaAnular(venta.Id)));
             total += (await costeo.RevertirAsync(entrada)).CostoTotal;
+            if (_trazabilidadPedido is not null && stock.Variantes[h.ProductoVarianteId].RequiereTrazabilidad)
+            {
+                var reservado = reserva.Detalles.Single(x => x.ProductoVarianteId == h.ProductoVarianteId &&
+                    x.AlmacenId == h.AlmacenId && x.UbicacionAlmacenId == h.UbicacionAlmacenId);
+                await _ventaRepository.SaveChangesAsync();
+                await _trazabilidadPedido!.RegistrarReversionAsync(reservado, entrada);
+            }
         }
         if (total != venta.CostoTotal)
             throw new BusinessRuleException("El costo revertido no concilia con la venta original.");

@@ -1,0 +1,94 @@
+namespace Solqaryn.Domain.Common;
+
+public readonly record struct IdentidadCustodiaComercial(int EmpresaId, int VarianteId, int AlmacenId,
+    int? UbicacionId, int? LoteId, int? SerieId);
+public enum EtapaCustodiaComercial { Entrada = 1, Reserva, Liberacion, Salida, Reversion, AnulacionEntrada }
+public readonly record struct EventoCustodiaComercial(EtapaCustodiaComercial Etapa, int DetalleOrigenId,
+    int Cantidad, int? DetalleReservaId = null, int? DetalleSalidaOriginalId = null);
+
+/// <summary>Saldo trazable de una partida de recepción, no del catálogo de identidades.
+/// La aplicación debe validar FK y propiedad y persistir el historial bajo bloqueo transaccional.</summary>
+public sealed class CustodiaTrazableComercial
+{
+    private readonly List<EventoCustodiaComercial> _historial = [];
+    private readonly Dictionary<(EtapaCustodiaComercial, int), EventoCustodiaComercial> _eventos = [];
+    private readonly Dictionary<int, int> _reservas = [];
+    private readonly Dictionary<int, int> _salidasReversibles = [];
+
+    public IdentidadCustodiaComercial Identidad { get; }
+    public int Fisico { get; private set; }
+    public int Reservado { get; private set; }
+    public int Disponible => Fisico - Reservado;
+    public IReadOnlyList<EventoCustodiaComercial> Historial => _historial.AsReadOnly();
+
+    public CustodiaTrazableComercial(IdentidadCustodiaComercial identidad, int detalleRecepcionId, int cantidad)
+    {
+        if (identidad.EmpresaId <= 0 || identidad.VarianteId <= 0 || identidad.AlmacenId <= 0 ||
+            identidad.UbicacionId is <= 0 || identidad.LoteId is <= 0 || identidad.SerieId is <= 0 ||
+            (!identidad.LoteId.HasValue && !identidad.SerieId.HasValue))
+            throw new ArgumentException("La partida requiere empresa, variante, almacén e identificador.", nameof(identidad));
+        if (detalleRecepcionId <= 0 || cantidad <= 0 || (identidad.SerieId.HasValue && cantidad != 1))
+            throw new ArgumentException("Entrada trazable inválida.");
+        Identidad = identidad;
+        Fisico = cantidad;
+        Guardar(new(EtapaCustodiaComercial.Entrada, detalleRecepcionId, cantidad));
+    }
+
+    public bool Aplicar(IdentidadCustodiaComercial identidad, EventoCustodiaComercial evento)
+    {
+        if (identidad != Identidad || evento.Cantidad <= 0 || evento.DetalleOrigenId <= 0 ||
+            (Identidad.SerieId.HasValue && evento.Cantidad != 1))
+            throw new InvalidOperationException("Identidad, origen o cantidad de la partida inválidos.");
+        if (_eventos.TryGetValue((evento.Etapa, evento.DetalleOrigenId), out var previo))
+        {
+            if (previo != evento) throw new InvalidOperationException("El mismo origen no admite otra asignación.");
+            return false;
+        }
+        switch (evento.Etapa)
+        {
+            case EtapaCustodiaComercial.Reserva:
+                if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue || Disponible < evento.Cantidad)
+                    throw new InvalidOperationException("No hay unidades trazables suficientes para reservar.");
+                _reservas.Add(evento.DetalleOrigenId, evento.Cantidad);
+                Reservado += evento.Cantidad;
+                break;
+            case EtapaCustodiaComercial.Liberacion:
+            case EtapaCustodiaComercial.Salida:
+                if (evento.DetalleSalidaOriginalId.HasValue || evento.DetalleReservaId is not int reserva ||
+                    !_reservas.TryGetValue(reserva, out var pendiente) || pendiente < evento.Cantidad)
+                    throw new InvalidOperationException("La reserva original no cubre esta partida.");
+                _reservas[reserva] = pendiente - evento.Cantidad;
+                Reservado -= evento.Cantidad;
+                if (evento.Etapa == EtapaCustodiaComercial.Salida)
+                {
+                    Fisico -= evento.Cantidad;
+                    _salidasReversibles.Add(evento.DetalleOrigenId, evento.Cantidad);
+                }
+                break;
+            case EtapaCustodiaComercial.Reversion:
+                if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId is not int salida ||
+                    !_salidasReversibles.TryGetValue(salida, out var vendido) || vendido < evento.Cantidad)
+                    throw new InvalidOperationException("La salida original no cubre esta reversión.");
+                var nuevoFisico = checked(Fisico + evento.Cantidad);
+                _salidasReversibles[salida] = vendido - evento.Cantidad;
+                Fisico = nuevoFisico;
+                break;
+            case EtapaCustodiaComercial.AnulacionEntrada:
+                if (_historial.Count != 1 || evento.DetalleOrigenId != _historial[0].DetalleOrigenId ||
+                    evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue || evento.Cantidad != Fisico)
+                    throw new InvalidOperationException("La partida recibida no se puede anular después de otras transiciones.");
+                Fisico = 0;
+                break;
+            default:
+                throw new InvalidOperationException("La entrada original no se puede reemplazar.");
+        }
+        Guardar(evento);
+        return true;
+    }
+
+    private void Guardar(EventoCustodiaComercial evento)
+    {
+        _eventos.Add((evento.Etapa, evento.DetalleOrigenId), evento);
+        _historial.Add(evento);
+    }
+}

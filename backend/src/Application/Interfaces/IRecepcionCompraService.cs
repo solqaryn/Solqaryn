@@ -11,5 +11,9 @@ public interface IRecepcionCompraService
     Task<RecepcionCompraDto> CreateAsync(CreateRecepcionCompraDto dto, string idempotencyKey);
     Task<RecepcionCompraDto> UpdateAsync(int id, UpdateRecepcionCompraDto dto);
     Task<RecepcionCompraDto> ConfirmarAsync(int id);
+    Task<RecepcionCompraDto> ConfirmarAsync(int id, ConfirmarRecepcionTrazableDto? solicitud) =>
+        solicitud?.Detalles.Count > 0
+            ? throw new InvalidOperationException("Este servicio no admite confirmación trazable.")
+            : ConfirmarAsync(id);
     Task<RecepcionCompraDto> AnularAsync(int id, AnularRecepcionCompraDto dto);
 }

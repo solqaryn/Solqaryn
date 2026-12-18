@@ -14603,6 +14603,95 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasConstraintName("FK_QACT_ConfiguracionesContables_Empresa");
                 });
 
+            modelBuilder.Entity("Solqaryn.Domain.Entities.PartidaTrazabilidadComercial", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    b.Property<int>("EmpresaId").HasColumnType("int");
+                    b.Property<int>("ProductoVarianteId").HasColumnType("int");
+                    b.Property<int>("AlmacenId").HasColumnType("int");
+                    b.Property<int>("RecepcionCompraDetalleId").HasColumnType("int");
+                    b.Property<int>("CantidadInicial").HasColumnType("int");
+                    b.Property<int?>("UbicacionAlmacenId").HasColumnType("int");
+                    b.Property<int?>("LoteInventarioId").HasColumnType("int");
+                    b.Property<int?>("SerieInventarioId").HasColumnType("int");
+                    b.Property<DateTime>("FechaCreacion").HasColumnType("datetime(6)");
+                    b.Property<DateTime>("FechaActualizacion").HasColumnType("datetime(6)");
+                    b.Property<int?>("CreadoPorUsuarioId").HasColumnType("int");
+                    b.Property<int?>("ActualizadoPorUsuarioId").HasColumnType("int");
+                    b.Property<string>("CreadoPorNombreUsuario").HasMaxLength(150).HasColumnType("varchar(150)");
+                    b.Property<string>("ActualizadoPorNombreUsuario").HasMaxLength(150).HasColumnType("varchar(150)");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("EmpresaId", "Id").HasName("AK_PartidaTraza_Empresa_Id");
+                    b.HasIndex("EmpresaId", "ProductoVarianteId", "AlmacenId", "UbicacionAlmacenId").HasDatabaseName("IX_PartidaTraza_AmbitoFisico");
+                    b.HasIndex("EmpresaId", "RecepcionCompraDetalleId").HasDatabaseName("IX_PartidaTraza_Recepcion");
+                    b.HasIndex("AlmacenId", "UbicacionAlmacenId");
+                    b.HasIndex("RecepcionCompraDetalleId");
+                    b.HasIndex("ProductoVarianteId", "LoteInventarioId");
+                    b.HasIndex("SerieInventarioId");
+                    b.ToTable("PartidasTrazabilidadComercial", null, t => t.HasCheckConstraint("CK_PartidaTraza_Identidad", "CantidadInicial > 0 AND (LoteInventarioId IS NOT NULL OR SerieInventarioId IS NOT NULL) AND (SerieInventarioId IS NULL OR CantidadInicial = 1)"));
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.TransicionTrazabilidadComercial", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    b.Property<int>("EmpresaId").HasColumnType("int");
+                    b.Property<int>("PartidaTrazabilidadComercialId").HasColumnType("int");
+                    b.Property<int>("Etapa").HasColumnType("int");
+                    b.Property<int>("DetalleOrigenId").HasColumnType("int");
+                    b.Property<int>("Cantidad").HasColumnType("int");
+                    b.Property<int?>("DetalleReservaId").HasColumnType("int");
+                    b.Property<int?>("DetalleSalidaOriginalId").HasColumnType("int");
+                    b.Property<int?>("MovimientoInventarioId").HasColumnType("int");
+                    b.Property<DateTime>("FechaCreacion").HasColumnType("datetime(6)");
+                    b.Property<DateTime>("FechaActualizacion").HasColumnType("datetime(6)");
+                    b.Property<int?>("CreadoPorUsuarioId").HasColumnType("int");
+                    b.Property<int?>("ActualizadoPorUsuarioId").HasColumnType("int");
+                    b.Property<string>("CreadoPorNombreUsuario").HasMaxLength(150).HasColumnType("varchar(150)");
+                    b.Property<string>("ActualizadoPorNombreUsuario").HasMaxLength(150).HasColumnType("varchar(150)");
+                    b.HasKey("Id");
+                    b.HasIndex("EmpresaId", "PartidaTrazabilidadComercialId", "Etapa", "DetalleOrigenId").IsUnique().HasDatabaseName("UX_TransicionTraza_Origen");
+                    b.HasIndex("MovimientoInventarioId");
+                    b.ToTable("TransicionesTrazabilidadComercial", null, t => t.HasCheckConstraint("CK_TransicionTraza_Origen", "Cantidad > 0 AND DetalleOrigenId > 0 AND ((Etapa IN (1, 4, 5, 6) AND MovimientoInventarioId IS NOT NULL) OR (Etapa IN (2, 3) AND MovimientoInventarioId IS NULL))"));
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.PartidaTrazabilidadComercial", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null).WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Solqaryn.Domain.Entities.ProductoVariante", null).WithMany()
+                        .HasForeignKey("ProductoVarianteId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Solqaryn.Domain.Entities.Almacen", null).WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Solqaryn.Domain.Entities.UbicacionAlmacen", null).WithMany()
+                        .HasForeignKey("AlmacenId", "UbicacionAlmacenId")
+                        .HasPrincipalKey("AlmacenId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Solqaryn.Domain.Entities.RecepcionCompraDetalle", null).WithMany()
+                        .HasForeignKey("RecepcionCompraDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Solqaryn.Domain.Entities.LoteInventario", null).WithMany()
+                        .HasForeignKey("ProductoVarianteId", "LoteInventarioId")
+                        .HasPrincipalKey("ProductoVarianteId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Solqaryn.Domain.Entities.SerieInventario", null).WithMany()
+                        .HasForeignKey("SerieInventarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.TransicionTrazabilidadComercial", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.PartidaTrazabilidadComercial", null).WithMany()
+                        .HasForeignKey("EmpresaId", "PartidaTrazabilidadComercialId")
+                        .HasPrincipalKey("EmpresaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Solqaryn.Domain.Entities.MovimientoInventario", null).WithMany()
+                        .HasForeignKey("MovimientoInventarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
 #pragma warning restore 612, 618
         }
     }

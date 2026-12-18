@@ -202,6 +202,24 @@ builder.Services.AddScoped<IMetodoPagoService, MetodoPagoService>();
 builder.Services.AddScoped<IEmpresaConfiguracionRepository, EmpresaConfiguracionRepository>();
 builder.Services.AddScoped<IRevisionFinancieraRepository, RevisionFinancieraRepository>();
 builder.Services.AddScoped<IVentaService, VentaService>();
+var trazaQa = QaTrazabilidadComercialActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
+    builder.Environment.EnvironmentName, builder.Configuration, Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"));
+if (trazaQa is not null)
+{
+    builder.Services.AddScoped<RecepcionTrazabilidadComercial>();
+    builder.Services.AddScoped<PedidoTrazabilidadComercial>();
+    builder.Services.AddScoped<ConsultaTrazabilidadComercial>();
+    builder.Services.AddScoped<Func<IRecepcionTrazabilidadComercial?>>(sp => trazaQa.Diferir<IRecepcionTrazabilidadComercial>(
+        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+        () => sp.GetRequiredService<RecepcionTrazabilidadComercial>()));
+    builder.Services.AddScoped<Func<IPedidoTrazabilidadComercial?>>(sp => trazaQa.Diferir<IPedidoTrazabilidadComercial>(
+        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+        () => sp.GetRequiredService<PedidoTrazabilidadComercial>()));
+    builder.Services.AddScoped<Func<IConsultaTrazabilidadComercial?>>(sp => trazaQa.Diferir<IConsultaTrazabilidadComercial>(
+        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+        () => sp.GetRequiredService<ConsultaTrazabilidadComercial>()));
+}
+
 if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
 {
     if (isRender || !builder.Environment.IsDevelopment() ||
@@ -215,29 +233,34 @@ if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
     builder.Services.AddScoped<ICosteoRecepcionConfirmada, CosteoRecepcionConfirmada>();
     builder.Services.AddScoped<RecepcionCompraProyeccionExistencias>();
 }
-else if (QaCosteoActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
-    builder.Environment.EnvironmentName, builder.Configuration,
-    Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT")) is { } costeoQa)
+else
 {
-    builder.Services.AddScoped<CosteoSalidaPedidoConfirmado>();
-    builder.Services.AddScoped<CosteoCompraConfirmada>();
-    builder.Services.AddScoped<CosteoRecepcionConfirmada>();
-    builder.Services.AddScoped<Func<ICosteoSalidaPedidoConfirmado?>>(sp => costeoQa.Diferir<ICosteoSalidaPedidoConfirmado>(
-        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
-        () => sp.GetRequiredService<CosteoSalidaPedidoConfirmado>()));
-    builder.Services.AddScoped<Func<ICosteoCompraConfirmada?>>(sp => costeoQa.Diferir<ICosteoCompraConfirmada>(
-        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
-        () => sp.GetRequiredService<CosteoCompraConfirmada>()));
-    builder.Services.AddScoped<Func<ICosteoRecepcionConfirmada?>>(sp => costeoQa.Diferir<ICosteoRecepcionConfirmada>(
-        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
-        () => sp.GetRequiredService<CosteoRecepcionConfirmada>()));
-    builder.Services.AddScoped<Func<RecepcionCompraProyeccionExistencias?>>(sp =>
+    var costeoQa = QaCosteoActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
+        builder.Environment.EnvironmentName, builder.Configuration,
+        Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"));
+    if (costeoQa is not null || trazaQa is not null)
     {
-        var instancia = new Lazy<RecepcionCompraProyeccionExistencias>(
-            () => ActivatorUtilities.CreateInstance<RecepcionCompraProyeccionExistencias>(sp));
-        return costeoQa.Diferir(() => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
-            () => instancia.Value);
-    });
+        bool CosteoActivo(int? empresa) => costeoQa?.IncluyeEmpresa(empresa) == true ||
+            trazaQa?.IncluyeEmpresa(empresa) == true;
+        Func<T?> DiferirCosteo<T>(IServiceProvider sp, Func<T> resolver) where T : class =>
+            () => CosteoActivo(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId) ? resolver() : null;
+
+        builder.Services.AddScoped<CosteoSalidaPedidoConfirmado>();
+        builder.Services.AddScoped<CosteoCompraConfirmada>();
+        builder.Services.AddScoped<CosteoRecepcionConfirmada>();
+        builder.Services.AddScoped<Func<ICosteoSalidaPedidoConfirmado?>>(sp =>
+            DiferirCosteo<ICosteoSalidaPedidoConfirmado>(sp, () => sp.GetRequiredService<CosteoSalidaPedidoConfirmado>()));
+        builder.Services.AddScoped<Func<ICosteoCompraConfirmada?>>(sp =>
+            DiferirCosteo<ICosteoCompraConfirmada>(sp, () => sp.GetRequiredService<CosteoCompraConfirmada>()));
+        builder.Services.AddScoped<Func<ICosteoRecepcionConfirmada?>>(sp =>
+            DiferirCosteo<ICosteoRecepcionConfirmada>(sp, () => sp.GetRequiredService<CosteoRecepcionConfirmada>()));
+        builder.Services.AddScoped<Func<RecepcionCompraProyeccionExistencias?>>(sp =>
+        {
+            var instancia = new Lazy<RecepcionCompraProyeccionExistencias>(
+                () => ActivatorUtilities.CreateInstance<RecepcionCompraProyeccionExistencias>(sp));
+            return DiferirCosteo(sp, () => instancia.Value);
+        });
+    }
 }
 
 builder.Services.AddScoped<IReporteVentasService, ReporteVentasService>();
@@ -410,6 +433,14 @@ if (isRender && app.Environment.IsStaging())
     if (!applied.Contains(QaCosteoOwnership.MigrationId))
         throw new InvalidOperationException("Costeo requires the authorized QA schema application before deployment.");
     await QaCosteoOwnership.VerifyPhysicalAsync(db);
+}
+if (trazaQa is not null)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var aplicadas = await db.Database.GetAppliedMigrationsAsync();
+    if (!aplicadas.Contains("20261218151000_QaTrazabilidadComercial"))
+        throw new InvalidOperationException("La trazabilidad requiere el esquema de QA aprobado antes del despliegue.");
 }
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 {
