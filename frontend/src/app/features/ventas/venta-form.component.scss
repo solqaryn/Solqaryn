@@ -26,14 +26,14 @@
 .error { color: var(--color-danger); font-size: 13px; }
 .form-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; a[mat-button] { text-decoration: none; } }
 @media (max-width: 1200px) {
-  .detalle-row { grid-template-columns: 52px repeat(2, minmax(0, 1fr)) 48px; grid-template-areas: "imagen producto producto eliminar" "imagen variante variante variante" ". cantidad costo costo"; row-gap: 2px; }
+  .detalle-row { grid-template-columns: 52px repeat(2, minmax(0, 1fr)) 48px; grid-template-areas: "imagen producto producto eliminar" "imagen variante variante variante" "ubicacion ubicacion ubicacion ubicacion" ". cantidad costo costo"; row-gap: 2px; }
   .col-imagen { grid-area: imagen; } .col-producto { grid-area: producto; } .col-variante { grid-area: variante; } .col-cantidad { grid-area: cantidad; } .col-costo { grid-area: costo; } .col-eliminar { grid-area: eliminar; justify-self: end; } .col-subtotal { display: none; }
 }
 @media (max-width: 640px) {
   .fields-grid { grid-template-columns: 1fr; } .fields-grid .full-width { grid-column: auto; }
   /* En teléfonos angostos, los campos ocupan todo el ancho disponible:
      ni el precio de catálogo ni la cantidad compiten con la miniatura. */
-  .detalle-row { grid-template-columns: minmax(0, 1fr) 48px; grid-template-areas: "imagen eliminar" "producto producto" "variante variante" "cantidad cantidad" "costo costo"; }
+  .detalle-row { grid-template-columns: minmax(0, 1fr) 48px; grid-template-areas: "imagen eliminar" "producto producto" "variante variante" "ubicacion ubicacion" "cantidad cantidad" "costo costo"; }
   .header-row { align-items: flex-start; } .form { padding: 14px; } .totales { max-width: none; } .hint { text-align: left; }
   .form-actions { flex-direction: column-reverse; align-items: stretch; button, a { width: 100%; } }
 }
@@ -42,3 +42,21 @@
 :host { display: block; min-width: 0; max-width: 100%; }
 .detalles, .producto-busqueda-remota, .producto-busqueda-mensaje { min-width: 0; max-width: 100%; }
 .producto-busqueda-mensaje { overflow-wrap: anywhere; }
+
+/* Los selectores físicos tienen su propia fila y no compiten con el botón de eliminar. */
+.detalle-ubicacion {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 8px;
+  width: 100%;
+  min-width: 0;
+  mat-form-field { width: 100%; min-width: 0; }
+}
+@media (max-width: 1200px) {
+  .detalle-ubicacion { grid-area: ubicacion; }
+}
+@media (max-width: 640px) {
+  .detalle-ubicacion { grid-template-columns: minmax(0, 1fr); }
+}

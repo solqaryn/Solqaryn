@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: selectores de inventario en móvil
+- Agrupa almacén y ubicación en una fila propia en alta y edición de compras y ventas. En pantallas angostas los apila; sin cambios al motor de costeo ni a la validación de la prueba.
+
 ## 2026-12-18 — QA-FN-03 P1: candidato de cierre en QA
 - Valorar y revertir recepciones, compras y ventas físicas, con identificación del almacén e importe histórico preservado. Activación acotada a QA y empresa acreditada. Desplegar manualmente solo después de CI y prevalidación.
 

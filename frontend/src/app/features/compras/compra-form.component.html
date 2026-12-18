@@ -91,20 +91,22 @@
             <mat-error>Selecciona una variante.</mat-error>
           </mat-form-field>
         }
-        <mat-form-field appearance="outline"><mat-label>Almacén</mat-label>
-          <mat-select formControlName="almacenId" (selectionChange)="onAlmacenDocumento(i, $event.value)">
-            @for (almacen of almacenesDocumento(); track almacen.id) { <mat-option [value]="almacen.id">{{ almacen.codigo }} — {{ almacen.nombre }}</mat-option> }
-          </mat-select>
-          @if (grupo.get('almacenId')?.touched && grupo.get('almacenId')?.invalid) { <mat-error>Selecciona un almacén activo para confirmar el movimiento.</mat-error> }
-        </mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Ubicación (opcional)</mat-label>
-          <mat-select formControlName="ubicacionAlmacenId">
-            <mat-option [value]="null">Existencia general del almacén</mat-option>
-            @for (ubicacion of ubicacionesDocumento()[grupo.get('almacenId')?.value] ?? []; track ubicacion.id) {
-              <mat-option [value]="ubicacion.id">{{ ubicacion.codigo }} — {{ ubicacion.nombre }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+        <div class="detalle-ubicacion">
+          <mat-form-field appearance="outline"><mat-label>Almacén</mat-label>
+            <mat-select formControlName="almacenId" (selectionChange)="onAlmacenDocumento(i, $event.value)">
+              @for (almacen of almacenesDocumento(); track almacen.id) { <mat-option [value]="almacen.id">{{ almacen.codigo }} — {{ almacen.nombre }}</mat-option> }
+            </mat-select>
+            @if (grupo.get('almacenId')?.touched && grupo.get('almacenId')?.invalid) { <mat-error>Selecciona un almacén activo para confirmar el movimiento.</mat-error> }
+          </mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Ubicación (opcional)</mat-label>
+            <mat-select formControlName="ubicacionAlmacenId">
+              <mat-option [value]="null">Existencia general del almacén</mat-option>
+              @for (ubicacion of ubicacionesDocumento()[grupo.get('almacenId')?.value] ?? []; track ubicacion.id) {
+                <mat-option [value]="ubicacion.id">{{ ubicacion.codigo }} — {{ ubicacion.nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
         <mat-form-field appearance="outline" class="col-cantidad"><mat-label>Cantidad</mat-label><input matInput type="number" min="1" formControlName="cantidad"></mat-form-field>
         <mat-form-field appearance="outline" class="col-costo"><mat-label>Costo unitario</mat-label><input matInput type="number" min="0.01" step="0.01" formControlName="costoUnitario"></mat-form-field>
         <span class="col-subtotal">L. {{ subtotalDetalle(grupo) | number:'1.2-2' }}</span>
