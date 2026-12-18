@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-FN-03 P1: arnés aislado de entradas/salidas por los tres métodos, con capas, variaciones y conciliación exacta; sin activar rutas comerciales ni desplegar.
 - 2026-12-17 · QA-FN-03 P1: prueba aislada de anulación FIFO con cambio de política posterior; conserva costo y capas, cubre duplicados y no despliega.
 - 2026-12-17 · QA-FN-03 P1: prepara prueba MySQL descartable para persistir asignaciones FIFO exactas, releer capas y negar otra empresa, sin publicar código aplicativo.
 - 2026-12-17 · QA-FN-03 P1: publica un arnés de QA para probar un candidato aislado de cálculo, sin integrar código de aplicación ni desplegar.
