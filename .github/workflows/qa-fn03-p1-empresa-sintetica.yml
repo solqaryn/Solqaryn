@@ -1,0 +1,113 @@
+name: QA-FN-03 P1 - Empresa sintética con inventario cero
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p1-empresa-sintetica.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn03-p1-empresa-sintetica
+  cancel-in-progress: false
+jobs:
+  fixture:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0b10cbb2f690259802a8875594a91e6119367ae5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Acreditar alcance, cierre y destino
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '0b10cbb2f690259802a8875594a91e6119367ae5'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-empresa-sintetica.yml'
+          git diff --check HEAD^ HEAD
+          gh api repos/solqaryn/Solqaryn/actions/runs/50299057463 | jq -e '.head_branch=="qa" and .head_sha=="0b10cbb2f690259802a8875594a91e6119367ae5" and .status=="completed" and .conclusion=="success"'
+          test "$DB_NAME:$DB_USER" = solqaryn_qa:solqaryn_qa_user
+          test -n "$DB_HOST"
+          [[ "$DB_PORT" =~ ^[0-9]+$ ]]
+          curl -fsS --max-time 15 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"'
+      - name: Preparar cliente MySQL 8.4
+        run: |
+          set -euo pipefail
+          docker pull mysql:8.4.11
+      - name: Acreditar o crear solo la empresa sintética de P1
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess
+          if not os.environ["DB_PASSWORD"]:
+              raise SystemExit("Credencial QA no configurada")
+          env = dict(os.environ, MYSQL_PWD=os.environ["DB_PASSWORD"])
+          cmd = ["docker","run","--rm","-i","--env","MYSQL_PWD","mysql:8.4.11","mysql",
+                 "--protocol=TCP","--connect-timeout=12","--ssl-mode=REQUIRED","--default-character-set=utf8mb4",
+                 "-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],
+                 "--batch","--skip-column-names","--raw",os.environ["DB_NAME"]]
+          def sql(q,stage):
+              r=subprocess.run(cmd,input=q,text=True,capture_output=True,env=env,timeout=40)
+              if r.returncode:
+                  e=re.search(r"\bERROR ([0-9]{4}) \(([A-Z0-9]{5})\)",r.stderr)
+                  raise RuntimeError("SQL QA: "+stage+" / "+(e.group(1) if e else "error de acceso"))
+              return r.stdout.strip()
+          def need(ok,stage):
+              if not ok:
+                  raise RuntimeError(stage)
+          need(sql("SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(),'@',1), SUBSTRING_INDEX(VERSION(),'.',2);","Identidad").split("\t")==["solqaryn_qa","solqaryn_qa_user","8.4"],"Identidad QA distinta")
+          name="qa-fn03-p1-0b10cbb2f690"
+          def public():
+              return sql(f"SELECT SHA2(CONCAT_WS(':',Id,HEX(Nombre),Activa),256) FROM Empresas WHERE Nombre<>'{name}' ORDER BY Id; SELECT SHA2(CONCAT_WS(':',Id,HEX(COALESCE(NombreComercial,'')),HEX(COALESCE(NombreVisibleSistema,''))),256) FROM EmpresaConfiguraciones WHERE Activa=1 ORDER BY Id;","Huella pública")
+          before=public()
+          existing=sql(f"SELECT Id,Activa FROM Empresas WHERE BINARY Nombre='{name}';","Fixture existente")
+          if not existing:
+              # Proteger el fallback de tienda de empresa única del procedimiento QA lote 34.
+              def decoded(z): return bytes.fromhex(z).decode("utf-8") if z else ""
+              names=[decoded(v) for v in sql("SELECT HEX(Nombre) FROM Empresas WHERE Activa=1;","Empresas activas").splitlines()]
+              raw=sql("SELECT CONCAT(HEX(COALESCE(NombreComercial,'')),':',HEX(COALESCE(NombreVisibleSistema,''))) FROM EmpresaConfiguraciones WHERE Activa=1;","Configuración pública")
+              pairs=[tuple(decoded(v) for v in ln.split(":")) for ln in raw.splitlines()]
+              def certain(left,right): return bool(left and right and (left==right or (left.isascii() and right.isascii() and left.lower()==right.lower())))
+              need(not any(name.casefold()==v.casefold() for pair in pairs for v in pair),"Colisión con configuración pública")
+              need(len(names)>=2 or (len(names)==1 and bool(pairs) and all(any(certain(names[0],v) for v in pair) for pair in pairs)),"No se puede conservar la resolución de tienda pública")
+              need(public()==before,"Cambió la huella pública antes de crear")
+          # Una sola sesión: serializar este fixture, verificar el estado y hacer el único INSERT autorizado.
+          lookup=f"SELECT Id,Activa FROM Empresas WHERE BINARY Nombre='{name}' ORDER BY Id;"
+          if not existing:
+              out=sql(f"""SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+          START TRANSACTION;
+          INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion)
+          SELECT '{name}',1,UTC_TIMESTAMP(),UTC_TIMESTAMP()
+          WHERE NOT EXISTS (SELECT 1 FROM Empresas WHERE Nombre='{name}');
+          SELECT ROW_COUNT();
+          COMMIT;
+          {lookup}""","Crear exclusiva empresa sintética QA")
+              fields=out.splitlines()
+              need(len(fields)==2 and fields[0] in ("0","1"),"No se pudo confirmar el único fixture")
+              existing=fields[1]
+              action="created" if fields[0]=="1" else "reused"
+          else:
+              action="reused"
+          m=re.fullmatch(r"([1-9][0-9]*)\t1",existing)
+          need(m is not None and int(m.group(1))>1,"Empresa sintética no única, inactiva o fuera de alcance")
+          eid=int(m.group(1))
+          base={"Productos","ProductoVariantes","ExistenciasVariante","MovimientosInventario","ConteosInventario","AjustesInventario","UsuarioEmpresas"}
+          tables=sql("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='EmpresaId' AND TABLE_NAME REGEXP '^[A-Za-z][A-Za-z0-9_]*$' ORDER BY TABLE_NAME;","Inventario de tablas empresariales").splitlines()
+          need(base.issubset(tables) and len(tables)<=200 and all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*",t) for t in tables),"No se pudo comprobar el alcance empresarial")
+          check="SELECT "+"+".join(f"(SELECT EXISTS(SELECT 1 FROM `{t}` WHERE EmpresaId={eid}))" for t in tables)+";"
+          # Verificar todos los registros con propiedad explícita: no basta un saldo neto de cero.
+          need(sql(check,"Comprobar ausencia de historial, saldo y membresías")=="0","El fixture contiene historial o membresías")
+          need(public()==before,"Cambió huella de empresas previas o tienda pública")
+          print(f"QA_FN03_P1_EMPRESA_CERO=PASS empresa_id={eid} action={action} tablas_verificadas={len(tables)}")
+          PY
