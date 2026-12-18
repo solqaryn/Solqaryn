@@ -1,4 +1,4 @@
-name: QA-FN-03 P1 - Facturación HTTP real con costeo aislado
+name: QA-FN-03 P1 - Reserva concurrente y facturación HTTP FIFO
 on:
   push:
     branches: [qa]
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c6e467daad9b930ba7aa33d2e9be0b3e8297cd8' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '55ba471314ad9961c7defaf3a51c1e72ee1b4715' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -41,13 +41,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '1c6e467daad9b930ba7aa33d2e9be0b3e8297cd8'
+          test "$(git rev-parse HEAD^)" = '55ba471314ad9961c7defaf3a51c1e72ee1b4715'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50216240423' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '4b015e2d5344ed04560d8585182568bbbf747270:qa:completed:success'
-          reference='0b165697a8f59c26fb5e71d8e3d10caaeb9c7e2b'
-          parent='1c6e467daad9b930ba7aa33d2e9be0b3e8297cd8'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50218388161' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '55ba471314ad9961c7defaf3a51c1e72ee1b4715:qa:completed:success'
+          reference='c7aef43f546246f44fa4c96605e02904dd266886'
+          parent='55ba471314ad9961c7defaf3a51c1e72ee1b4715'
           gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
           importar() {
             local ruta="$1" blob="$2" anterior="$3"
@@ -82,7 +83,7 @@ jobs:
 
 
 
-          importar '.github/qa/qa-fn03-p1-factura-api.py' '7dcdbbc074e84737f24d1f7db2feb6b44b993a64' '-'
+          importar '.github/qa/qa-fn03-p1-factura-api.py' '4dbc3c14a865130f9e0a40951a09557dbc735e50' '-'
           importar 'backend/src/API/Program.cs' 'dc2852575b311a88b9d550616e5eda2b193eeb1e' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
           importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'bc5e34a66fe102a7bd504bd677ade0e051503de9' '-'
           importar 'backend/src/Application/Interfaces/ICosteoSalidaPedidoConfirmado.cs' '0dfd7d1d7f74e6d6a788d5b88f003eca420f0418' '-'
@@ -95,7 +96,7 @@ jobs:
           importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' 'c0784aa806890f502f1e7a8d5f240208da7b0f95' '-'
           importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' '4490fabc2763eed8e0ba8a98b7dca9d7c89ef76f' '-'
           importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' 'dc84b97e38d31fac593b2c87cf0b048a6e24183a' '-'
-      - name: Facturar por HTTP y conciliar el Kardex real del runner
+      - name: Competencia de dos pedidos y conciliación del Kardex
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5005

@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: concurrencia de pedidos en CI
+- Solo evidencia QA: dos pedidos sintéticos compiten por 20 unidades. Se exige una reserva, una venta y una factura, costo FIFO de L 1,280 y 8 unidades restantes. MySQL efímero; sin desplegar ni cambiar la aplicación de QA.
+
 - 2026-12-17 · QA-FN-03 P1: corrige únicamente la allowlist de lectura de Kardex del arnés para productoId; preserva validaciones de costo, aplicación y aislamiento.
 - 2026-12-17 · QA-FN-03 P1: provisiona el contexto empresarial y el medio de pago sintéticos antes de facturar en el runner; corrige sólo el arnés.
 - 2026-12-17 · QA-FN-03 P1: prepara prueba de facturación por API local con FIFO, reintento, Kardex y separación empresarial, sólo en MySQL descartable.
