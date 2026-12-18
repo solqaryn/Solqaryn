@@ -1,0 +1,39 @@
+name: QA-FN-03 P3 - Activación diferida solo en QA
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p3-activacion-dirigida.yml']
+permissions:
+  contents: read
+jobs:
+  activacion:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '12117e1c3acd1f4352f7219aafdc4f5fb5f0b36d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Comprobar alcance y preparar candidato solo en el runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '12117e1c3acd1f4352f7219aafdc4f5fb5f0b36d'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-activacion-dirigida.yml'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/14f11cd24bedeffa0e6354ef4e23db6d6a3acd2c...8642189520162784d13e818dd58de852bd8d7b08' > "$RUNNER_TEMP/p3-activation.diff"
+          git apply --check "$RUNNER_TEMP/p3-activation.diff"
+          git apply --index "$RUNNER_TEMP/p3-activation.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Configuration/QaTrazabilidadComercialActivation.cs' 'backend/src/API/Controllers/RecepcionesCompraController.cs' 'backend/src/API/Controllers/TrazabilidadInventarioController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/ConfirmarRecepcionTrazableDto.cs' 'backend/src/Application/DTOs/PartidaComercialDto.cs' 'backend/src/Application/DTOs/PedidoVentaDto.cs' 'backend/src/Application/Interfaces/IConsultaTrazabilidadComercial.cs' 'backend/src/Application/Interfaces/IPedidoTrazabilidadComercial.cs' 'backend/src/Application/Interfaces/IRecepcionCompraService.cs' 'backend/src/Application/Interfaces/IRecepcionTrazabilidadComercial.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/RecepcionCompraService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/AsignacionTrazabilidadComercial.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Entities/SerieInventario.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261218151000_QaTrazabilidadComercial.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/AppDbContext.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/PedidoTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/RecepcionTrazabilidadComercial.cs' 'backend/tests/Solqaryn.Tests/QaFn03ActivacionTrazabilidadTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03CustodiaTrazableComercialTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazaPersistenciaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazabilidadAsignacionTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Validar SHA, ambiente, empresas y resolución tardía sin credenciales
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn03ActivacionTrazabilidadTests' --logger 'console;verbosity=normal'
+          echo QA_FN03_P3_ACTIVACION_DIRIGIDA=PASS
