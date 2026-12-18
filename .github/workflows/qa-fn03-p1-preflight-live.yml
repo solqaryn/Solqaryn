@@ -1,0 +1,53 @@
+name: QA-FN-03 P1 - Verificar identidad del parche desplegado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p1-preflight-live.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7ae3351f0c140b3ee77298866b35202ebf0b1aaa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validar origen, despliegue y proxy de QA en solo lectura
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_QA_SHA: '7ae3351f0c140b3ee77298866b35202ebf0b1aaa'
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_QA_SHA"
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-preflight-live.yml'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50302394452 | jq -e --arg sha "$EXPECTED_QA_SHA" '.head_sha==$sha and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          for index in 1 2 3; do
+            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-direct.h" -o "$RUNNER_TEMP/qa-direct.json" https://solqaryn.onrender.com/health/ready
+            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-proxy.h" -o "$RUNNER_TEMP/qa-proxy.json" https://solqarynqa-nu.vercel.app/api/health/ready
+            python3 - <<'PY'
+          import json, os, pathlib
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          sha=os.environ["EXPECTED_QA_SHA"]
+          def get(prefix):
+              body=json.loads((temp/(prefix+".json")).read_text())
+              assert body.get("status")=="ready" and body.get("database")=="connected", prefix+" readiness"
+              headers=(temp/(prefix+".h")).read_text().splitlines()
+              def header(name):
+                  values=[l.split(":",1)[1].strip() for l in headers if ":" in l and l.split(":",1)[0].lower()==name.lower()]
+                  assert len(values)==1, prefix+" invalid "+name
+                  return values[0]
+              return header
+          direct=get("qa-direct"); proxy=get("qa-proxy")
+          assert direct("X-Solqaryn-Backend-Commit")==sha, "backend SHA"
+          assert proxy("X-Solqaryn-Backend-Commit")==sha, "proxy backend SHA"
+          assert proxy("X-Solqaryn-Frontend-Commit")==sha, "proxy frontend SHA"
+          assert proxy("X-Solqaryn-Environment")=="QA", "proxy environment"
+          print("QA_FN03_P1_LIVE_IDENTITY=PASS")
+          PY
+          done
