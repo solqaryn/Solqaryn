@@ -1,0 +1,92 @@
+name: QA-FN-03 P3 - Ensayo de esquema trazable en MySQL aislado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p3-esquema-aislado.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn03-p3-esquema-aislado
+  cancel-in-progress: false
+jobs:
+  esquema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ccdb28f2f792b83dd43d723595eeae3ab2f281a7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar aislamiento y descargar cambio sin aplicarlo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'ccdb28f2f792b83dd43d723595eeae3ab2f281a7'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-esquema-aislado.yml'
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/14f11cd24bedeffa0e6354ef4e23db6d6a3acd2c...a6e285dd981f28281b3b0df855574e98d26f4896' > "$RUNNER_TEMP/p3-schema.diff"
+          git apply --check "$RUNNER_TEMP/p3-schema.diff"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Crear esquema base antes de incorporar el candidato
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet tool restore
+      - name: Aplicar migración solamente al contenedor local y conciliar
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MYSQL_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          git apply --index "$RUNNER_TEMP/p3-schema.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Controllers/RecepcionesCompraController.cs' 'backend/src/Application/DTOs/ConfirmarRecepcionTrazableDto.cs' 'backend/src/Application/DTOs/PedidoVentaDto.cs' 'backend/src/Application/Interfaces/IPedidoTrazabilidadComercial.cs' 'backend/src/Application/Interfaces/IRecepcionCompraService.cs' 'backend/src/Application/Interfaces/IRecepcionTrazabilidadComercial.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/RecepcionCompraService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/AsignacionTrazabilidadComercial.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Entities/SerieInventario.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261218151000_QaTrazabilidadComercial.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/AppDbContext.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Services/PedidoTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/RecepcionTrazabilidadComercial.cs' 'backend/tests/Solqaryn.Tests/QaFn03CustodiaTrazableComercialTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazaPersistenciaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazabilidadAsignacionTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+          mysql_local() { docker exec -i -e MYSQL_PWD=qa-local-fixture-only "$MYSQL_CONTAINER" mysql --batch --skip-column-names -uroot "$@"; }
+          schema_tables() { mysql_local -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA='$1' ORDER BY BINARY TABLE_NAME"; }
+          schema_tables solqaryn_qa_route_audit > "$RUNNER_TEMP/p3-before"
+          docker exec -e MYSQL_PWD=qa-local-fixture-only "$MYSQL_CONTAINER" mysqldump -uroot --no-tablespaces --single-transaction solqaryn_qa_route_audit > "$RUNNER_TEMP/p3-before.sql"
+          (
+            cd backend
+            dotnet ef migrations script 20261214140000_QaCosteoOwnership 20261218151000_QaTrazabilidadComercial \
+              --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API \
+              --output "$RUNNER_TEMP/p3-migration.sql" --configuration Release
+          )
+          test -s "$RUNNER_TEMP/p3-migration.sql"
+          ! grep -Ei '^[[:space:]]*(DROP|ALTER|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/p3-migration.sql"
+          mysql_local solqaryn_qa_route_audit < "$RUNNER_TEMP/p3-migration.sql"
+          schema_tables solqaryn_qa_route_audit > "$RUNNER_TEMP/p3-after"
+          diff -u <( { cat "$RUNNER_TEMP/p3-before"; printf '%s\n' PartidasTrazabilidadComercial TransicionesTrazabilidadComercial; } | LC_ALL=C sort) "$RUNNER_TEMP/p3-after"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_route_audit.__EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'")" = 1
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='solqaryn_qa_route_audit' AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') AND CONSTRAINT_TYPE='FOREIGN KEY'")" = 9
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='solqaryn_qa_route_audit' AND CONSTRAINT_NAME IN ('CK_PartidaTraza_Identidad','CK_TransicionTraza_Origen') AND ENFORCED='YES'")" = 2
+          mysql_local -e 'CREATE DATABASE solqaryn_qa_p3_restore CHARACTER SET utf8mb4'
+          mysql_local solqaryn_qa_p3_restore < "$RUNNER_TEMP/p3-before.sql"
+          schema_tables solqaryn_qa_p3_restore > "$RUNNER_TEMP/p3-restored"
+          diff -u "$RUNNER_TEMP/p3-before" "$RUNNER_TEMP/p3-restored"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_route_audit.__EFMigrationsHistory")" -eq "$(( $(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_p3_restore.__EFMigrationsHistory") + 1 ))"
+          echo QA_FN03_P3_ESQUEMA_AISLADO=PASS
