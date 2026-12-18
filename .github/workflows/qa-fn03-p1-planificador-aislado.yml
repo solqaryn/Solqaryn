@@ -1,0 +1,58 @@
+name: QA-FN-03 P1 - Planificador de costeo aislado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn03-p1-planificador-aislado.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn03-p1-calculo
+  cancel-in-progress: false
+jobs:
+  calculo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f3a869bc6c74226d71cde010db55a8608c796d1c' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance QA y candidato exacto on demand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'f3a869bc6c74226d71cde010db55a8608c796d1c'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          reference='83ce7aa22f95984a016885d0eeb2be25ce5d6dad'
+          parent='f3a869bc6c74226d71cde010db55a8608c796d1c'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
+          importar() {
+            local ruta="$1" blob="$2"
+            test ! -e "$ruta"
+            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$reference" --jq '.sha' | grep -Fx "$blob"
+            gh api "repos/solqaryn/Solqaryn/git/blobs/$blob" --jq '.content' | base64 -d > "$ruta"
+            test "$(git hash-object "$ruta")" = "$blob"
+          }
+          importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03PlanificadorCosteoTests.cs' 'c4dfc4512285674e686328c2363ad0d7a703a319'
+      - name: Probar costo por método y reversión sin base ni despliegue
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn03PlanificadorCosteoTests' --logger 'trx;LogFileName=qa-fn03-p1.trx' --results-directory "$RUNNER_TEMP/qa-fn03-p1"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'], 'qa-fn03-p1', 'qa-fn03-p1.trx')).getroot()
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          cases = root.findall('.//t:UnitTestResult', ns)
+          assert len(cases) == 4 and all(t.get('outcome') == 'Passed' for t in cases), 'Se requieren cuatro casos aprobados'
+          print('QA_FN03_P1_PLANIFICADOR=PASS tests=4 draft=83ce7aa22f95984a016885d0eeb2be25ce5d6dad runtime=false mysql=false')
+          PY
