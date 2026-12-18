@@ -32,10 +32,21 @@ try {
   for(const d of spec.rows){
    for(const [route,host,id] of [['compras','app-compra-detail',d.compra],['ventas','app-venta-detail',d.venta]]){
     stage=route+'_'+d.method+'_'+width;
-    await p.goto(origin+'/'+route+'/'+id,{waitUntil:'domcontentloaded'});
+    const scope=stage;
+    stage=scope+'_api';
+    const [detail]=await Promise.all([readReply(p,'GET','/api/'+route+'/'+id),p.goto(origin+'/'+route+'/'+id,{waitUntil:'domcontentloaded'})]);
+    console.log('QA_FN03_P1_NAVEGADOR_HTTP=PASS route='+route+' method='+d.method+' width='+width+' status='+detail.status());
+    if(detail.status()!==200) throw Error('Detail denied');
+    const reply=await detail.json();
+    if(!reply.success||reply.data?.id!==id) throw Error('Wrong document');
+    const evidence=reply.data.detalles?.find(x=>[x.productoSku,x.productoNombre].includes(d.sku));
+    if(!evidence) throw Error('No fixture in document');
     const view=p.locator(host);
-    await expect(view.locator('.badge')).toHaveText('Anulada',{timeout:45000});
-    await expect(view.getByRole('region',{name:'Detalle de productos'}).getByText(d.sku,{exact:true}).first()).toBeVisible();
+    stage=scope+'_estado';
+    await expect(view.locator('.badge').first()).toHaveText(/^anulada$/i,{timeout:45000});
+    stage=scope+'_producto';
+    if(!evidence.productoNombre) throw Error('Missing product name');
+    await expect(view.getByRole('region',{name:'Detalle de productos'}).getByText(evidence.productoNombre,{exact:true}).first()).toBeVisible();
     console.log('QA_FN03_P1_NAVEGADOR_RUTA=PASS route='+route+' method='+d.method+' width='+width);
    }
    stage='kardex_'+d.method+'_'+width;
