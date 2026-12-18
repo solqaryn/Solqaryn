@@ -125,6 +125,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
 await db.Database.CloseConnectionAsync();
 if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCosteoOwnership.MigrationId))
     throw new InvalidOperationException("Costeo requires the authorized exact QA migration path; generic adoption is refused.");
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTrazabilidadComercialSchema.MigrationId))
+    throw new InvalidOperationException("Trazabilidad comercial requiere la migración QA exacta autorizada, no adopción genérica.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 

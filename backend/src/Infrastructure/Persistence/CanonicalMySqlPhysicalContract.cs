@@ -27,6 +27,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaAccountingOwnershipV11.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaCargaMasivaOwnershipV12.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaCosteoOwnership.InstallFreshPhysicalAsync(db, cancellationToken);
+        await QaTrazabilidadComercialSchema.AdoptFreshPhysicalAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }

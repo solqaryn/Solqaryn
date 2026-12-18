@@ -440,6 +440,63 @@ if checkout_marker == "1":
 else:
     require(not checkout_columns and not checkout_checks,"Unrecorded checkout schema")
 print("QA_CHECKOUT_SCHEMA="+("PASS" if checkout_marker=="1" else "PENDING"))
+
+# P3 extends only two tables; verify the exact approved DDL shape before excluding
+# that independently verified delta from the existing immutable baseline hashes.
+p3_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'")
+require(p3_marker in ("0","1") and (p3_marker=="0" or costeo_marker=="1"), "Unexpected P3 marker or predecessor")
+history += int(p3_marker)
+p3_names = ("PartidasTrazabilidadComercial", "TransicionesTrazabilidadComercial")
+p3_table_set = "','".join(p3_names)
+p3_tables = query(f"SELECT CONCAT(TABLE_NAME,':',ENGINE) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('{p3_table_set}') ORDER BY TABLE_NAME")
+require(p3_tables == ([n+":InnoDB" for n in p3_names] if p3_marker=="1" else []), "P3 tables or engine mismatch")
+if p3_marker == "1":
+    with open("backend/src/Infrastructure.Migrations/Migrations/20261218151000_QaTrazabilidadComercial.cs", encoding="utf-8") as migration:
+        p3_source = migration.read()
+    def p3_cols(sql_cols):
+        return ",".join(re.findall(r"`([A-Za-z0-9_]+)`",sql_cols))
+    def p3_check_norm(text):
+        return re.sub(r"[`\s()]", "", text).lower()
+    for table in p3_names:
+        table_sql = re.search(rf"CREATE TABLE `{table}` \(\n(.+?)\n\s*\) ENGINE=InnoDB", p3_source, re.S)
+        require(table_sql is not None, "P3 table absent from approved migration source")
+        body = table_sql.group(1)
+        expected_cols = []
+        for n,ty,nullable,extra in re.findall(r"^\s*`([A-Za-z0-9_]+)` (int|datetime\(6\)|varchar\(150\)) (NOT NULL|NULL)( AUTO_INCREMENT)?,?\s*$",body,re.M):
+            expected_cols.append(n+":"+ty+":"+("YES" if nullable=="NULL" else "NO")+":"+("auto_increment" if extra else ""))
+        require(len(expected_cols)>=15,"P3 source column manifest incomplete")
+        actual_cols=query(f"SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{table}' ORDER BY ORDINAL_POSITION")
+        require(sorted(actual_cols)==sorted(expected_cols),"P3 column topology mismatch in "+table)
+        expected_keys={"PRIMARY":"0:Id"}
+        for unique,name,cols in re.findall(r"^\s*(UNIQUE )?KEY `([^`]+)` \(([^)]+)\),?\s*$",body,re.M):
+            expected_keys[name]=("0:" if unique else "1:")+p3_cols(cols)
+        actual_keys=query(f"""SELECT CONCAT(INDEX_NAME,':',NON_UNIQUE,':',GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX))
+          FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{table}'
+          GROUP BY INDEX_NAME,NON_UNIQUE ORDER BY INDEX_NAME""")
+        require(sorted(actual_keys)==sorted(k+":"+v for k,v in expected_keys.items()),"P3 key topology mismatch in "+table)
+        expected_fk=[]
+        for n,cols,target,targetcols in re.findall(r"CONSTRAINT `([^`]+)` FOREIGN KEY \(([^)]+)\) REFERENCES `([^`]+)` \(([^)]+)\) ON DELETE RESTRICT",body):
+            expected_fk.append(":".join((n,p3_cols(cols),target,p3_cols(targetcols),"RESTRICT")))
+        require(len(expected_fk)==(7 if table==p3_names[0] else 2),"P3 FK source mismatch")
+        actual_fk=query(f"""SELECT CONCAT(k.CONSTRAINT_NAME,':',GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION),
+          ':',k.REFERENCED_TABLE_NAME,':',GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION),':',r.DELETE_RULE)
+          FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r
+            ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME
+          WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='{table}' AND k.REFERENCED_TABLE_SCHEMA=DATABASE()
+          GROUP BY k.CONSTRAINT_NAME,k.REFERENCED_TABLE_NAME,r.DELETE_RULE""")
+        require(sorted(actual_fk)==sorted(expected_fk),"P3 FK topology mismatch in "+table)
+        expected_checks=re.findall(r"^\s*CONSTRAINT `([^`]+)` CHECK \((.+)\)\s*$",body,re.M)
+        require(len(expected_checks)==1,"P3 check source mismatch")
+        actual_checks=query(f"""SELECT CONCAT(t.CONSTRAINT_NAME,':',c.CHECK_CLAUSE)
+          FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c
+            ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
+          WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='{table}' AND t.ENFORCED='YES'
+            AND t.CONSTRAINT_TYPE='CHECK'""")
+        require(len(actual_checks)==1 and
+                p3_check_norm(actual_checks[0])==p3_check_norm(":".join(expected_checks[0])),
+                "P3 check mismatch in "+table)
+    print("QA_P3_SCHEMA_EXACT=PASS tables=2 fks=9 checks=2")
+
 observed_history = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory")
 require(observed_history == str(history), f"Unexpected migration history: expected {history}, observed {observed_history}")
 quote_check = scalar("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='Cotizaciones' AND t.CONSTRAINT_NAME='CK_Cotizaciones_Estado' AND t.CONSTRAINT_TYPE='CHECK'")
@@ -473,7 +530,7 @@ def digest(rows):
 expected_tables = "36b725a682b43d744509c8fd27a6ae54b6017d1c46e1301ee796f86f760e7489"
 expected_fks = "79f67fec9b5761f66cf93dbbcab3a7e7cfd769e132019e720e51d0317ef93b3c"
 expected_indexes = "3f91e8d03e2700329472bb3ee678c0f3d680495217d4cb4da48291351b3b90ec"
-base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME")
+base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME")
 require(digest(base_tables) == expected_tables, "Baseline table topology changed")
 new_fks = {(t, "FK_QACT_"+t+"_Empresa") for t in tables} | {(e[0], e[5]) for e in edges}
 new_indexes = {(t, "UX_QACT_"+t+"_OwnerId") for t in tables} | {(e[0], e[4]) for e in edges} | {("ProductoVariantes","UX_QACT_Variante_Owner_Product_Id")}
@@ -503,10 +560,10 @@ if costeo_marker=="1":
     require(COSTEO_TABLE not in tables+v3_tables+v4_tables+v11_tables, "Costeo V13 ownership overlap")
     new_fks.add((COSTEO_TABLE,COSTEO_FK))
     new_indexes |= {(COSTEO_TABLE,name) for name in COSTEO_INDEXES}
-fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
+fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
-idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
+idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
 normalized = []
 for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")

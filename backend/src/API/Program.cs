@@ -439,8 +439,9 @@ if (trazaQa is not null)
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var aplicadas = await db.Database.GetAppliedMigrationsAsync();
-    if (!aplicadas.Contains("20261218151000_QaTrazabilidadComercial"))
+    if (!aplicadas.Contains(QaTrazabilidadComercialSchema.MigrationId))
         throw new InvalidOperationException("La trazabilidad requiere el esquema de QA aprobado antes del despliegue.");
+    await QaTrazabilidadComercialSchema.VerifyPhysicalAsync(db);
 }
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 {
@@ -452,6 +453,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("V11 cannot be applied automatically on QA startup.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCosteoOwnership.MigrationId))
         throw new InvalidOperationException("Costeo cannot be applied automatically on QA startup.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTrazabilidadComercialSchema.MigrationId))
+        throw new InvalidOperationException("Trazabilidad comercial no puede migrar automáticamente al iniciar QA.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();
