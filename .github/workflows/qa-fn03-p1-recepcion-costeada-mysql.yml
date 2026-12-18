@@ -1,0 +1,86 @@
+name: QA-FN-03 P1 - Recepción costeada en MySQL aislado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn03-p1-recepcion-costeada-mysql.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn03-p1-recepcion-costeada
+  cancel-in-progress: false
+jobs:
+  calculo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c4eb6a134330d7a1e8027470b8f4bc0f351653d' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance QA y candidato exacto on demand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '1c4eb6a134330d7a1e8027470b8f4bc0f351653d'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          reference='84bed952a1f26c03dbde6314af846aadd866783d'
+          parent='1c4eb6a134330d7a1e8027470b8f4bc0f351653d'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
+          importar() {
+            local ruta="$1" blob="$2" anterior="$3"
+            if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
+            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$reference" --jq '.sha' | grep -Fx "$blob"
+            gh api "repos/solqaryn/Solqaryn/git/blobs/$blob" --jq '.content' | base64 -d > "$ruta"
+            test "$(git hash-object "$ruta")" = "$blob"
+          }
+
+
+
+
+
+
+
+
+
+
+
+          importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'bc5e34a66fe102a7bd504bd677ade0e051503de9' '-'
+          importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097' '-'
+          importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '4189289d9338fcdf20999d1ca45588711a0054d5' '71916ab0ebea4e0aa9ef595165cfc49500266455'
+          importar 'backend/src/Application/Services/RecepcionCompraService.cs' '1905b8ad9f35bc951f1cefee98366ed9c903ea5b' '722e0bea05ff36625d8a21180ee63bacde680b12'
+          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' 'c0784aa806890f502f1e7a8d5f240208da7b0f95' '-'
+          importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' '4490fabc2763eed8e0ba8a98b7dca9d7c89ef76f' '-'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs' '6ea2618d2e44f2fd4550288c98d7c4bd8a32bab7' '-'
+      - name: Probar el registrador de Kardex de Recepciones con capas FIFO
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn03RecepcionKardexCosteadaMySqlTests' --logger 'trx;LogFileName=qa-fn03-p1.trx' --results-directory "$RUNNER_TEMP/qa-fn03-p1"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'], 'qa-fn03-p1', 'qa-fn03-p1.trx')).getroot()
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          cases = root.findall('.//t:UnitTestResult', ns)
+          assert len(cases) == 1 and all(t.get('outcome') == 'Passed' for t in cases), 'Se requiere un caso relacional aprobado'
+          print('QA_FN03_P1_RECEPCION_MYSQL=PASS tests=1 draft=84bed952a1f26c03dbde6314af846aadd866783d runtime=false mysql=ephemeral')
+          PY
