@@ -316,7 +316,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     }
     const variante = this.variantes.at(index).getRawValue();
     if (variante.id && Number(variante.cantidad) > 0) {
-      this.errorMessage.set('No puedes quitar una variante existente mientras tenga unidades. Ajusta primero su stock a cero.');
+      this.errorMessage.set('No puedes quitar una variante que todavía tiene unidades. Primero ajusta sus existencias a cero.');
       return;
     }
     this.variantes.removeAt(index);
@@ -465,7 +465,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
 
   private cargarAlmacenesIniciales(): void {
     if (!this.permisosRuntime.puede('Inventario', 'Crear') || !this.permisosRuntime.puede('Almacenes', 'Ver')) {
-      this.mensajeAlmacen.set('Para registrar stock inicial necesitas permisos de Inventario y Almacenes.');
+      this.mensajeAlmacen.set('Para registrar existencias iniciales necesitas permisos de Inventario y Almacenes.');
       return;
     }
     this.mensajeAlmacen.set('Cargando almacenes activos…');
@@ -479,7 +479,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
         }
         const almacenes = res.data.filter(a => a.activo && (a.tipo === 'Tienda' || a.tipo === 'Bodega'));
         this.almacenesIniciales.set(almacenes);
-        this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay tiendas o bodegas activas. Registra una antes de agregar stock.');
+        this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay tiendas o bodegas activas. Registra una antes de agregar existencias.');
       },
       error: () => {
         if (!this.contextoVigente('Crear')) { this.bloquearContexto(); return; }

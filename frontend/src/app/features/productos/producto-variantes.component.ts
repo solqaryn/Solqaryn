@@ -424,7 +424,7 @@ export class ProductoVariantesComponent implements OnInit {
     this.almacenesIniciales.set([]);
     if (!this.editor.valido('Editar') || this.contextoBloqueado()) return;
     if (!this.permisosRuntime.puede('Inventario', 'Crear') || !this.permisosRuntime.puede('Almacenes', 'Ver')) {
-      this.mensajeAlmacen.set('Para registrar stock inicial necesitas permisos de Inventario y Almacenes.');
+      this.mensajeAlmacen.set('Para registrar existencias iniciales necesitas permisos de Inventario y Almacenes.');
       return;
     }
     this.mensajeAlmacen.set('Cargando almacenes activos…');
@@ -438,7 +438,7 @@ export class ProductoVariantesComponent implements OnInit {
         }
         const almacenes = res.data.filter(a => a.activo && (a.tipo === 'Tienda' || a.tipo === 'Bodega'));
         this.almacenesIniciales.set(almacenes);
-        this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay ningún almacén activo de tipo Tienda o Bodega. Registra uno antes de agregar stock.');
+        this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay almacenes activos de tipo Tienda o Bodega. Registra uno antes de agregar existencias.');
       },
       error: () => this.mensajeAlmacen.set('No se pudieron cargar los almacenes. Vuelve a abrir el formulario.')
     });
@@ -458,7 +458,7 @@ export class ProductoVariantesComponent implements OnInit {
     const stockInicial = !this.editandoId() && Number(raw.cantidad) > 0;
     const autorizadoStock = () => this.permisosRuntime.puede('Inventario', 'Crear') && this.permisosRuntime.puede('Almacenes', 'Ver');
     if (stockInicial && (!autorizadoStock() || !this.almacenesIniciales().some(a => a.id === almacenInicialId))) {
-      this.errorMessage.set(this.mensajeAlmacen() || 'Selecciona el almacén físico del stock inicial.');
+      this.errorMessage.set(this.mensajeAlmacen() || 'Selecciona el almacén donde se registrarán las existencias iniciales.');
       return;
     }
     const value: ProductoVarianteFormValue = {

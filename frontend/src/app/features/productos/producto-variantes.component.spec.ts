@@ -124,8 +124,9 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   it('no permite crear stock positivo sin seleccionar un almacén operativo', async () => {
     const component = crearComponente();
     component.form.patchValue({ tallaId: 4, cantidad: 5, costo: 10, precio: 20 });
+    component.mensajeAlmacen.set('');
     await component.guardar();
-    expect(component.errorMessage()).toContain('almacén');
+    expect(component.errorMessage()).toBe('Selecciona el almacén donde se registrarán las existencias iniciales.');
     expect(service.crearVariante).not.toHaveBeenCalled();
   });
 

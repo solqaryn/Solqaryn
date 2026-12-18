@@ -66,7 +66,7 @@
       @if (puedeEditar()) { <button type="button" mat-button (click)="abrirMantenimiento('variantes')"><mat-icon>settings</mat-icon> Administrar</button> }
     </div>
     @if (p.variantes.length === 0) {
-      <div class="empty-imagenes" role="status"><mat-icon>warehouse</mat-icon><span>Producto legado sin variantes. Puede seguir operando con su stock general.</span></div>
+      <div class="empty-imagenes" role="status"><mat-icon>warehouse</mat-icon><span>Producto sin variantes. Puede seguir operando con sus existencias generales.</span></div>
     } @else {
       <div class="variantes-grid">
         @for (v of p.variantes; track v.id) {

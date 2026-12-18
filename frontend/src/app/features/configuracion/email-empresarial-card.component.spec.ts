@@ -86,6 +86,28 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(component.error()).toBe('Proveedor temporalmente no disponible.');
   });
 
+  it.each([
+    ['GET', 'EMAIL_TENANT_CONTEXT_MISMATCH', 'La empresa activa no coincide con la de la solicitud.'],
+    ['GET', 'EMAIL_TENANT_FORBIDDEN', 'No tienes acceso a la empresa solicitada.'],
+    ['POST', 'EMAIL_TENANT_CONTEXT_MISMATCH', 'La empresa activa no coincide con la de la solicitud.'],
+    ['POST', 'EMAIL_TENANT_FORBIDDEN', 'No tienes acceso a la empresa solicitada.']
+  ])('muestra el mensaje de empresa por código en %s / %s', (metodo, code, mensaje) => {
+    const component = createComponent();
+    if (metodo === 'GET') component.cargar();
+    else {
+      component.destinatario = 'fixture@example.invalid';
+      component.asunto = 'Fixture';
+      component.cuerpoTexto = 'Fixture';
+      component.registrar();
+    }
+    const req = httpMock.expectOne(r => r.url === `${environment.apiUrl}/email-empresarial/tenants/7` && r.method === metodo);
+    const key = component.claveIdempotencia();
+    req.flush({ code, title: 'Título anterior', detail: 'Texto anterior del contrato.' }, { status: 403, statusText: 'Forbidden' });
+    expect(component.error()).toBe(mensaje);
+    expect(component.claveIdempotencia()).toBe(key);
+    expect(component.items()).toEqual([]);
+  });
+
   it('rotates Idempotency-Key only after a successful durable registration', () => {
     const component = createComponent();
     component.destinatario = 'cliente@example.com';

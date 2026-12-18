@@ -47,6 +47,7 @@ interface RegistrarEmailEmpresarialRequest {
 }
 
 interface ProblemDetailsLike {
+  code?: string;
   detail?: string;
   title?: string;
 }
@@ -501,6 +502,10 @@ export class EmailEmpresarialCardComponent implements OnInit {
 
   private detalleError(error: HttpErrorResponse, fallback: string): string {
     const problem = error.error as ProblemDetailsLike | null;
+    if (error.status === 403) {
+      if (problem?.code === 'EMAIL_TENANT_CONTEXT_MISMATCH') return 'La empresa activa no coincide con la de la solicitud.';
+      if (problem?.code === 'EMAIL_TENANT_FORBIDDEN') return 'No tienes acceso a la empresa solicitada.';
+    }
     return problem?.detail || problem?.title || fallback;
   }
 }

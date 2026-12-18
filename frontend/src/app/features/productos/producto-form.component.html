@@ -74,7 +74,7 @@
   </section>
 
   <section class="variants-section" aria-labelledby="producto-variantes-title">
-    <div class="variants-heading"><div><h2 id="producto-variantes-title">Variantes y existencias</h2>@if (isEdit()) { <p>La identidad exacta es Producto + Marca + Modelo + Color + Talla. Usa el mantenimiento especializado para editar o ajustar stock.</p> } @else { <p>Agrega una fila por cada combinación física existente. No es obligatorio utilizar dimensiones que no apliquen al producto.</p> }</div>
+    <div class="variants-heading"><div><h2 id="producto-variantes-title">Variantes y existencias</h2>@if (isEdit()) { <p>La identidad exacta es Producto + Marca + Modelo + Color + Talla. Usa el mantenimiento de variantes para editarlas o ajustar sus existencias.</p> } @else { <p>Agrega una fila por cada combinación física existente. No es obligatorio utilizar dimensiones que no apliquen al producto.</p> }</div>
       @if (isEdit() && productoId && !modalRef) { <a mat-stroked-button color="primary" [routerLink]="['/productos', productoId, 'variantes']"><mat-icon>tune</mat-icon>Administrar variantes</a> } @else if (!isEdit()) { <button mat-stroked-button color="primary" type="button" (click)="agregarVariante()"><mat-icon>add</mat-icon>Agregar variante</button> }
     </div>
     <div class="stock-summary" aria-live="polite"><div><span>Variantes físicas</span><strong>{{ variantes.length }}</strong></div><div><span>Stock total calculado</span><strong>{{ stockTotal }} unidades</strong></div><div><span>Umbral consolidado</span><strong>{{ umbralTotal }} unidades</strong></div></div>

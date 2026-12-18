@@ -45,6 +45,20 @@ describe('QA lote 39: cuatro reportes de inventario',()=>{
       {provide:ReporteInventarioValorizacionService,useValue:service}
     ]});
   });
+  it('muestra Antigüedad y conserva el filtro de servidor 4',()=>{
+    const fixture=TestBed.createComponent(StockHealthComponent);
+    fixture.detectChanges();
+    const host:HTMLElement=fixture.nativeElement;
+    const select=host.querySelector<HTMLSelectElement>('select[formcontrolname="tipoReporte"]');
+    expect(select).not.toBeNull();
+    const opcion=[...select!.options].find(x=>x.textContent?.trim()==='Antigüedad');
+    expect(opcion).toBeDefined();
+    select!.value=opcion!.value;
+    select!.dispatchEvent(new Event('change'));
+    fixture.componentInstance.buscar(true);
+    expect(fixture.componentInstance.form.controls.tipoReporte.value).toBe(4);
+    expect(service.get).toHaveBeenLastCalledWith(expect.objectContaining({tipoReporte:4}));
+  });
   it('conserva permiso específico de Kardex sin exigir Inventario.Ver',()=>{
     permisos.puede.mockImplementation((m,a)=>m==='MovimientosInventario'&&a==='ConsultarHistorial');
     service.get.mockReturnValue(of(page([kardex])));
