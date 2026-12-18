@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-costeo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7faff21ca7fa7933e79727628794c41090dd91aa' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '860501429c622b324772c925c4d1271fac85313e' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: QA
     timeout-minutes: 22
@@ -36,11 +36,11 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '7faff21ca7fa7933e79727628794c41090dd91aa'
+          test "$(git rev-parse HEAD^)" = '860501429c622b324772c925c4d1271fac85313e'
           diff -u <(printf '%s\n' '.github/qa/qa-fn03-p1-live-costeo.py' '.github/workflows/qa-fn03-p1-live-costeo.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn03-p1-live-costeo.py'
-          gh api repos/solqaryn/Solqaryn/actions/runs/50304379410 | jq -e '.head_branch=="qa" and .head_sha=="7faff21ca7fa7933e79727628794c41090dd91aa" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50306268899 | jq -e '.head_branch=="qa" and .head_sha=="860501429c622b324772c925c4d1271fac85313e" and .conclusion=="success"'
           if ! command -v htpasswd >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y apache2-utils; fi
       - name: Costear compras, recepciones, ventas y reversiones en QA real
         env:

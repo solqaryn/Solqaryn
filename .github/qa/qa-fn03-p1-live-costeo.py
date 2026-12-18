@@ -15,7 +15,8 @@ assert os.environ.get("DB_NAME") == "solqaryn_qa" and os.environ.get("DB_USER") 
 assert os.environ.get("DB_PASSWORD") and os.environ.get("DB_HOST") and re.fullmatch(r"[0-9]+",os.environ["DB_PORT"])
 API="https://solqaryn.onrender.com"
 PROXY="https://solqarynqa-nu.vercel.app/api"
-DEPLOYED="7ae3351f0c140b3ee77298866b35202ebf0b1aaa"
+DEPLOYED="860501429c622b324772c925c4d1271fac85313e"
+FRONTEND_DEPLOYED="7ae3351f0c140b3ee77298866b35202ebf0b1aaa"
 tenant=186
 name="qa-fn03-p1-0b10cbb2f690"
 rid=os.environ["GITHUB_RUN_ID"]
@@ -88,14 +89,29 @@ def identity():
             assert r.status==200 and r.headers.get_all("X-Solqaryn-Backend-Commit")==[DEPLOYED], "SHA backend"
             assert json.load(r).get("service")=="Solqaryn API"
             if base==PROXY:
-                assert r.headers.get_all("X-Solqaryn-Frontend-Commit")==[DEPLOYED], "SHA frontend"
+                assert r.headers.get_all("X-Solqaryn-Frontend-Commit")==[FRONTEND_DEPLOYED], "SHA frontend"
                 assert r.headers.get_all("X-Solqaryn-Environment")==["QA"], "Entorno"
     assert sql("SELECT DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1);").split("\t")==["solqaryn_qa","solqaryn_qa_user"]
     assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre='{name}' AND Activa=1;")==1
 
 def empty():
-    for t in ("Productos","ProductoVariantes","ExistenciasVariante","MovimientosInventario","Compras","Ventas","UsuarioEmpresas"):
-        assert number(f"SELECT COUNT(*) FROM {t} WHERE EmpresaId={tenant};")==0, "Fixture ya utilizado: "+t
+    # A single old receipt has already been reversed through the API.
+    # Preserve both movements and prove zero stock before using fresh variants.
+    fixed=[
+        ("Productos","Id=74 AND Cantidad=0",1),
+        ("ProductoVariantes","Id=70 AND ProductoId=74 AND BINARY Sku='P1503046618902' AND Cantidad=0",1),
+        ("ExistenciasVariante","ProductoVarianteId=70 AND StockFisico=0 AND StockReservado=0 AND StockTransito=0",1),
+        ("MovimientosInventario","ProductoVarianteId=70 AND RecepcionCompraId=2 AND Causa IN (11,12)",2),
+        ("RecepcionesCompra","Id=2 AND Estado=3",1),
+    ]
+    for table,where,want in fixed:
+        assert number(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId={tenant};")==want, "Historial sintético distinto: "+table
+        assert number(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId={tenant} AND ({where});")==want, "Evidencia conservada no coincide: "+table
+    for table in ("Compras","Ventas"):
+        assert number(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId={tenant};")==0, "Movimientos no previstos: "+table
+    assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId={tenant} AND Activa=1;")==0, "Acceso temporal activo"
+    assert number(f"SELECT COUNT(*) FROM AsignacionesCostoMovimientoInventario a JOIN MovimientosInventario m ON m.Id=a.MovimientoInventarioId WHERE m.EmpresaId={tenant};")==0
+    print("QA_FN03_P1_REINTENTO_BASE_CONCILIADA=PASS recepcion=2 stock=0",flush=True)
 
 def set_policy(method):
     assert method in (1,2,3)
