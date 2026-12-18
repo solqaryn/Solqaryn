@@ -1,0 +1,40 @@
+name: QA-FN-03 P3 - Reglas de identificación trazable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p3-identificadores-dirigido.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dominio:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '11a6d623e136f1f54b3ad377e36dff4fe7b8d61a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar scope y aplicar primer candidato solo en runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '11a6d623e136f1f54b3ad377e36dff4fe7b8d61a'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-identificadores-dirigido.yml'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/11a6d623e136f1f54b3ad377e36dff4fe7b8d61a...750277412a22d7f2ed487fc18391d9ef30679e63' > "$RUNNER_TEMP/p3-dom.diff"
+          git apply --check "$RUNNER_TEMP/p3-dom.diff"
+          git apply --index "$RUNNER_TEMP/p3-dom.diff"
+          diff -u <(printf '%s\n' 'backend/src/Domain/Common/AsignacionTrazabilidadComercial.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazabilidadAsignacionTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Probar conservación de identidad y unicidad
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn03TrazabilidadAsignacionTests' --logger 'console;verbosity=normal'
+          echo QA_FN03_P3_REGLAS_IDENTIDAD=PASS
