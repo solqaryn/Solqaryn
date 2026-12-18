@@ -12,6 +12,7 @@ namespace Solqaryn.Application.Services;
 
 public sealed class OrdenCompraService : IOrdenCompraService
 {
+    private readonly IDependenciasAnulacionCompra? _dependencias;
     private const string IdempotencyConstraint = "UX_OrdenesCompra_IdempotencyKey";
     private const string EntidadAuditoria = "OrdenCompra";
     private readonly IOrdenCompraRepository _repository;
@@ -29,8 +30,9 @@ public sealed class OrdenCompraService : IOrdenCompraService
         ISolicitudCompraRepository solicitudes,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null)
     {
+        _dependencias = dependencias;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _proveedores = proveedores ?? throw new ArgumentNullException(nameof(proveedores));
         _productos = productos ?? throw new ArgumentNullException(nameof(productos));
@@ -184,6 +186,8 @@ public sealed class OrdenCompraService : IOrdenCompraService
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var orden = await ObtenerBloqueadaAsync(id);
+            if (accion == AccionPermiso.Anular && _dependencias is not null)
+                await _dependencias.ValidarOrdenAsync(orden.Id);
             var anterior = Snapshot(orden);
             ValidarDominio(() => transicion(orden));
             MarcarActualizacion(orden);

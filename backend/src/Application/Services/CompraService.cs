@@ -588,6 +588,7 @@ public class CompraService : ICompraService
         {
             if (detalle.Cantidad <= 0 || detalle.PrecioUnitario <= 0)
                 throw new BusinessRuleException("La cantidad y el costo unitario deben ser mayores a cero.");
+            ValidarPrecisionCostoUnitario(detalle.PrecioUnitario);
 
             var producto = await ObtenerProductoActivoAsync(detalle.ProductoId);
             entradas.Add(new DetalleCalculoInput
@@ -666,6 +667,7 @@ public class CompraService : ICompraService
                 throw new BusinessRuleException("La cantidad de cada producto debe ser mayor a 0.");
             if (input.CostoUnitario <= 0)
                 throw new BusinessRuleException("El costo unitario de cada producto debe ser mayor a 0.");
+            ValidarPrecisionCostoUnitario(input.CostoUnitario);
 
             var producto = await ObtenerProductoActivoAsync(input.ProductoId);
             ProductoVariante variante;
@@ -699,6 +701,14 @@ public class CompraService : ICompraService
                 ProductoSkuSnapshot = variante.Sku
             });
         }
+    }
+
+    private static void ValidarPrecisionCostoUnitario(decimal costoUnitario)
+    {
+        // La compra directa guarda el costo unitario en DECIMAL(18,2). No calcular
+        // con una precisión que luego se perdería al releer el documento.
+        if (costoUnitario != decimal.Round(costoUnitario, 2, MidpointRounding.AwayFromZero))
+            throw new BusinessRuleException("El costo unitario de una compra admite como máximo dos decimales.");
     }
 
     private async Task CalcularTotalesAsync(Compra compra)

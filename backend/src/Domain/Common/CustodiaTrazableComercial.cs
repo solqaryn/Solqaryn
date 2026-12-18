@@ -2,7 +2,7 @@ namespace Solqaryn.Domain.Common;
 
 public readonly record struct IdentidadCustodiaComercial(int EmpresaId, int VarianteId, int AlmacenId,
     int? UbicacionId, int? LoteId, int? SerieId);
-public enum EtapaCustodiaComercial { Entrada = 1, Reserva, Liberacion, Salida, Reversion, AnulacionEntrada }
+public enum EtapaCustodiaComercial { Entrada = 1, Reserva, Liberacion, Salida, Reversion, AnulacionEntrada, DevolucionProveedor, AnulacionDevolucionProveedor }
 public readonly record struct EventoCustodiaComercial(EtapaCustodiaComercial Etapa, int DetalleOrigenId,
     int Cantidad, int? DetalleReservaId = null, int? DetalleSalidaOriginalId = null);
 
@@ -14,6 +14,7 @@ public sealed class CustodiaTrazableComercial
     private readonly Dictionary<(EtapaCustodiaComercial, int), EventoCustodiaComercial> _eventos = [];
     private readonly Dictionary<int, int> _reservas = [];
     private readonly Dictionary<int, int> _salidasReversibles = [];
+    private readonly Dictionary<int, int> _devolucionesProveedorReversibles = [];
 
     public IdentidadCustodiaComercial Identidad { get; }
     public int Fisico { get; private set; }
@@ -72,6 +73,21 @@ public sealed class CustodiaTrazableComercial
                 var nuevoFisico = checked(Fisico + evento.Cantidad);
                 _salidasReversibles[salida] = vendido - evento.Cantidad;
                 Fisico = nuevoFisico;
+                break;
+            case EtapaCustodiaComercial.DevolucionProveedor:
+                if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue || Disponible < evento.Cantidad)
+                    throw new InvalidOperationException("La partida no tiene unidades disponibles para devolver al proveedor.");
+                _devolucionesProveedorReversibles.Add(evento.DetalleOrigenId, evento.Cantidad);
+                Fisico -= evento.Cantidad;
+                break;
+            case EtapaCustodiaComercial.AnulacionDevolucionProveedor:
+                if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId != evento.DetalleOrigenId ||
+                    !_devolucionesProveedorReversibles.TryGetValue(evento.DetalleOrigenId, out var devuelto) ||
+                    devuelto != evento.Cantidad)
+                    throw new InvalidOperationException("La anulación exige la misma salida completa por partida.");
+                var repuesto = checked(Fisico + evento.Cantidad);
+                _devolucionesProveedorReversibles.Remove(evento.DetalleOrigenId);
+                Fisico = repuesto;
                 break;
             case EtapaCustodiaComercial.AnulacionEntrada:
                 if (_historial.Count != 1 || evento.DetalleOrigenId != _historial[0].DetalleOrigenId ||

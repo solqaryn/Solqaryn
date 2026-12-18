@@ -10,6 +10,7 @@ namespace Solqaryn.Application.Services;
 public sealed class CuentaPorPagarService : ICuentaPorPagarService
 {
     private const string EntidadAuditoria = "CuentaPorPagar";
+    private readonly IDependenciasAnulacionCompra? _dependencias;
     private readonly ICuentaPorPagarRepository _repository;
     private readonly IFacturaProveedorRepository _facturas;
     private readonly ICurrentUserService _currentUser;
@@ -21,8 +22,9 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
         IFacturaProveedorRepository facturas,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null)
     {
+        _dependencias = dependencias;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _facturas = facturas ?? throw new ArgumentNullException(nameof(facturas));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
@@ -80,6 +82,13 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
         {
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
+                if (_dependencias is not null)
+                {
+                    var vigente = await _facturas.GetByIdForUpdateAsync(factura.Id)
+                        ?? throw new ResourceNotFoundException("Factura de proveedor no encontrada.");
+                    if (vigente.Estado != EstadoFacturaProveedor.Registrada)
+                        throw new BusinessRuleException("La obligación sólo puede generarse desde una factura de proveedor registrada.");
+                }
                 var concurrente = await _repository.GetByFacturaProveedorIdAsync(factura.Id, tracking: true);
                 if (concurrente is not null)
                 {

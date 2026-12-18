@@ -1,5 +1,13 @@
 # CHANGELOG_AI
 
+## 2026-12-18 · QA-FN-01 P3 · Compra directa
+
+- Valida en vista previa, alta y edición que el costo unitario use la precisión de dos decimales del esquema vigente; evita diferencias de centavos al releer. Sin migración ni ajuste de históricos.
+
+## 2026-12-18 · QA-FN-01 P4 · Dependencias de compra
+
+- Las anulaciones de orden, recepción, factura y devolución verifican dependencias vigentes sin cascada. Se conserva el historial de evaluaciones; el reporte actual no usa recepciones anuladas por defecto. Sin nuevas tablas ni reprocesamiento.
+
 ## 2026-12-18 · QA-FN-03 P3: trazabilidad comercial
 
 - Se conecta el lote y la serie de la recepción con reserva, venta y reversión interna sin pagos, con Kardex y saldo por empresa, almacén y ubicación. La consulta devuelve únicamente partidas de la empresa autorizada.

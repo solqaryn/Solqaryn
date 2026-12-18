@@ -11,7 +11,8 @@ public sealed record MovimientoInventarioOrigenPersistido(
     int? ConsumoInsumoId,
     int? AjusteInventarioId = null,
     int? TransferenciaInventarioId = null,
-    int? RecepcionCompraId = null);
+    int? RecepcionCompraId = null,
+    int? DevolucionProveedorId = null);
 
 public interface IMovimientoInventarioRepository
 {
@@ -22,6 +23,8 @@ public interface IMovimientoInventarioRepository
     Task<(List<MovimientoInventario> Items, int TotalCount)> GetPagedAsync(MovimientoInventarioQueryDto query);
     Task<IReadOnlyDictionary<int, MovimientoInventarioOrigenPersistido>> GetOrigenesTipadosAsync(
         IReadOnlyCollection<int> movimientoIds);
+    Task<IReadOnlyList<MovimientoInventario>> GetMovimientosDevolucionProveedorAsync(int devolucionId) =>
+        throw new NotSupportedException("El adapter no acredita movimientos de devoluciones.");
     Task<int?> GetUltimoMovimientoOriginalCompraIdAsync(int compraId);
     Task<bool> ExisteMovimientoPosteriorAsync(
         int ultimoMovimientoOriginalId,

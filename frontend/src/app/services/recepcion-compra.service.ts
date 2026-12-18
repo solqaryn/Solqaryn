@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { ApiResponse, PagedResult } from '../core/models/api-response.model';
 import {
+  ConfirmarRecepcionTrazable,
+  RecepcionIdentificador,
   RecepcionCompra,
   RecepcionCompraFiltro,
   RecepcionCompraFormValue,
@@ -46,8 +48,15 @@ export class RecepcionCompraService {
     return this.http.put<ApiResponse<RecepcionCompra>>(`${this.apiUrl}/${id}`, value);
   }
 
-  confirmar(id: number): Observable<ApiResponse<RecepcionCompra>> {
-    return this.http.post<ApiResponse<RecepcionCompra>>(`${this.apiUrl}/${id}/confirmar`, {});
+  confirmar(id: number, seleccion?: ConfirmarRecepcionTrazable): Observable<ApiResponse<RecepcionCompra>> {
+    return this.http.post<ApiResponse<RecepcionCompra>>(`${this.apiUrl}/${id}/confirmar`, seleccion ?? {});
+  }
+
+  buscarIdentificador(id: number, detalleId: number, tipo: 'lote' | 'serie', codigo: string):
+    Observable<ApiResponse<RecepcionIdentificador>> {
+    const params = new HttpParams().set('tipo', tipo).set('codigo', codigo.trim());
+    return this.http.get<ApiResponse<RecepcionIdentificador>>(
+      `${this.apiUrl}/${id}/detalles/${detalleId}/identificador`, { params });
   }
 
   anular(id: number, motivo: string): Observable<ApiResponse<RecepcionCompra>> {

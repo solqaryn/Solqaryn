@@ -76,9 +76,22 @@ public class SerieInventario : AuditableEntity
         Estado = EstadoSerieInventario.Disponible;
     }
 
+    public void DevolverAProveedor()
+    {
+        ExigirEstado(EstadoSerieInventario.Disponible, "Sólo una serie disponible puede devolverse al proveedor.");
+        Estado = EstadoSerieInventario.DevueltaProveedor;
+    }
+
+    public void ReingresarPorAnulacionDeDevolucionProveedor()
+    {
+        ExigirEstado(EstadoSerieInventario.DevueltaProveedor, "La serie no tiene una devolución vigente para revertir.");
+        Estado = EstadoSerieInventario.Disponible;
+    }
+
     public void DarDeBaja()
     {
-        if (Estado == EstadoSerieInventario.Vendida) throw new InvalidOperationException("Una serie vendida no puede darse de baja como inventario disponible.");
+        if (Estado is EstadoSerieInventario.Vendida or EstadoSerieInventario.DevueltaProveedor)
+            throw new InvalidOperationException("Una serie vendida o devuelta al proveedor no puede darse de baja como inventario disponible.");
         if (Estado == EstadoSerieInventario.Baja) throw new InvalidOperationException("La serie ya está dada de baja.");
         Estado = EstadoSerieInventario.Baja;
     }

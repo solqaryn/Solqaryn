@@ -310,8 +310,16 @@ public sealed class CosteoSalidaMovimientoRepository(AppDbContext db)
     }
 
     /// <summary>Revierte una salida de venta a partir de sus asignaciones persistidas.</summary>
-    public async Task<ResultadoCosteoInventario> RegistrarAnulacionVentaAsync(
-        int originalId, int anulacionId, CancellationToken cancellationToken = default)
+    public Task<ResultadoCosteoInventario> RegistrarAnulacionVentaAsync(
+        int originalId, int anulacionId, CancellationToken cancellationToken = default) =>
+        RegistrarReversionSalidaAsync(originalId, anulacionId, esDevolucionProveedor: false, cancellationToken);
+
+    public Task<ResultadoCosteoInventario> RegistrarAnulacionDevolucionProveedorAsync(
+        int originalId, int anulacionId, CancellationToken cancellationToken = default) =>
+        RegistrarReversionSalidaAsync(originalId, anulacionId, esDevolucionProveedor: true, cancellationToken);
+
+    private async Task<ResultadoCosteoInventario> RegistrarReversionSalidaAsync(
+        int originalId, int anulacionId, bool esDevolucionProveedor, CancellationToken cancellationToken)
     {
         var empresaId = db.AuthorizedEmpresaId
             ?? throw new ForbiddenAccessException("Se requiere una empresa autorizada para revertir el costo.");
@@ -326,29 +334,50 @@ public sealed class CosteoSalidaMovimientoRepository(AppDbContext db)
         var original = await BloquearMovimientoAsync(empresaId, originalId, cancellationToken);
         var anulacion = await BloquearMovimientoAsync(empresaId, anulacionId, cancellationToken);
 
-        if (original.Tipo != TipoMovimientoInventario.Salida || original.Causa != CausaMovimientoInventario.Venta ||
-            anulacion.Tipo != TipoMovimientoInventario.Entrada || anulacion.Causa != CausaMovimientoInventario.AnulacionVenta ||
-            original.VentaId is not int ventaId || anulacion.VentaId != ventaId ||
+        var causaSalida = esDevolucionProveedor ? CausaMovimientoInventario.DevolucionProveedor : CausaMovimientoInventario.Venta;
+        var causaAnulacion = esDevolucionProveedor ? CausaMovimientoInventario.AnulacionDevolucionProveedor : CausaMovimientoInventario.AnulacionVenta;
+        var documento = esDevolucionProveedor ? original.DevolucionProveedorId : original.VentaId;
+        var documentoAnulacion = esDevolucionProveedor ? anulacion.DevolucionProveedorId : anulacion.VentaId;
+        if (original.Tipo != TipoMovimientoInventario.Salida || original.Causa != causaSalida ||
+            anulacion.Tipo != TipoMovimientoInventario.Entrada || anulacion.Causa != causaAnulacion ||
+            documento is not > 0 || documentoAnulacion != documento ||
             original.ProductoVarianteId is not int varianteId || anulacion.ProductoVarianteId != varianteId ||
             original.AlmacenId is not int almacenId || anulacion.AlmacenId != almacenId ||
             original.UbicacionAlmacenId != anulacion.UbicacionAlmacenId || original.Cantidad != anulacion.Cantidad ||
             anulacion.Cantidad <= 0 || (long)anulacion.StockNuevo - anulacion.StockAnterior != anulacion.Cantidad ||
             anulacion.Fecha < original.Fecha || string.IsNullOrWhiteSpace(anulacion.CorrelationId))
-            throw new BusinessRuleException("El movimiento de anulación no corresponde a la misma salida de venta.");
+            throw new BusinessRuleException("El movimiento de anulación no corresponde a la misma salida original.");
 
-        var huellaVenta = db.MovimientosInventario.Where(m => m.VentaId == ventaId &&
+        var huella = db.MovimientosInventario.Where(m =>
             EF.Property<int?>(m, "EmpresaId") == empresaId && m.ProductoVarianteId == varianteId &&
             m.AlmacenId == almacenId && m.UbicacionAlmacenId == original.UbicacionAlmacenId);
-        var salidas = await huellaVenta.CountAsync(m => m.Tipo == TipoMovimientoInventario.Salida &&
-            m.Causa == CausaMovimientoInventario.Venta, cancellationToken);
+        if (esDevolucionProveedor)
+        {
+            var prefijo = $"devolucion-proveedor:{documento}:";
+            var origenPrefijo = prefijo + "confirmar:";
+            if (!original.CorrelationId.StartsWith(origenPrefijo, StringComparison.Ordinal))
+                throw new BusinessRuleException("La devolución no tiene correlación de origen válida.");
+            var detalle = original.CorrelationId[origenPrefijo.Length..];
+            if (!int.TryParse(detalle, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var detalleId) || detalleId <= 0 ||
+                anulacion.CorrelationId != prefijo + "anular:" + detalle)
+                throw new BusinessRuleException("La anulación de costo no corresponde al detalle original de devolución.");
+            huella = huella.Where(m => m.DevolucionProveedorId == documento &&
+                (m.CorrelationId == original.CorrelationId || m.CorrelationId == anulacion.CorrelationId));
+        }
+        else
+            huella = huella.Where(m => m.VentaId == documento);
+
+        var salidas = await huella.CountAsync(m => m.Tipo == TipoMovimientoInventario.Salida &&
+            m.Causa == causaSalida, cancellationToken);
         if (salidas != 1)
-            throw new BusinessRuleException("No se puede identificar una única salida original en esta venta.");
+            throw new BusinessRuleException("No se puede identificar una única salida original del documento.");
 
         var historial = db.Set<AsignacionCostoMovimientoInventario>().AsNoTracking();
         var originales = await historial.Where(a => a.MovimientoInventarioId == originalId).ToListAsync(cancellationToken);
         var resultado = PlanificadorCosteoInventario.ReconstruirReversion(originalId, varianteId, original.Cantidad, originales);
-        var anulaciones = huellaVenta.Where(m => m.Tipo == TipoMovimientoInventario.Entrada &&
-            m.Causa == CausaMovimientoInventario.AnulacionVenta).Select(m => m.Id);
+        var anulaciones = huella.Where(m => m.Tipo == TipoMovimientoInventario.Entrada &&
+            m.Causa == causaAnulacion).Select(m => m.Id);
         var yaRevertidas = await historial.Where(a => anulaciones.Contains(a.MovimientoInventarioId)).ToListAsync(cancellationToken);
         if (yaRevertidas.Any(a => a.MovimientoInventarioId != anulacionId))
             throw new BusinessRuleException("La salida ya tiene otro movimiento de anulación valorado.");

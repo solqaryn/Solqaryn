@@ -23,6 +23,7 @@ public class RecepcionCompraDto
     public decimal CantidadFaltanteTotal { get; set; }
     public decimal CantidadSobranteTotal { get; set; }
     public List<RecepcionCompraDetalleDto> Detalles { get; set; } = new();
+    public bool TrazabilidadHabilitada { get; set; }
 }
 
 public class RecepcionCompraDetalleDto
@@ -45,7 +46,14 @@ public class RecepcionCompraDetalleDto
     public string? ProductoModeloSnapshot { get; set; }
     public string? ProductoColorSnapshot { get; set; }
     public string? ProductoTallaSnapshot { get; set; }
+    public bool ControlaLote { get; set; }
+    public bool ControlaNumeroSerie { get; set; }
+    public bool ControlaFechaVencimiento { get; set; }
+    public IReadOnlyList<RecepcionIdentificadorDto> Identificadores { get; set; } = [];
 }
+
+public sealed record RecepcionIdentificadorDto(int? LoteId, string? LoteCodigo,
+    int? SerieId, string? NumeroSerie, int Cantidad);
 
 public class RecepcionCompraSaldoOrdenDto
 {

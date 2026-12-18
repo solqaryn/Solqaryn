@@ -14,10 +14,12 @@ namespace Solqaryn.API.Controllers;
 public sealed class RecepcionesCompraController : ControllerBase
 {
     private readonly IRecepcionCompraService _service;
+    private readonly IRecepcionTrazaPantalla? _pantalla;
 
-    public RecepcionesCompraController(IRecepcionCompraService service)
+    public RecepcionesCompraController(IRecepcionCompraService service, IRecepcionTrazaPantalla? pantalla = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
+        _pantalla = pantalla;
     }
 
     [HttpGet]
@@ -33,9 +35,22 @@ public sealed class RecepcionesCompraController : ControllerBase
     public async Task<IActionResult> GetById(int id)
     {
         var recepcion = await _service.GetByIdAsync(id);
+        if (recepcion is not null && _pantalla is not null)
+            await _pantalla.ComplementarAsync(recepcion);
         return recepcion is null
             ? Problem(statusCode: StatusCodes.Status404NotFound, title: "Recepción de compra no encontrada", detail: "No existe una recepción con el identificador indicado.")
             : Ok(ApiResponse<RecepcionCompraDto>.Ok(recepcion));
+    }
+
+    [HttpGet("{id:int}/detalles/{detalleId:int}/identificador")]
+    [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Confirmar)]
+    public async Task<IActionResult> BuscarIdentificador(int id, int detalleId,
+        [FromQuery] string tipo, [FromQuery] string codigo, CancellationToken cancellationToken)
+    {
+        var item = _pantalla is null ? null : await _pantalla.BuscarAsync(id, detalleId, tipo, codigo, cancellationToken);
+        return item is null
+            ? NotFound(ApiResponse<RecepcionIdentificadorDto>.Fail("El identificador no está disponible para este detalle."))
+            : Ok(ApiResponse<RecepcionIdentificadorDto>.Ok(item));
     }
 
     [HttpGet("ordenes/{ordenCompraId:int}/saldo")]

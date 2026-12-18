@@ -1,0 +1,15 @@
+# QA-FN-01 · Punto 4 · Anulaciones y documentos dependientes
+
+**18 de diciembre de 2026. Aprobación aislada de las guardas y de los flujos documentales que se describen. No certifica el QA desplegado.**
+
+- [Diagnóstico inicial](https://github.com/solqaryn/Solqaryn/actions/runs/50373273662/job/155405467913): acreditó reversión de recepción y devolución; mostró que se podía cancelar una orden con recepción activa y anular una factura dejando viva su cuenta por pagar.
+- [Regresión corregida](https://github.com/solqaryn/Solqaryn/actions/runs/50375518190/job/155413304550), candidato `122e3acfcb360f2dcb4f7b97b3cd7caadc331a9a`: `QA_FN01_P4_REGRESION_DEPENDENCIAS=PASS` y `QA_FN01_P4_PERMISOS_ACCION=PASS`. MySQL descartable; sin cargos ni escrituras en Aiven QA.
+- **Orden y recepción:** se permite cancelar sin recepción ni factura activas, y se bloquea con documentos activos. Una recepción libre se revierte una sola vez, incluso con dos solicitudes simultáneas; vuelve de 10 a 0 con los dos movimientos de Kardex al mismo costo. Se bloquea si una factura pierde respaldo o existen movimientos posteriores relacionados. No hay cascada.
+- **Devolución y nota de crédito:** la devolución con una nota registrada vinculada se bloquea hasta anular la nota. Se restituye el stock y se recupera la valoración original una sola vez; no se duplican movimientos, asignaciones de costo ni auditoría. La nota de crédito es documental y no mueve stock.
+- **Factura y cuenta por pagar:** generar la cuenta es explícito e idempotente. Aplicaciones explícitas redujeron el saldo de L1,000 a L900; el reintento no duplicó. No se puede anular la factura con cuenta activa. Revertir la aplicación devolvió el saldo a L1,000, luego se anuló la cuenta y entonces la factura. La nota documental no elimina una aplicación financiera ni la revierte en cascada. El contrato actual de cuenta por pagar no usa una FK de nota para su referencia externa; no se afirma vinculación financiera automática ni generación/reversión automática de asientos por esas transiciones.
+- **Permisos y auditoría:** sin sesión se rechazaron mutaciones representativas con 401; otra empresa no pudo operar los documentos que se ensayaron entre empresas. Un lector pudo consultar los seis tipos documentales pero no anular; un perfil sin permiso tampoco pudo consultar. Quedaron una auditoría de reversión y un efecto físico por transición aplicable.
+- **Reportes y proveedor:** la evaluación de la recepción anulada se conserva en el historial; el reporte por defecto no la presenta como evaluación vigente. Se reutiliza [QA-FN-03 P1](QA_FN_03_P1_COSTEO_CIERRE_2026-12-18.md) para la anulación de compra directa, costo original, saldos, Kardex y reintento. Reutilizar no significa que el nuevo candidato ya esté desplegado.
+
+## Pendientes de cierre conjunto
+
+CI completo del commit integrado, autorización específica de respaldo/migración del esquema de P1 y ensayo con la copia restaurada, despliegue solo QA y verificación desplegada. La comprobación de anexos de P3 fue con transporte controlado, no prueba con Cloudinary real. Esta nota no modifica el estado general de QA-FN-01.

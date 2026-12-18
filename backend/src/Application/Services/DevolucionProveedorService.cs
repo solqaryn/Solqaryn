@@ -21,6 +21,8 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly DevolucionProveedorOperacionFisica? _fisica;
+    private readonly IDependenciasAnulacionCompra? _dependencias;
 
     public DevolucionProveedorService(
         IDevolucionProveedorRepository repository,
@@ -28,7 +30,8 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
         IFacturaProveedorRepository facturas,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria,
+        DevolucionProveedorOperacionFisica? fisica = null, IDependenciasAnulacionCompra? dependencias = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _recepciones = recepciones ?? throw new ArgumentNullException(nameof(recepciones));
@@ -36,6 +39,8 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
+        _fisica = fisica;
+        _dependencias = dependencias;
     }
 
     public async Task<PagedResult<DevolucionProveedorDto>> GetPagedAsync(DevolucionProveedorQueryDto filtro)
@@ -160,15 +165,24 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
         return Map(actualizada!);
     }
 
-    public async Task<DevolucionProveedorDto> ConfirmarAsync(int id)
+    public Task<DevolucionProveedorDto> ConfirmarAsync(int id) => ConfirmarAsync(id, null);
+
+    public async Task<DevolucionProveedorDto> ConfirmarAsync(int id, ConfirmarDevolucionProveedorTrazableDto? seleccion)
     {
         DevolucionProveedor? resultado = null;
         var usuarioId = ObtenerUsuarioId();
+        var origen = await PreleerOrigenAsync(id);
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            if (origen is not null) await _fisica!.BloquearAsync(origen);
             var devolucion = await ObtenerBloqueadaAsync(id);
+            if (origen is not null) DevolucionProveedorOperacionFisica.VerificarOrigen(devolucion, origen);
             if (devolucion.Estado == EstadoDevolucionProveedor.Confirmada)
             {
+                var fisicaExistente = ExigirOperacionFisica();
+                var previas = await fisicaExistente.Kardex.ObtenerSalidasOriginalesAsync(devolucion,
+                    DevolucionProveedorExistenciaMaterializador.Preparar(devolucion));
+                await fisicaExistente.Trazabilidad.VerificarReintentoAsync(previas, seleccion);
                 resultado = devolucion;
                 return;
             }
@@ -177,17 +191,26 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
 
             var contexto = await CargarContextoOrigenAsync(devolucion.RecepcionCompraId, devolucion.FacturaProveedorId);
             await ValidarSaldoDevueltoAsync(devolucion, contexto);
-            var anterior = Snapshot(devolucion);
+            var fisica = ExigirOperacionFisica();
+            var lineas = DevolucionProveedorExistenciaMaterializador.Preparar(devolucion);
+            var costeo = fisica.Costeo();
+            if (costeo is not null) await costeo.PrepararAsync();
+            var cambios = await fisica.Trazabilidad.PrepararAsync(lineas, seleccion);
+            var bloqueos = await fisica.Existencias.BloquearAsync(lineas, anular: false);
+            var transiciones = await fisica.Existencias.AplicarAsync(lineas, bloqueos, anular: false);
+            var salidas = await fisica.Kardex.RegistrarAsync(devolucion, transiciones);
+            await _repository.SaveChangesAsync();
+            if (costeo is not null)
+                foreach (var salida in salidas) await costeo.ValorarAsync(salida);
+            await fisica.Trazabilidad.GuardarAsync(cambios, PorDetalle(transiciones, salidas));
 
+            var anterior = Snapshot(devolucion);
             ValidarDominio(() => devolucion.Confirmar(usuarioId, _currentUser.NombreUsuario, DateTime.UtcNow));
             MarcarActualizacion(devolucion);
             await _repository.SaveChangesAsync();
-            await RegistrarAuditoriaAsync(
-                AccionPermiso.Confirmar,
-                "Devolución a proveedor confirmada",
-                devolucion,
-                anterior,
-                Snapshot(devolucion));
+            await RegistrarAuditoriaAsync(AccionPermiso.Confirmar,
+                "Devolución a proveedor confirmada con salida física y Kardex", devolucion,
+                anterior, new { Documento = Snapshot(devolucion), Movimientos = salidas.Select(m => m.Id).ToArray() });
             resultado = devolucion;
         });
         return Map(resultado ?? throw new InvalidOperationException("La confirmación de la devolución no produjo un resultado."));
@@ -198,32 +221,73 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
         ArgumentNullException.ThrowIfNull(dto);
         DevolucionProveedor? resultado = null;
         var usuarioId = ObtenerUsuarioId();
+        var origen = await PreleerOrigenAsync(id);
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            if (origen is not null) await _fisica!.BloquearAsync(origen);
             var devolucion = await ObtenerBloqueadaAsync(id);
+            if (origen is not null) DevolucionProveedorOperacionFisica.VerificarOrigen(devolucion, origen);
             if (devolucion.Estado == EstadoDevolucionProveedor.Anulada)
             {
+                await ExigirOperacionFisica().Kardex.VerificarAnulacionAsync(devolucion,
+                    DevolucionProveedorExistenciaMaterializador.Preparar(devolucion));
                 resultado = devolucion;
                 return;
             }
             if (devolucion.Estado != EstadoDevolucionProveedor.Confirmada)
                 throw new BusinessRuleException("Solo una devolución a proveedor confirmada puede anularse.");
+            if (_dependencias is not null)
+                await _dependencias.ValidarDevolucionAsync(devolucion.Id);
 
             var motivo = NormalizarRequerido(dto.Motivo, "El motivo de anulación es obligatorio.");
+            var fisica = ExigirOperacionFisica();
+            var lineas = DevolucionProveedorExistenciaMaterializador.Preparar(devolucion);
+            var originales = await fisica.Kardex.ObtenerSalidasOriginalesAsync(devolucion, lineas);
+            var costeo = fisica.Costeo();
+            var huboCosteo = originales.Values.Any(m => m.CostoUnitario.HasValue);
+            if (huboCosteo && (costeo is null || originales.Values.Any(m => !m.CostoUnitario.HasValue)))
+                throw new BusinessRuleException("La reversión requiere conservar toda la valoración original del documento.");
+            if (huboCosteo) await costeo!.PrepararAsync();
+            var cambios = await fisica.Trazabilidad.PrepararAsync(lineas, null, originales);
+            var bloqueos = await fisica.Existencias.BloquearAsync(lineas, anular: true);
+            var transiciones = await fisica.Existencias.AplicarAsync(lineas, bloqueos, anular: true);
+            var entradas = await fisica.Kardex.RegistrarAsync(devolucion, transiciones, salidasOriginales: originales);
+            await _repository.SaveChangesAsync();
+            var porDetalle = PorDetalle(transiciones, entradas);
+            if (huboCosteo)
+                foreach (var entrada in porDetalle)
+                    await costeo!.RevertirAsync(originales[entrada.Key], entrada.Value);
+            await fisica.Trazabilidad.GuardarAsync(cambios, porDetalle);
+
             var anterior = Snapshot(devolucion);
             ValidarDominio(() => devolucion.Anular(usuarioId, motivo, DateTime.UtcNow));
             MarcarActualizacion(devolucion);
             await _repository.SaveChangesAsync();
-            await RegistrarAuditoriaAsync(
-                AccionPermiso.Anular,
-                "Devolución a proveedor anulada",
-                devolucion,
-                anterior,
-                Snapshot(devolucion),
-                motivo);
+            await RegistrarAuditoriaAsync(AccionPermiso.Anular,
+                "Devolución a proveedor anulada y stock físico restituido", devolucion,
+                anterior, new { Documento = Snapshot(devolucion), Movimientos = entradas.Select(m => m.Id).ToArray() }, motivo);
             resultado = devolucion;
         });
         return Map(resultado ?? throw new InvalidOperationException("La anulación de la devolución no produjo un resultado."));
+    }
+
+    private async Task<DevolucionProveedor?> PreleerOrigenAsync(int id)
+    {
+        if (id <= 0) throw new BusinessRuleException("El identificador de la devolución debe ser válido.");
+        if (_fisica is null) return null;
+        return await _repository.GetByIdAsync(id)
+            ?? throw new BusinessRuleException("La devolución a proveedor indicada no existe.");
+    }
+
+    private DevolucionProveedorOperacionFisica ExigirOperacionFisica() =>
+        _fisica ?? throw new InvalidOperationException("No hay adaptadores físicos configurados; no se cambia el estado del documento.");
+
+    private static IReadOnlyDictionary<int, MovimientoInventario> PorDetalle(
+        IReadOnlyList<DevolucionProveedorTransicionFisica> transiciones, IReadOnlyList<MovimientoInventario> movimientos)
+    {
+        if (transiciones.Count != movimientos.Count)
+            throw new InvalidOperationException("Kardex no devolvió un movimiento por detalle.");
+        return transiciones.Zip(movimientos).ToDictionary(x => x.First.Linea.DetalleId, x => x.Second);
     }
 
     private async Task<ContextoOrigen> CargarContextoOrigenAsync(int recepcionCompraId, int facturaProveedorId)
@@ -316,19 +380,28 @@ public sealed class DevolucionProveedorService : IDevolucionProveedorService
         {
             if (!recepcionPorId.TryGetValue(detalle.RecepcionCompraDetalleId, out var recibido))
                 throw new BusinessRuleException("Una línea de la devolución ya no existe en la recepción de origen.");
-            if (!facturaPorOrdenDetalle.TryGetValue(detalle.OrdenCompraDetalleId, out var facturado))
+            if (detalle.OrdenCompraDetalleId != recibido.OrdenCompraDetalleId ||
+                detalle.ProductoId != recibido.ProductoId ||
+                detalle.ProductoVarianteId != recibido.ProductoVarianteId ||
+                detalle.AlmacenId != recibido.AlmacenId ||
+                detalle.UbicacionAlmacenId != recibido.UbicacionAlmacenId)
+                throw new BusinessRuleException("La línea de devolución ya no coincide con el origen físico persistido.");
+            if (!facturaPorOrdenDetalle.ContainsKey(detalle.OrdenCompraDetalleId))
                 throw new BusinessRuleException("Una línea de la devolución ya no existe en la factura de origen.");
 
             var devueltoRecepcion = await _repository.GetCantidadConfirmadaDevueltaPorDetalleAsync(detalle.RecepcionCompraDetalleId, devolucion.Id);
             if (devueltoRecepcion + detalle.Cantidad > recibido.CantidadAceptada)
                 throw new BusinessRuleException($"La devolución de la línea {detalle.RecepcionCompraDetalleId} supera la cantidad aceptada disponible.");
 
+        }
+
+        foreach (var grupo in devolucion.Detalles.GroupBy(d => d.OrdenCompraDetalleId).OrderBy(g => g.Key))
+        {
+            var facturado = facturaPorOrdenDetalle[grupo.Key];
             var devueltoFactura = await _repository.GetCantidadConfirmadaDevueltaPorFacturaLineaAsync(
-                devolucion.FacturaProveedorId,
-                detalle.OrdenCompraDetalleId,
-                devolucion.Id);
-            if (devueltoFactura + detalle.Cantidad > facturado.CantidadFacturada)
-                throw new BusinessRuleException($"La devolución de la línea de orden {detalle.OrdenCompraDetalleId} supera la cantidad facturada disponible.");
+                devolucion.FacturaProveedorId, grupo.Key, devolucion.Id);
+            if (devueltoFactura + grupo.Sum(d => d.Cantidad) > facturado.CantidadFacturada)
+                throw new BusinessRuleException($"La devolución de la línea de orden {grupo.Key} supera la cantidad facturada disponible.");
         }
     }
 

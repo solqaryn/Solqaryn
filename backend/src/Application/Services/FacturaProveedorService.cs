@@ -12,6 +12,7 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
 {
     private const string NumeroConstraint = "UX_FacturasProveedor_Proveedor_NumeroFactura";
     private const string EntidadAuditoria = "FacturaProveedor";
+    private readonly IDependenciasAnulacionCompra? _dependencias;
     private readonly IFacturaProveedorRepository _repository;
     private readonly IOrdenCompraRepository _ordenesCompra;
     private readonly IRecepcionCompraRepository _recepcionesCompra;
@@ -27,8 +28,9 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria,
-        ILogger<FacturaProveedorService> logger)
+        ILogger<FacturaProveedorService> logger, IDependenciasAnulacionCompra? dependencias = null)
     {
+        _dependencias = dependencias;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenesCompra = ordenesCompra ?? throw new ArgumentNullException(nameof(ordenesCompra));
         _recepcionesCompra = recepcionesCompra ?? throw new ArgumentNullException(nameof(recepcionesCompra));
@@ -208,6 +210,8 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
             }
             if (factura.Estado != EstadoFacturaProveedor.Registrada)
                 throw new BusinessRuleException("Solo una factura de proveedor registrada puede anularse.");
+            if (_dependencias is not null)
+                await _dependencias.ValidarFacturaAsync(factura.Id);
 
             var anterior = Snapshot(factura);
             var usuarioId = ObtenerUsuarioId();

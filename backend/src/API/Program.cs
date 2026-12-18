@@ -155,6 +155,7 @@ builder.Services.AddScoped<RecepcionCompraExistenciaMaterializador>();
 builder.Services.AddScoped<ITransferenciaInventarioMovimientoService, TransferenciaInventarioMovimientoService>();
 builder.Services.AddScoped<ITransferenciaInventarioService, TransferenciaInventarioService>();
 builder.Services.AddScoped<ISolicitudCompraService, SolicitudCompraService>();
+builder.Services.AddScoped<IDependenciasAnulacionCompra, DependenciasAnulacionCompra>();
 builder.Services.AddScoped<IOrdenCompraService, OrdenCompraService>();
 builder.Services.AddScoped<RecepcionCompraKardexRegistrar>();
 builder.Services.AddScoped<IRecepcionCompraService, RecepcionCompraService>();
@@ -167,6 +168,7 @@ builder.Services.AddScoped<INotaCreditoClienteService, NotaCreditoClienteService
 builder.Services.AddScoped<IPreparacionPedidoVentaService, PreparacionPedidoVentaService>();
 builder.Services.AddScoped<ITrazabilidadInventarioService, TrazabilidadInventarioService>();
 builder.Services.AddScoped<IPoliticaCosteoInventarioService, PoliticaCosteoInventarioService>();
+builder.Services.AddScoped<IRecepcionTrazaPantalla, RecepcionTrazaPantalla>();
 builder.Services.AddScoped<ICatalogoProductoService, CatalogoProductoService>();
 builder.Services.AddScoped<IProveedorService, ProveedorService>();
 builder.Services.AddScoped<IClienteService, ClienteService>();
@@ -220,6 +222,33 @@ if (trazaQa is not null)
         () => sp.GetRequiredService<ConsultaTrazabilidadComercial>()));
 }
 
+var devolucionQa = QaDevolucionProveedorActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
+    builder.Environment.EnvironmentName, builder.Configuration, Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"));
+var devolucionLocal = Environment.GetEnvironmentVariable("SOLQARYN_FN01_P1_LOCAL_FIXTURE") == "1";
+if (devolucionLocal && (isRender || !builder.Environment.IsDevelopment() ||
+    Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") != "1" ||
+    Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+    Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "solqaryn/Solqaryn" ||
+    Environment.GetEnvironmentVariable("GITHUB_REF") != "refs/heads/qa" ||
+    !connectionString.StartsWith("Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;", StringComparison.Ordinal)))
+    throw new InvalidOperationException("El fixture de devoluciones se limita al runner QA con MySQL local.");
+
+builder.Services.AddScoped<CosteoDevolucionProveedor>();
+builder.Services.AddScoped<DevolucionProveedorOperacionFisica>(sp =>
+{
+    var db = sp.GetRequiredService<AppDbContext>();
+    return new DevolucionProveedorOperacionFisica(
+        () => db.AuthorizedEmpresaId,
+        empresa => devolucionLocal || devolucionQa?.IncluyeEmpresa(empresa) == true,
+        new DevolucionProveedorBloqueoOrigen(db),
+        new DevolucionProveedorExistenciaMaterializador(sp.GetRequiredService<IExistenciaVarianteConcurrencyService>()),
+        new DevolucionProveedorKardexRegistrar(sp.GetRequiredService<IKardexMovimientoWriter>(),
+            sp.GetRequiredService<IMovimientoInventarioRepository>(), sp.GetRequiredService<ICurrentUserService>()),
+        new DevolucionProveedorTrazabilidad(db),
+        () => devolucionLocal || db.AuthorizedEmpresaId is int empresa && devolucionQa?.IncluyeEmpresa(empresa) == true
+            ? sp.GetRequiredService<CosteoDevolucionProveedor>() : null);
+});
+
 if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
 {
     if (isRender || !builder.Environment.IsDevelopment() ||
@@ -232,6 +261,11 @@ if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
     builder.Services.AddScoped<ICosteoCompraConfirmada, CosteoCompraConfirmada>();
     builder.Services.AddScoped<ICosteoRecepcionConfirmada, CosteoRecepcionConfirmada>();
     builder.Services.AddScoped<RecepcionCompraProyeccionExistencias>();
+    if (devolucionLocal)
+    {
+        builder.Services.AddScoped<IRecepcionTrazabilidadComercial, RecepcionTrazabilidadComercial>();
+        builder.Services.AddScoped<IConsultaTrazabilidadComercial, ConsultaTrazabilidadComercial>();
+    }
 }
 else
 {

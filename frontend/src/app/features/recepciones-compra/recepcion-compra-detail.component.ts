@@ -12,9 +12,10 @@ import { DetalleDocumentalConsulta } from '../../shared/detalle-documental/detal
 import type { ApiResponse } from '../../core/models/api-response.model';
 import type { Observable } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { EstadoRecepcionCompra, RecepcionCompra } from '../../core/models/recepcion-compra.model';
+import { ConfirmarRecepcionTrazable, EstadoRecepcionCompra, RecepcionCompra } from '../../core/models/recepcion-compra.model';
 import { RecepcionCompraService } from '../../services/recepcion-compra.service';
 import { AnularDialogComponent } from '../../shared/anular-dialog.component';
+import { RecepcionTrazableDialogComponent, requiereTraza } from './recepcion-trazable-dialog.component';
 
 @Component({
   selector: 'app-confirmar-recepcion-dialog',
@@ -73,7 +74,16 @@ export class ConfirmarRecepcionDialogComponent {
             <tbody>
               @for (detalle of item.detalles; track detalle.id) {
                 <tr>
-                  <td><strong>{{ detalle.productoSkuSnapshot || ('#' + detalle.productoId) }}</strong><span>{{ detalle.productoNombreSnapshot || '' }}</span></td>
+                  <td><strong>{{ detalle.productoSkuSnapshot || ('#' + detalle.productoId) }}</strong><span>{{ detalle.productoNombreSnapshot || '' }}</span>
+                    @if (detalle.identificadores?.length) {
+                      <ul class="identificadores" aria-label="Lotes y series de la recepción">
+                        @for (p of detalle.identificadores; track $index) {
+                          <li>@if (p.loteId) { Lote {{ p.loteCodigo || ('#' + p.loteId) }} }
+                            @if (p.serieId) { Serie {{ p.numeroSerie || ('#' + p.serieId) }} } · {{ p.cantidad }}</li>
+                        }
+                      </ul>
+                    }
+                  </td>
                   <td>#{{ detalle.almacenId }}@if (detalle.ubicacionAlmacenId) { · Ubicación #{{ detalle.ubicacionAlmacenId }} }</td>
                   <td class="numeric">{{ detalle.cantidadRecibida }}</td>
                   <td class="numeric">{{ detalle.cantidadAceptada }}</td>
@@ -86,6 +96,7 @@ export class ConfirmarRecepcionDialogComponent {
           </table>
         </div>
 
+        @if (avisoTraza()) { <p role="alert" class="error">{{ avisoTraza() }}</p> }
         <div class="actions">
           @if (esBorrador(item.estado) && puedeConfirmar()) {
             <button mat-flat-button type="button" [disabled]="procesando()" (click)="confirmar()" data-testid="confirmar-recepcion"><mat-icon>check_circle</mat-icon> Confirmar recepción</button>
@@ -133,6 +144,7 @@ export class RecepcionCompraDetailComponent implements OnInit {
   readonly puedeVer = signal(false);
   readonly puedeConfirmar = signal(false);
   readonly puedeAnular = signal(false);
+  readonly avisoTraza = signal('');
 
   ngOnInit(): void {
     this.puedeVer.set(this.permisos.puede('Compras', 'Ver'));
@@ -143,6 +155,7 @@ export class RecepcionCompraDetailComponent implements OnInit {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       // Invalidate the document before closing any dialog from the prior route.
       this.consulta.cargar(params.get('id'));
+      this.avisoTraza.set('');
       this.cerrarModal?.();
       this.cerrarModal = undefined;
     });
@@ -157,6 +170,16 @@ export class RecepcionCompraDetailComponent implements OnInit {
     const actual = this.recepcion();
     if (!actual || !this.esBorrador(actual.estado) || !this.puedeConfirmar() ||
         !this.permisos.puede('Compras', 'Confirmar')) return;
+    const trazables = actual.detalles.filter(requiereTraza);
+    this.avisoTraza.set('');
+    if (trazables.length) {
+      if (!actual.trazabilidadHabilitada) {
+        this.avisoTraza.set('La selección de lotes o series no está habilitada para esta recepción.');
+        return;
+      }
+      this.confirmarConTraza(actual, trazables);
+      return;
+    }
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
     const ref = this.dialog.open(ConfirmarRecepcionDialogComponent, configurarModal({
@@ -175,6 +198,26 @@ export class RecepcionCompraDetailComponent implements OnInit {
         return;
       }
       this.ejecutar(version, this.service.confirmar(actual.id), item => this.esRecibida(item.estado));
+    });
+  }
+
+  private confirmarConTraza(actual: RecepcionCompra, lineas: RecepcionCompra['detalles']): void {
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
+    const ref = this.dialog.open<RecepcionTrazableDialogComponent, { id: number; lineas: RecepcionCompra['detalles'] },
+      ConfirmarRecepcionTrazable>(RecepcionTrazableDialogComponent, configurarModal({
+      disableClose: true, data: { id: actual.id, lineas }
+    }));
+    const cerrar = () => ref.close();
+    this.cerrarModal = cerrar;
+    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(seleccion => {
+      if (this.cerrarModal === cerrar) this.cerrarModal = undefined;
+      if (!seleccion || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Confirmar')) {
+        this.consulta.terminarAccion(version);
+        return;
+      }
+      this.ejecutar(version, this.service.confirmar(actual.id, seleccion),
+        item => this.esRecibida(item.estado), true);
     });
   }
 
@@ -206,7 +249,7 @@ export class RecepcionCompraDetailComponent implements OnInit {
   }
 
   private ejecutar(version: number, operacion: Observable<ApiResponse<RecepcionCompra>>,
-    estadoEsperado: (item: RecepcionCompra) => boolean): void {
+    estadoEsperado: (item: RecepcionCompra) => boolean, recargar = false): void {
     let emitida = false;
     operacion.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       if (!emitida) this.consulta.resultadoIncierto(version);
@@ -215,7 +258,10 @@ export class RecepcionCompraDetailComponent implements OnInit {
       next: respuesta => {
         emitida = true;
         if (!respuesta?.data || !estadoEsperado(respuesta.data)) this.consulta.resultadoIncierto(version);
-        else this.consulta.aplicarAccion(version, respuesta);
+        else if (this.consulta.vigente(version)) {
+          this.consulta.aplicarAccion(version, respuesta);
+          if (recargar) this.cargar();
+        }
       },
       error: () => this.consulta.resultadoIncierto(version)
     });

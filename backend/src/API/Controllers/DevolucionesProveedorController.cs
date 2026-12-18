@@ -24,7 +24,9 @@ public sealed class DevolucionesProveedorController : ControllerBase
         IFacturaProveedorRepository facturas,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria,
+        DevolucionProveedorOperacionFisica? operacionFisica = null,
+        IDependenciasAnulacionCompra? dependencias = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         _service = new DevolucionProveedorService(
@@ -33,7 +35,8 @@ public sealed class DevolucionesProveedorController : ControllerBase
             facturas,
             currentUser,
             unitOfWork,
-            auditoria);
+            auditoria,
+            operacionFisica, dependencias);
     }
 
     [HttpGet]
@@ -83,9 +86,11 @@ public sealed class DevolucionesProveedorController : ControllerBase
 
     [HttpPost("{id:int}/confirmar")]
     [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Confirmar)]
-    public async Task<IActionResult> Confirmar(int id)
+    public async Task<IActionResult> Confirmar(int id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+        ConfirmarDevolucionProveedorTrazableDto? seleccion = null)
     {
-        var devolucion = await _service.ConfirmarAsync(id);
+        var devolucion = await _service.ConfirmarAsync(id, seleccion);
         return Ok(ApiResponse<DevolucionProveedorDto>.Ok(devolucion, "Devolución a proveedor confirmada correctamente."));
     }
 

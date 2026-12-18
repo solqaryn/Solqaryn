@@ -12,7 +12,8 @@ public enum TipoOrigenMovimientoInventario
     ConsumoInsumo = 3,
     AjusteInventario = 4,
     TransferenciaInventario = 5,
-    RecepcionCompra = 6
+    RecepcionCompra = 6,
+    DevolucionProveedor = 7
 }
 
 /// <summary>

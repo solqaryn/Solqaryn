@@ -123,6 +123,46 @@ public class DevolucionProveedorServiceTests
         repo.Verify(x => x.SaveChangesAsync(), Times.Never);
     }
 
+    [Fact]
+    public async Task ConfirmarAsync_SumaDosUbicacionesQueCompartenLineaDeFactura()
+    {
+        var recepcion = CrearRecepcion();
+        var recibido = new RecepcionCompraDetalle
+        {
+            Id = 201, OrdenCompraDetalleId = 400, ProductoId = 500, ProductoVarianteId = 600,
+            AlmacenId = 700, UbicacionAlmacenId = 701, ProductoNombreSnapshot = "Producto"
+        };
+        recibido.EstablecerCantidades(10m);
+        recepcion.Detalles.Add(recibido);
+
+        var devolucion = new DevolucionProveedor
+        {
+            Id = 70, NumeroDevolucion = "DVP-70", ProveedorId = 10, OrdenCompraId = 40,
+            RecepcionCompraId = 20, FacturaProveedorId = 30, ProveedorNombreSnapshot = "Proveedor",
+            Moneda = "HNL", Motivo = "Daño"
+        };
+        var segunda = CrearDetalleDevolucion(6m);
+        segunda.Id = 801;
+        segunda.RecepcionCompraDetalleId = 201;
+        segunda.UbicacionAlmacenId = 701;
+        devolucion.Detalles.Add(CrearDetalleDevolucion(6m));
+        devolucion.Detalles.Add(segunda);
+
+        var repo = new Mock<IDevolucionProveedorRepository>();
+        repo.Setup(x => x.GetByIdForUpdateAsync(70)).ReturnsAsync(devolucion);
+        repo.Setup(x => x.GetCantidadConfirmadaDevueltaPorDetalleAsync(It.IsAny<int>(), 70)).ReturnsAsync(0m);
+        repo.Setup(x => x.GetCantidadConfirmadaDevueltaPorFacturaLineaAsync(30, 400, 70)).ReturnsAsync(0m);
+
+        var recepciones = new Mock<IRecepcionCompraRepository>();
+        recepciones.Setup(x => x.GetByIdAsync(20, false)).ReturnsAsync(recepcion);
+        var facturas = new Mock<IFacturaProveedorRepository>();
+        facturas.Setup(x => x.GetByIdAsync(30, false)).ReturnsAsync(CrearFactura());
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => CrearService(repo, recepciones, facturas).ConfirmarAsync(70));
+        Assert.Contains("supera la cantidad facturada", ex.Message);
+        repo.Verify(x => x.SaveChangesAsync(), Times.Never);
+    }
+
     private static DevolucionProveedorService CrearService(
         Mock<IDevolucionProveedorRepository> repo,
         Mock<IRecepcionCompraRepository> recepciones,

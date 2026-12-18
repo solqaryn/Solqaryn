@@ -23,7 +23,7 @@ public sealed class CuentasPorPagarController : ControllerBase
         IFacturaProveedorRepository facturas,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         _service = new CuentaPorPagarService(
@@ -31,7 +31,7 @@ public sealed class CuentasPorPagarController : ControllerBase
             facturas,
             currentUser,
             unitOfWork,
-            auditoria);
+            auditoria, dependencias);
     }
 
     [HttpGet]

@@ -29,6 +29,7 @@ public class MovimientoInventarioDto
     public int? ConsumoInsumoId { get; set; }
     public int? AjusteInventarioId { get; set; }
     public int? TransferenciaInventarioId { get; set; }
+    public int? DevolucionProveedorId { get; set; }
 
     public string ReferenciaTipo { get; set; } = string.Empty;
     public int ReferenciaId { get; set; }

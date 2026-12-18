@@ -25,8 +25,8 @@ public sealed class ConsultaTrazabilidadComercial(AppDbContext db) : IConsultaTr
         var partidas = await db.Database.SqlQuery<SaldoPartidaFila>($"""
             SELECT p.Id, p.RecepcionCompraDetalleId, p.LoteInventarioId, p.SerieInventarioId,
                    CAST(p.CantidadInicial + COALESCE(SUM(CASE
-                       WHEN e.Etapa = 5 THEN e.Cantidad
-                       WHEN e.Etapa IN (4, 6) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Fisico,
+                       WHEN e.Etapa IN (5, 8) THEN e.Cantidad
+                       WHEN e.Etapa IN (4, 6, 7) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Fisico,
                    CAST(COALESCE(SUM(CASE
                        WHEN e.Etapa = 2 THEN e.Cantidad
                        WHEN e.Etapa IN (3, 4) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Reservado

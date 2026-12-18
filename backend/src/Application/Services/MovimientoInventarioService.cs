@@ -55,6 +55,7 @@ public class MovimientoInventarioService : IMovimientoInventarioService
             { ConsumoInsumoId: not null } => "ConsumoInsumo",
             { AjusteInventarioId: not null } => "AjusteInventario",
             { TransferenciaInventarioId: not null } => "TransferenciaInventario",
+            { DevolucionProveedorId: not null } => "DevolucionProveedor",
             _ => null
         };
 
@@ -65,7 +66,8 @@ public class MovimientoInventarioService : IMovimientoInventarioService
                              origen?.VentaId ??
                              origen?.ConsumoInsumoId ??
                              origen?.AjusteInventarioId ??
-                             origen?.TransferenciaInventarioId;
+                             origen?.TransferenciaInventarioId ??
+                             origen?.DevolucionProveedorId;
         var origenId = origenIdTipado ?? (origenTipoLegacy is not null && m.ReferenciaId > 0 ? m.ReferenciaId : null);
 
         var transferenciaInventarioId = origen?.TransferenciaInventarioId ??
@@ -97,6 +99,7 @@ public class MovimientoInventarioService : IMovimientoInventarioService
             ConsumoInsumoId = origen?.ConsumoInsumoId,
             AjusteInventarioId = origen?.AjusteInventarioId,
             TransferenciaInventarioId = transferenciaInventarioId,
+            DevolucionProveedorId = origen?.DevolucionProveedorId,
             ReferenciaTipo = m.ReferenciaTipo,
             ReferenciaId = m.ReferenciaId,
             Descripcion = m.Descripcion,

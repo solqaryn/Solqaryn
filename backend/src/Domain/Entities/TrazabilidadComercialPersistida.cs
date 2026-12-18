@@ -45,7 +45,8 @@ public sealed class TransicionTrazabilidadComercial : AuditableEntity
             evento.DetalleOrigenId <= 0 || evento.Cantidad <= 0 ||
             (movimientoInventarioId.HasValue && movimientoInventarioId.Value <= 0))
             throw new ArgumentException("El origen, cantidad y ámbito de la transición son obligatorios.");
-        var mueveFisico = evento.Etapa is EtapaCustodiaComercial.Entrada or EtapaCustodiaComercial.Salida or EtapaCustodiaComercial.Reversion or EtapaCustodiaComercial.AnulacionEntrada;
+        var mueveFisico = evento.Etapa is EtapaCustodiaComercial.Entrada or EtapaCustodiaComercial.Salida or EtapaCustodiaComercial.Reversion or EtapaCustodiaComercial.AnulacionEntrada
+            or EtapaCustodiaComercial.DevolucionProveedor or EtapaCustodiaComercial.AnulacionDevolucionProveedor;
         if (mueveFisico != movimientoInventarioId.HasValue)
             throw new InvalidOperationException("Las transiciones físicas deben enlazar Kardex; las reservas no mueven inventario.");
         EmpresaId = empresaId;

@@ -14,6 +14,7 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
 {
     private const string IdempotencyConstraint = "UX_RecepcionesCompra_IdempotencyKey";
     private const string EntidadAuditoria = "RecepcionCompra";
+    private readonly IDependenciasAnulacionCompra? _dependencias;
     private readonly IRecepcionCompraRepository _repository;
     private readonly IOrdenCompraRepository _ordenes;
     private readonly IAlmacenRepository _almacenes;
@@ -45,8 +46,10 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         RecepcionCompraProyeccionExistencias? proyeccion = null,
         Func<RecepcionCompraProyeccionExistencias?>? resolverRecepcionCompraProyeccionExistencias = null,
         IRecepcionTrazabilidadComercial? trazabilidad = null,
-        Func<IRecepcionTrazabilidadComercial?>? resolverIRecepcionTrazabilidadComercial = null)
+        Func<IRecepcionTrazabilidadComercial?>? resolverIRecepcionTrazabilidadComercial = null,
+        IDependenciasAnulacionCompra? dependencias = null)
     {
+        _dependencias = dependencias;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenes = ordenes ?? throw new ArgumentNullException(nameof(ordenes));
         _almacenes = almacenes ?? throw new ArgumentNullException(nameof(almacenes));
@@ -238,7 +241,11 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
             if (recepcion.Estado != EstadoRecepcionCompra.Borrador)
                 throw new BusinessRuleException("Solo una recepción en borrador puede confirmarse.");
 
-            var orden = await ObtenerOrdenAprobadaAsync(recepcion.OrdenCompraId);
+            var orden = _dependencias is null ? await ObtenerOrdenAprobadaAsync(recepcion.OrdenCompraId)
+                : await _ordenes.GetByIdForUpdateAsync(recepcion.OrdenCompraId)
+                    ?? throw new BusinessRuleException("La orden de compra indicada no existe.");
+            if (orden.Estado != EstadoOrdenCompra.Aprobada)
+                throw new BusinessRuleException("Solo una orden de compra aprobada puede recibir mercancía.");
             await ValidarRecepcionesMultiplesAsync(recepcion, orden);
             var anterior = Snapshot(recepcion);
 
@@ -287,6 +294,13 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
 
             if (recepcion.Estado != EstadoRecepcionCompra.Recibida)
                 throw new BusinessRuleException("Solo una recepción materializada puede anularse.");
+
+            if (_dependencias is not null)
+            {
+                _ = await _ordenes.GetByIdForUpdateAsync(recepcion.OrdenCompraId)
+                    ?? throw new BusinessRuleException("La orden de compra indicada no existe.");
+                await _dependencias.ValidarRecepcionAsync(recepcion);
+            }
 
             if (await _movimientosInventario.ExisteMovimientoPosteriorRecepcionAsync(recepcion.Id))
             {

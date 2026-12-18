@@ -45,6 +45,10 @@ export interface RecepcionCompraDetalle {
   productoModeloSnapshot?: string | null;
   productoColorSnapshot?: string | null;
   productoTallaSnapshot?: string | null;
+  controlaLote?: boolean;
+  controlaNumeroSerie?: boolean;
+  controlaFechaVencimiento?: boolean;
+  identificadores?: RecepcionIdentificador[];
 }
 
 export interface RecepcionCompra {
@@ -66,6 +70,7 @@ export interface RecepcionCompra {
   cantidadFaltanteTotal: number;
   cantidadSobranteTotal: number;
   detalles: RecepcionCompraDetalle[];
+  trazabilidadHabilitada?: boolean;
 }
 
 export interface RecepcionCompraSaldoLinea {
@@ -85,4 +90,19 @@ export interface RecepcionCompraSaldoOrden {
   estadoOrden: string | number;
   lineas: RecepcionCompraSaldoLinea[];
   completa: boolean;
+}
+
+export interface RecepcionIdentificador {
+  loteId: number | null;
+  loteCodigo: string | null;
+  serieId: number | null;
+  numeroSerie: string | null;
+  cantidad: number;
+}
+
+export interface ConfirmarRecepcionTrazable {
+  detalles: Array<{
+    recepcionCompraDetalleId: number;
+    partidas: Array<{ loteId: number | null; serieId: number | null; cantidad: number }>;
+  }>;
 }

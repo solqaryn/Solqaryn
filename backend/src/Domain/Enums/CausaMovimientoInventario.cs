@@ -14,5 +14,7 @@ public enum CausaMovimientoInventario
     TransferenciaRecepcion = 9,
     TransferenciaCancelacion = 10,
     RecepcionCompra = 11,
-    AnulacionRecepcionCompra = 12
+    AnulacionRecepcionCompra = 12,
+    DevolucionProveedor = 13,
+    AnulacionDevolucionProveedor = 14
 }

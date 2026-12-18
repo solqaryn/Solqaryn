@@ -172,9 +172,13 @@ public sealed class ReporteComprasService : IReporteComprasService
             })
             .ToListAsync(cancellationToken);
 
+        var estadoRecepcionEvaluada = filtro.EstadoRecepcion ?? EstadoRecepcionCompra.Recibida;
+        var recepcionesParaEvaluacion = _context.Set<RecepcionCompra>()
+            .Where(x => x.Estado == estadoRecepcionEvaluada);
         var evaluaciones = await _context.Set<EvaluacionProveedor>()
             .AsNoTracking()
-            .Where(x => ordenIds.Contains(x.OrdenCompraId))
+            .Where(x => ordenIds.Contains(x.OrdenCompraId) &&
+                recepcionesParaEvaluacion.Any(r => r.Id == x.RecepcionCompraId))
             .OrderByDescending(x => x.FechaRecepcionUtc)
             .ThenByDescending(x => x.Id)
             .Select(x => new EvaluacionLinea

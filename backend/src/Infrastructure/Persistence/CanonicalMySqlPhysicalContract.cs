@@ -28,6 +28,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaCargaMasivaOwnershipV12.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaCosteoOwnership.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaTrazabilidadComercialSchema.AdoptFreshPhysicalAsync(db, cancellationToken);
+        await QaDevolucionProveedorPhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -303,6 +304,15 @@ public static class CanonicalMySqlPhysicalContract
                 NEW.RecepcionCompraId = CASE WHEN NEW.CompraId IS NOT NULL OR NEW.VentaId IS NOT NULL OR NEW.ConsumoInsumoId IS NOT NULL OR NEW.AjusteInventarioId IS NOT NULL OR NEW.TransferenciaInventarioId IS NOT NULL OR NEW.RecepcionCompraId IS NOT NULL THEN NEW.RecepcionCompraId WHEN CAST(NEW.ReferenciaTipo AS BINARY) = CAST('RecepcionCompra' AS BINARY) THEN NEW.ReferenciaId ELSE NULL END;
             """,
             cancellationToken);
+
+        if (await QaDevolucionProveedorPhysicalContract.TieneColumnaAsync(db, cancellationToken))
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE MovimientosInventario ADD CONSTRAINT CK_MovimientosInventario_OrigenTipado_Exclusivo_N06 CHECK (" +
+                    QaDevolucionProveedorPhysicalContract.ExclusividadOrigen + ");",
+                cancellationToken);
+            return;
+        }
 
         await db.Database.ExecuteSqlRawAsync(
             """
