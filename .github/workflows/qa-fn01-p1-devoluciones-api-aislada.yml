@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   origen-y-esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '666cfec907ab42168718fbae4b039f0d63daefee'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '4c7525cae4be6628d197fed82e21e6fba2b4f0d3'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '666cfec907ab42168718fbae4b039f0d63daefee'
+          test "$(git rev-parse HEAD^)" = '4c7525cae4be6628d197fed82e21e6fba2b4f0d3'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p1-devoluciones-api-aislada.yml'
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p1-devoluciones-api.py'
@@ -90,14 +90,18 @@ jobs:
           before="$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')"
           (
             cd backend
-            dotnet ef migrations script 20261218151000_QaTrazabilidadComercial 20261218174500_QaDevolucionProveedorKardex --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/origen.sql" --configuration Release
+            dotnet build src/API/Solqaryn.API.csproj --configuration Release
+            dotnet ef migrations script 20261218151000_QaTrazabilidadComercial 20261218174500_QaDevolucionProveedorKardex --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/origen.sql" --configuration Release --no-build
           )
           test -s "$RUNNER_TEMP/origen.sql"
+          echo "QA_FN01_SQL_GENERADO"
           test "$(grep -Eic '^[[:space:]]*DROP CHECK `CK_TransicionTraza_Origen`,[[:space:]]*$' "$RUNNER_TEMP/origen.sql")" = 1
           if grep -Ei '^[[:space:]]*(DROP|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/origen.sql" | grep -Eiv '^[[:space:]]*DROP CHECK `CK_TransicionTraza_Origen`,[[:space:]]*$'; then
             echo "Operación SQL inesperada en el candidato QA"; exit 1
           fi
+          echo "QA_FN01_SQL_VALIDADO"
           mysql_local < "$RUNNER_TEMP/origen.sql"
+          echo "QA_FN01_SQL_APLICADO_SOLO_LOCAL"
           test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'")" = 1
           test "$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
           test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId' AND REFERENCED_TABLE_NAME='DevolucionesProveedor' AND REFERENCED_COLUMN_NAME='Id'")" = 1
@@ -116,7 +120,6 @@ jobs:
         run: |
           set -euo pipefail
           test "$PHASE7_API_URL" = 'http://127.0.0.1:5005'
-          dotnet build src/API/Solqaryn.API.csproj --configuration Release
           dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/fn01-api.log" 2>&1 &
           pid=$!
           for _ in $(seq 1 70); do
