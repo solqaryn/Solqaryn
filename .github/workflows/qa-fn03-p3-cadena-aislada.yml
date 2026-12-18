@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'abbbed266a7eb40f796d75b00961aa426a9a9ecc'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c6676c1bf57241a3dcac660081e36ab7e9c042b2'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'abbbed266a7eb40f796d75b00961aa426a9a9ecc'
+          test "$(git rev-parse HEAD^)" = 'c6676c1bf57241a3dcac660081e36ab7e9c042b2'
           diff -u <(printf '%s\n' '.github/qa/qa-fn03-p3-cadena-aislada.py' '.github/workflows/qa-fn03-p3-cadena-aislada.yml') <(git diff --name-only HEAD^ HEAD)
           python3 -m py_compile '.github/qa/qa-fn03-p3-cadena-aislada.py'
           password="Aa1!$(openssl rand -hex 24)"

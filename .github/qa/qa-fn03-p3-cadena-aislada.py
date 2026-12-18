@@ -32,6 +32,11 @@ def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), me
         headers["Authorization"] = "Bearer " + token
     if tenant:
         headers["X-Empresa-Id"] = str(tenant)
+    if payload is not None and path in {"/ordenes-compra", "/recepciones-compra"}:
+        assert type(tenant) is int and tenant > 0
+        run_id = os.environ["GITHUB_RUN_ID"]
+        assert re.fullmatch(r"[0-9]+", run_id)
+        headers["Idempotency-Key"] = f"qa-p3-{run_id}-{tenant}-{path[1:]}"
     raw = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
