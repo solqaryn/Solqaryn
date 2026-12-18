@@ -21,8 +21,9 @@ tenant=186
 name="qa-fn03-p1-0b10cbb2f690"
 rid=os.environ["GITHUB_RUN_ID"]
 assert re.fullmatch(r"[0-9]{1,15}",rid)
-user="qap1ui"+rid
-assert re.fullmatch(r"[a-z0-9]{10,32}",user)
+user="qap1live50312063521"
+readonly_role="qap1uiview"+rid
+assert re.fullmatch(r"[a-z0-9]{10,32}",readonly_role)
 instance=os.environ["QA_MYSQL_CLIENT"]
 assert re.fullmatch(r"[a-f0-9]{64}",instance)
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -96,18 +97,20 @@ def identity():
 
 def revoke():
     sql(f"""START TRANSACTION;
-UPDATE UsuarioEmpresas e JOIN Usuarios u ON e.UsuarioId=u.Id SET e.Activa=0
-WHERE e.EmpresaId={tenant} AND BINARY u.NombreUsuario='{user}';
-UPDATE Usuarios SET Activo=0,Bloqueado=1 WHERE BINARY NombreUsuario='{user}';
-UPDATE Roles SET Activo=0 WHERE EmpresaId={tenant} AND BINARY Nombre='{user}';
+UPDATE UsuarioEmpresas SET Activa=0,RolId={old_role} WHERE UsuarioId={owner} AND EmpresaId=186;
+UPDATE Usuarios SET Activo=0,Bloqueado=1,RolId={old_role} WHERE Id={owner} AND BINARY NombreUsuario='{user}';
+UPDATE Roles SET Activo=0 WHERE EmpresaId=186 AND BINARY Nombre='{readonly_role}';
 COMMIT;""")
-    assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario='{user}' AND Activo=1;")==0
-    assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas e JOIN Usuarios u ON e.UsuarioId=u.Id WHERE e.EmpresaId={tenant} AND BINARY u.NombreUsuario='{user}' AND e.Activa=1;")==0
-
+    assert number(f"SELECT COUNT(*) FROM Usuarios WHERE Id={owner} AND BINARY NombreUsuario='{user}' AND Activo=0 AND Bloqueado=1 AND RolId={old_role};")==1
+    assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE UsuarioId={owner} AND EmpresaId=186 AND Activa=0 AND RolId={old_role};")==1
 
 identity()
-assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario='{user}';")==0
-assert number("SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario='qap1live50312063521' AND Activo=1;")==0
+owner=number(f"SELECT Id FROM Usuarios WHERE BINARY NombreUsuario='{user}' AND Activo=0 AND Bloqueado=1 AND Eliminado=0;")
+old_role=number(f"SELECT Roles.Id FROM Roles JOIN Usuarios ON Usuarios.RolId=Roles.Id WHERE Usuarios.Id={owner} AND Roles.EmpresaId=186 AND BINARY Roles.Nombre='{user}' AND Roles.Activo=0 AND Roles.EsAdministrador=0 AND Roles.EsSistema=0;")
+assert owner>0 and old_role>0
+assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE UsuarioId={owner};")==1
+assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE UsuarioId={owner} AND EmpresaId=186 AND Activa=0 AND RolId={old_role};")==1
+assert number(f"SELECT COUNT(*) FROM Roles WHERE BINARY Nombre='{readonly_role}';")==0
 ids=[]
 for code in ("DASHBOARD.VER","COMPRAS.VER","VENTAS.VER","MOVIMIENTOSINVENTARIO.VER","INVENTARIO.VER","PRODUCTOS.VER","SUCURSALES.VER","ALMACENES.VER","UBICACIONESALMACEN.VER"):
     ids.append(number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;"))
@@ -119,7 +122,11 @@ for method,mn in ((1,"promedio"),(2,"fifo"),(3,"estandar")):
         assert col in ("CompraId","VentaId")
         return number(f"SELECT {col} FROM MovimientosInventario WHERE EmpresaId=186 AND ProductoVarianteId={variant} AND Causa={cause};")
     move=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId=186 AND ProductoVarianteId={variant} AND Causa=6;")
-    rows.append({"method":mn,"sku":marker,"compra":id_for("CompraId",5),"venta":id_for("VentaId",6),"move":move})
+    compra=id_for("CompraId",5)
+    venta=id_for("VentaId",6)
+    assert number(f"SELECT COUNT(*) FROM Compras WHERE EmpresaId=186 AND Id={compra} AND CreadoPorUsuarioId={owner};")==1
+    assert number(f"SELECT COUNT(*) FROM Ventas WHERE EmpresaId=186 AND Id={venta} AND CreadoPorUsuarioId={owner};")==1
+    rows.append({"method":mn,"sku":marker,"compra":compra,"venta":venta,"move":move})
 assert all(row[k]>0 for row in rows for k in ("compra","venta","move"))
 password=secrets.token_urlsafe(36)
 ht=subprocess.run(["htpasswd","-niBC","12",user],input=password+"\n",text=True,capture_output=True,timeout=20,check=True)
@@ -133,19 +140,18 @@ signal.signal(signal.SIGINT,interrupted)
 try:
     sql(f"""START TRANSACTION;
 INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
-VALUES ('{user}','{user.upper()}','Fixture temporal costeo P1 QA',0,0,1,{tenant},1,0,UTC_TIMESTAMP());
+VALUES ('{readonly_role}','{readonly_role.upper()}','Lectura temporal de documentos sintéticos QA',0,0,1,186,1,0,UTC_TIMESTAMP());
 SET @role=LAST_INSERT_ID();
-INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
-VALUES ('{user}','{user}','{h}',@role,1,0,0,UTC_TIMESTAMP());
-SET @u=LAST_INSERT_ID();
-INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
-VALUES (@u,{tenant},@role,1,UTC_TIMESTAMP(),UTC_TIMESTAMP());
+UPDATE Usuarios SET PasswordHash='{h}',RolId=@role,Activo=1,Bloqueado=0
+WHERE Id={owner} AND BINARY NombreUsuario='{user}' AND Activo=0 AND Bloqueado=1 AND RolId={old_role};
+UPDATE UsuarioEmpresas SET RolId=@role,Activa=1
+WHERE UsuarioId={owner} AND EmpresaId=186 AND Activa=0 AND RolId={old_role};
 {grants_sql}
 COMMIT;""")
     actual=sql(f"SELECT e.EmpresaId FROM UsuarioEmpresas e JOIN Usuarios u ON e.UsuarioId=u.Id WHERE BINARY u.NombreUsuario='{user}' AND e.Activa=1;")
     assert actual==str(tenant), "Membresía no exclusiva"
 
-    assert sql(f"SELECT e.EmpresaId FROM UsuarioEmpresas e JOIN Usuarios u ON e.UsuarioId=u.Id WHERE BINARY u.NombreUsuario='{user}' AND e.Activa=1;")==str(tenant)
+    assert sql(f"SELECT e.EmpresaId FROM UsuarioEmpresas e JOIN Usuarios u ON e.UsuarioId=u.Id JOIN Roles r ON e.RolId=r.Id AND u.RolId=r.Id WHERE BINARY u.NombreUsuario='{user}' AND e.Activa=1 AND r.EmpresaId=186 AND r.EsAdministrador=0 AND BINARY r.Nombre='{readonly_role}';")==str(tenant)
     narrow={k:v for k,v in os.environ.items() if k not in ("DB_HOST","DB_PORT","DB_NAME","DB_USER","DB_PASSWORD","MYSQL_PWD","GH_TOKEN")}
     result=subprocess.run(["node","../.github/qa/qa-fn03-p1-navegador.mjs"],cwd="frontend",
         input=json.dumps({"user":user,"password":password,"rows":rows}),text=True,capture_output=True,env=narrow,timeout=620)

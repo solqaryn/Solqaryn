@@ -3,7 +3,7 @@ const {chromium,expect}=createRequire(new URL('../../frontend/package.json',impo
 import {readFileSync} from 'node:fs';
 const spec=JSON.parse(readFileSync(0,'utf8'));
 const origin='https://solqarynqa-nu.vercel.app';
-if (!/^qap1ui[0-9]{1,15}$/.test(spec.user) || !Array.isArray(spec.rows) || spec.rows.length!==3) throw Error('Fixture');
+if (spec.user!=='qap1live50312063521' || !Array.isArray(spec.rows) || spec.rows.length!==3) throw Error('Fixture');
 let stage='login', browser, blocked=0;
 const readReply=(page,method,path)=>page.waitForResponse(r=>new URL(r.url()).origin===origin&&new URL(r.url()).pathname===path&&r.request().method()===method,{timeout:50000});
 try {
