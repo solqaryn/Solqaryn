@@ -24,6 +24,8 @@ opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect
 def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), method=None):
     assert re.fullmatch(r"/[a-z0-9/_-]+", path) or re.fullmatch(
         r"/inventario/movimientos\?productoId=[1-9][0-9]*", path
+    ) or re.fullmatch(
+        r"/trazabilidad-inventario/partidas\?productoVarianteId=[1-9][0-9]*&almacenId=[1-9][0-9]*", path
     ), "Ruta local no autorizada para la prueba"
     headers = {"Accept": "application/json"}
     if token:
@@ -168,7 +170,24 @@ api(A,f"/recepciones-compra/{ra}/confirmar","RECEPCION_A_REINTENTO",body)
 api(A,f"/recepciones-compra/{ra}/confirmar","REINTENTO_IDENTIDAD_CAMBIADA_RECHAZADO",recepcion_payload(da,lb,sb),(400,403,404,409,422))
 def partida(t,pv,w,l,s,d):
     return number(f"SELECT Id FROM PartidasTrazabilidadComercial WHERE EmpresaId={t} AND ProductoVarianteId={pv} AND AlmacenId={w} AND LoteInventarioId={l} AND SerieInventarioId={s} AND RecepcionCompraDetalleId={d} AND CantidadInicial=1;")
-pta,ptb=partida(A,va,wa,la,sa,da),partida(B,vb,wb,lb,sb,db)
+def listar(t,v,w,label,codes=(200,)):
+    return api(t,f"/trazabilidad-inventario/partidas?productoVarianteId={v}&almacenId={w}",label,codes=codes)
+
+a_publica=listar(A,va,wa,"PARTIDA_ORIGINAL_PUBLICA_A")
+b_publica=listar(B,vb,wb,"PARTIDA_ORIGINAL_PUBLICA_B")
+assert len(a_publica)==len(b_publica)==1
+pta,ptb=integer(a_publica[0]["id"]),integer(b_publica[0]["id"])
+assert pta==partida(A,va,wa,la,sa,da) and ptb==partida(B,vb,wb,lb,sb,db)
+listar(B,va,wa,"LECTURA_PARTIDA_A_RECHAZADA_EN_B",(403,404))
+listar(A,vb,wb,"LECTURA_PARTIDA_B_RECHAZADA_EN_A",(403,404))
+assert listar(A,va,wb,"ALMACEN_B_NO_EXPONE_PARTIDAS_A")==[]
+def saldo_publico(physical,reserved,label):
+    rows=listar(A,va,wa,label)
+    assert len(rows)==1, rows
+    p=rows[0]
+    assert (p["id"],p["loteId"],p["serieId"],p["recepcionCompraDetalleId"])==(pta,la,sa,da),p
+    assert (p["fisico"],p["reservado"],p["disponible"])==(physical,reserved,physical-reserved),p
+saldo_publico(1,0,"SALDO_PUBLICO_RECEPCION")
 assert pta>0 and ptb>0 and pta!=ptb
 stock(A,va,wa,1,0)
 stock(B,vb,wb,1,0)
@@ -192,6 +211,7 @@ api(A,path+"/confirmar","RESERVA_PARTIDA_B_RECHAZADA",asignar(ptb),(400,403,404,
 stock(A,va,wa,1,0)
 api(A,path+"/confirmar","RESERVA_SOBRE_LA_MISMA_PARTIDA",asignar(pta))
 stock(A,va,wa,1,1)
+saldo_publico(1,1,"SALDO_PUBLICO_RESERVA")
 res=number(f"SELECT DetalleOrigenId FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} AND Etapa=2 AND Cantidad=1 AND MovimientoInventarioId IS NULL;")
 assert res>0
 req={"metodoPago":code,"totalEsperado":float(total)}
@@ -199,13 +219,16 @@ venta=api(A,path+"/facturar","SALIDA_DE_LA_MISMA_RESERVA",req)
 vid,fid=integer(venta["id"]),integer(venta["facturaId"])
 assert api(A,path+"/facturar","FACTURA_REINTENTO",req)["id"]==vid
 stock(A,va,wa,0,0)
+saldo_publico(0,0,"SALDO_PUBLICO_SALIDA")
 movs=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={vid} AND ProductoVarianteId={va} AND AlmacenId={wa} AND Causa=2 AND Cantidad=1 AND StockAnterior=1 AND StockNuevo=0;")
 motivo={"motivoAnulacion":"QA P3 reversión completa sin pagos"}
 api(B,f"/ventas/{vid}/anular","REVERSO_A_INACCESIBLE_EN_B",motivo,(403,404))
 api(A,f"/ventas/{vid}/anular","REVERSO_DE_LA_MISMA_SALIDA",motivo)
 api(A,f"/ventas/{vid}/anular","REVERSO_REINTENTO",motivo)
 stock(A,va,wa,1,0)
+saldo_publico(1,0,"SALDO_PUBLICO_REVERSO")
 stock(B,vb,wb,1,0)
+assert listar(B,vb,wb,"PARTIDA_B_SIN_CAMBIOS")==b_publica
 movv=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={vid} AND ProductoVarianteId={va} AND AlmacenId={wa} AND Causa=6 AND Cantidad=1 AND StockAnterior=0 AND StockNuevo=1;")
 rows=sql(f"SELECT Etapa,COALESCE(MovimientoInventarioId,0),COALESCE(DetalleReservaId,0),COALESCE(DetalleSalidaOriginalId,0),Cantidad FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} ORDER BY Id;").splitlines()
 assert rows==[f"1\t{movr}\t0\t0\t1","2\t0\t0\t0\t1",f"4\t{movs}\t{res}\t0\t1",f"5\t{movv}\t0\t{movs}\t1"],rows
