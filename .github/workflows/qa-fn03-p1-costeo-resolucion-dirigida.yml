@@ -1,0 +1,42 @@
+name: QA-FN-03 P1 - Verificar resolución del costeo tras autorizar
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p1-costeo-resolucion-dirigida.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backend-dirigido:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2216416d961e4b2dbdf166208820868f93d7d388'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance y aplicar candidato solo en runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '2216416d961e4b2dbdf166208820868f93d7d388'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-costeo-resolucion-dirigida.yml'
+          git diff --check HEAD^ HEAD
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/2216416d961e4b2dbdf166208820868f93d7d388...9f0e6893eb65173995e956bf613c93fc5f0ea1ef' > "$RUNNER_TEMP/fix-costeo.diff"
+          git apply --check "$RUNNER_TEMP/fix-costeo.diff"
+          git apply "$RUNNER_TEMP/fix-costeo.diff"
+          diff -u <(printf '%s\n' 'CHANGELOG_AI.md' 'backend/src/API/Configuration/QaCosteoActivation.cs' 'backend/src/API/Program.cs' 'backend/src/Application/Services/CompraService.cs' 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' 'backend/src/Application/Services/RecepcionCompraService.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/tests/Solqaryn.Tests/API/QaCosteoActivationTests.cs') <(git diff --name-only)
+          git diff --check
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar backend y verificar activación y proyección
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCosteoActivationTests|FullyQualifiedName~N23RecepcionCompraExistenciaMaterializadorTests|FullyQualifiedName~N110CosteoInventarioHttpContractTests' --logger 'console;verbosity=normal'
+          echo QA_FN03_P1_COSTEO_LAZY_DIRIGIDO=PASS
