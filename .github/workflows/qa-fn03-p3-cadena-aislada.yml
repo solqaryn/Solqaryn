@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c93d0d670f5880d1f5fc2fbbb360f0b607f3148c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1bc48b98dc043c47715e5c703ef7eeb816999ebe'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -55,15 +55,15 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'c93d0d670f5880d1f5fc2fbbb360f0b607f3148c'
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-cadena-aislada.yml'
+          test "$(git rev-parse HEAD^)" = '1bc48b98dc043c47715e5c703ef7eeb816999ebe'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn03-p3-cadena-aislada.py' '.github/workflows/qa-fn03-p3-cadena-aislada.yml') <(git diff --name-only HEAD^ HEAD)
           python3 -m py_compile '.github/qa/qa-fn03-p3-cadena-aislada.py'
           password="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           printf '::add-mask::%s\n::add-mask::%s\n' "$password" "$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$password" "$password" "$jwt" >> "$GITHUB_ENV"
           test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
-          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/14f11cd24bedeffa0e6354ef4e23db6d6a3acd2c...63ee79c7be2a9efc7d9225cf3422a0fb8e22fba3' > "$RUNNER_TEMP/p3-schema.diff"
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/14f11cd24bedeffa0e6354ef4e23db6d6a3acd2c...cbcc909f31e41d122fffeb0b0032bc138e347b83' > "$RUNNER_TEMP/p3-schema.diff"
           git apply --check "$RUNNER_TEMP/p3-schema.diff"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:

@@ -228,6 +228,9 @@ saldo_publico(0,0,"SALDO_PUBLICO_SALIDA")
 movs=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={vid} AND ProductoVarianteId={va} AND AlmacenId={wa} AND Causa=2 AND Cantidad=1 AND StockAnterior=1 AND StockNuevo=0;")
 motivo={"motivoAnulacion":"QA P3 reversión completa sin pagos"}
 api(B,f"/ventas/{vid}/anular","REVERSO_A_INACCESIBLE_EN_B",motivo,(403,404))
+stock(A,va,wa,0,0)
+stock(B,vb,wb,1,0)
+assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={vid} AND Causa=6;")==0
 api(A,f"/ventas/{vid}/anular","REVERSO_DE_LA_MISMA_SALIDA",motivo)
 api(A,f"/ventas/{vid}/anular","REVERSO_REINTENTO",motivo)
 stock(A,va,wa,1,0)
