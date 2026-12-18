@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: verifica textos de Correo, Productos e Inventario en el despliegue exacto de QA, sin correo real ni escrituras de negocio.
 - 2026-12-17 · QA-UI-04: prevalidación de Vercel del lote conjunto de Correos, Productos e Inventario sobre su cierre aprobado, sin cambios de aplicación.
 - 2026-12-17 · QA-UI-04: prepara juntos los avisos de Correo y nueve textos de Productos e Inventario. Añade aserciones dirigidas y registra la comprobación de Recepciones, sin alterar filtros ni permisos.
 - 2026-12-17 · QA-UI-04: verifica ambos diálogos de Recepciones en QA, abriendo y cancelando con una recepción simulada y sin escrituras.
