@@ -1,0 +1,100 @@
+name: QA-FN-03 P1 - Venta con costo exacto en MySQL aislado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn03-p1-venta-costeada-mysql.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn03-p1-recepcion-costeada
+  cancel-in-progress: false
+jobs:
+  calculo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd3c96d23c5bbe913c48de3c63295254559846898' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance QA y candidato exacto on demand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'd3c96d23c5bbe913c48de3c63295254559846898'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50215810393' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'd3c96d23c5bbe913c48de3c63295254559846898:qa:completed:success'
+          reference='2288665bef24f9f58c332e14a7cb9da60c31925d'
+          parent='d3c96d23c5bbe913c48de3c63295254559846898'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
+          importar() {
+            local ruta="$1" blob="$2" anterior="$3"
+            if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
+            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$reference" --jq '.sha' | grep -Fx "$blob"
+            gh api "repos/solqaryn/Solqaryn/git/blobs/$blob" --jq '.content' | base64 -d > "$ruta"
+            test "$(git hash-object "$ruta")" = "$blob"
+          }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'bc5e34a66fe102a7bd504bd677ade0e051503de9' '-'
+          importar 'backend/src/Application/Interfaces/ICosteoSalidaPedidoConfirmado.cs' '0dfd7d1d7f74e6d6a788d5b88f003eca420f0418' '-'
+          importar 'backend/src/Application/Services/DistribucionCosteoVenta.cs' '9e8b44e5430507614e67878265a04a17e144445f' '-'
+          importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097' '-'
+          importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '4189289d9338fcdf20999d1ca45588711a0054d5' '71916ab0ebea4e0aa9ef595165cfc49500266455'
+          importar 'backend/src/Application/Services/RecepcionCompraService.cs' '1905b8ad9f35bc951f1cefee98366ed9c903ea5b' '722e0bea05ff36625d8a21180ee63bacde680b12'
+          importar 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' '23e6c03dee2dbf56c4f18d363d182e4bf975be6f' '5f2fa2fae2774fe28d3da4b922c16dda7546d16d'
+          importar 'backend/src/Application/Services/VentaService.cs' 'e4938f04c144dd09fe501591711390589fe43f7c' '4e1e28adc9b6655643777d8002a7863efa9ed2b1'
+          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' 'c0784aa806890f502f1e7a8d5f240208da7b0f95' '-'
+          importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' '4490fabc2763eed8e0ba8a98b7dca9d7c89ef76f' '-'
+          importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' 'dc84b97e38d31fac593b2c87cf0b048a6e24183a' '-'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03VentaKardexCosteadaMySqlTests.cs' 'bb15350bf192a6d853b2499b79ce0fd7de9aa8dc' '-'
+      - name: Probar valoración de venta y reparto exacto entre líneas
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn03VentaKardexCosteadaMySqlTests' --logger 'trx;LogFileName=qa-fn03-p1.trx' --results-directory "$RUNNER_TEMP/qa-fn03-p1"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'], 'qa-fn03-p1', 'qa-fn03-p1.trx')).getroot()
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          cases = root.findall('.//t:UnitTestResult', ns)
+          assert len(cases) == 1 and all(t.get('outcome') == 'Passed' for t in cases), 'Se requiere un caso relacional aprobado'
+          print('QA_FN03_P1_VENTA_MYSQL=PASS tests=1 draft=2288665bef24f9f58c332e14a7cb9da60c31925d runtime=false mysql=ephemeral')
+          PY

@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-FN-03 P1: prepara verificación aislada de costo FIFO y utilidad por líneas de venta, condicionada al cierre previo de Recepciones; sin despliegue.
 - 2026-12-17 · QA-FN-03 P1: prepara prueba aislada de recepción física y capas FIFO usando el registrador de Kardex, sin activar el adaptador en el host ni desplegar.
 - 2026-12-17 · QA-FN-03 P1: arnés aislado de entradas/salidas por los tres métodos, con capas, variaciones y conciliación exacta; sin activar rutas comerciales ni desplegar.
 - 2026-12-17 · QA-FN-03 P1: prueba aislada de anulación FIFO con cambio de política posterior; conserva costo y capas, cubre duplicados y no despliega.
