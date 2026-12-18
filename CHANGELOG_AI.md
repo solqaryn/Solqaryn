@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: prueba de reversión interna
+- Candidato importado solo en CI. Comprueba la reversión por API de una factura interna sin cobros, después de cambiar FIFO a Estándar, conservando costos, saldos y permisos. Sin cambios de aplicación en la rama ni despliegues.
+
 ## 2026-12-18 — QA-FN-03 P1: lote conjunto Promedio y Estándar
 - CI aislado: dos métodos en paralelo, factura interna por HTTP, importes exactos, Kardex, idempotencia y casos de recepción con sus variaciones. Se conserva el verde de concurrencia FIFO, sin desplegar ni modificar el backend de la rama QA.
 
