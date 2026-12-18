@@ -364,4 +364,3 @@ for route, doc, op in (("ordenes-compra",oi,"cancelar"),("recepciones-compra",ri
         request(f"{base}/{op}","SIN_PERMISO_ACCION_"+route,payload,token=jwt,tenant=A,codes=(403,))
 log("PERMISOS_ACCION","PASS")
 log("REGRESION_DEPENDENCIAS","PASS")
-

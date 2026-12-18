@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   origen-y-esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '81cdd4d072c1ad76dcca430a894097eb2e0ea711'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'c376d9ad6606121e63dc1e46ef5023ac92e34f49'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '81cdd4d072c1ad76dcca430a894097eb2e0ea711'
+          test "$(git rev-parse HEAD^)" = 'c376d9ad6606121e63dc1e46ef5023ac92e34f49'
           diff -u <(printf '%s\n' '.github/qa/qa-fn01-p4-dependencias.py' '.github/workflows/qa-fn01-p4-dependencias-aisladas.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p4-dependencias.py'
