@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ba9517007ddddd6b3fc2df8f2e72c099a9b88f8c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '41a88e0d876bea9ead38207f5694a70bf1daad11'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'ba9517007ddddd6b3fc2df8f2e72c099a9b88f8c'
+          test "$(git rev-parse HEAD^)" = '41a88e0d876bea9ead38207f5694a70bf1daad11'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-cadena-aislada.yml'
           python3 -m py_compile '.github/qa/qa-fn03-p3-cadena-aislada.py'
           password="Aa1!$(openssl rand -hex 24)"
@@ -97,53 +97,7 @@ jobs:
               --output "$RUNNER_TEMP/p3-migration.sql" --configuration Release
           )
           test -s "$RUNNER_TEMP/p3-migration.sql"
-          grep -Eq '^SET SESSION lock_wait_timeout = 5;[[:space:]]*
-          if grep -Eiq '^[[:space:]]*(DROP|ALTER|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/p3-migration.sql"; then exit 1; fi
-          mysql_local solqaryn_qa_route_audit < "$RUNNER_TEMP/p3-migration.sql"
-          schema_tables solqaryn_qa_route_audit > "$RUNNER_TEMP/p3-after"
-          diff -u <( { cat "$RUNNER_TEMP/p3-before"; printf '%s\n' PartidasTrazabilidadComercial TransicionesTrazabilidadComercial; } | LC_ALL=C sort) "$RUNNER_TEMP/p3-after"
-          test "$(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_route_audit.__EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'")" = 1
-          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='solqaryn_qa_route_audit' AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') AND CONSTRAINT_TYPE='FOREIGN KEY'")" = 9
-          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='solqaryn_qa_route_audit' AND CONSTRAINT_NAME IN ('CK_PartidaTraza_Identidad','CK_TransicionTraza_Origen') AND ENFORCED='YES'")" = 2
-          mysql_local -e 'CREATE DATABASE solqaryn_qa_p3_restore CHARACTER SET utf8mb4'
-          mysql_local solqaryn_qa_p3_restore < "$RUNNER_TEMP/p3-before.sql"
-          schema_tables solqaryn_qa_p3_restore > "$RUNNER_TEMP/p3-restored"
-          diff -u "$RUNNER_TEMP/p3-before" "$RUNNER_TEMP/p3-restored"
-          test "$(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_route_audit.__EFMigrationsHistory")" -eq "$(( $(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_p3_restore.__EFMigrationsHistory") + 1 ))"
-          echo QA_FN03_P3_ESQUEMA_E2E=PASS
-      - name: Iniciar exclusivamente la API local con los dos adaptadores
-        working-directory: backend
-        env:
-          SOLQARYN_P1_API_FIXTURE: '1'
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          path=Path("src/API/Program.cs")
-          code=path.read_text(encoding="utf-8")
-          existing="    builder.Services.AddScoped<ICosteoSalidaPedidoConfirmado, CosteoSalidaPedidoConfirmado>();"
-          assert code.count(existing)==1
-          assert "builder.Services.AddScoped<IPedidoTrazabilidadComercial" not in code
-          path.write_text(code.replace(existing, existing + "\n    builder.Services.AddScoped<IPedidoTrazabilidadComercial, PedidoTrazabilidadComercial>();\n    builder.Services.AddScoped<IRecepcionTrazabilidadComercial, RecepcionTrazabilidadComercial>();"), encoding="utf-8")
-          PY
-          dotnet build src/API/Solqaryn.API.csproj --configuration Release
-          export Database__ApplyMigrationsOnStartup=false
-          export SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa
-          dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/p3-api.log" 2>&1 &
-          pid=$!
-          for _ in $(seq 1 70); do
-            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health >/dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready >/dev/null; then exit 0; fi
-            kill -0 "$pid" || break
-            sleep 2
-          done
-          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$RUNNER_TEMP/p3-api.log" | tail -n 35 || true
-          exit 1
-      - name: Seguir el mismo lote y serie y conciliar dos empresas
-        env:
-          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
-          SOLQARYN_P3_API_FIXTURE: '1'
-        run: python3 '.github/qa/qa-fn03-p3-cadena-aislada.py'
- "$RUNNER_TEMP/p3-migration.sql"
+          grep -Fx 'SET SESSION lock_wait_timeout = 5;' "$RUNNER_TEMP/p3-migration.sql"
           if grep -Eiq '^[[:space:]]*(DROP|ALTER|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/p3-migration.sql"; then exit 1; fi
           mysql_local solqaryn_qa_route_audit < "$RUNNER_TEMP/p3-migration.sql"
           schema_tables solqaryn_qa_route_audit > "$RUNNER_TEMP/p3-after"
