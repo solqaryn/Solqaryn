@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-trazabilidad:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2379b2dc09d6def11154dc053a3f987f10487261' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '43942bce1c090c51ba55883df85ead15d4f54a5b' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: QA
     timeout-minutes: 22
@@ -36,8 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '2379b2dc09d6def11154dc053a3f987f10487261'
-          diff -u <(printf '%s\n' '.github/qa/qa-fn03-p3-desplegado.py' '.github/workflows/qa-fn03-p3-prueba-desplegada.yml') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = '43942bce1c090c51ba55883df85ead15d4f54a5b'
+          diff -u <(printf '%s\n' '.github/workflows/qa-fn03-p3-prueba-desplegada.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn03-p3-desplegado.py'
           gh api repos/solqaryn/Solqaryn/actions/runs/50338092648 | jq -e '.head_branch=="qa" and .head_sha=="5a458376b51c3cb47523c0aa6fd3e505ea2f311b" and .conclusion=="success"'
@@ -51,4 +51,3 @@ jobs:
           QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
         run: python3 '.github/qa/qa-fn03-p3-desplegado.py'
-
