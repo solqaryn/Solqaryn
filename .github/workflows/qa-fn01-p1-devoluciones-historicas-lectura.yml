@@ -1,0 +1,78 @@
+name: QA-FN-01 P1 - Inventario histórico de devoluciones sin escrituras
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn01-p1-devoluciones-historicas-lectura.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'fc66615d5911c1d51fda43619ede5bb23183e371'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-client-only
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Contar devoluciones y referencias candidatas sin exponer documentos
+        env:
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'fc66615d5911c1d51fda43619ede5bb23183e371'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p1-devoluciones-historicas-lectura.yml'
+          test "$DB_NAME:$DB_USER" = solqaryn_qa:solqaryn_qa_user
+          test -n "$DB_PASSWORD"
+          test "$DB_HOST:$DB_PORT" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402
+          [[ "$DB_PORT" =~ ^[0-9]+$ ]]
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          export MYSQL_PWD="$DB_PASSWORD"
+          db() {
+            docker exec -i --env MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names --raw "$DB_NAME"
+          }
+          test "$(db <<<'SELECT CONCAT_WS(CHAR(58),DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),CHAR(64),1));')" = "solqaryn_qa:solqaryn_qa_user"
+          db <<'SQL'
+          START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY;
+          SELECT CONCAT('QA_FN01_P1_ORIGEN_FK_TIPADO columnas=', COUNT(*))
+            FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME IN ('DevolucionProveedorId','DevolucionProveedorDetalleId');
+          SELECT CONCAT('QA_FN01_P1_DOCUMENTOS total=',COUNT(*),
+            ' borrador=',COALESCE(SUM(CAST(Estado AS CHAR) IN ('1','Borrador')),0),
+            ' confirmada=',COALESCE(SUM(CAST(Estado AS CHAR) IN ('2','Confirmada')),0),
+            ' anulada=',COALESCE(SUM(CAST(Estado AS CHAR) IN ('3','Anulada')),0),
+            ' estado_inesperado=',COALESCE(SUM(CAST(Estado AS CHAR) NOT IN ('1','2','3','Borrador','Confirmada','Anulada')),0))
+          FROM DevolucionesProveedor;
+          WITH candidatas AS (
+            SELECT EmpresaId, ReferenciaId, COUNT(*) AS movimientos
+            FROM MovimientosInventario
+            WHERE LOWER(ReferenciaTipo) LIKE '%devoluci%' AND LOWER(ReferenciaTipo) LIKE '%proveedor%'
+            GROUP BY EmpresaId, ReferenciaId
+          )
+          SELECT CONCAT('QA_FN01_P1_REFERENCIAS_CANDIDATAS confirmadas_con=',COALESCE(SUM(c.movimientos IS NOT NULL AND CAST(d.Estado AS CHAR) IN ('2','Confirmada')),0),
+            ' confirmadas_sin=',COALESCE(SUM(c.movimientos IS NULL AND CAST(d.Estado AS CHAR) IN ('2','Confirmada')),0),
+            ' anuladas_con=',COALESCE(SUM(c.movimientos IS NOT NULL AND CAST(d.Estado AS CHAR) IN ('3','Anulada')),0),
+            ' anuladas_sin=',COALESCE(SUM(c.movimientos IS NULL AND CAST(d.Estado AS CHAR) IN ('3','Anulada')),0),
+            ' movimientos_candidatos=',COALESCE(SUM(c.movimientos),0))
+          FROM DevolucionesProveedor d LEFT JOIN candidatas c ON c.EmpresaId=d.EmpresaId AND c.ReferenciaId=d.Id;
+          SELECT CONCAT('QA_FN01_P1_LINEAS confirmadas=',COALESCE(SUM(CAST(d.Estado AS CHAR) IN ('2','Confirmada')),0),
+            ' cantidad_no_entera_confirmada=',COALESCE(SUM(CAST(d.Estado AS CHAR) IN ('2','Confirmada') AND l.Cantidad<>TRUNCATE(l.Cantidad,0)),0),
+            ' sin_variante_confirmada=',COALESCE(SUM(CAST(d.Estado AS CHAR) IN ('2','Confirmada') AND l.ProductoVarianteId IS NULL),0))
+          FROM DevolucionProveedorDetalles l JOIN DevolucionesProveedor d ON d.Id=l.DevolucionProveedorId;
+          ROLLBACK;
+          SELECT 'QA_FN01_P1_HISTORICO_READ_ONLY=PASS';
+          SQL
