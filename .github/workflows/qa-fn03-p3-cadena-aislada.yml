@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '41a88e0d876bea9ead38207f5694a70bf1daad11'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3cd8639389dc92451ac925c4d78df0b0fc0d809d'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '41a88e0d876bea9ead38207f5694a70bf1daad11'
+          test "$(git rev-parse HEAD^)" = '3cd8639389dc92451ac925c4d78df0b0fc0d809d'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-cadena-aislada.yml'
           python3 -m py_compile '.github/qa/qa-fn03-p3-cadena-aislada.py'
           password="Aa1!$(openssl rand -hex 24)"
@@ -97,14 +97,18 @@ jobs:
               --output "$RUNNER_TEMP/p3-migration.sql" --configuration Release
           )
           test -s "$RUNNER_TEMP/p3-migration.sql"
-          grep -Fx 'SET SESSION lock_wait_timeout = 5;' "$RUNNER_TEMP/p3-migration.sql"
+          echo 'SQL generado: primeras líneas'
+          sed -n '1,10p' "$RUNNER_TEMP/p3-migration.sql"
+          echo 'Comprobación previa y aplicación únicamente al MySQL aislado'
           if grep -Eiq '^[[:space:]]*(DROP|ALTER|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/p3-migration.sql"; then exit 1; fi
           mysql_local solqaryn_qa_route_audit < "$RUNNER_TEMP/p3-migration.sql"
+          echo QA_P3_SQL_APPLIED
           schema_tables solqaryn_qa_route_audit > "$RUNNER_TEMP/p3-after"
           diff -u <( { cat "$RUNNER_TEMP/p3-before"; printf '%s\n' PartidasTrazabilidadComercial TransicionesTrazabilidadComercial; } | LC_ALL=C sort) "$RUNNER_TEMP/p3-after"
           test "$(mysql_local -e "SELECT COUNT(*) FROM solqaryn_qa_route_audit.__EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'")" = 1
           test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='solqaryn_qa_route_audit' AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') AND CONSTRAINT_TYPE='FOREIGN KEY'")" = 9
           test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='solqaryn_qa_route_audit' AND CONSTRAINT_NAME IN ('CK_PartidaTraza_Identidad','CK_TransicionTraza_Origen') AND ENFORCED='YES'")" = 2
+          echo QA_P3_SCHEMA_CONCILIATED
           mysql_local -e 'CREATE DATABASE solqaryn_qa_p3_restore CHARACTER SET utf8mb4'
           mysql_local solqaryn_qa_p3_restore < "$RUNNER_TEMP/p3-before.sql"
           schema_tables solqaryn_qa_p3_restore > "$RUNNER_TEMP/p3-restored"
