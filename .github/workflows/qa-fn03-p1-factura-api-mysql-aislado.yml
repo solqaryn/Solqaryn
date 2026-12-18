@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f1ce880afae46957d61e8df4948baa2de1678e93' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e17dfbf20584f7f03fad6ce0bd4dc4129fcc958d' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -41,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'f1ce880afae46957d61e8df4948baa2de1678e93'
+          test "$(git rev-parse HEAD^)" = 'e17dfbf20584f7f03fad6ce0bd4dc4129fcc958d'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
@@ -49,8 +49,8 @@ jobs:
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50219661401' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '5ad40ba250215a83285bd7e88a993b8d0ea32475:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50218900407' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'c1ebdb9015ba65742263fca1242febbf1bd1f803:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50220959452' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c:qa:completed:success'
-          reference='e7f50fe600f5e1b17af7f028e5daf5f7f1bbe9c1'
-          parent='f1ce880afae46957d61e8df4948baa2de1678e93'
+          reference='057e6b4fb91a6909e2f1f9ae17b5c98fd4d055d1'
+          parent='e17dfbf20584f7f03fad6ce0bd4dc4129fcc958d'
           gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
           importar() {
             local ruta="$1" blob="$2" anterior="$3"
@@ -99,7 +99,7 @@ jobs:
           importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' 'e16804debc519172eea3e6a059b07d34df3a2de7' '-'
           importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' '46d479e82c45a54897234d6268c0c4db3e3320a1' '-'
           importar 'backend/src/Domain/Entities/VariacionCostoEstandarInventario.cs' 'cc4e8c2a8161a08752bb72c8a11db601ba4b0034' '3ab5e4f8abda9fe0721352630f91ce8742e95850'
-          importar 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs' '286f08a068e63d56ad833e82fe1efed598e50d87' '-'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs' 'b6fe995187b401795f872ccb69d9f3ae6d621c02' '-'
           importar 'backend/tests/Solqaryn.Tests/QaFn03VariacionOriginalTests.cs' 'd9cc63861d924dd2baf40b4dee3806d04f7cdd01' '-'
       - name: Facturar por HTTP y conciliar el Kardex real del runner
         env:
