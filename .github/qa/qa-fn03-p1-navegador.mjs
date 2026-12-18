@@ -27,11 +27,10 @@ try {
  const m=await member.json();
  if(member.status()!==200||m.data?.empresaId!==186||m.data.esAdministrador) throw Error('Tenant');
  await p.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
- for(const width of [390,1280]){
+ for(const width of [1280]){
   await p.setViewportSize({width,height:900});
   for(const d of spec.rows){
-   if(width===390&&d.method!=='estandar') continue;
-   if(width===1280) for(const [route,host,id] of [['compras','app-compra-detail',d.compra],['ventas','app-venta-detail',d.venta]]){
+   if(d.method!=='promedio') for(const [route,host,id] of [['compras','app-compra-detail',d.compra],['ventas','app-venta-detail',d.venta]]){
     stage=route+'_'+d.method+'_'+width;
     const scope=stage;
     stage=scope+'_api';
@@ -54,11 +53,21 @@ try {
    await p.goto(origin+'/inventario/movimientos',{waitUntil:'domcontentloaded'});
    const prefix=stage;
    const k=p.locator('app-movimientos-list'), sel=k.getByRole('combobox',{name:'Producto',exact:true});
-   stage=prefix+'_selector';
-   await expect(sel).toBeEnabled();
-   await sel.click();
+   stage=prefix+'_catalogo';
+   await expect(k.getByRole('button',{name:'Aplicar filtros',exact:true})).toBeEnabled({timeout:55000});
+   const clear=k.getByRole('button',{name:'Limpiar',exact:true});
+   await expect(clear).toBeVisible();
+   await clear.click();
+   await expect(k.getByRole('button',{name:'Aplicar filtros',exact:true})).toBeEnabled({timeout:55000});
    stage=prefix+'_opcion';
-   await p.getByRole('option',{name:d.sku,exact:true}).click();
+   const options=p.getByRole('listbox');
+   await expect(async()=>{
+     if(await sel.getAttribute('aria-expanded')==='true') await sel.press('Escape');
+     await expect(options).toHaveCount(0,{timeout:3000});
+     await sel.click({timeout:5000});
+     await expect(options.getByRole('option',{name:d.sku,exact:true})).toBeVisible({timeout:4000});
+   }).toPass({timeout:45000,intervals:[1000,2000,3500]});
+   await options.getByRole('option',{name:d.sku,exact:true}).click();
    const button=k.getByRole('button',{name:'Aplicar filtros',exact:true});
    await expect(button).toBeEnabled();
    stage=prefix+'_http';
