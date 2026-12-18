@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   migracion-controlada:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5027daa182676eb27bd6c8c70f5c8df31824b3e8' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'dcbeb63a98d149aceba0d71a7e02485236f7bc3e' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '5027daa182676eb27bd6c8c70f5c8df31824b3e8'
+          test "$(git rev-parse HEAD^)" = 'dcbeb63a98d149aceba0d71a7e02485236f7bc3e'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-migracion-autorizada.yml'
           for run in 50329318789 50330434130 50331097524; do
             gh api "repos/solqaryn/Solqaryn/actions/runs/$run" | jq -e '.head_branch=="qa" and .conclusion=="success"' >/dev/null
@@ -105,9 +105,21 @@ jobs:
           test "$(localdb -e "$topo" 2>/dev/null || true)" = ''
           live -e "$schema" > "$work/original.schema"
           flags=(--single-transaction --quick --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --hex-blob --skip-comments --skip-extended-insert --skip-add-locks --skip-disable-keys --order-by-primary)
+          docker exec "$QA_MYSQL_CLIENT" mysqldump --version
           export MYSQL_PWD="$QA_DB_PASSWORD"
-          docker exec -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysqldump --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "${flags[@]}" "$DB_NAME" > "$work/respaldo.sql" 2> "$work/dump.err" ||
-            { echo 'Respaldo QA no verificable; no se aplica la migración.' >&2; exit 1; }
+          timeout 240 docker exec -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "${flags[@]}" "$DB_NAME" > "$work/respaldo.sql" 2> "$work/dump.err" ||
+            {
+              echo 'Respaldo QA no verificable; no se aplica la migración.' >&2
+              python3 - "$work/dump.err" <<'PY'
+          import re, sys
+          from pathlib import Path
+          err=Path(sys.argv[1]).read_text(errors="replace")
+          error=re.search(r"(?:Got error:\s*|\bERROR\s+)([0-9]{3,5})",err)
+          option=re.search(r"unknown (?:variable|option) ['\"](--[a-z-]+)",err,re.I)
+          print("QA_P3_BACKUP_REASON="+("mysql_"+error.group(1) if error else "option_"+option.group(1) if option else "client_exit"),file=sys.stderr)
+          PY
+              exit 1
+            }
           unset MYSQL_PWD
           test -s "$work/respaldo.sql"
           sha256sum "$work/respaldo.sql" > "$work/respaldo.sha256"
