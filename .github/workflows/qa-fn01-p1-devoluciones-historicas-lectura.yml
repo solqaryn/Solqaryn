@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   diagnostico:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'fc66615d5911c1d51fda43619ede5bb23183e371'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'a8ff6c3602c60d918bd76664c8ff35edb76b1fed'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     environment: QA
@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'fc66615d5911c1d51fda43619ede5bb23183e371'
+          test "$(git rev-parse HEAD^)" = 'a8ff6c3602c60d918bd76664c8ff35edb76b1fed'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p1-devoluciones-historicas-lectura.yml'
           test "$DB_NAME:$DB_USER" = solqaryn_qa:solqaryn_qa_user
           test -n "$DB_PASSWORD"
@@ -57,7 +57,13 @@ jobs:
             ' anulada=',COALESCE(SUM(CAST(Estado AS CHAR) IN ('3','Anulada')),0),
             ' estado_inesperado=',COALESCE(SUM(CAST(Estado AS CHAR) NOT IN ('1','2','3','Borrador','Confirmada','Anulada')),0))
           FROM DevolucionesProveedor;
-          WITH candidatas AS (
+          WITH titularidad AS (
+            SELECT d.Id,d.Estado,r.EmpresaId
+            FROM DevolucionesProveedor d
+            JOIN RecepcionesCompra r ON r.Id=d.RecepcionCompraId AND r.OrdenCompraId=d.OrdenCompraId
+            JOIN OrdenesCompra o ON o.Id=d.OrdenCompraId AND o.ProveedorId=d.ProveedorId AND o.EmpresaId=r.EmpresaId
+            JOIN FacturasProveedor f ON f.Id=d.FacturaProveedorId AND f.OrdenCompraId=o.Id AND f.ProveedorId=d.ProveedorId
+          ), candidatas AS (
             SELECT EmpresaId, ReferenciaId, COUNT(*) AS movimientos
             FROM MovimientosInventario
             WHERE LOWER(ReferenciaTipo) LIKE '%devoluci%' AND LOWER(ReferenciaTipo) LIKE '%proveedor%'
@@ -68,7 +74,13 @@ jobs:
             ' anuladas_con=',COALESCE(SUM(c.movimientos IS NOT NULL AND CAST(d.Estado AS CHAR) IN ('3','Anulada')),0),
             ' anuladas_sin=',COALESCE(SUM(c.movimientos IS NULL AND CAST(d.Estado AS CHAR) IN ('3','Anulada')),0),
             ' movimientos_candidatos=',COALESCE(SUM(c.movimientos),0))
-          FROM DevolucionesProveedor d LEFT JOIN candidatas c ON c.EmpresaId=d.EmpresaId AND c.ReferenciaId=d.Id;
+          FROM titularidad d LEFT JOIN candidatas c ON c.EmpresaId=d.EmpresaId AND c.ReferenciaId=d.Id;
+          SELECT CONCAT('QA_FN01_P1_TITULARIDAD_SIN_CONCILIAR documentos=',COUNT(*))
+          FROM DevolucionesProveedor d
+          LEFT JOIN RecepcionesCompra r ON r.Id=d.RecepcionCompraId AND r.OrdenCompraId=d.OrdenCompraId
+          LEFT JOIN OrdenesCompra o ON o.Id=d.OrdenCompraId AND o.ProveedorId=d.ProveedorId AND o.EmpresaId=r.EmpresaId
+          LEFT JOIN FacturasProveedor f ON f.Id=d.FacturaProveedorId AND f.OrdenCompraId=o.Id AND f.ProveedorId=d.ProveedorId
+          WHERE f.Id IS NULL;
           SELECT CONCAT('QA_FN01_P1_LINEAS confirmadas=',COALESCE(SUM(CAST(d.Estado AS CHAR) IN ('2','Confirmada')),0),
             ' cantidad_no_entera_confirmada=',COALESCE(SUM(CAST(d.Estado AS CHAR) IN ('2','Confirmada') AND l.Cantidad<>TRUNCATE(l.Cantidad,0)),0),
             ' sin_variante_confirmada=',COALESCE(SUM(CAST(d.Estado AS CHAR) IN ('2','Confirmada') AND l.ProductoVarianteId IS NULL),0))
