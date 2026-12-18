@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   origen-y-esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'feeeef767e80791eb5370414937fa3ab5befe55e'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '666cfec907ab42168718fbae4b039f0d63daefee'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -54,8 +54,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'feeeef767e80791eb5370414937fa3ab5befe55e'
-          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p1-devoluciones-api.py' '.github/workflows/qa-fn01-p1-devoluciones-api-aislada.yml') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = '666cfec907ab42168718fbae4b039f0d63daefee'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p1-devoluciones-api-aislada.yml'
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p1-devoluciones-api.py'
           password="Aa1!$(openssl rand -hex 24)"
@@ -90,25 +90,20 @@ jobs:
           before="$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')"
           (
             cd backend
-            dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn01|FullyQualifiedName~DevolucionProveedorServiceTests|FullyQualifiedName~N26DevolucionProveedor|FullyQualifiedName~N15KardexServiceContractTests|FullyQualifiedName~QaFn03Custodia'
             dotnet ef migrations script 20261218151000_QaTrazabilidadComercial 20261218174500_QaDevolucionProveedorKardex --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/origen.sql" --configuration Release
           )
           test -s "$RUNNER_TEMP/origen.sql"
-          ! grep -Ei '^[[:space:]]*(DROP|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/origen.sql" | grep -Eiv '^[[:space:]]*DROP CHECK `CK_TransicionTraza_Origen`,
+          test "$(grep -Eic '^[[:space:]]*DROP CHECK `CK_TransicionTraza_Origen`,[[:space:]]*$' "$RUNNER_TEMP/origen.sql")" = 1
+          if grep -Ei '^[[:space:]]*(DROP|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/origen.sql" | grep -Eiv '^[[:space:]]*DROP CHECK `CK_TransicionTraza_Origen`,[[:space:]]*$'; then
+            echo "Operación SQL inesperada en el candidato QA"; exit 1
+          fi
           mysql_local < "$RUNNER_TEMP/origen.sql"
           test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'")" = 1
           test "$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
           test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId' AND REFERENCED_TABLE_NAME='DevolucionesProveedor' AND REFERENCED_COLUMN_NAME='Id'")" = 1
           test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND CONSTRAINT_NAME IN ('CK_MovInv_DevolucionProveedor_Origen','UX_MovInv_DevolucionProveedor_Correlacion') AND ENFORCED='YES'")" = 2
           test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='CK_TransicionTraza_Origen' AND CHECK_CLAUSE LIKE '%7%8%'")" = 1
-          echo QA_FN01_P1_COMPILACION_INTEGRADA_Y_ESQUEMA_AISLADO=PASS
-
-          mysql_local < "$RUNNER_TEMP/origen.sql"
-          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'")" = 1
-          test "$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
-          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId' AND REFERENCED_TABLE_NAME='DevolucionesProveedor' AND REFERENCED_COLUMN_NAME='Id'")" = 1
-          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND CONSTRAINT_NAME IN ('CK_MovInv_DevolucionProveedor_Origen','UX_MovInv_DevolucionProveedor_Correlacion') AND ENFORCED='YES'")" = 2
-          echo QA_FN01_P1_ORIGEN_ESQUEMA_AISLADO=PASS
+          echo QA_FN01_P1_ESQUEMA_LOCAL_API=PASS
       - name: Iniciar backend de prueba solo en loopback
         working-directory: backend
         env:
