@@ -183,30 +183,19 @@ def draft(label,cantidad,precio):
     good(number(f"SELECT COUNT(*) FROM Compras WHERE Id={i} AND EmpresaId={A} AND MetodoPagoId={payment['id']} AND Eliminado=0;"),1,"lectura MySQL")
     return i
 
-first=draft("PRIMERO",3,10.13)
-second=draft("SEGUNDO",2,25.15)
-pages=[api(A,f"/compras?page={idx}&pageSize=1","PAGINA_"+str(idx)) for idx in (1,2)]
-good([x["totalCount"] for x in pages],[2,2],"total de consulta estable a través de páginas")
-good([x["page"] for x in pages],[1,2],"números de página")
-good({r["id"] for x in pages for r in x["items"]},{first,second},"sin duplicar ni omitir borradores")
-good(api(B,"/compras?page=1&pageSize=1","CONSULTA_B")["totalCount"],0,"paginación sin compras de otra empresa")
-good(api(A,f"/compras/{first}/documentos","ANEXOS_VACIOS"),[],"sin anexos previos")
-api(A,f"/compras/{first}","ELIMINAR_BORRADOR",method="DELETE")
-api(A,f"/compras/{first}","NO_VISIBLE_TRAS_ELIMINAR",codes=(404,))
-good(number(f"SELECT COUNT(*) FROM Compras WHERE Id={first} AND EmpresaId={A} AND Eliminado=1 AND FechaEliminacion IS NOT NULL;"),1,"borrado lógico persistido")
-after=api(A,"/compras?page=1&pageSize=1","PAGE_TRAS_ELIMINAR")
-good((after["totalCount"],[r["id"] for r in after["items"]]),(1,[second]),"borrador eliminado no figura en consulta")
+exact=draft("DOS_DECIMALES",2,10.13)
+path=f"/compras/{exact}"
+base_line={"productoId":p,"productoVarianteId":v,"almacenId":w,"ubicacionAlmacenId":ui,"cantidad":2}
+before=api(A,path,"RELECTURA_ANTES")
+good(before["total"],Decimal("20.26"),"dos unidades a L10.13")
+for i,bad in enumerate((10.125,0.004)):
+    proposal=dict(vals,documentoReferencia=tag+"PREC",detalles=[dict(base_line,costoUnitario=bad)])
+    api(A,"/compras/calcular","RECHAZA_CALCULO_"+str(i),
+        {"proveedorId":supplier,"detalles":[dict(base_line,precioUnitario=bad)]},(400,422))
+    api(A,"/compras","RECHAZA_CREACION_"+str(i),proposal,(400,422))
+    api(A,path,"RECHAZA_EDICION_"+str(i),proposal,(400,422),method="PUT")
+after=api(A,path,"RELECTURA_DESPUES")
+good(after,before,"edición inválida conserva todos los datos")
+good(number(f"SELECT COUNT(*) FROM Compras WHERE EmpresaId={A};"),1,"altas inválidas no crean documentos")
 stock(A,v,w,0,0)
-print("QA_FN01_P3_COMPRA_DIRECTA_BASE=PASS",flush=True)
-
-# El contrato de compra directa recibe decimal. Ante más de dos decimales
-# debe conservar una línea conciliable, o rechazar consistentemente el dato;
-# no aceptar un total que contradiga el costo unitario al releerlo.
-precision={"productoId":p,"productoVarianteId":v,"almacenId":w,"ubicacionAlmacenId":ui,"cantidad":2}
-prev=api(A,"/compras/calcular","VISTA_PRECISION",{"proveedorId":supplier,"detalles":[dict(precision,precioUnitario=10.125)]},(200,400,422))
-if prev is not None:
-    draft("PRECISION",2,10.125)
-else:
-    api(A,"/compras","BORRADOR_PRECISION_RECHAZADO",dict(vals,documentoReferencia=tag+"PREC",
-        detalles=[dict(precision,costoUnitario=10.125)]),(400,422))
 print("QA_FN01_P3_COMPRA_DIRECTA_PRECISION=PASS",flush=True)

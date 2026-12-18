@@ -1,4 +1,4 @@
-name: QA-FN-01 P3 - Compra directa y anexos sin proveedor real
+name: QA-FN-01 P3 - Regresión de precisión en compra directa
 on:
   push:
     branches: [qa]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   compra-directa-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'baa35fa0293c5f2068627c53141639ff9e00fb04'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '62d7d51dbc0612f91da8434c28a367590f18cc1d'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -48,13 +48,20 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Acreditar alcance y preparar código en runner
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'baa35fa0293c5f2068627c53141639ff9e00fb04'
+          test "$(git rev-parse HEAD^)" = '62d7d51dbc0612f91da8434c28a367590f18cc1d'
           diff -u <(printf '%s\n' '.github/qa/qa-fn01-p3-compra-directa.py' '.github/workflows/qa-fn01-p3-compra-directa.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p3-compra-directa.py'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/62d7d51dbc0612f91da8434c28a367590f18cc1d...90dfdbf62527dd5dba270eb5019c9409cb40f797' > "$RUNNER_TEMP/fn01-p3-precision.diff"
+          git apply --check "$RUNNER_TEMP/fn01-p3-precision.diff"
+          git apply --index "$RUNNER_TEMP/fn01-p3-precision.diff"
+          diff -u <(printf '%s\n' 'CHANGELOG_AI.md' 'backend/src/Application/Services/CompraService.cs') <(git diff --cached --name-only)
+          git diff --cached --check
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           printf '::add-mask::%s\n::add-mask::%s\n' "$pass" "$jwt"
@@ -86,10 +93,7 @@ jobs:
           grep -Ei 'exception|fail:' "$RUNNER_TEMP/fn01-p2-api.log" |
             grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
           exit 1
-      - name: Acreditar contrato de anexos privados con transporte controlado
-        working-directory: backend
-        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCompraDocumentoPrivadoTests|FullyQualifiedName~QaCompraDocumentoPrivateRoutingTests|FullyQualifiedName~QaCompraDocumentoProviderProbeTests'
-      - name: 'Compra directa: consulta, cálculo y borrado lógico'
+      - name: 'Compra directa: coherencia de costo unitario y total'
         env:
           P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           SOLQARYN_FN01_P3_DIRECTA_LOCAL_FIXTURE: '1'
