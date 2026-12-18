@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   prueba-dirigida:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e6f4143ea8177555b4bd97dfa353e2b330d4642c' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '40596d2a61398e3b018b05e40d4e3872d7e402f7' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -39,6 +39,7 @@ jobs:
       PHASE7_API_URL: 'http://127.0.0.1:5005'
       PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,360,375,390'
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -57,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'e6f4143ea8177555b4bd97dfa353e2b330d4642c'
+          test "$(git rev-parse HEAD^)" = '40596d2a61398e3b018b05e40d4e3872d7e402f7'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p5-barrido-dirigido.yml'
           git diff --check HEAD^ HEAD
           gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/e6f4143ea8177555b4bd97dfa353e2b330d4642c...e4ab3ec687c00d71256e3d91ec3d160e3e493ba1' > "$RUNNER_TEMP/qa-fn01-p5.diff"
@@ -66,6 +67,7 @@ jobs:
           diff -u <(printf '%s\n' '.github/workflows/qa-responsive-audit.yml' 'backend/src/API/Program.cs') <(git diff --cached --name-only)
           git diff --cached --check
           test "$GITHUB_REF" = refs/heads/qa
+          test "$QA_RESPONSIVE_WIDTHS" = 320,360,375,390
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
           # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
