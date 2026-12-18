@@ -1,0 +1,64 @@
+name: QA-FN-03 P1 - Diagnóstico de recepción 186 sin escrituras
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p1-diagnostico-recepcion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd7abd1dd8cf36ca274e11dda936304ccb1bdcf77'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-client-only
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Conciliar la recepción existente sin repetirla
+        env:
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'd7abd1dd8cf36ca274e11dda936304ccb1bdcf77'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-diagnostico-recepcion.yml'
+          test "$DB_NAME:$DB_USER" = solqaryn_qa:solqaryn_qa_user
+          test -n "$DB_PASSWORD"
+          test -n "$DB_HOST"
+          [[ "$DB_PORT" =~ ^[0-9]+$ ]]
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          export MYSQL_PWD="$DB_PASSWORD"
+          db() {
+            docker exec -i --env MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names --raw "$DB_NAME"
+          }
+          test "$(db <<<'SELECT CONCAT_WS(CHAR(58),DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),CHAR(64),1));')" = "solqaryn_qa:solqaryn_qa_user"
+          db <<'SQL'
+          START TRANSACTION READ ONLY;
+          SELECT CONCAT('QA_P1_RECEPCION_DIAG ', 'variant=',v.Id, ' product=',p.Id,
+                  ' physical=', x.StockFisico, ' reserved=',x.StockReservado,
+                  ' aggregate_variant=',v.Cantidad, ' aggregate_product=',p.Cantidad,
+                  ' receipts=',(SELECT COUNT(DISTINCT m.RecepcionCompraId) FROM MovimientosInventario m WHERE m.EmpresaId=186 AND m.ProductoVarianteId=v.Id),
+                  ' movements=',(SELECT COUNT(*) FROM MovimientosInventario m WHERE m.EmpresaId=186 AND m.ProductoVarianteId=v.Id),
+                  ' allocations=',(SELECT COUNT(*) FROM AsignacionesCostoMovimientoInventario a JOIN MovimientosInventario m ON m.Id=a.MovimientoInventarioId WHERE m.EmpresaId=186 AND m.ProductoVarianteId=v.Id),
+                  ' current_method=',COALESCE((SELECT MAX(c.Metodo) FROM PoliticasCosteoInventario c WHERE c.EmpresaId=186 AND c.VigenteHastaUtc IS NULL),0),
+                  ' active_user=',(SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario='qap1live50304661890' AND Activo=1))
+          FROM ProductoVariantes v JOIN Productos p ON p.Id=v.ProductoId AND p.EmpresaId=186
+          JOIN Empresas e ON e.Id=186 AND BINARY e.Nombre='qa-fn03-p1-0b10cbb2f690' AND e.Activa=1
+          JOIN ExistenciasVariante x ON x.EmpresaId=186 AND x.ProductoVarianteId=v.Id
+          WHERE v.EmpresaId=186 AND BINARY v.Sku='P1503046618902';
+          ROLLBACK;
+          SQL
