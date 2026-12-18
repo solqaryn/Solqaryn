@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2d5e22d72ca40c308b3be9d03ad6ca74c8784057' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1646f887ee33a5338f6e3a4159efe59469a2843c' && github.run_attempt == 1
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '2d5e22d72ca40c308b3be9d03ad6ca74c8784057'
+          test "$(git rev-parse HEAD^)" = '1646f887ee33a5338f6e3a4159efe59469a2843c'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
@@ -55,8 +55,8 @@ jobs:
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50220959452' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50225063513' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '2513484a1c001374214e315027d099914c15923b:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50227457728' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '2d5e22d72ca40c308b3be9d03ad6ca74c8784057:qa:completed:success'
-          reference='62fff1de1966720c49c7e7323f2f7c332b17e67c'
-          parent='2d5e22d72ca40c308b3be9d03ad6ca74c8784057'
+          reference='8c3ab5d0f16b11911ff202a07df3043cef09f9a2'
+          parent='1646f887ee33a5338f6e3a4159efe59469a2843c'
           gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
           importar() {
             local ruta="$1" blob="$2" anterior="$3"
@@ -91,7 +91,7 @@ jobs:
 
 
 
-          importar '.github/qa/qa-fn03-p1-directos-api.py' 'ae0825190efd3f6a25226992e20e0b14a443e9a5' '-'
+          importar '.github/qa/qa-fn03-p1-directos-api.py' '49f70d3814c468a3636d1954ad1bd9c41d1455c4' '-'
           importar '.github/qa/qa-fn03-p1-factura-api.py' 'ded9e43e63667d910b581f428af83ce98bdd6c10' '-'
           importar 'backend/src/API/Program.cs' 'f37aa0436b440a121bfd728dd388c9fd8d671b56' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
           importar 'backend/src/Application/DTOs/CompraDto.cs' 'b1a490407b8ab84ca67d384ed4b781ca66b31be5' '3ed7a94cf305ded3722b912a3cdef00f4f6aa136'
