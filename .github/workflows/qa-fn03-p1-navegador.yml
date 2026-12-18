@@ -1,0 +1,60 @@
+name: QA-FN-03 P1 - Navegador de solo lectura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p1-navegador.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn03-p1-navegador-186
+  cancel-in-progress: false
+jobs:
+  live-costeo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd153c1ef10d76bf7421917539fe2d3d9b457375e' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: QA
+    timeout-minutes: 22
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-client-only
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar CI y prevalidación antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'd153c1ef10d76bf7421917539fe2d3d9b457375e'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn03-p1-navegador.mjs' '.github/qa/qa-fn03-p1-navegador.py' '.github/workflows/qa-fn03-p1-navegador.yml') <(git diff --name-only HEAD^ HEAD)
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile '.github/qa/qa-fn03-p1-navegador.py'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50312063521 | jq -e '.head_branch=="qa" and .head_sha=="d153c1ef10d76bf7421917539fe2d3d9b457375e" and .conclusion=="success"'
+          if ! command -v htpasswd >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y apache2-utils; fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar navegador de prueba
+        working-directory: frontend
+        run: |
+          npm ci
+          ./node_modules/.bin/playwright install chromium
+          node --check ../.github/qa/qa-fn03-p1-navegador.mjs
+      - name: Leer compras, ventas y Kardex en dos tamaños
+        env:
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 '.github/qa/qa-fn03-p1-navegador.py'
