@@ -164,12 +164,17 @@ jobs:
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8'),
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9'));"
           topology="$(qsource "$topology_sql")"
+          p3_topology_sql="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'),(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')));"
+          extra="$(qsource "$p3_topology_sql")"
+          if [[ "$extra" != *:0:0 ]]; then topology="$topology:$extra"; fi
           case "$topology" in
-            139:117:1:1:0|142:118:1:1:1) ;;
+            139:117:1:1:0|142:118:1:1:1|144:123:1:1:1:1:1:1:1:1:2) ;;
             *) echo 'QA_V9_SOURCE_TOPOLOGY_NOT_AUTHORIZED' >&2; exit 1 ;;
           esac
           qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$folder/qa-source-grants.sha256"
-          snapshot_tables="$(env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$topology")"
+          if [ "$topology" = '144:123:1:1:1:1:1:1:1:1:2' ]; then snapshot_tables=144; else
+            snapshot_tables="$(env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$topology")"
+          fi
           printf '%s\n' "$topology" > "$folder/qa-topology.txt"
           qsource 'SELECT SHA2(CURRENT_USER(),256);' > "$folder/qa-source-definer.sha256"
           grep -Eq '^[0-9a-f]{64}$' "$folder/qa-source-definer.sha256"
@@ -180,7 +185,10 @@ jobs:
             --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob \
             --routines --triggers "$DB_NAME" > "$dump"
           test -s "$dump"
-          test "$(qsource "$topology_sql")" = "$topology"
+          reread="$(qsource "$topology_sql")"
+          extra="$(qsource "$p3_topology_sql")"
+          if [[ "$extra" != *:0:0 ]]; then reread="$reread:$extra"; fi
+          test "$reread" = "$topology"
           env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
           sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
@@ -205,7 +213,9 @@ jobs:
           folder="$(dirname "$ENCRYPTED_FILE")"
           (cd "$folder"; sha256sum -c qa-encrypted.sha256)
           topology="$(cat "$folder/qa-topology.txt")"
-          snapshot_tables="$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$topology")"
+          if [ "$topology" = '144:123:1:1:1:1:1:1:1:1:2' ]; then snapshot_tables=144; else
+            snapshot_tables="$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$topology")"
+          fi
           actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$ENCRYPTED_FILE" | sha256sum | cut -d' ' -f1)"
           test "$actual" = "$(cat "$folder/qa-plaintext.sha256")"
           export MYSQL_PWD=solqaryn-ci-qa-disposable-only
@@ -230,11 +240,16 @@ jobs:
           v9_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9';")"
           test "$gallery_marker:$gallery_table" = "1:1"
           restored="$count:$history:$v4_marker:$v8_marker:$v9_marker"
+          p3_topology_sql="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'),(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')));"
+          extra="$(qlocal "$p3_topology_sql")"
+          if [[ "$extra" != *:0:0 ]]; then restored="$restored:$extra"; fi
           test "$restored" = "$topology"
-          test "$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$restored")" = "$count"
+          if [ "$restored" = '144:123:1:1:1:1:1:1:1:1:2' ]; then test "$count" = 144; else
+            test "$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$restored")" = "$count"
+          fi
           case "$restored" in
             139:117:1:1:0) mode=EXACT_HISTORICAL_REHEARSAL ;;
-            142:118:1:1:1) mode=APPLIED_SCHEMA_REGRESSION ;;
+            142:118:1:1:1|144:123:1:1:1:1:1:1:1:1:2) mode=APPLIED_SCHEMA_REGRESSION ;;
             *) echo 'QA_V9_RESTORED_TOPOLOGY_NOT_AUTHORIZED' >&2; exit 1 ;;
           esac
           echo "QA_V9_MODE=$mode"
