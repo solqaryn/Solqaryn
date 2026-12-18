@@ -1,0 +1,445 @@
+name: QA-FN-03 P1 - Solo barrido de pantallas grandes
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p1-barrido-pantallas-grandes.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn03-p1-barrido-pantallas-grandes
+  cancel-in-progress: false
+jobs:
+  responsive:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '75df7b651050b3e6e3e44288928e597859664df1' && github.run_attempt == 1
+    name: Rutas y tema - ${{ matrix.widths }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        widths: ['1920,2048,2400,2560']
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: ${{ matrix.widths }}
+      QA_CATALOG_RETRY: ${{ inputs.catalog_retry == true }}
+      QA_LOTE02_RETRY: ${{ inputs.lote02_retry == true }}
+      QA_LOTE02_GRANULAR: ${{ inputs.lote02_granular == true || inputs.lote02_granular_retry == true }}
+      QA_LOTE02_GRANULAR_RETRY: ${{ inputs.lote02_granular_retry == true }}
+      QA_LOTE03_FORMULARIOS: ${{ inputs.lote03_formularios == true }}
+      QA_LOTE04_FORMULARIOS: ${{ inputs.lote04_formularios == true }}
+      QA_LOTE04_RETRY: ${{ inputs.lote04_retry == true }}
+      QA_LOTE12_TOPOLOGIA_RECOVERY: ${{ inputs.lote12_topologia_recovery == true }}
+      QA_LOTE11_FORM_RETRY: ${{ inputs.lote11_form_retry == true }}
+      QA_LOTE11_PRODUCTOS: ${{ inputs.lote11_productos == true }}
+      QA_LOTE10_INVENTARIO: ${{ inputs.lote10_inventario == true }}
+      QA_LOTE08_ROLES: ${{ inputs.lote08_roles == true }}
+      QA_LOTE07_COMERCIAL: ${{ inputs.lote07_comercial == true }}
+      QA_LOTE07_LOGIN_RECOVERY: ${{ inputs.lote07_login_recovery == true }}
+      QA_LOTE06_FORMULARIOS: ${{ inputs.lote06_formularios == true }}
+      QA_LOTE05_FORMULARIOS: ${{ inputs.lote05_formularios == true }}
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = '75df7b651050b3e6e3e44288928e597859664df1'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-barrido-pantallas-grandes.yml'
+          git diff --check HEAD^ HEAD
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Ejecutar el barrido sin depender de Vercel
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/qa-route-frontend.log"
+          node scripts/serve-qa-audit.mjs > "$log" 2>&1 &
+          server_pid=$!
+          trap 'rc=$?; kill "$server_pid" 2>/dev/null || true; if [ "$rc" -ne 0 ]; then cat "$log"; fi; exit "$rc"' EXIT
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              echo 'El servidor estatico finalizo antes de readiness.' >&2
+              exit 1
+            fi
+            if curl --fail --silent --show-error --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login -o "$RUNNER_TEMP/qa-route-login.html" 2>/dev/null &&
+              cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
+              curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
+              echo 'QA_LOCAL_FRONTEND_READY=PASS'
+              if [ "$QA_LOTE12_TOPOLOGIA_RECOVERY" = true ]; then
+                grep='QA-UI-01 (funcional: ubicaciones y catálogo de padres vinculado al almacén|lote 06 (catálogos y formulario recuperables|mutación y respuesta rechazada) /ubicaciones-almacen|lote 12: formularios directos de topología con persistencia y descarte)$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote12-recovery.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-lote12-recovery.xml").iter("testcase")); assert len(c)==4 and all(x.find(k) is None for x in c for k in ("failure","error","skipped")); print("QA_LOTE12_RECOVERY_LOCAL=PASS cases=4")'
+              elif [ "$QA_LOTE11_FORM_RETRY" = true ]; then
+                test "$QA_LOTE11_PRODUCTOS" = false
+                test "$QA_LOTE10_INVENTARIO" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote11-form-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 11: alta y edición de producto con existencia persistida$'
+                python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-lote11-form-retry.xml").iter("testcase")); assert len(c)==1 and c[0].attrib["name"]=="QA-UI-01 lote 11: alta y edición de producto con existencia persistida" and all(c[0].find(k) is None for k in ("failure","error","skipped")); print("QA_LOTE11_FORM_RETRY=PASS cases=1")'
+              elif [ "$QA_LOTE11_PRODUCTOS" = true ]; then
+                test "$QA_LOTE10_INVENTARIO" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote11-productos.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores persistidos$'
+                python3 ../.github/qa/qa-ui01-lote10-inventario.py product-junit test-results/qa-lote11-productos.xml
+              elif [ "$QA_LOTE10_INVENTARIO" = true ]; then
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote10-inventario.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 10 inventario página incoherente /inventario/(movimientos|transferencias|conteos|reservas|ajustes|existencias)|estados internos: operación e inventario /inventario/(transferencias|conteos|ajustes|existencias)|estados internos: movimientos de inventario y recuperación del Kardex|funcional: reservas, búsqueda real y rechazo local del rango inválido|lote 10 cierre persistido de ajustes y existencias|lote 10 cierre persistido de transferencias conteos y reservas)$'
+                python3 ../.github/qa/qa-ui01-lote10-inventario.py junit test-results/qa-lote10-inventario.xml
+              elif [ "$QA_LOTE08_ROLES" = true ]; then
+                test "$QA_LOTE07_COMERCIAL" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote08-roles.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 08 roles: operaciones, sistema protegido y acceso denegado|estados internos: listado local, rechazo y recuperación /roles)$'
+                python3 ../.github/qa/qa-ui01-lote08-roles.py junit test-results/qa-lote08-roles.xml
+              elif [ "$QA_LOTE07_COMERCIAL" = true ]; then
+                test "$QA_LOTE07_LOGIN_RECOVERY" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote07-comercial.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 07 operaciones comerciales|estados internos: listado local, rechazo y recuperación) /(descuentos|impuestos)$'
+                python3 ../.github/qa/qa-ui01-lote07-comercial.py junit test-results/qa-lote07-comercial.xml
+              elif [ "$QA_LOTE07_LOGIN_RECOVERY" = true ]; then
+                test "$QA_LOTE06_FORMULARIOS" = false
+                test "$QA_LOTE05_FORMULARIOS" = false
+                test "$QA_LOTE04_FORMULARIOS" = false
+                test "$QA_LOTE03_FORMULARIOS" = false
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote07-login.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 catálogos: denegación real de lectura y acceso directo$'
+                python3 ../.github/qa/qa-ui01-lote07-login-recovery.py junit test-results/qa-lote07-login.xml
+              elif [ "$QA_LOTE06_FORMULARIOS" = true ]; then
+                test "$QA_LOTE05_FORMULARIOS" = false
+                test "$QA_LOTE04_FORMULARIOS" = false
+                test "$QA_LOTE04_RETRY" = false
+                test "$QA_LOTE03_FORMULARIOS" = false
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 funcional: (almacén, confirmación, persistencia, filtros y cancelación|ubicaciones y catálogo de padres vinculado al almacén)$|QA-UI-01 lote 06 (catálogos y formulario recuperables|mutación y respuesta rechazada) /(almacenes|ubicaciones-almacen)$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote06-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote06-formularios.py junit test-results/qa-lote06-formularios.xml
+              elif [ "$QA_LOTE05_FORMULARIOS" = true ]; then
+                test "$QA_LOTE04_FORMULARIOS" = false
+                test "$QA_LOTE04_RETRY" = false
+                test "$QA_LOTE03_FORMULARIOS" = false
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 05 (límites y validación de proveedor|recuperación de detalle y galería privada|navegación entre proveedores)$|QA-UI-01 formularios: alta y validación local /proveedores/nuevo$|QA-UI-01 formularios: detalle de edición y recuperación /proveedores/1/editar$|QA-UI-01 cierre formularios: altas y ediciones con MySQL /proveedores$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote05-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote05-formularios.py junit test-results/qa-lote05-formularios.xml
+              elif [ "$QA_LOTE04_RETRY" = true ]; then
+                test "$QA_LOTE04_FORMULARIOS" = true
+                test "$QA_LOTE03_FORMULARIOS" = false
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote04-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 04 clasificación del sistema no predeterminada$'
+                python3 ../.github/qa/qa-ui01-lote04-formularios.py junit-retry test-results/qa-lote04-formularios.xml
+              elif [ "$QA_LOTE04_FORMULARIOS" = true ]; then
+                test "$QA_LOTE03_FORMULARIOS" = false
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 04 (detalle recuperable /(categorias|tipo-clientes)|validación de alta /(categorias|tipo-clientes)|galería de categoría recuperable|clasificación del sistema no predeterminada)$|QA-UI-01 formularios: alta y validación local /(categorias/nueva|tipo-clientes/nuevo)$|QA-UI-01 formularios: detalle de edición y recuperación /(categorias|tipo-clientes)/1/editar$|QA-UI-01 cierre formularios: altas y ediciones con MySQL /(categorias|tipo-clientes)$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote04-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote04-formularios.py junit test-results/qa-lote04-formularios.xml
+              elif [ "$QA_LOTE03_FORMULARIOS" = true ]; then
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 03 (catálogo dependiente: (alta|edición) /(clientes|sucursales)|clasificación inactiva: conservar y reasignar /clientes)$|QA-UI-01 formularios: alta y validación local /(clientes/nuevo|sucursales/nueva)$|QA-UI-01 formularios: detalle de edición y recuperación /(clientes|sucursales)/1/editar$|QA-UI-01 cierre formularios: altas y ediciones con MySQL /(clientes|sucursales)$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote03-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote03-formularios.py junit test-results/qa-lote03-formularios.xml
+              elif [ "$QA_LOTE02_GRANULAR_RETRY" = true ]; then
+                test "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440'
+                test "$QA_LOTE02_GRANULAR" = true
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote02-granular-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 02 RBAC granular: ACTIVAR$'
+                python3 ../.github/qa/qa-ui01-lote02-granular-retry.py junit test-results/qa-lote02-granular-retry.xml
+              elif [ "$QA_LOTE02_GRANULAR" = true ]; then
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 02: mutaciones confirmadas y rechazadas /(proveedores|clientes|tipo-clientes)$|QA-UI-01 formularios: alta y validación local /tipo-clientes/nuevo$|QA-UI-01 formularios: detalle de edición y recuperación /tipo-clientes/1/editar$|QA-UI-01 cierre formularios: altas y ediciones con MySQL /tipo-clientes$'
+                if [ "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440' ]; then
+                  grep="$grep|QA-UI-01 lote 02 RBAC granular: "
+                fi
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote02-granular.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote02-granular.py junit test-results/qa-lote02-granular.xml
+              elif [ "$QA_LOTE02_RETRY" = true ]; then
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 02: mutaciones confirmadas y rechazadas /(proveedores|clientes)$'
+                if [ "$QA_RESPONSIVE_WIDTHS" = '1920,2048,2400,2560' ]; then
+                  grep="$grep|QA-UI-01 catálogos: denegación real de lectura y acceso directo$"
+                fi
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote02-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote02-retry.py junit test-results/qa-lote02-retry.xml
+              elif [ "$QA_CATALOG_RETRY" = true ]; then
+                test "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-catalog-rbac-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 RBAC individual de catálogos: (CREAR|EDITAR) /(colores|tallas|marcas|modelos)$'
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-catalog-rbac-retry.xml").iter("testcase")); expected={"QA-UI-01 RBAC individual de catálogos: "+a+" "+p for a in ("CREAR","EDITAR") for p in ("/colores","/tallas","/marcas","/modelos")}; assert len(cases)==8 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_CATALOG_RBAC_RETRY=PASS cases=8")'
+              else
+                # El grupo movil 412-480 se detuvo al cambiar el ancho en el escenario largo de inventario.
+                # Serializar solo este grupo, conservando todos los casos y limites de tiempo.
+                workers=2
+                if [ "$QA_RESPONSIVE_WIDTHS" = '412,414,430,480' ]; then
+                  workers=1
+                fi
+                npx playwright test --config=playwright.qa-responsive.config.ts --workers="$workers" --retries=0
+              fi
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'El frontend local no sirvio el index compilado.' >&2
+          exit 1
+      - name: Publicar evidencia dirigida del lote 03
+        if: ${{ inputs.lote03_formularios && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote03-formularios-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote03-formularios.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia dirigida del lote 04
+        if: ${{ inputs.lote04_formularios && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote04-formularios-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote04-formularios.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia dirigida del lote 04
+        if: ${{ inputs.lote05_formularios && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote05-formularios-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote05-formularios.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia dirigida del lote 06
+        if: ${{ inputs.lote06_formularios && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote06-formularios-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote06-formularios.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de recuperación granular del lote 02
+        if: ${{ always() && inputs.lote02_granular_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote02-granular-retry
+          path: frontend/test-results/qa-lote02-granular-retry.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de seguridad y permisos del lote 02
+        if: ${{ always() && inputs.lote02_granular }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote02-granular-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote02-granular.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de recuperación del lote 02
+        if: ${{ always() && inputs.lote02_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote02-retry-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote02-retry.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia individual de recuperación
+        if: ${{ always() && inputs.catalog_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-catalog-rbac-retry-${{ github.run_id }}
+          path: frontend/test-results/qa-catalog-rbac-retry.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de alta y edición de Productos
+        if: ${{ always() && inputs.lote11_form_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote11-form-retry-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote11-form-retry.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de productos del lote 11
+        if: ${{ always() && inputs.lote11_productos }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote11-productos-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote11-productos.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de inventario del lote 10
+        if: ${{ always() && inputs.lote10_inventario }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote10-inventario-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote10-inventario.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de roles del lote 08
+        if: ${{ always() && inputs.lote08_roles }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote08-roles-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote08-roles.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia comercial del lote 07
+        if: ${{ always() && inputs.lote07_comercial }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote07-comercial-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote07-comercial.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia de recuperación del lote 07
+        if: ${{ always() && inputs.lote07_login_recovery }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote07-login-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote07-login.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar evidencia dirigida de topología
+        if: ${{ inputs.lote12_topologia_recovery && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote12-recovery-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote12-recovery.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar únicamente matriz de rutas y resultados
+        if: ${{ always() && !inputs.lote12_topologia_recovery && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry && !inputs.lote03_formularios && !inputs.lote04_formularios && !inputs.lote05_formularios && !inputs.lote06_formularios && !inputs.lote07_login_recovery && !inputs.lote07_comercial && !inputs.lote08_roles && !inputs.lote10_inventario && !inputs.lote11_productos && !inputs.lote11_form_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-route-audit-${{ strategy.job-index }}
+          path: frontend/test-results/**/qa-route-audit.json
+          if-no-files-found: warn
+          retention-days: 14
