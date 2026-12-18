@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   origen-y-esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'e11784310e3c08cfb90c5664aedc4d26d61fe553'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '837da8ad786e7d6f5c134e6b120792e300f0b343'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -54,8 +54,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'e11784310e3c08cfb90c5664aedc4d26d61fe553'
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p1-devoluciones-api-aislada.yml'
+          test "$(git rev-parse HEAD^)" = '837da8ad786e7d6f5c134e6b120792e300f0b343'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p1-devoluciones-api.py' '.github/workflows/qa-fn01-p1-devoluciones-api-aislada.yml') <(git diff --name-only HEAD^ HEAD)
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile '.github/qa/qa-fn01-p1-devoluciones-api.py'
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p1-devoluciones-api.py'
           password="Aa1!$(openssl rand -hex 24)"
@@ -138,7 +140,11 @@ jobs:
           SOLQARYN_FN01_P1_LOCAL_FIXTURE: '1'
         run: |
           set -euo pipefail
-          if python3 '.github/qa/qa-fn01-p1-devoluciones-api.py'; then exit 0; fi
+          if python3 '.github/qa/qa-fn01-p1-devoluciones-api.py'; then
+            grep -q 'QA_FN01_ROLLBACK_CONTROLADO' "$RUNNER_TEMP/fn01-api.log"
+            echo QA_FN01_P1_FALLO_CONTROLADO_VERIFICADO=PASS
+            exit 0
+          fi
           grep -Ei 'exception|fail: Solqaryn.API.Middleware' "$RUNNER_TEMP/fn01-api.log" |
             grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
           exit 1

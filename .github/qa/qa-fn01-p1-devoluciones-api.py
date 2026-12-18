@@ -206,6 +206,8 @@ def auditoria_fisica(t, doc, ex, cant, restaurado=False):
     if restaurado:
         entrada=filas[1].split("\t")
         assert entrada[:2]==["14",str(cant)] and int(entrada[3])-int(entrada[2])==cant and entrada[4]==salida[4]
+    assert number(f"""SELECT COUNT(*) FROM RegistrosAuditoria WHERE EmpresaId={t} AND Entidad='DevolucionProveedor'
+      AND ReferenciaId={di} AND Accion IN ('Confirmar','Anular');""")== (2 if restaurado else 1)
     assert number(f"""SELECT COUNT(*) FROM AsignacionesCostoMovimientoInventario a
       JOIN MovimientosInventario m ON m.Id=a.MovimientoInventarioId
       WHERE m.DevolucionProveedorId={di} AND m.EmpresaId={t};""")==(2 if restaurado else 1)
@@ -245,12 +247,24 @@ IF OLD.Id={rid} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='QA_FN01_ROLLBACK_
 END//
 DELIMITER ;""")
 try:
-    confirmar(A,test_rollback,"ROLLBACK_TODO",statuses=(500,))
+    confirmar(A,test_rollback,"ROLLBACK_TODO",statuses=(503,))
     assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND DevolucionProveedorId={rid};")==0
     assert sql(f"SELECT CAST(Estado AS CHAR) FROM DevolucionesProveedor WHERE Id={rid};") in ("1","Borrador")
     stock(A,va,wa,10,0)
+    assert number(f"""SELECT COUNT(*) FROM RegistrosAuditoria WHERE EmpresaId={A}
+      AND Entidad='DevolucionProveedor' AND ReferenciaId={rid} AND Accion='Confirmar';""")==0
 finally:
     sql("DROP TRIGGER QA_FN01_BLOQUEAR_DOCUMENTO;")
+# Variant non-traceable: fixture sets only a synthetic reservation balance to isolate the stock floor.
+insuf=borrador(A,A1,2,"DVP_DISPONIBLE_INSUFICIENTE")
+sql(f"UPDATE ExistenciasVariante SET StockReservado=9 WHERE EmpresaId={A} AND ProductoVarianteId={va} AND AlmacenId={wa} AND StockFisico=10;")
+try:
+    stock(A,va,wa,10,9)
+    assert confirmar(A,insuf,"NO_INVADIR_RESERVADAS",statuses=(400,409,422)) is None
+    stock(A,va,wa,10,9)
+    assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND DevolucionProveedorId={integer(insuf['id'])};")==0
+finally:
+    sql(f"UPDATE ExistenciasVariante SET StockReservado=0 WHERE EmpresaId={A} AND ProductoVarianteId={va} AND AlmacenId={wa};")
 completa=borrador(A,A1,10,"DVP_TOTAL")
 confirmar(A,completa,"CONFIRMAR_TOTAL")
 stock(A,va,wa,0,0)
