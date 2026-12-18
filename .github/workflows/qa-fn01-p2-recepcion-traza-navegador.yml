@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   navegador-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'f7fc945ecde1c71d4cc05701e6b2274546338599'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'fd58f3d9483dc6a03c8679d68c32532f4c369cd4'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -36,6 +36,7 @@ jobs:
       Security__LoginRateLimitPerMinute: '300'
       SeedAdmin__Username: 'e2e_admin'
       PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
       AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
@@ -53,8 +54,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'f7fc945ecde1c71d4cc05701e6b2274546338599'
-          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p2-playwright.config.ts' '.github/qa/qa-fn01-p2-recepcion-fixture.py' '.github/qa/qa-fn01-p2-recepcion-navegador.spec.ts' '.github/workflows/qa-fn01-p2-recepcion-traza-navegador.yml') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = 'fd58f3d9483dc6a03c8679d68c32532f4c369cd4'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p2-recepcion-traza-navegador.yml'
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p2-recepcion-fixture.py'
           gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/98f2d0d5e9e3aa81ec330cb2740c25fd36c0185c...905538f6185b681ab65cf4a9e929f0d5bf050fd2' > "$RUNNER_TEMP/p2.diff"
@@ -127,11 +128,12 @@ jobs:
           web=$!
           trap 'kill "$web" 2>/dev/null || true' EXIT
           for _ in $(seq 1 35); do
-            if curl --fail --silent --max-time 3 http://127.0.0.1:4200/login >/dev/null; then break; fi
-            kill -0 "$web"
+            if curl --fail --silent --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login >/dev/null; then break; fi
+            if ! kill -0 "$web" 2>/dev/null; then tail -n 30 "$RUNNER_TEMP/fn01-p2-web.log"; exit 1; fi
             sleep 1
           done
-          curl --fail --silent --max-time 3 http://127.0.0.1:4200/login >/dev/null
+          curl --fail --silent --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login >/dev/null
+          test -d e2e
           cp '../.github/qa/qa-fn01-p2-recepcion-navegador.spec.ts' e2e/
           cp '../.github/qa/qa-fn01-p2-playwright.config.ts' .
           ./node_modules/.bin/playwright test --config=qa-fn01-p2-playwright.config.ts --workers=1 --retries=0
