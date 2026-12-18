@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03: matriz dirigida de tres métodos
+- Verificación por método de Recepciones y sus proyecciones, compras y ventas directas y sus reversiones. Candidato de CI aislado sin despliegue.
+
 ## 2026-12-18 — QA-FN-03: prueba dirigida de compras y ventas directas
 - Candidato sin publicar: compila editores y prueba API con almacén, kardex, reversión, reintento y aislamiento de dos empresas. Sin despliegue ni cambio de aplicación en la rama.
 

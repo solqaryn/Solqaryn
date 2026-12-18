@@ -1,4 +1,4 @@
-name: QA-FN-03 P1 - Compra y venta directas con inventario físico
+name: QA-FN-03 P1 - Recepciones y documentos directos en los tres métodos
 on:
   push:
     branches: [qa]
@@ -12,7 +12,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6033b58db924a5187cd2a3357eb2fa44ae54ccc8' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2d5e22d72ca40c308b3be9d03ad6ca74c8784057' && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        metodo: [fifo, promedio, estandar]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -41,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '6033b58db924a5187cd2a3357eb2fa44ae54ccc8'
+          test "$(git rev-parse HEAD^)" = '2d5e22d72ca40c308b3be9d03ad6ca74c8784057'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
@@ -50,8 +54,9 @@ jobs:
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50218900407' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'c1ebdb9015ba65742263fca1242febbf1bd1f803:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50220959452' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50225063513' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '2513484a1c001374214e315027d099914c15923b:qa:completed:success'
-          reference='85a08830287011f0ac0c0077ac14f969928e51ab'
-          parent='6033b58db924a5187cd2a3357eb2fa44ae54ccc8'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50227457728' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '2d5e22d72ca40c308b3be9d03ad6ca74c8784057:qa:completed:success'
+          reference='62fff1de1966720c49c7e7323f2f7c332b17e67c'
+          parent='2d5e22d72ca40c308b3be9d03ad6ca74c8784057'
           gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
           importar() {
             local ruta="$1" blob="$2" anterior="$3"
@@ -86,9 +91,9 @@ jobs:
 
 
 
-          importar '.github/qa/qa-fn03-p1-directos-api.py' '9402f1a3d828c7fe9be0349f6e81d04082fed023' '-'
+          importar '.github/qa/qa-fn03-p1-directos-api.py' 'ae0825190efd3f6a25226992e20e0b14a443e9a5' '-'
           importar '.github/qa/qa-fn03-p1-factura-api.py' 'ded9e43e63667d910b581f428af83ce98bdd6c10' '-'
-          importar 'backend/src/API/Program.cs' 'b12f51a280db0d547129f2c09fea209c66ad1ad4' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
+          importar 'backend/src/API/Program.cs' 'f37aa0436b440a121bfd728dd388c9fd8d671b56' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
           importar 'backend/src/Application/DTOs/CompraDto.cs' 'b1a490407b8ab84ca67d384ed4b781ca66b31be5' '3ed7a94cf305ded3722b912a3cdef00f4f6aa136'
           importar 'backend/src/Application/DTOs/VentaDto.cs' '010d09fae2b1f207465adcec34f78a7d7508ef28' 'b8fc979bad65df0362e50d332a85a70bb49486ae'
           importar 'backend/src/Application/Interfaces/ICosteoCompraConfirmada.cs' 'a03305180c3f2ce2b409c558b8181a047df59654' '-'
@@ -99,7 +104,8 @@ jobs:
           importar 'backend/src/Application/Services/DocumentoInventarioFisico.cs' '8c5d1c188bc3e37602f11fba96c7f3c3c8c77087' '-'
           importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097' '-'
           importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '54971b7b7ec81ae24e4734e398c3287e09af9a95' '71916ab0ebea4e0aa9ef595165cfc49500266455'
-          importar 'backend/src/Application/Services/RecepcionCompraService.cs' '1905b8ad9f35bc951f1cefee98366ed9c903ea5b' '722e0bea05ff36625d8a21180ee63bacde680b12'
+          importar 'backend/src/Application/Services/RecepcionCompraProyeccionExistencias.cs' '0edc0a7b30faeec5fd3ae36174231d84e10be690' '-'
+          importar 'backend/src/Application/Services/RecepcionCompraService.cs' '2c70595f872650800190eb4bec56a362bd94017c' '722e0bea05ff36625d8a21180ee63bacde680b12'
           importar 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' '79c7d71f5319a83ef58e1890b085ee2078979bbe' '5f2fa2fae2774fe28d3da4b922c16dda7546d16d'
           importar 'backend/src/Application/Services/VentaService.cs' 'a3004bf10ca91a295b083d441441c62effe3594b' '4e1e28adc9b6655643777d8002a7863efa9ed2b1'
           importar 'backend/src/Domain/Entities/VariacionCostoEstandarInventario.cs' 'cc4e8c2a8161a08752bb72c8a11db601ba4b0034' '3ab5e4f8abda9fe0721352630f91ce8742e95850'
@@ -109,22 +115,16 @@ jobs:
           importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' '776600ce439af6e747355490cd668c25609b9eb4' '-'
           importar 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs' 'b6fe995187b401795f872ccb69d9f3ae6d621c02' '-'
           importar 'backend/tests/Solqaryn.Tests/QaFn03VariacionOriginalTests.cs' 'd9cc63861d924dd2baf40b4dee3806d04f7cdd01' '-'
+          importar 'docs/evidencias/QA_FN_03_P1_PREVALIDACION_CORTE_COSTEO.md' '8859406865227bf33021414eeb918744e6435b08' '-'
           importar 'frontend/src/app/core/models/compra.model.ts' '4de03ff2338f6535318ccd1ed2399a94776496eb' '42e0ad738165183206ca875aac20417a3272505e'
           importar 'frontend/src/app/core/models/venta.model.ts' '5544d9b2b8a8f8fec7d2c974eec107c9b499f2eb' '1b44da6ab2d1b78924a88f0b66244a59be815e14'
           importar 'frontend/src/app/features/compras/compra-form.component.html' 'b1d39c6dedc5a9e413860ee87e9e37f171005539' '840abc541c89d2eb1a7ae11657d6c7f2a03fdd25'
           importar 'frontend/src/app/features/compras/compra-form.component.ts' '777101c96d3858eaadf68e4367137d015591a375' 'cb3fbb850dd2846bf66a2744572c26172857e594'
           importar 'frontend/src/app/features/ventas/venta-form.component.html' '63f4b1c3321c8796224f63a45f85d17b94bbd3a1' '11d519f0fc1c87265e1acd0ef7de0bf410ef9342'
           importar 'frontend/src/app/features/ventas/venta-form.component.ts' 'c7d021dc0d1a84e50adbfc4c201c9b6d042b5271' '2b3878fa7c00415f8e4346eb940abeee232ac37f'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.21.0'
-      - name: Compilar los editores de compra y venta
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build:prod
       - name: Ejecutar compra y venta directas por API y conciliar Kardex
         env:
+          P1_DIRECT_METHOD: ${{ matrix.metodo }}
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5005
           PHASE7_API_URL: http://127.0.0.1:5005
