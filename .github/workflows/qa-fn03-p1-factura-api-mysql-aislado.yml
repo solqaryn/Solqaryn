@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c1ebdb9015ba65742263fca1242febbf1bd1f803' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4443215ec52b1b3ba3764fed85af37d77551f40a' && github.run_attempt == 1
     strategy:
       fail-fast: false
       matrix:
@@ -45,15 +45,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'c1ebdb9015ba65742263fca1242febbf1bd1f803'
+          test "$(git rev-parse HEAD^)" = '4443215ec52b1b3ba3764fed85af37d77551f40a'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50216240423' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '4b015e2d5344ed04560d8585182568bbbf747270:qa:completed:success'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50218388161' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'c1ebdb9015ba65742263fca1242febbf1bd1f803:qa:completed:success'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50218388161' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '55ba471314ad9961c7defaf3a51c1e72ee1b4715:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50218900407' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'c1ebdb9015ba65742263fca1242febbf1bd1f803:qa:completed:success'
-          reference='061f815e34ec04f4f7e0f5042fbc2ba12b22d697'
-          parent='c1ebdb9015ba65742263fca1242febbf1bd1f803'
+          reference='b23557a45ef39febb1e36933453a32ae8459ae6f'
+          parent='4443215ec52b1b3ba3764fed85af37d77551f40a'
           gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
           importar() {
             local ruta="$1" blob="$2" anterior="$3"
