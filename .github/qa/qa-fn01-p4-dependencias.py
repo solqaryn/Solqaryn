@@ -334,4 +334,34 @@ for label in ("ANULAR_FACTURA_SIN_CXP","REINTENTAR_FACTURA"):
     status(action(A,"facturas-proveedor",fi,"anular",label),3,"Anulada")
 status(api(A,f"/recepciones-compra/{ri}","RECEPCION_NO_CASCADA"),2,"Recibida")
 assert audit(A,"FacturaProveedor",fi,"Anular")==1
+
+def rol(suffix,codes):
+    name="p4"+run+suffix
+    assert re.fullmatch(r"[a-z0-9]+",name)
+    grants="\n".join(f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@role,{number(f'''SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;''')});" for code in codes)
+    sql(f"""START TRANSACTION;
+    INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
+      VALUES ('{name}','{name.upper()}','QA local P4',0,0,1,{A},1,0,UTC_TIMESTAMP());
+    SET @role=LAST_INSERT_ID();
+    INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+      SELECT '{name}','{name}',PasswordHash,@role,1,0,0,UTC_TIMESTAMP() FROM Usuarios WHERE NombreUsuario='e2e_admin';
+    SET @u=LAST_INSERT_ID();
+    INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+      VALUES (@u,{A},@role,1,UTC_TIMESTAMP(),UTC_TIMESTAMP());
+    {grants}
+    COMMIT;""")
+    return request("/auth/login","LOGIN",{"nombreUsuario":name,"password":os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
+reader=rol("r",("COMPRAS.VER","FINANZAS.VER"))
+none=rol("n",())
+for route, doc, op in (("ordenes-compra",oi,"cancelar"),("recepciones-compra",ri,"anular"),
+        ("facturas-proveedor",fi,"anular"),("devoluciones-proveedor",did,"anular"),
+        ("notas-credito-proveedor",lid,"anular"),("cuentas-por-pagar",ci,"anular")):
+    base=f"/{route}/{doc}"
+    payload={"motivo":"Lectura sin autorización para anular","fechaAnulacionUtc":utc()}
+    request(base,"LECTOR_LEE_"+route,token=reader,tenant=A)
+    request(base,"SIN_ACCESO_NO_LEE_"+route,token=none,tenant=A,codes=(403,))
+    for jwt in (reader,none):
+        request(f"{base}/{op}","SIN_PERMISO_ACCION_"+route,payload,token=jwt,tenant=A,codes=(403,))
+log("PERMISOS_ACCION","PASS")
 log("REGRESION_DEPENDENCIAS","PASS")
+

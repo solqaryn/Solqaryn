@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   origen-y-esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '9cee63ca2cca3e8bc48aae96952492ba8cdc4dad'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '81cdd4d072c1ad76dcca430a894097eb2e0ea711'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '9cee63ca2cca3e8bc48aae96952492ba8cdc4dad'
+          test "$(git rev-parse HEAD^)" = '81cdd4d072c1ad76dcca430a894097eb2e0ea711'
           diff -u <(printf '%s\n' '.github/qa/qa-fn01-p4-dependencias.py' '.github/workflows/qa-fn01-p4-dependencias-aisladas.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p4-dependencias.py'
@@ -65,7 +65,7 @@ jobs:
           printf '::add-mask::%s\n::add-mask::%s\n' "$password" "$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$password" "$password" "$jwt" >> "$GITHUB_ENV"
           test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
-          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/9cee63ca2cca3e8bc48aae96952492ba8cdc4dad...c1d4bacefdf2a4122c97da522df47202c94946db' > "$RUNNER_TEMP/origen.diff"
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/9cee63ca2cca3e8bc48aae96952492ba8cdc4dad...122e3acfcb360f2dcb4f7b97b3cd7caadc331a9a' > "$RUNNER_TEMP/origen.diff"
           git apply --check "$RUNNER_TEMP/origen.diff"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
