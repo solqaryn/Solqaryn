@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: resolver costeo después de autorizar empresa
+
+- La selección de costeo y proyección se difiere a la operación para conservar el aislamiento cuando MVC crea el controlador antes del filtro.
+- Se conserva la evidencia de la recepción sintética; no hay migración ni modificación del histórico.
+
+
 ## 2026-12-18 — QA-FN-03 P1: selectores de inventario en móvil
 - Agrupa almacén y ubicación en una fila propia en alta y edición de compras y ventas. En pantallas angostas los apila; sin cambios al motor de costeo ni a la validación de la prueba.
 

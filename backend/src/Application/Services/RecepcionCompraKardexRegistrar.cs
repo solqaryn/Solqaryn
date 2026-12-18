@@ -14,14 +14,18 @@ public sealed class RecepcionCompraKardexRegistrar
 {
     private readonly IKardexMovimientoWriter _writer;
     private readonly ICurrentUserService _currentUser;
-    private readonly ICosteoRecepcionConfirmada? _costeo;
+    private readonly ICosteoRecepcionConfirmada? _costeoPredeterminado;
+    private readonly Func<ICosteoRecepcionConfirmada?>? _resolverICosteoRecepcionConfirmada;
+    private ICosteoRecepcionConfirmada? _costeo => _resolverICosteoRecepcionConfirmada is null ? _costeoPredeterminado : _resolverICosteoRecepcionConfirmada();
 
     public RecepcionCompraKardexRegistrar(IKardexMovimientoWriter writer, ICurrentUserService currentUser,
-        ICosteoRecepcionConfirmada? costeo = null)
+        ICosteoRecepcionConfirmada? costeo = null,
+        Func<ICosteoRecepcionConfirmada?>? resolverICosteoRecepcionConfirmada = null)
     {
         _writer = writer ?? throw new ArgumentNullException(nameof(writer));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
-        _costeo = costeo;
+        _costeoPredeterminado = costeo;
+        _resolverICosteoRecepcionConfirmada = resolverICosteoRecepcionConfirmada;
     }
 
     public Task PrepararCosteoConfirmacionAsync() => _costeo?.PrepararAsync() ?? Task.CompletedTask;

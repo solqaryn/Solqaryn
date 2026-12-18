@@ -35,4 +35,26 @@ public sealed class QaCosteoActivationTests
         Assert.Null(QaCosteoActivation.Resolver(true, "Staging", "Staging", Config($"qa-fn03-p1:{Sha}:42", "localhost"), Sha));
         Assert.Null(QaCosteoActivation.Resolver(true, "Staging", "Staging", Config($"qa-fn03-p1:{Sha}:42", migrations: "true"), Sha));
     }
+
+    [Fact]
+    public void Resuelve_despues_del_filtro_y_no_conserva_acceso_si_cambia_la_empresa()
+    {
+        int? empresa = null;
+        var instancia = new object();
+        var resoluciones = 0;
+        var resolver = new QaCosteoActivation(42).Diferir(() => empresa, () =>
+        {
+            resoluciones++;
+            return instancia;
+        });
+        Assert.Null(resolver());
+        empresa = 41;
+        Assert.Null(resolver());
+        Assert.Equal(0, resoluciones);
+        empresa = 42;
+        Assert.Same(instancia, resolver());
+        empresa = null;
+        Assert.Null(resolver());
+        Assert.Equal(1, resoluciones);
+    }
 }

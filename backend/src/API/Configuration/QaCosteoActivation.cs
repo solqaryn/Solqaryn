@@ -24,4 +24,9 @@ public sealed record QaCosteoActivation(int EmpresaId)
     }
 
     public bool IncluyeEmpresa(int? empresaAutorizada) => empresaAutorizada == EmpresaId;
+
+    // El filtro de autorización marca la empresa después de crear el controlador.
+    // No se evalúa ni se guarda el permiso al resolver el constructor.
+    public Func<T?> Diferir<T>(Func<int?> empresaAutorizada, Func<T> resolver) where T : class =>
+        () => IncluyeEmpresa(empresaAutorizada()) ? resolver() : null;
 }

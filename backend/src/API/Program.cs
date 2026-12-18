@@ -222,14 +222,22 @@ else if (QaCosteoActivation.Resolver(isRender, renderEnvironmentContract?.Enviro
     builder.Services.AddScoped<CosteoSalidaPedidoConfirmado>();
     builder.Services.AddScoped<CosteoCompraConfirmada>();
     builder.Services.AddScoped<CosteoRecepcionConfirmada>();
-    builder.Services.AddScoped<ICosteoSalidaPedidoConfirmado>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
-        ? sp.GetRequiredService<CosteoSalidaPedidoConfirmado>() : null!);
-    builder.Services.AddScoped<ICosteoCompraConfirmada>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
-        ? sp.GetRequiredService<CosteoCompraConfirmada>() : null!);
-    builder.Services.AddScoped<ICosteoRecepcionConfirmada>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
-        ? sp.GetRequiredService<CosteoRecepcionConfirmada>() : null!);
-    builder.Services.AddScoped<RecepcionCompraProyeccionExistencias>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
-        ? ActivatorUtilities.CreateInstance<RecepcionCompraProyeccionExistencias>(sp) : null!);
+    builder.Services.AddScoped<Func<ICosteoSalidaPedidoConfirmado?>>(sp => costeoQa.Diferir<ICosteoSalidaPedidoConfirmado>(
+        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+        () => sp.GetRequiredService<CosteoSalidaPedidoConfirmado>()));
+    builder.Services.AddScoped<Func<ICosteoCompraConfirmada?>>(sp => costeoQa.Diferir<ICosteoCompraConfirmada>(
+        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+        () => sp.GetRequiredService<CosteoCompraConfirmada>()));
+    builder.Services.AddScoped<Func<ICosteoRecepcionConfirmada?>>(sp => costeoQa.Diferir<ICosteoRecepcionConfirmada>(
+        () => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+        () => sp.GetRequiredService<CosteoRecepcionConfirmada>()));
+    builder.Services.AddScoped<Func<RecepcionCompraProyeccionExistencias?>>(sp =>
+    {
+        var instancia = new Lazy<RecepcionCompraProyeccionExistencias>(
+            () => ActivatorUtilities.CreateInstance<RecepcionCompraProyeccionExistencias>(sp));
+        return costeoQa.Diferir(() => sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId,
+            () => instancia.Value);
+    });
 }
 
 builder.Services.AddScoped<IReporteVentasService, ReporteVentasService>();

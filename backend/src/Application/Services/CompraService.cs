@@ -24,7 +24,9 @@ public class CompraService : ICompraService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
     private readonly IExistenciaVarianteConcurrencyService? _existenciasFisicas;
-    private readonly ICosteoCompraConfirmada? _costeoCompra;
+    private readonly ICosteoCompraConfirmada? _costeoCompraPredeterminado;
+    private readonly Func<ICosteoCompraConfirmada?>? _resolverICosteoCompraConfirmada;
+    private ICosteoCompraConfirmada? _costeoCompra => _resolverICosteoCompraConfirmada is null ? _costeoCompraPredeterminado : _resolverICosteoCompraConfirmada();
 
     public CompraService(
         ICompraRepository compraRepository,
@@ -40,7 +42,8 @@ public class CompraService : ICompraService
         IAuditoriaService auditoria,
         IKardexMovimientoWriter? kardexMovimientoWriter = null,
         IExistenciaVarianteConcurrencyService? existenciasFisicas = null,
-        ICosteoCompraConfirmada? costeoCompra = null)
+        ICosteoCompraConfirmada? costeoCompra = null,
+        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null)
     {
         _compraRepository = compraRepository;
         _proveedorRepository = proveedorRepository;
@@ -55,7 +58,8 @@ public class CompraService : ICompraService
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
         _existenciasFisicas = existenciasFisicas;
-        _costeoCompra = costeoCompra;
+        _costeoCompraPredeterminado = costeoCompra;
+        _resolverICosteoCompraConfirmada = resolverICosteoCompraConfirmada;
     }
 
     public async Task<CompraDto?> GetByIdAsync(int id)

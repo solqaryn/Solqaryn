@@ -24,7 +24,9 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
-    private readonly RecepcionCompraProyeccionExistencias? _proyeccion;
+    private readonly RecepcionCompraProyeccionExistencias? _proyeccionPredeterminado;
+    private readonly Func<RecepcionCompraProyeccionExistencias?>? _resolverRecepcionCompraProyeccionExistencias;
+    private RecepcionCompraProyeccionExistencias? _proyeccion => _resolverRecepcionCompraProyeccionExistencias is null ? _proyeccionPredeterminado : _resolverRecepcionCompraProyeccionExistencias();
 
     public RecepcionCompraService(
         IRecepcionCompraRepository repository,
@@ -37,7 +39,8 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria,
-        RecepcionCompraProyeccionExistencias? proyeccion = null)
+        RecepcionCompraProyeccionExistencias? proyeccion = null,
+        Func<RecepcionCompraProyeccionExistencias?>? resolverRecepcionCompraProyeccionExistencias = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenes = ordenes ?? throw new ArgumentNullException(nameof(ordenes));
@@ -49,7 +52,8 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
-        _proyeccion = proyeccion;
+        _proyeccionPredeterminado = proyeccion;
+        _resolverRecepcionCompraProyeccionExistencias = resolverRecepcionCompraProyeccionExistencias;
     }
 
     public async Task<PagedResult<RecepcionCompraDto>> GetPagedAsync(RecepcionCompraQueryDto filtro)

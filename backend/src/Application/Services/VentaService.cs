@@ -31,7 +31,9 @@ public partial class VentaService : IVentaService
     private readonly IReservaInventarioRepository? _reservasPedido;
     private readonly IExistenciaVarianteConcurrencyService? _existenciasPedido;
     private readonly IPreparacionPedidoVentaRepository? _preparacionesPedido;
-    private readonly ICosteoSalidaPedidoConfirmado? _costeoPedido;
+    private readonly ICosteoSalidaPedidoConfirmado? _costeoPedidoPredeterminado;
+    private readonly Func<ICosteoSalidaPedidoConfirmado?>? _resolverICosteoSalidaPedidoConfirmado;
+    private ICosteoSalidaPedidoConfirmado? _costeoPedido => _resolverICosteoSalidaPedidoConfirmado is null ? _costeoPedidoPredeterminado : _resolverICosteoSalidaPedidoConfirmado();
 
     public VentaService(
         IVentaRepository ventaRepository,
@@ -54,7 +56,8 @@ public partial class VentaService : IVentaService
         IReservaInventarioRepository? reservasPedido = null,
         IExistenciaVarianteConcurrencyService? existenciasPedido = null,
         IPreparacionPedidoVentaRepository? preparacionesPedido = null,
-        ICosteoSalidaPedidoConfirmado? costeoPedido = null)
+        ICosteoSalidaPedidoConfirmado? costeoPedido = null,
+        Func<ICosteoSalidaPedidoConfirmado?>? resolverICosteoSalidaPedidoConfirmado = null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -68,7 +71,8 @@ public partial class VentaService : IVentaService
         _reservasPedido = reservasPedido;
         _existenciasPedido = existenciasPedido;
         _preparacionesPedido = preparacionesPedido;
-        _costeoPedido = costeoPedido;
+        _costeoPedidoPredeterminado = costeoPedido;
+        _resolverICosteoSalidaPedidoConfirmado = resolverICosteoSalidaPedidoConfirmado;
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
