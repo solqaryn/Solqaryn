@@ -1,4 +1,4 @@
-name: QA-FN-03 P1 - Reversión HTTP de factura interna con costo original
+name: QA-FN-03 P1 - Valoración y anulación de recepciones más regresión de factura
 on:
   push:
     branches: [qa]
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '69d87e2ffc30df0b8cefa321b0611ac37b6663e0' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -41,15 +41,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '69d87e2ffc30df0b8cefa321b0611ac37b6663e0'
+          test "$(git rev-parse HEAD^)" = 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50216240423' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '4b015e2d5344ed04560d8585182568bbbf747270:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50219661401' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '5ad40ba250215a83285bd7e88a993b8d0ea32475:qa:completed:success'
           gh api 'repos/solqaryn/Solqaryn/actions/runs/50218900407' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'c1ebdb9015ba65742263fca1242febbf1bd1f803:qa:completed:success'
-          reference='1bbf48fcee540590b33a1d175d8ec268e39caaf4'
-          parent='69d87e2ffc30df0b8cefa321b0611ac37b6663e0'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50220959452' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c:qa:completed:success'
+          reference='e70ef607782a5d64edd66844dcde698a0a517ce9'
+          parent='a22b40faff66bdcd840d1c2d219d6baf6eaf806c'
           gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
           importar() {
             local ruta="$1" blob="$2" anterior="$3"
@@ -84,19 +85,22 @@ jobs:
 
 
 
-          importar '.github/qa/qa-fn03-p1-factura-api.py' 'ded9e43e63667d910b581f428af83ce98bdd6c10' '-'
+          importar '.github/qa/qa-fn03-p1-factura-api.py' 'fb30db666f6bb35d2c8f815c42096c7b8bb0fa55' '-'
           importar 'backend/src/API/Program.cs' 'dc2852575b311a88b9d550616e5eda2b193eeb1e' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
-          importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'bc5e34a66fe102a7bd504bd677ade0e051503de9' '-'
+          importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'cf4dd470213c4698e63c661c3478437dee438638' '-'
           importar 'backend/src/Application/Interfaces/ICosteoSalidaPedidoConfirmado.cs' 'e25dd855bb13f6f0844c915967d144c568c97c4a' '-'
           importar 'backend/src/Application/Services/DistribucionCosteoVenta.cs' '9e8b44e5430507614e67878265a04a17e144445f' '-'
           importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097' '-'
-          importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '4189289d9338fcdf20999d1ca45588711a0054d5' '71916ab0ebea4e0aa9ef595165cfc49500266455'
+          importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '54971b7b7ec81ae24e4734e398c3287e09af9a95' '71916ab0ebea4e0aa9ef595165cfc49500266455'
           importar 'backend/src/Application/Services/RecepcionCompraService.cs' '1905b8ad9f35bc951f1cefee98366ed9c903ea5b' '722e0bea05ff36625d8a21180ee63bacde680b12'
-          importar 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' '402726bb38e0a5f74ff1609e24d6f80343605580' '5f2fa2fae2774fe28d3da4b922c16dda7546d16d'
+          importar 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' '79c7d71f5319a83ef58e1890b085ee2078979bbe' '5f2fa2fae2774fe28d3da4b922c16dda7546d16d'
           importar 'backend/src/Application/Services/VentaService.cs' '28567a81e497b4b31202d8f24b5e2445557691b0' '4e1e28adc9b6655643777d8002a7863efa9ed2b1'
-          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' 'c0784aa806890f502f1e7a8d5f240208da7b0f95' '-'
-          importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' '4490fabc2763eed8e0ba8a98b7dca9d7c89ef76f' '-'
+          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' '2d5091aa165f397d101af6882226f960be78f800' '-'
+          importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' 'e16804debc519172eea3e6a059b07d34df3a2de7' '-'
           importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' '46d479e82c45a54897234d6268c0c4db3e3320a1' '-'
+          importar 'backend/src/Domain/Entities/VariacionCostoEstandarInventario.cs' 'cc4e8c2a8161a08752bb72c8a11db601ba4b0034' 3ab5e4f8abda9fe0721352630f91ce8742e95850'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs' '286f08a068e63d56ad833e82fe1efed598e50d87' '-'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03VariacionOriginalTests.cs' 'd9cc63861d924dd2baf40b4dee3806d04f7cdd01' '-'
       - name: Facturar por HTTP y conciliar el Kardex real del runner
         env:
           ASPNETCORE_ENVIRONMENT: Development
@@ -133,6 +137,7 @@ jobs:
             cd backend
             dotnet restore Solqaryn.sln
             dotnet build Solqaryn.sln --configuration Release --no-restore
+            dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaFn03RecepcionKardexCosteadaMySqlTests|FullyQualifiedName~QaFn03VariacionOriginalTests'
             dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
           )
           log="$RUNNER_TEMP/qa-p1-api.log"

@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: pruebas dirigidas de Recepciones
+- Candidato importado solo en CI: coste de recepciones, anulación con política cambiada, y regresión FIFO de factura interna. Sin actualización de aplicación en QA ni despliegue.
+
 ## 2026-12-18 — QA-FN-03 P1: prueba de reversión interna
 - Candidato importado solo en CI. Comprueba la reversión por API de una factura interna sin cobros, después de cambiar FIFO a Estándar, conservando costos, saldos y permisos. Sin cambios de aplicación en la rama ni despliegues.
 
