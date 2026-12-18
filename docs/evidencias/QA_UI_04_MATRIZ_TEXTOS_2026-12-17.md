@@ -1,6 +1,6 @@
 # QA-UI-04 — Matriz de textos de SOLQARYN en QA
 
-**Estado: en revisión.** Rama `qa`, inicio 17 de diciembre de 2026 (Honduras). La base de alcance son las 150 rutas únicas de la [matriz de QA-UI-02](./QA_UI_02_COBERTURA_150_RUTAS_2026-12-16.md). No se reabre QA-UI-01 ni QA-UI-02. La existencia de una ruta en esa matriz no acredita calidad lingüística.
+**Estado: cerrado en QA para el alcance documentado.** Rama `qa`, inicio 17 de diciembre de 2026 (Honduras). La base de alcance son las 150 rutas únicas de la [matriz de QA-UI-02](./QA_UI_02_COBERTURA_150_RUTAS_2026-12-16.md). No se reabre QA-UI-01 ni QA-UI-02. La cobertura dirigida no acredita todos los mensajes posibles de una ruta. Consultá el [acta de cierre](./QA_UI_04_ACTA_CIERRE_2026-12-17.md).
 
 | Área | Evidencia que se exige | Inicio |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ La corrida inicial lee código versionado, no datos de clientes, y reporta sólo
 
 Recepciones: [4/4 en QA](https://github.com/solqaryn/Solqaryn/actions/runs/50187141053/job/154774712016), diálogos abiertos y cancelados sin escrituras. Lote Correo, Productos e Inventario: [8 comprobaciones aprobadas de Correo y Productos](https://github.com/solqaryn/Solqaryn/actions/runs/50198845106/job/154814736986) y [2 de Antigüedad](https://github.com/solqaryn/Solqaryn/actions/runs/50199469793/job/154816860033), cero escrituras. Las 10 comprobaciones acreditan sólo los casos medidos.
 
-Se rastrearon las 39 señales restantes en el [glosario](./QA_UI_04_GLOSARIO_2026-12-17.md): 22 con cambios de presentación pendientes de validación, 17 sin cambio de aplicación en los flujos revisados. No se ha certificado el punto completo.
+Se rastrearon las 39 señales restantes en el [glosario](./QA_UI_04_GLOSARIO_2026-12-17.md): 22 con cambios de presentación y 17 sin cambio de aplicación en los flujos revisados. La [verificación final](https://github.com/solqaryn/Solqaryn/actions/runs/50210590793/job/154853825583) pasó 6/6 en navegador sin escrituras y 21/21 pruebas aisladas. El [acta](./QA_UI_04_ACTA_CIERRE_2026-12-17.md) separa estas evidencias y fija el alcance del cierre. Los apartados cronológicos conservan el estado informado en cada corte.
 
 ## Evidencia anterior que se conserva
 

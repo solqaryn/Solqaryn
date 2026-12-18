@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: cierre editorial documentado con 149 pantallas y una redirección, seis casos finales de navegador, 21 pruebas aisladas y cero escrituras de negocio en la verificación final.
 - 2026-12-17 · QA-UI-04: ejecuta el diccionario completo y verifica avisos de Configuración, Plantillas y Suscripciones en QA, sin guardar datos.
 - 2026-12-17 · QA-UI-04: prevalidación documental del compromiso editorial final; sin repetir CI ni cambiar la aplicación.
 - 2026-12-17 · QA-UI-04: aplica la redacción de variantes al rechazo definitivo del formulario general de Productos y prueba ambos avisos y la denegación, sin alterar guardas.
