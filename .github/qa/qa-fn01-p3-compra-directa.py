@@ -55,7 +55,8 @@ def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), me
     if status not in codes:
         detail = str(parsed.get("message") or parsed.get("detail") or parsed.get("title") or "")
         detail = re.sub(r"[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ,.()-]", "", detail)[:220] if stage != "LOGIN" else ""
-        raise RuntimeError(f"{stage} unexpected HTTP {status}: {detail}")
+        fields = ",".join(sorted(str(k) for k in (parsed.get("errors") or {}) if re.fullmatch(r"[a-zA-Z0-9_.\[\]]+", str(k))))
+        raise RuntimeError(f"{stage} unexpected HTTP {status}: {detail} campos={fields[:180]}")
     if status < 300:
         assert parsed.get("success") is True, stage
     print(f"QA_FN01_P3_FIXTURE_STAGE={stage} http={status}", flush=True)
@@ -163,7 +164,7 @@ payment=api(A,"/metodos-pago","METODO",{"codigo":"D"+run[-8:],"nombre":"Contado 
     "tipo":"Efectivo","activo":True},(201,))
 location=api(A,"/ubicaciones-almacen","UBICACION",{"almacenId":w,"codigo":"DIRBIN","nombre":"Casillero QA","tipo":"Bin"},(201,))
 ui=integer(location["id"])
-vals={"proveedorId":supplier,"metodoPago":payment["codigo"],"estadoPago":"Pendiente"}
+vals={"proveedorId":supplier,"proveedorNombre":"Proveedor "+tag+"DIR","metodoPago":payment["codigo"],"estadoPago":"Pendiente"}
 def draft(label,cantidad,precio):
     details={"productoId":p,"productoVarianteId":v,"almacenId":w,"ubicacionAlmacenId":ui,"cantidad":cantidad}
     calc=api(A,"/compras/calcular","VISTA_"+label,{"proveedorId":supplier,"detalles":[dict(details,precioUnitario=precio)]})

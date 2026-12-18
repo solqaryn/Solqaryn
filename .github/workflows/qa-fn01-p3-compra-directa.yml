@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   compra-directa-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '3f060a6de25dd670e3e669612f756b8667b7365c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'baa35fa0293c5f2068627c53141639ff9e00fb04'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '3f060a6de25dd670e3e669612f756b8667b7365c'
+          test "$(git rev-parse HEAD^)" = 'baa35fa0293c5f2068627c53141639ff9e00fb04'
           diff -u <(printf '%s\n' '.github/qa/qa-fn01-p3-compra-directa.py' '.github/workflows/qa-fn01-p3-compra-directa.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p3-compra-directa.py'
