@@ -259,17 +259,32 @@ assert history["id"]==ei
 log("EVALUACION_HISTORICA_TRAS_ANULAR","PERSISTE")
 rep=api(A,f"/compras/reportes/detalle?proveedorId={pro}","REPORTE_RECEPCION_ANULADA")
 assert len(rep["items"])==1
-log("REPORTE_EVALUACION_VIGENTE",str(rep["items"][0].get("fechaRecepcionEvaluadaUtc") is not None).upper())
+assert rep["items"][0].get("fechaRecepcionEvaluadaUtc") is None
+log("REPORTE_EXCLUYE_EVALUACION_ANULADA","PASS")
 
 ext=expediente(A,"DEP",10)
 p,v,w,ri,rd,fi,_=ext
 rec=api(A,f"/recepciones-compra/{ri}","RELEER_RECEPCION_DEP")
 oi=integer(rec["ordenCompraId"])
+action(A,"recepciones-compra",ri,"anular","RECEPCION_CON_FACTURA_SIN_OTRO_RESPALDO",codes=(400,409,422))
+action(A,"ordenes-compra",oi,"cancelar","ORDEN_CON_RECEPCION",codes=(400,409,422))
+log("ORDEN_Y_RECEPCION_DEPENDIENTES_BLOQUEADAS","PASS")
 dev=borrador(A,ext,2,"DEV_BORRADOR")
 did=integer(dev["id"])
 noauth("devoluciones-proveedor",did,"anular")
 confirmar(A,dev,"DEV_CONFIRMADA")
 stock(A,v,w,8,0)
+linked=api(A,"/notas-credito-proveedor","NOTA_DE_DEVOLUCION",{
+    "numeroNotaCredito":tag+"LNK","facturaProveedorId":fi,"devolucionProveedorId":did,"fechaEmisionUtc":utc(),
+    "moneda":"HNL","motivo":"Nota vinculada aislada","subtotalCredito":200,"impuestoCredito":0},(201,))
+lid=integer(linked["id"])
+status(action(A,"notas-credito-proveedor",lid,"registrar","REGISTRO_NOTA_VINCULADA"),2,"Registrada")
+action(A,"devoluciones-proveedor",did,"anular","DEVOLUCION_CON_NOTA_VIGENTE",codes=(400,409,422))
+action(A,"facturas-proveedor",fi,"anular","FACTURA_CON_NOTA_Y_DEV",codes=(400,409,422))
+assert audit(A,"DevolucionProveedor",did,"Anular")==0
+stock(A,v,w,8,0)
+status(action(A,"notas-credito-proveedor",lid,"anular","ANULAR_NOTA_VINCULADA"),3,"Anulada")
+log("DEVOLUCION_NOTA_REGISTRADA","PASS")
 action(A,"recepciones-compra",ri,"anular","RECEPCION_CON_POSTERIOR",codes=(400,409,422))
 status(api(A,f"/recepciones-compra/{ri}","RECEPCION_SIGUE_RECIBIDA"),2,"Recibida")
 stock(A,v,w,8,0)
@@ -303,10 +318,10 @@ note_result=action(A,"notas-credito-proveedor",ni,"anular","NOTA_CON_APLICACION"
 if note_result is not None: status(note_result,3,"Anulada")
 assert api(A,f"/cuentas-por-pagar/{ci}","CXP_NO_CASCADA_NOTA")["saldo"]==900
 log("NOTA_CON_APLICACION","PERMITIDA" if note_result is not None else "BLOQUEADA")
-inv_result=action(A,"facturas-proveedor",fi,"anular","FACTURA_CON_CXP",codes=(200,400,409,422))
-if inv_result is not None: status(inv_result,3,"Anulada")
+action(A,"facturas-proveedor",fi,"anular","FACTURA_CON_CXP",codes=(400,409,422))
+status(api(A,f"/facturas-proveedor/{fi}","FACTURA_SIGUE_REGISTRADA"),2,"Registrada")
 assert api(A,f"/cuentas-por-pagar/{ci}","CXP_NO_CASCADA_FACTURA")["saldo"]==900
-log("FACTURA_CON_CXP","PERMITIDA" if inv_result is not None else "BLOQUEADA")
+log("FACTURA_CON_CXP_BLOQUEADA","PASS")
 reversal={"idempotencyKey":payload["idempotencyKey"],"motivo":"Reversión documental aislada","fechaReversionUtc":utc()}
 for label in ("REVERTIR_CREDITO","REINTENTAR_REV_CREDITO"):
     cp=api(A,f"/cuentas-por-pagar/{ci}/aplicaciones/revertir",label,reversal)
@@ -315,9 +330,8 @@ for label in ("ANULAR_CXP","REINTENTAR_CXP"):
     status(action(A,"cuentas-por-pagar",ci,"anular",label,{"fechaAnulacionUtc":utc()}),4,"Anulada")
 stock(A,v,w,10,0)
 log("CXP_APLICACION_EXPLICITA_REVERSIBLE","PASS")
-order_result=action(A,"ordenes-compra",oi,"cancelar","ORDEN_CON_RECEPCION",codes=(200,400,409,422))
-if order_result is not None: status(order_result,4,"Cancelada")
-log("ORDEN_CON_RECEPCION","PERMITIDA" if order_result is not None else "BLOQUEADA")
+for label in ("ANULAR_FACTURA_SIN_CXP","REINTENTAR_FACTURA"):
+    status(action(A,"facturas-proveedor",fi,"anular",label),3,"Anulada")
 status(api(A,f"/recepciones-compra/{ri}","RECEPCION_NO_CASCADA"),2,"Recibida")
-
-log("DIAGNOSTICO_DEPENDENCIAS","COMPLETE")
+assert audit(A,"FacturaProveedor",fi,"Anular")==1
+log("REGRESION_DEPENDENCIAS","PASS")
