@@ -98,6 +98,27 @@ describe('QA-UI-01 lote 11: seguridad del formulario de Productos', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/productos']);
   });
 
+  it.each([
+    ['No puedes convertir el producto a variantes comerciales mientras la variante técnica tenga existencias. Ajusta primero su stock a cero.', 'No puedes convertir el producto a variantes comerciales mientras la variante técnica tenga existencias. Primero ajusta sus existencias a cero.'],
+    ['La variante técnica requiere stock/umbral no negativos, costo no negativo y precio mayor que cero.', 'En la variante técnica, las existencias, el umbral y el costo no pueden ser negativos. El precio debe ser mayor que cero.'],
+  ])('muestra la redacción de variantes ante un rechazo definitivo: %s', async (original, esperado) => {
+    const component = preparar();
+    producto.create.mockReturnValueOnce(throwError(() => ({ status: 400, error: { message: original } })));
+    await component.submit();
+    expect(producto.create).toHaveBeenCalledTimes(1);
+    expect(component.errorMessage()).toBe(esperado);
+    expect(component.resultadoIncierto()).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('conserva el aviso de autorización sin mostrar el mensaje del servidor', async () => {
+    const component = preparar();
+    producto.create.mockReturnValueOnce(throwError(() => ({ status: 403, error: { message: 'Denegado' } })));
+    await component.submit();
+    expect(component.errorMessage()).toBe('No tienes autorización vigente para guardar este producto.');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('bloquea edición cuando no se recupera el producto y nunca cambia a creación', async () => {
     const component = preparar('25');
     producto.getById.mockReturnValueOnce(throwError(() => ({ status: 404 })));

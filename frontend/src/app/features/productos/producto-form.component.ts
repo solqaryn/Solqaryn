@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -641,7 +642,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
         this.saving.set(false);
         this.errorMessage.set(status === 401 || status === 403
           ? 'No tienes autorización vigente para guardar este producto.'
-          : (err?.error?.message ?? 'No se pudo guardar el producto y sus variantes.'));
+          : mensajeVisible('variantes', err?.error?.message ?? 'No se pudo guardar el producto y sus variantes.'));
       }
     });
   }
