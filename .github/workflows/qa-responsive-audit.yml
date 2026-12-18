@@ -156,6 +156,7 @@ jobs:
       ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
       Database__ServerVersion: '8.4.0'
       Database__ApplyMigrationsOnStartup: 'true'
+      SOLQARYN_QA_SWEEP_DEVOLUCION_FIXTURE: '1'
       Jwt__Issuer: 'Solqaryn.API'
       Jwt__Audience: 'Solqaryn.Frontend'
       Jwt__ExpiraMinutos: '120'

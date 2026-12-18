@@ -225,8 +225,11 @@ if (trazaQa is not null)
 var devolucionQa = QaDevolucionProveedorActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
     builder.Environment.EnvironmentName, builder.Configuration, Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"));
 var devolucionLocal = Environment.GetEnvironmentVariable("SOLQARYN_FN01_P1_LOCAL_FIXTURE") == "1";
-if (devolucionLocal && (isRender || !builder.Environment.IsDevelopment() ||
-    Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") != "1" ||
+var devolucionBarridoLocal = Environment.GetEnvironmentVariable("SOLQARYN_QA_SWEEP_DEVOLUCION_FIXTURE") == "1";
+var devolucionFixture = devolucionLocal || devolucionBarridoLocal;
+if (devolucionFixture && (isRender || !builder.Environment.IsDevelopment() ||
+    (devolucionLocal && Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") != "1") ||
+    (devolucionBarridoLocal && Environment.GetEnvironmentVariable("CI") != "true") ||
     Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
     Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "solqaryn/Solqaryn" ||
     Environment.GetEnvironmentVariable("GITHUB_REF") != "refs/heads/qa" ||
@@ -239,7 +242,7 @@ builder.Services.AddScoped<DevolucionProveedorOperacionFisica>(sp =>
     var db = sp.GetRequiredService<AppDbContext>();
     return new DevolucionProveedorOperacionFisica(
         () => db.AuthorizedEmpresaId,
-        empresa => devolucionLocal || devolucionQa?.IncluyeEmpresa(empresa) == true,
+        empresa => devolucionFixture || devolucionQa?.IncluyeEmpresa(empresa) == true,
         new DevolucionProveedorBloqueoOrigen(db),
         new DevolucionProveedorExistenciaMaterializador(sp.GetRequiredService<IExistenciaVarianteConcurrencyService>()),
         new DevolucionProveedorKardexRegistrar(sp.GetRequiredService<IKardexMovimientoWriter>(),
