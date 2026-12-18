@@ -1,8 +1,12 @@
-# QA-UI-01 — Lote 33 transferencias LIVE
+# QA-UI-01 — Lote 33: transferencias en QA
+
+**Lectura vigente para QA-FN-03 (17 de diciembre de 2026, Honduras).** Recorrido positivo de transferencias cerrado: solicitud, aprobación, despacho y recepción, conciliación 11/11 e identidad A/B. Cancelación en tránsito y recepción con diferencias tienen cobertura causal de backend; no se presentan como mutaciones LIVE positivas de esta acta.
+
+Ver la [conciliación documental de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md) para distinguir cierres, límites y pendientes. Los estados y conteos de la cronología corresponden a la fecha de cada ejecución.
 
 ## 2026-12-14 Honduras — Lote 33 CERTIFICADO integralmente: transferencias de inventario
 
-**Dictamen vigente: 89/150 rutas CERTIFICADAS (59,33 %), 61 NO CERTIFICADAS; 54/54 prioritarias.** Lotes 01–33 cerrados en el alcance QA-UI-01. Se incorporan exclusivamente `/inventario/transferencias/nueva`, `/inventario/transferencias/1` y `/inventario/transferencias/1/editar`; se conservan las 86 certificaciones anteriores.
+**Dictamen registrado en ese corte: 89/150 rutas CERTIFICADAS (59,33 %), 61 NO CERTIFICADAS; 54/54 prioritarias.** Lotes 01–33 cerrados en el alcance QA-UI-01. Se incorporan exclusivamente `/inventario/transferencias/nueva`, `/inventario/transferencias/1` y `/inventario/transferencias/1/editar`; se conservan las 86 certificaciones anteriores.
 
 - Run [49291771830](https://github.com/solqaryn/Solqaryn/actions/runs/49291771830), intento 1, SHA `c7a188c28243e82affa3303658be4cbed3ce31ae`, SUCCESS; causal 151660794890 y residual 151660857018 SUCCESS. Scope Lock, sintaxis y referencias semánticas PASS. Identidad inicial y final iguales: backend `f56ef7baddc72578255e8bc346625480dfa5ecbc`, frontend `c7a188c28243e82affa3303658be4cbed3ce31ae`. CI causal 49228912514 / `2e7325e049fb275408ed15964eaddf7248034078` SUCCESS (2836/2836 backend, 34/34 unitarias de inventario, 105/105 visuales, 2400/2400 barrido y smoke). Comparación del SHA causal al SHA LIVE: únicamente arneses, workflow y documentación; no cambia código de aplicación ni esquema.
 - Alta UI 201 y edición 200 con relectura; detalle y transiciones Solicitar, Aprobar, Despachar y Recibir PASS. Trece sondas de acceso aprobadas (incluidas tres de datos de prueba, ocho de documento y dos anónimas); empresa B aislada y de solo lectura, denegaciones 403/404 y 401. Geometría LIVE 48/48 en 16 anchos por ruta; EXPLAIN 11/11 y once conciliaciones físicas MySQL PASS, incluidas dos existencias, documento/línea recibida, Kardex de salida/entrada correlacionados y ausencia de datos en B. REQUIRED y revocación doble PASS. Cero empresas existentes afectadas y cero operaciones de proveedores.

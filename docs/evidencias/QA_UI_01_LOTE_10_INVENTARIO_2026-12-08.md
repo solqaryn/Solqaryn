@@ -1,4 +1,8 @@
-# QA-UI-01 — Lote 10: inventario
+# QA-UI-01 — Lote 10: listados, modales y operaciones verificadas de inventario
+
+**Lectura vigente para QA-FN-03 (17 de diciembre de 2026, Honduras).** La cobertura funcional del lote 10 sigue aprobada en su alcance, incluidos Kardex y el ciclo físico de ajuste/anulación. Los lotes posteriores añaden evidencia directa de rutas y persistencia; no se confunden ejecuciones en MySQL descartable con QA desplegado.
+
+Ver la [conciliación documental de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md) para distinguir cierres, límites y pendientes. Los estados y conteos de la cronología corresponden a la fecha de cada ejecución.
 
 ## 2026-12-08 Honduras — Certificación del listado de Productos, lote 11
 

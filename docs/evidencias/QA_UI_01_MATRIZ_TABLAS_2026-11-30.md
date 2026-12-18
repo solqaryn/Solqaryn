@@ -1,5 +1,7 @@
 # QA-UI-01 — Subpunto 2: tablas pobladas y operaciones adicionales
 
+**Inventario:** para el estado posterior de existencias, movimientos, costeo, transferencias, conteos, reservas, Kardex y trazabilidad, consultar la [conciliación documental de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md). Los cortes antiguos no constituyen pendientes nuevos.
+
 ## 2026-12-06 Honduras — Titularidad de factura certificada; siguiente lectura segura
 
 [Run 47696123916](https://github.com/solqaryn/Solqaryn/actions/runs/47696123916), SHA `9d18a12b32481f72a416c6d8d6e89624f55e1b04`: plan 146229390309, navegador 146229507164 y cierre 146230520947 SUCCESS. [JUnit 16006767865](https://github.com/solqaryn/Solqaryn/actions/runs/47696123916/artifacts/16006767865) descargado, SHA-256 `f9815d351616d0638ab3ff11f2839a3d235ca8fb88f488f7d731bff9ace8b733` verificado localmente, 1 caso, cero fallos/errores/omisiones. Guard anónimo sin intención ni peticiones de negocio, lector real, factura ajena 404, propia 200, acciones ocultas, guard de pagos, aislamiento, restauración e integridad PASS. El plan acredita las siete descargas y 32 comprobaciones responsive anteriores sin repetirlas. Los dos intentos fallidos anteriores quedan resueltos en ese alcance. Certificación causal del alcance ejercitado; no de la ruta integral.
@@ -69,7 +71,7 @@ Alcance: rama qa, modo QA_MANUAL_OWNER. Inicio autorizado por el propietario el 
 | Usuarios, roles, permisos, auditoría, configuración y cargas masivas | Tablas internas aplicables, valores y operaciones | Por reconciliar |
 | Compras y documentos relacionados | Tablas de solicitudes, órdenes, compras, recepciones, facturas, devoluciones, notas de crédito y evaluaciones | Por reconciliar |
 | Ventas y documentos relacionados | Tablas de ventas, cotizaciones, pedidos, preparaciones, devoluciones, notas de crédito y facturas | Por reconciliar |
-| Inventario | Movimientos, costeo, transferencias, conteos, ajustes, existencias y trazabilidad | Por reconciliar |
+| Inventario | Movimientos, costeo, transferencias, conteos, ajustes, existencias y trazabilidad | Conciliado documentalmente; ver [estado vigente y límites de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md) |
 | Finanzas y reportes | Cuentas, asientos, períodos, centros de costo, estados financieros, bancos y reportes | Por reconciliar |
 | Otras superficies y tablas anidadas | Inventariar según catálogo efectivo de 150 rutas, distinguir no aplica con evidencia | Por reconciliar |
 

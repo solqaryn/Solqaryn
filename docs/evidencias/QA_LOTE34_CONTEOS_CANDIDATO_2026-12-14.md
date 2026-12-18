@@ -1,4 +1,8 @@
-# Lote 34 — Conteos físicos de inventario (CANDIDATO)
+# Lote 34 — Ejecuciones previas de conteos (histórico)
+
+**Lectura vigente para QA-FN-03 (17 de diciembre de 2026, Honduras).** Conteo cerrado en el alcance del lote 34: conteo ciego hasta aprobación y ajuste borrador idempotente; 12/12 conciliaciones. No se confirmó ese ajuste del conteo: ese encadenamiento permanece en P2. Ver [acta de cierre](./QA_LOTE34_CONTEOS_2026-12-14.md).
+
+Ver la [conciliación documental de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md) para distinguir cierres, límites y pendientes. Este archivo conserva evidencia de preparación o recuperación, no reemplaza el cierre posterior. Los estados y conteos de la cronología corresponden a la fecha de cada ejecución.
 
 ## 2026-12-14 Honduras — Lote 34: sincronización real de catálogos en navegador
 

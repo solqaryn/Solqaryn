@@ -1,8 +1,12 @@
-# Evidencia QA-UI-01 — Lote 34: conteos de inventario
+# QA-UI-01 — Lote 34: conteos en QA
+
+**Lectura vigente para QA-FN-03 (17 de diciembre de 2026, Honduras).** Conteo cerrado en el alcance del lote 34: conteo ciego hasta aprobación y ajuste borrador idempotente; 12/12 conciliaciones. No se confirmó ese ajuste del conteo: ese encadenamiento permanece en P2.
+
+Ver la [conciliación documental de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md) para distinguir cierres, límites y pendientes. Los estados y conteos de la cronología corresponden a la fecha de cada ejecución.
 
 ## 2026-12-14 Honduras — Lote 34 CERTIFICADO integralmente: conteos físicos de inventario
 
-**Dictamen vigente: 92/150 rutas CERTIFICADAS (61,33 %), 58 NO CERTIFICADAS; 54/54 prioritarias.** Lotes 01–34 cerrados en el alcance QA-UI-01. Se incorporan exclusivamente `/inventario/conteos/nuevo`, `/inventario/conteos/1` y `/inventario/conteos/1/editar`; se preservan las 89 certificaciones anteriores.
+**Dictamen registrado en ese corte: 92/150 rutas CERTIFICADAS (61,33 %), 58 NO CERTIFICADAS; 54/54 prioritarias.** Lotes 01–34 cerrados en el alcance QA-UI-01. Se incorporan exclusivamente `/inventario/conteos/nuevo`, `/inventario/conteos/1` y `/inventario/conteos/1/editar`; se preservan las 89 certificaciones anteriores.
 
 - Run [49308281069](https://github.com/solqaryn/Solqaryn/actions/runs/49308281069), intento 1, SHA `a5ea0e8b8707b78e894d2f14eea3fdea5aece5dd`, SUCCESS; causal 151718576562 y residual 151718661807 SUCCESS. Scope Lock, sintaxis, referencias semánticas, diez pruebas del verificador y EXPLAIN 12/12 PASS. CI causal 49294476687, SHA `c7bccbda0e1221236060384dc50ca1bf40d6a9aa`, SUCCESS: 2836/2836 backend, 45/45 inventario, 138/138 agrupadas, 105/105 visuales, barrido responsive y smoke. Delta causal a LIVE exclusivamente cinco archivos de arnés/workflow y tres documentos; aplicación y esquema equivalentes.
 - Identidad QA inicial y final iguales: backend `1be1c8b462a1d8eeb9db5b9b4b354cae0400b5af`, frontend `a5ea0e8b8707b78e894d2f14eea3fdea5aece5dd`. Catálogos API/navegador y ubicación PASS, alta 201 y edición 200 con relectura, modo ciego, captura, inicio, cierre, aprobación y ajuste borrador idempotente PASS. Dieciséis sondas RBAC (tres fixture, diez documento, dos anónimas, una ajuste) y tres rutas anónimas bloqueadas; ocho solicitudes externas bloqueadas. Conciliaciones físicas 12/12: documento aprobado, línea, snapshot 12, captura 9, diferencia -3, vínculo único a ajuste borrador, cantidad objetivo 9, stock 12 intacto, cero Kardex de ajuste y aislamiento B. Doble revocación PASS; cero empresas existentes objetivo y cero operaciones con proveedores.

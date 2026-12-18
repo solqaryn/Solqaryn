@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-FN-03: concilia actas y matrices de inventario en QA, separa la cronología de los cierres vigentes y deja explícitos los tres pendientes técnicos y el acta final. Sólo documentación.
 - 2026-12-17 · QA-UI-04: cierre editorial documentado con 149 pantallas y una redirección, seis casos finales de navegador, 21 pruebas aisladas y cero escrituras de negocio en la verificación final.
 - 2026-12-17 · QA-UI-04: ejecuta el diccionario completo y verifica avisos de Configuración, Plantillas y Suscripciones en QA, sin guardar datos.
 - 2026-12-17 · QA-UI-04: prevalidación documental del compromiso editorial final; sin repetir CI ni cambiar la aplicación.

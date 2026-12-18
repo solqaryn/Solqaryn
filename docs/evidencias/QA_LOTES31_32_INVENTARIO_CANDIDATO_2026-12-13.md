@@ -1,8 +1,12 @@
-# QA — Candidato LIVE lotes 31 y 32
+# QA-UI-01 — Lotes 31 y 32: ajustes y existencias en QA
+
+**Lectura vigente para QA-FN-03 (17 de diciembre de 2026, Honduras).** Los lotes 31 y 32 están cerrados en su alcance por evidencia funcional LIVE y regresión causal; las reaperturas visuales que figuran abajo son cortes históricos. El lote 33 cerró después en su [acta de transferencias](./QA_LOTE33_TRANSFERENCIAS_2026-12-14.md).
+
+Ver la [conciliación documental de QA-FN-03](./QA_FN_03_CONCILIACION_DOCUMENTAL_2026-12-17.md) para distinguir cierres, límites y pendientes. Los estados y conteos de la cronología corresponden a la fecha de cada ejecución.
 
 ## 2026-12-14 Honduras — Lotes 01–32 CERTIFICADOS; revalidación visual de existencias cerrada
 
-**Dictamen vigente: 86/150 rutas CERTIFICADAS (57,33 %), 64 NO CERTIFICADAS; 54/54 prioritarias.** Lote 32 recupera íntegramente sus dos certificaciones; lotes 01–31 preservados. Sin brechas activas en el alcance de los lotes 01–32.
+**Dictamen registrado en ese corte: 86/150 rutas CERTIFICADAS (57,33 %), 64 NO CERTIFICADAS; 54/54 prioritarias.** Lote 32 recupera íntegramente sus dos certificaciones; lotes 01–31 preservados. Sin brechas activas en el alcance de los lotes 01–32.
 
 - Run [49228912514](https://github.com/solqaryn/Solqaryn/actions/runs/49228912514), intento 1, SHA `2e7325e049fb275408ed15964eaddf7248034078`, SUCCESS: plan 151447938815, higiene/Scope Lock 151448053233, backend 151448053164 (2836/2836), frontend 151448053154 (34/34 inventario, 127/127 suite agrupada, 105/105 visuales), smoke 151448053117 y cuatro grupos responsive 151448053263, 151448053360, 151448053376, 151448053443 SUCCESS.
 - Verificación independiente de los cuatro ZIP descargados, con CRC íntegros y SHA-256 coincidentes con los metadatos: 16725276245 (89ec9c464f060b36ed2387282aed098cd9d284815f06ac0f254af50174673f1c), 16725196410 (bd1620c6fa23dbb079238044d5593a6e01fe078fa63cdb9e3123925e5bfce11e), 16724692471 (4de4218950774eee616835de0e9abd7a4f6e17a12972bc4c91be98d30090b3d6), 16724338291 (be54bb2f582790a2e6c968c6608a46ae2a4c1b286bd7fce2c02a94a727fe96fe). Dieciséis JSON del SHA exacto, 150 rutas únicas por ancho, 2400/2400 PASS. Existencias alta y edición 32/32 PASS, incluidos ambos controles que fallaban a 1024 px. Ajustes 48/48 y transferencias 48/48 PASS.
