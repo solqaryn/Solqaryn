@@ -15,10 +15,10 @@ instance=os.environ["QA_MYSQL_CLIENT"]
 assert re.fullmatch(r"[a-f0-9]{64}",instance)
 rid=os.environ["GITHUB_RUN_ID"]
 assert re.fullmatch(r"[0-9]{1,15}",rid)
-tag="P3L"+rid
+tag="P3L50346114305"
 names=("qa-fn03-p3-5a458376b5-a","qa-fn03-p3-5a458376b5-b")
-dual="qap3ab"+rid
-only="qap3a"+rid
+dual="qap3ab50346114305"
+only="qap3a50346114305"
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -95,43 +95,7 @@ def identity():
 
 
 
-def seed(tenant, mark):
-    data = sql(f"""START TRANSACTION;
-    UPDATE Empresas SET Rtn=CONCAT('08011999',LPAD({tenant},6,'0')),Direccion='Dirección QA aislada' WHERE Id={tenant};
-    INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'HNL','America/Tegucigalpa','{{}}','{{}}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-    ON DUPLICATE KEY UPDATE Moneda='HNL';
-    INSERT INTO TipoClientes (EmpresaId,Codigo,Nombre,NombreNormalizado,ColorHex,EsSistema,Activo,Eliminado,Orden,EsPredeterminado,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'{mark}','{mark}','{mark}','#FFFFFF',0,1,0,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @tipo=LAST_INSERT_ID();
-    INSERT INTO Clientes (EmpresaId,TipoClienteId,Nombre,Activo,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@tipo,'{mark}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @cliente=LAST_INSERT_ID();
-    INSERT INTO Categorias (EmpresaId,Nombre,Activa,Eliminada,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'{mark}',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @cat=LAST_INSERT_ID();
-    INSERT INTO Sucursales (EmpresaId,Codigo,Nombre,Activa,Eliminado,ZonaHoraria,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'{mark}','{mark}',1,0,'America/Tegucigalpa',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @s=LAST_INSERT_ID();
-    INSERT INTO Almacenes (SucursalId,Codigo,Nombre,Tipo,Activo,Eliminado,FechaCreacion,FechaActualizacion)
-    VALUES (@s,'{mark}','{mark}',1,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @w=LAST_INSERT_ID();
-    INSERT INTO Productos (EmpresaId,CategoriaId,Nombre,Marca,Modelo,TipoInventario,Cantidad,Costo,Precio,UmbralStockBajo,Activo,EsDestacado,Eliminado,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@cat,'{mark}','','',1,0,100,160,1,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @p=LAST_INSERT_ID();
-    INSERT INTO ProductoVariantes (EmpresaId,ProductoId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@p,'{mark}',0,1,100,160,1,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @v=LAST_INSERT_ID();
-    INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@v,@w,0,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @instante=UTC_TIMESTAMP(6);
-    UPDATE PoliticasCosteoInventario SET VigenteHastaUtc=@instante WHERE EmpresaId={tenant} AND VigenteHastaUtc IS NULL;
-    INSERT INTO PoliticasCosteoInventario (EmpresaId,EmpresaConfiguracionId,Metodo,VigenteDesdeUtc,Motivo,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},NULL,2,@instante,'QA P3 FIFO',@instante,@instante);
-    COMMIT;
-    SELECT @cliente,@p,@v,@w;""").split("\t")
-    assert len(data) == 4 and all(v.isdigit() and int(v) > 0 for v in data), "Fixture incompleto"
-    return tuple(map(int, data))
+
 def api(tenant, path, label, payload=None, codes=(200,), method=None):
     return request(path,label,payload,token,tenant,codes,method)
 def ids(s, length):
@@ -140,25 +104,6 @@ def ids(s, length):
     return tuple(map(int,xs))
 def stock(t,v,w,physical,reserved):
     assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={v} AND AlmacenId={w} AND UbicacionAlmacenId IS NULL;")==f"{physical}\t{reserved}"
-def preparar(t, suffix):
-    mark=tag+suffix
-    assert api(t,f"/tenant-context/{t}","CONTEXTO_"+suffix)["empresaId"]==t
-    c,p,v,w=seed(t,mark)
-    cfg=api(t,f"/trazabilidad-inventario/variantes/{v}/configuracion","POLITICA_"+suffix,{"controlaLote":True,"controlaNumeroSerie":True},method="PUT")
-    assert cfg["controlaLote"] and cfg["controlaNumeroSerie"]
-    lot=integer(api(t,"/trazabilidad-inventario/lotes","LOTE_"+suffix,{"productoVarianteId":v,"codigo":mark+"-LOTE"},(201,))["id"])
-    ser=integer(api(t,"/trazabilidad-inventario/series","SERIE_"+suffix,{"productoVarianteId":v,"loteInventarioId":lot,"numeroSerie":mark+"-SERIE"},(201,))["id"])
-    proveedor=integer(api(t,"/proveedores","PROVEEDOR_"+suffix,{"nombre":"Proveedor "+mark},(200,201))["id"])
-    orden=api(t,"/ordenes-compra","ORDEN_"+suffix,{"proveedorId":proveedor,"moneda":"HNL","detalles":[{"productoId":p,"productoVarianteId":v,"cantidadOrdenada":1,"precioUnitario":100}]},(200,201))
-    oid,od=integer(orden["id"]),integer(orden["detalles"][0]["id"])
-    for step in ("enviar-aprobacion","aprobar"):
-        api(t,f"/ordenes-compra/{oid}/{step}",step,{})
-    rec=api(t,"/recepciones-compra","RECEPCION_BORRADOR_"+suffix,{"ordenCompraId":oid,"detalles":[{"ordenCompraDetalleId":od,"almacenId":w,"cantidadRecibida":1,"cantidadDanada":0,"cantidadSobrante":0,"cantidadFaltante":0}]},(200,201))
-    return c,p,v,w,lot,ser,integer(rec["id"]),integer(rec["detalles"][0]["id"])
-
-def recepcion_payload(d,l,s):
-    return {"detalles":[{"recepcionCompraDetalleId":d,"partidas":[{"loteId":l,"serieId":s,"cantidad":1}]}]}
-
 
 def nombres():
     return ",".join("'"+n+"'" for n in names)
@@ -192,110 +137,70 @@ COMMIT;""")
 identity()
 assert number("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial';")==1
 A=int(os.environ["P3_EMPRESA_A"]); B=int(os.environ["P3_EMPRESA_B"])
-assert A>187 and B>187 and A!=B
-assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={A} AND BINARY Nombre='{names[0]}' AND Activa=1;")==1
-assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={B} AND BINARY Nombre='{names[1]}' AND Activa=1;")==1
-assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ('{dual}','{only}');")==0
-for table in ("Clientes","Productos","ProductoVariantes","ExistenciasVariante","MovimientosInventario","Roles","UsuarioEmpresas","PartidasTrazabilidadComercial","TransicionesTrazabilidadComercial","ConfigEmpresas"):
-    assert number(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId IN ({A},{B});")==0,table
+assert (A,B)==(189,190)
+for tenant, expected_name in zip((A,B),names):
+    assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre='{expected_name}' AND Activa=0;")==1
+assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id IN ({A},{B}) AND BINARY Nombre IN ({nombres()}) AND Activa=0;")==2
+assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ('{dual}','{only}') AND Activo=0 AND Bloqueado=1;")==2
+assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
+assert number(f"SELECT COUNT(*) FROM PartidasTrazabilidadComercial WHERE EmpresaId IN ({A},{B});")==2
 before=huella_no_fixtures()
-codes=("COMPRAS.VER","COMPRAS.CREAR","COMPRAS.CONFIRMAR","COMPRAS.APROBAR","PROVEEDORES.CREAR",
-       "VENTAS.VER","VENTAS.CREAR","VENTAS.CONFIRMAR","VENTAS.APROBAR","VENTAS.ANULAR",
-       "MOVIMIENTOSINVENTARIO.VER","MOVIMIENTOSINVENTARIO.CREAR","MOVIMIENTOSINVENTARIO.EDITAR","INVENTARIO.VER","METODOSPAGO.CREAR")
-perms=[number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0") for code in codes]
-assert len(set(perms))==len(codes) and all(k>0 for k in perms)
-def membresias():
-    pa,pb=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
-    ha,hb=clave_en_memoria(dual,pa),clave_en_memoria(only,pb)
-    stmts=["START TRANSACTION;"]
-    for side,empresa in (("a",A),("b",B)):
-        nm=dual+side
-        stmts.extend([f"INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion) VALUES ('{nm}','{nm.upper()}','Fixture temporal P3 QA',0,0,1,{empresa},1,0,UTC_TIMESTAMP(6));",f"SET @r{side}=LAST_INSERT_ID();"])
-        stmts.extend(f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@r{side},{perm});" for perm in perms)
-    for usr,h,bind in ((dual,ha,True),(only,hb,False)):
-        stmts.extend([f"INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion) VALUES ('{usr}','{usr}','{h}',@ra,1,0,0,UTC_TIMESTAMP(6));",
-                      "SET @u=LAST_INSERT_ID();",f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@u,{A},@ra,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"])
-        if bind:
-            stmts.append(f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@u,{B},@rb,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
-    stmts.append("COMMIT;")
-    sql("\n".join(stmts))
-    aa=request("/auth/login","LOGIN_DOBLE",{"nombreUsuario":dual,"password":pa})["token"]
-    outsider=request("/auth/login","LOGIN_SOLO_A",{"nombreUsuario":only,"password":pb})["token"]
-    assert request(f"/tenant-context/{A}","CUENTA_SOLO_A_AUTORIZADA",token=outsider,tenant=A)["empresaId"]==A
-    request(f"/tenant-context/{B}","CUENTA_SIN_MEMBRESIA_EN_B",token=outsider,tenant=B,codes=(403,404))
-    for k in (A,B):
-        cargo=request(f"/tenant-context/{k}","ROL_MINIMO_QA",token=aa,tenant=k)
-        assert cargo["empresaId"]==k and cargo["esAdministrador"] is False
-    return aa
-
+def original(t,suffix):
+    return ids(sql(f"""SELECT x.Id,x.ProductoVarianteId,x.AlmacenId,x.LoteInventarioId,x.SerieInventarioId,x.RecepcionCompraDetalleId,v.ProductoId
+FROM PartidasTrazabilidadComercial x JOIN ProductoVariantes v ON v.Id=x.ProductoVarianteId AND v.EmpresaId=x.EmpresaId
+WHERE x.EmpresaId={t} AND BINARY v.Sku='{tag+suffix}' AND x.CantidadInicial=1;"""),7)
+pta,va,wa,la,sa,da,pa=original(A,"A")
+ptb,vb,wb,lb,sb,db,pb=original(B,"B")
+assert pta!=ptb and la!=lb and sa!=sb
+stock(A,va,wa,1,1)
+stock(B,vb,wb,1,0)
+movr=number(f"SELECT MovimientoInventarioId FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} AND Etapa=1 AND Cantidad=1;")
+res=number(f"SELECT DetalleOrigenId FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} AND Etapa=2 AND Cantidad=1 AND MovimientoInventarioId IS NULL;")
+assert number(f"SELECT COUNT(*) FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta};")==2
+pedido=number(f"SELECT Id FROM PedidosVenta WHERE EmpresaId={A};")
+assert number(f"SELECT COUNT(*) FROM Ventas WHERE EmpresaId={A};")==0
+uid=number(f"SELECT Id FROM Usuarios WHERE BINARY NombreUsuario='{dual}' AND Activo=0 AND Bloqueado=1;")
+ra=number(f"SELECT Id FROM Roles WHERE EmpresaId={A} AND BINARY Nombre='{dual}a' AND Activo=0 AND EsAdministrador=0;")
+rb=number(f"SELECT Id FROM Roles WHERE EmpresaId={B} AND BINARY Nombre='{dual}b' AND Activo=0 AND EsAdministrador=0;")
+assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE UsuarioId={uid} AND ((EmpresaId={A} AND RolId={ra}) OR (EmpresaId={B} AND RolId={rb})) AND Activa=0;")==2
+codes=("FACTURACION.CREAR","FACTURACION.VER","MOVIMIENTOSINVENTARIO.CONFIRMAR")
+perms=[number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;") for code in codes]
+assert all(x>0 for x in perms) and len(set(perms))==3
+pwd=secrets.token_urlsafe(32)
+hh=clave_en_memoria(dual,pwd)
+grants="\n".join(f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES ({ra},{p});" for p in perms)
+def listar(t,v,w,label,codes=(200,)):
+    return api(t,f"/trazabilidad-inventario/partidas?productoVarianteId={v}&almacenId={w}",label,codes=codes)
+def saldo_publico(physical,reserved,label):
+    rows=listar(A,va,wa,label)
+    assert len(rows)==1
+    p=rows[0]
+    assert (p["id"],p["loteId"],p["serieId"],p["recepcionCompraDetalleId"])==(pta,la,sa,da)
+    assert (p["fisico"],p["reservado"],p["disponible"])==(physical,reserved,physical-reserved)
 def interrumpido(signum,frame):
     raise RuntimeError("Validación P3 interrumpida")
 signal.signal(signal.SIGTERM,interrumpido)
 signal.signal(signal.SIGINT,interrumpido)
-
 try:
-    token=membresias()
-    identity()
-    cb,pb,vb,wb,lb,sb,rb,db=preparar(B,"B")
-    ca,pa,va,wa,la,sa,ra,da=preparar(A,"A")
-    api(B,f"/recepciones-compra/{rb}/confirmar","RECEPCION_B",recepcion_payload(db,lb,sb))
-    api(A,f"/recepciones-compra/{rb}","DOCUMENTO_B_INVISIBLE_A",codes=(403,404))
-    api(A,f"/trazabilidad-inventario/series/{sb}","SERIE_B_INVISIBLE_A",codes=(403,404))
-    api(B,f"/recepciones-compra/{ra}","DOCUMENTO_A_INVISIBLE_B",codes=(403,404))
-    api(A,f"/recepciones-compra/{ra}/confirmar","SIN_IDENTIDAD_RECHAZADA",{},(400,409,422))
-    api(A,f"/recepciones-compra/{ra}/confirmar","SERIE_Y_LOTE_AJENOS_RECHAZADOS",recepcion_payload(da,lb,sb),(400,403,404,409,422))
-    stock(A,va,wa,0,0)
-    assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND RecepcionCompraId={ra};")==0
-    body=recepcion_payload(da,la,sa)
-    api(A,f"/recepciones-compra/{ra}/confirmar","RECEPCION_A",body)
-    api(A,f"/recepciones-compra/{ra}/confirmar","RECEPCION_A_REINTENTO",body)
-    api(A,f"/recepciones-compra/{ra}/confirmar","REINTENTO_IDENTIDAD_CAMBIADA_RECHAZADO",recepcion_payload(da,lb,sb),(400,403,404,409,422))
-    def partida(t,pv,w,l,s,d):
-        return number(f"SELECT Id FROM PartidasTrazabilidadComercial WHERE EmpresaId={t} AND ProductoVarianteId={pv} AND AlmacenId={w} AND LoteInventarioId={l} AND SerieInventarioId={s} AND RecepcionCompraDetalleId={d} AND CantidadInicial=1;")
-    def listar(t,v,w,label,codes=(200,)):
-        return api(t,f"/trazabilidad-inventario/partidas?productoVarianteId={v}&almacenId={w}",label,codes=codes)
-
-    a_publica=listar(A,va,wa,"PARTIDA_ORIGINAL_PUBLICA_A")
-    b_publica=listar(B,vb,wb,"PARTIDA_ORIGINAL_PUBLICA_B")
-    assert len(a_publica)==len(b_publica)==1
-    pta,ptb=integer(a_publica[0]["id"]),integer(b_publica[0]["id"])
-    assert pta==partida(A,va,wa,la,sa,da) and ptb==partida(B,vb,wb,lb,sb,db)
-    listar(B,va,wa,"LECTURA_PARTIDA_A_RECHAZADA_EN_B",(403,404))
-    listar(A,vb,wb,"LECTURA_PARTIDA_B_RECHAZADA_EN_A",(403,404))
-    assert listar(A,va,wb,"ALMACEN_B_NO_EXPONE_PARTIDAS_A")==[]
-    def saldo_publico(physical,reserved,label):
-        rows=listar(A,va,wa,label)
-        assert len(rows)==1, rows
-        p=rows[0]
-        assert (p["id"],p["loteId"],p["serieId"],p["recepcionCompraDetalleId"])==(pta,la,sa,da),p
-        assert (p["fisico"],p["reservado"],p["disponible"])==(physical,reserved,physical-reserved),p
-    saldo_publico(1,0,"SALDO_PUBLICO_RECEPCION")
-    assert pta>0 and ptb>0 and pta!=ptb
-    stock(A,va,wa,1,0)
-    stock(B,vb,wb,1,0)
-    movr=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND RecepcionCompraId={ra} AND ProductoVarianteId={va} AND AlmacenId={wa} AND Causa=11 AND Cantidad=1 AND StockAnterior=0 AND StockNuevo=1;")
-    code="QA_"+tag
-    assert api(A,"/metodos-pago","METODO_INTERNO",{"codigo":code,"nombre":"Efectivo "+tag,"tipo":"Efectivo","activo":True,"orden":0,"requiereReferencia":False,"requiereBanco":False,"permiteCambio":True},(200,201))["codigo"]==code
-    cot=integer(api(A,"/cotizaciones","COTIZACION",{"clienteId":ca,"observaciones":tag,"detalles":[{"productoId":pa,"productoVarianteId":va,"cantidad":1,"precioUnitario":160}]},(201,))["id"])
-    for step in ("enviar","aceptar","convertir"):
-        api(A,f"/cotizaciones/{cot}/{step}",step,{})
-    pedido=number(f"SELECT Id FROM PedidosVenta WHERE EmpresaId={A} AND CotizacionId={cot} AND ClienteId={ca};")
+    sql(f"""START TRANSACTION;
+UPDATE Empresas SET Activa=1 WHERE Id IN ({A},{B}) AND BINARY Nombre IN ({nombres()}) AND Activa=0;
+UPDATE Roles SET Activo=1 WHERE (Id={ra} AND EmpresaId={A} AND BINARY Nombre='{dual}a') OR (Id={rb} AND EmpresaId={B} AND BINARY Nombre='{dual}b');
+{grants}
+UPDATE Usuarios SET PasswordHash='{hh}',Activo=1,Bloqueado=0 WHERE Id={uid} AND BINARY NombreUsuario='{dual}';
+UPDATE UsuarioEmpresas SET Activa=1 WHERE UsuarioId={uid} AND ((EmpresaId={A} AND RolId={ra}) OR (EmpresaId={B} AND RolId={rb}));
+COMMIT;""")
+    token=request("/auth/login","LOGIN_DOBLE",{"nombreUsuario":dual,"password":pwd})["token"]
+    for t in (A,B):
+        cargo=request(f"/tenant-context/{t}","ROL_MINIMO_QA",token=token,tenant=t)
+        assert cargo["empresaId"]==t and cargo["esAdministrador"] is False
     path=f"/pedidos-venta/{pedido}"
-    total=api(A,path,"TOTAL_PEDIDO")["total"]
+    total=api(A,path,"TOTAL_PEDIDO_ORIGINAL")["total"]
     assert isinstance(total,(Decimal,int)) and total>0
-    def asignar(part=None):
-        a={"productoVarianteId":va,"almacenId":wa,"cantidad":1}
-        if part is not None: a["partidasTrazables"]=[{"partidaId":part,"cantidad":1}]
-        return {"asignaciones":[a]}
     api(B,path,"PEDIDO_A_INVISIBLE_B",codes=(403,404))
-    api(A,path+"/confirmar","RESERVA_SIN_PARTIDA_RECHAZADA",asignar(),(400,409,422))
-    api(A,path+"/confirmar","RESERVA_PARTIDA_B_RECHAZADA",asignar(ptb),(400,403,404,409,422))
-    stock(A,va,wa,1,0)
-    api(A,path+"/confirmar","RESERVA_SOBRE_LA_MISMA_PARTIDA",asignar(pta))
-    stock(A,va,wa,1,1)
-    saldo_publico(1,1,"SALDO_PUBLICO_RESERVA")
-    res=number(f"SELECT DetalleOrigenId FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} AND Etapa=2 AND Cantidad=1 AND MovimientoInventarioId IS NULL;")
-    assert res>0
+    b_publica=listar(B,vb,wb,"PARTIDA_ORIGINAL_PUBLICA_B")
+    assert len(b_publica)==1 and b_publica[0]["id"]==ptb
+    saldo_publico(1,1,"SALDO_PUBLICO_RESERVA_ORIGINAL")
+    code="QA_"+tag
     req={"metodoPago":code,"totalEsperado":float(total)}
     venta=api(A,path+"/facturar","SALIDA_DE_LA_MISMA_RESERVA",req)
     vid,fid=integer(venta["id"]),integer(venta["facturaId"])

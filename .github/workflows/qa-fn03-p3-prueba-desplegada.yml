@@ -1,4 +1,4 @@
-name: QA-FN-03 P3 - Trazabilidad comercial en QA real
+name: QA-FN-03 P3 - Reanudar trazabilidad comercial en QA real
 on:
   push:
     branches: [qa]
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-trazabilidad:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '43942bce1c090c51ba55883df85ead15d4f54a5b' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd07cbf1c271b80ba4909022a0afdff702c037c04' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: QA
     timeout-minutes: 22
@@ -36,14 +36,14 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '43942bce1c090c51ba55883df85ead15d4f54a5b'
-          diff -u <(printf '%s\n' '.github/workflows/qa-fn03-p3-prueba-desplegada.yml') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = 'd07cbf1c271b80ba4909022a0afdff702c037c04'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn03-p3-desplegado.py' '.github/workflows/qa-fn03-p3-prueba-desplegada.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn03-p3-desplegado.py'
           gh api repos/solqaryn/Solqaryn/actions/runs/50338092648 | jq -e '.head_branch=="qa" and .head_sha=="5a458376b51c3cb47523c0aa6fd3e505ea2f311b" and .conclusion=="success"'
           gh api repos/solqaryn/Solqaryn/actions/runs/50342013012 | jq -e '.head_branch=="qa" and .head_sha=="2379b2dc09d6def11154dc053a3f987f10487261" and .conclusion=="success"'
           if ! command -v htpasswd >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y apache2-utils; fi
-      - name: Validar recepción reserva facturación reversión y aislamiento en empresas sintéticas
+      - name: Reanudar facturación y reversión sobre la reserva sintética original
         env:
           SOLQARYN_P3_LIVE_FIXTURE: '1'
           P3_EMPRESA_A: '189'
