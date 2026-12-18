@@ -1,0 +1,150 @@
+name: QA-FN-01 P1 - Ubicación física y capas FIFO por API aislada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn01-p1-ubicacion-fifo-aislada.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn01-p1-ubicacion-fifo-aislada
+  cancel-in-progress: false
+jobs:
+  origen-y-esquema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '0eb0aa08e6a42bb4945799d2119a160e9ae07c06'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance y obtener candidato no publicado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '0eb0aa08e6a42bb4945799d2119a160e9ae07c06'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p1-devoluciones-ubicacion.py' '.github/workflows/qa-fn01-p1-ubicacion-fifo-aislada.yml') <(git diff --name-only HEAD^ HEAD)
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile '.github/qa/qa-fn01-p1-devoluciones-ubicacion.py'
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile '.github/qa/qa-fn01-p1-devoluciones-ubicacion.py'
+          password="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n::add-mask::%s\n' "$password" "$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$password" "$password" "$jwt" >> "$GITHUB_ENV"
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/fc66615d5911c1d51fda43619ede5bb23183e371...aed324c5cc4fa77933acf0fb10d19ead032e988e' > "$RUNNER_TEMP/origen.diff"
+          git apply --check "$RUNNER_TEMP/origen.diff"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Crear punto de partida sin el nuevo origen
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet tool restore
+      - name: Probar el candidato y ensayar las restricciones solo en el contenedor local
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MYSQL_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          git apply --index "$RUNNER_TEMP/origen.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Configuration/QaDevolucionProveedorActivation.cs' 'backend/src/API/Controllers/DevolucionesProveedorController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/ConfirmarDevolucionProveedorTrazableDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/ICosteoDevolucionProveedor.cs' 'backend/src/Application/Interfaces/IDevolucionProveedorBloqueoOrigen.cs' 'backend/src/Application/Interfaces/IDevolucionProveedorService.cs' 'backend/src/Application/Interfaces/IDevolucionProveedorTrazabilidad.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionProveedorExistenciaMaterializador.cs' 'backend/src/Application/Services/DevolucionProveedorKardexRegistrar.cs' 'backend/src/Application/Services/DevolucionProveedorOperacionFisica.cs' 'backend/src/Application/Services/DevolucionProveedorService.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/SerieInventario.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/EstadoSerieInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261218174500_QaDevolucionProveedorKardex.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionProveedorPhysicalContract.cs' 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/CosteoDevolucionProveedor.cs' 'backend/src/Infrastructure/Services/DevolucionProveedorBloqueoOrigen.cs' 'backend/src/Infrastructure/Services/DevolucionProveedorTrazabilidad.cs' 'backend/tests/Solqaryn.Tests/Application/Services/DevolucionProveedorServiceTests.cs' 'backend/tests/Solqaryn.Tests/N26DevolucionProveedorQaRegressionTests.cs' 'backend/tests/Solqaryn.Tests/QaFn01CustodiaDevolucionProveedorTests.cs' 'backend/tests/Solqaryn.Tests/QaFn01DevolucionProveedorExistenciaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn01OrigenDevolucionProveedorTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+          mysql_local() { docker exec -i -e MYSQL_PWD=qa-local-fixture-only "$MYSQL_CONTAINER" mysql --batch --skip-column-names -uroot solqaryn_qa_route_audit "$@"; }
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'")" = 0
+          before="$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')"
+          (
+            cd backend
+            dotnet build src/API/Solqaryn.API.csproj --configuration Release
+            dotnet ef migrations script 20261218151000_QaTrazabilidadComercial 20261218174500_QaDevolucionProveedorKardex --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/origen.sql" --configuration Release --no-build
+          )
+          test -s "$RUNNER_TEMP/origen.sql"
+          echo "QA_FN01_SQL_GENERADO"
+          test "$(grep -Eic '^[[:space:]]*DROP CHECK `CK_TransicionTraza_Origen`,[[:space:]]*$' "$RUNNER_TEMP/origen.sql")" = 1
+          test "$(grep -Eic '^[[:space:]]*DROP CHECK `CK_MovimientosInventario_OrigenTipado_Exclusivo_N06`,[[:space:]]*$' "$RUNNER_TEMP/origen.sql")" = 1
+          if grep -Ei '^[[:space:]]*(DROP|DELETE|TRUNCATE|UPDATE|RENAME)[[:space:]]' "$RUNNER_TEMP/origen.sql" | grep -Eiv '^[[:space:]]*DROP CHECK `(CK_TransicionTraza_Origen|CK_MovimientosInventario_OrigenTipado_Exclusivo_N06)`,[[:space:]]*$'; then
+            echo "Operación SQL inesperada en el candidato QA"; exit 1
+          fi
+          echo "QA_FN01_SQL_VALIDADO"
+          mysql_local < "$RUNNER_TEMP/origen.sql"
+          echo "QA_FN01_SQL_APLICADO_SOLO_LOCAL"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'")" = 1
+          test "$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId' AND REFERENCED_TABLE_NAME='DevolucionesProveedor' AND REFERENCED_COLUMN_NAME='Id'")" = 1
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND CONSTRAINT_NAME IN ('CK_MovInv_DevolucionProveedor_Origen','UX_MovInv_DevolucionProveedor_Correlacion') AND ENFORCED='YES'")" = 2
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='CK_TransicionTraza_Origen' AND CHECK_CLAUSE LIKE '%7%8%'")" = 1
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='CK_MovimientosInventario_OrigenTipado_Exclusivo_N06' AND CHECK_CLAUSE LIKE '%DevolucionProveedorId%'")" = 1
+          echo QA_FN01_P1_ESQUEMA_LOCAL_API=PASS
+      - name: Iniciar backend de prueba solo en loopback
+        working-directory: backend
+        env:
+          SOLQARYN_P1_API_FIXTURE: '1'
+          SOLQARYN_FN01_P1_LOCAL_FIXTURE: '1'
+          Database__ApplyMigrationsOnStartup: 'true'
+          SucursalGaleria__Enabled: 'true'
+          RegistroGaleria__Enabled: 'true'
+          Cloudinary__EnvironmentPrefix: solqaryn_qa
+        run: |
+          set -euo pipefail
+          test "$PHASE7_API_URL" = 'http://127.0.0.1:5005'
+          dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/fn01-api.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 70); do
+            if curl --fail --silent --max-time 3 "$PHASE7_API_URL/health" >/dev/null && curl --fail --silent --max-time 3 "$PHASE7_API_URL/health/ready" >/dev/null; then exit 0; fi
+            kill -0 "$pid" || break
+            sleep 2
+          done
+          grep -Ei 'Unhandled exception|Exception:|^[[:space:]]*fail:' "$RUNNER_TEMP/fn01-api.log" |
+            grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
+          exit 1
+      - name: Probar ubicación no raíz, factura compartida y rollback FIFO
+        env:
+          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          SOLQARYN_FN01_P1_LOCAL_FIXTURE: '1'
+        run: |
+          set -euo pipefail
+          if python3 '.github/qa/qa-fn01-p1-devoluciones-ubicacion.py'; then
+            grep -q 'QA_FN01_ROLLBACK_CONTROLADO' "$RUNNER_TEMP/fn01-api.log"
+            echo QA_FN01_P1_FALLO_CONTROLADO_VERIFICADO=PASS
+            exit 0
+          fi
+          grep -Ei 'exception|fail: Solqaryn.API.Middleware' "$RUNNER_TEMP/fn01-api.log" |
+            grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
+          exit 1
