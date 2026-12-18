@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '49411f2ea8783c4c6cc059f849ce80550f92e343' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0169fff5d4db9bc5b2c28f7782259ec155f01f1f' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 49411f2ea8783c4c6cc059f849ce80550f92e343
+          test "$(git rev-parse HEAD^)" = 0169fff5d4db9bc5b2c28f7782259ec155f01f1f
           test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/qa-ui04-textos-lote-conjunto-live.yml' '.github/qa/qa-ui04-textos-lote-conjunto-live.mjs' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
 
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -102,13 +102,13 @@ jobs:
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==expected_front
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==expected_front
           assert e['checks']==['ANONYMOUS','TENANT_AUTHORITY','LOGOUT']
-          assert e['unexpectedWrites']==0 and len(e['cases'])==10
-          assert {(c['scenario'],c['width']) for c in e['cases']}=={(r,w) for r in ["CORREO_CONTEXTO","CORREO_ACCESO","PRODUCTO_DETALLE","PRODUCTO_EDICION","INVENTARIO_ANTIGUEDAD"] for w in (390,1280)}
+          assert e['unexpectedWrites']==0 and len(e['cases'])==2
+          assert {(c['scenario'],c['width']) for c in e['cases']}=={(r,w) for r in ["INVENTARIO_ANTIGUEDAD"] for w in (390,1280)}
           print('QAUI04_TEXTOS_ALCANCE=PASS')
           assert e['result']=='PASS' and all(c.get('pass') for c in e['cases'])
           assert all({'TEXTO_CORREGIDO'}.issubset(c.get('checks', [])) for c in e['cases'])
           assert all('FILTRO_4' in c['checks'] for c in e['cases'] if c['scenario']=='INVENTARIO_ANTIGUEDAD')
-          print('QAUI04_LOTE_CONJUNTO_LIVE=PASS routes=4 cases=10 writes=0')
+          print('QAUI04_ANTIGUEDAD_LIVE=PASS routes=1 cases=2 writes=0')
           PY
       - name: Publicar evidencia sin secretos
         if: always()

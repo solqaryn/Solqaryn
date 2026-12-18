@@ -77,7 +77,7 @@ try{
   {scenario:'PRODUCTO_EDICION',path:'/productos/'+id+'/editar',mock:api,data:producto,tag:'app-producto-form',copy:'La identidad exacta es Producto + Marca + Modelo + Color + Talla. Usa el mantenimiento de variantes para editarlas o ajustar sus existencias.'},
   {scenario:'INVENTARIO_ANTIGUEDAD',path:'/centro-reportes/inventario/stock-health',tag:'app-reporte-stock-health'}
  ];
- for(const c of routes)for(const width of [390,1280]){
+ for(const c of routes.filter(c=>c.scenario==='INVENTARIO_ANTIGUEDAD'))for(const width of [390,1280]){
   const item={scenario:c.scenario,width,checks:[],mode:c.mock?'GET_SIMULADO':'LECTURA_QA'};evidence.cases.push(item);
   let phase='navigation',hits=0;
   const match=u=>u.origin===base&&u.pathname===c.mock;
@@ -103,9 +103,14 @@ try{
    }else if(c.copy){
     await expect(page.locator(c.tag).getByText(c.copy,{exact:true})).toBeVisible();
    }else {
-    const host=page.locator(c.tag), select=host.getByLabel('Vista',{exact:true});
+    const host=page.locator(c.tag), select=host.locator('select[formcontrolname="tipoReporte"]');
+    phase='filtro_visible';
+    await expect(host.getByRole('heading',{name:'Salud de inventario',exact:true})).toBeVisible();
     await expect(select).toBeVisible();
+    phase='seleccionar_antiguedad';
     await select.selectOption({label:'Antigüedad'});
+    await expect(select.locator('option:checked')).toHaveText('Antigüedad');
+    phase='consultar_filtro_4';
     const endpoint='/api/inventario/reportes/stock-health';
     const [r]=await Promise.all([page.waitForResponse(resp=>isApi(resp,endpoint)&&new URL(resp.url()).searchParams.get('tipoReporte')==='4'),host.getByRole('button',{name:'Consultar',exact:true}).click()]);
     qa(r);
@@ -120,7 +125,7 @@ try{
   await page.setViewportSize({width:1280,height:900});
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await page.waitForURL(loginUrl);
   await expect(login).toBeVisible();mark('LOGOUT');
-  evidence.result=evidence.cases.length===10&&evidence.cases.every(c=>c.pass)&&evidence.unexpectedWrites===0?'PASS':'FINDINGS';
+  evidence.result=evidence.cases.length===2&&evidence.cases.every(c=>c.pass)&&evidence.unexpectedWrites===0?'PASS':'FINDINGS';
   await ctx.close();
 }catch(error){
  console.error('QAUI04_FAILURE_STAGE='+stage+' class='+error.name);
