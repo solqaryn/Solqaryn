@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03: prueba dirigida de compras y ventas directas
+- Candidato sin publicar: compila editores y prueba API con almacén, kardex, reversión, reintento y aislamiento de dos empresas. Sin despliegue ni cambio de aplicación en la rama.
+
 ## 2026-12-18 — QA-FN-03 P1: pruebas dirigidas de Recepciones
 - Candidato importado solo en CI: coste de recepciones, anulación con política cambiada, y regresión FIFO de factura interna. Sin actualización de aplicación en QA ni despliegue.
 
