@@ -1,0 +1,96 @@
+name: QA-FN-01 P3 - Compra directa y anexos sin proveedor real
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn01-p3-compra-directa.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn01-p3-compra-directa
+  cancel-in-progress: false
+jobs:
+  compra-directa-local:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '3f060a6de25dd670e3e669612f756b8667b7365c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance y preparar código en runner
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '3f060a6de25dd670e3e669612f756b8667b7365c'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p3-compra-directa.py' '.github/workflows/qa-fn01-p3-compra-directa.yml') <(git diff --name-only HEAD^ HEAD)
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile '.github/qa/qa-fn01-p3-compra-directa.py'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n::add-mask::%s\n' "$pass" "$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Levantar API y MySQL descartable
+        working-directory: backend
+        env:
+          SOLQARYN_P1_API_FIXTURE: '1'
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+          Database__ApplyMigrationsOnStartup: 'true'
+          SucursalGaleria__Enabled: 'true'
+          RegistroGaleria__Enabled: 'true'
+          Cloudinary__EnvironmentPrefix: solqaryn_qa
+        run: |
+          set -euo pipefail
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet build src/API/Solqaryn.API.csproj --configuration Release
+          dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/fn01-p2-api.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 65); do
+            if curl --fail --silent --max-time 3 "$PHASE7_API_URL/health/ready" >/dev/null; then exit 0; fi
+            kill -0 "$pid" || break
+            sleep 2
+          done
+          grep -Ei 'exception|fail:' "$RUNNER_TEMP/fn01-p2-api.log" |
+            grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
+          exit 1
+      - name: Acreditar contrato de anexos privados con transporte controlado
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCompraDocumentoPrivadoTests|FullyQualifiedName~QaCompraDocumentoPrivateRoutingTests|FullyQualifiedName~QaCompraDocumentoProviderProbeTests'
+      - name: 'Compra directa: consulta, cálculo y borrado lógico'
+        env:
+          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          SOLQARYN_FN01_P3_DIRECTA_LOCAL_FIXTURE: '1'
+        run: python3 '.github/qa/qa-fn01-p3-compra-directa.py'
