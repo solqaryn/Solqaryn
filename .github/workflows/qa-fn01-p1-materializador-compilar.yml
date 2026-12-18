@@ -1,0 +1,42 @@
+name: QA-FN-01 P1 - Validar cálculo físico de devoluciones aislado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn01-p1-materializador-compilar.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn01-p1-materializador
+  cancel-in-progress: false
+jobs:
+  materializador:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '43b5f1c7d05a2e526fda051a780c38b93ec652b0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance y preparar candidato no publicado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '43b5f1c7d05a2e526fda051a780c38b93ec652b0'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p1-materializador-compilar.yml'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/fc66615d5911c1d51fda43619ede5bb23183e371...b53949c8681a10ab2cad7fe0a4a22a862941484f' > "$RUNNER_TEMP/materializador.diff"
+          git apply --check "$RUNNER_TEMP/materializador.diff"
+          git apply --index "$RUNNER_TEMP/materializador.diff"
+          diff -u <(printf '%s\n' 'backend/src/Application/Services/DevolucionProveedorExistenciaMaterializador.cs' 'backend/tests/Solqaryn.Tests/QaFn01DevolucionProveedorExistenciaTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y comprobar existencias sin usar QA real
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn01DevolucionProveedorExistenciaTests|FullyQualifiedName~N23RecepcionCompraExistenciaMaterializadorTests' --logger 'console;verbosity=normal'
+          echo QA_FN01_P1_MATERIALIZADOR_AISLADO=PASS
