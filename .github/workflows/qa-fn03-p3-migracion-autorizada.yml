@@ -1,0 +1,152 @@
+name: QA-FN-03 P3 - Respaldo, restauración y migración autorizada QA
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p3-migracion-autorizada.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: solqaryn-qa-schema-privado
+  cancel-in-progress: false
+jobs:
+  migracion-controlada:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5027daa182676eb27bd6c8c70f5c8df31824b3e8' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-temporal-restauracion-p3-local
+          MYSQL_DATABASE: solqaryn_qa
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar QA, la revisión previa y el candidato congelado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '5027daa182676eb27bd6c8c70f5c8df31824b3e8'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-migracion-autorizada.yml'
+          for run in 50329318789 50330434130 50331097524; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$run" | jq -e '.head_branch=="qa" and .conclusion=="success"' >/dev/null
+          done
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/14f11cd24bedeffa0e6354ef4e23db6d6a3acd2c...8642189520162784d13e818dd58de852bd8d7b08' > "$RUNNER_TEMP/p3-exact.diff"
+          git apply --check "$RUNNER_TEMP/p3-exact.diff"
+          git apply --index "$RUNNER_TEMP/p3-exact.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Configuration/QaTrazabilidadComercialActivation.cs' 'backend/src/API/Controllers/RecepcionesCompraController.cs' 'backend/src/API/Controllers/TrazabilidadInventarioController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/ConfirmarRecepcionTrazableDto.cs' 'backend/src/Application/DTOs/PartidaComercialDto.cs' 'backend/src/Application/DTOs/PedidoVentaDto.cs' 'backend/src/Application/Interfaces/IConsultaTrazabilidadComercial.cs' 'backend/src/Application/Interfaces/IPedidoTrazabilidadComercial.cs' 'backend/src/Application/Interfaces/IRecepcionCompraService.cs' 'backend/src/Application/Interfaces/IRecepcionTrazabilidadComercial.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/RecepcionCompraService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/AsignacionTrazabilidadComercial.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Entities/SerieInventario.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261218151000_QaTrazabilidadComercial.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/AppDbContext.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/PedidoTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/RecepcionTrazabilidadComercial.cs' 'backend/tests/Solqaryn.Tests/QaFn03ActivacionTrazabilidadTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03CustodiaTrazableComercialTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazaPersistenciaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn03TrazabilidadAsignacionTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Generar y validar solo las cuatro sentencias autorizadas
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          umask 077
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet ef migrations script 20261214140000_QaCosteoOwnership 20261218151000_QaTrazabilidadComercial \
+            --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API \
+            --output "$RUNNER_TEMP/p3-migration.sql" --configuration Release
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"p3-migration.sql"
+          raw=p.read_text(encoding="utf-8-sig")
+          assert not re.search(r"(?im)^\s*(DROP|ALTER|DELETE|TRUNCATE|UPDATE|RENAME|REPLACE|GRANT|REVOKE)\b|/\*|--", raw)
+          fragments=[re.sub(r"\s+", " ", s.strip()) for s in raw.split(";") if s.strip()]
+          assert len(fragments)==4, "Cantidad de sentencias distinta de la autorizada"
+          assert fragments[0]=="SET SESSION lock_wait_timeout = 5"
+          assert fragments[1].startswith("CREATE TABLE `PartidasTrazabilidadComercial` (")
+          assert fragments[2].startswith("CREATE TABLE `TransicionesTrazabilidadComercial` (")
+          assert re.fullmatch(r"INSERT INTO `__EFMigrationsHistory` \(`MigrationId`, `ProductVersion`\) VALUES \('20261218151000_QaTrazabilidadComercial', '10\.0\.12'\)",fragments[3]),"Registro diferente del autorizado"
+          p.write_text(raw,encoding="utf-8")
+          PY
+      - name: Respaldar QA, comprobar restauración y aplicar solo si todo coincide
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          QA_DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_USER" = solqaryn_qa_user
+          test "$DB_NAME" = solqaryn_qa
+          test -n "$QA_DB_PASSWORD"
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          work=$(mktemp -d "$RUNNER_TEMP/p3-privado.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          live() { MYSQL_PWD="$QA_DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          localdb() { MYSQL_PWD=qa-temporal-restauracion-p3-local docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --batch --skip-column-names -h 127.0.0.1 -u root solqaryn_qa "$@"; }
+          topo="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'),(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')));"
+          ident="SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));"
+          schema="SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COALESCE(COLUMN_DEFAULT,'<NULL>'), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION;"
+          test "$(live -e "$ident")" = solqaryn_qa:solqaryn_qa_user
+          test "$(live -e "$topo")" = '142:122:1:0:0'
+          test "$(localdb -e "$topo" 2>/dev/null || true)" = ''
+          live -e "$schema" > "$work/original.schema"
+          flags=(--single-transaction --quick --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --hex-blob --skip-comments --skip-extended-insert --skip-add-locks --skip-disable-keys --order-by-primary)
+          export MYSQL_PWD="$QA_DB_PASSWORD"
+          docker exec -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysqldump --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "${flags[@]}" "$DB_NAME" > "$work/respaldo.sql" 2> "$work/dump.err" ||
+            { echo 'Respaldo QA no verificable; no se aplica la migración.' >&2; exit 1; }
+          unset MYSQL_PWD
+          test -s "$work/respaldo.sql"
+          sha256sum "$work/respaldo.sql" > "$work/respaldo.sha256"
+          if ! localdb < "$work/respaldo.sql" 2> "$work/restore.err"; then
+            echo 'Restauración local fallida; no se aplica la migración.' >&2
+            exit 1
+          fi
+          test "$(localdb -e "$topo")" = '142:122:1:0:0'
+          localdb -e "$schema" > "$work/restaurado.schema"
+          if ! cmp -s "$work/original.schema" "$work/restaurado.schema"; then
+            echo 'El esquema restaurado no coincide con QA; no se aplica la migración.' >&2
+            exit 1
+          fi
+          MYSQL_PWD=qa-temporal-restauracion-p3-local docker exec -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysqldump --protocol=TCP -u root -h 127.0.0.1 "${flags[@]}" solqaryn_qa > "$work/restaurado.sql" 2> "$work/restore-dump.err" ||
+            { echo 'No se pudo verificar el contenido restaurado; no se aplica.' >&2; exit 1; }
+          hash_filas() { awk '/^INSERT INTO / {print}' "$1" | LC_ALL=C sort -T "$work" | sha256sum | cut -d' ' -f1; }
+          if [ "$(hash_filas "$work/respaldo.sql")" != "$(hash_filas "$work/restaurado.sql")" ]; then
+            echo 'Las filas restauradas no coinciden con el respaldo; no se aplica.' >&2
+            exit 1
+          fi
+          echo QA_FN03_P3_RESPALDO_RESTAURADO=PASS
+          sql="$RUNNER_TEMP/p3-migration.sql"
+          sha256sum "$sql" > "$work/migracion.sha256"
+          localdb < "$sql"
+          test "$(localdb -e "$topo")" = '144:123:1:1:2'
+          test "$(localdb -e "SELECT (SELECT COUNT(*) FROM PartidasTrazabilidadComercial)+(SELECT COUNT(*) FROM TransicionesTrazabilidadComercial);")" = '0'
+          echo QA_FN03_P3_ENSAYO_COPIA_EXACTA=PASS
+          sha256sum -c "$work/respaldo.sha256" --status
+          sha256sum -c "$work/migracion.sha256" --status
+          test "$(live -e "$ident")" = solqaryn_qa:solqaryn_qa_user
+          test "$(live -e "$topo")" = '142:122:1:0:0'
+          live -e "$schema" > "$work/revalidado.schema"
+          cmp -s "$work/original.schema" "$work/revalidado.schema"
+          if ! live < "$sql"; then
+            echo 'El DDL no concluyó. No relanzar ni eliminar tablas: verificar estado de QA por separado.' >&2
+            exit 1
+          fi
+          test "$(live -e "$topo")" = '144:123:1:1:2'
+          test "$(live -e "SELECT (SELECT COUNT(*) FROM PartidasTrazabilidadComercial)+(SELECT COUNT(*) FROM TransicionesTrazabilidadComercial);")" = '0'
+          live -e "SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COALESCE(COLUMN_DEFAULT,'<NULL>'), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION;" > "$work/post.schema"
+          cmp -s "$work/original.schema" "$work/post.schema"
+          echo QA_FN03_P3_MIGRACION_AIVEN_QA=PASS
