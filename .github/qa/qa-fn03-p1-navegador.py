@@ -126,7 +126,8 @@ for method,mn in ((1,"promedio"),(2,"fifo"),(3,"estandar")):
     venta=id_for("VentaId",6)
     assert number(f"SELECT COUNT(*) FROM Compras WHERE EmpresaId=186 AND Id={compra} AND CreadoPorUsuarioId={owner};")==1
     assert number(f"SELECT COUNT(*) FROM Ventas WHERE EmpresaId=186 AND Id={venta} AND CreadoPorUsuarioId={owner};")==1
-    rows.append({"method":mn,"sku":marker,"compra":compra,"venta":venta,"move":move})
+    product=number(f"SELECT ProductoId FROM ProductoVariantes WHERE EmpresaId=186 AND Id={variant};")
+    rows.append({"method":mn,"sku":marker,"compra":compra,"venta":venta,"move":move,"product":product})
 assert all(row[k]>0 for row in rows for k in ("compra","venta","move"))
 password=secrets.token_urlsafe(36)
 ht=subprocess.run(["htpasswd","-niBC","12",user],input=password+"\n",text=True,capture_output=True,timeout=20,check=True)

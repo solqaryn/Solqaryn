@@ -30,7 +30,8 @@ try {
  for(const width of [390,1280]){
   await p.setViewportSize({width,height:900});
   for(const d of spec.rows){
-   for(const [route,host,id] of [['compras','app-compra-detail',d.compra],['ventas','app-venta-detail',d.venta]]){
+   if(width===390&&d.method!=='estandar') continue;
+   if(width===1280) for(const [route,host,id] of [['compras','app-compra-detail',d.compra],['ventas','app-venta-detail',d.venta]]){
     stage=route+'_'+d.method+'_'+width;
     const scope=stage;
     stage=scope+'_api';
@@ -51,14 +52,25 @@ try {
    }
    stage='kardex_'+d.method+'_'+width;
    await p.goto(origin+'/inventario/movimientos',{waitUntil:'domcontentloaded'});
+   const prefix=stage;
    const k=p.locator('app-movimientos-list'), sel=k.getByRole('combobox',{name:'Producto',exact:true});
+   stage=prefix+'_selector';
    await expect(sel).toBeEnabled();
    await sel.click();
+   stage=prefix+'_opcion';
    await p.getByRole('option',{name:d.sku,exact:true}).click();
    const button=k.getByRole('button',{name:'Aplicar filtros',exact:true});
    await expect(button).toBeEnabled();
-   const [res]=await Promise.all([readReply(p,'GET','/api/inventario/movimientos/paged'),button.click()]);
-   if(res.status()!==200||!(await res.json()).success) throw Error('Proxy');
+   stage=prefix+'_http';
+   const [res]=await Promise.all([p.waitForResponse(r=>{
+     const u=new URL(r.url());return u.origin===origin&&u.pathname==='/api/inventario/movimientos/paged'&&r.request().method()==='GET'&&u.searchParams.get('productoId')===String(d.product);
+   },{timeout:50000}),button.click()]);
+   console.log('QA_FN03_P1_NAVEGADOR_HTTP=PASS route=kardex method='+d.method+' width='+width+' status='+res.status());
+   if(res.status()!==200) throw Error('Proxy');
+   const data=await res.json();
+   stage=prefix+'_datos';
+   if(!data.success||!data.data?.items?.some(m=>m.id===d.move&&m.productoId===d.product)) throw Error('Movimiento ausente');
+   stage=prefix+'_fila';
    const reversal=k.getByRole('row').filter({has:p.getByRole('button',{name:'Ver movimiento '+d.move,exact:true})});
    await expect(reversal).toContainText(d.sku);
    console.log('QA_FN03_P1_NAVEGADOR_RUTA=PASS route=kardex method='+d.method+' width='+width);

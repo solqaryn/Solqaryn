@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-costeo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cb8364042e0ba7b69656fbed2ede7df656bd3379' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '03b50e0d63172fc9bd726259ad55249e08bd667a' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: QA
     timeout-minutes: 22
@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'cb8364042e0ba7b69656fbed2ede7df656bd3379'
+          test "$(git rev-parse HEAD^)" = '03b50e0d63172fc9bd726259ad55249e08bd667a'
           diff -u <(printf '%s\n' '.github/qa/qa-fn03-p1-navegador.mjs' '.github/qa/qa-fn03-p1-navegador.py' '.github/workflows/qa-fn03-p1-navegador.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn03-p1-navegador.py'
