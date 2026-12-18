@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: lote conjunto Promedio y Estándar
+- CI aislado: dos métodos en paralelo, factura interna por HTTP, importes exactos, Kardex, idempotencia y casos de recepción con sus variaciones. Se conserva el verde de concurrencia FIFO, sin desplegar ni modificar el backend de la rama QA.
+
 ## 2026-12-18 — QA-FN-03 P1: concurrencia de pedidos en CI
 - Solo evidencia QA: dos pedidos sintéticos compiten por 20 unidades. Se exige una reserva, una venta y una factura, costo FIFO de L 1,280 y 8 unidades restantes. MySQL efímero; sin desplegar ni cambiar la aplicación de QA.
 
