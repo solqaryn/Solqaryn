@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-FN-03 P1: prepara prueba MySQL descartable para persistir asignaciones FIFO exactas, releer capas y negar otra empresa, sin publicar código aplicativo.
 - 2026-12-17 · QA-FN-03 P1: publica un arnés de QA para probar un candidato aislado de cálculo, sin integrar código de aplicación ni desplegar.
 - 2026-12-17 · QA-FN-03: concilia actas y matrices de inventario en QA, separa la cronología de los cierres vigentes y deja explícitos los tres pendientes técnicos y el acta final. Sólo documentación.
 - 2026-12-17 · QA-UI-04: cierre editorial documentado con 149 pantallas y una redirección, seis casos finales de navegador, 21 pruebas aisladas y cero escrituras de negocio en la verificación final.

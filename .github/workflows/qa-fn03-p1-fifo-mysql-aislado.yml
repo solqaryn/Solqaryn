@@ -1,0 +1,73 @@
+name: QA-FN-03 P1 - Persistencia FIFO en MySQL aislado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn03-p1-fifo-mysql-aislado.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn03-p1-mysql
+  cancel-in-progress: false
+jobs:
+  calculo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '766af891081373c772a210a44f731d7a2e7a045a' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance QA y candidato exacto on demand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '766af891081373c772a210a44f731d7a2e7a045a'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          reference='e22b990a46cc8adce18d854ee2ad2c6e9f56a834'
+          parent='766af891081373c772a210a44f731d7a2e7a045a'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
+          importar() {
+            local ruta="$1" blob="$2"
+            test ! -e "$ruta"
+            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$reference" --jq '.sha' | grep -Fx "$blob"
+            gh api "repos/solqaryn/Solqaryn/git/blobs/$blob" --jq '.content' | base64 -d > "$ruta"
+            test "$(git hash-object "$ruta")" = "$blob"
+          }
+
+
+          importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097'
+          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' '7812ddcae2ffff3195e046cfa5a6561ab1eac765'
+          importar 'backend/tests/Solqaryn.Tests/QaFn03CosteoSalidaMySqlTests.cs' 'b7521a014246942560bb32db1c910ee3a63f9463'
+      - name: Probar asignaciones, capas y aislamiento en MySQL del runner
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn03CosteoSalidaMySqlTests' --logger 'trx;LogFileName=qa-fn03-p1.trx' --results-directory "$RUNNER_TEMP/qa-fn03-p1"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'], 'qa-fn03-p1', 'qa-fn03-p1.trx')).getroot()
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          cases = root.findall('.//t:UnitTestResult', ns)
+          assert len(cases) == 1 and all(t.get('outcome') == 'Passed' for t in cases), 'Se requiere el caso relacional aprobado'
+          print('QA_FN03_P1_FIFO_MYSQL=PASS tests=1 draft=e22b990a46cc8adce18d854ee2ad2c6e9f56a834 runtime=false mysql=ephemeral')
+          PY
