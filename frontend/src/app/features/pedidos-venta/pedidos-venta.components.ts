@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../shared/detalle-documental/pagina-comercial';
@@ -380,7 +381,7 @@ export class PedidoVentaDetailComponent implements OnInit {
           }
           this.terminar(version);
         },
-        error: e => this.fallo(version,e?.error?.detail || e?.error?.message || 'No fue posible facturar el pedido.'),
+        error: e => this.fallo(version,mensajeVisible('facturacionPedido', e?.error?.detail || e?.error?.message || 'No fue posible facturar el pedido.')),
         complete: () => {
           if (this.consulta.vigente(version) && this.ocupado()) this.fallo(version,'No se recibió el resultado de la operación.');
         }

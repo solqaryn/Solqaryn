@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -158,7 +159,7 @@ export class SucursalFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la sucursal.');
+        this.errorMessage.set(mensajeVisible('sucursales', err.error?.message ?? 'No se pudo guardar la sucursal.'));
       }
     });
   }
@@ -244,7 +245,7 @@ export class SucursalFormComponent implements OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        this.errorMessage.set(err.error?.message || 'No se pudo cargar la sucursal.');
+        this.errorMessage.set(mensajeVisible('sucursales', err.error?.message || 'No se pudo cargar la sucursal.'));
       }
     });
   }

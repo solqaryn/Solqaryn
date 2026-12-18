@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -538,7 +539,7 @@ export class ProductoVariantesComponent implements OnInit {
       error: (err) => {
         if (!vigente()) return;
         this.saving.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la variante.');
+        this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudo guardar la variante.'));
       }
     });
   }
@@ -563,7 +564,7 @@ export class ProductoVariantesComponent implements OnInit {
       error: err => {
         if (!vigente()) return;
         this.mutando.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo cambiar el estado.');
+        this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudo cambiar el estado.'));
       }
     });
   }
@@ -594,7 +595,7 @@ export class ProductoVariantesComponent implements OnInit {
       error: err => {
         if (!vigente()) return;
         this.mutando.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo eliminar la variante.');
+        this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudo eliminar la variante.'));
       }
     });
   }
@@ -640,7 +641,7 @@ export class ProductoVariantesComponent implements OnInit {
       error: err => {
         if (!vigente()) return;
         this.cargandoImagenes.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudieron cargar las imágenes de la variante.');
+        this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudieron cargar las imágenes de la variante.'));
       }
     });
   }
@@ -705,7 +706,7 @@ export class ProductoVariantesComponent implements OnInit {
         if (!this.vigente(id, revision)) return;
         this.subiendoImagenes.set(false);
         if (!vigente()) return;
-        this.errorMessage.set(err.error?.message ?? 'No se pudieron subir las imágenes de la variante.');
+        this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudieron subir las imágenes de la variante.'));
       }
     });
   }
@@ -762,7 +763,7 @@ export class ProductoVariantesComponent implements OnInit {
       error: err => {
         if (!this.vigente(id, revision)) return;
         this.mutando.set(false);
-        if (vigente()) this.errorMessage.set(err.error?.message ?? 'No se pudo cambiar la imagen principal de la variante.');
+        if (vigente()) this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudo cambiar la imagen principal de la variante.'));
       }
     });
   }
@@ -793,7 +794,7 @@ export class ProductoVariantesComponent implements OnInit {
       error: err => {
         if (!this.vigente(id, revision)) return;
         this.mutando.set(false);
-        if (vigente()) this.errorMessage.set(err.error?.message ?? 'No se pudo eliminar la imagen de la variante.');
+        if (vigente()) this.errorMessage.set(mensajeVisible('variantes', err.error?.message ?? 'No se pudo eliminar la imagen de la variante.'));
       }
     });
   }

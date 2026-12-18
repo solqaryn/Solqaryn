@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 
 import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -213,7 +214,7 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
         if (this.vigente(contexto, generation)) this.aplicar(res, contexto);
       },
       error: err => {
-        if (this.vigente(contexto, generation)) this.error.set(err.error?.message ?? 'No se pudieron cargar las plantillas de la empresa.');
+        if (this.vigente(contexto, generation)) this.error.set(mensajeVisible('configuracion', err.error?.message ?? 'No se pudieron cargar las plantillas de la empresa.'));
       }
     });
   }
@@ -273,7 +274,7 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
         if (!this.vigente(contexto, generation)) return;
         // A failed transport can leave an indeterminate server result. Re-read first.
         this.conflict.set(true);
-        this.error.set(err.error?.message ?? fallback);
+        this.error.set(mensajeVisible('configuracion', err.error?.message ?? fallback));
       }
     });
   }

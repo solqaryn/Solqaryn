@@ -11,6 +11,12 @@
 
 La corrida inicial lee código versionado, no datos de clientes, y reporta sólo ubicaciones por revisar. Un candidato no es un defecto confirmado. La codificación tampoco acredita redacción, traducciones, terminología ni mensajes de ejecución. Primer bloque de navegador: acceso y navegación, Compras/Ventas y documentos contables, por orden de evidencia disponible; luego ampliación por grupos sin repetir controles sin cambios.
 
+## Último corte de conciliación
+
+Recepciones: [4/4 en QA](https://github.com/solqaryn/Solqaryn/actions/runs/50187141053/job/154774712016), diálogos abiertos y cancelados sin escrituras. Lote Correo, Productos e Inventario: [8 comprobaciones aprobadas de Correo y Productos](https://github.com/solqaryn/Solqaryn/actions/runs/50198845106/job/154814736986) y [2 de Antigüedad](https://github.com/solqaryn/Solqaryn/actions/runs/50199469793/job/154816860033), cero escrituras. Las 10 comprobaciones acreditan sólo los casos medidos.
+
+Se rastrearon las 39 señales restantes en el [glosario](./QA_UI_04_GLOSARIO_2026-12-17.md): 22 con cambios de presentación pendientes de validación, 17 sin cambio de aplicación en los flujos revisados. No se ha certificado el punto completo.
+
 ## Evidencia anterior que se conserva
 
 - [Productos: carga, error y recuperación](https://github.com/solqaryn/Solqaryn/actions/runs/50103076357/job/154479566394) y [Cargas masivas: estado vacío](https://github.com/solqaryn/Solqaryn/actions/runs/50104993259/job/154486377033) confirmaron mensajes y acciones concretas en un alcance dirigido de QA-UI-02; éxito/advertencia se midieron allí sólo como estilos, no como flujos de mensajes.

@@ -68,7 +68,7 @@ export class SuscripcionSaaSService {
 
   private tenantUrl(empresaId: number): string {
     if (!Number.isInteger(empresaId) || empresaId <= 0) {
-      throw new Error('Se requiere un tenant verificado.');
+      throw new Error('Se requiere una empresa verificada.');
     }
     return `${this.apiUrl}/${empresaId}`;
   }

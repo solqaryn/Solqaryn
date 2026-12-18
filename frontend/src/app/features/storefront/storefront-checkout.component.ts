@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -484,7 +485,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   private mensajeError(error: unknown, fallback: string): string {
     if (error && typeof error === 'object') {
       const posible = error as { error?: { message?: string }; message?: string };
-      return posible.error?.message?.trim() || posible.message?.trim() || fallback;
+      return mensajeVisible('tienda', posible.error?.message?.trim() || posible.message?.trim() || fallback);
     }
     return fallback;
   }

@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -464,7 +465,7 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   }
 
   private mensajeError(err: HttpErrorResponse, fallback: string): string {
-    return err.error?.detail ?? err.error?.message ?? fallback;
+    return mensajeVisible('suscripciones', err.error?.detail ?? err.error?.message ?? fallback);
   }
 
   private noWhitespaceValidator(control: { value: unknown }): null | { whitespace: true } {

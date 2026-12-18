@@ -1,3 +1,4 @@
+import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { Component, Input, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -121,7 +122,7 @@ export class ProductoVarianteTrazabilidadComponent {
       },
       error: (err) => {
         this.saving.set(false);
-        this.error.set(err.error?.message ?? 'No se pudo actualizar la política de trazabilidad.');
+        this.error.set(mensajeVisible('trazabilidad', err.error?.message ?? 'No se pudo actualizar la política de trazabilidad.'));
       }
     });
   }

@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: concilia 39 señales y agrupa los textos visibles restantes, sin cambiar API, lógica, estados, permisos o datos. Incluye pruebas aisladas y referencias al lote ya verificado.
 - 2026-12-17 · QA-UI-04: conserva ocho comprobaciones aprobadas (50198845106) y reintenta solo el filtro de Antigüedad en ambos anchos, sin despliegue.
 - 2026-12-17 · QA-UI-04: verifica textos de Correo, Productos e Inventario en el despliegue exacto de QA, sin correo real ni escrituras de negocio.
 - 2026-12-17 · QA-UI-04: prevalidación de Vercel del lote conjunto de Correos, Productos e Inventario sobre su cierre aprobado, sin cambios de aplicación.
