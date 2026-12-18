@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   validate:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e8abc5413371e84cdaaff9a09005a484a09e30bc'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c1c716946243b4447c08c8f8c69f0b272353682'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -24,8 +24,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          candidate='e8abc5413371e84cdaaff9a09005a484a09e30bc'
-          run='50190017301'
+          candidate='1c1c716946243b4447c08c8f8c69f0b272353682'
+          run='50202247726'
           test "$(git rev-parse HEAD^)" = "$candidate"
           test "$(git diff --name-only "$candidate" HEAD)" = "$(printf '%s\n' '.github/workflows/qa-vercel-textos-conjuntos-evidence.yml' 'CHANGELOG_AI.md' | LC_ALL=C sort)"
           git diff --check "$candidate" HEAD
@@ -40,7 +40,7 @@ jobs:
           const fs=require('node:fs'), {RUNNER_TEMP,CANDIDATE}=process.env;
           const run=JSON.parse(fs.readFileSync(RUNNER_TEMP+'/causal-run.json'));
           const jobs=JSON.parse(fs.readFileSync(RUNNER_TEMP+'/causal-jobs.json'));
-          assert(run.id===50190017301&&run.head_sha===CANDIDATE&&run.head_branch==='qa'&&run.status==='completed'&&run.conclusion==='success'&&run.path==='.github/workflows/qa-ui01-cierre-unico.yml'&&run.run_attempt===1&&run.head_repository.full_name==='solqaryn/Solqaryn');
-          for(const [id,name] of [[154784807808,"smoke / QA disponibilidad, aislamiento y smoke"],[154784808221,"ci / Higiene y scope"],[154784808230,"ci / Frontend producción y routing"],[154784808263,"ci / Backend Release y pruebas"],[154784808389,"sweep / Rutas y tema - 412,414,430,480"],[154784808400,"sweep / Rutas y tema - 1920,2048,2400,2560"],[154784808498,"sweep / Rutas y tema - 768,1024,1280,1440"],[154784808506,"sweep / Rutas y tema - 320,360,375,390"],[154800253400,"verify-required-closure"]]) assert(jobs.jobs.some(j=>j.id===id&&j.name===name&&j.head_sha===CANDIDATE&&j.status==='completed'&&j.conclusion==='success'),name);
+          assert(run.id===50202247726&&run.head_sha===CANDIDATE&&run.head_branch==='qa'&&run.status==='completed'&&run.conclusion==='success'&&run.path==='.github/workflows/qa-ui01-cierre-unico.yml'&&run.run_attempt===1&&run.head_repository.full_name==='solqaryn/Solqaryn');
+          for(const [id,name] of [[154833750937,"smoke / QA disponibilidad, aislamiento y smoke"],[154833751173,"ci / Higiene y scope"],[154833751066,"ci / Frontend producción y routing"],[154833751092,"ci / Backend Release y pruebas"],[154833751204,"sweep / Rutas y tema - 412,414,430,480"],[154833751215,"sweep / Rutas y tema - 1920,2048,2400,2560"],[154833751164,"sweep / Rutas y tema - 768,1024,1280,1440"],[154833751186,"sweep / Rutas y tema - 320,360,375,390"],[154846641155,"verify-required-closure"]]) assert(jobs.jobs.some(j=>j.id===id&&j.name===name&&j.head_sha===CANDIDATE&&j.status==='completed'&&j.conclusion==='success'),name);
           JS
           printf 'QA_VERCEL_PREDEPLOY_EQUIVALENT=PASS sha=%s source_run=%s\n' "$candidate" "$run"

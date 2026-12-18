@@ -1,5 +1,6 @@
 # CHANGELOG_AI
 
+- 2026-12-17 · QA-UI-04: prevalidación documental del compromiso editorial final; sin repetir CI ni cambiar la aplicación.
 - 2026-12-17 · QA-UI-04: aplica la redacción de variantes al rechazo definitivo del formulario general de Productos y prueba ambos avisos y la denegación, sin alterar guardas.
 - 2026-12-17 · QA-UI-04: concilia 39 señales y agrupa los textos visibles restantes, sin cambiar API, lógica, estados, permisos o datos. Incluye pruebas aisladas y referencias al lote ya verificado.
 - 2026-12-17 · QA-UI-04: conserva ocho comprobaciones aprobadas (50198845106) y reintenta solo el filtro de Antigüedad en ambos anchos, sin despliegue.
