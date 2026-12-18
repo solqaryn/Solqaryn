@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   preflight:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7ae3351f0c140b3ee77298866b35202ebf0b1aaa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd3ef4693cd96502cd23fbb35298b1a06d5e540a2'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: QA
@@ -24,12 +24,14 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_QA_SHA"
+          test "$(git rev-parse HEAD^)" = 'd3ef4693cd96502cd23fbb35298b1a06d5e540a2'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-preflight-live.yml'
           gh api repos/solqaryn/Solqaryn/actions/runs/50302394452 | jq -e --arg sha "$EXPECTED_QA_SHA" '.head_sha==$sha and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
           for index in 1 2 3; do
-            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-direct.h" -o "$RUNNER_TEMP/qa-direct.json" https://solqaryn.onrender.com/health/ready
-            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-proxy.h" -o "$RUNNER_TEMP/qa-proxy.json" https://solqarynqa-nu.vercel.app/api/health/ready
+            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/qa-direct.json" https://solqaryn.onrender.com/health/ready
+            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-direct.h" -o "$RUNNER_TEMP/qa-direct-health.json" https://solqaryn.onrender.com/health
+            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/qa-proxy.json" https://solqarynqa-nu.vercel.app/api/health/ready
+            curl -fsS --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-proxy.h" -o "$RUNNER_TEMP/qa-proxy-health.json" https://solqarynqa-nu.vercel.app/api/health
             python3 - <<'PY'
           import json, os, pathlib
           temp=pathlib.Path(os.environ["RUNNER_TEMP"])
@@ -37,7 +39,9 @@ jobs:
           def get(prefix):
               body=json.loads((temp/(prefix+".json")).read_text())
               assert body.get("status")=="ready" and body.get("database")=="connected", prefix+" readiness"
-              headers=(temp/(prefix+".h")).read_text().splitlines()
+              stable=json.loads((temp/(prefix+"-health.json")).read_text())
+              assert stable.get("status")=="ok" and stable.get("service")=="Solqaryn API", prefix+" health"
+              headers=(temp/(prefix+".h")).read_text().replace("\\r\\n","\\n").strip().split("\\n\\n")[-1].splitlines()
               def header(name):
                   values=[l.split(":",1)[1].strip() for l in headers if ":" in l and l.split(":",1)[0].lower()==name.lower()]
                   assert len(values)==1, prefix+" invalid "+name
