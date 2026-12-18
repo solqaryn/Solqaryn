@@ -100,6 +100,7 @@ public partial class VentaService
             if (fiscal?.Lineas.Any(l => FiscalCheckoutSnapshot.Moneda(l.PrecioBase) != l.PrecioBase) == true)
                 throw new BusinessRuleException("El precio histórico no es representable en la precisión monetaria de factura.");
 
+            if (_costeoPedido is not null) await _costeoPedido.PrepararAsync();
             // Lock both the legacy projection and authoritative physical stock.
             var stock = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda);
             foreach (var d in demanda)
@@ -249,6 +250,7 @@ public partial class VentaService
                 v.Cantidad -= g.Sum(d => d.Cantidad);
                 _productoVarianteRepository.Update(v);
             }
+            decimal costoAplicado = 0m;
             foreach (var d in demandasFisicas)
             {
                 var e = fisico.Existencias[d.Clave];
@@ -258,7 +260,7 @@ public partial class VentaService
                 var relacionadas = venta.Detalles.Where(l => l.ProductoVarianteId == d.ProductoVarianteId &&
                     l.AlmacenId == d.AlmacenId && l.UbicacionAlmacenId == d.UbicacionAlmacenId).ToArray();
                 var primera = relacionadas[0];
-                await _kardex.RegistrarFisicoAsync(new MovimientoInventario
+                var movimiento = new MovimientoInventario
                 {
                     ProductoId = d.ProductoId, Tipo = TipoMovimientoInventario.Salida, Causa = CausaMovimientoInventario.Venta,
                     Cantidad = d.Cantidad, StockAnterior = anterior, StockNuevo = anterior - d.Cantidad,
@@ -268,8 +270,20 @@ public partial class VentaService
                     ProductoColorSnapshot = primera.ProductoColorSnapshot, ProductoTallaSnapshot = primera.ProductoTallaSnapshot,
                     Descripcion = $"Salida por factura de pedido PED-{pedido.Id}",
                     CreadoPorUsuarioId = usuario, CreadoPorNombreUsuario = _currentUser.NombreUsuario
-                }, OrigenMovimientoInventario.DesdeVenta(venta.Id), ContextoFisicoMovimientoInventario.Crear(
-                    d.ProductoVarianteId, d.AlmacenId, d.UbicacionAlmacenId, KardexCorrelationId.VentaConfirmar(venta.Id)));
+                };
+                await _kardex.RegistrarFisicoAsync(movimiento, OrigenMovimientoInventario.DesdeVenta(venta.Id),
+                    ContextoFisicoMovimientoInventario.Crear(d.ProductoVarianteId, d.AlmacenId,
+                        d.UbicacionAlmacenId, KardexCorrelationId.VentaConfirmar(venta.Id)));
+                if (_costeoPedido is not null)
+                {
+                    var valorado = await _costeoPedido.ValorarAsync(movimiento);
+                    costoAplicado += DistribucionCosteoVenta.Aplicar(valorado, relacionadas);
+                }
+            }
+            if (_costeoPedido is not null)
+            {
+                venta.CostoTotal = costoAplicado;
+                venta.UtilidadBruta = venta.Detalles.Sum(d => d.UtilidadBruta) - descuento;
             }
             foreach (var d in reserva.Detalles) d.RegistrarConsumo(d.CantidadReservada);
             reserva.VentaId = venta.Id;
@@ -290,6 +304,105 @@ public partial class VentaService
             resultado = ToDto(venta);
         });
         return resultado ?? throw new InvalidOperationException("La conversión no devolvió un documento.");
+    }
+
+    private async Task AnularPedidoInternoFacturadoAsync(Venta venta, string motivo)
+    {
+        if (_currentUser.UsuarioId is not int usuario || usuario <= 0)
+            throw new ForbiddenAccessException("Se requiere usuario autorizado para anular la venta.");
+        var nombre = _currentUser.NombreCompleto?.Trim() ?? _currentUser.NombreUsuario?.Trim();
+        if (string.IsNullOrWhiteSpace(nombre))
+            throw new ForbiddenAccessException("No se identificó el usuario de la anulación.");
+        var costeo = _costeoPedido ?? throw new InvalidOperationException("Costeo no configurado.");
+        var factura = await _facturaRepository.GetByVentaIdAsync(venta.Id)
+            ?? throw new BusinessRuleException("La venta de pedido no tiene factura interna.");
+        var pid = await costeo.ObtenerPedidoReversibleAsync(venta.Id, factura.Id);
+        var pedidos = _pedidos ?? throw new InvalidOperationException("Pedidos no configurados.");
+        var reservas = _reservasPedido ?? throw new InvalidOperationException("Reservas no configuradas.");
+        var fisico = _existenciasPedido ?? throw new InvalidOperationException("Existencias no configuradas.");
+        var preparaciones = _preparacionesPedido ?? throw new InvalidOperationException("Preparaciones no configuradas.");
+        var pedido = await pedidos.GetByIdForUpdateAsync(pid) ?? throw new ResourceNotFoundException("Pedido no encontrado.");
+        if (venta.Estado == EstadoDocumento.Anulada && factura.Estado == EstadoFactura.Anulada &&
+            pedido.Estado == EstadoPedidoVenta.Anulado && venta.MotivoAnulacion == motivo)
+            return;
+        if (venta.Estado != EstadoDocumento.Confirmada || pedido.Estado != EstadoPedidoVenta.Confirmado ||
+            factura.Estado is not (EstadoFactura.Emitida or EstadoFactura.Vencida) ||
+            factura.TotalPagado != 0m || factura.Pagos.Count != 0 || factura.SaldoPendiente != factura.Total ||
+            venta.EstadoPago != EstadoPago.Pendiente || pedido.CostoEnvio is > 0m ||
+            await preparaciones.GetByPedidoVentaIdForUpdateAsync(pid) is not null)
+            throw new BusinessRuleException("Solo se anula aquí una factura interna íntegramente pendiente y sin preparación o envío.");
+        var reserva = await reservas.GetByPedidoVentaIdAsync(pid, tracking: true)
+            ?? throw new BusinessRuleException("La venta no conserva la reserva original.");
+        if (reserva.Estado != EstadoReservaInventario.Consumida || reserva.VentaId != venta.Id ||
+            reserva.Detalles.Count == 0 || reserva.Detalles.Any(x => x.CantidadConsumida <= 0 ||
+                x.CantidadConsumida != x.CantidadReservada))
+            throw new BusinessRuleException("La reserva consumida no concilia con la venta.");
+        var ingreso = await _movimientoFinancieroRepository.GetByVentaIdAsync(venta.Id);
+        if (ingreso is null || !ingreso.EsAutomatico || ingreso.Tipo != TipoMovimientoFinanciero.Ingreso ||
+            ingreso.Categoria != CategoriaMovimientoFinanciero.Venta || ingreso.Estado != EstadoMovimientoFinanciero.Pendiente ||
+            ingreso.Monto != venta.Total)
+            throw new BusinessRuleException("No se acreditó un ingreso comercial pendiente para anular sin reembolso.");
+        var demanda = venta.Detalles.Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad)).ToArray();
+        var stock = await _inventarioConcurrency.BloquearInventarioParaReversionAsync(demanda);
+        var huellas = reserva.Detalles.OrderBy(d => d.ProductoVarianteId).ThenBy(d => d.AlmacenId)
+            .ThenBy(d => d.UbicacionAlmacenId).Select(d => new InventarioDemandaExistencia(
+                stock.Variantes[d.ProductoVarianteId].ProductoId, d.ProductoVarianteId, d.AlmacenId,
+                d.UbicacionAlmacenId, d.CantidadConsumida)).ToArray();
+        var saldos = await fisico.BloquearExistenciasParaReversionAsync(huellas);
+        var total = 0m;
+        foreach (var g in demanda.GroupBy(d => d.ProductoId))
+        {
+            var producto = stock.Productos[g.Key];
+            producto.Cantidad = checked(producto.Cantidad + g.Sum(d => d.Cantidad));
+            _productoRepository.Update(producto);
+        }
+        foreach (var g in demanda.GroupBy(d => d.ProductoVarianteId!.Value))
+        {
+            var variante = stock.Variantes[g.Key];
+            variante.Cantidad = checked(variante.Cantidad + g.Sum(d => d.Cantidad));
+            _productoVarianteRepository.Update(variante);
+        }
+        foreach (var h in huellas)
+        {
+            var anterior = saldos.Existencias[h.Clave].StockFisico;
+            var posterior = checked(anterior + h.Cantidad);
+            await fisico.AjustarStockFisicoPesimistaAsync(h.Clave, anterior, posterior);
+            var entrada = new MovimientoInventario
+            {
+                ProductoId = h.ProductoId, Tipo = TipoMovimientoInventario.Entrada,
+                Causa = CausaMovimientoInventario.AnulacionVenta, Cantidad = h.Cantidad,
+                StockAnterior = anterior, StockNuevo = posterior, Descripcion = $"Reversión interna de venta {venta.NumeroVenta}",
+                CreadoPorUsuarioId = usuario, CreadoPorNombreUsuario = nombre
+            };
+            await _kardex.RegistrarFisicoAsync(entrada, OrigenMovimientoInventario.DesdeVenta(venta.Id),
+                ContextoFisicoMovimientoInventario.Crear(h.ProductoVarianteId, h.AlmacenId,
+                    h.UbicacionAlmacenId, KardexCorrelationId.VentaAnular(venta.Id)));
+            total += (await costeo.RevertirAsync(entrada)).CostoTotal;
+        }
+        if (total != venta.CostoTotal)
+            throw new BusinessRuleException("El costo revertido no concilia con la venta original.");
+        var fecha = DateTime.UtcNow;
+        pedido.Anular(usuario, nombre, motivo, fecha);
+        pedidos.Update(pedido);
+        ingreso.Estado = EstadoMovimientoFinanciero.Anulado;
+        _movimientoFinancieroRepository.Update(ingreso);
+        venta.Estado = EstadoDocumento.Anulada;
+        venta.FechaAnulacion = fecha;
+        venta.AnuladoPorUsuarioId = usuario;
+        venta.AnuladoPorNombreUsuario = nombre;
+        venta.MotivoAnulacion = motivo;
+        _ventaRepository.Update(venta);
+        factura.Estado = EstadoFactura.Anulada;
+        factura.SaldoPendiente = 0m;
+        factura.FechaAnulacion = fecha;
+        factura.AnuladaPorUsuarioId = usuario;
+        factura.AnuladaPorNombreUsuario = nombre;
+        factura.MotivoAnulacion = motivo;
+        _facturaRepository.Update(factura);
+        await _ventaRepository.SaveChangesAsync();
+        await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+            "Venta interna de pedido anulada con reversión física y de costo original.", venta.Id,
+            nameof(Venta), valoresNuevos: new { PedidoId = pedido.Id, FacturaId = factura.Id, CostoRevertido = total }, motivo: motivo);
     }
 
     private static string? Texto(JsonElement json, string clave) =>

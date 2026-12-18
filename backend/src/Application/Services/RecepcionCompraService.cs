@@ -24,6 +24,7 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly RecepcionCompraProyeccionExistencias? _proyeccion;
 
     public RecepcionCompraService(
         IRecepcionCompraRepository repository,
@@ -35,7 +36,8 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         RecepcionCompraKardexRegistrar kardex,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria,
+        RecepcionCompraProyeccionExistencias? proyeccion = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenes = ordenes ?? throw new ArgumentNullException(nameof(ordenes));
@@ -47,6 +49,7 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
+        _proyeccion = proyeccion;
     }
 
     public async Task<PagedResult<RecepcionCompraDto>> GetPagedAsync(RecepcionCompraQueryDto filtro)
@@ -222,8 +225,11 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
             await ValidarRecepcionesMultiplesAsync(recepcion, orden);
             var anterior = Snapshot(recepcion);
 
+            await _kardex.PrepararCosteoConfirmacionAsync();
+            var proyeccion = _proyeccion is null ? null : await _proyeccion.BloquearAsync(recepcion, revertir: false);
             var transiciones = await _existencias.AplicarAsync(recepcion.Detalles);
             await _kardex.RegistrarConfirmacionAsync(recepcion, transiciones);
+            if (proyeccion is not null) _proyeccion!.Aplicar(proyeccion, transiciones);
             ValidarDominio(() => recepcion.Confirmar(usuarioId, _currentUser.NombreUsuario, FechaUtcPersistible(DateTime.UtcNow)));
             MarcarActualizacion(recepcion);
             await _repository.SaveChangesAsync();
@@ -264,8 +270,10 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
             }
 
             var anterior = Snapshot(recepcion);
+            var proyeccion = _proyeccion is null ? null : await _proyeccion.BloquearAsync(recepcion, revertir: true);
             var transiciones = await _existencias.RevertirAsync(recepcion.Detalles);
             await _kardex.RegistrarAnulacionAsync(recepcion, transiciones);
+            if (proyeccion is not null) _proyeccion!.Aplicar(proyeccion, transiciones);
             ValidarDominio(() => recepcion.Anular(usuarioId, dto.Motivo, FechaUtcPersistible(DateTime.UtcNow)));
             MarcarActualizacion(recepcion);
             await _repository.SaveChangesAsync();

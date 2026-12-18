@@ -1,3 +1,5 @@
+import { AlmacenService } from '../../services/almacen.service';
+import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.service';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -33,6 +35,8 @@ describe('CompraFormComponent: cálculo vigente', () => {
     TestBed.configureTestingModule({
       providers: [
         FormBuilder,
+        { provide: AlmacenService, useValue: { getActivos: () => of({ success: true, data: [{ id: 1, codigo: 'QA', nombre: 'QA' }] }) } },
+        { provide: UbicacionAlmacenService, useValue: { getActivas: () => of({ success: true, data: [] }) } },
         { provide: TenantContextService, useValue: { contextoVerificado: () => contexto } },
         { provide: PermisosRuntimeService, useValue: { puede: () => true } },
         { provide: AppAlertService, useValue: { confirmar } }

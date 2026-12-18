@@ -23,6 +23,8 @@ public class CompraService : ICompraService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly IExistenciaVarianteConcurrencyService? _existenciasFisicas;
+    private readonly ICosteoCompraConfirmada? _costeoCompra;
 
     public CompraService(
         ICompraRepository compraRepository,
@@ -36,7 +38,9 @@ public class CompraService : ICompraService
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria,
-        IKardexMovimientoWriter? kardexMovimientoWriter = null)
+        IKardexMovimientoWriter? kardexMovimientoWriter = null,
+        IExistenciaVarianteConcurrencyService? existenciasFisicas = null,
+        ICosteoCompraConfirmada? costeoCompra = null)
     {
         _compraRepository = compraRepository;
         _proveedorRepository = proveedorRepository;
@@ -50,6 +54,8 @@ public class CompraService : ICompraService
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
+        _existenciasFisicas = existenciasFisicas;
+        _costeoCompra = costeoCompra;
     }
 
     public async Task<CompraDto?> GetByIdAsync(int id)
@@ -203,14 +209,53 @@ public class CompraService : ICompraService
             if (!compra.MetodoPagoCatalogo.Activo || compra.MetodoPagoCatalogo.Eliminado)
                 throw new BusinessRuleException("El método de pago de la compra está inactivo y no puede utilizarse para confirmar una operación nueva.");
 
+            var fisico = _costeoCompra is null ? null : _existenciasFisicas
+                ?? throw new InvalidOperationException("No está configurado el inventario físico de compra.");
+            var llaves = fisico is null ? null : DocumentoInventarioFisico.Resolver(compra.Detalles
+                .Select(d => (d.ProductoId, d.ProductoVarianteId, d.AlmacenId, d.UbicacionAlmacenId, d.Cantidad)));
+            if (_costeoCompra is not null) await _costeoCompra.PrepararAsync();
             var demanda = compra.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
                 .ToList();
             var inventario = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: false);
 
+            var saldos = fisico is null ? null : await fisico.BloquearYValidarExistenciasAsync(llaves!, esDeduccion: false);
+            if (saldos is not null && inventario.Variantes.Values.Any(v => v.RequiereTrazabilidad))
+                throw new BusinessRuleException("Las variantes trazables requieren una recepción con identificación de lote o serie.");
             var stocksProductoAnteriores = inventario.Productos.ToDictionary(x => x.Key, x => x.Value.Cantidad);
             var costosProductoAnteriores = inventario.Productos.ToDictionary(x => x.Key, x => x.Value.Costo);
             var correlationId = KardexCorrelationId.CompraConfirmar(compra.Id);
+
+            // El repositorio de costeo guarda el movimiento. Hacerlo antes de tocar la proyección
+            // preserva OriginalValues para los snapshots institucionales al confirmar la compra.
+            if (fisico is not null)
+            {
+                foreach (var h in llaves!)
+                {
+                    var anterior = saldos!.Existencias[h.Clave].StockFisico;
+                    var posterior = checked(anterior + h.Cantidad);
+                    var partidas = compra.Detalles.Where(d => d.ProductoId == h.ProductoId &&
+                        d.ProductoVarianteId == h.ProductoVarianteId && d.AlmacenId == h.AlmacenId &&
+                        d.UbicacionAlmacenId == h.UbicacionAlmacenId).ToArray();
+                    var costo = partidas.Sum(d => d.CostoUnitario * d.Cantidad) / h.Cantidad;
+                    if (decimal.Round(costo, 4) != costo)
+                        throw new BusinessRuleException("El costo exacto de esa compra no se puede representar en la valoración por ubicación.");
+                    await fisico.AjustarStockFisicoPesimistaAsync(h.Clave, anterior, posterior);
+                    var movimiento = new MovimientoInventario
+                    {
+                        ProductoId = h.ProductoId, Tipo = TipoMovimientoInventario.Entrada,
+                        Causa = CausaMovimientoInventario.Compra, Cantidad = h.Cantidad,
+                        StockAnterior = anterior, StockNuevo = posterior, CostoUnitario = costo,
+                        Descripcion = $"Entrada por compra directa {compra.NumeroCompra}",
+                        CreadoPorUsuarioId = _currentUser.UsuarioId, CreadoPorNombreUsuario = _currentUser.NombreUsuario
+                    };
+                    await _kardexMovimientoWriter.RegistrarFisicoAsync(movimiento,
+                        OrigenMovimientoInventario.DesdeCompra(compra.Id),
+                        ContextoFisicoMovimientoInventario.Crear(h.ProductoVarianteId, h.AlmacenId,
+                            h.UbicacionAlmacenId, correlationId));
+                    await _costeoCompra!.ValorarEntradaAsync(movimiento);
+                }
+            }
 
             foreach (var item in inventario.Demandas)
             {
@@ -242,6 +287,7 @@ public class CompraService : ICompraService
                     _productoVarianteRepository.Update(variante);
                 }
 
+                if (fisico is not null) continue;
                 await _kardexMovimientoWriter.RegistrarCorrelacionadoAsync(new MovimientoInventario
                 {
                     ProductoId = producto.Id,
@@ -323,20 +369,43 @@ public class CompraService : ICompraService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new BusinessRuleException("El motivo de anulación es obligatorio.");
 
+        var replay = false;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var compra = await _compraRepository.GetByIdForUpdateAsync(id);
             if (compra is null)
                 throw new KeyNotFoundException($"Compra ID '{id}' no encontrada.");
 
+            var fisico = _costeoCompra is null ? null : _existenciasFisicas
+                ?? throw new InvalidOperationException("No está configurado el inventario físico de compra.");
+            if (fisico is not null && compra.Estado == EstadoDocumento.Anulada && compra.MotivoAnulacion == motivo.Trim())
+            {
+                replay = true;
+                return;
+            }
             if (compra.Estado != EstadoDocumento.Confirmada)
                 throw new BusinessRuleException("Solo se pueden anular compras confirmadas.");
+
+            var llaves = fisico is null ? null : DocumentoInventarioFisico.Resolver(compra.Detalles
+                .Select(d => (d.ProductoId, d.ProductoVarianteId, d.AlmacenId, d.UbicacionAlmacenId, d.Cantidad)));
+            MovimientoFinanciero? egreso = null;
+            if (fisico is not null)
+            {
+                if (compra.EstadoPago != EstadoPago.Pendiente)
+                    throw new BusinessRuleException("Una compra pagada requiere conciliación antes de revertirse.");
+                egreso = await _movimientoFinancieroRepository.GetByCompraIdAsync(compra.Id);
+                if (egreso is null || !egreso.EsAutomatico || egreso.Tipo != TipoMovimientoFinanciero.Egreso
+                    || egreso.Categoria != CategoriaMovimientoFinanciero.Compra || egreso.Estado != EstadoMovimientoFinanciero.Pendiente
+                    || egreso.Monto != compra.Total)
+                    throw new BusinessRuleException("No se acreditó un egreso pendiente para anular sin reembolso.");
+            }
 
             var demanda = compra.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
                 .ToList();
             var inventario = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: true);
 
+            var saldos = fisico is null ? null : await fisico.BloquearYValidarExistenciasAsync(llaves!);
             var productoIds = inventario.Productos.Keys.OrderBy(x => x).ToArray();
             var ultimoMovimientoOriginalId = await _movimientoInventarioRepository
                 .GetUltimoMovimientoOriginalCompraIdAsync(compra.Id)
@@ -375,6 +444,7 @@ public class CompraService : ICompraService
                     _productoVarianteRepository.Update(variante);
                 }
 
+                if (fisico is not null) continue;
                 await _kardexMovimientoWriter.RegistrarCorrelacionadoAsync(new MovimientoInventario
                 {
                     ProductoId = producto.Id,
@@ -403,7 +473,30 @@ public class CompraService : ICompraService
                 _productoRepository.Update(producto);
             }
 
-            await _movimientoFinancieroRepository.AddAsync(new MovimientoFinanciero
+            if (fisico is not null)
+            {
+                foreach (var clave in llaves!)
+                {
+                    var anterior = saldos!.Existencias[clave.Clave].StockFisico;
+                    var posterior = checked(anterior - clave.Cantidad);
+                    await fisico.AjustarStockFisicoPesimistaAsync(clave.Clave, anterior, posterior);
+                    var movimiento = new MovimientoInventario
+                    {
+                        ProductoId = clave.ProductoId, Tipo = TipoMovimientoInventario.Salida,
+                        Causa = CausaMovimientoInventario.AnulacionCompra, Cantidad = clave.Cantidad,
+                        StockAnterior = anterior, StockNuevo = posterior,
+                        Descripcion = $"Anulación de compra directa {compra.NumeroCompra}",
+                        CreadoPorUsuarioId = _currentUser.UsuarioId, CreadoPorNombreUsuario = _currentUser.NombreUsuario
+                    };
+                    await _kardexMovimientoWriter.RegistrarFisicoAsync(movimiento, OrigenMovimientoInventario.DesdeCompra(compra.Id),
+                        ContextoFisicoMovimientoInventario.Crear(clave.ProductoVarianteId, clave.AlmacenId,
+                            clave.UbicacionAlmacenId, correlationId));
+                    await _costeoCompra!.RevertirEntradaAsync(movimiento, KardexCorrelationId.CompraConfirmar(compra.Id));
+                }
+                egreso!.Estado = EstadoMovimientoFinanciero.Anulado;
+                _movimientoFinancieroRepository.Update(egreso);
+            }
+            else await _movimientoFinancieroRepository.AddAsync(new MovimientoFinanciero
             {
                 Tipo = TipoMovimientoFinanciero.Ingreso,
                 Categoria = CategoriaMovimientoFinanciero.Reversion,
@@ -428,7 +521,7 @@ public class CompraService : ICompraService
         });
 
         var actualizada = await _compraRepository.GetByIdAsync(id);
-        await _auditoria.RegistrarAsync(
+        if (!replay) await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,
             AccionPermiso.Anular,
             $"Compra anulada: {actualizada!.NumeroCompra}.",
@@ -589,6 +682,8 @@ public class CompraService : ICompraService
             {
                 ProductoId = producto.Id,
                 ProductoVarianteId = variante.Id,
+                AlmacenId = input.AlmacenId,
+                UbicacionAlmacenId = input.UbicacionAlmacenId,
                 Cantidad = input.Cantidad,
                 CostoUnitario = input.CostoUnitario,
                 Subtotal = input.Cantidad * input.CostoUnitario,
@@ -710,6 +805,8 @@ public class CompraService : ICompraService
             Id = detalle.Id,
             ProductoId = detalle.ProductoId,
             ProductoVarianteId = detalle.ProductoVarianteId,
+            AlmacenId = detalle.AlmacenId,
+            UbicacionAlmacenId = detalle.UbicacionAlmacenId,
             ProductoNombre = detalle.ProductoNombreSnapshot,
             ProductoMarca = detalle.ProductoMarcaSnapshot,
             ProductoModelo = detalle.ProductoModeloSnapshot,

@@ -14,12 +14,17 @@ public sealed class RecepcionCompraKardexRegistrar
 {
     private readonly IKardexMovimientoWriter _writer;
     private readonly ICurrentUserService _currentUser;
+    private readonly ICosteoRecepcionConfirmada? _costeo;
 
-    public RecepcionCompraKardexRegistrar(IKardexMovimientoWriter writer, ICurrentUserService currentUser)
+    public RecepcionCompraKardexRegistrar(IKardexMovimientoWriter writer, ICurrentUserService currentUser,
+        ICosteoRecepcionConfirmada? costeo = null)
     {
         _writer = writer ?? throw new ArgumentNullException(nameof(writer));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
+        _costeo = costeo;
     }
+
+    public Task PrepararCosteoConfirmacionAsync() => _costeo?.PrepararAsync() ?? Task.CompletedTask;
 
     public Task RegistrarConfirmacionAsync(
         RecepcionCompra recepcion,
@@ -71,6 +76,12 @@ public sealed class RecepcionCompraKardexRegistrar
             };
 
             await _writer.RegistrarFisicoAsync(movimiento, origen, contexto);
+            if (_costeo is null)
+                continue;
+            if (esAnulacion)
+                await _costeo.RevertirEntradaAsync(movimiento, $"recepcion:{recepcion.Id}:confirmar:{detalle.Id}");
+            else
+                await _costeo.ValorarEntradaAsync(movimiento, detalle.CostoUnitarioSnapshot);
         }
     }
 

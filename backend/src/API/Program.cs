@@ -202,6 +202,36 @@ builder.Services.AddScoped<IMetodoPagoService, MetodoPagoService>();
 builder.Services.AddScoped<IEmpresaConfiguracionRepository, EmpresaConfiguracionRepository>();
 builder.Services.AddScoped<IRevisionFinancieraRepository, RevisionFinancieraRepository>();
 builder.Services.AddScoped<IVentaService, VentaService>();
+if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
+{
+    if (isRender || !builder.Environment.IsDevelopment() ||
+        Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+        Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "solqaryn/Solqaryn" ||
+        Environment.GetEnvironmentVariable("GITHUB_REF") != "refs/heads/qa" ||
+        !connectionString.StartsWith("Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;", StringComparison.Ordinal))
+        throw new InvalidOperationException("La activación temporal de costeo se limita al runner QA con MySQL local.");
+    builder.Services.AddScoped<ICosteoSalidaPedidoConfirmado, CosteoSalidaPedidoConfirmado>();
+    builder.Services.AddScoped<ICosteoCompraConfirmada, CosteoCompraConfirmada>();
+    builder.Services.AddScoped<ICosteoRecepcionConfirmada, CosteoRecepcionConfirmada>();
+    builder.Services.AddScoped<RecepcionCompraProyeccionExistencias>();
+}
+else if (QaCosteoActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
+    builder.Environment.EnvironmentName, builder.Configuration,
+    Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT")) is { } costeoQa)
+{
+    builder.Services.AddScoped<CosteoSalidaPedidoConfirmado>();
+    builder.Services.AddScoped<CosteoCompraConfirmada>();
+    builder.Services.AddScoped<CosteoRecepcionConfirmada>();
+    builder.Services.AddScoped<ICosteoSalidaPedidoConfirmado>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
+        ? sp.GetRequiredService<CosteoSalidaPedidoConfirmado>() : null!);
+    builder.Services.AddScoped<ICosteoCompraConfirmada>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
+        ? sp.GetRequiredService<CosteoCompraConfirmada>() : null!);
+    builder.Services.AddScoped<ICosteoRecepcionConfirmada>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
+        ? sp.GetRequiredService<CosteoRecepcionConfirmada>() : null!);
+    builder.Services.AddScoped<RecepcionCompraProyeccionExistencias>(sp => costeoQa.IncluyeEmpresa(sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId)
+        ? ActivatorUtilities.CreateInstance<RecepcionCompraProyeccionExistencias>(sp) : null!);
+}
+
 builder.Services.AddScoped<IReporteVentasService, ReporteVentasService>();
 builder.Services.AddScoped<IReporteComprasService, ReporteComprasService>();
 builder.Services.AddScoped<IRentabilidadVentasService, RentabilidadVentasService>();

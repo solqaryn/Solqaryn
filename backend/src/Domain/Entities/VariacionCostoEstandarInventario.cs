@@ -21,6 +21,14 @@ public sealed class VariacionCostoEstandarInventario : AuditableEntity
     {
     }
 
+    public VariacionCostoEstandarInventario Revertir(int movimientoId, string correlationId)
+    {
+        var reversa = Crear(movimientoId, ProductoVarianteId, CostoEstandarInventarioId, Cantidad,
+            CostoRealUnitario, CostoEstandarUnitario, correlationId);
+        reversa.VariacionTotal = -VariacionTotal;
+        return reversa;
+    }
+
     public static VariacionCostoEstandarInventario Crear(
         int movimientoInventarioId,
         int productoVarianteId,

@@ -1,4 +1,4 @@
-name: QA-FN-03 P1 - Recepciones y documentos directos en los tres métodos
+name: QA-FN-03 P1 - Activación y guarda de factura pagada
 on:
   push:
     branches: [qa]
@@ -12,11 +12,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculo:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1646f887ee33a5338f6e3a4159efe59469a2843c' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '8cc79c64780ef0feb949284fd634a6f564464692' && github.run_attempt == 1
     strategy:
       fail-fast: false
       matrix:
-        metodo: [fifo, promedio, estandar]
+        metodo: [fifo]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -40,88 +40,49 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Alcance QA y candidato exacto on demand
+      - name: Alcance, SHA exacto y candidato aprobado de QA
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '1646f887ee33a5338f6e3a4159efe59469a2843c'
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git rev-parse HEAD^)" = '8cc79c64780ef0feb949284fd634a6f564464692'
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50216240423' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '4b015e2d5344ed04560d8585182568bbbf747270:qa:completed:success'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50219661401' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '5ad40ba250215a83285bd7e88a993b8d0ea32475:qa:completed:success'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50218900407' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'c1ebdb9015ba65742263fca1242febbf1bd1f803:qa:completed:success'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50220959452' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx 'a22b40faff66bdcd840d1c2d219d6baf6eaf806c:qa:completed:success'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50225063513' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '2513484a1c001374214e315027d099914c15923b:qa:completed:success'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50227457728' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '2d5e22d72ca40c308b3be9d03ad6ca74c8784057:qa:completed:success'
-          reference='8c3ab5d0f16b11911ff202a07df3043cef09f9a2'
-          parent='1646f887ee33a5338f6e3a4159efe59469a2843c'
-          gh api "repos/solqaryn/Solqaryn/git/commits/$reference" --jq '.parents[0].sha' | grep -Fx "$parent"
-          importar() {
-            local ruta="$1" blob="$2" anterior="$3"
-            if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
-            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$reference" --jq '.sha' | grep -Fx "$blob"
-            gh api "repos/solqaryn/Solqaryn/git/blobs/$blob" --jq '.content' | base64 -d > "$ruta"
-            test "$(git hash-object "$ruta")" = "$blob"
-          }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          importar '.github/qa/qa-fn03-p1-directos-api.py' '49f70d3814c468a3636d1954ad1bd9c41d1455c4' '-'
-          importar '.github/qa/qa-fn03-p1-factura-api.py' 'ded9e43e63667d910b581f428af83ce98bdd6c10' '-'
-          importar 'backend/src/API/Program.cs' 'f37aa0436b440a121bfd728dd388c9fd8d671b56' '22d2d83f131564cfb7c2d62be523337dc0ed78ef'
-          importar 'backend/src/Application/DTOs/CompraDto.cs' 'b1a490407b8ab84ca67d384ed4b781ca66b31be5' '3ed7a94cf305ded3722b912a3cdef00f4f6aa136'
-          importar 'backend/src/Application/DTOs/VentaDto.cs' '010d09fae2b1f207465adcec34f78a7d7508ef28' 'b8fc979bad65df0362e50d332a85a70bb49486ae'
-          importar 'backend/src/Application/Interfaces/ICosteoCompraConfirmada.cs' 'a03305180c3f2ce2b409c558b8181a047df59654' '-'
-          importar 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs' 'cf4dd470213c4698e63c661c3478437dee438638' '-'
-          importar 'backend/src/Application/Interfaces/ICosteoSalidaPedidoConfirmado.cs' '3cf7328b2608a845c2185fb6f6343516426d67be' '-'
-          importar 'backend/src/Application/Services/CompraService.cs' '3501cf49ed7b9ca9ace03094f75de49f5d550abd' 'ad727855761230cdeb60e75d94897db3d0f89ebb'
-          importar 'backend/src/Application/Services/DistribucionCosteoVenta.cs' '9e8b44e5430507614e67878265a04a17e144445f' '-'
-          importar 'backend/src/Application/Services/DocumentoInventarioFisico.cs' '8c5d1c188bc3e37602f11fba96c7f3c3c8c77087' '-'
-          importar 'backend/src/Application/Services/PlanificadorCosteoInventario.cs' '0503a2d528c9abbb68d4b58d832a200ad90f8097' '-'
-          importar 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs' '54971b7b7ec81ae24e4734e398c3287e09af9a95' '71916ab0ebea4e0aa9ef595165cfc49500266455'
-          importar 'backend/src/Application/Services/RecepcionCompraProyeccionExistencias.cs' '0edc0a7b30faeec5fd3ae36174231d84e10be690' '-'
-          importar 'backend/src/Application/Services/RecepcionCompraService.cs' '2c70595f872650800190eb4bec56a362bd94017c' '722e0bea05ff36625d8a21180ee63bacde680b12'
-          importar 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' '79c7d71f5319a83ef58e1890b085ee2078979bbe' '5f2fa2fae2774fe28d3da4b922c16dda7546d16d'
-          importar 'backend/src/Application/Services/VentaService.cs' 'a3004bf10ca91a295b083d441441c62effe3594b' '4e1e28adc9b6655643777d8002a7863efa9ed2b1'
-          importar 'backend/src/Domain/Entities/VariacionCostoEstandarInventario.cs' 'cc4e8c2a8161a08752bb72c8a11db601ba4b0034' '3ab5e4f8abda9fe0721352630f91ce8742e95850'
-          importar 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs' '485ee2e3d54c822ce3cc9a041b68e8f195986742' '-'
-          importar 'backend/src/Infrastructure/Services/CosteoCompraConfirmada.cs' '625d38b1e30cd1a849c841258fee168bdc5b9245' '-'
-          importar 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs' 'e16804debc519172eea3e6a059b07d34df3a2de7' '-'
-          importar 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs' '776600ce439af6e747355490cd668c25609b9eb4' '-'
-          importar 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs' 'b6fe995187b401795f872ccb69d9f3ae6d621c02' '-'
-          importar 'backend/tests/Solqaryn.Tests/QaFn03VariacionOriginalTests.cs' 'd9cc63861d924dd2baf40b4dee3806d04f7cdd01' '-'
-          importar 'docs/evidencias/QA_FN_03_P1_PREVALIDACION_CORTE_COSTEO.md' '8859406865227bf33021414eeb918744e6435b08' '-'
-          importar 'frontend/src/app/core/models/compra.model.ts' '4de03ff2338f6535318ccd1ed2399a94776496eb' '42e0ad738165183206ca875aac20417a3272505e'
-          importar 'frontend/src/app/core/models/venta.model.ts' '5544d9b2b8a8f8fec7d2c974eec107c9b499f2eb' '1b44da6ab2d1b78924a88f0b66244a59be815e14'
-          importar 'frontend/src/app/features/compras/compra-form.component.html' 'b1d39c6dedc5a9e413860ee87e9e37f171005539' '840abc541c89d2eb1a7ae11657d6c7f2a03fdd25'
-          importar 'frontend/src/app/features/compras/compra-form.component.ts' '777101c96d3858eaadf68e4367137d015591a375' 'cb3fbb850dd2846bf66a2744572c26172857e594'
-          importar 'frontend/src/app/features/ventas/venta-form.component.html' '63f4b1c3321c8796224f63a45f85d17b94bbd3a1' '11d519f0fc1c87265e1acd0ef7de0bf410ef9342'
-          importar 'frontend/src/app/features/ventas/venta-form.component.ts' 'c7d021dc0d1a84e50adbfc4c201c9b6d042b5271' '2b3878fa7c00415f8e4346eb940abeee232ac37f'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50229759178' --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + .conclusion' | grep -Fx '8cc79c64780ef0feb949284fd634a6f564464692:qa:completed:success'
+          test "$(git hash-object '.github/qa/qa-fn03-p1-directos-api.py')" = 'ed1d8b382fd33e5c3c0f40a90dc1bd5eb904f41a'
+          test "$(git hash-object '.github/qa/qa-fn03-p1-factura-api.py')" = 'ded9e43e63667d910b581f428af83ce98bdd6c10'
+          test "$(git hash-object 'backend/src/API/Program.cs')" = '2c85762c147e3a0c6273177386574566dce809da'
+          test "$(git hash-object 'backend/src/Application/DTOs/CompraDto.cs')" = 'b1a490407b8ab84ca67d384ed4b781ca66b31be5'
+          test "$(git hash-object 'backend/src/Application/DTOs/VentaDto.cs')" = '010d09fae2b1f207465adcec34f78a7d7508ef28'
+          test "$(git hash-object 'backend/src/Application/Interfaces/ICosteoCompraConfirmada.cs')" = 'a03305180c3f2ce2b409c558b8181a047df59654'
+          test "$(git hash-object 'backend/src/Application/Interfaces/ICosteoRecepcionConfirmada.cs')" = 'cf4dd470213c4698e63c661c3478437dee438638'
+          test "$(git hash-object 'backend/src/Application/Interfaces/ICosteoSalidaPedidoConfirmado.cs')" = '3cf7328b2608a845c2185fb6f6343516426d67be'
+          test "$(git hash-object 'backend/src/Application/Services/CompraService.cs')" = '3501cf49ed7b9ca9ace03094f75de49f5d550abd'
+          test "$(git hash-object 'backend/src/Application/Services/DistribucionCosteoVenta.cs')" = '9e8b44e5430507614e67878265a04a17e144445f'
+          test "$(git hash-object 'backend/src/Application/Services/DocumentoInventarioFisico.cs')" = '8c5d1c188bc3e37602f11fba96c7f3c3c8c77087'
+          test "$(git hash-object 'backend/src/Application/Services/PlanificadorCosteoInventario.cs')" = '0503a2d528c9abbb68d4b58d832a200ad90f8097'
+          test "$(git hash-object 'backend/src/Application/Services/RecepcionCompraKardexRegistrar.cs')" = '54971b7b7ec81ae24e4734e398c3287e09af9a95'
+          test "$(git hash-object 'backend/src/Application/Services/RecepcionCompraProyeccionExistencias.cs')" = '0edc0a7b30faeec5fd3ae36174231d84e10be690'
+          test "$(git hash-object 'backend/src/Application/Services/RecepcionCompraService.cs')" = '2c70595f872650800190eb4bec56a362bd94017c'
+          test "$(git hash-object 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs')" = '79c7d71f5319a83ef58e1890b085ee2078979bbe'
+          test "$(git hash-object 'backend/src/Application/Services/VentaService.cs')" = 'a3004bf10ca91a295b083d441441c62effe3594b'
+          test "$(git hash-object 'backend/src/Domain/Entities/VariacionCostoEstandarInventario.cs')" = 'cc4e8c2a8161a08752bb72c8a11db601ba4b0034'
+          test "$(git hash-object 'backend/src/Infrastructure/Repositories/CosteoSalidaMovimientoRepository.cs')" = '485ee2e3d54c822ce3cc9a041b68e8f195986742'
+          test "$(git hash-object 'backend/src/Infrastructure/Services/CosteoCompraConfirmada.cs')" = '625d38b1e30cd1a849c841258fee168bdc5b9245'
+          test "$(git hash-object 'backend/src/Infrastructure/Services/CosteoRecepcionConfirmada.cs')" = 'e16804debc519172eea3e6a059b07d34df3a2de7'
+          test "$(git hash-object 'backend/src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs')" = '776600ce439af6e747355490cd668c25609b9eb4'
+          test "$(git hash-object 'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs')" = 'b6fe995187b401795f872ccb69d9f3ae6d621c02'
+          test "$(git hash-object 'backend/tests/Solqaryn.Tests/QaFn03VariacionOriginalTests.cs')" = 'd9cc63861d924dd2baf40b4dee3806d04f7cdd01'
+          test "$(git hash-object 'docs/evidencias/QA_FN_03_P1_PREVALIDACION_CORTE_COSTEO.md')" = '8859406865227bf33021414eeb918744e6435b08'
+          test "$(git hash-object 'frontend/src/app/core/models/compra.model.ts')" = '4de03ff2338f6535318ccd1ed2399a94776496eb'
+          test "$(git hash-object 'frontend/src/app/core/models/venta.model.ts')" = '5544d9b2b8a8f8fec7d2c974eec107c9b499f2eb'
+          test "$(git hash-object 'frontend/src/app/features/compras/compra-form.component.html')" = 'f557426b11805292bda665067e74c83822ddc792'
+          test "$(git hash-object 'frontend/src/app/features/compras/compra-form.component.ts')" = 'b4bbadbeea23d4d567a27265c5a4d93f5f0579dd'
+          test "$(git hash-object 'frontend/src/app/features/ventas/venta-form.component.html')" = 'fbb9d213ae76f715a2c45cbd96c070cd43a9f6c2'
+          test "$(git hash-object 'frontend/src/app/features/ventas/venta-form.component.ts')" = '62168da1e97b3598afd3c44092889c95d2ddaa09'
+          test "$(git hash-object 'backend/src/API/Configuration/QaCosteoActivation.cs')" = '7a7c5fd93c69804e5cc8557f46fedcee96bd82c8'
+          test "$(git hash-object 'backend/tests/Solqaryn.Tests/API/QaCosteoActivationTests.cs')" = '43bfaed205ac540a64e6ef74700c3c8d5cdbbdc0'
+          test "$(git hash-object 'frontend/src/app/features/compras/qa-compra-calculo-vigente.spec.ts')" = '4bb1e4133f7d12335df85dcc27e8595cd83ac13b'
       - name: Ejecutar compra y venta directas por API y conciliar Kardex
         env:
           P1_DIRECT_METHOD: ${{ matrix.metodo }}
@@ -159,6 +120,7 @@ jobs:
             cd backend
             dotnet restore Solqaryn.sln
             dotnet build Solqaryn.sln --configuration Release --no-restore
+            dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter FullyQualifiedName~QaCosteoActivationTests
             dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
           )
           log="$RUNNER_TEMP/qa-p1-api.log"

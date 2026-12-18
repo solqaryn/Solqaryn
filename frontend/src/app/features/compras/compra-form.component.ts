@@ -1,3 +1,7 @@
+import { Almacen } from '../../core/models/almacen.model';
+import { UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
+import { AlmacenService } from '../../services/almacen.service';
+import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.service';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -90,6 +94,41 @@ export class CompraFormComponent implements OnInit {
     private router: Router
   ) {}
 
+  private readonly catalogoAlmacenes = inject(AlmacenService);
+  private readonly catalogoUbicaciones = inject(UbicacionAlmacenService);
+  readonly almacenesDocumento = signal<Almacen[]>([]);
+  readonly ubicacionesDocumento = signal<Record<number, UbicacionAlmacen[]>>({});
+  private readonly ubicacionesPendientes = new Set<number>();
+
+  private cargarAlmacenesDocumento(): void {
+    this.catalogoAlmacenes.getActivos().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: (respuesta) => this.almacenesDocumento.set(respuesta.success ? respuesta.data ?? [] : []),
+      error: () => this.errorMessage.set('No fue posible cargar los almacenes activos.')
+    });
+  }
+
+  private cargarUbicacionesDocumento(almacenId: number | null): void {
+    if (!almacenId || this.ubicacionesDocumento()[almacenId] || this.ubicacionesPendientes.has(almacenId)) return;
+    this.ubicacionesPendientes.add(almacenId);
+    this.catalogoUbicaciones.getActivas(almacenId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: (respuesta) => {
+        this.ubicacionesPendientes.delete(almacenId);
+        if (respuesta.success) this.ubicacionesDocumento.update((catalogo) => ({
+          ...catalogo, [almacenId]: (respuesta.data ?? []).filter((ubicacion) => ubicacion.almacenId === almacenId)
+        }));
+      },
+      error: () => {
+        this.ubicacionesPendientes.delete(almacenId);
+        this.errorMessage.set('No fue posible cargar las ubicaciones de ese almacén.');
+      }
+    });
+  }
+
+  onAlmacenDocumento(index: number, almacenId: number): void {
+    this.detalles.at(index).patchValue({ ubicacionAlmacenId: null });
+    this.cargarUbicacionesDocumento(almacenId);
+  }
+
   get detalles(): FormArray { return this.form.get('detalles') as FormArray; }
 
   ngOnInit(): void {
@@ -97,6 +136,7 @@ export class CompraFormComponent implements OnInit {
     if (!this.editor.valido(idParam ? 'Editar' : 'Crear') || (idParam && (!Number.isSafeInteger(Number(idParam)) || Number(idParam) <= 0))) {
       this.form.disable(); this.editor.cerrar(false); this.errorMessage.set('No tienes autorización para este borrador.'); return;
     }
+    this.cargarAlmacenesDocumento();
     this.cambiosCalculo.pipe(
       debounceTime(500), takeUntilDestroyed(this.editor.destroyRef)
     ).subscribe(() => this.recalcular());
@@ -431,7 +471,7 @@ export class CompraFormComponent implements OnInit {
           metodoPago: c.metodoPago, estadoPago: c.estadoPago, notas: c.notas
         }, { emitEvent: false });
         if (!this.cargandoMetodosPago()) this.reconciliarMetodoPagoActivo();
-        c.detalles.forEach(d => this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.costoUnitario));
+        c.detalles.forEach(d => this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.costoUnitario, d.almacenId ?? null, d.ubicacionAlmacenId ?? null));
         this.programarCalculo();
       },
       error: err => {
@@ -444,14 +484,18 @@ export class CompraFormComponent implements OnInit {
     });
   }
 
-  agregarDetalle(productoId: number | null = null, productoVarianteId: number | null = null, cantidad = 1, costoUnitario = 0): void {
+  agregarDetalle(productoId: number | null = null, productoVarianteId: number | null = null, cantidad = 1, costoUnitario = 0,
+    almacenId: number | null = null, ubicacionAlmacenId: number | null = null): void {
     if (this.saving()) return;
     this.detalles.push(this.fb.group({
       productoId: [productoId, Validators.required],
       productoVarianteId: [productoVarianteId],
+      almacenId: [almacenId, [Validators.min(1)]],
+      ubicacionAlmacenId: [ubicacionAlmacenId],
       cantidad: [cantidad, [Validators.required, Validators.min(1)]],
       costoUnitario: [costoUnitario, [Validators.required, Validators.min(0.01)]]
     }));
+    this.cargarUbicacionesDocumento(almacenId);
   }
 
   onProductoSeleccionado(index: number, productoId: number): void {
@@ -572,6 +616,7 @@ export class CompraFormComponent implements OnInit {
       detalles: this.detalles.controls.map(g => ({
         productoId: g.value.productoId,
         productoVarianteId: g.value.productoVarianteId,
+        ...(g.value.almacenId ? { almacenId: g.value.almacenId, ubicacionAlmacenId: g.value.ubicacionAlmacenId ?? null } : {}),
         cantidad: g.value.cantidad,
         costoUnitario: g.value.costoUnitario
       }))

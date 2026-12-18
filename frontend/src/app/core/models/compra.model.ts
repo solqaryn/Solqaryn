@@ -1,6 +1,8 @@
 import { ImpuestoAplicado, ResultadoCalculo } from './venta.model';
 
 export interface CompraDetalle {
+  almacenId?: number | null;
+  ubicacionAlmacenId?: number | null;
   id: number;
   productoId: number;
   productoVarianteId?: number;
@@ -56,6 +58,8 @@ export interface Compra {
 }
 
 export interface CompraDetalleInput {
+  almacenId?: number | null;
+  ubicacionAlmacenId?: number | null;
   productoId: number;
   productoVarianteId?: number | null;
   cantidad: number;

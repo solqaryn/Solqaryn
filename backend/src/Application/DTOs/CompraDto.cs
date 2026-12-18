@@ -2,6 +2,8 @@ namespace Solqaryn.Application.DTOs;
 
 public class CompraDetalleDto
 {
+    public int? AlmacenId { get; set; }
+    public int? UbicacionAlmacenId { get; set; }
     public int Id { get; set; }
     public int ProductoId { get; set; }
     public int? ProductoVarianteId { get; set; }
@@ -49,6 +51,8 @@ public class CompraDto
 
 public class CompraDetalleInputDto
 {
+    public int? AlmacenId { get; set; }
+    public int? UbicacionAlmacenId { get; set; }
     public int ProductoId { get; set; }
     public int? ProductoVarianteId { get; set; }
     public int Cantidad { get; set; }

@@ -1,4 +1,6 @@
 export interface VentaDetalle {
+  almacenId?: number | null;
+  ubicacionAlmacenId?: number | null;
   id: number;
   productoId: number;
   productoVarianteId?: number;
@@ -94,6 +96,8 @@ export interface Venta {
 }
 
 export interface VentaDetalleInput {
+  almacenId?: number | null;
+  ubicacionAlmacenId?: number | null;
   productoId: number;
   productoVarianteId?: number | null;
   cantidad: number;

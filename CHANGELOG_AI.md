@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-18 — QA-FN-03 P1: candidato de cierre en QA
+- Valorar y revertir recepciones, compras y ventas físicas, con identificación del almacén e importe histórico preservado. Activación acotada a QA y empresa acreditada. Desplegar manualmente solo después de CI y prevalidación.
+
 ## 2026-12-18 — QA-FN-03: matriz dirigida de tres métodos
 - Verificación por método de Recepciones y sus proyecciones, compras y ventas directas y sus reversiones. Candidato de CI aislado sin despliegue.
 

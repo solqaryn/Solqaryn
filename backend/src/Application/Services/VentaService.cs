@@ -31,6 +31,7 @@ public partial class VentaService : IVentaService
     private readonly IReservaInventarioRepository? _reservasPedido;
     private readonly IExistenciaVarianteConcurrencyService? _existenciasPedido;
     private readonly IPreparacionPedidoVentaRepository? _preparacionesPedido;
+    private readonly ICosteoSalidaPedidoConfirmado? _costeoPedido;
 
     public VentaService(
         IVentaRepository ventaRepository,
@@ -52,7 +53,8 @@ public partial class VentaService : IVentaService
         IPedidoVentaRepository? pedidos = null,
         IReservaInventarioRepository? reservasPedido = null,
         IExistenciaVarianteConcurrencyService? existenciasPedido = null,
-        IPreparacionPedidoVentaRepository? preparacionesPedido = null)
+        IPreparacionPedidoVentaRepository? preparacionesPedido = null,
+        ICosteoSalidaPedidoConfirmado? costeoPedido = null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -66,6 +68,7 @@ public partial class VentaService : IVentaService
         _reservasPedido = reservasPedido;
         _existenciasPedido = existenciasPedido;
         _preparacionesPedido = preparacionesPedido;
+        _costeoPedido = costeoPedido;
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
@@ -208,10 +211,19 @@ public partial class VentaService : IVentaService
             if (venta.Detalles.Count == 0)
                 throw new BusinessRuleException("La venta debe tener al menos un producto para confirmarse.");
 
+            var fisico = _costeoPedido is null ? null : _existenciasPedido
+                ?? throw new InvalidOperationException("No está configurado el inventario físico de venta.");
+            var llaves = fisico is null ? null : DocumentoInventarioFisico.Resolver(venta.Detalles
+                .Select(d => (d.ProductoId, d.ProductoVarianteId, d.AlmacenId, d.UbicacionAlmacenId, d.Cantidad)));
+            if (_costeoPedido is not null) await _costeoPedido.PrepararAsync();
             var demanda = venta.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
                 .ToList();
             var inventario = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: true);
+
+            var saldos = fisico is null ? null : await fisico.BloquearYValidarExistenciasAsync(llaves!);
+            if (saldos is not null && inventario.Variantes.Values.Any(v => v.RequiereTrazabilidad))
+                throw new BusinessRuleException("Las variantes trazables requieren un flujo con lote o serie.");
 
             foreach (var productoGrupo in inventario.Demandas.GroupBy(x => x.ProductoId))
             {
@@ -245,6 +257,7 @@ public partial class VentaService : IVentaService
                     _productoVarianteRepository.Update(variante);
                 }
 
+                if (fisico is not null) continue;
                 await _ventaKardexMovimientoRegistrar.RegistrarConfirmacionAsync(venta.Id, new MovimientoInventario
                 {
                     ProductoId = producto.Id,
@@ -266,6 +279,41 @@ public partial class VentaService : IVentaService
                 });
             }
 
+            if (fisico is not null)
+            {
+                decimal costo = 0m;
+                foreach (var h in llaves!)
+                {
+                    var existencia = saldos!.Existencias[h.Clave];
+                    var anterior = existencia.StockFisico;
+                    var posterior = checked(anterior - h.Cantidad);
+                    await fisico.AjustarStockFisicoPesimistaAsync(h.Clave, anterior, posterior);
+                    var lineas = venta.Detalles.Where(d => d.ProductoId == h.ProductoId &&
+                        d.ProductoVarianteId == h.ProductoVarianteId && d.AlmacenId == h.AlmacenId &&
+                        d.UbicacionAlmacenId == h.UbicacionAlmacenId).ToArray();
+                    var primera = lineas[0];
+                    var movimiento = new MovimientoInventario
+                    {
+                        ProductoId = h.ProductoId, Tipo = TipoMovimientoInventario.Salida,
+                        Causa = CausaMovimientoInventario.Venta, Cantidad = h.Cantidad,
+                        StockAnterior = anterior, StockNuevo = posterior,
+                        PrecioUnitario = decimal.Round(lineas.Sum(d => d.Subtotal) / h.Cantidad, 2, MidpointRounding.AwayFromZero),
+                        CostoUnitario = primera.CostoUnitarioSnapshot,
+                        ProductoSkuSnapshot = primera.ProductoSkuSnapshot, ProductoMarcaSnapshot = primera.ProductoMarcaSnapshot,
+                        ProductoModeloSnapshot = primera.ProductoModeloSnapshot, ProductoColorSnapshot = primera.ProductoColorSnapshot,
+                        ProductoTallaSnapshot = primera.ProductoTallaSnapshot,
+                        Descripcion = $"Salida por venta directa {venta.NumeroVenta}",
+                        CreadoPorUsuarioId = _currentUser.UsuarioId, CreadoPorNombreUsuario = _currentUser.NombreUsuario
+                    };
+                    await _kardex.RegistrarFisicoAsync(movimiento, OrigenMovimientoInventario.DesdeVenta(venta.Id),
+                        ContextoFisicoMovimientoInventario.Crear(h.ProductoVarianteId, h.AlmacenId, h.UbicacionAlmacenId,
+                            KardexCorrelationId.VentaConfirmar(venta.Id)));
+                    costo += DistribucionCosteoVenta.Aplicar(await _costeoPedido!.ValorarAsync(movimiento), lineas);
+                }
+                var variacionCosto = costo - venta.CostoTotal;
+                venta.CostoTotal = costo;
+                venta.UtilidadBruta -= variacionCosto;
+            }
             await EmitirConfirmacionAsync(venta, empresa);
         });
 
@@ -382,16 +430,29 @@ public partial class VentaService : IVentaService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new BusinessRuleException("El motivo de anulación es obligatorio.");
 
+        var anulaPedido = false;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
             if (venta is null)
                 throw new KeyNotFoundException($"Venta ID '{id}' no encontrada.");
 
+            if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
+            {
+                if (_costeoPedido is null)
+                    throw new BusinessRuleException("La venta de un pedido requiere un flujo de reversión fiscal y física integrado.");
+                anulaPedido = true;
+                await AnularPedidoInternoFacturadoAsync(venta, motivo.Trim());
+                return;
+            }
+            if (_costeoPedido is not null && venta.Detalles.Any(d => d.AlmacenId.HasValue))
+            {
+                anulaPedido = true; // La rama física registra auditoría estricta, incluido el replay.
+                await AnularVentaDirectaValoradaAsync(venta, motivo.Trim());
+                return;
+            }
             if (venta.Estado != EstadoDocumento.Confirmada)
                 throw new BusinessRuleException("Solo se pueden anular ventas confirmadas.");
-            if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
-                throw new BusinessRuleException("La venta de un pedido requiere un flujo de reversión fiscal y física integrado.");
 
             var demanda = venta.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
@@ -486,9 +547,89 @@ public partial class VentaService : IVentaService
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
-        await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+        if (!anulaPedido) await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
             $"Venta anulada: {actualizada!.NumeroVenta}.", id, entidad: "Venta", motivo: motivo);
         return ToDto(actualizada);
+    }
+
+    private async Task AnularVentaDirectaValoradaAsync(Venta venta, string motivo)
+    {
+        if (_currentUser.UsuarioId is not int usuario || usuario <= 0)
+            throw new ForbiddenAccessException("La anulación requiere un usuario autorizado.");
+        var factura = await _facturaRepository.GetByVentaIdAsync(venta.Id)
+            ?? throw new BusinessRuleException("No se encontró la factura original de la venta.");
+        if (venta.Estado == EstadoDocumento.Anulada && factura.Estado == EstadoFactura.Anulada && venta.MotivoAnulacion == motivo)
+            return;
+        if (venta.Estado != EstadoDocumento.Confirmada || venta.EstadoPago != EstadoPago.Pendiente ||
+            factura.Estado is not (EstadoFactura.Emitida or EstadoFactura.Vencida) || venta.CostoEnvio > 0m ||
+            factura.TotalPagado != 0m || factura.Pagos.Count != 0 || factura.SaldoPendiente != factura.Total)
+            throw new BusinessRuleException("Esta reversión solo admite facturas internas sin cobros ni envíos.");
+        var ingreso = await _movimientoFinancieroRepository.GetByVentaIdAsync(venta.Id);
+        if (ingreso is null || !ingreso.EsAutomatico || ingreso.Tipo != TipoMovimientoFinanciero.Ingreso ||
+            ingreso.Categoria != CategoriaMovimientoFinanciero.Venta || ingreso.Estado != EstadoMovimientoFinanciero.Pendiente ||
+            ingreso.Monto != venta.Total)
+            throw new BusinessRuleException("No se acreditó un ingreso pendiente para anular sin reembolso.");
+        var existencia = _existenciasPedido ?? throw new InvalidOperationException("Inventario físico no configurado.");
+        var costeo = _costeoPedido ?? throw new InvalidOperationException("Costeo no configurado.");
+        await costeo.ValidarDocumentosReversiblesAsync(venta.Id, factura.Id);
+        await costeo.PrepararAsync();
+        var huellas = DocumentoInventarioFisico.Resolver(venta.Detalles.Select(d =>
+            (d.ProductoId, d.ProductoVarianteId, d.AlmacenId, d.UbicacionAlmacenId, d.Cantidad)));
+        var demanda = venta.Detalles.Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad));
+        var stock = await _inventarioConcurrency.BloquearInventarioParaReversionAsync(demanda);
+        var saldos = await existencia.BloquearExistenciasParaReversionAsync(huellas);
+        foreach (var g in huellas.GroupBy(h => h.ProductoId))
+        {
+            var producto = stock.Productos[g.Key];
+            producto.Cantidad = checked(producto.Cantidad + g.Sum(x => x.Cantidad));
+            _productoRepository.Update(producto);
+        }
+        foreach (var g in huellas.GroupBy(h => h.ProductoVarianteId))
+        {
+            var variante = stock.Variantes[g.Key];
+            variante.Cantidad = checked(variante.Cantidad + g.Sum(x => x.Cantidad));
+            _productoVarianteRepository.Update(variante);
+        }
+        var total = 0m;
+        foreach (var h in huellas)
+        {
+            var anterior = saldos.Existencias[h.Clave].StockFisico;
+            var posterior = checked(anterior + h.Cantidad);
+            await existencia.AjustarStockFisicoPesimistaAsync(h.Clave, anterior, posterior);
+            var mov = new MovimientoInventario
+            {
+                ProductoId = h.ProductoId, Tipo = TipoMovimientoInventario.Entrada,
+                Causa = CausaMovimientoInventario.AnulacionVenta, Cantidad = h.Cantidad,
+                StockAnterior = anterior, StockNuevo = posterior, Descripcion = $"Anulación de venta directa {venta.NumeroVenta}",
+                CreadoPorUsuarioId = usuario, CreadoPorNombreUsuario = _currentUser.NombreUsuario
+            };
+            await _kardex.RegistrarFisicoAsync(mov, OrigenMovimientoInventario.DesdeVenta(venta.Id),
+                ContextoFisicoMovimientoInventario.Crear(h.ProductoVarianteId, h.AlmacenId, h.UbicacionAlmacenId,
+                    KardexCorrelationId.VentaAnular(venta.Id)));
+            total += (await costeo.RevertirAsync(mov)).CostoTotal;
+        }
+        if (total != venta.CostoTotal)
+            throw new BusinessRuleException("El costo revertido no coincide con la venta original.");
+        var fecha = DateTime.UtcNow;
+        ingreso.Estado = EstadoMovimientoFinanciero.Anulado;
+        _movimientoFinancieroRepository.Update(ingreso);
+        venta.Estado = EstadoDocumento.Anulada;
+        venta.FechaAnulacion = fecha;
+        venta.AnuladoPorUsuarioId = usuario;
+        venta.AnuladoPorNombreUsuario = _currentUser.NombreUsuario;
+        venta.MotivoAnulacion = motivo;
+        _ventaRepository.Update(venta);
+        factura.Estado = EstadoFactura.Anulada;
+        factura.FechaAnulacion = fecha;
+        factura.AnuladaPorUsuarioId = usuario;
+        factura.AnuladaPorNombreUsuario = _currentUser.NombreUsuario;
+        factura.MotivoAnulacion = motivo;
+        factura.SaldoPendiente = 0m;
+        _facturaRepository.Update(factura);
+        await _ventaRepository.SaveChangesAsync();
+        await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+            "Venta directa anulada con reposición física y costo original.", venta.Id, nameof(Venta),
+            valoresNuevos: new { FacturaId = factura.Id, CostoRevertido = total }, motivo: motivo);
     }
 
     public async Task<bool> DeleteBorradorAsync(int id)
@@ -612,6 +753,8 @@ public partial class VentaService : IVentaService
             {
                 ProductoId = producto.Id,
                 ProductoVarianteId = variante.Id,
+                AlmacenId = input.AlmacenId,
+                UbicacionAlmacenId = input.UbicacionAlmacenId,
                 Cantidad = input.Cantidad,
                 PrecioUnitario = precioUnitario,
                 CostoUnitarioSnapshot = costoUnitario,
@@ -822,6 +965,8 @@ public partial class VentaService : IVentaService
             Id = d.Id,
             ProductoId = d.ProductoId,
             ProductoVarianteId = d.ProductoVarianteId,
+            AlmacenId = d.AlmacenId,
+            UbicacionAlmacenId = d.UbicacionAlmacenId,
             ProductoNombre = d.ProductoNombreSnapshot,
             ProductoMarca = d.ProductoMarcaSnapshot,
             ProductoModelo = d.ProductoModeloSnapshot,
