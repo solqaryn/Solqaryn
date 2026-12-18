@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   fixture:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0b10cbb2f690259802a8875594a91e6119367ae5'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2bafec4233829d23d966b1b8a8fc611c375660fe'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: QA
@@ -31,14 +31,24 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '0b10cbb2f690259802a8875594a91e6119367ae5'
+          test "$(git rev-parse HEAD^)" = '2bafec4233829d23d966b1b8a8fc611c375660fe'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-empresa-sintetica.yml'
           git diff --check HEAD^ HEAD
           gh api repos/solqaryn/Solqaryn/actions/runs/50299057463 | jq -e '.head_branch=="qa" and .head_sha=="0b10cbb2f690259802a8875594a91e6119367ae5" and .status=="completed" and .conclusion=="success"'
           test "$DB_NAME:$DB_USER" = solqaryn_qa:solqaryn_qa_user
           test -n "$DB_HOST"
           [[ "$DB_PORT" =~ ^[0-9]+$ ]]
-          curl -fsS --max-time 15 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"'
+          ready=false
+          for attempt in $(seq 1 6); do
+            if curl -fsS --connect-timeout 10 --max-time 25 https://solqaryn.onrender.com/health/ready -o "$RUNNER_TEMP/qa-p1-ready.json" &&
+               jq -e '.status=="ready" and .database=="connected"' "$RUNNER_TEMP/qa-p1-ready.json" >/dev/null; then
+              ready=true
+              break
+            fi
+            echo "Esperando disponibilidad de Render QA: intento $attempt de 6"
+            if [ "$attempt" -lt 6 ]; then sleep 5; fi
+          done
+          test "$ready" = true
       - name: Preparar cliente MySQL 8.4
         run: |
           set -euo pipefail
