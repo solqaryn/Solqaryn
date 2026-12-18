@@ -1,4 +1,4 @@
-name: QA-FN-03 P1 - Reintento de dos barridos de Compras y Ventas
+name: QA-FN-03 P1 - Solo tres barridos de Compras y Ventas
 on:
   push:
     branches: [qa]
@@ -8,17 +8,17 @@ permissions:
   actions: read
 concurrency:
   group: qa-fn03-p1-barrido-movil
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   responsive:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '06c6773df2d85b2d6a83221ebfa546b3acdda958' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5b6e475a00d2fe8fc2e60cbbc8c4163dd8867496' && github.run_attempt == 1
     name: Rutas y tema - ${{ matrix.widths }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        widths: ['320,360,375,390', '768,1024,1280,1440']
+        widths: ['320,360,375,390', '412,414,430,480', '768,1024,1280,1440']
     services:
       mysql:
         image: mysql:8.4
@@ -81,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = '06c6773df2d85b2d6a83221ebfa546b3acdda958'
+          test "$(git rev-parse HEAD^)" = '5b6e475a00d2fe8fc2e60cbbc8c4163dd8867496'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p1-barrido-movil.yml'
           git diff --check HEAD^ HEAD
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
