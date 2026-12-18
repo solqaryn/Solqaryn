@@ -1,0 +1,76 @@
+name: QA-FN-03 P3 - Conciliar controles de esquema y MySQL nuevo
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn03-p3-controles-esquema-dirigido.yml']
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0c4d0047cba59f252fd9704149470df1cae1a2be'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.11'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar y aplicar solo los cambios dirigidos al runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '0c4d0047cba59f252fd9704149470df1cae1a2be'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn03-p3-controles-esquema-dirigido.yml'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/0c4d0047cba59f252fd9704149470df1cae1a2be...b5435c192e5bf08769c6b3477d95544adf9cd14a' > "$RUNNER_TEMP/controles-p3.diff"
+          git apply --check "$RUNNER_TEMP/controles-p3.diff"
+          git apply --index "$RUNNER_TEMP/controles-p3.diff"
+          diff -u <(printf '%s\n' '.github/qa/qa-checkout-v6-verify.py' '.github/qa/qa-commercial-schema-v4.py' '.github/workflows/qa-fn-05-residual-v4-ef-rehearsal.yml' 'backend/src/API/Program.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/QaTrazabilidadComercialSchema.cs' 'backend/tools/Solqaryn.DatabaseBootstrap/Program.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+          python3 -m py_compile .github/qa/qa-commercial-schema-v4.py .github/qa/qa-checkout-v6-verify.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          workflow=Path(".github/workflows/qa-fn-05-residual-v4-ef-rehearsal.yml").read_text()
+          script=re.search(r"qa-snapshot-topology\.py\" <<'PYCODE'\n(.*?)\n          PYCODE",workflow,re.S)
+          assert script, "No se halló la verificación histórica"
+          lines=script.group(1).splitlines()
+          assert all(not line.strip() or line.startswith("          ") for line in lines)
+          Path(os.environ["RUNNER_TEMP"],"topology.py").write_text("\n".join(line[10:] for line in lines)+"\n")
+          PY
+          python3 "$RUNNER_TEMP/topology.py" --self-test
+          test "$(python3 "$RUNNER_TEMP/topology.py" '144:123:1:1:1:1:1:1:1:1:2')" = 144
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Preparar MySQL descartable sin volver a crear las tablas trazables
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+          LOCAL_MYSQL: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          [[ "$LOCAL_MYSQL" =~ ^[a-f0-9]{64}$ ]]
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          localdb() { docker exec -i -e MYSQL_PWD=qa-local-fixture-only "$LOCAL_MYSQL" mysql -uroot --batch --skip-column-names solqaryn_qa_route_audit "$@"; }
+          test "$(localdb -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'")" = 1
+          test "$(localdb -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')")" = 2
+          echo QA_FN03_P3_CONTROLES_ESQUEMA=PASS
