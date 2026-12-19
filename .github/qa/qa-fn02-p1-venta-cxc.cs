@@ -119,7 +119,7 @@ public sealed class QaFn02P1VentaCobroMySqlTests
             await using(var db=new AppDbContext(options,httpContextAccessor:aa))
             {
                 var ventas=Services(db,aa).Ventas;
-                id=(await ventas.CreateAsync(new(){MetodoPago="Efectivo",EstadoPago="Pagado",Detalles=Lineas()})).Id;
+                id=(await ventas.CreateAsync(new(){MetodoPago="Efectivo",EnvioExonerado=true,MotivoExoneracionEnvio="QA retiro",EstadoPago="Pagado",Detalles=Lineas()})).Id;
             }
             await using(var db=new AppDbContext(options,httpContextAccessor:aa))
                 await Services(db,aa).Ventas.ConfirmarAsync(id);
