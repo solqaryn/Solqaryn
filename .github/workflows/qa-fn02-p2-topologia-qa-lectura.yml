@@ -1,0 +1,56 @@
+name: QA-FN-02 P2 - Topología previa sin escrituras
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-topologia-qa-lectura.yml']
+permissions:
+  contents: read
+jobs:
+  topology:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '331af4493fe1dd59d6ab51c2e125f5b5ee813b1b' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verificar solo marcadores y metadatos de QA
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          MYSQL_PWD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$DB_HOST:$DB_PORT:$DB_USER:$DB_NAME" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa_user:solqaryn_qa
+          test -n "$MYSQL_PWD"
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          q() { docker exec -i --env MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --init-command='SET SESSION TRANSACTION READ ONLY' --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          test "$(q -e "SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1))")" = solqaryn_qa:solqaryn_qa_user
+          q <<'SQL'
+          SELECT CONCAT_WS(':','QA_TOPOLOGIA_LECTURA',
+            (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128150000_QaCommercialOwnershipV4'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'),
+            (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'),
+            (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'),
+            (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219153000_QaDevolucionClienteReingreso'));
+          SQL
