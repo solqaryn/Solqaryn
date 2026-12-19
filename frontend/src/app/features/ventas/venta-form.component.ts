@@ -84,7 +84,7 @@ export class VentaFormComponent implements OnInit {
   form = this.fb.group({
     clienteNombre: ['Cliente final', Validators.required],
     clienteTelefono: [''], clienteIdentidadORTN: [''], clienteCorreo: [''], clienteDireccion: [''],
-    metodoPago: ['Efectivo', Validators.required], estadoPago: ['Pendiente', Validators.required],
+    metodoPago: ['Efectivo', Validators.required],
     codigoPromocional: [''], costoEnvioId: [null as number | null], envioExonerado: [false],
     motivoExoneracionEnvio: [''], notas: [''], detalles: this.fb.array([])
   });
@@ -428,7 +428,7 @@ export class VentaFormComponent implements OnInit {
         this.form.patchValue({
           clienteNombre: v.clienteNombre, clienteTelefono: v.clienteTelefono,
           clienteIdentidadORTN: v.clienteIdentidadORTN, clienteCorreo: v.clienteCorreo,
-          clienteDireccion: v.clienteDireccion, metodoPago: v.metodoPago, estadoPago: v.estadoPago,
+          clienteDireccion: v.clienteDireccion, metodoPago: v.metodoPago,
           costoEnvioId: v.costoEnvioId ?? null, envioExonerado: v.envioExonerado,
           motivoExoneracionEnvio: v.motivoExoneracionEnvio ?? '', notas: v.notas
         });
@@ -571,7 +571,7 @@ export class VentaFormComponent implements OnInit {
     const detalles = this.detalles.getRawValue().map(({ almacenId, ubicacionAlmacenId, ...detalle }) => almacenId
       ? { ...detalle, almacenId, ubicacionAlmacenId: ubicacionAlmacenId ?? null }
       : detalle);
-    const value = { ...raw, detalles, descuento: 0, impuesto: 0 } as any;
+    const value = { ...raw, estadoPago: 'Pendiente', detalles, descuento: 0, impuesto: 0 } as any;
     const id = this.ventaId, accion = id === null ? 'Crear' : 'Editar', revision = this.cargaRevision;
     const confirmado = await this.editor.confirmar(accion, { titulo: 'Guardar borrador de venta', mensaje: '¿Deseas guardar los datos y las líneas de este borrador?', confirmarTexto: 'Guardar' });
     if (revision !== this.cargaRevision) return;

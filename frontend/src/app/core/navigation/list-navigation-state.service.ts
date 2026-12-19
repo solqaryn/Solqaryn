@@ -1,18 +1,29 @@
 import { Injectable } from '@angular/core';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { TenantContextService } from '../auth/tenant-context.service';
 import { rutaSinParametros } from '../../shared/navigation/app-navigation-menu.config';
+
+export const MODULO_DESDE_MENU = 'solqarynModuloDesdeMenu';
 
 @Injectable({ providedIn: 'root' })
 export class ListNavigationStateService {
-  private readonly prefix = 'solqaryn.navigation.v1';
+  private readonly prefix = 'solqaryn.navigation.v2';
 
-  constructor(private router: Router, private auth: AuthService) {}
+  constructor(private router: Router, private auth: AuthService, private tenant: TenantContextService) {}
 
   restore<T extends object>(scope: string, route: ActivatedRoute, defaults: T): T {
     const defaultRecord = defaults as Record<string, unknown>;
     const result: Record<string, unknown> = { ...defaultRecord };
-    const stored = this.read(scope);
+    // Un clic intencional al módulo no hereda filtros de una visita anterior.
+    // Atrás/adelante, enlaces con parámetros y vuelta desde un detalle conservan contexto.
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    const target = navigation?.finalUrl ?? navigation?.extractedUrl;
+    const routePath = route.snapshot.pathFromRoot.flatMap(part => part.url.map(segment => segment.path)).join('/');
+    const abreDesdeMenu = navigation?.trigger === 'imperative' && !!target &&
+      rutaSinParametros(this.router.serializeUrl(target)) === '/' + routePath &&
+      navigation.extras.state?.[MODULO_DESDE_MENU] === '/' + routePath;
+    const stored = abreDesdeMenu ? null : this.read(scope);
 
     for (const key of Object.keys(defaultRecord)) {
       if (stored && Object.prototype.hasOwnProperty.call(stored, key)) {
@@ -30,9 +41,10 @@ export class ListNavigationStateService {
 
   persist<T extends object>(scope: string, route: ActivatedRoute, state: T, defaults: T): void {
     const storage = this.storage();
-    if (storage) {
+    const key = this.key(scope);
+    if (storage && key) {
       try {
-        storage.setItem(this.key(scope), JSON.stringify(state));
+        storage.setItem(key, JSON.stringify(state));
       } catch {
         // El almacenamiento puede estar bloqueado por el navegador; la URL sigue siendo fuente navegable.
       }
@@ -71,9 +83,10 @@ export class ListNavigationStateService {
 
   clear(scope: string): void {
     const storage = this.storage();
-    if (!storage) return;
+    const key = this.key(scope);
+    if (!storage || !key) return;
     try {
-      storage.removeItem(this.key(scope));
+      storage.removeItem(key);
     } catch {
       // Sin almacenamiento disponible no hay estado que limpiar.
     }
@@ -81,10 +94,11 @@ export class ListNavigationStateService {
 
   private read(scope: string): Record<string, unknown> | null {
     const storage = this.storage();
-    if (!storage) return null;
+    const key = this.key(scope);
+    if (!storage || !key) return null;
 
     try {
-      const raw = storage.getItem(this.key(scope));
+      const raw = storage.getItem(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -95,9 +109,10 @@ export class ListNavigationStateService {
     }
   }
 
-  private key(scope: string): string {
-    const usuario = (this.auth.nombreUsuario() || 'anonimo').trim().toLowerCase();
-    return `${this.prefix}.${encodeURIComponent(usuario)}.${scope}`;
+  private key(scope: string): string | null {
+    const contexto = this.tenant.contextoVerificado();
+    if (!contexto || !this.auth.isAuthenticated()) return null;
+    return `${this.prefix}.${contexto.empresaId}.${contexto.usuarioId}.${scope}`;
   }
 
   private storage(): Storage | null {

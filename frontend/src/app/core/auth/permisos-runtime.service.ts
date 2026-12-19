@@ -1,5 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { catchError, defer, map, of } from 'rxjs';
+import { Observable, catchError, defer, finalize, map, of, shareReplay } from 'rxjs';
 import { PermisoService } from '../../services/permiso.service';
 import { TenantContextService, TenantContextoVerificado } from './tenant-context.service';
 
@@ -31,6 +31,7 @@ const RUTAS_PROTEGIDAS = [
 @Injectable({ providedIn: 'root' })
 export class PermisosRuntimeService {
   private generacion = 0;
+  private pendiente: { contexto: TenantContextoVerificado; respuesta: Observable<boolean> } | null = null;
   private readonly _permisos = signal<Set<string>>(new Set());
   private readonly _esAdministrador = signal(false);
   private readonly _cargado = signal(false);
@@ -40,37 +41,55 @@ export class PermisosRuntimeService {
 
   constructor(private permisoService: PermisoService, private tenantContext: TenantContextService) {}
 
-  cargar() {
+  cargar(): Observable<boolean> {
     return defer(() => {
-      this.limpiar();
-      const generacion = this.generacion;
       const contexto = this.tenantContext.contextoVerificado();
-      if (!contexto) return of(false);
-      this._contexto.set(contexto);
+      if (!contexto) {
+        this.limpiar();
+        return of(false);
+      }
+      if (this.pendiente?.contexto === contexto) return this.pendiente.respuesta;
+      if (!this.contextoVigente()) {
+        this.limpiar();
+        this._contexto.set(contexto);
+      }
+      // Una revalidación del mismo contexto no vacía el menú ni invalida una
+      // pantalla activa. El guard espera la nueva decisión del servidor.
+      const generacion = this.generacion;
       const vigente = () => generacion === this.generacion &&
         this.tenantContext.contextoVerificado() === contexto;
-      return this.permisoService.getMisPermisos(contexto.empresaId).pipe(
-        map(res => {
-          if (!vigente()) return false;
+      const rechazar = () => {
+        if (vigente()) {
           this.revocarPermisos();
           this._cargado.set(true);
+        }
+        return false;
+      };
+      const respuesta = this.permisoService.getMisPermisos(contexto.empresaId).pipe(
+        map(res => {
+          if (!vigente()) return false;
           if (res?.success !== true || !Array.isArray(res.data?.permisos) ||
               typeof res.data.esAdministrador !== 'boolean' ||
-              !res.data.permisos.every(p => typeof p === 'string' && /^[^:\s]+:[^:\s]+$/.test(p))) return false;
+              !res.data.permisos.every(p => typeof p === 'string' && /^[^:\s]+:[^:\s]+$/.test(p))) return rechazar();
           this._permisos.set(new Set(res.data.permisos));
           this._esAdministrador.set(res.data.esAdministrador);
+          this._cargado.set(true);
           return true;
         }),
-        catchError(() => {
-          if (vigente()) { this.revocarPermisos(); this._cargado.set(true); }
-          return of(false);
-        })
+        catchError(() => of(rechazar())),
+        finalize(() => {
+          if (this.pendiente?.respuesta === respuesta) this.pendiente = null;
+        }),
+        shareReplay({ bufferSize: 1, refCount: true })
       );
+      this.pendiente = { contexto, respuesta };
+      return respuesta;
     });
   }
 
   limpiar(): void {
     ++this.generacion;
+    this.pendiente = null;
     this.revocarPermisos();
     this._cargado.set(false);
     this._contexto.set(null);

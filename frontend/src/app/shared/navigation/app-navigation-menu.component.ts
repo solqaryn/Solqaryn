@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { coincideEnlace, GRUPOS_NAVEGACION, rutaSinParametros } from './app-navigation-menu.config';
+import { MODULO_DESDE_MENU } from '../../core/navigation/list-navigation-state.service';
 import type { EnlaceNavegacion } from './app-navigation-menu.config';
 
 @Component({
@@ -26,7 +27,8 @@ import type { EnlaceNavegacion } from './app-navigation-menu.config';
         </h2>
         <div class="nav-group__items" [id]="'nav-items-' + grupo.id" [hidden]="grupoAbierto() !== grupo.id">
           @for (enlace of grupo.enlaces; track enlace.ruta) {
-            <a [routerLink]="enlace.ruta" [class.active]="enlaceActivo(enlace)"
+            <a [routerLink]="enlace.ruta" [state]="estadoEnlace(enlace.ruta)"
+              [queryParamsHandling]="enlace.ruta === rutaActual() ? 'preserve' : null" [class.active]="enlaceActivo(enlace)"
               (click)="notificarEnlaceActual($event, enlace)"
               [attr.aria-current]="enlaceActivo(enlace) ? 'page' : null">
               <span class="material-icons" aria-hidden="true">{{ enlace.icono }}</span>
@@ -87,7 +89,7 @@ export class AppNavigationMenuComponent {
   // Una única fuente reactiva: el Router conserva la última navegación
   // exitosa, incluso si el menú se crea después de su evento NavigationEnd.
   // No marcar como activa una URL provisional de una navegación cancelada.
-  private readonly rutaActual = computed(() => {
+  readonly rutaActual = computed(() => {
     const finalUrl = this.router.lastSuccessfulNavigation()?.finalUrl;
     return rutaSinParametros(finalUrl ? this.router.serializeUrl(finalUrl) : this.router.url);
   });
@@ -140,6 +142,10 @@ export class AppNavigationMenuComponent {
       this.seleccionManual.set(null);
       this.enlaceActualSeleccionado.emit();
     }
+  }
+
+  estadoEnlace(ruta: string): Record<string, string> {
+    return { [MODULO_DESDE_MENU]: ruta };
   }
 
   enlaceActivo(enlace: EnlaceNavegacion): boolean {

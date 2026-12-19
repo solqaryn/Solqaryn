@@ -139,7 +139,7 @@
     <h2 class="section-title">Pago, envío y totales</h2>
     <div class="fields-grid">
       <app-metodo-pago-select formControlName="metodoPago" [preservarValorActual]="isEdit()"></app-metodo-pago-select>
-      <mat-form-field appearance="outline"><mat-label>Estado de pago</mat-label><mat-select formControlName="estadoPago"><mat-option value="Pendiente">Pendiente</mat-option><mat-option value="Pagado">Pagado</mat-option><mat-option value="Parcial">Parcial</mat-option></mat-select></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Estado de pago</mat-label><input matInput value="Pendiente" readonly /><mat-hint>Registra el cobro en la factura emitida.</mat-hint></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Código promocional (opcional)</mat-label><input matInput formControlName="codigoPromocional" placeholder="Ej. VERANO10"></mat-form-field>
       <mat-form-field appearance="outline">
         <mat-label>Costo de envío</mat-label>

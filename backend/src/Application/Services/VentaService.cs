@@ -110,6 +110,7 @@ public partial class VentaService : IVentaService
 
     public async Task<VentaDto> CreateAsync(CreateVentaDto dto)
     {
+        ValidarEstadoPagoBorrador(dto.EstadoPago);
         var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
         var venta = new Venta
         {
@@ -122,7 +123,7 @@ public partial class VentaService : IVentaService
             MetodoPagoId = metodoPagoCatalogo.Id,
             MetodoPagoCatalogo = metodoPagoCatalogo,
             MetodoPago = DerivarMetodoPagoLegacy(metodoPagoCatalogo),
-            EstadoPago = ParseEnum(dto.EstadoPago, EstadoPago.Pendiente),
+            EstadoPago = EstadoPago.Pendiente,
             Estado = EstadoDocumento.Borrador,
             // Descuento/Impuesto NO se toman de dto: se recalculan abajo (sección 13).
             Notas = dto.Notas,
@@ -176,6 +177,7 @@ public partial class VentaService : IVentaService
         if (venta.Estado != EstadoDocumento.Borrador)
             throw new BusinessRuleException("Solo se pueden editar ventas en estado Borrador.");
 
+        ValidarEstadoPagoBorrador(dto.EstadoPago);
         var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
         venta.ClienteNombre = string.IsNullOrWhiteSpace(dto.ClienteNombre) ? "Cliente final" : dto.ClienteNombre;
         venta.ClienteTelefono = dto.ClienteTelefono;
@@ -185,7 +187,7 @@ public partial class VentaService : IVentaService
         venta.MetodoPagoId = metodoPagoCatalogo.Id;
         venta.MetodoPagoCatalogo = metodoPagoCatalogo;
         venta.MetodoPago = DerivarMetodoPagoLegacy(metodoPagoCatalogo);
-        venta.EstadoPago = ParseEnum(dto.EstadoPago, EstadoPago.Pendiente);
+        venta.EstadoPago = EstadoPago.Pendiente;
         venta.Notas = dto.Notas;
         venta.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
         venta.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
@@ -337,15 +339,16 @@ public partial class VentaService : IVentaService
     private async Task<Factura> EmitirConfirmacionAsync(Venta venta, EmpresaConfiguracion empresa,
         PedidoVenta? pedido = null, IReadOnlyList<decimal>? descuentosExactos = null)
     {
+        // La emisión no registra un cobro: la autoridad es Factura/FacturaPago.
+        // Un borrador anterior puede traer un estado editable, no un pago aplicado.
+        venta.EstadoPago = EstadoPago.Pendiente;
         await _movimientoFinancieroRepository.AddAsync(new MovimientoFinanciero
         {
             Tipo = TipoMovimientoFinanciero.Ingreso,
             Categoria = CategoriaMovimientoFinanciero.Venta,
             Concepto = $"Venta {venta.NumeroVenta} - {venta.ClienteNombre}",
             Monto = venta.Total,
-            Estado = venta.EstadoPago == EstadoPago.Pagado
-                ? EstadoMovimientoFinanciero.Pagado
-                : EstadoMovimientoFinanciero.Pendiente,
+            Estado = EstadoMovimientoFinanciero.Pendiente,
             MetodoPagoId = venta.MetodoPagoId,
             MetodoPagoCatalogo = venta.MetodoPagoCatalogo,
             MetodoPago = venta.MetodoPagoCatalogo is null ? null : DerivarMetodoPagoLegacy(venta.MetodoPagoCatalogo),
@@ -936,8 +939,12 @@ public partial class VentaService : IVentaService
         return $"{prefijo}-TMP-{token}";
     }
 
-    private static TEnum ParseEnum<TEnum>(string value, TEnum valorPorDefecto) where TEnum : struct =>
-        Enum.TryParse<TEnum>(value, true, out var resultado) ? resultado : valorPorDefecto;
+    private static void ValidarEstadoPagoBorrador(string? estado)
+    {
+        if (!string.IsNullOrWhiteSpace(estado) &&
+            !string.Equals(estado.Trim(), nameof(EstadoPago.Pendiente), StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException("El estado de pago no se edita en el borrador. Registra el cobro en la factura emitida.");
+    }
 
     private static VentaDto ToDto(Venta v) => new()
     {

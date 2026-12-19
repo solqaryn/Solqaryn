@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-19 QA-FN-02 P1: integrar emisión sin cobro implícito y estabilizar navegación del ERP; la revalidación conserva el menú del contexto vigente, la entrada por menú no hereda filtros y se conservan los controles de empresa y permisos. Solo QA; sin migración.
+
 - 2026-12-19 QA-FN-02 P1 (QA manual): diagnóstico de venta pagada sin FacturaPago reproducido; candidato aislado con MySQL 28/28 y formulario compilado con contrato 3/3, sin despliegue. Evidencia: docs/evidencias/QA_FN_02_P1_VENTA_FACTURA_CXC_2026-12-19.md.
 
 ## 2026-12-19 · QA-FN-01 · Cierre de Compras en QA

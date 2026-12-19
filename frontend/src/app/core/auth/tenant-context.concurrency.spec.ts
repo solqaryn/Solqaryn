@@ -91,6 +91,66 @@ describe('QA concurrent tenant verification and protected navigation', () => {
     expect(tenant.contextoVerificado()).toBeNull();
   });
 
+  it('keeps authorized menu items during same-tenant reload while guards await the server', () => {
+    guards().subscribe();
+    http.expectOne(url).flush(context());
+    const permisoUrl = `${base}/permisos/mis-permisos/empresa/7`;
+    http.expectOne(permisoUrl).flush(permissionReply());
+    const permisos = TestBed.inject(PermisosRuntimeService);
+    const first = vi.fn(), second = vi.fn();
+    permisos.cargar().subscribe(first);
+    permisos.cargar().subscribe(second);
+    const request = http.expectOne(permisoUrl);
+    expect(permisos.puede('Productos', 'Ver')).toBe(true);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    request.flush(permissionReply());
+    expect(first).toHaveBeenCalledWith(true);
+    expect(second).toHaveBeenCalledWith(true);
+    expect(permisos.puede('Productos', 'Ver')).toBe(true);
+  });
+
+  it.each([false, true])('revokes old navigation permissions after invalid or failed refresh (%s)', failure => {
+    guards().subscribe();
+    http.expectOne(url).flush(context());
+    const permisoUrl = `${base}/permisos/mis-permisos/empresa/7`;
+    http.expectOne(permisoUrl).flush(permissionReply());
+    const permisos = TestBed.inject(PermisosRuntimeService);
+    const result = vi.fn();
+    permisos.cargar().subscribe(result);
+    expect(permisos.puede('Productos', 'Ver')).toBe(true);
+    const request = http.expectOne(permisoUrl);
+    if (failure) request.flush({}, { status: 403, statusText: 'Forbidden' });
+    else request.flush({ success: true, data: { permisos: ['invalid'], esAdministrador: true } });
+    expect(result).toHaveBeenCalledWith(false);
+    expect(permisos.puede('Productos', 'Ver')).toBe(false);
+    expect(permisos.esAdministrador()).toBe(false);
+  });
+
+  it('never restores a response from an obsolete tenant or clears its replacement', () => {
+    guards().subscribe();
+    http.expectOne(url).flush(context());
+    const permisoA = `${base}/permisos/mis-permisos/empresa/7`;
+    http.expectOne(permisoA).flush(permissionReply());
+    const permisos = TestBed.inject(PermisosRuntimeService);
+    const old = vi.fn();
+    permisos.cargar().subscribe(old);
+    const oldHttp = http.expectOne(permisoA);
+    tenant.seleccionarEmpresa(8).subscribe();
+    expect(permisos.puede('Productos', 'Ver')).toBe(false);
+    http.expectOne(`${base}/tenant-context/8`).flush(context(8));
+    const next = vi.fn();
+    permisos.cargar().subscribe(next);
+    const newHttp = http.expectOne(`${base}/permisos/mis-permisos/empresa/8`);
+    oldHttp.flush(permissionReply(['Compras:Ver']));
+    expect(old).toHaveBeenCalledWith(false);
+    expect(next).not.toHaveBeenCalled();
+    newHttp.flush(permissionReply(['Ventas:Ver']));
+    expect(next).toHaveBeenCalledWith(true);
+    expect(permisos.puede('Compras', 'Ver')).toBe(false);
+    expect(permisos.puede('Ventas', 'Ver')).toBe(true);
+  });
+
   it('one subscriber leaving does not cancel another subscriber verification', () => {
     const first = tenant.seleccionarEmpresa(7).subscribe();
     const received = vi.fn();
