@@ -1,0 +1,111 @@
+name: QA-FN-02 P2 - Auditoría exacta antes y después en MySQL descartable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-esquema-exacto.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn02-p2-esquema-exacto
+  cancel-in-progress: false
+jobs:
+  esquema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '807a74dcf234553425500d024e208d385847d2f7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Acreditar aislamiento y descargar cambio sin aplicarlo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '807a74dcf234553425500d024e208d385847d2f7'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-esquema-exacto.yml'
+          git diff --quiet 'bdf7a44258ad07727dfb4d2cda0603593e52e83b' HEAD -- backend frontend .github/qa/qa-commercial-schema-v4.py
+
+          password="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n::add-mask::%s\n' "$password" "$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$password" "$password" "$jwt" >> "$GITHUB_ENV"
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Required;'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/bdf7a44258ad07727dfb4d2cda0603593e52e83b...af9d53305ca670ac48e5de22c4e5d66ce2b14d18' > "$RUNNER_TEMP/p3-schema.diff"
+          git apply --check --include='backend/**' --include='.github/qa/qa-commercial-schema-v4.py' "$RUNNER_TEMP/p3-schema.diff"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Crear esquema base antes de incorporar el candidato
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet tool restore
+      - name: Validar solo dos esquemas descartables, antes y después del DDL
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: |
+          set -euo pipefail
+          [[ "$MYSQL_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          git apply --index --include='backend/**' --include='.github/qa/qa-commercial-schema-v4.py' "$RUNNER_TEMP/p3-schema.diff"
+          diff -u <(printf '%s\n' '.github/qa/qa-commercial-schema-v4.py' 'backend/src/API/Configuration/QaDevolucionClienteActivation.cs' 'backend/src/API/Controllers/DevolucionesClienteController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/DevolucionClienteDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs' 'backend/src/Application/Interfaces/IDevolucionClienteRepository.cs' 'backend/src/Application/Interfaces/IDevolucionClienteService.cs' 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionClienteProyeccionVendible.cs' 'backend/src/Application/Services/DevolucionClienteService.cs' 'backend/src/Application/Services/DevolucionClienteStockKardex.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/TransferenciaInventarioMovimientoService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261219153000_QaDevolucionClienteReingreso.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDevolucionCliente.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs' 'backend/src/Infrastructure/Repositories/DevolucionClienteRepository.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCostoPersistido.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCustodiaTrazable.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs' 'backend/src/Infrastructure/Services/DevolucionClientePosicionReingreso.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2DevolucionFisicaMixtaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2StockKardexTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TrazabilidadClienteTests.cs') <(git diff --cached --name-only)
+          python3 -m py_compile .github/qa/qa-commercial-schema-v4.py
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-fn02-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$MYSQL_CONTAINER" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          export PATH="$client_dir:$PATH" MYSQL_PWD="$LOCAL_MYSQL_PASSWORD"
+          query_local() { mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot --batch --skip-column-names "$@"; }
+          test "$(query_local -e 'SELECT VERSION()')" = '8.4.11'
+          query_local -e 'CREATE DATABASE solqaryn_qa_restore_ephemeral CHARACTER SET utf8mb4'
+          docker exec -e MYSQL_PWD="$LOCAL_MYSQL_PASSWORD" "$MYSQL_CONTAINER" mysqldump -uroot --no-tablespaces --single-transaction solqaryn_qa_route_audit > "$RUNNER_TEMP/antes.sql"
+          query_local solqaryn_qa_restore_ephemeral < "$RUNNER_TEMP/antes.sql"
+          python3 .github/qa/qa-commercial-schema-v4.py --local > "$RUNNER_TEMP/before.log"
+          grep -F 'QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS' "$RUNNER_TEMP/before.log"
+          before="$(query_local solqaryn_qa_restore_ephemeral -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')"
+          (
+            cd backend
+            dotnet build src/API/Solqaryn.API.csproj --configuration Release
+            dotnet ef migrations script 20261218174500_QaDevolucionProveedorKardex 20261219153000_QaDevolucionClienteReingreso --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/cliente.sql" --configuration Release --no-build
+          )
+          { printf 'SET NAMES latin1;\n'; cat "$RUNNER_TEMP/cliente.sql"; } | query_local solqaryn_qa_restore_ephemeral
+          test "$(query_local solqaryn_qa_restore_ephemeral -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
+          python3 .github/qa/qa-commercial-schema-v4.py --local > "$RUNNER_TEMP/after.log"
+          grep -F 'QA_FN02_CUSTOMER_PHYSICAL_EXACT=PASS' "$RUNNER_TEMP/after.log"
+          grep -F 'QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS' "$RUNNER_TEMP/after.log"
