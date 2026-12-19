@@ -11,16 +11,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validar:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '24c89c83965cdd04f11d8c4a072f94e23d4a1235' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9611ae701a4aa1d1e3d0615cd5fed20454428de9' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: QA
     env:
-      QA_FN02_APP_SHA: '24c89c83965cdd04f11d8c4a072f94e23d4a1235'
+      QA_FN02_APP_SHA: '9611ae701a4aa1d1e3d0615cd5fed20454428de9'
+      QA_FN02_CI_SHA: '24c89c83965cdd04f11d8c4a072f94e23d4a1235'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -34,9 +35,11 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD^)" = "$QA_FN02_APP_SHA"
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git diff --name-only "$QA_FN02_CI_SHA" "$QA_FN02_APP_SHA")" = '.github/workflows/qa-fn02-p1-live.yml'
+          git diff --quiet "$QA_FN02_CI_SHA" "$QA_FN02_APP_SHA" -- backend frontend scripts .agents AGENTS.md render.yaml
           node scripts/verify-project-scope.mjs
-          gh api repos/solqaryn/Solqaryn/actions/runs/50494425281 | jq -e --arg sha "$QA_FN02_APP_SHA" '.head_sha==$sha and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/50494425281/jobs?per_page=100' | jq -e --arg sha "$QA_FN02_APP_SHA" '[.jobs[] | select(.name=="verify-required-closure" and .head_sha==$sha and .conclusion=="success")] | length==1'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50494425281 | jq -e --arg sha "$QA_FN02_CI_SHA" '.head_sha==$sha and .head_branch=="qa" and .status=="completed" and .conclusion=="success"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/50494425281/jobs?per_page=100' | jq -e --arg sha "$QA_FN02_CI_SHA" '[.jobs[] | select(.name=="verify-required-closure" and .head_sha==$sha and .conclusion=="success")] | length==1'
           python3 - <<'PY'
           import json, os
           from pathlib import Path
