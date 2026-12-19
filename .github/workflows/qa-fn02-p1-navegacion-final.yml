@@ -1,0 +1,53 @@
+name: QA-FN-02 P1 - Solo navegación del frontend corregido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p1-navegacion-final.yml']
+permissions:
+  contents: read
+jobs:
+  navegador:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c9e0faeade239d4fe6107f479355cc3d7b181238' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Acreditar alcance y aplicación exacta
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'c9e0faeade239d4fe6107f479355cc3d7b181238'
+          git diff --quiet '51f592ce1d080b590859e7b76c89b57cb14a88d0' HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+      - name: Preparar navegador solo para la corrección afectada
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build -- --configuration development --source-map=false
+          ./node_modules/.bin/playwright install chromium
+      - name: Menú estable y navegación en escritorio y móvil
+        run: |
+          set -euo pipefail
+          root="$(find frontend/dist/solqaryn-frontend -name index.html -print -quit)"
+          test -f "$root"
+          python3 - "$(dirname "$root")" <<'PY' &
+          import http.server, os, sys
+          os.chdir(sys.argv[1])
+          class Spa(http.server.SimpleHTTPRequestHandler):
+            def do_GET(self):
+              if '.' not in self.path.split('?')[0].split('/')[-1]:
+                self.path='/index.html'
+              super().do_GET()
+          http.server.ThreadingHTTPServer(('127.0.0.1', 4207), Spa).serve_forever()
+          PY
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -sf http://127.0.0.1:4207/marcas >/dev/null && break; sleep 1; done
+          node .github/qa/qa-fn02-p1-navegacion.mjs
