@@ -1,0 +1,56 @@
+name: QA-FN-02 P2 - Venta y reserva bloqueadas en Cuarentena
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn02-p2-disponibilidad-guardas.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '05319bad7be9d515edfc9fd49c27372d34bb17cc' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Ensayar proyección vendible y bloqueos de venta y reserva en MySQL aislado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '05319bad7be9d515edfc9fd49c27372d34bb17cc'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-disponibilidad-guardas.yml'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/05319bad7be9d515edfc9fd49c27372d34bb17cc...4b3751d09c0012a5c47d80916473e9e2f46e1b42' > "$RUNNER_TEMP/guardas.diff"
+          git apply --index --include='backend/**' "$RUNNER_TEMP/guardas.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Configuration/QaDevolucionClienteActivation.cs' 'backend/src/API/Controllers/DevolucionesClienteController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/DevolucionClienteDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs' 'backend/src/Application/Interfaces/IDevolucionClienteRepository.cs' 'backend/src/Application/Interfaces/IDevolucionClienteService.cs' 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionClienteProyeccionVendible.cs' 'backend/src/Application/Services/DevolucionClienteService.cs' 'backend/src/Application/Services/DevolucionClienteStockKardex.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261219153000_QaDevolucionClienteReingreso.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDevolucionCliente.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs' 'backend/src/Infrastructure/Repositories/DevolucionClienteRepository.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCostoPersistido.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCustodiaTrazable.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs' 'backend/src/Infrastructure/Services/DevolucionClientePosicionReingreso.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2DevolucionFisicaMixtaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2StockKardexTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TrazabilidadClienteTests.cs') <(git diff --cached --name-only)
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~DevolucionNoTrazable_PrimerDeposito_ReversaEIdempotencia' --logger 'trx;LogFileName=qa-fn02-p2.trx' --results-directory "$RUNNER_TEMP/qa-fn02-p2"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root=ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'qa-fn02-p2','qa-fn02-p2.trx'))
+          ns={'t':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          casos=root.findall('.//t:UnitTestResult', ns)
+          assert len(casos)==1 and all(x.get('outcome')=='Passed' for x in casos)
+          print('QA_FN02_P2_GUARDAS=PASS mysql_descartable=SI')
+          PY
