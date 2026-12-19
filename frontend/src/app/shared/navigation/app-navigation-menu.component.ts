@@ -27,8 +27,7 @@ import type { EnlaceNavegacion } from './app-navigation-menu.config';
         </h2>
         <div class="nav-group__items" [id]="'nav-items-' + grupo.id" [hidden]="grupoAbierto() !== grupo.id">
           @for (enlace of grupo.enlaces; track enlace.ruta) {
-            <a [routerLink]="enlace.ruta" [state]="estadoEnlace(enlace.ruta)"
-              [queryParamsHandling]="enlace.ruta === rutaActual() ? 'preserve' : null" [class.active]="enlaceActivo(enlace)"
+            <a [routerLink]="enlace.ruta" [state]="estadoEnlace(enlace.ruta)" [class.active]="enlaceActivo(enlace)"
               (click)="notificarEnlaceActual($event, enlace)"
               [attr.aria-current]="enlaceActivo(enlace) ? 'page' : null">
               <span class="material-icons" aria-hidden="true">{{ enlace.icono }}</span>

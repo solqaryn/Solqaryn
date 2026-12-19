@@ -41,15 +41,15 @@ export class PermisosRuntimeService {
 
   constructor(private permisoService: PermisoService, private tenantContext: TenantContextService) {}
 
-  cargar(): Observable<boolean> {
+  cargar(conservarDuranteNavegacion = false): Observable<boolean> {
     return defer(() => {
       const contexto = this.tenantContext.contextoVerificado();
       if (!contexto) {
         this.limpiar();
         return of(false);
       }
-      if (this.pendiente?.contexto === contexto) return this.pendiente.respuesta;
-      if (!this.contextoVigente()) {
+      if (conservarDuranteNavegacion && this.pendiente?.contexto === contexto) return this.pendiente.respuesta;
+      if (!conservarDuranteNavegacion || !this.contextoVigente()) {
         this.limpiar();
         this._contexto.set(contexto);
       }
@@ -82,7 +82,7 @@ export class PermisosRuntimeService {
         }),
         shareReplay({ bufferSize: 1, refCount: true })
       );
-      this.pendiente = { contexto, respuesta };
+      if (conservarDuranteNavegacion) this.pendiente = { contexto, respuesta };
       return respuesta;
     });
   }

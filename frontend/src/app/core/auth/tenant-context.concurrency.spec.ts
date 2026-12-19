@@ -98,8 +98,8 @@ describe('QA concurrent tenant verification and protected navigation', () => {
     http.expectOne(permisoUrl).flush(permissionReply());
     const permisos = TestBed.inject(PermisosRuntimeService);
     const first = vi.fn(), second = vi.fn();
-    permisos.cargar().subscribe(first);
-    permisos.cargar().subscribe(second);
+    permisos.cargar(true).subscribe(first);
+    permisos.cargar(true).subscribe(second);
     const request = http.expectOne(permisoUrl);
     expect(permisos.puede('Productos', 'Ver')).toBe(true);
     expect(first).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('QA concurrent tenant verification and protected navigation', () => {
     http.expectOne(permisoUrl).flush(permissionReply());
     const permisos = TestBed.inject(PermisosRuntimeService);
     const result = vi.fn();
-    permisos.cargar().subscribe(result);
+    permisos.cargar(true).subscribe(result);
     expect(permisos.puede('Productos', 'Ver')).toBe(true);
     const request = http.expectOne(permisoUrl);
     if (failure) request.flush({}, { status: 403, statusText: 'Forbidden' });
@@ -134,13 +134,13 @@ describe('QA concurrent tenant verification and protected navigation', () => {
     http.expectOne(permisoA).flush(permissionReply());
     const permisos = TestBed.inject(PermisosRuntimeService);
     const old = vi.fn();
-    permisos.cargar().subscribe(old);
+    permisos.cargar(true).subscribe(old);
     const oldHttp = http.expectOne(permisoA);
     tenant.seleccionarEmpresa(8).subscribe();
     expect(permisos.puede('Productos', 'Ver')).toBe(false);
     http.expectOne(`${base}/tenant-context/8`).flush(context(8));
     const next = vi.fn();
-    permisos.cargar().subscribe(next);
+    permisos.cargar(true).subscribe(next);
     const newHttp = http.expectOne(`${base}/permisos/mis-permisos/empresa/8`);
     oldHttp.flush(permissionReply(['Compras:Ver']));
     expect(old).toHaveBeenCalledWith(false);

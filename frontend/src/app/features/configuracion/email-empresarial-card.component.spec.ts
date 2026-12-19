@@ -98,6 +98,7 @@ describe('N7.7.E correo empresarial UX', () => {
       component.destinatario = 'fixture@example.invalid';
       component.asunto = 'Fixture';
       component.cuerpoTexto = 'Fixture';
+      component.cuerpoHtml = '<p>Fixture</p>';
       component.registrar();
     }
     const req = httpMock.expectOne(r => r.url === `${environment.apiUrl}/email-empresarial/tenants/7` && r.method === metodo);

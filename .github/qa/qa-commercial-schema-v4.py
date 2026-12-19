@@ -7,6 +7,63 @@ import re
 import subprocess
 import sys
 
+def canonical_supplier_checks(local_mode, migration_source, contract_source):
+    """Materialize only the approved checks in a loopback disposable schema."""
+    checks = {}
+    for name, start in (
+        ("CK_MovimientosInventario_OrigenTipado_Exclusivo_N06", "ExclusividadOrigen"),
+        ("CK_MovInv_DevolucionProveedor_Origen", None),
+        ("CK_TransicionTraza_Origen", None),
+    ):
+        if start:
+            require(migration_source.count("CHECK ({QaDevolucionProveedorPhysicalContract.ExclusividadOrigen})") == 1,
+                    "Supplier origin source interpolation mismatch")
+            values = re.findall(r'public const string ExclusividadOrigen = """(.*?)""";', contract_source, re.S)
+        else:
+            values = re.findall(r"ADD CONSTRAINT `" + name + r"` CHECK \((.*?)\);", migration_source, re.S)
+        require(len(values) == 1 and values[0].strip().isascii() and ";" not in values[0],
+                "Supplier CHECK source mismatch: " + name)
+        checks[name] = values[0].strip()
+
+    password = os.environ.get("LOCAL_MYSQL_PASSWORD", "") if local_mode else "solqaryn-ci-qa-v8-reference-only"
+    require(password == ("solqaryn-ci-qa-disposable-only" if local_mode else "solqaryn-ci-qa-v8-reference-only"),
+            "Supplier disposable reference credential mismatch")
+    local_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "MYSQL_PWD": password, "LANG": "C.UTF-8"}
+    local_args = ["mysql", "--protocol=TCP", "--ssl-mode=DISABLED", "--connect-timeout=12",
+                  "-h", "127.0.0.1", "-P", "3306", "-u", "root", "--batch", "--raw",
+                  "--skip-column-names", "--default-character-set=utf8mb4"]
+    def local_query(sql):
+        result = subprocess.run(local_args, input=sql, text=True, capture_output=True, env=local_env, timeout=30)
+        require(result.returncode == 0, "Disposable supplier reference failed")
+        return result.stdout.splitlines()
+
+    version_rows = local_query("SELECT VERSION(),SUBSTRING_INDEX(CURRENT_USER(),'@',1);")
+    require(len(version_rows) == 1 and re.fullmatch(r"8\.4\.11(?:-[^\t]+)?\troot", version_rows[0]) is not None,
+            "Supplier disposable identity/version mismatch")
+    scratch = "qa_supplier_check_reference"
+    local_query(f"CREATE DATABASE {scratch} CHARACTER SET utf8mb4;")
+    try:
+        numeric = ("DevolucionProveedorId", "CompraId", "VentaId", "ConsumoInsumoId", "AjusteInventarioId",
+                   "TransferenciaInventarioId", "RecepcionCompraId", "ReferenciaId", "Causa", "EmpresaId",
+                   "AlmacenId", "ProductoVarianteId", "StockAnterior", "StockNuevo", "Cantidad")
+        columns = ",".join(f"`{column}` int NULL" for column in numeric)
+        columns += ",ReferenciaTipo varchar(150),Tipo varchar(30),CorrelationId varchar(150)"
+        first, second, third = checks
+        # Aiven applied this migration through a latin1 session. Use the same
+        # session encoding for its strictly ASCII source literals; compare exact metadata.
+        local_query(f"SET NAMES latin1; USE {scratch}; CREATE TABLE MovimientosInventario ({columns}, "
+                    f"CONSTRAINT `{first}` CHECK ({checks[first]}), CONSTRAINT `{second}` CHECK ({checks[second]}));"
+                    "CREATE TABLE TransicionesTrazabilidadComercial (Cantidad int, DetalleOrigenId int, Etapa int, "
+                    f"MovimientoInventarioId int, CONSTRAINT `{third}` CHECK ({checks[third]}));")
+        rows = local_query(f"SELECT CONCAT(CONSTRAINT_NAME,':',HEX(CHECK_CLAUSE)) FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS "
+                           f"WHERE CONSTRAINT_SCHEMA='{scratch}' ORDER BY CONSTRAINT_NAME;")
+        require(len(rows) == 3 and all(re.fullmatch(r"[A-Za-z0-9_]+:(?:[0-9A-F]{2})+", row) for row in rows),
+                "Supplier CHECK canonical reference incomplete")
+        return dict(row.split(":", 1) for row in rows)
+    finally:
+        local_query(f"DROP DATABASE {scratch};")
+
+
 def require(ok, reason):
     if not ok:
         raise RuntimeError(reason)
@@ -446,6 +503,33 @@ print("QA_CHECKOUT_SCHEMA="+("PASS" if checkout_marker=="1" else "PENDING"))
 p3_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'")
 require(p3_marker in ("0","1") and (p3_marker=="0" or costeo_marker=="1"), "Unexpected P3 marker or predecessor")
 history += int(p3_marker)
+supplier_migration = "20261218174500_QaDevolucionProveedorKardex"
+supplier_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{supplier_migration}'")
+require(supplier_marker in ("0", "1") and (supplier_marker == "0" or p3_marker == "1"),
+        "Supplier-return marker or predecessor mismatch")
+history += int(supplier_marker)
+supplier_col = query("SELECT CONCAT(COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'")
+supplier_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',COALESCE(CAST(SUB_PART AS CHAR),'FULL'),':',IS_VISIBLE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND INDEX_NAME='UX_MovInv_DevolucionProveedor_Correlacion' ORDER BY SEQ_IN_INDEX")
+supplier_fk = query("SELECT CONCAT(k.ORDINAL_POSITION,':',k.COLUMN_NAME,':',k.REFERENCED_TABLE_NAME,':',k.REFERENCED_COLUMN_NAME,':',r.DELETE_RULE,':',r.UPDATE_RULE,':',IF(k.REFERENCED_TABLE_SCHEMA=DATABASE(),'LOCAL','FOREIGN')) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='MovimientosInventario' AND k.CONSTRAINT_NAME='FK_MovInv_DevolucionesProveedor_Origen' ORDER BY k.ORDINAL_POSITION")
+if supplier_marker == "1":
+    require(supplier_col == ["int:YES:"] and supplier_idx == ["1:DevolucionProveedorId:0:BTREE:FULL:YES", "2:CorrelationId:0:BTREE:FULL:YES"],
+            "Supplier-return column/index mismatch")
+    require([row.replace(":NO ACTION", ":RESTRICT") for row in supplier_fk] == ["1:DevolucionProveedorId:DevolucionesProveedor:Id:RESTRICT:RESTRICT:LOCAL"],
+            "Supplier-return FK mismatch")
+    supplier_source = pathlib.Path(f"backend/src/Infrastructure.Migrations/Migrations/{supplier_migration}.cs").read_text()
+    supplier_contract = pathlib.Path("backend/src/Infrastructure/Persistence/QaDevolucionProveedorPhysicalContract.cs").read_text()
+    expected_supplier = canonical_supplier_checks(not live, supplier_source, supplier_contract)
+    for table, name in (("MovimientosInventario", "CK_MovimientosInventario_OrigenTipado_Exclusivo_N06"),
+                        ("MovimientosInventario", "CK_MovInv_DevolucionProveedor_Origen"),
+                        ("TransicionesTrazabilidadComercial", "CK_TransicionTraza_Origen")):
+        actual = query(f"SELECT HEX(c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON t.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{table}' AND t.CONSTRAINT_NAME='{name}' AND t.CONSTRAINT_TYPE='CHECK' AND t.ENFORCED='YES'")
+        require(actual == [expected_supplier[name]], "Supplier-return enumerated CHECK mismatch: " + name)
+    print("QA_FN01_SUPPLIER_PHYSICAL_EXACT=PASS column=1 index=1 fk=1 checks=3")
+else:
+    require(not supplier_col and not supplier_idx and not supplier_fk and
+            scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND CONSTRAINT_NAME='CK_MovInv_DevolucionProveedor_Origen'") == "0",
+            "Unrecorded supplier-return physical delta")
+
 p3_names = ("PartidasTrazabilidadComercial", "TransicionesTrazabilidadComercial")
 p3_table_set = "','".join(p3_names)
 p3_tables = query(f"SELECT CONCAT(TABLE_NAME,':',ENGINE) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('{p3_table_set}') ORDER BY TABLE_NAME")
@@ -492,9 +576,11 @@ if p3_marker == "1":
             ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
           WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='{table}' AND t.ENFORCED='YES'
             AND t.CONSTRAINT_TYPE='CHECK'""")
-        require(len(actual_checks)==1 and
-                p3_check_norm(actual_checks[0])==p3_check_norm(":".join(expected_checks[0])),
-                "P3 check mismatch in "+table)
+        # With FN01 recorded the replacement is verified byte-for-byte above.
+        if supplier_marker == "0" or table != "TransicionesTrazabilidadComercial":
+            require(len(actual_checks)==1 and
+                    p3_check_norm(actual_checks[0])==p3_check_norm(":".join(expected_checks[0])),
+                    "P3 check mismatch in "+table)
     print("QA_P3_SCHEMA_EXACT=PASS tables=2 fks=9 checks=2")
 
 observed_history = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory")
@@ -560,6 +646,9 @@ if costeo_marker=="1":
     require(COSTEO_TABLE not in tables+v3_tables+v4_tables+v11_tables, "Costeo V13 ownership overlap")
     new_fks.add((COSTEO_TABLE,COSTEO_FK))
     new_indexes |= {(COSTEO_TABLE,name) for name in COSTEO_INDEXES}
+if supplier_marker == "1":
+    new_fks.add(("MovimientosInventario", "FK_MovInv_DevolucionesProveedor_Origen"))
+    new_indexes.add(("MovimientosInventario", "UX_MovInv_DevolucionProveedor_Correlacion"))
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")

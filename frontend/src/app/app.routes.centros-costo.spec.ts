@@ -8,6 +8,7 @@ import { AppNavigationMenuComponent } from './shared/navigation/app-navigation-m
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
 import { ListNavigationStateService } from './core/navigation/list-navigation-state.service';
 import type { AuthService } from './core/auth/auth.service';
+import type { TenantContextService } from './core/auth/tenant-context.service';
 import { authGuard } from './core/guards/auth.guard';
 import { permisoGuard } from './core/guards/permiso.guard';
 import { appConfig } from './app.config';
@@ -225,8 +226,9 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
       currentNavigation,
       navigateByUrl
     } as unknown as Router;
-    const auth = { nombreUsuario: () => 'qa-nav-regresion' } as unknown as AuthService;
-    const state = new ListNavigationStateService(router, auth);
+    const auth = { isAuthenticated: () => true } as unknown as AuthService;
+    const tenant = { contextoVerificado: () => ({ empresaId: 7, usuarioId: 9 }) } as TenantContextService;
+    const state = new ListNavigationStateService(router, auth, tenant);
     const route = {} as ActivatedRoute;
     const defaults = { search: '' };
     const scope = 'productos';
@@ -237,7 +239,7 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
       currentNavigation.mockReturnValue({ extractedUrl: otraPantalla });
       state.persist(scope, route, { search: 'QA' }, defaults);
       expect(navigateByUrl).not.toHaveBeenCalled();
-      expect(sessionStorage.getItem('solqaryn.navigation.v1.qa-nav-regresion.productos')).toBe('{"search":"QA"}');
+      expect(sessionStorage.getItem('solqaryn.navigation.v2.7.9.productos')).toBe('{"search":"QA"}');
       currentNavigation.mockReturnValue({ finalUrl: actualizacion });
       state.persist(scope, route, { search: 'QA' }, defaults);
       expect(navigateByUrl).toHaveBeenCalledTimes(1);

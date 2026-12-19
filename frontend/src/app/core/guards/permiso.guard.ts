@@ -14,7 +14,7 @@ export const permisoGuard: CanActivateFn = (route) => {
 
   if (!modulo || !accion) return true;
 
-  const resolverPermiso = () => permisosRuntime.cargar().pipe(
+  const resolverPermiso = () => permisosRuntime.cargar(true).pipe(
     map((ok) => ok && permisosRuntime.puede(modulo, accion)
       && (route.data?.['soloAdministrador'] !== true || permisosRuntime.esAdministrador())
       ? true

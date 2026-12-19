@@ -70,8 +70,8 @@ describe('SuscripcionSaaSService', () => {
   });
 
   it('fails closed before HTTP when tenant is invalid', () => {
-    expect(() => service.obtenerActual(0)).toThrowError('Se requiere un tenant verificado.');
-    expect(() => service.obtenerEntitlementModulo(0, 'VENTAS')).toThrowError('Se requiere un tenant verificado.');
+    expect(() => service.obtenerActual(0)).toThrowError('Se requiere una empresa verificada.');
+    expect(() => service.obtenerEntitlementModulo(0, 'VENTAS')).toThrowError('Se requiere una empresa verificada.');
     http.expectNone(() => true);
   });
 });
