@@ -1,0 +1,90 @@
+name: QA-FN-02 P3 - Cobro y crédito concurrentes
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-cobro-vs-credito.yml']
+permissions:
+  contents: read
+jobs:
+  bloqueo-mysql:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '06fd1875a2c62d21ab8393848ac1d093374a3a46' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar QA y verificar el orden común en MySQL descartable
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("backend/tests/Solqaryn.Tests/QaFacturaPagoIdempotenciaMySqlTests.cs")
+          code=p.read_text()
+          anchor="            await Check(a,fa,200m,5,4,EstadoMovimientoFinanciero.Pendiente,5);"
+          assert code.count(anchor)==2
+          tail=code.rfind(anchor)+len(anchor)
+          body=r"""
+          
+                      var carrera=await Seed(a,"-R");
+                      await Apply(a,carrera,Request(Key(),260m,300m));
+                      var notaCarrera=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=carrera,MontoCredito=40m,Motivo="QA carrera"}));
+                      await NotaOp(a,s=>s.EmitirAsync(notaCarrera.Id,new()));
+                      var aplicacionCarrera=new AplicarNotaCreditoClienteDto{FacturaId=carrera,Importe=40m,ClaveOperacion=Key()};
+                      var pagoCarrera=Request(Key(),40m,40m);
+                      async Task<bool> Capturar(Func<Task> trabajo)
+                      {
+                          try { await trabajo(); return true; }
+                          catch (Exception ex) when (ex is BusinessRuleException or ConflictException) { return false; }
+                      }
+                      var disputa=await Task.WhenAll(
+                          Capturar(()=>NotaOp(a,s=>s.AplicarAsync(notaCarrera.Id,aplicacionCarrera))),
+                          Capturar(()=>Apply(a,carrera,pagoCarrera)));
+                      Assert.NotEqual(disputa[0],disputa[1]);
+                      var notaTrasCarrera=await NotaOp(a,s=>s.GetByIdAsync(notaCarrera.Id));
+                      var autoridad=Authority(a);
+                      await using (var lectura=new AppDbContext(options,httpContextAccessor:autoridad))
+                      {
+                          var fCarrera=await lectura.Facturas.Include(x=>x.Pagos).SingleAsync(x=>x.Id==carrera);
+                          Assert.Equal(disputa[0]?1:2,fCarrera.Pagos.Count);
+                          Assert.Equal(disputa[0]?1:0,notaTrasCarrera!.Aplicaciones.Count);
+                          Assert.Equal(disputa[0]?0m:40m,notaTrasCarrera.SaldoAFavor);
+                          Assert.Equal(disputa[0]?1:0,await lectura.RegistrosAuditoria.CountAsync(x=>x.EmpresaId==a &&
+                              x.Modulo==ModuloSistema.Ventas && x.Accion==AccionPermiso.Aplicar && x.ReferenciaId==notaCarrera.Id));
+                      }
+                      Assert.Equal(disputa[0]?(40m,0m,260m):(0m,0m,300m),await Saldos(carrera));
+          
+                      var liquidadaPorCredito=await Seed(a,"-L");
+                      await Apply(a,liquidadaPorCredito,Request(Key(),260m,300m));
+                      var notaCierre=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=liquidadaPorCredito,MontoCredito=40m,Motivo="QA reapertura"}));
+                      await NotaOp(a,s=>s.EmitirAsync(notaCierre.Id,new()));
+                      var aplicada=await NotaOp(a,s=>s.AplicarAsync(notaCierre.Id,new(){FacturaId=liquidadaPorCredito,Importe=40m,ClaveOperacion=Key()}));
+                      Assert.Equal((40m,0m,260m),await Saldos(liquidadaPorCredito));
+                      var reversal=new MotivoNotaCreditoClienteDto{Motivo="QA reapertura exacta"};
+                      var aplicacionId=Assert.Single(aplicada.Aplicaciones).Id;
+                      await NotaOp(a,s=>s.RevertirAplicacionAsync(notaCierre.Id,aplicacionId,reversal));
+                      await NotaOp(a,s=>s.RevertirAplicacionAsync(notaCierre.Id,aplicacionId,reversal));
+                      Assert.Equal((0m,40m,260m),await Saldos(liquidadaPorCredito));
+          """
+          p.write_text(code[:tail]+body+code[tail:])
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFacturaPagoIdempotenciaMySqlTests' --logger 'console;verbosity=normal'
