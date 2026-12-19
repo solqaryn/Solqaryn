@@ -1,0 +1,47 @@
+name: QA-FN-02 P2 - Validar snapshot EF y SQL idéntico
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-validar-snapshot-ef.yml']
+permissions:
+  contents: read
+jobs:
+  snapshot-diff:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '67832f95498546490461a2952b0e4130b79ad8e1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance QA y delta exclusivo del diagnóstico
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '67832f95498546490461a2952b0e4130b79ad8e1'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-validar-snapshot-ef.yml'
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Comparar DDL original y corregido sin conectarse a MySQL
+        shell: bash
+        working-directory: backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          ef=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release)
+          script() { dotnet ef migrations script 20261218174500_QaDevolucionProveedorKardex 20261219153000_QaDevolucionClienteReingreso "${ef[@]}" --output "$1"; }
+          script "$RUNNER_TEMP/p2-original.sql"
+          gh api --header 'Accept: application/vnd.github.diff' repos/solqaryn/Solqaryn/compare/67832f95498546490461a2952b0e4130b79ad8e1...cb5c067b68134709f0982e350163654c7b48e9e1 > "$RUNNER_TEMP/p2-snapshot.diff"
+          git apply --index "$RUNNER_TEMP/p2-snapshot.diff"
+          test "$(git diff --cached --name-only)" = 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDevolucionCliente.cs'
+          git diff --cached --check
+          dotnet ef migrations has-pending-model-changes "${ef[@]}"
+          script "$RUNNER_TEMP/p2-corregido.sql"
+          cmp -s "$RUNNER_TEMP/p2-original.sql" "$RUNNER_TEMP/p2-corregido.sql"
+          echo QA_FN02_P2_SNAPSHOT_Y_SQL_IDENTICO=PASS
