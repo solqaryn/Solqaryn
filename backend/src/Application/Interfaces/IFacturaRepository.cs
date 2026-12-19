@@ -8,6 +8,10 @@ public interface IFacturaRepository
 {
     Task<Factura?> GetByIdAsync(int id);
     Task<T> EjecutarOperacionAsync<T>(int facturaId, Func<Factura, Task<T>> operacion);
+    Task<T> EjecutarOperacionConjuntaAsync<T>(IReadOnlyCollection<int> facturaIds,
+        Func<IReadOnlyDictionary<int, Factura>, Task<T>> operacion) =>
+        throw new NotSupportedException("El repositorio no admite operaciones conjuntas de factura.");
+
     Task<Factura?> GetByVentaIdAsync(int ventaId);
     Task<List<Factura>> GetAllAsync();
     Task<CatalogoMetodoPago?> GetMetodoPagoPorCodigoONombreAsync(string valor);

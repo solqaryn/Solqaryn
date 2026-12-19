@@ -20,34 +20,54 @@ public class FacturaRepository : IFacturaRepository
     // Other transactional document services reuse this tracked aggregate as a principal.
     // Never detach it: adding a return or credit note must not reinsert the invoice/sale graph.
     public async Task<Factura?> GetByIdAsync(int id){var a=await _usuarioScope.ObtenerActualAsync(); if(a is null&&TieneAccesoPublicoValidado(id)) return await GetByIdParaEnlacePublicoValidadoAsync(id); return await AplicarAlcance(ConIncludes().AsTracking(),a).FirstOrDefaultAsync(f=>f.Id==id);}
-    // Lock the sale before the invoice, matching the sale cancellation order.
-    // Read committed ensures the aggregate is loaded AFTER acquiring both locks.
-    public async Task<T> EjecutarOperacionAsync<T>(int facturaId, Func<Factura, Task<T>> operacion)
+    // Payment, credit application and cancellation take sale locks before invoice locks.
+    // When more than one invoice participates, sort within each group before any mutation.
+    public Task<T> EjecutarOperacionAsync<T>(int facturaId, Func<Factura, Task<T>> operacion) =>
+        EjecutarOperacionConjuntaAsync(new[] { facturaId }, facturas => operacion(facturas[facturaId]));
+
+    public async Task<T> EjecutarOperacionConjuntaAsync<T>(
+        IReadOnlyCollection<int> facturaIds,
+        Func<IReadOnlyDictionary<int, Factura>, Task<T>> operacion)
     {
+        ArgumentNullException.ThrowIfNull(facturaIds);
+        ArgumentNullException.ThrowIfNull(operacion);
+        if (facturaIds.Count is < 1 or > 2 || facturaIds.Any(id => id <= 0))
+            throw new BusinessRuleException("Debe indicar una o dos facturas válidas.");
+        var ids = facturaIds.Distinct().OrderBy(id => id).ToArray();
         var empresa = _context.AuthorizedEmpresaId;
         if (empresa is not > 0) throw new ForbiddenAccessException("Empresa no autorizada.");
         var alcance = await _usuarioScope.ObtenerActualAsync()
             ?? throw new ForbiddenAccessException("Usuario no autorizado.");
         if (_context.Database.CurrentTransaction is not null ||
-            _context.ChangeTracker.Entries().Any(e => e.Entity is Factura or FacturaPago or Venta or MovimientoFinanciero))
+            _context.ChangeTracker.Entries().Any(e =>
+                e.Entity is Factura or FacturaPago or Venta or MovimientoFinanciero))
             throw new InvalidOperationException("La operación de factura requiere un agregado no rastreado y una transacción propia.");
 
         await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         try
         {
-            var ventaId = await AplicarAlcance(_context.Facturas.AsNoTracking(), alcance)
-                .Where(f => f.Id == facturaId && EF.Property<int?>(f, "EmpresaId") == empresa)
-                .Select(f => (int?)f.VentaId).SingleOrDefaultAsync();
-            if (ventaId is not > 0 ||
-                !await BloquearAsync("SELECT Id FROM Ventas WHERE Id=@id AND EmpresaId=@empresa AND Eliminado=0 FOR UPDATE", ventaId.Value, empresa.Value, tx) ||
-                !await BloquearAsync("SELECT Id FROM Facturas WHERE Id=@id AND EmpresaId=@empresa FOR UPDATE", facturaId, empresa.Value, tx))
+            var referencias = await AplicarAlcance(_context.Facturas.AsNoTracking(), alcance)
+                .Where(f => ids.Contains(f.Id) && EF.Property<int?>(f, "EmpresaId") == empresa)
+                .Select(f => new { f.Id, f.VentaId }).ToListAsync();
+            if (referencias.Count != ids.Length || referencias.Any(f => f.VentaId <= 0))
                 throw new ResourceNotFoundException("Factura no encontrada.");
 
-            var factura = await AplicarAlcance(ConIncludes().AsTracking(), alcance)
-                .SingleOrDefaultAsync(f => f.Id == facturaId && f.VentaId == ventaId &&
-                    EF.Property<int?>(f, "EmpresaId") == empresa)
-                ?? throw new ResourceNotFoundException("Factura no encontrada.");
-            var resultado = await operacion(factura);
+            foreach (var venta in referencias.Select(f => f.VentaId).Distinct().OrderBy(id => id))
+                if (!await BloquearAsync("SELECT Id FROM Ventas WHERE Id=@id AND EmpresaId=@empresa AND Eliminado=0 FOR UPDATE",
+                    venta, empresa.Value, tx))
+                    throw new ResourceNotFoundException("Factura no encontrada.");
+            foreach (var id in ids)
+                if (!await BloquearAsync("SELECT Id FROM Facturas WHERE Id=@id AND EmpresaId=@empresa FOR UPDATE",
+                    id, empresa.Value, tx))
+                    throw new ResourceNotFoundException("Factura no encontrada.");
+
+            var facturas = await AplicarAlcance(ConIncludes().AsTracking(), alcance)
+                .Where(f => ids.Contains(f.Id) && EF.Property<int?>(f, "EmpresaId") == empresa)
+                .ToDictionaryAsync(f => f.Id);
+            if (facturas.Count != ids.Length || referencias.Any(f =>
+                !facturas.TryGetValue(f.Id, out var actual) || actual.VentaId != f.VentaId))
+                throw new ResourceNotFoundException("Factura no encontrada.");
+            var resultado = await operacion(facturas);
             await tx.CommitAsync();
             return resultado;
         }

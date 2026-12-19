@@ -62,7 +62,7 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             current.SetupGet(x=>x.RolId).Returns(rol);
             current.SetupGet(x=>x.EstaAutenticado).Returns(true);
 
-            async Task<int> Seed(int tenant)
+            async Task<int> Seed(int tenant,string sufijo = "")
             {
                 var auth=Authority(tenant);
                 await using var db=new AppDbContext(options,httpContextAccessor:auth);
@@ -72,7 +72,7 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
                 await db.SaveChangesAsync();
                 var metodo=await new FacturaRepository(db,scope.Object,auth).GetMetodoPagoPorCodigoONombreAsync("Efectivo")
                     ?? throw new InvalidOperationException("No hay catálogo de pago QA.");
-                var venta=new Venta { NumeroVenta="QA-V-"+tenant,ClienteId=cliente.Id,ClienteNombre=cliente.Nombre,
+                var venta=new Venta { NumeroVenta="QA-V-"+tenant+sufijo,ClienteId=cliente.Id,ClienteNombre=cliente.Nombre,
                     Estado=EstadoDocumento.Confirmada,EstadoPago=EstadoPago.Pendiente,MetodoPagoId=metodo.Id,
                     MetodoPago=MetodoPago.Efectivo,Total=300m,Subtotal=300m,ImporteBruto=300m,CreadoPorUsuarioId=actor };
                 var producto = new Producto { Nombre="Producto QA cobro "+tenant, Precio=300m, Costo=100m, Cantidad=5 };
@@ -82,7 +82,7 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
                     Subtotal=300m, CostoUnitarioSnapshot=100m, ProductoNombreSnapshot=producto.Nombre });
                 db.Ventas.Add(venta);
                 await db.SaveChangesAsync();
-                var factura=new Factura { VentaId=venta.Id,NumeroFactura="QA-F-"+tenant,EmpresaNombre="QA cobros",
+                var factura=new Factura { VentaId=venta.Id,NumeroFactura="QA-F-"+tenant+sufijo,EmpresaNombre="QA cobros",
                     ClienteNombre=cliente.Nombre,Estado=EstadoFactura.Emitida,Moneda="HNL",Total=300m,
                     SaldoPendiente=300m,Subtotal=300m,ImporteBruto=300m,VendedorUsuarioId=actor,
                     VendedorNombreUsuario="QA cobros",GeneradaPorUsuarioId=actor };
@@ -227,6 +227,27 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             await Check(a,fa,200m,5,4,EstadoMovimientoFinanciero.Pendiente,5);
             await Apply(b,fb,Request(k,100m,300m));
             await Check(b,fb,100m,1,1,EstadoMovimientoFinanciero.Pendiente,1);
+
+            var segunda=await Seed(a,"-SEGUNDA");
+            async Task<decimal> AdquirirPar(int tenant, int primera, int otra)
+            {
+                var authority=Authority(tenant);
+                await using var db=new AppDbContext(options,httpContextAccessor:authority);
+                var repo=new FacturaRepository(db,scope.Object,authority);
+                return await repo.EjecutarOperacionConjuntaAsync(new[]{primera,otra}, async facturas =>
+                {
+                    Assert.Equal(2,facturas.Count);
+                    Assert.Contains(primera,facturas.Keys);
+                    Assert.Contains(otra,facturas.Keys);
+                    // Hold both aggregates briefly while the opposing request queues.
+                    await Task.Delay(150);
+                    return facturas.Values.Sum(x=>x.SaldoPendiente);
+                });
+            }
+            var ambos=await Task.WhenAll(AdquirirPar(a,fa,segunda),AdquirirPar(a,segunda,fa));
+            Assert.All(ambos,saldo=>Assert.Equal(400m,saldo));
+            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>AdquirirPar(a,fa,fb));
+            await Check(a,fa,200m,5,4,EstadoMovimientoFinanciero.Pendiente,5);
         }
         finally
         {
