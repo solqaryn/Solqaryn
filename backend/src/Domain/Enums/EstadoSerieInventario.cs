@@ -7,5 +7,6 @@ public enum EstadoSerieInventario
     EnTransito = 3,
     Vendida = 4,
     Baja = 5,
-    DevueltaProveedor = 6
+    DevueltaProveedor = 6,
+    EnCuarentena = 7
 }

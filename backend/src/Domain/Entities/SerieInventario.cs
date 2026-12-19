@@ -76,6 +76,19 @@ public class SerieInventario : AuditableEntity
         Estado = EstadoSerieInventario.Disponible;
     }
 
+    public void ReingresarPorDevolucionCliente(bool cuarentena)
+    {
+        ExigirEstado(EstadoSerieInventario.Vendida, "Solo la serie vendida del movimiento original puede devolverse.");
+        Estado = cuarentena ? EstadoSerieInventario.EnCuarentena : EstadoSerieInventario.Disponible;
+    }
+
+    public void RevertirReingresoPorDevolucionCliente(bool cuarentena)
+    {
+        var esperado = cuarentena ? EstadoSerieInventario.EnCuarentena : EstadoSerieInventario.Disponible;
+        ExigirEstado(esperado, "La serie se reservó, se movió o ya no está disponible para anular la devolución.");
+        Estado = EstadoSerieInventario.Vendida;
+    }
+
     public void DevolverAProveedor()
     {
         ExigirEstado(EstadoSerieInventario.Disponible, "Sólo una serie disponible puede devolverse al proveedor.");
