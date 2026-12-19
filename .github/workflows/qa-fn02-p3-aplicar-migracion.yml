@@ -1,0 +1,112 @@
+name: QA-FN-02 P3 - Migración aditiva autorizada solo en Aiven QA
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-aplicar-migracion.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: solqaryn-qa-schema-privado
+  cancel-in-progress: false
+jobs:
+  aplicar:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '172567b959c78657bfbf428bb3f1074a9ef7764e' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-p3-no-live-credentials
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - name: Validar alcance y evidencias exactas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --quiet '06fd1875a2c62d21ab8393848ac1d093374a3a46' HEAD -- backend frontend scripts .agents AGENTS.md
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p3-aplicar-migracion.yml'
+          for pair in '50541751072:06fd1875a2c62d21ab8393848ac1d093374a3a46' '50541751102:06fd1875a2c62d21ab8393848ac1d093374a3a46' '50542258207:7651758b8ea30fb74e8e63400e74f2bff1b8919a' '50542378564:62e00856b85ec92acd0067d6c2934c5df45d72a0'; do
+            IFS=: read -r run sha <<<"$pair"
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$run" | jq -e --arg sha "$sha" '.status=="completed" and .conclusion=="success" and .head_branch=="qa" and .head_sha==$sha' >/dev/null
+          done
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          umask 077
+          out="$RUNNER_TEMP/p3-approved"
+          mkdir "$out"
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/17331219337" | jq -e '.id==17331219337 and .workflow_run.id==50542258207 and .name=="qa-fn02-p3-respaldo-cifrado" and .expired==false and .digest=="sha256:962075bb36fb81cc058ee2df3e40bdeab3343dc5e76bd4f99496945c022bfe10"' >/dev/null
+          gh run download 50542258207 -R solqaryn/Solqaryn -n qa-fn02-p3-respaldo-cifrado -D "$out"
+          (cd "$out"; sha256sum --check SHA256SUMS >/dev/null)
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Comparar SQL candidato con el SQL ensayado, sin conexión a Aiven
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
+          dotnet ef migrations script 20261219153000_QaDevolucionClienteReingreso 20261219213000_QaNotaCreditoClienteCxC --project src/Infrastructure.Migrations --startup-project src/API --context AppDbContext --configuration Release --output "$RUNNER_TEMP/p3-approved/regenerado.sql"
+          cmp -s "$RUNNER_TEMP/p3-approved/regenerado.sql" "$RUNNER_TEMP/p3-approved/fn02-p3-migration.sql"
+          echo QA_FN02_P3_SQL_ENSAYADO=PASS
+      - name: Aplicar una sola vez en Aiven QA y auditar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          QA_DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/p3-approved"
+          trap 'rm -rf -- "$out"' EXIT
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_USER" = solqaryn_qa_user
+          test "$DB_NAME" = solqaryn_qa
+          test -n "$QA_DB_PASSWORD"
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          sql() { MYSQL_PWD="$QA_DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          ro() { sql --init-command='SET SESSION TRANSACTION READ ONLY' "$@"; }
+          ident="SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));"
+          topo="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1),(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionClienteId'));"
+          schema="SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COALESCE(COLUMN_DEFAULT,'<NULL>'), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION;"
+          checks="SELECT c.CONSTRAINT_NAME,k.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS c JOIN information_schema.CHECK_CONSTRAINTS k ON k.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE c.TABLE_SCHEMA=DATABASE() AND c.CONSTRAINT_NAME IN ('CK_MovimientosInventario_OrigenTipado_Exclusivo_N06','CK_TransicionTraza_Origen') ORDER BY c.CONSTRAINT_NAME;"
+          test "$(ro -e "$ident")" = solqaryn_qa:solqaryn_qa_user
+          original="$(cat "$out/qa-baseline.txt")"
+          [[ "$original" =~ ^[0-9]+:[0-9]+:20261219153000_QaDevolucionClienteReingreso:1$ ]]
+          test "$(ro -e "$topo")" = "$original"
+          test "$(ro -e "$schema" | sha256sum | cut -d' ' -f1)" = "$(cat "$out/qa-baseline-columns.sha256")"
+          test "$(ro -e "$checks" | sha256sum | cut -d' ' -f1)" = "$(cat "$out/qa-baseline-checks.sha256")"
+          test "$(ro -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219213000_QaNotaCreditoClienteCxC';")" = 0
+          cols="$(ro -e "SELECT GROUP_CONCAT(CONCAT(CHAR(96),COLUMN_NAME,CHAR(96)) ORDER BY ORDINAL_POSITION SEPARATOR ',') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Facturas';")"
+          test -n "$cols"
+          hash_filas() { ro -e "SELECT $cols FROM Facturas ORDER BY Id; SELECT * FROM NotasCreditoCliente ORDER BY Id; SELECT * FROM DevolucionesCliente ORDER BY Id;" | sha256sum | cut -d' ' -f1; }
+          previo="$(hash_filas)"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          echo QA_FN02_P3_PREVIO_LIVE=PASS
+          if ! sql < "$out/fn02-p3-migration.sql" 2>"$out/ddl.err"; then
+            echo 'QA_FN02_P3_ATENCION_DDL: inspeccionar topología e historial en solo lectura; prohibido repetir DDL a ciegas.'
+            exit 1
+          fi
+          IFS=: read -r tables history previous origin <<< "$original"
+          test "$(ro -e "$topo")" = "$((tables+2)):$((history+1)):20261219213000_QaNotaCreditoClienteCxC:1"
+          test "$(hash_filas)" = "$previo"
+          test "$(ro -e "$checks" | sha256sum | cut -d' ' -f1)" = "$(cat "$out/qa-baseline-checks.sha256")"
+          test "$(ro -e 'SELECT COUNT(*) FROM Facturas WHERE TotalCreditoAplicado<>0;')" = 0
+          test "$(ro -e 'SELECT (SELECT COUNT(*) FROM EmisionesNotasCreditoCliente)+(SELECT COUNT(*) FROM AplicacionesNotasCreditoCliente);')" = 0
+          test "$(ro -e "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN ('FK_EmNotaCli_Factura','FK_EmNotaCli_Venta','FK_EmNotaCli_Nota','FK_EmNotaCli_Devolucion','FK_ApNotaCli_Factura','FK_ApNotaCli_Emision');")" = 6
+          echo QA_FN02_P3_MIGRACION_AIVEN_QA=PASS
