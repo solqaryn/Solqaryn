@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   navegador:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b0a947a6be003c09c9fb7aaa15f793ac2ae5d0d9' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'da7c305a7b723a8374569fd460287b73798de9d6' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 17
@@ -33,7 +33,7 @@ jobs:
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-navegador.yml'
           gh api repos/solqaryn/Solqaryn/actions/runs/50534582268 | jq -e '.head_branch=="qa" and .head_sha=="b1fd8e7e039d97b37f02c3ed0a8d0d53f8f4cf95" and .conclusion=="success"' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/jobs/155931551002 | jq -e '.status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/155934088296 | jq -e '.status=="completed" and .conclusion=="failure"' >/dev/null
           command -v htpasswd >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -80,7 +80,12 @@ jobs:
              const req=route.request(),u=new URL(req.url()),m=req.method();
              if(u.origin!==O)return route.abort();
              if(['GET','HEAD','OPTIONS'].includes(m)||m==='POST'&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))return route.continue();
-             if(m==='POST'&&u.pathname==='/api'+path+'/confirmar'&&writes===0){writes++;return route.continue();}
+             if(m==='POST'&&u.pathname==='/api'+path+'/confirmar'&&writes===0){
+               const a=req.postDataJSON()?.lineas;
+               if(!Array.isArray(a)||a.length!==2||!a.every(x=>x.devolucionDetalleId===data.detalle&&x.cantidad===1)||
+                  a[0].disposicion!==1||a[1].disposicion!==2||a[1].almacenCuarentenaId!==data.q)return route.abort();
+               writes++;return route.continue();
+             }
              return route.abort();
             });
             const p=await ctx.newPage(); p.setDefaultTimeout(28000);
@@ -103,17 +108,26 @@ jobs:
             await p.getByTestId('confirmar-devolucion-cliente').click();
             const sec=p.getByRole('region',{name:'Destino físico de la devolución'});
             await expect(sec.getByRole('heading',{name:'Destino físico de la devolución'})).toBeVisible();
-            stage='disposiciones';
+            stage='confirmacion_deshabilitada_sin_datos';
             const cc=sec.getByTestId('confirmar-devolucion-fisica');
             await expect(cc).toBeDisabled();
-            await sec.getByRole('button',{name:'Separar unidades en otro destino'}).click();
-            const disp=sec.getByLabel('Disposición',{exact:true}), qty=sec.getByLabel('Cantidad',{exact:true});
-            await disp.nth(0).selectOption('1');
-            await qty.nth(0).fill('1');
-            await disp.nth(1).selectOption('2');
-            await qty.nth(1).fill('1');
+            stage='separar_unidades';
+            await sec.getByRole('button',{name:'Separar unidades en otro destino',exact:true}).click();
+            const rows=sec.locator('fieldset .destinos-grid');
+            await expect(rows).toHaveCount(2);
+            const apt=rows.nth(0), qua=rows.nth(1);
+            stage='destino_apto';
+            await apt.locator('select').first().selectOption({label:'Apta para venta'});
+            await apt.locator('input[type=number]').fill('1');
+            stage='destino_cuarentena';
+            await qua.locator('select').first().selectOption({label:'Cuarentena'});
+            await qua.locator('input[type=number]').fill('1');
             await expect(cc).toBeDisabled();
-            await sec.getByLabel('Almacén de Cuarentena',{exact:true}).selectOption(String(data.q));
+            stage='almacen_cuarentena';
+            const target=qua.locator('select').nth(1);
+            await target.selectOption(String(data.q));
+            await expect(target).toHaveValue(String(data.q));
+            stage='habilitado_tras_distribucion';
             await expect(cc).toBeEnabled();
             stage='confirmacion_movil';
             const [rp]=await Promise.all([wait(p,'POST','/api'+path+'/confirmar'),cc.click()]);
