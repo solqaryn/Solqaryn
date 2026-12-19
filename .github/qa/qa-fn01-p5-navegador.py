@@ -1,5 +1,5 @@
 """QA-FN-01: aceptación sobre dos empresas sintéticas autorizadas, no producción."""
-import json, secrets, signal
+import json, secrets, signal, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import os
@@ -96,9 +96,27 @@ def number(query):
     return int(value)
 
 
+def abrir_salud(url, label):
+    for intento in range(1,4):
+        try:
+            reply=opener.open(urllib.request.Request(url,headers={"Cache-Control":"no-cache"}),timeout=55)
+            print(f"QA_FN01_P5_BROWSER_HEALTH=PASS etapa={label}",flush=True)
+            return reply
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (502,503,504) or intento==3:
+                raise
+            print(f"QA_FN01_P5_BROWSER_HEALTH_ESPERA={label} intento={intento} http={exc.code}",flush=True)
+        except (TimeoutError, urllib.error.URLError) as exc:
+            if isinstance(exc, urllib.error.URLError) and not isinstance(exc.reason, TimeoutError):
+                raise
+            if intento==3:
+                raise RuntimeError("Sin respuesta QA: "+label) from exc
+            print(f"QA_FN01_P5_BROWSER_HEALTH_ESPERA={label} intento={intento} timeout",flush=True)
+        time.sleep(4*intento)
+
 def identity():
     for path in ("/health", "/health/ready"):
-        with opener.open(urllib.request.Request(API+path,headers={"Cache-Control":"no-cache"}),timeout=35) as r:
+        with abrir_salud(API+path, "render_ready" if path.endswith("/ready") else "render_commit") as r:
             assert r.status==200
             data=json.load(r)
             if path=="/health":
@@ -106,7 +124,7 @@ def identity():
                 assert data.get("service")=="Solqaryn API"
             else:
                 assert data.get("status")=="ready" and data.get("database")=="connected"
-    with opener.open(urllib.request.Request("https://solqarynqa-nu.vercel.app/api/health", headers={"Cache-Control":"no-cache"}),timeout=35) as r:
+    with abrir_salud("https://solqarynqa-nu.vercel.app/api/health","vercel_commit") as r:
         assert r.status==200
         assert r.headers.get_all("X-Solqaryn-Backend-Commit")==[DEPLOYED], "SHA proxy/backend"
         assert r.headers.get_all("X-Solqaryn-Frontend-Commit")==[DEPLOYED], "SHA frontend"
