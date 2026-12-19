@@ -1,0 +1,104 @@
+name: QA-FN-01 P5 - Aplicar migración autorizada de Kardex solo en Aiven QA
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn01-p5-aplicar-kardex.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: solqaryn-qa-schema-privado
+  cancel-in-progress: false
+jobs:
+  aplicar-una-vez:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ef99f72cb393d1067edfd6e4c9d4a2dbaaf1483f' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-control-local-no-source
+          MYSQL_DATABASE: solqaryn_qa
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance, CI exacto y respaldo probado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'ef99f72cb393d1067edfd6e4c9d4a2dbaaf1483f'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p5-aplicar-kardex.yml'
+          git diff --check HEAD^ HEAD
+          gh api repos/solqaryn/Solqaryn/actions/runs/50384045993 | jq -e '.head_branch=="qa" and .head_sha=="6fea6da68be508831c2f6dd18b2333375fde0af2" and .run_attempt==3 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/50446823049 | jq -e '.head_branch=="qa" and .head_sha=="ef99f72cb393d1067edfd6e4c9d4a2dbaaf1483f" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/17292663818 | jq -e '.name=="qa-fn01-p5-respaldo-cifrado" and .expired==false and .digest=="sha256:d591fd095591d9abb4a00cf38f810407ba3a5c20e6066b287e02f7064c2e3c79" and .workflow_run.id==50446823049 and .workflow_run.head_sha=="ef99f72cb393d1067edfd6e4c9d4a2dbaaf1483f"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/17292663818/zip > "$RUNNER_TEMP/fn01-recovery.zip"
+          test "sha256:$(sha256sum "$RUNNER_TEMP/fn01-recovery.zip" | cut -d' ' -f1)" = 'sha256:d591fd095591d9abb4a00cf38f810407ba3a5c20e6066b287e02f7064c2e3c79'
+          tmp="$RUNNER_TEMP/fn01-recuperacion-verificada"
+          mkdir "$tmp"
+          for file in qa.sql.enc qa-baseline.txt qa-baseline-columns.sha256 qa-baseline-checks.sha256 fn01-migration.sql SHA256SUMS; do
+            unzip -p "$RUNNER_TEMP/fn01-recovery.zip" "$file" > "$tmp/$file"
+            test -s "$tmp/$file"
+          done
+          ( cd "$tmp"; sha256sum -c SHA256SUMS --status )
+          echo QA_FN01_P5_ARTEFACTO_RECUPERACION_VERIFICADO=PASS
+      - name: Aplicar solo los dos ALTER autorizados y verificar Aiven QA
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          QA_DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          test -n "$QA_DB_PASSWORD"
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          tmp="$RUNNER_TEMP/fn01-recuperacion-verificada"
+          trap 'rm -rf -- "$tmp" "$RUNNER_TEMP/fn01-recovery.zip"' EXIT
+          db() { MYSQL_PWD="$QA_DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch --raw --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          ro() { db --init-command='SET SESSION TRANSACTION READ ONLY' "$@"; }
+          ident="SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));"
+          topo="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1),(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'));"
+          schema="SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COALESCE(COLUMN_DEFAULT,'<NULL>'), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION;"
+          checks="SELECT c.CONSTRAINT_NAME,k.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS c JOIN information_schema.CHECK_CONSTRAINTS k ON k.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE c.TABLE_SCHEMA=DATABASE() AND c.CONSTRAINT_NAME IN ('CK_MovimientosInventario_OrigenTipado_Exclusivo_N06','CK_TransicionTraza_Origen') ORDER BY c.CONSTRAINT_NAME;"
+          test "$(ro -e "$ident")" = solqaryn_qa:solqaryn_qa_user
+          mark=$(cat "$tmp/qa-baseline.txt")
+          [[ "$mark" =~ ^[0-9]+:[0-9]+:20261218151000_QaTrazabilidadComercial:0$ ]]
+          test "$(ro -e "$topo")" = "$mark"
+          test "$(ro -e "$schema" | sha256sum | cut -d' ' -f1)" = "$(cat "$tmp/qa-baseline-columns.sha256")"
+          test "$(ro -e "$checks" | sha256sum | cut -d' ' -f1)" = "$(cat "$tmp/qa-baseline-checks.sha256")"
+          mov=$(ro -e "SELECT GROUP_CONCAT(CONCAT(CHAR(96),COLUMN_NAME,CHAR(96)) ORDER BY ORDINAL_POSITION SEPARATOR ',') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario';")
+          huella() { ro -e "SELECT $mov FROM MovimientosInventario ORDER BY Id; SELECT * FROM TransicionesTrazabilidadComercial ORDER BY Id;" | sha256sum | cut -d' ' -f1; }
+          before=$(huella)
+          test "$(ro -e "$topo")" = "$mark"
+          echo QA_FN01_P5_APLICACION_INICIADA
+          if ! db < "$tmp/fn01-migration.sql" 2>"$tmp/apply.err"; then
+            echo 'DDL sin confirmar: no relanzar. Inspeccionar las dos tablas y el marcador por separado.' >&2
+            (ro -e "$topo" || true)
+            exit 1
+          fi
+          IFS=: read -r tables history previous origin <<< "$mark"
+          test "$(ro -e "$topo")" = "$tables:$((history+1)):20261218174500_QaDevolucionProveedorKardex:1"
+          test "$(huella)" = "$before"
+          test "$(ro -e "SELECT COUNT(*) FROM MovimientosInventario WHERE DevolucionProveedorId IS NOT NULL;")" = 0
+          test "$(ro -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId' AND IS_NULLABLE='YES';")" = 1
+          test "$(ro -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId' AND REFERENCED_TABLE_NAME='DevolucionesProveedor' AND REFERENCED_COLUMN_NAME='Id';")" = 1
+          test "$(ro -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND ENFORCED='YES' AND CONSTRAINT_NAME IN ('CK_MovInv_DevolucionProveedor_Origen','CK_TransicionTraza_Origen','CK_MovimientosInventario_OrigenTipado_Exclusivo_N06','UX_MovInv_DevolucionProveedor_Correlacion');")" = 4
+          ro -e "$checks" | grep -qi 'DevolucionProveedorId'
+          ro -e "$checks" | grep -Eqi '7[^0-9]+8'
+          echo QA_FN01_P5_MIGRACION_AIVEN_QA=PASS
