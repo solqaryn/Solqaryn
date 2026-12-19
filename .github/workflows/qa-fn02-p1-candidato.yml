@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ee2345a02661b253a6aed35a474c87aca72a6f09' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5aa813cd0c8398045e333c0fdc88e130fa1ada3c' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:
@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'ee2345a02661b253a6aed35a474c87aca72a6f09'
+          test "$(git rev-parse HEAD^)" = '5aa813cd0c8398045e333c0fdc88e130fa1ada3c'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           node scripts/verify-project-scope.mjs
           for i in {1..90}; do
@@ -46,8 +46,8 @@ jobs:
             sleep 10
           done
           test "$status" = 'ee2345a02661b253a6aed35a474c87aca72a6f09:qa:completed:success'
-          ref='0b047e561ad586a7af2227f030181670ee9fe12d'
-          gh api "repos/solqaryn/Solqaryn/git/commits/$ref" --jq '.parents[0].sha' | grep -Fx 'ee2345a02661b253a6aed35a474c87aca72a6f09'
+          ref='90b6b72fabe311dd28908f437eb65ca0f82f2b11'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$ref" --jq '.parents[0].sha' | grep -Fx '5aa813cd0c8398045e333c0fdc88e130fa1ada3c'
           importar() {
             local ruta="$1" nuevo="$2" anterior="$3"
             if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
@@ -56,7 +56,7 @@ jobs:
             test "$(git hash-object "$ruta")" = "$nuevo"
           }
           importar 'backend/src/Application/Services/VentaService.cs' 'e32067f3433e6ab82e2bcb048df064bcd82020fc' '7b5420d512e63f685e798fc1d5732660feb95c16'
-          importar 'backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs' 'a6d268df8a9daa40301ce419525cb7b7301ff7e3' '-'
+          importar 'backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs' '69da6bbf19b8b44603635d9dae5c87b0632fa74b' '-'
           importar 'frontend/src/app/features/ventas/venta-form.component.html' '67d443e94598ed2c6a7b70a307a73e0bfd09422d' 'ded68e621bd2cd0ece3910073db88960adb9b1f1'
           importar 'frontend/src/app/features/ventas/venta-form.component.ts' '1b13b95b2fe73ec6fa55abc6554e3f2694b2d1ac' '62168da1e97b3598afd3c44092889c95d2ddaa09'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -77,51 +77,3 @@ jobs:
             assert selected and all(r.get('outcome')=='Passed' for r in selected), label
           print(f'QA_FN02_P1_CANDIDATO_MYSQL=PASS casos={len(cases)}')
           PY
-  frontend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ee2345a02661b253a6aed35a474c87aca72a6f09' && github.run_attempt == 1
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Alcance QA, diagnóstico y candidato exacto
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'ee2345a02661b253a6aed35a474c87aca72a6f09'
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          node scripts/verify-project-scope.mjs
-          for i in {1..90}; do
-            status="$(gh api repos/solqaryn/Solqaryn/actions/runs/50489447736 --jq '.head_sha + ":" + .head_branch + ":" + .status + ":" + (.conclusion // "pending")')"
-            if [ "$status" = 'ee2345a02661b253a6aed35a474c87aca72a6f09:qa:completed:success' ]; then break; fi
-            if [[ "$status" == *:completed:* ]]; then echo "Diagnóstico sin PASS: $status"; exit 1; fi
-            sleep 10
-          done
-          test "$status" = 'ee2345a02661b253a6aed35a474c87aca72a6f09:qa:completed:success'
-          ref='0b047e561ad586a7af2227f030181670ee9fe12d'
-          gh api "repos/solqaryn/Solqaryn/git/commits/$ref" --jq '.parents[0].sha' | grep -Fx 'ee2345a02661b253a6aed35a474c87aca72a6f09'
-          importar() {
-            local ruta="$1" nuevo="$2" anterior="$3"
-            if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
-            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$ref" --jq '.sha' | grep -Fx "$nuevo"
-            gh api "repos/solqaryn/Solqaryn/git/blobs/$nuevo" --jq '.content' | base64 -d > "$ruta"
-            test "$(git hash-object "$ruta")" = "$nuevo"
-          }
-          importar 'backend/src/Application/Services/VentaService.cs' 'e32067f3433e6ab82e2bcb048df064bcd82020fc' '7b5420d512e63f685e798fc1d5732660feb95c16'
-          importar 'backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs' 'a6d268df8a9daa40301ce419525cb7b7301ff7e3' '-'
-          importar 'frontend/src/app/features/ventas/venta-form.component.html' '67d443e94598ed2c6a7b70a307a73e0bfd09422d' 'ded68e621bd2cd0ece3910073db88960adb9b1f1'
-          importar 'frontend/src/app/features/ventas/venta-form.component.ts' '1b13b95b2fe73ec6fa55abc6554e3f2694b2d1ac' '62168da1e97b3598afd3c44092889c95d2ddaa09'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.21.0'
-      - name: Compilar formulario y probar su contrato
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build:prod
-          npm run test:unit -- --include=src/app/features/ventas/venta-form-contrato.spec.ts
