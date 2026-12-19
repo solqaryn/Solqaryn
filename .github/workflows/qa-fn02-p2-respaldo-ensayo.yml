@@ -1,0 +1,192 @@
+name: QA-FN-02 P2 - Respaldo cifrado y ensayo sobre copia de QA
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-respaldo-ensayo.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: solqaryn-qa-schema-privado
+  cancel-in-progress: false
+jobs:
+  migracion-controlada:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cb7c777b0b25f6f9ee942c3c099ee0cc8671d798' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+          MYSQL_DATABASE: solqaryn_qa_restore_ephemeral
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar QA, la revisión previa y el candidato congelado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'cb7c777b0b25f6f9ee942c3c099ee0cc8671d798'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-respaldo-ensayo.yml'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50508063872 | jq -e '.head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api --header 'Accept: application/vnd.github.diff' repos/solqaryn/Solqaryn/compare/cb7c777b0b25f6f9ee942c3c099ee0cc8671d798...4b1abaee716082083cfd22d138d9b039a305475c > "$RUNNER_TEMP/p2-candidate.diff"
+          git apply --index --include='backend/**' --include='.github/qa/qa-commercial-schema-v4.py' "$RUNNER_TEMP/p2-candidate.diff"
+          diff -u <(printf '%s\n' '.github/qa/qa-commercial-schema-v4.py' 'backend/src/API/Configuration/QaDevolucionClienteActivation.cs' 'backend/src/API/Controllers/DevolucionesClienteController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/DevolucionClienteDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs' 'backend/src/Application/Interfaces/IDevolucionClienteRepository.cs' 'backend/src/Application/Interfaces/IDevolucionClienteService.cs' 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionClienteProyeccionVendible.cs' 'backend/src/Application/Services/DevolucionClienteService.cs' 'backend/src/Application/Services/DevolucionClienteStockKardex.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/TransferenciaInventarioMovimientoService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261219153000_QaDevolucionClienteReingreso.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDevolucionCliente.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs' 'backend/src/Infrastructure/Repositories/DevolucionClienteRepository.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCostoPersistido.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCustodiaTrazable.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs' 'backend/src/Infrastructure/Services/DevolucionClientePosicionReingreso.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2DevolucionFisicaMixtaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2StockKardexTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TransferenciaCuarentenaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TrazabilidadClienteTests.cs') <(git diff --cached --name-only)
+          git diff --cached --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Verificar traslado y evitar duplicados al pasar por Cuarentena
+        run: dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P2TransferenciaCuarentenaTests|FullyQualifiedName~N16TransferenciaInventarioExistenciaServiceTests'
+      - name: Generar únicamente SQL de la migración autorizada
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          umask 077
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet ef migrations script 20261218174500_QaDevolucionProveedorKardex 20261219153000_QaDevolucionClienteReingreso \
+            --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API \
+            --output "$RUNNER_TEMP/p2-migration.sql" --configuration Release
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"p2-migration.sql"
+          raw=p.read_text(encoding="utf-8-sig")
+          assert not re.search(r"(?im)^\s*(DELETE|TRUNCATE|UPDATE|RENAME|REPLACE|GRANT|REVOKE|DROP TABLE)\b|/\*|--",raw)
+          x=[re.sub(r"\s+"," ",z.strip()) for z in raw.split(";") if z.strip()]
+          assert len(x)==6 and x[0]=="SET SESSION lock_wait_timeout = 5" and x[4]=="SET SESSION lock_wait_timeout = DEFAULT"
+          assert x[1].startswith("ALTER TABLE `MovimientosInventario` ADD COLUMN `DevolucionClienteId` int NULL,")
+          assert x[2].startswith("CREATE TABLE `ReingresosFisicosDevolucionCliente` (")
+          assert x[3].startswith("ALTER TABLE `TransicionesTrazabilidadComercial` DROP CHECK `CK_TransicionTraza_Origen`,")
+          assert re.fullmatch(r"INSERT INTO `__EFMigrationsHistory` \(`MigrationId`, `ProductVersion`\) VALUES \('20261219153000_QaDevolucionClienteReingreso', '10\.0\.12'\)",x[5])
+          p.write_text(raw,encoding="utf-8")
+          PY
+      - name: Respaldar QA por lectura y comprobar restauración
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          QA_DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_USER" = solqaryn_qa_user
+          test "$DB_NAME" = solqaryn_qa
+          test -n "$QA_DB_PASSWORD"
+          test -n "$BACKUP_PASSPHRASE"
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          work=$(mktemp -d "$RUNNER_TEMP/p3-privado.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          live() { MYSQL_PWD="$QA_DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' --connect-timeout=12 --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          localdb() { MYSQL_PWD=solqaryn-ci-qa-disposable-only docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --batch --skip-column-names -h 127.0.0.1 -u root solqaryn_qa_restore_ephemeral "$@"; }
+          topo="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1),(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionClienteId'));"
+          checks="SELECT c.CONSTRAINT_NAME,k.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS c JOIN information_schema.CHECK_CONSTRAINTS k ON k.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE c.TABLE_SCHEMA=DATABASE() AND c.CONSTRAINT_NAME IN ('CK_MovimientosInventario_OrigenTipado_Exclusivo_N06','CK_TransicionTraza_Origen') ORDER BY c.CONSTRAINT_NAME;"
+          ident="SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));"
+          schema="SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COALESCE(COLUMN_DEFAULT,'<NULL>'), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION;"
+          test "$(live -e "$ident")" = solqaryn_qa:solqaryn_qa_user
+          mark=$(live -e "$topo")
+          [[ "$mark" =~ ^[0-9]+:[0-9]+:20261218174500_QaDevolucionProveedorKardex:0$ ]]
+          live -e "$checks" > "$work/original.checks"
+          test "$(wc -l < "$work/original.checks")" = 2
+          test "$(localdb -e "$topo" 2>/dev/null || true)" = ''
+          live -e "$schema" > "$work/original.schema"
+          flags=(--single-transaction --quick --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --hex-blob --skip-comments --skip-extended-insert --skip-add-locks --skip-disable-keys --order-by-primary)
+          docker exec "$QA_MYSQL_CLIENT" mysqldump --version
+          export MYSQL_PWD="$QA_DB_PASSWORD"
+          timeout 240 docker exec -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "${flags[@]}" "$DB_NAME" > "$work/respaldo.sql" 2> "$work/dump.err" ||
+            {
+              echo 'Respaldo QA no verificable; no se aplica la migración.' >&2
+              python3 - "$work/dump.err" <<'PY'
+          import re, sys
+          from pathlib import Path
+          err=Path(sys.argv[1]).read_text(errors="replace")
+          error=re.search(r"(?:Got error:\s*|\bERROR\s+)([0-9]{3,5})",err)
+          option=re.search(r"unknown (?:variable|option) ['\"](--[a-z-]+)",err,re.I)
+          print("QA_P3_BACKUP_REASON="+("mysql_"+error.group(1) if error else "option_"+option.group(1) if option else "client_exit"),file=sys.stderr)
+          PY
+              exit 1
+            }
+          unset MYSQL_PWD
+          test -s "$work/respaldo.sql"
+          sha256sum "$work/respaldo.sql" > "$work/respaldo.sha256"
+          out="$RUNNER_TEMP/fn02-p2-recuperacion"
+          mkdir "$out"
+          sha256sum "$work/respaldo.sql" | cut -d' ' -f1 > "$out/qa-plaintext.sha256"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -in "$work/respaldo.sql" -out "$out/qa.sql.enc"
+          decrypt() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$out/qa.sql.enc"; }
+          test "$(decrypt | sha256sum | cut -d' ' -f1)" = "$(cat "$out/qa-plaintext.sha256")"
+          if ! decrypt | localdb 2> "$work/restore.err"; then
+            echo 'Restauración local fallida; no se aplica la migración.' >&2
+            exit 1
+          fi
+          test "$(localdb -e "$topo")" = "$mark"
+          localdb -e "$checks" > "$work/restaurado.checks"
+          cmp -s "$work/original.checks" "$work/restaurado.checks"
+          localdb -e "$schema" > "$work/restaurado.schema"
+          if ! cmp -s "$work/original.schema" "$work/restaurado.schema"; then
+            echo 'El esquema restaurado no coincide con QA; no se aplica la migración.' >&2
+            exit 1
+          fi
+          MYSQL_PWD=solqaryn-ci-qa-disposable-only docker exec -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysqldump --protocol=TCP -u root -h 127.0.0.1 "${flags[@]}" solqaryn_qa_restore_ephemeral > "$work/restaurado.sql" 2> "$work/restore-dump.err" ||
+            { echo 'No se pudo verificar el contenido restaurado; no se aplica.' >&2; exit 1; }
+          hash_filas() { awk '/^INSERT INTO / {print}' "$1" | LC_ALL=C sort -T "$work" | sha256sum | cut -d' ' -f1; }
+          if [ "$(hash_filas "$work/respaldo.sql")" != "$(hash_filas "$work/restaurado.sql")" ]; then
+            echo 'Las filas restauradas no coinciden con el respaldo; no se aplica.' >&2
+            exit 1
+          fi
+          client_dir="$(mktemp -d "$work/mysql-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$QA_MYSQL_CLIENT" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          auditoria_local() { PATH="$client_dir:$PATH" LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only python3 .github/qa/qa-commercial-schema-v4.py --local; }
+          auditoria_local > "$work/exacta-antes.log"
+          grep -F 'QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS' "$work/exacta-antes.log"
+          echo QA_FN02_P2_RESPALDO_RESTAURADO=PASS
+          cols="SELECT GROUP_CONCAT(CONCAT(CHAR(96),COLUMN_NAME,CHAR(96)) ORDER BY ORDINAL_POSITION SEPARATOR ',') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario';"
+          mov=$(localdb -e "$cols")
+          fingerprint() {
+            localdb -e "SELECT $mov FROM MovimientosInventario ORDER BY Id; SELECT * FROM TransicionesTrazabilidadComercial ORDER BY Id;" | sha256sum | cut -d' ' -f1
+          }
+          before=$(fingerprint)
+          sql="$RUNNER_TEMP/p2-migration.sql"
+          { printf 'SET NAMES latin1;\n'; cat "$sql"; } | localdb 2>"$work/trial.err" || { echo 'El DDL falló en la copia; no se toca Aiven.'; exit 1; }
+          IFS=: read -r tables history previous origin <<< "$mark"
+          test "$(localdb -e "$topo")" = "$((tables+1)):$((history+1)):20261219153000_QaDevolucionClienteReingreso:1"
+          test "$(fingerprint)" = "$before"
+          test "$(localdb -e "SELECT COUNT(*) FROM MovimientosInventario WHERE DevolucionClienteId IS NOT NULL;")" = 0
+          test "$(localdb -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionClienteId' AND REFERENCED_TABLE_NAME='DevolucionesCliente';")" = 1
+          test "$(localdb -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND ENFORCED='YES' AND CONSTRAINT_NAME IN ('CK_MovInv_DevolucionCliente_Origen','CK_TransicionTraza_Origen','CK_MovimientosInventario_OrigenTipado_Exclusivo_N06','UX_MovInv_DevolucionCliente_Correlacion');")" = 4
+          auditoria_local > "$work/exacta-despues.log"
+          grep -F 'QA_FN02_CUSTOMER_PHYSICAL_EXACT=PASS' "$work/exacta-despues.log"
+          grep -F 'QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS' "$work/exacta-despues.log"
+          cp "$sql" "$out/fn02-p2-migration.sql"
+          printf '%s\n' "$mark" > "$out/qa-baseline.txt"
+          sha256sum "$work/original.schema" | cut -d' ' -f1 > "$out/qa-baseline-columns.sha256"
+          sha256sum "$work/original.checks" | cut -d' ' -f1 > "$out/qa-baseline-checks.sha256"
+          ( cd "$out"; sha256sum qa.sql.enc fn02-p2-migration.sql > SHA256SUMS )
+          echo QA_FN02_P2_ENSAYO_COPIA_EXACTA=PASS
+      - name: Retener exclusivamente respaldo cifrado y evidencia
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-fn02-p2-respaldo-cifrado
+          path: ${{ runner.temp }}/fn02-p2-recuperacion
+          if-no-files-found: error
+          retention-days: 14
