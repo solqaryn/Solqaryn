@@ -1,0 +1,86 @@
+name: QA-FN-02 P2 - Dos empresas sintéticas vacías
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-empresas-sinteticas.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn02-p2-empresas-sinteticas
+  cancel-in-progress: false
+jobs:
+  empresas:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a08723797efc155ed1300ec94e40adfc87675c7f' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: QA
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: cliente-local-fixture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar QA y CI del commit exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'a08723797efc155ed1300ec94e40adfc87675c7f'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-empresas-sinteticas.yml'
+          git diff --check HEAD^ HEAD
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          gh api repos/solqaryn/Solqaryn/actions/runs/50524678791 | jq -e '.head_branch=="qa" and .head_sha=="564575fb646dfe934fc02844e4a7051a7ae67cc3" and .run_attempt==1 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/50530213679 | jq -e '.head_branch=="qa" and .head_sha=="a08723797efc155ed1300ec94e40adfc87675c7f" and .conclusion=="success"' >/dev/null
+      - name: Crear solo dos empresas de prueba sin datos comerciales ni accesos
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          MYSQL_PWD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_USER" = solqaryn_qa_user
+          test "$DB_NAME" = solqaryn_qa
+          test -n "$MYSQL_PWD"
+          [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          q() { docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          fixtures="BINARY Nombre IN ('qa-fn02-p2-564575fb64-a','qa-fn02-p2-564575fb64-b')"
+          existing="$(q -e "SELECT COUNT(*) FROM Empresas WHERE $fixtures;")"
+          test "$existing" = 0
+          test "$(q -e "SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219153000_QaDevolucionClienteReingreso'));")" = solqaryn_qa:solqaryn_qa_user:1
+          test "$(q -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 2
+          identity_query="SELECT SHA2(CONCAT_WS(':',Id,HEX(Nombre),Activa),256) FROM Empresas WHERE NOT ($fixtures) ORDER BY Id;
+          SELECT SHA2(CONCAT_WS(':',Id,HEX(COALESCE(NombreComercial,'')),HEX(COALESCE(NombreVisibleSistema,''))),256)
+          FROM EmpresaConfiguraciones WHERE Activa=1 ORDER BY Id;"
+          before="$(q -e "$identity_query" | sha256sum | cut -d' ' -f1)"
+          q <<'SQL'
+          START TRANSACTION;
+          INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion)
+          SELECT n.Nombre,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+          FROM (SELECT 'qa-fn02-p2-564575fb64-a' AS Nombre UNION ALL SELECT 'qa-fn02-p2-564575fb64-b') n
+          WHERE NOT EXISTS (SELECT 1 FROM Empresas e
+                     WHERE BINARY e.Nombre IN ('qa-fn02-p2-564575fb64-a','qa-fn02-p2-564575fb64-b'));
+          COMMIT;
+          SQL
+          ids="$(q -e "SELECT Id FROM Empresas WHERE $fixtures AND Activa=1 ORDER BY BINARY Nombre;")"
+          mapfile -t ids_array <<< "$ids"
+          test "${#ids_array[@]}" = 2
+          ea=${ids_array[0]}
+          eb=${ids_array[1]}
+          [[ "$ea" =~ ^[1-9][0-9]*$ && "$eb" =~ ^[1-9][0-9]*$ ]]
+          test "$ea" -gt 187 && test "$eb" -gt 187 && test "$ea" != "$eb"
+          for table in Clientes Productos ProductoVariantes ExistenciasVariante MovimientosInventario Roles UsuarioEmpresas ReingresosFisicosDevolucionCliente OrdenesCompra RecepcionesCompra CuentasPorPagar DevolucionesProveedor PartidasTrazabilidadComercial TransicionesTrazabilidadComercial; do
+            test "$(q -e "SELECT COUNT(*) FROM $table WHERE EmpresaId IN ($ea,$eb);")" = 0
+          done
+          test "$(q -e "$identity_query" | sha256sum | cut -d' ' -f1)" = "$before"
+          printf 'QA_FN02_P2_EMPRESAS_SINTETICAS=PASS empresa_a=%s empresa_b=%s usuarios=0 saldo=0 tienda_sin_cambio=SI\n' "$ea" "$eb"
