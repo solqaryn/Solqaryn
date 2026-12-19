@@ -17,14 +17,22 @@ const qa=(r,status=200)=>assert(r.status()===status&&r.headers()['x-solqaryn-env
 const loginUrl=u=>u.origin===base&&u.pathname==='/login';
 
 
-let stage='launch';
+let stage='launch', closing=false, permisoPendiente=null, terminarEspera=()=>{};
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block',acceptDownloads:false});
  await ctx.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url()),method=r.method();
-  if(['GET','HEAD','OPTIONS'].includes(method)||(method==='POST'&&u.origin===base&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))){await route.continue();return;}
-  evidence.unexpectedWrites++;await route.abort();
+  try{
+    if(method==='GET'&&u.origin===base&&u.pathname==='/api/permisos/mis-permisos/empresa/'+tenant&&permisoPendiente){
+      const hold=permisoPendiente; permisoPendiente=null;
+      hold.start();
+      await hold.gate;
+    }
+    if(closing)return;
+    if(['GET','HEAD','OPTIONS'].includes(method)||(method==='POST'&&u.origin===base&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))){await route.continue();return;}
+    evidence.unexpectedWrites++;await route.abort();
+  }catch(error){if(!closing)throw error;}
  });
  const page=await ctx.newPage();page.setDefaultTimeout(30000);
  const login=page.locator('app-login form[aria-labelledby="login-title"]');
@@ -90,9 +98,8 @@ try{
   let startPermission,releasePermission;
   const permissionStarted=new Promise(r=>{startPermission=r;});
   const gate=new Promise(r=>{releasePermission=r;});
-  const permisosPat=base+'/api/permisos/mis-permisos/empresa/'+tenant;
-  const delay=async route=>{ if(route.request().method()!=='GET'){await route.fallback();return;} startPermission();await gate;await route.fallback(); };
-  await page.route(permisosPat,delay,{times:1});
+  permisoPendiente={start:startPermission,gate};
+  terminarEspera=releasePermission;
   async function verifyProductLoad(click){
     const loaded=Promise.all(['/api/productos','/api/marcas','/api/colores','/api/tallas','/api/categorias'].map(path=>
       page.waitForResponse(r=>isApi(r,path),{timeout:45000})));
@@ -128,7 +135,12 @@ try{
   mark('MENU_MOVIL_Y_FILTROS');
   assert.equal(evidence.unexpectedWrites,0);
   evidence.result='PASS';
+} catch(error) {
+  console.error('QA_FN02_P1_FAILED_STAGE='+stage);
+  throw error;
 } finally {
+  closing=true;
+  terminarEspera();
   await browser.close();
   writeFileSync(resolve(env.RUNNER_TEMP,'qa-fn02-p1-evidence.json'),JSON.stringify(evidence,null,2));
 }
