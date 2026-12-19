@@ -1,0 +1,36 @@
+name: QA-FN-02 P2 - Guardas de traslado, solo pruebas dirigidas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-traslado-cuarentena.yml']
+permissions:
+  contents: read
+jobs:
+  unit:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5dfa5be18e97215d585cf201787a6d2612ae6ae9' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance y montaje exacto del borrador sin publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '5dfa5be18e97215d585cf201787a6d2612ae6ae9'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-traslado-cuarentena.yml'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/5dfa5be18e97215d585cf201787a6d2612ae6ae9...c9f8e6097a211df0a7472af05dc523dc8da7a3c3' > "$RUNNER_TEMP/traslado.diff"
+          git apply --index --include='backend/**' "$RUNNER_TEMP/traslado.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Configuration/QaDevolucionClienteActivation.cs' 'backend/src/API/Controllers/DevolucionesClienteController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/DevolucionClienteDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs' 'backend/src/Application/Interfaces/IDevolucionClienteRepository.cs' 'backend/src/Application/Interfaces/IDevolucionClienteService.cs' 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionClienteProyeccionVendible.cs' 'backend/src/Application/Services/DevolucionClienteService.cs' 'backend/src/Application/Services/DevolucionClienteStockKardex.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/TransferenciaInventarioMovimientoService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261219153000_QaDevolucionClienteReingreso.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDevolucionCliente.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs' 'backend/src/Infrastructure/Repositories/DevolucionClienteRepository.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCostoPersistido.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCustodiaTrazable.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs' 'backend/src/Infrastructure/Services/DevolucionClientePosicionReingreso.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2DevolucionFisicaMixtaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2StockKardexTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TransferenciaCuarentenaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TrazabilidadClienteTests.cs') <(git diff --cached --name-only)
+      - name: Probar traslado y regresiones existentes sin barridos
+        run: |
+          set -euo pipefail
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P2TransferenciaCuarentenaTests|FullyQualifiedName~N16TransferenciaInventarioExistenciaServiceTests'
