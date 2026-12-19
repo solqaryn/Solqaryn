@@ -227,6 +227,76 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             await Check(a,fa,200m,5,4,EstadoMovimientoFinanciero.Pendiente,5);
             await Apply(b,fb,Request(k,100m,300m));
             await Check(b,fb,100m,1,1,EstadoMovimientoFinanciero.Pendiente,1);
+            async Task<T> NotaOp<T>(int tenant, Func<NotaCreditoClienteService,Task<T>> action, bool fallarAudit = false)
+            {
+                var authority=Authority(tenant);
+                await using var db=new AppDbContext(options,httpContextAccessor:authority);
+                IAuditoriaService audit=new AuditoriaService(new AuditoriaRepository(db),current.Object,authority,NullLogger<AuditoriaService>.Instance);
+                if (fallarAudit)
+                {
+                    var failed=new Mock<IAuditoriaService>();
+                    failed.Setup(x=>x.RegistrarEstrictoAsync(It.IsAny<ModuloSistema>(),It.IsAny<AccionPermiso>(),
+                        It.IsAny<string>(),It.IsAny<int?>(),It.IsAny<string?>(),It.IsAny<object?>(),It.IsAny<object?>(),
+                        It.IsAny<string?>(),It.IsAny<string>(),It.IsAny<string?>()))
+                        .ThrowsAsync(new InvalidOperationException("QA rollback crédito"));
+                    audit=failed.Object;
+                }
+                var svc=new NotaCreditoClienteService(new NotaCreditoClienteRepository(db,scope.Object),
+                    new FacturaRepository(db,scope.Object,authority),current.Object,new UnitOfWork(db),audit);
+                return await action(svc);
+            }
+            async Task<(decimal C, decimal P, decimal E)> Saldos(int invoice)
+            {
+                var authority=Authority(a);
+                await using var db=new AppDbContext(options,httpContextAccessor:authority);
+                var read=await Service(db,authority).GetByIdAsync(invoice);
+                var row=await db.Facturas.AsNoTracking().SingleAsync(x=>x.Id==invoice);
+                Assert.NotNull(read);
+                Assert.Equal(row.TotalCreditoAplicado,read!.TotalCreditoAplicado);
+                Assert.Equal(row.SaldoPendiente,read.SaldoPendiente);
+                Assert.Equal(row.TotalPagado,read.TotalPagado);
+                return (row.TotalCreditoAplicado,row.SaldoPendiente,row.TotalPagado);
+            }
+            var borrador=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=fa,MontoCredito=120m,Motivo="QA crédito"}));
+            Assert.Equal("Borrador",borrador.Estado);
+            Assert.Equal((0m,100m,200m),await Saldos(fa));
+            var em=await NotaOp(a,s=>s.EmitirAsync(borrador.Id,new()));
+            Assert.Equal("Emitida",em.Estado);
+            Assert.Equal(120m,em.SaldoAFavor);
+            Assert.Equal(120m,(await NotaOp(a,s=>s.EmitirAsync(borrador.Id,new()))).SaldoAFavor);
+            var excesiva=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=fa,MontoCredito=181m,Motivo="QA tope"}));
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>NotaOp(a,s=>s.EmitirAsync(excesiva.Id,new())));
+            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>NotaOp(b,s=>s.EmitirAsync(borrador.Id,new())));
+            var impago=await Seed(a,"-CREDITO-IMPAGO");
+            var otra=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=impago,MontoCredito=100m,Motivo="QA factura abierta"}));
+            await NotaOp(a,s=>s.EmitirAsync(otra.Id,new()));
+            var otroReq=new AplicarNotaCreditoClienteDto {FacturaId=impago,Importe=100m,ClaveOperacion=Key()};
+            await NotaOp(a,s=>s.AplicarAsync(otra.Id,otroReq));
+            Assert.Equal((100m,200m,0m),await Saldos(impago));
+            var req=new AplicarNotaCreditoClienteDto {FacturaId=fa,Importe=60m,ClaveOperacion=Key()};
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>NotaOp(a,s=>s.AplicarAsync(borrador.Id,req),true));
+            Assert.Equal((0m,100m,200m),await Saldos(fa));
+            var misma=await Task.WhenAll(NotaOp(a,s=>s.AplicarAsync(borrador.Id,req)),NotaOp(a,s=>s.AplicarAsync(borrador.Id,req)));
+            var primera=Assert.Single(misma[0].Aplicaciones);
+            Assert.Equal(primera.Id,Assert.Single(misma[1].Aplicaciones).Id);
+            Assert.Equal((60m,40m,200m),await Saldos(fa));
+            await Assert.ThrowsAsync<ConflictException>(()=>NotaOp(a,s=>s.AplicarAsync(borrador.Id,
+                new(){FacturaId=fa,Importe=61m,ClaveOperacion=req.ClaveOperacion})));
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>NotaOp(a,s=>s.AnularAsync(borrador.Id,new(){Motivo="No todavía"})));
+            var rev=new MotivoNotaCreditoClienteDto {Motivo="QA restituir"};
+            await NotaOp(a,s=>s.RevertirAplicacionAsync(borrador.Id,primera.Id,rev));
+            Assert.Equal((0m,100m,200m),await Saldos(fa));
+            var revertida=await NotaOp(a,s=>s.RevertirAplicacionAsync(borrador.Id,primera.Id,rev));
+            Assert.Equal(120m,revertida.SaldoAFavor);
+            Assert.Equal("Anulada",(await NotaOp(a,s=>s.AnularAsync(borrador.Id,new(){Motivo="QA anular"}))).Estado);
+            var pagada=await Seed(a,"-CREDITO-PAGADA");
+            await Apply(a,pagada,Request(Key(),300m,300m));
+            var notaPagada=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=pagada,MontoCredito=25m,Motivo="QA saldo a favor"}));
+            Assert.Equal(25m,(await NotaOp(a,s=>s.EmitirAsync(notaPagada.Id,new()))).SaldoAFavor);
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>NotaOp(a,s=>s.AplicarAsync(notaPagada.Id,
+                new(){FacturaId=pagada,Importe=1m,ClaveOperacion=Key()})));
+            Assert.Equal((0m,0m,300m),await Saldos(pagada));
+
 
             var segunda=await Seed(a,"-SEGUNDA");
             async Task<decimal> AdquirirPar(int tenant, int primera, int otra)

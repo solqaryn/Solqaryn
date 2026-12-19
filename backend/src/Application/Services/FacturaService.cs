@@ -229,6 +229,8 @@ public class FacturaService : IFacturaService
                 throw new BusinessRuleException("Los estados de pago se calculan automáticamente al registrar pagos.");
             if (nuevoEstado == EstadoFactura.Anulada)
                 throw new BusinessRuleException("La anulación debe ejecutarse desde el flujo transaccional de la venta para revertir inventario.");
+            if (nuevoEstado == EstadoFactura.Cancelada && await _repository.TieneCreditoVigenteEnFacturaAsync(factura.Id))
+                throw new BusinessRuleException("Revierta las aplicaciones y anule la nota de crédito antes de cancelar la factura.");
             if (nuevoEstado == EstadoFactura.Cancelada && _reservasPedido is not null &&
                 await _reservasPedido.TienePedidoParaVentaAsync(factura.VentaId))
                 throw new BusinessRuleException("La factura de un pedido requiere un flujo de reversión comercial y física integrado.");
@@ -307,13 +309,13 @@ public class FacturaService : IFacturaService
             factura.Pagos.Where(p => !p.Anulado).Sum(p => p.Monto),
             2,
             MidpointRounding.AwayFromZero);
-        factura.SaldoPendiente = Math.Max(0, Math.Round(factura.Total - factura.TotalPagado, 2, MidpointRounding.AwayFromZero));
+        factura.SaldoPendiente = Math.Max(0, Math.Round(factura.Total - factura.TotalPagado - factura.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));
 
         if (factura.TotalPagado <= 0)
             factura.Estado = factura.FechaVencimiento.HasValue && factura.FechaVencimiento.Value < DateTime.UtcNow
                 ? EstadoFactura.Vencida
                 : EstadoFactura.Emitida;
-        else if (factura.SaldoPendiente <= 0)
+        else if (factura.TotalPagado >= factura.Total)
             factura.Estado = EstadoFactura.Pagada;
         else
             factura.Estado = EstadoFactura.ParcialmentePagada;
@@ -321,7 +323,7 @@ public class FacturaService : IFacturaService
         if (factura.Venta is not null)
             factura.Venta.EstadoPago = factura.TotalPagado <= 0
                 ? EstadoPago.Pendiente
-                : factura.SaldoPendiente <= 0
+                : factura.TotalPagado >= factura.Total
                     ? EstadoPago.Pagado
                     : EstadoPago.Parcial;
     }
@@ -431,7 +433,7 @@ public class FacturaService : IFacturaService
             MotivoAnulacion = p.MotivoAnulacion
         }).ToList();
         var totalPagado = pagos.Where(p => !p.Anulado).Sum(p => p.Monto);
-        var saldoPendiente = Math.Max(0, f.Total - totalPagado);
+        var saldoPendiente = Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));
 
         return new FacturaDto
         {
@@ -476,6 +478,8 @@ public class FacturaService : IFacturaService
             MotivoExoneracionEnvio = f.MotivoExoneracionEnvio,
             Total = f.Total,
             TotalPagado = totalPagado,
+            TotalCreditoAplicado = f.TotalCreditoAplicado,
+            EstadoLiquidacion = saldoPendiente == 0m && f.TotalCreditoAplicado > 0m ? "LiquidadaConCredito" : f.Estado.ToString(),
             SaldoPendiente = saldoPendiente,
             MetodoPago = f.MetodoPagoNombreSnapshot ?? f.Venta?.MetodoPagoCatalogo?.Nombre ?? f.Venta?.MetodoPago.ToString() ?? string.Empty,
             EstadoPago = f.Venta?.EstadoPago.ToString() ?? string.Empty,

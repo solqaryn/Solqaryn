@@ -45,6 +45,7 @@ public class Factura
     public string? MotivoExoneracionEnvio { get; set; }
     public decimal Total { get; set; }
     public decimal TotalPagado { get; set; }
+    public decimal TotalCreditoAplicado { get; set; }
     public decimal SaldoPendiente { get; set; }
     public string? MetodoPagoCodigoSnapshot { get; set; }
     public string? MetodoPagoNombreSnapshot { get; set; }

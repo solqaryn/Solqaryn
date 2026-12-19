@@ -121,6 +121,8 @@ public class FacturaDto
     public string? MotivoExoneracionEnvio { get; set; }
     public decimal Total { get; set; }
     public decimal TotalPagado { get; set; }
+    public decimal TotalCreditoAplicado { get; set; }
+    public string EstadoLiquidacion { get; set; } = "Pendiente";
     public decimal SaldoPendiente { get; set; }
     public string MetodoPago { get; set; } = string.Empty;
     public string EstadoPago { get; set; } = string.Empty;

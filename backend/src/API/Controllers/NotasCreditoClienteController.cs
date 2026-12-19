@@ -43,4 +43,24 @@ public sealed class NotasCreditoClienteController : ControllerBase
             new { id = creada.Id },
             ApiResponse<NotaCreditoClienteDto>.Ok(creada, "Nota de crédito de cliente creada correctamente."));
     }
+
+    [HttpPost("{id:int}/emitir")]
+    [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Confirmar)]
+    public async Task<IActionResult> Emitir(int id, [FromBody] EmitirNotaCreditoClienteDto dto) =>
+        Ok(ApiResponse<NotaCreditoClienteDto>.Ok(await _service.EmitirAsync(id, dto)));
+
+    [HttpPost("{id:int}/aplicaciones")]
+    [RequierePermiso(ModuloSistema.Facturacion, AccionPermiso.Aplicar)]
+    public async Task<IActionResult> Aplicar(int id, [FromBody] AplicarNotaCreditoClienteDto dto) =>
+        Ok(ApiResponse<NotaCreditoClienteDto>.Ok(await _service.AplicarAsync(id, dto)));
+
+    [HttpPost("{id:int}/aplicaciones/{aplicacionId:int}/revertir")]
+    [RequierePermiso(ModuloSistema.Facturacion, AccionPermiso.Anular)]
+    public async Task<IActionResult> RevertirAplicacion(int id, int aplicacionId, [FromBody] MotivoNotaCreditoClienteDto dto) =>
+        Ok(ApiResponse<NotaCreditoClienteDto>.Ok(await _service.RevertirAplicacionAsync(id, aplicacionId, dto)));
+
+    [HttpPost("{id:int}/anular")]
+    [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Anular)]
+    public async Task<IActionResult> Anular(int id, [FromBody] MotivoNotaCreditoClienteDto dto) =>
+        Ok(ApiResponse<NotaCreditoClienteDto>.Ok(await _service.AnularAsync(id, dto)));
 }

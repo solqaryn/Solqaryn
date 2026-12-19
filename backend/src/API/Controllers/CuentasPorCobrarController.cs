@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Solqaryn.API.Controllers;
 
 /// <summary>
-/// Proyección read-only de cuentas por cobrar sobre la autoridad vigente Factura/FacturaPago.
+/// Proyección read-only de cuentas por cobrar sobre la factura, sus cobros y las aplicaciones vigentes de crédito.
 /// No crea ni mantiene un ledger CxC independiente.
 /// </summary>
 [ApiController]

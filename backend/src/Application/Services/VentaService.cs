@@ -466,6 +466,8 @@ public partial class VentaService : IVentaService
             if (venta is null)
                 throw new ResourceNotFoundException($"Venta ID '{id}' no encontrada.");
 
+            if (await _facturaRepository.TieneCreditoVigenteEnVentaAsync(venta.Id))
+                throw new BusinessRuleException("Revierta las aplicaciones y anule la nota de crédito antes de anular la venta.");
             if (_devoluciones is not null && await _devoluciones.TieneReingresoVigenteParaVentaAsync(venta.Id))
                 throw new BusinessRuleException("Anula primero las devoluciones físicas vigentes de esta venta.");
             if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))

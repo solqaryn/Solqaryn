@@ -198,6 +198,7 @@ public class AppDbContext : DbContext
             (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Las escrituras comerciales HTTP requieren SaveChangesAsync.");
+        QaNotaCreditoClienteModel.ValidarEscrituras(this);
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -217,6 +218,7 @@ public class AppDbContext : DbContext
         await ValidarAislamientoComercialVentasAsync(cancellationToken);
         await PrepararValorizacionComprasAsync(cancellationToken);
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
+        QaNotaCreditoClienteModel.ValidarEscrituras(this);
         var guardados = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
 
         if (guardados > 0 && cacheSegments.Count > 0)
@@ -607,6 +609,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TransicionTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", t =>
             AuthorizedEmpresaId.HasValue && t.EmpresaId == AuthorizedEmpresaId.Value);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));
         ContabilidadAlcanceEstandar.Configure(modelBuilder, this);

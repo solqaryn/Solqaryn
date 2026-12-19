@@ -1,0 +1,62 @@
+name: QA-FN-02 P3 - Libro de crédito y CxC aislados
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-integracion-libro.yml']
+permissions:
+  contents: read
+jobs:
+  libro-mysql:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '632c8058899bdf5064ac58d2ce17f1e80039ba2f' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Generar instantánea EF sin acceso a Aiven
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          ef=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release)
+          dotnet ef migrations add QaP3SnapshotOnly "${ef[@]}" --output-dir Migrations
+          files=(src/Infrastructure.Migrations/Migrations/*_QaP3SnapshotOnly*.cs)
+          test "${#files[@]}" = 2
+          rm -- "${files[@]}"
+          dotnet ef migrations has-pending-model-changes "${ef[@]}"
+          git diff --check
+          git diff -- src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs > "$RUNNER_TEMP/p3-snapshot.diff"
+          test -s "$RUNNER_TEMP/p3-snapshot.diff"
+          echo QA_FN02_P3_SNAPSHOT_GENERADO=PASS
+          echo QA_FN02_P3_SNAPSHOT_PATCH_BEGIN
+          cat "$RUNNER_TEMP/p3-snapshot.diff"
+          echo QA_FN02_P3_SNAPSHOT_PATCH_END
+      - name: Verificar aplicaciones, reversión, cobros y aislamiento
+        run: |
+          set -euo pipefail
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFacturaPagoIdempotenciaMySqlTests|FullyQualifiedName~QaFn02NotaCreditoClienteSaldoTests|FullyQualifiedName~N37NotaCreditoCliente' --logger 'console;verbosity=normal'

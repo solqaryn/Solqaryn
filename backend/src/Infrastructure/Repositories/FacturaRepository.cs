@@ -61,7 +61,7 @@ public class FacturaRepository : IFacturaRepository
                     id, empresa.Value, tx))
                     throw new ResourceNotFoundException("Factura no encontrada.");
 
-            var facturas = await AplicarAlcance(ConIncludes().AsTracking(), alcance)
+            var facturas = await AplicarAlcance(ConIncludes().Include(f => f.Venta).ThenInclude(v => v!.Detalles).AsTracking(), alcance)
                 .Where(f => ids.Contains(f.Id) && EF.Property<int?>(f, "EmpresaId") == empresa)
                 .ToDictionaryAsync(f => f.Id);
             if (facturas.Count != ids.Length || referencias.Any(f =>
@@ -87,6 +87,18 @@ public class FacturaRepository : IFacturaRepository
         var pEmpresa = cmd.CreateParameter(); pEmpresa.ParameterName = "@empresa"; pEmpresa.Value = empresa; cmd.Parameters.Add(pEmpresa);
         return await cmd.ExecuteScalarAsync() is not null;
     }
+
+    public async Task<bool> TieneCreditoVigenteEnFacturaAsync(int facturaId) =>
+        await _context.Set<EmisionNotaCreditoCliente>().AnyAsync(n => n.FacturaOrigenId == facturaId && !n.AnuladaUtc.HasValue)
+        || await _context.Set<AplicacionNotaCreditoCliente>().AnyAsync(a => a.FacturaId == facturaId && !a.RevertidaUtc.HasValue);
+
+    public async Task<bool> TieneCreditoVigenteEnVentaAsync(int ventaId) =>
+        await _context.Set<EmisionNotaCreditoCliente>().AnyAsync(n => n.VentaOrigenId == ventaId && !n.AnuladaUtc.HasValue)
+        || await _context.Set<AplicacionNotaCreditoCliente>().AnyAsync(a => !a.RevertidaUtc.HasValue &&
+            _context.Facturas.Any(f => f.VentaId == ventaId && f.Id == a.FacturaId));
+
+    public Task<bool> TieneNotaVigenteEnDevolucionAsync(int devolucionId) =>
+        _context.Set<EmisionNotaCreditoCliente>().AnyAsync(n => n.DevolucionClienteId == devolucionId && !n.AnuladaUtc.HasValue);
 
     public async Task<Factura?> GetByVentaIdAsync(int ventaId){var a=await _usuarioScope.ObtenerActualAsync();return await AplicarAlcance(ConIncludes(),a).FirstOrDefaultAsync(f=>f.VentaId==ventaId);}
     public async Task<List<Factura>> GetAllAsync(){var a=await _usuarioScope.ObtenerActualAsync();return await AplicarAlcance(ConIncludes(),a).OrderByDescending(f=>f.FechaEmision).ToListAsync();}

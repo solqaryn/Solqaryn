@@ -30,6 +30,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaTrazabilidadComercialSchema.AdoptFreshPhysicalAsync(db, cancellationToken);
         await QaDevolucionProveedorPhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await QaDevolucionClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
+        await QaNotaCreditoClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }

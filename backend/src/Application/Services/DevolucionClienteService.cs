@@ -161,6 +161,8 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
             var item = await RequerirForUpdateAsync(id);
             if (item.VentaId != venta.Id) throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
+            if (await _facturas.TieneNotaVigenteEnDevolucionAsync(item.Id))
+                throw new BusinessRuleException("Anule primero la nota de crédito vinculada a la devolución.");
             var fisica = ObtenerFisica();
             if (solicitud is not null && fisica is null)
                 throw new BusinessRuleException("El reingreso físico de devoluciones no está habilitado.");
