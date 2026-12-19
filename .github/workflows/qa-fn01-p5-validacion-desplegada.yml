@@ -1,0 +1,52 @@
+name: QA-FN-01 P5 - Prueba dirigida del candidato desplegado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn01-p5-validacion-desplegada.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn01-p5-live
+  cancel-in-progress: false
+jobs:
+  validar:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1753364a9601066ca592678b8ac99141e3ff13ac' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: QA
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-client-only
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validar rama, CI exacto, esquema y empresas acreditadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '1753364a9601066ca592678b8ac99141e3ff13ac'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p5-validacion-desplegada.py' '.github/workflows/qa-fn01-p5-validacion-desplegada.yml') <(git diff --name-only HEAD^ HEAD)
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile '.github/qa/qa-fn01-p5-validacion-desplegada.py'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50384045993 | jq -e '.head_branch=="qa" and .head_sha=="6fea6da68be508831c2f6dd18b2333375fde0af2" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50447711527 | jq -e '.head_branch=="qa" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50449218022 | jq -e '.head_branch=="qa" and .head_sha=="1753364a9601066ca592678b8ac99141e3ff13ac" and .conclusion=="success"'
+          if ! command -v htpasswd >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y apache2-utils; fi
+      - name: Conciliar casos de compras, anulaciones, devolución y Kardex en empresas 192 y 193
+        env:
+          QA_FN01_P5_LIVE: '1'
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 -u '.github/qa/qa-fn01-p5-validacion-desplegada.py'
