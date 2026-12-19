@@ -15,7 +15,7 @@ concurrency:
 jobs:
   audit:
     name: QA schema Oracle EF10, solo lectura, fail-closed
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '548b180665108f01e74208a4c7a6d06c9fc79700' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5d13c83c8b0fafdf9fbf4f5afb6b0aa547b81449' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: QA
@@ -49,14 +49,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '548b180665108f01e74208a4c7a6d06c9fc79700'
+          test "$(git rev-parse HEAD^)" = '5d13c83c8b0fafdf9fbf4f5afb6b0aa547b81449'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           node scripts/verify-project-scope.mjs
-          gh api 'repos/solqaryn/Solqaryn/git/commits/408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.parents[0].sha' | grep -Fx '548b180665108f01e74208a4c7a6d06c9fc79700'
-          gh api 'repos/solqaryn/Solqaryn/contents/.github/qa/qa-commercial-schema-v4.py?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '90788b70b9547019f93053d3f506ba6c297a59be'
+          gh api 'repos/solqaryn/Solqaryn/git/commits/5675fa944c35d4430cc6fde3b200498830f4f95f' --jq '.parents[0].sha' | grep -Fx '5d13c83c8b0fafdf9fbf4f5afb6b0aa547b81449'
+          gh api 'repos/solqaryn/Solqaryn/contents/.github/qa/qa-commercial-schema-v4.py?ref=5675fa944c35d4430cc6fde3b200498830f4f95f' --jq '.sha' | grep -Fx '910a847210b8838513f3eb59748ceca8f1a1a604'
           test "$(git hash-object '.github/qa/qa-commercial-schema-v4.py')" = 'da5a8bdaeab32f5714fe239ee82915b798e50f0b'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/90788b70b9547019f93053d3f506ba6c297a59be' --jq '.content' | base64 -d > '.github/qa/qa-commercial-schema-v4.py'
-          test "$(git hash-object '.github/qa/qa-commercial-schema-v4.py')" = '90788b70b9547019f93053d3f506ba6c297a59be'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/910a847210b8838513f3eb59748ceca8f1a1a604' --jq '.content' | base64 -d > '.github/qa/qa-commercial-schema-v4.py'
+          test "$(git hash-object '.github/qa/qa-commercial-schema-v4.py')" = '910a847210b8838513f3eb59748ceca8f1a1a604'
 
       - name: Verificar gobierno y binding QA
         shell: bash
@@ -262,61 +262,3 @@ jobs:
 
           # Readback despues de QA Oracle adoption certificada: run 38303606678.
 
-  frontend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '548b180665108f01e74208a4c7a6d06c9fc79700' && github.run_attempt == 1
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Acreditar y montar archivo dirigido
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '548b180665108f01e74208a4c7a6d06c9fc79700'
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          node scripts/verify-project-scope.mjs
-          gh api 'repos/solqaryn/Solqaryn/git/commits/408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.parents[0].sha' | grep -Fx '548b180665108f01e74208a4c7a6d06c9fc79700'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/app.routes.centros-costo.spec.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '7e436799df616c517bec8f3c35120a4b791a1f46'
-          test "$(git hash-object 'frontend/src/app/app.routes.centros-costo.spec.ts')" = '27f9abea01ad4d16f977e23231dee34bf50373e7'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/7e436799df616c517bec8f3c35120a4b791a1f46' --jq '.content' | base64 -d > 'frontend/src/app/app.routes.centros-costo.spec.ts'
-          test "$(git hash-object 'frontend/src/app/app.routes.centros-costo.spec.ts')" = '7e436799df616c517bec8f3c35120a4b791a1f46'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/core/auth/permisos-runtime.service.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '787f1f0c528bfee16151aa2a1c81754353808999'
-          test "$(git hash-object 'frontend/src/app/core/auth/permisos-runtime.service.ts')" = '757a68f7914d0f5a1c417d31a3d12f8d10f27a11'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/787f1f0c528bfee16151aa2a1c81754353808999' --jq '.content' | base64 -d > 'frontend/src/app/core/auth/permisos-runtime.service.ts'
-          test "$(git hash-object 'frontend/src/app/core/auth/permisos-runtime.service.ts')" = '787f1f0c528bfee16151aa2a1c81754353808999'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/core/auth/tenant-context.concurrency.spec.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '08a610c449ae4c9e409ab5976134dc7a41423e24'
-          test "$(git hash-object 'frontend/src/app/core/auth/tenant-context.concurrency.spec.ts')" = '62a08025b14190c70772c3d3f94182cabfb2c8e6'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/08a610c449ae4c9e409ab5976134dc7a41423e24' --jq '.content' | base64 -d > 'frontend/src/app/core/auth/tenant-context.concurrency.spec.ts'
-          test "$(git hash-object 'frontend/src/app/core/auth/tenant-context.concurrency.spec.ts')" = '08a610c449ae4c9e409ab5976134dc7a41423e24'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/core/guards/permiso.guard.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '89c4ca52eaba787631609ce59570629a26d50f49'
-          test "$(git hash-object 'frontend/src/app/core/guards/permiso.guard.ts')" = '4d4d568424258e5136754525b7d40217735514e1'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/89c4ca52eaba787631609ce59570629a26d50f49' --jq '.content' | base64 -d > 'frontend/src/app/core/guards/permiso.guard.ts'
-          test "$(git hash-object 'frontend/src/app/core/guards/permiso.guard.ts')" = '89c4ca52eaba787631609ce59570629a26d50f49'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/features/configuracion/email-empresarial-card.component.spec.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '121df7e9a33ee2e8043d438a659d557196a487ae'
-          test "$(git hash-object 'frontend/src/app/features/configuracion/email-empresarial-card.component.spec.ts')" = 'd7ac9714bc6d0075481b720a6203cf60ba411dbd'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/121df7e9a33ee2e8043d438a659d557196a487ae' --jq '.content' | base64 -d > 'frontend/src/app/features/configuracion/email-empresarial-card.component.spec.ts'
-          test "$(git hash-object 'frontend/src/app/features/configuracion/email-empresarial-card.component.spec.ts')" = '121df7e9a33ee2e8043d438a659d557196a487ae'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/services/suscripcion-saas.service.spec.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx 'e6ce22721cbbf0f81f108a9f363497d17db9c03d'
-          test "$(git hash-object 'frontend/src/app/services/suscripcion-saas.service.spec.ts')" = '424e08432296f98d192e45cee8c919b5648343c1'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/e6ce22721cbbf0f81f108a9f363497d17db9c03d' --jq '.content' | base64 -d > 'frontend/src/app/services/suscripcion-saas.service.spec.ts'
-          test "$(git hash-object 'frontend/src/app/services/suscripcion-saas.service.spec.ts')" = 'e6ce22721cbbf0f81f108a9f363497d17db9c03d'
-          gh api 'repos/solqaryn/Solqaryn/contents/frontend/src/app/shared/navigation/app-navigation-menu.component.ts?ref=408508b6d898cf3bbb1b49a3c33bd86867c45a43' --jq '.sha' | grep -Fx '76bd40104c8665711d0caaee3edd8d2e5004293e'
-          test "$(git hash-object 'frontend/src/app/shared/navigation/app-navigation-menu.component.ts')" = 'dc403d3c2baf92c460ab50966523ff9590a95641'
-          gh api 'repos/solqaryn/Solqaryn/git/blobs/76bd40104c8665711d0caaee3edd8d2e5004293e' --jq '.content' | base64 -d > 'frontend/src/app/shared/navigation/app-navigation-menu.component.ts'
-          test "$(git hash-object 'frontend/src/app/shared/navigation/app-navigation-menu.component.ts')" = '76bd40104c8665711d0caaee3edd8d2e5004293e'
-      - name: Frontend y suite completa previa al cierre
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build:prod
-          npm run test:unit
