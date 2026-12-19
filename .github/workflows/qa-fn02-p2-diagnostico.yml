@@ -1,0 +1,51 @@
+name: QA-FN-02 P2 - Diagnóstico devolución física aislada
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn02-p2-diagnostico.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '69d81b15ba859d43204359e79017583f4345cc4f' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Verificar alcance QA y reproducir solo en MySQL descartable
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '69d81b15ba859d43204359e79017583f4345cc4f'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+          cp .github/qa/qa-fn02-p2-diagnostico.cs backend/tests/Solqaryn.Tests/QaFn02P2DevolucionFisicaDiagnosticoTests.cs
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P2DevolucionFisicaDiagnosticoTests' --logger 'trx;LogFileName=qa-fn02-p2.trx' --results-directory "$RUNNER_TEMP/qa-fn02-p2"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'], 'qa-fn02-p2', 'qa-fn02-p2.trx')).getroot()
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          cases = root.findall('.//t:UnitTestResult', ns)
+          assert len(cases) == 1 and cases[0].get('outcome') == 'Passed'
+          print('QA_FN02_P2_DIAGNOSTICO=BASELINE_DOCUMENTAL mysql=aislado')
+          PY
