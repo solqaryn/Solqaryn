@@ -1,0 +1,65 @@
+name: QA-FN-02 P3 - Descuentos, impuestos y redondeo de la factura original
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-snapshot-impuestos-dirigido.yml']
+permissions:
+  contents: read
+jobs:
+  factura-original:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '373a0cea72667d2c74cc0e6178787d95ed20a552' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Contrastar el tope contra la factura persistida y no contra el catálogo
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --quiet cb2a20c4004faae42a170e8c8bd3463d5334a29e HEAD -- backend frontend
+          cat > backend/tests/Solqaryn.Tests/P3SnapshotImpuestosDirigidoTests.cs <<'CS'
+          using System;
+          using System.Globalization;
+          using Solqaryn.Application.Services;
+          using Solqaryn.Domain.Entities;
+          using Solqaryn.Domain.Enums;
+          using Xunit;
+
+          namespace Solqaryn.Tests;
+
+          public sealed class P3SnapshotImpuestosDirigidoTests
+          {
+              [Theory]
+              [InlineData("300.00", "30.00", "40.50", "310.50", "103.50")]
+              [InlineData("30.00", "20.00", "0.01", "10.01", "3.34")]
+              public void UsaDescuentoImpuestoYRedondeoOriginalSinIncluirEnvio(
+                  string bruto, string rebaja, string tributo, string total, string esperado)
+              {
+                  static decimal D(string value) => decimal.Parse(value, CultureInfo.InvariantCulture);
+                  var v = new Venta { Id=7, Estado=EstadoDocumento.Confirmada, CostoEnvio=30m };
+                  var detalle = new VentaDetalle { Id=8, VentaId=v.Id, ProductoId=9, ProductoVarianteId=10,
+                      Cantidad=3, PrecioUnitario=999m, ProductoNombreSnapshot="Fixture QA" };
+                  v.Detalles.Add(detalle);
+                  var f = new Factura { Id=11, VentaId=v.Id, Venta=v, Estado=EstadoFactura.Emitida,
+                      Moneda="HNL", Total=D(total)+v.CostoEnvio };
+                  var linea = new FacturaDetalle { Id=12, FacturaId=f.Id, ProductoId=9, ProductoVarianteId=10,
+                      Cantidad=3, PrecioUnitario=D(bruto)/3m, Subtotal=D(bruto), Descuento=D(rebaja),
+                      Impuesto=D(tributo), TotalLinea=D(total) };
+                  Assert.Equal(linea.Subtotal-linea.Descuento+linea.Impuesto,linea.TotalLinea);
+                  f.Detalles.Add(linea);
+                  var r = DevolucionCliente.CrearDesdeVenta(v,f);
+                  r.AgregarDetalle(detalle,1,0,TipoResolucionDevolucionCliente.CreditoAFavor);
+                  r.EstablecerIdempotencia("qa-p3-impuestos", new string('a',64));
+                  r.Confirmar(1,"qa",DateTime.UtcNow);
+                  Assert.Equal(D(esperado),LimiteNotaCreditoDevolucion.DesdeSnapshot(f,r));
+              }
+          }
+          CS
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~P3SnapshotImpuestosDirigidoTests' --logger 'console;verbosity=normal'
+          echo QA_FN02_P3_IMPUESTOS_DESCUENTOS_SNAPSHOT=PASS
