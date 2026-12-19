@@ -102,6 +102,13 @@ jobs:
           def table_count(value):
               # Exact metadata admission only. Physical columns, indexes, FKs and generated
               # expression are still mandatory in the existing restored-schema verifier.
+              if value == '144:124:1:1:1:1:1:1:1:1:2:1:1:0:0:0':
+                  return 144
+              if value == '145:125:1:1:1:1:1:1:1:1:2:1:1:1:1:1':
+                  return 145
+              fields = value.split(':')
+              if len(fields) == 16 and fields[-5:] == ['0','0','0','0','0']:
+                  value = ':'.join(fields[:-5])
               if value == '144:123:1:1:1:1:1:1:1:1:2':
                   return 144
               fields = value.split(':')
@@ -128,7 +135,17 @@ jobs:
               if table_count('144:123:1:1:1:1:1:1:1:1:2') != 144:
                   raise RuntimeError('Applied P3 topology rejected')
               cases += 1
-              for invalid in ('144:123:1:1:1:1:1:1:1:0:2','144:123:1:1:1:1:1:1:1:1:1','142:123:1:1:1:1:1:1:1:1:2','144:122:1:1:1:1:1:1:1:1:2','142:119:1:1:1', '142:119:1:1:1:0', '142:118:1:1:1:1',
+              for current, count in (
+                  ('144:124:1:1:1:1:1:1:1:1:2:1:1:0:0:0',144),
+                  ('145:125:1:1:1:1:1:1:1:1:2:1:1:1:1:1',145),
+                  ('144:123:1:1:1:1:1:1:1:1:2:0:0:0:0:0',144),
+              ):
+                  if table_count(current) != count:
+                      raise RuntimeError('Certified return ledger topology rejected')
+                  cases += 1
+              for invalid in ('144:124:1:1:1:1:1:1:1:1:2','144:124:1:1:1:1:1:1:1:1:2:1:0:0:0:0',
+                              '145:125:1:1:1:1:1:1:1:1:2:1:1:1:0:1','145:125:1:1:1:1:1:1:1:1:2:1:1:1:1:0',
+                              '144:123:1:1:1:1:1:1:1:0:2','144:123:1:1:1:1:1:1:1:1:1','142:123:1:1:1:1:1:1:1:1:2','144:122:1:1:1:1:1:1:1:1:2','142:119:1:1:1', '142:119:1:1:1:0', '142:118:1:1:1:1',
                               '142:120:1:1:1:1', '142:119:1:0:1:1', '142:119:1:1:0:1',
                               '142:119:0:1:1:1', '143:119:1:1:1:1', '139:119:1:1:1:1',
                               '142:119:1:1:1:2', '142:119:1:1:1:-1', '142:119:1:1:1:1:1',
@@ -261,7 +278,12 @@ jobs:
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership'),
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial'),
               (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE()
-                AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')));"
+                AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial')),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'),
+              (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219153000_QaDevolucionClienteReingreso'),
+              (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionClienteId'),
+              (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME='ReingresosFisicosDevolucionCliente'));"
           topology="$(qsource "$topology_sql")"
           snapshot_tables="$(env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" "$topology")"
           printf '%s\n' "$topology" > "$folder/qa-topology.txt"
@@ -273,7 +295,7 @@ jobs:
             --routines --triggers "$DB_NAME" > "$dump"
           test -s "$dump"
           test "$(qsource "$topology_sql")" = "$topology"
-          env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
+          env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" QA_SNAPSHOT_RETURN_LEDGER_TOPOLOGY="$topology" python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
           sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
             -pass env:BACKUP_PASSPHRASE -in "$dump" -out "$enc"
@@ -308,7 +330,7 @@ jobs:
           qlocal(){ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -Nse "$1" solqaryn_qa_restore_ephemeral; }
           # Validate the restored copy against the immutable dump, not later
           # SELECTs against a live source with independent transactions.
-          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" python3 .github/qa/qa-checkout-v6-verify.py verify-restore
+          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" QA_SNAPSHOT_RETURN_LEDGER_TOPOLOGY="$topology" python3 .github/qa/qa-checkout-v6-verify.py verify-restore
           count="$(qlocal "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';")"
           marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261006111818_OracleBaseline';")"
           gallery_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261125212000_CategoriasGalerias';")"
@@ -325,7 +347,12 @@ jobs:
           costeo_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership';")"
           p3_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218151000_QaTrazabilidadComercial';")"
           p3_tables="$(qlocal "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial');")"
-          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker:$ownership_marker:$accounting_marker:$bulk_marker:$costeo_marker:$p3_marker:$p3_tables"
+          supplier_marker="$(qlocal 'SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='\''20261218174500_QaDevolucionProveedorKardex'\'';')"
+          supplier_origin="$(qlocal 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='\''MovimientosInventario'\'' AND COLUMN_NAME='\''DevolucionProveedorId'\'';')"
+          customer_marker="$(qlocal 'SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='\''20261219153000_QaDevolucionClienteReingreso'\'';')"
+          customer_origin="$(qlocal 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='\''MovimientosInventario'\'' AND COLUMN_NAME='\''DevolucionClienteId'\'';')"
+          customer_table="$(qlocal 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='\''BASE TABLE'\'' AND TABLE_NAME='\''ReingresosFisicosDevolucionCliente'\'';')"
+          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker:$ownership_marker:$accounting_marker:$bulk_marker:$costeo_marker:$p3_marker:$p3_tables:$supplier_marker:$supplier_origin:$customer_marker:$customer_origin:$customer_table"
           test "$restored" = "$topology"
           test "$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" "$restored")" = "$count"
           if [ "$v4_marker" = "0" ]; then

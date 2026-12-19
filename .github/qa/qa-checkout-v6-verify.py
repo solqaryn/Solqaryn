@@ -124,7 +124,10 @@ if sys.argv[1:] == ["verify-client-dump"]:
 # Later certified counts are limited to dump/restore manifests; historical
 # V6 capture/verify retains its fixed baseline and checks.
 snapshot_tables = int(os.environ.get("QA_SNAPSHOT_TABLE_COUNT", "138"))
-require(snapshot_tables in (138, 139, 142, 144), "Unsupported snapshot table count")
+require(snapshot_tables in (138, 139, 142, 144) or
+        snapshot_tables == 145 and os.environ.get("QA_SNAPSHOT_RETURN_LEDGER_TOPOLOGY") ==
+        "145:125:1:1:1:1:1:1:1:1:2:1:1:1:1:1",
+        "Unsupported snapshot table count or return ledger topology")
 if snapshot_tables != 138:
     require(sys.argv[1:2] in (["dump-manifest"], ["verify-restore"]),
             "Later snapshot count only for manifest and restore")

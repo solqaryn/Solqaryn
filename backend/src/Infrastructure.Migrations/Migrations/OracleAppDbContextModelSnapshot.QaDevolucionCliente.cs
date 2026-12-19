@@ -47,11 +47,9 @@ partial class OracleAppDbContextModelSnapshot
             b.HasIndex("AsignacionCostoSalidaId");
             b.HasIndex("MovimientoEntradaId");
             b.HasIndex("MovimientoReversionId");
-            b.HasIndex("ProductoVarianteId");
-            b.HasIndex("AlmacenDestinoId");
             b.HasIndex("AlmacenDestinoId", "UbicacionDestinoId");
             b.HasIndex("ProductoVarianteId", "CapaCostoOriginalId");
-            b.HasIndex("ProductoVarianteId", "CapaCostoReingresoId");
+            b.HasIndex("ProductoVarianteId", "CapaCostoReingresoId").HasDatabaseName("IX_ReingresosFisicosDevolucionCliente_ProductoVarianteId_CapaC~1");
             b.ToTable("ReingresosFisicosDevolucionCliente", null, t =>
             {
                 t.HasCheckConstraint("CK_ReingresosCliente_CantidadCosto", "`Cantidad` > 0 AND `CostoUnitarioOriginal` >= 0");
