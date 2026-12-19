@@ -1,0 +1,29 @@
+name: QA-FN-02 P3 - Diagnóstico HTTP Render en solo lectura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-diagnostico-render-lectura.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '62e00856b85ec92acd0067d6c2934c5df45d72a0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Distinguir respuesta del proxy, aplicación y base
+        run: |
+          set -euo pipefail
+          t=$(mktemp -d)
+          trap 'rm -rf "$t"' EXIT
+          for n in 1 2 3 4 5 6; do
+            for path in /health /health/ready; do
+              : > "$t/body"
+              code=$(curl -sS --connect-timeout 4 --max-time 8 -H 'Cache-Control: no-cache' --output "$t/body" --write-out '%{http_code}' "https://solqaryn.onrender.com$path" || true)
+              state=$(jq -rc 'if type=="object" then [(.status // "none"),(.database // "none")] | map(if type=="string" then ascii_downcase else "other" end) | map(if test("^(ok|ready|healthy|error|unavailable|disconnected|connected|none)$") then . else "other" end) | join(":") else "other" end' "$t/body" 2>/dev/null || true)
+              printf 'QA_PROBE attempt=%s path=%s status=%s state=%s\n' "$n" "$path" "$code" "${state:-non-json}"
+              if [ "$path" = /health/ready ] && [ "$code" = 200 ] && [ "${state##*:}" = connected ]; then exit 0; fi
+            done
+            if [ "$n" != 6 ]; then sleep 10; fi
+          done
+          exit 1
