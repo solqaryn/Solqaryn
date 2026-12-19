@@ -188,6 +188,10 @@ def membresias():
     return aa,pa
 
 
+def api(tenant, path, label, payload=None, codes=(200,), method=None):
+    assert tenant in (A,B)
+    return request(path,label,payload,token,tenant,codes,method)
+
 def stock(t,v,w,physical,reserved):
     assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={v} AND AlmacenId={w} AND UbicacionAlmacenId IS NULL;")==f"{physical}\t{reserved}"
 
