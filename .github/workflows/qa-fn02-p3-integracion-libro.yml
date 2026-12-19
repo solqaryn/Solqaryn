@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   libro-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '632c8058899bdf5064ac58d2ce17f1e80039ba2f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1b4ef6d115f970b7091d7a088877b85e6eb247fa' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -43,6 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
           ef=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release)
           dotnet ef migrations add QaP3SnapshotOnly "${ef[@]}" --output-dir Migrations
           files=(src/Infrastructure.Migrations/Migrations/*_QaP3SnapshotOnly*.cs)
