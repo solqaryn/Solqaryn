@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   diagnostico:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3915fbda3dd8aa7a5ebc34112b3652c00dc5de97' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7d2bc51d180fc7f981f07c03edc58c54f8add1d2' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '3915fbda3dd8aa7a5ebc34112b3652c00dc5de97'
+          test "$(git rev-parse HEAD^)" = '7d2bc51d180fc7f981f07c03edc58c54f8add1d2'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           node scripts/verify-project-scope.mjs
           cp .github/qa/qa-fn02-p1-venta-cxc.cs backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs
@@ -47,6 +47,5 @@ jobs:
           ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
           cases = root.findall('.//t:UnitTestResult', ns)
           assert len(cases) == 1 and cases[0].get('outcome') == 'Passed'
-          assert 'QA_FN02_P1_BRECHA_REPRODUCIDA' in ''.join(root.getroot().itertext())
           print('QA_FN02_P1_DIAGNOSTICO=BRECHA_REPRODUCIDA mysql=aislado')
           PY

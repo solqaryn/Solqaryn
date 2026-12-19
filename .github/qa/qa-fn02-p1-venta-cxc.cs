@@ -101,7 +101,7 @@ public sealed class QaFn02P1VentaCobroMySqlTests
             }
 
 
-            int producto;
+            int producto, variante;
             var aa=Authority(a);
             await using (var db=new AppDbContext(options,httpContextAccessor:aa))
             {
@@ -109,8 +109,12 @@ public sealed class QaFn02P1VentaCobroMySqlTests
                 db.Productos.Add(p);
                 await db.SaveChangesAsync();
                 producto=p.Id;
+                var v=new ProductoVariante { ProductoId=producto,Sku="QA-P1-DIRECTA",Cantidad=7,Costo=30m,Precio=100m,EsTecnica=true };
+                db.ProductoVariantes.Add(v);
+                await db.SaveChangesAsync();
+                variante=v.Id;
             }
-            List<VentaDetalleInputDto> Lineas()=>new(){new(){ProductoId=producto,Cantidad=2,PrecioUnitario=100m}};
+            List<VentaDetalleInputDto> Lineas()=>new(){new(){ProductoId=producto,ProductoVarianteId=variante,Cantidad=2,PrecioUnitario=100m}};
             int id;
             await using(var db=new AppDbContext(options,httpContextAccessor:aa))
             {
