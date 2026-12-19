@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   recepcion:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bea2ee29b54f92696aa539fbecf7b76b651eec2b' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7137a2791d4d472669b2f5ccca6c0f60b817f69d' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: QA
     timeout-minutes: 24
@@ -36,11 +36,12 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'bea2ee29b54f92696aa539fbecf7b76b651eec2b'
-          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p5-navegador.py' '.github/workflows/qa-fn01-p5-navegador.yml') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = '7137a2791d4d472669b2f5ccca6c0f60b817f69d'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn01-p5-navegador.mjs' '.github/qa/qa-fn01-p5-navegador.py' '.github/workflows/qa-fn01-p5-navegador.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           gh api repos/solqaryn/Solqaryn/actions/runs/50384045993 | jq -e '.head_branch=="qa" and .head_sha=="6fea6da68be508831c2f6dd18b2333375fde0af2" and .conclusion=="success"'
           gh api repos/solqaryn/Solqaryn/actions/runs/50451059461 | jq -e '.head_branch=="qa" and .head_sha=="fb14f0b7fa57c43465ea7716b1e43312b98d4e17" and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/runs/50483672174 | jq -e '.head_branch=="qa" and .head_sha=="7137a2791d4d472669b2f5ccca6c0f60b817f69d" and .conclusion=="failure"'
           if ! command -v htpasswd >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y apache2-utils; fi
           python3 -m py_compile '.github/qa/qa-fn01-p5-navegador.py'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

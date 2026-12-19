@@ -15,7 +15,7 @@ const buscar=async (dialog,i,label,code)=>{
 try {
  browser=await chromium.launch({headless:true});
  const ctx=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',serviceWorkers:'block'});
- const confirmations=new Map(d.casos.map(c=>['/api/recepciones-compra/'+c.recepcion+'/confirmar',0]));
+ const confirmations=new Map(d.casos.filter(c=>!c.confirmada).map(c=>['/api/recepciones-compra/'+c.recepcion+'/confirmar',0]));
  await ctx.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url()),m=req.method();
   if(u.origin!==origin) return route.abort();
@@ -42,6 +42,14 @@ try {
   stage=c.tipo+'_detalle';
   const path='/recepciones-compra/'+c.recepcion;
   await p.goto(origin+path,{waitUntil:'domcontentloaded'});
+  if(c.confirmada){
+   await expect(p.getByTestId('anular-recepcion')).toBeVisible();
+   const list=p.getByRole('list',{name:'Lotes y series de la recepción'});
+   if(c.tipo==='ordinaria') await expect(list).toHaveCount(0);
+   else for(const id of (c.tipo==='serie'?c.series:c.lotes)) await expect(list).toContainText(id.codigo);
+   console.log('QA_FN01_P5_BROWSER_CASO=PASS tipo='+c.tipo+' width='+width+' modo=lectura');
+   continue;
+  }
   await p.getByTestId('confirmar-recepcion').click();
   const dialog=p.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -82,8 +90,12 @@ try {
   stage=c.tipo+'_confirmar';
   await expect(confirm).toBeEnabled();
   const [r]=await Promise.all([reply(p,'POST','/api'+path+'/confirmar'),confirm.click()]);
+  console.log('QA_FN01_P5_BROWSER_CONFIRMACION_HTTP='+ (r.status()===200?'PASS':'FAIL')+' tipo='+c.tipo+' codigo='+r.status());
+  stage=c.tipo+'_respuesta';
   if(r.status()!==200||!(await r.json()).success) throw Error('Respuesta de confirmar');
+  stage=c.tipo+'_payload';
   expect(r.request().postDataJSON()).toEqual(expected);
+  stage=c.tipo+'_estado';
   await expect(p.getByTestId('anular-recepcion')).toBeVisible();
   stage=c.tipo+'_persistencia';
   await p.reload({waitUntil:'domcontentloaded'});
@@ -91,7 +103,7 @@ try {
   const list=p.getByRole('list',{name:'Lotes y series de la recepción'});
   if(c.tipo==='ordinaria') await expect(list).toHaveCount(0);
   else for(const id of (c.tipo==='serie'?c.series:c.lotes)) await expect(list).toContainText(id.codigo);
-  console.log('QA_FN01_P5_BROWSER_CASO=PASS tipo='+c.tipo+' width='+width);
+  console.log('QA_FN01_P5_BROWSER_CASO=PASS tipo='+c.tipo+' width='+width+' modo=confirmacion');
  }
  if([...confirmations.values()].some(x=>x!==1)) throw Error('No se verificaron las tres confirmaciones');
  console.log('QA_FN01_P5_BROWSER_UI=PASS');

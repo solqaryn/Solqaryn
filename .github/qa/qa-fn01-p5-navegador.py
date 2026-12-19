@@ -187,78 +187,37 @@ def membresias():
         assert cargo["empresaId"]==k and cargo["esAdministrador"] is False
     return aa,pa
 
-def seed(tenant, mark):
-    assert tenant in (A,B)
-    assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre IN ({nombres()}) AND Activa=1;")==1
-    data = sql(f"""START TRANSACTION;
-    UPDATE Empresas SET Rtn=CONCAT('08011999',LPAD({tenant},6,'0')),Direccion='Dirección QA aislada' WHERE Id={tenant} AND BINARY Nombre IN ({nombres()});
-    INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'HNL','America/Tegucigalpa','{{}}','{{}}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-    ON DUPLICATE KEY UPDATE Moneda='HNL';
-    INSERT INTO TipoClientes (EmpresaId,Codigo,Nombre,NombreNormalizado,ColorHex,EsSistema,Activo,Eliminado,Orden,EsPredeterminado,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'{mark}','{mark}','{mark}','#FFFFFF',0,1,0,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @tipo=LAST_INSERT_ID();
-    INSERT INTO Clientes (EmpresaId,TipoClienteId,Nombre,Activo,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@tipo,'{mark}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @cliente=LAST_INSERT_ID();
-    INSERT INTO Categorias (EmpresaId,Nombre,Activa,Eliminada,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'{mark}',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @cat=LAST_INSERT_ID();
-    INSERT INTO Sucursales (EmpresaId,Codigo,Nombre,Activa,Eliminado,ZonaHoraria,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},'{mark}','{mark}',1,0,'America/Tegucigalpa',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @s=LAST_INSERT_ID();
-    INSERT INTO Almacenes (SucursalId,Codigo,Nombre,Tipo,Activo,Eliminado,FechaCreacion,FechaActualizacion)
-    VALUES (@s,'{mark}','{mark}',1,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @w=LAST_INSERT_ID();
-    INSERT INTO Productos (EmpresaId,CategoriaId,Nombre,Marca,Modelo,TipoInventario,Cantidad,Costo,Precio,UmbralStockBajo,Activo,EsDestacado,Eliminado,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@cat,'{mark}','','',1,0,100,160,1,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @p=LAST_INSERT_ID();
-    INSERT INTO ProductoVariantes (EmpresaId,ProductoId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@p,'{mark}',0,1,100,160,1,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    SET @v=LAST_INSERT_ID();
-    INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion)
-    VALUES ({tenant},@v,@w,0,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-    COMMIT;
-    SELECT @cliente,@p,@v,@w;""").split("\t")
-    assert len(data) == 4 and all(v.isdigit() and int(v) > 0 for v in data), "Fixture incompleto"
-    return tuple(map(int, data))
-def api(tenant, path, label, payload=None, codes=(200,), method=None):
-    return request(path,label,payload,token,tenant,codes,method)
-def ids(s, length):
-    xs=s.split("\t")
-    assert len(xs)==length and all(re.fullmatch(r"[1-9][0-9]*",x) for x in xs), s
-    return tuple(map(int,xs))
+
 def stock(t,v,w,physical,reserved):
     assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={v} AND AlmacenId={w} AND UbicacionAlmacenId IS NULL;")==f"{physical}\t{reserved}"
 
-def borrador(t,suffix,tipo,cantidad):
-    mark=tag+suffix
-    _,p,v,w=seed(t,mark)
+def original(t,suffix,tipo,cantidad):
+    assert (t,suffix,tipo,cantidad) in ((A,"S","serie",2),(A,"L","lote",4),(A,"O","ordinaria",1),(B,"F","serie",1))
+    mark="FN1UI50483672174"+suffix
+    line=sql(f"""SELECT r.Id,d.Id,v.ProductoId,v.Id,d.AlmacenId,r.Estado,d.CantidadRecibida
+FROM ProductoVariantes v JOIN RecepcionCompraDetalles d ON d.ProductoVarianteId=v.Id
+JOIN RecepcionesCompra r ON r.Id=d.RecepcionCompraId AND r.EmpresaId=v.EmpresaId
+JOIN OrdenesCompra o ON o.Id=r.OrdenCompraId AND o.EmpresaId=r.EmpresaId
+WHERE v.EmpresaId={t} AND BINARY v.Sku='{mark}';""").split("\t")
+    assert len(line)==7 and all(re.fullmatch("[1-9][0-9]*",z) for z in line[:5])
+    ri,di,pi,vi,wi=map(int,line[:5])
+    estado=line[5].lower()
+    assert estado in ("borrador","recibida","1","2") and Decimal(line[6])==cantidad, "Estado o cantidad inesperados"
+    confirmed=estado in ("recibida","2")
+    assert not (t==B and confirmed)
     lotes=[]; series=[]
-    if tipo!="ordinaria":
-        cfg=api(t,f"/trazabilidad-inventario/variantes/{v}/configuracion","POLITICA_"+suffix,
-            {"controlaLote":True,"controlaNumeroSerie":tipo=="serie"},method="PUT")
-        assert cfg["controlaLote"] is True and cfg["controlaNumeroSerie"]==(tipo=="serie")
-        for i in range(2 if tipo=="lote" else 1):
-            code=f"{mark}-L{i}"
-            lotes.append({"codigo":code,"id":integer(api(t,"/trazabilidad-inventario/lotes","LOTE_"+suffix,
-                {"productoVarianteId":v,"codigo":code},(201,))["id"])})
-        if tipo=="serie":
-            for i in range(cantidad):
-                code=f"{mark}-S{i}"
-                series.append({"codigo":code,"id":integer(api(t,"/trazabilidad-inventario/series","SERIE_"+suffix,
-                    {"productoVarianteId":v,"loteInventarioId":lotes[0]["id"],"numeroSerie":code},(201,))["id"])})
-    pro=integer(api(t,"/proveedores","PROV_"+suffix,{"nombre":"Proveedor "+mark},(200,201))["id"])
-    orden=api(t,"/ordenes-compra","ORD_"+suffix,{"proveedorId":pro,"moneda":"HNL",
-        "detalles":[{"productoId":p,"productoVarianteId":v,"cantidadOrdenada":cantidad,"precioUnitario":100}]},(200,201))
-    oid,od=integer(orden["id"]),integer(orden["detalles"][0]["id"])
-    for step in ("enviar-aprobacion","aprobar"):
-        api(t,f"/ordenes-compra/{oid}/{step}","ESTADO_ORDEN_"+suffix,{})
-    rec=api(t,"/recepciones-compra","BORRADOR_"+suffix,{"ordenCompraId":oid,"detalles":[{
-        "ordenCompraDetalleId":od,"almacenId":w,"cantidadRecibida":cantidad,"cantidadDanada":0,"cantidadFaltante":0,"cantidadSobrante":0}]},(200,201))
-    stock(t,v,w,0,0)
-    return {"recepcion":integer(rec["id"]),"detalle":integer(rec["detalles"][0]["id"]),
-        "producto":p,"variante":v,"almacen":w,"lotes":lotes,"series":series,"tipo":tipo,"cantidad":cantidad}
+    for i in range(2 if tipo=="lote" else 1 if tipo=="serie" else 0):
+        code=f"{mark}-L{i}"
+        lotes.append({"codigo":code,"id":number(f"SELECT Id FROM LotesInventario WHERE ProductoVarianteId={vi} AND BINARY Codigo='{code}';")})
+    for i in range(cantidad if tipo=="serie" else 0):
+        code=f"{mark}-S{i}"
+        series.append({"codigo":code,"id":number(f"SELECT Id FROM SeriesInventario WHERE ProductoVarianteId={vi} AND LoteInventarioId={lotes[0]['id']} AND BINARY NumeroSerie='{code}';")})
+    n=number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={t} AND RecepcionCompraId={ri};")
+    assert n==(1 if confirmed else 0), "No se puede reanudar si estado y Kardex no coinciden"
+    stock(t,vi,wi,cantidad if confirmed else 0,0)
+    print(f"QA_FN01_P5_BROWSER_FIXTURE_RECUPERADO=SI tipo={tipo} sufijo={suffix} recepcion={ri} confirmada={int(confirmed)} movimientos={n}",flush=True)
+    return {"recepcion":ri,"detalle":di,"producto":pi,"variante":vi,"almacen":wi,"lotes":lotes,
+        "series":series,"tipo":tipo,"cantidad":cantidad,"confirmada":confirmed}
 
 identity()
 for tenant,expected in zip((A,B),names):
@@ -279,11 +238,11 @@ signal.signal(signal.SIGINT,interrumpido)
 
 
 
+ajena=original(B,"F","serie",1)
+casos=[original(A,"S","serie",2),original(A,"L","lote",4),original(A,"O","ordinaria",1)]
 try:
-    print("QA_FN01_P5_BROWSER_FIXTURES_INICIADOS=SI",flush=True)
+    print("QA_FN01_P5_BROWSER_CREDENCIALES_INICIADAS=SI",flush=True)
     token,password=membresias()
-    ajena=borrador(B,"F","serie",1)
-    casos=[borrador(A,"S","serie",2),borrador(A,"L","lote",4),borrador(A,"O","ordinaria",1)]
     for c in casos:
         api(B,f"/recepciones-compra/{c['recepcion']}","RECEPCION_A_NO_VISIBLE_B",codes=(403,404))
     env={k:v for k,v in os.environ.items() if k not in ("DB_HOST","DB_PORT","DB_NAME","DB_USER","DB_PASSWORD","MYSQL_PWD","GH_TOKEN")}
