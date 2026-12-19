@@ -1,0 +1,103 @@
+name: QA-FN-02 P2 - Ensayo del esquema en MySQL descartable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-migracion-aislada.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn02-p2-migracion-aislada
+  cancel-in-progress: false
+jobs:
+  origen-y-esquema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'cff7be55865a3c755c5c3e78c0d5b8d74edfaf8c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance y obtener candidato no publicado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-migracion-aislada.yml'
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'cff7be55865a3c755c5c3e78c0d5b8d74edfaf8c'
+          git diff --check HEAD^ HEAD
+          password="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n::add-mask::%s\n' "$password" "$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$password" "$password" "$jwt" >> "$GITHUB_ENV"
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/cff7be55865a3c755c5c3e78c0d5b8d74edfaf8c...b5161c9042985e84ba27a473d4174112b7972bec' > "$RUNNER_TEMP/origen.diff"
+          git apply --check "$RUNNER_TEMP/origen.diff"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Crear punto de partida sin el nuevo origen
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet tool restore
+      - name: Probar el candidato y ensayar las restricciones solo en el contenedor local
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MYSQL_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          git apply --index "$RUNNER_TEMP/origen.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Controllers/DevolucionesClienteController.cs' 'backend/src/Application/DTOs/DevolucionClienteDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs' 'backend/src/Application/Interfaces/IDevolucionClienteService.cs' 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionClienteService.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261219153000_QaDevolucionClienteReingreso.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs') <(git diff --cached --name-only)
+          mysql_local() { docker exec -i -e MYSQL_PWD=qa-local-fixture-only "$MYSQL_CONTAINER" mysql --batch --skip-column-names -uroot solqaryn_qa_route_audit "$@"; }
+          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261218174500_QaDevolucionProveedorKardex'")" = 1
+          before="$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')"
+          pre="$(mysql_local -e 'SELECT COUNT(*) FROM MovimientosInventario; SELECT COUNT(*) FROM DevolucionesCliente; SELECT COUNT(*) FROM DevolucionesProveedor;')"
+          (
+            cd backend
+            dotnet build src/API/Solqaryn.API.csproj --configuration Release
+            dotnet ef migrations script 20261218174500_QaDevolucionProveedorKardex 20261219153000_QaDevolucionClienteReingreso --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/cliente.sql" --configuration Release --no-build
+          )
+          mysql_local < "$RUNNER_TEMP/cliente.sql"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219153000_QaDevolucionClienteReingreso'")" = 1
+          test "$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
+          test "$pre" = "$(mysql_local -e 'SELECT COUNT(*) FROM MovimientosInventario; SELECT COUNT(*) FROM DevolucionesCliente; SELECT COUNT(*) FROM DevolucionesProveedor;')"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='CK_MovimientosInventario_OrigenTipado_Exclusivo_N06' AND CHECK_CLAUSE LIKE '%DevolucionProveedorId%' AND CHECK_CLAUSE LIKE '%DevolucionClienteId%'")" = 1
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND CONSTRAINT_NAME IN ('CK_MovInv_DevolucionProveedor_Origen','CK_MovInv_DevolucionCliente_Origen','UX_MovInv_DevolucionProveedor_Correlacion','UX_MovInv_DevolucionCliente_Correlacion') AND ENFORCED='YES'")" = 4
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='ReingresosFisicosDevolucionCliente' AND DELETE_RULE='RESTRICT'")" = 11
+          test "$(mysql_local -e 'SELECT COUNT(*) FROM ReingresosFisicosDevolucionCliente')" = 0
+          printf 'QA_FN02_P2_ESQUEMA=PASS mysql_descartable=SI conteos_preexistentes_estables=SI\n'
