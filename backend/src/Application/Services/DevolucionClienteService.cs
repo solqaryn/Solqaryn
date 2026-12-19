@@ -161,8 +161,6 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
             var item = await RequerirForUpdateAsync(id);
             if (item.VentaId != venta.Id) throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
-            if (await _facturas.TieneNotaVigenteEnDevolucionAsync(item.Id))
-                throw new BusinessRuleException("Anule primero la nota de crédito vinculada a la devolución.");
             var fisica = ObtenerFisica();
             if (solicitud is not null && fisica is null)
                 throw new BusinessRuleException("El reingreso físico de devoluciones no está habilitado.");
@@ -212,6 +210,9 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 await fisica.EsAnulacionFisicaVerificadaAsync(item, motivo.Trim())) return;
             if (item.Estado == EstadoDevolucionCliente.Confirmada)
             {
+                // La emisión y la anulación comparten el bloqueo de la venta.
+                if (await _facturas.TieneNotaVigenteEnDevolucionAsync(item.Id))
+                    throw new BusinessRuleException("Anule primero la nota de crédito vinculada a la devolución.");
                 if (fisica is not null) await fisica.RevertirSiExisteAsync(item, venta);
                 else if (await _repository.TieneMovimientoFisicoAsync(item.Id))
                     throw new BusinessRuleException("No se puede anular solo el documento: la devolución física requiere revertir existencias y Kardex.");
