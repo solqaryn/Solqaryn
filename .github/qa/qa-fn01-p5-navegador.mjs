@@ -43,7 +43,9 @@ try {
   const path='/recepciones-compra/'+c.recepcion;
   await p.goto(origin+path,{waitUntil:'domcontentloaded'});
   if(c.confirmada){
-   await expect(p.getByTestId('anular-recepcion')).toBeVisible();
+   stage=c.tipo+'_recibida_lectura';
+   await expect(p.locator('strong.status[data-status]')).toHaveText('Recibida',{timeout:20000});
+   stage=c.tipo+'_identificadores_lectura';
    const list=p.getByRole('list',{name:'Lotes y series de la recepción'});
    if(c.tipo==='ordinaria') await expect(list).toHaveCount(0);
    else for(const id of (c.tipo==='serie'?c.series:c.lotes)) await expect(list).toContainText(id.codigo);
@@ -96,10 +98,10 @@ try {
   stage=c.tipo+'_payload';
   expect(r.request().postDataJSON()).toEqual(expected);
   stage=c.tipo+'_estado';
-  await expect(p.getByTestId('anular-recepcion')).toBeVisible();
+  await expect(p.locator('strong.status[data-status]')).toHaveText('Recibida',{timeout:20000});
   stage=c.tipo+'_persistencia';
   await p.reload({waitUntil:'domcontentloaded'});
-  await expect(p.getByTestId('anular-recepcion')).toBeVisible();
+  await expect(p.locator('strong.status[data-status]')).toHaveText('Recibida',{timeout:20000});
   const list=p.getByRole('list',{name:'Lotes y series de la recepción'});
   if(c.tipo==='ordinaria') await expect(list).toHaveCount(0);
   else for(const id of (c.tipo==='serie'?c.series:c.lotes)) await expect(list).toContainText(id.codigo);
