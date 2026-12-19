@@ -1,0 +1,29 @@
+name: QA-FN-02 P3 - Contrato monetario dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-saldos-dirigida.yml']
+permissions:
+  contents: read
+jobs:
+  reglas-saldo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '14d5769e687d14abd4eaef7e204538878c410511' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Regla monetaria y compatibilidad documental
+        run: |
+          set -euo pipefail
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02NotaCreditoClienteSaldoTests|FullyQualifiedName~N37NotaCreditoCliente' --logger 'console;verbosity=normal'
