@@ -1,3 +1,4 @@
+# QA-FN-02 P1: nueva ejecución autorizada del cierre cancelado; sin cambios de controles.
 name: QA - Compilación y pruebas
 
 on:
