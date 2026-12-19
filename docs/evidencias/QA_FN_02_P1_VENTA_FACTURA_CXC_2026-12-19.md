@@ -1,5 +1,7 @@
 # QA-FN-02 P1: venta, factura, cobro y CxC
 
+> Corte histórico de pruebas aisladas. Ver el [cierre posterior en QA desplegado](./QA_FN_02_P1_CIERRE_QA_2026-12-19.md).
+
 - Estado: corrección preparada y validada en MySQL aislado; frontend compilado. **No certificado en QA desplegado.**
 - Rama y entorno autorizados: `solqaryn/Solqaryn:qa` (QA manual). No hubo datos de negocio en QA compartido, migración, despliegue ni escritura productiva.
 - Candidato aislado: [`90b6b72fabe311dd28908f437eb65ca0f82f2b11`](https://github.com/solqaryn/Solqaryn/commit/90b6b72fabe311dd28908f437eb65ca0f82f2b11). Al integrar, aplicar únicamente los tres archivos de aplicación y la regresión del candidato, acreditando identidad de sus blobs o volviendo a verificar cualquier diferencia. No copiar cambios de workflows como si fueran código de producto.

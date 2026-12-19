@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-19 QA-FN-02 P1: cierre desplegado en QA de venta/cobro/CxC y navegación (menú y filtros). CI 50494425281 y LIVE 50497143014 verdes; sin escrituras de negocio en QA ni cambios productivos. Evidencia: docs/evidencias/QA_FN_02_P1_CIERRE_QA_2026-12-19.md.
+
 - 2026-12-19 QA-FN-02 P1: el propietario autorizó recuperar el cierre del CI cancelado. Revalidar frontend y backend mediante el coordinador QA, conservando los cuatro barridos del CI anterior y la prueba de navegación ejecutada sobre el mismo código de aplicación. Sin cambios en lógica de CI, aplicación, esquema ni despliegue.
 
 - 2026-12-19 QA-FN-02 P1: integrar emisión sin cobro implícito y estabilizar navegación del ERP; la revalidación conserva el menú del contexto vigente, la entrada por menú no hereda filtros y se conservan los controles de empresa y permisos. Solo QA; sin migración.
