@@ -1,0 +1,47 @@
+name: QA-FN-02 P2 - Diagnóstico dirigido de snapshot EF
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-diff-ef-disposable.yml']
+permissions:
+  contents: read
+jobs:
+  snapshot-diff:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5b5a294c81d376d1f4fcdcf3c6df8f5bd1142482' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance QA y delta exclusivo del diagnóstico
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '5b5a294c81d376d1f4fcdcf3c6df8f5bd1142482'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-diff-ef-disposable.yml'
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Generar y mostrar diferencia EF sin ejecutar SQL
+        shell: bash
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_ef_diff_ephemeral;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          cmd=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release)
+          dotnet ef migrations add QaDiagnosticoSnapshotEfP2 "${cmd[@]}" --output-dir QaDiagnosticoDesechable
+          mapfile -t files < <(find src/Infrastructure.Migrations/QaDiagnosticoDesechable -maxdepth 1 -name '*_QaDiagnosticoSnapshotEfP2.cs')
+          test "${#files[@]}" = 1
+          test -s "${files[0]}"
+          echo QA_FN02_P2_DIFERENCIA_EF_BEGIN
+          awk '/protected override void Up/{show=1} /protected override void Down/{exit} show{print}' "${files[0]}"
+          echo QA_FN02_P2_DIFERENCIA_EF_END
+          git diff -- src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs > "$RUNNER_TEMP/qa-snapshot-ef.diff"
+          if [ -s "$RUNNER_TEMP/qa-snapshot-ef.diff" ]; then
+            grep -n '^@@' "$RUNNER_TEMP/qa-snapshot-ef.diff" | head -80 || true
+          fi
