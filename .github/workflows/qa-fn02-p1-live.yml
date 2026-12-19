@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validar:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9611ae701a4aa1d1e3d0615cd5fed20454428de9' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1dd26e2a4532366d25fdaf77f43cef4108e2e85f' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: QA
@@ -33,7 +33,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$QA_FN02_APP_SHA"
+          test "$(git rev-parse HEAD^)" = '1dd26e2a4532366d25fdaf77f43cef4108e2e85f'
+          git merge-base --is-ancestor "$QA_FN02_APP_SHA" HEAD
+          git diff --quiet "$QA_FN02_APP_SHA" HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(git diff --name-only "$QA_FN02_CI_SHA" "$QA_FN02_APP_SHA")" = '.github/workflows/qa-fn02-p1-live.yml'
           git diff --quiet "$QA_FN02_CI_SHA" "$QA_FN02_APP_SHA" -- backend frontend scripts .agents AGENTS.md render.yaml
@@ -47,7 +49,7 @@ jobs:
           candidate = os.environ['QA_FN02_APP_SHA']
           for url, proxy in [('https://solqaryn.onrender.com', False), ('https://solqarynqa-nu.vercel.app/api', True)]:
               for path in ['/health', '/health/ready']:
-                  with urlopen(Request(url+path,headers={'Cache-Control':'no-cache'}), 25) as response:
+                  with urlopen(Request(url+path,headers={'Cache-Control':'no-cache'}), timeout=25) as response:
                       assert response.status==200 and response.url==url+path
                       body=json.load(response)
                       if path=='/health':
