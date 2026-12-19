@@ -1,0 +1,131 @@
+name: QA-FN-02 P2 - Corregir fixture de almacén; reintentar dos recorridos HTTP
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-cuarentena-http-retry.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn02-p2-cuarentena-http-retry
+  cancel-in-progress: false
+jobs:
+  esquema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bdf7a44258ad07727dfb4d2cda0603593e52e83b'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: ['.github/qa/qa-fn02-p2-pedido-http-retry.py', '.github/qa/qa-fn02-p2-directa-http-retry.py']
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Acreditar aislamiento y descargar cambio sin aplicarlo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'bdf7a44258ad07727dfb4d2cda0603593e52e83b'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p2-directa-http-retry.py' '.github/qa/qa-fn02-p2-pedido-http-retry.py' '.github/workflows/qa-fn02-p2-cuarentena-http-retry.yml') <(git diff --name-only HEAD^ HEAD)
+          python3 -m py_compile '${{ matrix.fixture }}'
+          password="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n::add-mask::%s\n' "$password" "$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$password" "$password" "$jwt" >> "$GITHUB_ENV"
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          gh api --header 'Accept: application/vnd.github.diff' 'repos/solqaryn/Solqaryn/compare/40734d772453b0d45e18d83970140d1f843b77f0...3d411b01445a3a87641d01362ef8b523d8884fb7' > "$RUNNER_TEMP/p3-schema.diff"
+          git diff --quiet '40734d772453b0d45e18d83970140d1f843b77f0' HEAD -- backend frontend
+          git apply --check --include='backend/**' "$RUNNER_TEMP/p3-schema.diff"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Crear esquema base antes de incorporar el candidato
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet tool restore
+      - name: Migrar solamente el contenedor descartable y verificar el esquema
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MYSQL_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          git apply --index --include='backend/**' "$RUNNER_TEMP/p3-schema.diff"
+          diff -u <(printf '%s\n' 'backend/src/API/Configuration/QaDevolucionClienteActivation.cs' 'backend/src/API/Controllers/DevolucionesClienteController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/DevolucionClienteDto.cs' 'backend/src/Application/DTOs/MovimientoInventarioDto.cs' 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs' 'backend/src/Application/Interfaces/IDevolucionClienteRepository.cs' 'backend/src/Application/Interfaces/IDevolucionClienteService.cs' 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs' 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs' 'backend/src/Application/Services/DevolucionClienteProyeccionVendible.cs' 'backend/src/Application/Services/DevolucionClienteService.cs' 'backend/src/Application/Services/DevolucionClienteStockKardex.cs' 'backend/src/Application/Services/MovimientoInventarioService.cs' 'backend/src/Application/Services/PedidoVentaService.cs' 'backend/src/Application/Services/ReservaInventarioService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Domain/Common/CustodiaTrazableComercial.cs' 'backend/src/Domain/Common/OrigenMovimientoInventario.cs' 'backend/src/Domain/Entities/MovimientoInventario.cs' 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs' 'backend/src/Domain/Entities/TrazabilidadComercialPersistida.cs' 'backend/src/Domain/Enums/CausaMovimientoInventario.cs' 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261219153000_QaDevolucionClienteReingreso.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDevolucionCliente.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs' 'backend/src/Infrastructure/Persistence/Configurations/TrazabilidadComercialConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs' 'backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs' 'backend/src/Infrastructure/Repositories/DevolucionClienteRepository.cs' 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCostoPersistido.cs' 'backend/src/Infrastructure/Services/DevolucionClienteCustodiaTrazable.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs' 'backend/src/Infrastructure/Services/DevolucionClientePosicionReingreso.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2DevolucionFisicaMixtaTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2StockKardexTests.cs' 'backend/tests/Solqaryn.Tests/QaFn02P2TrazabilidadClienteTests.cs') <(git diff --cached --name-only)
+          mysql_local() { docker exec -i -e MYSQL_PWD=qa-local-fixture-only "$MYSQL_CONTAINER" mysql --batch --skip-column-names -uroot solqaryn_qa_route_audit "$@"; }
+          before="$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')"
+          (
+            cd backend
+            dotnet build src/API/Solqaryn.API.csproj --configuration Release
+            dotnet ef migrations script 20261218174500_QaDevolucionProveedorKardex 20261219153000_QaDevolucionClienteReingreso --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --output "$RUNNER_TEMP/cliente.sql" --configuration Release --no-build
+          )
+          mysql_local < "$RUNNER_TEMP/cliente.sql"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219153000_QaDevolucionClienteReingreso'")" = 1
+          test "$(mysql_local -e 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = "$((before+1))"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='CK_TransicionTraza_Origen' AND CHECK_CLAUSE LIKE '%DetalleSalidaOriginalId%' AND CHECK_CLAUSE LIKE '%12%'")" = 1
+      - name: Iniciar solo la API local con activación de fixture
+        working-directory: backend
+        env:
+          SOLQARYN_P1_API_FIXTURE: '1'
+          SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
+        run: |
+          set -euo pipefail
+          export Database__ApplyMigrationsOnStartup=true
+          export SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa
+          dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/p2-api.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 70); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health >/dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready >/dev/null; then exit 0; fi
+            kill -0 "$pid" || break
+            sleep 2
+          done
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$RUNNER_TEMP/p2-api.log" | grep -Eiv 'password|bearer|authorization|connectionstring|token=' | tail -n 30 || true
+          exit 1
+      - name: Comprobar devolución por HTTP local
+        env:
+          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          SOLQARYN_P3_API_FIXTURE: '1'
+          SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
+        run: |
+          set -euo pipefail
+          if python3 '${{ matrix.fixture }}'; then exit 0; fi
+          grep -Ei 'exception|fail: Solqaryn.API.Middleware' "$RUNNER_TEMP/p2-api.log" |
+            grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
+          exit 1
