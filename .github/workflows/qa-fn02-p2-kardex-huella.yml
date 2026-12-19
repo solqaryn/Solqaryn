@@ -1,0 +1,114 @@
+name: QA-FN-02 P2 - Origen Kardex y costo de reingreso dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-kardex-huella.yml']
+permissions:
+  contents: read
+jobs:
+  unit:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1f4bbe7e8da59961eff18cfd264bcb83b6405abe' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance y montaje exacto del borrador sin publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '1f4bbe7e8da59961eff18cfd264bcb83b6405abe'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+          gh api 'repos/solqaryn/Solqaryn/git/commits/f87b22c044373df3558d5412fb7107c68e575b47' --jq '.parents[0].sha' | grep -Fx '1f4bbe7e8da59961eff18cfd264bcb83b6405abe'
+          test "$(git hash-object 'backend/src/API/Controllers/DevolucionesClienteController.cs')" = '6dc8ee19866aadd0589bb58cd441b9714a45a7ba'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/28e8899b6fea612d91613a72b11ab92d1c82c3c9' --jq '.content' | base64 -d > 'backend/src/API/Controllers/DevolucionesClienteController.cs'
+          test "$(git hash-object 'backend/src/API/Controllers/DevolucionesClienteController.cs')" = '28e8899b6fea612d91613a72b11ab92d1c82c3c9'
+          test "$(git hash-object 'backend/src/Application/DTOs/DevolucionClienteDto.cs')" = '9a9f1c73ddf8ae4a748b6a0f07b981a99df33196'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/9e26be5fb77c8559f9929e1b464d0eb4bcdc81f5' --jq '.content' | base64 -d > 'backend/src/Application/DTOs/DevolucionClienteDto.cs'
+          test "$(git hash-object 'backend/src/Application/DTOs/DevolucionClienteDto.cs')" = '9e26be5fb77c8559f9929e1b464d0eb4bcdc81f5'
+          test "$(git hash-object 'backend/src/Application/DTOs/MovimientoInventarioDto.cs')" = 'a935bb7e41de63d5d704704c1b5324345160c82a'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/1b32d8c3000833ed75f8bebab6a0d28bc3df148a' --jq '.content' | base64 -d > 'backend/src/Application/DTOs/MovimientoInventarioDto.cs'
+          test "$(git hash-object 'backend/src/Application/DTOs/MovimientoInventarioDto.cs')" = '1b32d8c3000833ed75f8bebab6a0d28bc3df148a'
+          test ! -e 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/27b0c201f6f249bac2fad50701c708490c9005d1' --jq '.content' | base64 -d > 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IDevolucionClienteReingresoFisico.cs')" = '27b0c201f6f249bac2fad50701c708490c9005d1'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IDevolucionClienteService.cs')" = '8e50bf7cca7285f5dc9ee56ac86feb9152971ce1'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/525d390281c29e81efcefb61a813e7f0e0e1dfa4' --jq '.content' | base64 -d > 'backend/src/Application/Interfaces/IDevolucionClienteService.cs'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IDevolucionClienteService.cs')" = '525d390281c29e81efcefb61a813e7f0e0e1dfa4'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs')" = 'bd27888885976951ec63fe031d26ddaa0ccf0aea'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/aab40b6f377c257a0c4f942920a69676a102b185' --jq '.content' | base64 -d > 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IExistenciaVarianteConcurrencyService.cs')" = 'aab40b6f377c257a0c4f942920a69676a102b185'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs')" = '80474d1540945e0b2ef8cb4ef4cd8d3613d07d78'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/af209a14e7bf2117b8ea6cb430f2692a627e90e5' --jq '.content' | base64 -d > 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs'
+          test "$(git hash-object 'backend/src/Application/Interfaces/IMovimientoInventarioRepository.cs')" = 'af209a14e7bf2117b8ea6cb430f2692a627e90e5'
+          test "$(git hash-object 'backend/src/Application/Services/DevolucionClienteService.cs')" = '014a1b8cc85d988075def1b2916b805c4ddfa835'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/ee6ddb2e180e99ab6f596bfdee53718f33b5058d' --jq '.content' | base64 -d > 'backend/src/Application/Services/DevolucionClienteService.cs'
+          test "$(git hash-object 'backend/src/Application/Services/DevolucionClienteService.cs')" = 'ee6ddb2e180e99ab6f596bfdee53718f33b5058d'
+          test "$(git hash-object 'backend/src/Application/Services/MovimientoInventarioService.cs')" = '2f8035da204ab7f6dc3db290df1115c466ed647c'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/34ca1cfb91240938e64c8d1c4974c623f22cc4a1' --jq '.content' | base64 -d > 'backend/src/Application/Services/MovimientoInventarioService.cs'
+          test "$(git hash-object 'backend/src/Application/Services/MovimientoInventarioService.cs')" = '34ca1cfb91240938e64c8d1c4974c623f22cc4a1'
+          test "$(git hash-object 'backend/src/Application/Services/PedidoVentaService.cs')" = '2ecd53ef7c7793b60978ece20aba461fe92c00a0'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/21a83ec2e56239b6788a30c7a591b2880d2915c6' --jq '.content' | base64 -d > 'backend/src/Application/Services/PedidoVentaService.cs'
+          test "$(git hash-object 'backend/src/Application/Services/PedidoVentaService.cs')" = '21a83ec2e56239b6788a30c7a591b2880d2915c6'
+          test "$(git hash-object 'backend/src/Application/Services/ReservaInventarioService.cs')" = '0b3c5cf215cd9d7913468152b949208c5c9c4d7d'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/f296e62f0478339a8306e358ddd40fcf1648ab6c' --jq '.content' | base64 -d > 'backend/src/Application/Services/ReservaInventarioService.cs'
+          test "$(git hash-object 'backend/src/Application/Services/ReservaInventarioService.cs')" = 'f296e62f0478339a8306e358ddd40fcf1648ab6c'
+          test "$(git hash-object 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs')" = 'a226e07ca57ce29a9d1d176753069b1bf3c25c97'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/6f3f0186f226970d952c2a0c7336e4f21a1f1742' --jq '.content' | base64 -d > 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs'
+          test "$(git hash-object 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs')" = '6f3f0186f226970d952c2a0c7336e4f21a1f1742'
+          test "$(git hash-object 'backend/src/Application/Services/VentaService.cs')" = 'e32067f3433e6ab82e2bcb048df064bcd82020fc'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/9546784f16efad9e32fd351d763a84ad0827653b' --jq '.content' | base64 -d > 'backend/src/Application/Services/VentaService.cs'
+          test "$(git hash-object 'backend/src/Application/Services/VentaService.cs')" = '9546784f16efad9e32fd351d763a84ad0827653b'
+          test "$(git hash-object 'backend/src/Domain/Common/OrigenMovimientoInventario.cs')" = 'fb2d5a0bae076c1aefdde8097a0c6312104a4353'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/7d733d28ba9a5b67cbeeb7783e1ff7f7b238c605' --jq '.content' | base64 -d > 'backend/src/Domain/Common/OrigenMovimientoInventario.cs'
+          test "$(git hash-object 'backend/src/Domain/Common/OrigenMovimientoInventario.cs')" = '7d733d28ba9a5b67cbeeb7783e1ff7f7b238c605'
+          test "$(git hash-object 'backend/src/Domain/Entities/MovimientoInventario.cs')" = '178c470eeed1e40263a92d0263390e6a4ee84304'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/48155ead6eb352d90ac6296837c0f32bfd0179a9' --jq '.content' | base64 -d > 'backend/src/Domain/Entities/MovimientoInventario.cs'
+          test "$(git hash-object 'backend/src/Domain/Entities/MovimientoInventario.cs')" = '48155ead6eb352d90ac6296837c0f32bfd0179a9'
+          test ! -e 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/455dda5282db540c8183729b33fd28b1bcd4632b' --jq '.content' | base64 -d > 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs'
+          test "$(git hash-object 'backend/src/Domain/Entities/ReingresoFisicoDevolucionCliente.cs')" = '455dda5282db540c8183729b33fd28b1bcd4632b'
+          test "$(git hash-object 'backend/src/Domain/Enums/CausaMovimientoInventario.cs')" = '087aa2befddd961c556da7eaf744ac66cd06e934'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/a917467821a54314829a6c865ab11987dfd7173d' --jq '.content' | base64 -d > 'backend/src/Domain/Enums/CausaMovimientoInventario.cs'
+          test "$(git hash-object 'backend/src/Domain/Enums/CausaMovimientoInventario.cs')" = 'a917467821a54314829a6c865ab11987dfd7173d'
+          test "$(git hash-object 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs')" = 'd08469f9098322b8effa1a39d7f381f2b3907a8a'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/a68a5104c304a22d29473fd7472d4353029d68a0' --jq '.content' | base64 -d > 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs'
+          test "$(git hash-object 'backend/src/Domain/Enums/TipoOrigenMovimientoInventario.cs')" = 'a68a5104c304a22d29473fd7472d4353029d68a0'
+          test "$(git hash-object 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs')" = '6c0f99fa6644fc90492a9e6cc79f182dec7a7a08'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/b02e1bf732a679bc98180f35a1eb10df3c94c9bf' --jq '.content' | base64 -d > 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs'
+          test "$(git hash-object 'backend/src/Infrastructure/Persistence/Configurations/MovimientoInventarioConfiguration.cs')" = 'b02e1bf732a679bc98180f35a1eb10df3c94c9bf'
+          test ! -e 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/06caafdf2910e17964487e2685621d4c67222114' --jq '.content' | base64 -d > 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs'
+          test "$(git hash-object 'backend/src/Infrastructure/Persistence/Configurations/ReingresoFisicoDevolucionClienteConfiguration.cs')" = '06caafdf2910e17964487e2685621d4c67222114'
+          test "$(git hash-object 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs')" = '62dab1875f7e57631da57f9acc75c69cf7bed6bf'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/ff226c88861adeb5ae84da01b2d2fa30e29f573b' --jq '.content' | base64 -d > 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs'
+          test "$(git hash-object 'backend/src/Infrastructure/Repositories/MovimientoInventarioRepository.cs')" = 'ff226c88861adeb5ae84da01b2d2fa30e29f573b'
+          test ! -e 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/f90ecd269bf3a658ca787e138556a36e66cde885' --jq '.content' | base64 -d > 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs'
+          test "$(git hash-object 'backend/tests/Solqaryn.Tests/QaFn02P2CustodiaVentaTests.cs')" = 'f90ecd269bf3a658ca787e138556a36e66cde885'
+          test ! -e 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/9f93dcd3bb9d654d1fd5ebf92522b0b62bf489af' --jq '.content' | base64 -d > 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs'
+          test "$(git hash-object 'backend/tests/Solqaryn.Tests/QaFn02P2HuellaReingresoTests.cs')" = '9f93dcd3bb9d654d1fd5ebf92522b0b62bf489af'
+          test ! -e 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs'
+          gh api 'repos/solqaryn/Solqaryn/git/blobs/8823bb4ce19e7859f0cbda87081ceceeaed774fa' --jq '.content' | base64 -d > 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs'
+          test "$(git hash-object 'backend/tests/Solqaryn.Tests/QaFn02P2OrigenClienteTests.cs')" = '8823bb4ce19e7859f0cbda87081ceceeaed774fa'
+      - name: Probar Huella de reingreso y origen tipado Kardex
+        run: |
+          set -euo pipefail
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P2HuellaReingresoTests|FullyQualifiedName~QaFn02P2OrigenClienteTests|FullyQualifiedName~OrigenMovimientoInventarioTests' --logger 'trx;LogFileName=qa-fn02-p2-custodia.trx' --results-directory "$RUNNER_TEMP/qa-fn02-p2-custodia"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root=ET.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'qa-fn02-p2-custodia','qa-fn02-p2-custodia.trx'))
+          tests=root.findall('.//t:UnitTestResult', {'t':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'})
+          assert len(tests)>=8 and all(x.get('outcome')=='Passed' for x in tests)
+          for name in ('QaFn02P2HuellaReingresoTests','QaFn02P2OrigenClienteTests'):
+              assert any(name in x.get('testName','') for x in tests),name
+          print(f'QA_FN02_P2_HUELLA_ORIGEN=PASS casos={len(tests)} sin_mutaciones=SI')
+          PY
