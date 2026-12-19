@@ -1,0 +1,27 @@
+name: QA-FN-02 P2 - Identidad de Render QA
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p2-identidad-render.yml']
+permissions:
+  contents: read
+jobs:
+  identidad:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '743311aa110463abfccd909744b76c628260c248' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Comprobar revisión exacta y disponibilidad de QA sin escrituras
+        run: |
+          set -euo pipefail
+          umask 077
+          ruta=https://solqaryn.onrender.com
+          sha=564575fb646dfe934fc02844e4a7051a7ae67cc3
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          curl --fail --silent --show-error --retry 3 --retry-delay 3 --max-time 45 --proto '=https' -H 'Cache-Control: no-cache' -D "$dir/headers" -o "$dir/health" "$ruta/health"
+          grep -Eiq "^x-solqaryn-backend-commit:[[:space:]]*$sha[[:space:]]*$" "$dir/headers"
+          jq -e '.service == "Solqaryn API"' "$dir/health" >/dev/null
+          curl --fail --silent --show-error --max-time 35 --proto '=https' -H 'Cache-Control: no-cache' -o "$dir/ready" "$ruta/health/ready"
+          jq -e '.status == "ready" and .database == "connected"' "$dir/ready" >/dev/null
+          echo "QA_FN02_P2_RENDER_EXACTO=PASS sha=$sha"
