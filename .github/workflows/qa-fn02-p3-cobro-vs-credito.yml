@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   bloqueo-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '06fd1875a2c62d21ab8393848ac1d093374a3a46' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7651758b8ea30fb74e8e63400e74f2bff1b8919a' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -44,7 +44,7 @@ jobs:
           assert code.count(anchor)==2
           tail=code.rfind(anchor)+len(anchor)
           body=r"""
-          
+
                       var carrera=await Seed(a,"-R");
                       await Apply(a,carrera,Request(Key(),260m,300m));
                       var notaCarrera=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=carrera,MontoCredito=40m,Motivo="QA carrera"}));
@@ -72,7 +72,7 @@ jobs:
                               x.Modulo==ModuloSistema.Ventas && x.Accion==AccionPermiso.Aplicar && x.ReferenciaId==notaCarrera.Id));
                       }
                       Assert.Equal(disputa[0]?(40m,0m,260m):(0m,0m,300m),await Saldos(carrera));
-          
+
                       var liquidadaPorCredito=await Seed(a,"-L");
                       await Apply(a,liquidadaPorCredito,Request(Key(),260m,300m));
                       var notaCierre=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=liquidadaPorCredito,MontoCredito=40m,Motivo="QA reapertura"}));
