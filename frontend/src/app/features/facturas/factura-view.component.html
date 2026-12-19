@@ -393,6 +393,11 @@
           <div><span>Motivo de exoneración</span><span>{{ f.motivoExoneracionEnvio }}</span></div>
         }
         <div class="total"><span>TOTAL</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.total | number:'1.2-2' }}</span></div>
+        @if ((f.totalCreditoAplicado ?? 0) > 0) {
+          <div><span>Crédito aplicado</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.totalCreditoAplicado | number:'1.2-2' }}</span></div>
+          <div><span>Saldo pendiente</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.saldoPendiente | number:'1.2-2' }}</span></div>
+          @if (f.estadoLiquidacion === 'LiquidadaConCredito') { <div><span>Liquidada con crédito</span></div> }
+        }
       </section>
 
       @if (f.descuentosAplicados.length || f.impuestosAplicados.length) {

@@ -28,6 +28,24 @@ describe('CuentasPorCobrarComponent', () => {
 
   afterEach(() => http.verify());
 
+
+  it('acepta CxC conciliada con cobro y crédito por separado', () => {
+    const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    const factura = { id: 5, ventaId: 9, numeroFactura: 'QA-CREDITO', clienteNombre: 'Cliente QA',
+      estado: 'ParcialmentePagada', total: 100, totalPagado: 30, totalCreditoAplicado: 20,
+      saldoPendiente: 50, moneda: 'HNL' };
+    http.expectOne(`${environment.apiUrl}/cuentas-por-cobrar`).flush({success:true,data:[factura]});
+    fixture.detectChanges();
+    const componente = fixture.componentInstance;
+    expect(componente.errorMessage()).toBeNull();
+    expect(componente.saldosPorMoneda()).toEqual([{moneda:'HNL',total:50}]);
+    expect(fixture.nativeElement.textContent).toContain('Crédito: HNL 20.00');
+    componente.cargar();
+    http.expectOne(`${environment.apiUrl}/cuentas-por-cobrar`).flush({success:true,data:[{...factura,saldoPendiente:70}]});
+    expect(componente.errorMessage()).not.toBeNull();
+  });
+
   it('cancela una consulta anterior sin quitar el estado de carga de la vigente', () => {
     const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
     fixture.detectChanges();

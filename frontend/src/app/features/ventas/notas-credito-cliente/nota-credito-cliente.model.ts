@@ -7,6 +7,14 @@ export interface CreateNotaCreditoCliente {
 
 export interface NotaCreditoCliente {
   id: number;
+  estado?: 'Borrador' | 'Emitida' | 'Anulada';
+  devolucionClienteId?: number | null;
+  importeEmitido?: number | null;
+  importeAplicado?: number;
+  saldoAFavor?: number;
+  emitidaUtc?: string | null;
+  anuladaUtc?: string | null;
+  aplicaciones?: readonly AplicacionNotaCreditoCliente[];
   facturaId: number;
   ventaId: number;
   moneda: string;
@@ -17,4 +25,13 @@ export interface NotaCreditoCliente {
   fechaActualizacion: string;
   creadoPorUsuarioId?: number | null;
   creadoPorNombreUsuario?: string | null;
+}
+
+export interface AplicacionNotaCreditoCliente {
+  id: number;
+  facturaId: number;
+  importe: number;
+  aplicadaUtc: string;
+  revertidaUtc?: string | null;
+  motivoReversion?: string | null;
 }

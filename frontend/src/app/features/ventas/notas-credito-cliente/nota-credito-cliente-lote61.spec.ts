@@ -7,9 +7,11 @@ import { NotaCreditoClienteService } from './nota-credito-cliente.service';
 import { NotaCreditoClienteDetailComponent, NotaCreditoClienteFormComponent, NotasCreditoClienteHomeComponent } from './notas-credito-cliente.components';
 
 describe('QA lote 61: nota de crédito de cliente', () => {
-  function setup() {
+  function setup(conPermisos = false) {
     const param = new BehaviorSubject(convertToParamMap({id: '14'}));
     const writes: Array<{body: unknown; answer: Subject<unknown>}> = [];
+    const acciones: Array<{args: unknown[]; answer: Subject<unknown>}> = [];
+    const registrar = (...args: unknown[]) => { const answer = new Subject<unknown>(); acciones.push({args, answer}); return answer; };
     const reads: Array<{id: number; answer: Subject<unknown>}> = [];
     const destinations: unknown[] = [];
     TestBed.configureTestingModule({providers:[
@@ -17,16 +19,20 @@ describe('QA lote 61: nota de crédito de cliente', () => {
       {provide: Router, useValue: {navigate: (to: unknown) => { destinations.push(to); return Promise.resolve(true); }}},
       {provide: NotaCreditoClienteService, useValue: {
         create: (body: unknown) => { const answer = new Subject<unknown>(); writes.push({body, answer}); return answer; },
+        emitir: (...args: unknown[]) => registrar('emitir', ...args),
+        aplicar: (...args: unknown[]) => registrar('aplicar', ...args),
+        revertir: (...args: unknown[]) => registrar('revertir', ...args),
+        anular: (...args: unknown[]) => registrar('anular', ...args),
         getById: (id: number) => { const answer = new Subject<unknown>(); reads.push({id, answer}); return answer; }
       }},
-      {provide: PermisosRuntimeService, useValue: {puede: () => false}}
+      {provide: PermisosRuntimeService, useValue: {puede: () => conPermisos}}
     ]});
     const router = TestBed.inject(Router), service = TestBed.inject(NotaCreditoClienteService);
     const home = new NotasCreditoClienteHomeComponent(router, TestBed.inject(PermisosRuntimeService));
     const form = TestBed.runInInjectionContext(() => new NotaCreditoClienteFormComponent(service, router));
     const detail = TestBed.runInInjectionContext(() => new NotaCreditoClienteDetailComponent(TestBed.inject(ActivatedRoute), service));
     form.dto = {facturaId: 14, montoCredito: 3.1221, motivo: ' prueba ', observaciones: ' '};
-    return {param, home, form, detail, reads, writes, destinations};
+    return {param, home, form, detail, reads, writes, acciones, destinations};
   }
   const data = (id: number) => ({id, facturaId: 14, ventaId: 7, montoCredito: 3.1221});
   it('consulta únicamente identificadores Int32 positivos', () => {
@@ -82,5 +88,46 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     expect(t.form.dto.facturaId).toBe(14);
     expect(t.form.dto.montoCredito).toBe(3.1221);
     t.form.guardar(); expect(t.writes.length).toBe(1); expect(t.destinations).toEqual([]);
+  });
+
+  it('conserva la clave de aplicación en un reintento después de una respuesta incierta', () => {
+    const t = setup(true); t.detail.ngOnInit();
+    t.reads[0].answer.next({success:true, data:{...data(14), estado:'Emitida', saldoAFavor:20}});
+    t.detail.importeDestino = 12.50; t.detail.aplicar(); t.detail.aplicar();
+    expect(t.acciones.length).toBe(1);
+    expect(t.acciones[0].args.slice(0, 4)).toEqual(['aplicar',14,14,12.5]);
+    t.acciones[0].answer.error(new HttpErrorResponse({status:0}));
+    t.detail.facturaDestino = 27; t.detail.importeDestino = 5;
+    t.detail.aplicar();
+    expect(t.acciones.length).toBe(1);
+    t.detail.reintentarOperacion();
+    expect(t.acciones[1].args).toEqual(t.acciones[0].args);
+    t.acciones[1].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:7.50}});
+    expect(t.detail.nota?.saldoAFavor).toBe(7.50);
+    expect(t.detail.ocupada).toBe(false);
+  });
+  it('no aplica sin permiso, con más precisión de la moneda o por sobre el saldo', () => {
+    const a = setup(); a.detail.ngOnInit();
+    a.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20}});
+    a.detail.importeDestino = 10; a.detail.aplicar();
+    expect(a.acciones.length).toBe(0);
+    TestBed.resetTestingModule();
+    const b = setup(true); b.detail.ngOnInit();
+    b.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20}});
+    b.detail.importeDestino = 10.001; b.detail.aplicar();
+    b.detail.importeDestino = 20.01; b.detail.aplicar();
+    expect(b.acciones.length).toBe(0);
+  });
+  it('no toma una respuesta de otra nota y exige motivo para deshacer una aplicación', () => {
+    const t = setup(true); t.detail.ngOnInit();
+    t.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:10,importeAplicado:4}});
+    t.detail.revertir(5); t.detail.anular(); expect(t.acciones.length).toBe(0);
+    t.detail.motivosReversion[5]='   motivo de QA   '; t.detail.revertir(5);
+    expect(t.acciones[0].args).toEqual(['revertir',14,5,'motivo de QA']);
+    t.param.next(convertToParamMap({id:'15'}));
+    t.reads[1].answer.next({success:true,data:{...data(15),estado:'Borrador'}});
+    t.acciones[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:14}});
+    expect(t.detail.nota?.id).toBe(15);
+    expect(t.detail.resultado).toBe('');
   });
 });

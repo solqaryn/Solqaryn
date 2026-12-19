@@ -79,5 +79,6 @@ partial class OracleAppDbContextModelSnapshot
             b.HasOne("Solqaryn.Domain.Entities.CapaCostoInventario", null).WithMany().HasForeignKey("ProductoVarianteId", "CapaCostoReingresoId").HasPrincipalKey("ProductoVarianteId", "Id")
                 .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ReingresosCliente_CapaReingreso");
         });
+        BuildQaNotaCreditoCliente(modelBuilder);
     }
 }

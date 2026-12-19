@@ -18,4 +18,20 @@ export class NotaCreditoClienteService {
   create(dto: CreateNotaCreditoCliente): Observable<ApiResponse<NotaCreditoCliente>> {
     return this.http.post<ApiResponse<NotaCreditoCliente>>(this.url, dto);
   }
+
+  emitir(id: number, devolucionClienteId: number | null): Observable<ApiResponse<NotaCreditoCliente>> {
+    return this.http.post<ApiResponse<NotaCreditoCliente>>(`${this.url}/${id}/emitir`, { devolucionClienteId });
+  }
+
+  aplicar(id: number, facturaId: number, importe: number, claveOperacion: string): Observable<ApiResponse<NotaCreditoCliente>> {
+    return this.http.post<ApiResponse<NotaCreditoCliente>>(`${this.url}/${id}/aplicaciones`, { facturaId, importe, claveOperacion });
+  }
+
+  revertir(id: number, aplicacionId: number, motivo: string): Observable<ApiResponse<NotaCreditoCliente>> {
+    return this.http.post<ApiResponse<NotaCreditoCliente>>(`${this.url}/${id}/aplicaciones/${aplicacionId}/revertir`, { motivo });
+  }
+
+  anular(id: number, motivo: string): Observable<ApiResponse<NotaCreditoCliente>> {
+    return this.http.post<ApiResponse<NotaCreditoCliente>>(`${this.url}/${id}/anular`, { motivo });
+  }
 }

@@ -267,7 +267,7 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             var excesiva=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=fa,MontoCredito=181m,Motivo="QA tope"}));
             await Assert.ThrowsAsync<BusinessRuleException>(()=>NotaOp(a,s=>s.EmitirAsync(excesiva.Id,new())));
             await Assert.ThrowsAsync<ResourceNotFoundException>(()=>NotaOp(b,s=>s.EmitirAsync(borrador.Id,new())));
-            var impago=await Seed(a,"-CREDITO-IMPAGO");
+            var impago=await Seed(a,"-I");
             var otra=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=impago,MontoCredito=100m,Motivo="QA factura abierta"}));
             await NotaOp(a,s=>s.EmitirAsync(otra.Id,new()));
             var otroReq=new AplicarNotaCreditoClienteDto {FacturaId=impago,Importe=100m,ClaveOperacion=Key()};
@@ -289,7 +289,7 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             var revertida=await NotaOp(a,s=>s.RevertirAplicacionAsync(borrador.Id,primera.Id,rev));
             Assert.Equal(120m,revertida.SaldoAFavor);
             Assert.Equal("Anulada",(await NotaOp(a,s=>s.AnularAsync(borrador.Id,new(){Motivo="QA anular"}))).Estado);
-            var pagada=await Seed(a,"-CREDITO-PAGADA");
+            var pagada=await Seed(a,"-P");
             await Apply(a,pagada,Request(Key(),300m,300m));
             var notaPagada=await NotaOp(a,s=>s.CreateAsync(new(){FacturaId=pagada,MontoCredito=25m,Motivo="QA saldo a favor"}));
             Assert.Equal(25m,(await NotaOp(a,s=>s.EmitirAsync(notaPagada.Id,new()))).SaldoAFavor);

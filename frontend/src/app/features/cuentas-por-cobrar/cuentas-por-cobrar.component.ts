@@ -20,7 +20,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
         <div>
           
           <h1 id="cxc-title" class="page-title">Cuentas por cobrar</h1>
-          <p class="subtitle page-subtitle">Consulta las facturas pendientes de cobro, sus fechas de vencimiento y los importes pagados. Accede a los pagos cuando tu perfil tenga autorización.</p>
+          <p class="subtitle page-subtitle">Consulta las facturas pendientes de cobro, sus fechas de vencimiento y los cobros y créditos aplicados. Accede a los pagos cuando tu perfil tenga autorización.</p>
         </div>
         <button type="button" class="secondary" (click)="cargar()" [disabled]="loading() || !puedeVer()">
           Actualizar
@@ -108,7 +108,11 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
                   </td>
                   <td data-label="Estado"><span class="status">{{ cuenta.estadoPago || cuenta.estado }}</span></td>
                   <td data-label="Total" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.total | number:'1.2-2' }}</td>
-                  <td data-label="Pagado" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.totalPagado | number:'1.2-2' }}</td>
+                  <td data-label="Pagado" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.totalPagado | number:'1.2-2' }}
+                    @if ((cuenta.totalCreditoAplicado ?? 0) > 0) {
+                      <div>Crédito: {{ cuenta.moneda }} {{ cuenta.totalCreditoAplicado | number:'1.2-2' }}</div>
+                    }
+                  </td>
                   <td data-label="Saldo" class="numeric balance app-col-number">{{ cuenta.moneda }} {{ cuenta.saldoPendiente | number:'1.2-2' }}</td>
                   <td data-label="Acciones" class="actions">
                     <a class="action-view" mat-icon-button title="Ver factura" [attr.aria-label]="'Ver factura ' + cuenta.numeroFactura" [routerLink]="['/facturas', cuenta.id]"><mat-icon>visibility</mat-icon></a>
@@ -207,7 +211,9 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
         || ![cuenta.total, cuenta.totalPagado, cuenta.saldoPendiente].every(n => typeof n === 'number' && Number.isFinite(n))
         || cuenta.total <= 0 || cuenta.totalPagado < 0 || cuenta.saldoPendiente <= 0
         || cuenta.totalPagado > cuenta.total) return false;
-    return Math.abs(cuenta.saldoPendiente - (cuenta.total - cuenta.totalPagado))
+    const credito = cuenta.totalCreditoAplicado ?? 0;
+    if (typeof credito !== 'number' || !Number.isFinite(credito) || credito < 0 || credito > cuenta.total) return false;
+    return Math.abs(cuenta.saldoPendiente - (cuenta.total - cuenta.totalPagado - credito))
       <= Math.max(0.0000001, cuenta.total * Number.EPSILON * 8);
   }
 

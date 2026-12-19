@@ -1,0 +1,79 @@
+name: QA-FN-02 P3 - Verificación conjunta de crédito y CxC
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-verificacion-conjunta.yml']
+permissions:
+  contents: read
+jobs:
+  libro-mysql:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6b87a5bc50812d928c867fd364c35b3d65b13ca6' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Verificar instantánea EF exacta sin acceso a Aiven
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa;User=root;Password=fixture-not-used-design-time;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
+          ef=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release)
+          dotnet ef migrations has-pending-model-changes "${ef[@]}"
+          dotnet ef migrations script 20261219153000_QaDevolucionClienteReingreso 20261219213000_QaNotaCreditoClienteCxC "${ef[@]}" --output "$RUNNER_TEMP/p3-migracion.sql"
+          test -s "$RUNNER_TEMP/p3-migracion.sql"
+          echo QA_FN02_P3_SNAPSHOT_Y_SQL=PASS
+      - name: Verificar aplicaciones, reversión, cobros y aislamiento
+        run: |
+          set -euo pipefail
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFacturaPagoIdempotenciaMySqlTests|FullyQualifiedName~QaFn02NotaCreditoClienteSaldoTests|FullyQualifiedName~N37NotaCreditoCliente' --logger 'console;verbosity=normal'
+  pantalla:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6b87a5bc50812d928c867fd364c35b3d65b13ca6' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Alcance QA y bundle de producción
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          cd frontend
+          npm ci
+          npm run test:unit -- --include=src/app/features/ventas/notas-credito-cliente/nota-credito-cliente-lote61.spec.ts --include=src/app/features/cuentas-por-cobrar/cuentas-por-cobrar.component.spec.ts
+          npm run build:prod

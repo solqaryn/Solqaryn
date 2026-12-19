@@ -109,6 +109,8 @@ export interface Factura {
   motivoExoneracionEnvio?: string;
   total: number;
   totalPagado: number;
+  totalCreditoAplicado?: number;
+  estadoLiquidacion?: string;
   saldoPendiente: number;
   metodoPago: string;
   estadoPago: string;

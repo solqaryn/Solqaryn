@@ -30,6 +30,11 @@
         <span>Total pagado</span>
         <strong>{{ item.totalPagado | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
       </mat-card>
+      @if ((item.totalCreditoAplicado ?? 0) > 0) {
+        <mat-card><span>Crédito aplicado</span>
+          <strong>{{ item.totalCreditoAplicado | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
+        </mat-card>
+      }
       <mat-card class="saldo">
         <span>Saldo pendiente</span>
         <strong>{{ item.saldoPendiente | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
