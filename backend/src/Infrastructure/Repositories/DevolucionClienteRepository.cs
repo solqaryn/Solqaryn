@@ -141,6 +141,27 @@ public sealed class DevolucionClienteRepository : IDevolucionClienteRepository
             .SumAsync(x => (int?)x.Cantidad) ?? 0;
     }
 
+    public async Task<bool> TieneReingresoVigenteParaVentaAsync(int ventaId)
+    {
+        // Consulta privada. El llamador ya bloqueó la misma venta que emplea
+        // la confirmación de devoluciones; devolver false fuera de ERP solo
+        // preserva los flujos antiguos fuera del contexto empresarial.
+        if (_context.AuthorizedEmpresaId is not int empresa || empresa <= 0)
+            return false;
+        return await (from h in _context.Set<ReingresoFisicoDevolucionCliente>().AsNoTracking()
+            join d in _context.Set<DevolucionClienteDetalle>().AsNoTracking() on h.DevolucionDetalleId equals d.Id
+            where h.EmpresaId == empresa && h.MovimientoReversionId == null && d.DevolucionCliente.VentaId == ventaId
+            select h.Id).AnyAsync();
+    }
+
+    public async Task<bool> TieneMovimientoFisicoAsync(int devolucionId)
+    {
+        if (_context.AuthorizedEmpresaId is not int empresa || empresa <= 0)
+            throw new Solqaryn.Application.Exceptions.ForbiddenAccessException("La devolución física requiere una empresa autorizada.");
+        return await _context.Set<MovimientoInventario>().AsNoTracking().AnyAsync(m =>
+            EF.Property<int?>(m, "EmpresaId") == empresa && m.DevolucionClienteId == devolucionId);
+    }
+
     public Task AddAsync(DevolucionCliente devolucion) => Devoluciones.AddAsync(devolucion).AsTask();
     public void Update(DevolucionCliente devolucion) => Devoluciones.Update(devolucion);
     public async Task<bool> SaveChangesAsync() => await _context.SaveChangesAsync() > 0;

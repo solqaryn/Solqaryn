@@ -53,3 +53,33 @@ export interface DevolucionClienteFiltro {
   ventaId?: number | null;
   estado?: EstadoDevolucionCliente | null;
 }
+
+export interface OpcionPartidaDevolucionCliente {
+  partidaId: number;
+  lote: string | null;
+  serie: string | null;
+  cantidadRestante: number;
+}
+export interface OpcionLineaDevolucionCliente {
+  detalleId: number;
+  cantidad: number;
+  almacenOrigen: string;
+  ubicacionOrigen: string | null;
+  requiereTraza: boolean;
+  partidas: OpcionPartidaDevolucionCliente[];
+}
+export interface OpcionesDevolucionFisica {
+  habilitada: boolean;
+  lineas: OpcionLineaDevolucionCliente[];
+  cuarentenas: {
+    almacenId: number; nombre: string;
+    ubicaciones: { ubicacionId: number; nombre: string }[];
+  }[];
+}
+export interface ConfirmarDevolucionFisica {
+  lineas: {
+    devolucionDetalleId: number; disposicion: 1 | 2; cantidad: number;
+    almacenCuarentenaId: number | null; ubicacionCuarentenaId: number | null;
+    partidas: { partidaSalidaId: number; cantidad: number }[];
+  }[];
+}

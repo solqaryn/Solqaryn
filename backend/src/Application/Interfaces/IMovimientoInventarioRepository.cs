@@ -12,7 +12,8 @@ public sealed record MovimientoInventarioOrigenPersistido(
     int? AjusteInventarioId = null,
     int? TransferenciaInventarioId = null,
     int? RecepcionCompraId = null,
-    int? DevolucionProveedorId = null);
+    int? DevolucionProveedorId = null,
+    int? DevolucionClienteId = null);
 
 public interface IMovimientoInventarioRepository
 {

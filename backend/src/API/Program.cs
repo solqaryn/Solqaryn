@@ -252,6 +252,30 @@ builder.Services.AddScoped<DevolucionProveedorOperacionFisica>(sp =>
             ? sp.GetRequiredService<CosteoDevolucionProveedor>() : null);
 });
 
+var devolucionClienteQa = QaDevolucionClienteActivation.Resolver(isRender, renderEnvironmentContract?.Environment,
+    builder.Environment.EnvironmentName, builder.Configuration, Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"));
+var devolucionClienteLocal = Environment.GetEnvironmentVariable("SOLQARYN_FN02_P2_LOCAL_FIXTURE") == "1";
+if (devolucionClienteLocal && (isRender || !builder.Environment.IsDevelopment() ||
+    Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") != "1" ||
+    Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+    Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "solqaryn/Solqaryn" ||
+    Environment.GetEnvironmentVariable("GITHUB_REF") != "refs/heads/qa" ||
+    !connectionString.StartsWith("Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;", StringComparison.Ordinal)))
+    throw new InvalidOperationException("El fixture de devolución de cliente solo admite MySQL descartable del runner QA.");
+if (devolucionClienteLocal || devolucionClienteQa is not null)
+{
+    builder.Services.AddScoped<DevolucionClientePosicionReingreso>();
+    builder.Services.AddScoped<DevolucionClienteCostoPersistido>();
+    builder.Services.AddScoped<DevolucionClienteStockKardex>();
+    builder.Services.AddScoped<DevolucionClienteCustodiaTrazable>();
+    builder.Services.AddScoped<DevolucionClienteProyeccionVendible>();
+    builder.Services.AddScoped<DevolucionClienteOperacionFisica>();
+    builder.Services.AddScoped<Func<IDevolucionClienteReingresoFisico?>>(sp => () =>
+        sp.GetRequiredService<AppDbContext>().AuthorizedEmpresaId is int empresa && empresa > 0 &&
+        (devolucionClienteLocal || devolucionClienteQa?.IncluyeEmpresa(empresa) == true)
+            ? sp.GetRequiredService<DevolucionClienteOperacionFisica>() : null);
+}
+
 if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
 {
     if (isRender || !builder.Environment.IsDevelopment() ||
@@ -264,7 +288,9 @@ if (Environment.GetEnvironmentVariable("SOLQARYN_P1_API_FIXTURE") == "1")
     builder.Services.AddScoped<ICosteoCompraConfirmada, CosteoCompraConfirmada>();
     builder.Services.AddScoped<ICosteoRecepcionConfirmada, CosteoRecepcionConfirmada>();
     builder.Services.AddScoped<RecepcionCompraProyeccionExistencias>();
-    if (devolucionLocal)
+    if (devolucionClienteLocal)
+        builder.Services.AddScoped<IPedidoTrazabilidadComercial, PedidoTrazabilidadComercial>();
+    if (devolucionLocal || devolucionClienteLocal)
     {
         builder.Services.AddScoped<IRecepcionTrazabilidadComercial, RecepcionTrazabilidadComercial>();
         builder.Services.AddScoped<IConsultaTrazabilidadComercial, ConsultaTrazabilidadComercial>();

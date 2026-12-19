@@ -249,6 +249,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
             }).ToArray();
 
             var lockSet = await existencias.BloquearYValidarExistenciasAsync(demandas, esDeduccion: true);
+            lockSet.ExigirStockFueraDeCuarentena();
             var ahora = DateTime.UtcNow;
             var nombreReserva = await GenerarNumeroReservaAsync(reservas, ahora);
             var reserva = new ReservaInventario

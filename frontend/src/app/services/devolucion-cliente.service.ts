@@ -5,6 +5,8 @@ import { environment } from '../../environments/environment';
 import { ApiResponse, PagedResult } from '../core/models/api-response.model';
 import {
   CreateDevolucionCliente,
+  ConfirmarDevolucionFisica,
+  OpcionesDevolucionFisica,
   DevolucionCliente,
   DevolucionClienteFiltro
 } from '../core/models/devolucion-cliente.model';
@@ -33,8 +35,12 @@ export class DevolucionClienteService {
     return this.http.post<ApiResponse<DevolucionCliente>>(this.apiUrl, value, { headers });
   }
 
-  confirmar(id: number): Observable<ApiResponse<DevolucionCliente>> {
-    return this.http.post<ApiResponse<DevolucionCliente>>(`${this.apiUrl}/${id}/confirmar`, {});
+  opcionesFisicas(id: number): Observable<ApiResponse<OpcionesDevolucionFisica>> {
+    return this.http.get<ApiResponse<OpcionesDevolucionFisica>>(`${this.apiUrl}/${id}/opciones-fisicas`);
+  }
+
+  confirmar(id: number, solicitud?: ConfirmarDevolucionFisica): Observable<ApiResponse<DevolucionCliente>> {
+    return this.http.post<ApiResponse<DevolucionCliente>>(`${this.apiUrl}/${id}/confirmar`, solicitud ?? {});
   }
 
   anular(id: number, motivo: string): Observable<ApiResponse<DevolucionCliente>> {

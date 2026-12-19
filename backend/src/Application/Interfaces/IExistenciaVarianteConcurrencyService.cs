@@ -1,4 +1,6 @@
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Application.Interfaces;
 
@@ -35,6 +37,13 @@ public sealed class InventarioExistenciaLockSet
 
     public IReadOnlyDictionary<InventarioExistenciaClave, ExistenciaVariante> Existencias { get; }
     public IReadOnlyList<InventarioDemandaExistencia> Demandas { get; }
+
+    /// <summary>La custodia física en Cuarentena no se puede comprometer ni facturar.</summary>
+    public void ExigirStockFueraDeCuarentena()
+    {
+        if (Existencias.Values.Any(x => x.Almacen?.Tipo == TipoAlmacen.Cuarentena))
+            throw new BusinessRuleException("Las existencias en Cuarentena no están disponibles para venta ni reserva.");
+    }
 }
 
 public interface IExistenciaVarianteConcurrencyService

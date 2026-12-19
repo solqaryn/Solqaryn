@@ -64,3 +64,39 @@ public sealed class AnularDevolucionClienteDto
 {
     public string Motivo { get; set; } = string.Empty;
 }
+
+public enum DisposicionFisicaDevolucionCliente
+{
+    Apta = 1,
+    Cuarentena = 2
+}
+
+public sealed class ConfirmarDevolucionClienteFisicaDto
+{
+    public List<DisposicionLineaDevolucionClienteDto> Lineas { get; set; } = new();
+}
+
+public sealed class DisposicionLineaDevolucionClienteDto
+{
+    public int DevolucionDetalleId { get; set; }
+    public DisposicionFisicaDevolucionCliente Disposicion { get; set; }
+    public int Cantidad { get; set; }
+    public int? AlmacenCuarentenaId { get; set; }
+    public int? UbicacionCuarentenaId { get; set; }
+    public List<PartidaDevolucionClienteDto> Partidas { get; set; } = new();
+}
+
+public sealed class PartidaDevolucionClienteDto
+{
+    public int PartidaSalidaId { get; set; }
+    public int Cantidad { get; set; }
+}
+
+public sealed record OpcionesDevolucionClienteFisicaDto(bool Habilitada,
+    IReadOnlyList<OrigenDevolucionClienteDto> Lineas, IReadOnlyList<AlmacenCuarentenaDevolucionDto> Cuarentenas);
+public sealed record OrigenDevolucionClienteDto(int DetalleId, int Cantidad, string AlmacenOrigen,
+    string? UbicacionOrigen, bool RequiereTraza, IReadOnlyList<OpcionPartidaDevolucionDto> Partidas);
+public sealed record OpcionPartidaDevolucionDto(int PartidaId, string? Lote, string? Serie, int CantidadRestante);
+public sealed record AlmacenCuarentenaDevolucionDto(int AlmacenId, string Nombre,
+    IReadOnlyList<UbicacionCuarentenaDevolucionDto> Ubicaciones);
+public sealed record UbicacionCuarentenaDevolucionDto(int UbicacionId, string Nombre);

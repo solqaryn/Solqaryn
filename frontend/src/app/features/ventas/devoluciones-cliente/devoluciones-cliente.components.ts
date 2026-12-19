@@ -17,6 +17,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import {
   CreateDevolucionCliente,
+  ConfirmarDevolucionFisica,
+  OpcionLineaDevolucionCliente,
+  OpcionesDevolucionFisica,
   DevolucionCliente,
   EstadoDevolucionCliente,
   TipoResolucionDevolucionCliente
@@ -224,13 +227,63 @@ export class DevolucionClienteFormComponent implements OnInit {
   volver():void { if(!this.saving()) void this.router.navigate(['/devoluciones-clientes']); }
 }
 
+interface DestinoDevolucionEdicion {
+  detalleId: number; disposicion: number; cantidad: number;
+  almacen: number; ubicacion: number; partidas: Record<number, number>;
+}
+
 @Component({
   selector:'app-devolucion-cliente-detail',standalone:true,imports:[...UI,RouterLink,FeedbackStateComponent],
   template:`<section class="page-shell">@if(loading()){<app-feedback-state type="loading" title="Cargando devolución de cliente"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/devoluciones-clientes">Volver</a></app-feedback-state>}@else if(item();as d){<header class="page-header"><div><p class="eyebrow">Ventas</p><h1>Devolución #{{d.id}}</h1><p>Venta #{{d.ventaId}} · Estado {{estadoNombre(d.estado)}}</p></div><a mat-stroked-button routerLink="/devoluciones-clientes"><mat-icon>arrow_back</mat-icon>Volver</a></header><mat-card><mat-card-content><div class="summary"><div><small>Factura</small><strong>{{d.facturaId?'#'+d.facturaId:'Sin factura asociada'}}</strong></div><div><small>Monto referencia</small><strong>{{d.montoReferencia|number:'1.2-2'}}</strong></div><div><small>Creada</small><strong>{{d.fechaCreacion|date:'short'}}</strong></div></div><p>{{d.observaciones||'Sin observaciones.'}}</p><div class="table-wrap"><table><thead><tr><th>Detalle venta</th><th>Producto</th><th>Cantidad</th><th>Resolución</th><th>Monto ref.</th></tr></thead><tbody>@for(x of d.detalles;track x.id){<tr><td>#{{x.ventaDetalleId}}</td><td>{{x.productoNombreSnapshot||('Producto #'+x.productoId)}}</td><td>{{x.cantidad}}</td><td>{{resolucionNombre(x.resolucion)}}</td><td>{{x.montoReferencia|number:'1.2-2'}}</td></tr>}</tbody></table></div>
-  @if((esBorrador(d.estado)&&puedeConfirmar())||(esConfirmada(d.estado)&&puedeAnular())){<div class="actions">@if(esBorrador(d.estado)&&puedeConfirmar()){<button mat-flat-button type="button" (click)="confirmar()" [disabled]="acting()" data-testid="confirmar-devolucion-cliente"><mat-icon>check_circle</mat-icon>Confirmar</button>}@if(esConfirmada(d.estado)&&puedeAnular()){<mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput [value]="motivo" (input)="motivo=$any($event.target).value"></mat-form-field><button mat-stroked-button type="button" (click)="anular()" [disabled]="acting()||!motivo.trim()"><mat-icon>cancel</mat-icon>Anular</button>}</div>}
+  @if(opcionesError()){<p class="error" role="alert">{{opcionesError()}}</p>}
+  @if(opciones();as opcionesFisicas){<section class="disposiciones" aria-labelledby="destino-devolucion">
+    <h2 id="destino-devolucion">Destino físico de la devolución</h2>
+    <p>Lo apto vuelve a la ubicación de salida. En Cuarentena el saldo no se puede vender ni reservar.</p>
+    @for(l of opcionesFisicas.lineas;track l.detalleId){
+      <fieldset>
+        <legend>Detalle #{{l.detalleId}} · {{l.cantidad}} unidades</legend>
+        <p>Salida: {{l.almacenOrigen}}{{l.ubicacionOrigen ? ' / '+l.ubicacionOrigen : ''}}</p>
+        @for(r of filasDetalle(l.detalleId);track r){
+          <div class="destinos-grid">
+            <label>Disposición<select [value]="r.disposicion" [disabled]="acting()"
+                (change)="cambiarDisposicion(r, $any($event.target).value)">
+              <option value="0">Selecciona una disposición</option><option value="1">Apta para venta</option>
+              <option value="2">Cuarentena</option></select></label>
+            <label>Cantidad<input type="number" min="1" [max]="l.cantidad" [value]="r.cantidad"
+                [disabled]="acting()" (input)="r.cantidad=entero($any($event.target).value)"></label>
+            @if(r.disposicion===2){
+              <label>Almacén de Cuarentena<select [value]="r.almacen" [disabled]="acting()"
+                  (change)="r.almacen=entero($any($event.target).value);r.ubicacion=0">
+                <option value="0">Selecciona un almacén</option>
+                @for(a of opcionesFisicas.cuarentenas;track a.almacenId){<option [value]="a.almacenId">{{a.nombre}}</option>}
+              </select></label>
+              @if(r.almacen){<label>Ubicación<select [value]="r.ubicacion" [disabled]="acting()"
+                  (change)="r.ubicacion=entero($any($event.target).value)">
+                <option value="0">Raíz del almacén</option>
+                @for(u of ubicaciones(r.almacen);track u.ubicacionId){<option [value]="u.ubicacionId">{{u.nombre}}</option>}
+              </select></label>}
+            }
+          </div>
+          @if(l.requiereTraza){<div class="destinos-grid">@for(p of l.partidas;track p.partidaId){
+            <label>{{p.serie ? 'Serie '+p.serie : 'Lote '+p.lote}}<input type="number" min="0" [max]="p.cantidadRestante"
+              [value]="r.partidas[p.partidaId]||0" [disabled]="acting()"
+              (input)="r.partidas[p.partidaId]=entero($any($event.target).value)"></label>
+          }</div>}
+          @if(filasDetalle(l.detalleId).length>1){<button mat-button type="button" [disabled]="acting()"
+            (click)="quitarDestino(r)">Quitar destino</button>}
+        }
+        @if(l.cantidad>1){<button mat-button type="button" [disabled]="acting()||filasDetalle(l.detalleId).length>=l.cantidad"
+          (click)="agregarDestino(l)">Separar unidades en otro destino</button>}
+      </fieldset>
+    }
+    <div class="actions"><button mat-button type="button" [disabled]="acting()" (click)="limpiarOpciones()">Volver</button>
+      <button mat-flat-button type="button" data-testid="confirmar-devolucion-fisica" [disabled]="acting()||!payloadFisico()"
+        (click)="confirmarFisica()">Confirmar destino y devolución</button></div>
+  </section>}
+  @if((esBorrador(d.estado)&&puedeConfirmar()&&!opciones())||(esConfirmada(d.estado)&&puedeAnular())){<div class="actions">@if(esBorrador(d.estado)&&puedeConfirmar()&&!opciones()){<button mat-flat-button type="button" (click)="confirmar()" [disabled]="acting()" data-testid="confirmar-devolucion-cliente"><mat-icon>check_circle</mat-icon>Confirmar</button>}@if(esConfirmada(d.estado)&&puedeAnular()){<mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput [value]="motivo" (input)="motivo=$any($event.target).value"></mat-form-field><button mat-stroked-button type="button" (click)="anular()" [disabled]="acting()||!motivo.trim()"><mat-icon>cancel</mat-icon>Anular</button>}</div>}
   </mat-card-content></mat-card>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles:[`.page-shell{display:grid;gap:1rem;max-width:1080px;margin:0 auto}.page-header,.summary,.actions{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.summary{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:1rem}.summary div{display:grid}.state{min-height:120px;display:flex;gap:.75rem;align-items:center;justify-content:center}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.75rem;border-bottom:1px solid rgba(127,127,127,.2);text-align:left}.actions{align-items:center;justify-content:flex-end;margin-top:1rem}@media(max-width:680px){.page-header,.actions{flex-direction:column}.summary{grid-template-columns:1fr}}`]
+  styles:[`.page-shell{display:grid;gap:1rem;max-width:1080px;margin:0 auto}.page-header,.summary,.actions{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.summary{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:1rem}.summary div{display:grid}.state{min-height:120px;display:flex;gap:.75rem;align-items:center;justify-content:center}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.75rem;border-bottom:1px solid rgba(127,127,127,.2);text-align:left}.actions{align-items:center;justify-content:flex-end;margin-top:1rem}.disposiciones{display:grid;gap:.75rem;margin-top:1rem}.disposiciones fieldset{min-inline-size:0;border:1px solid var(--mat-sys-outline-variant);border-radius:.5rem}.destinos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem}.destinos-grid label{display:grid;gap:.25rem;min-width:0}.destinos-grid select,.destinos-grid input{box-sizing:border-box;width:100%;min-height:2.5rem;color:inherit;background:var(--mat-sys-surface);border:1px solid var(--mat-sys-outline);border-radius:.3rem;padding:.3rem}@media(max-width:680px){.page-header,.actions{flex-direction:column}.summary{grid-template-columns:1fr}}`]
 })
 export class DevolucionClienteDetailComponent implements OnInit {
   private readonly service = inject(DevolucionClienteService);
@@ -252,10 +305,14 @@ export class DevolucionClienteDetailComponent implements OnInit {
   readonly error = this.consulta.error;
   readonly reintentable = this.consulta.reintentable;
   motivo = '';
+  readonly opciones = signal<OpcionesDevolucionFisica | null>(null);
+  readonly opcionesError = signal('');
+  private destinos: DestinoDevolucionEdicion[] = [];
 
   ngOnInit(): void {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => {
       this.motivo = '';
+      this.limpiarOpciones();
       this.consulta.cargar(p.get('id'));
     });
   }
@@ -268,8 +325,91 @@ export class DevolucionClienteDetailComponent implements OnInit {
     if (!d || !this.puedeConfirmar() || !this.esBorrador(d.estado)) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
-    this.service.confirmar(d.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: r => { this.consulta.aplicarAccion(version,r); this.consulta.terminarAccion(version); },
+    this.opcionesError.set('');
+    let recibida = false;
+    this.service.opcionesFisicas(d.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => {
+        recibida = true;
+        if (!this.consulta.vigente(version)) return;
+        if (r.success && r.data?.habilitada === false) {
+          this.enviarConfirmacion(d.id, version);
+          return;
+        }
+        const opciones = r.data;
+        if (!r.success || !opciones || !Array.isArray(opciones.lineas) ||
+            !Array.isArray(opciones.cuarentenas) || opciones.lineas.length !== d.detalles.length ||
+            opciones.lineas.some(l => !d.detalles.some(det => l.detalleId===det.id && l.cantidad===det.cantidad))) {
+          this.opcionesError.set('No fue posible verificar los destinos de esta devolución.');
+        } else {
+          this.destinos = opciones.lineas.map(l => ({
+            detalleId:l.detalleId, disposicion:0, cantidad:l.cantidad, almacen:0, ubicacion:0, partidas:{}
+          }));
+          this.opciones.set(opciones);
+        }
+        this.consulta.terminarAccion(version);
+      },
+      error: () => {
+        if (!this.consulta.vigente(version)) return;
+        this.opcionesError.set('No fue posible consultar la ubicación y las partidas originales. No se envió la confirmación.');
+        this.consulta.terminarAccion(version);
+      },
+      complete: () => {
+        if (recibida || !this.consulta.vigente(version)) return;
+        this.opcionesError.set('No llegaron los destinos de esta devolución.');
+        this.consulta.terminarAccion(version);
+      }
+    });
+  }
+  confirmarFisica(): void {
+    const d = this.item(), payload = this.payloadFisico();
+    if (!d || !payload || !this.puedeConfirmar() || !this.esBorrador(d.estado)) return;
+    const version = this.consulta.iniciarAccion();
+    if (version !== null) this.enviarConfirmacion(d.id, version, payload);
+  }
+  limpiarOpciones(): void { this.opciones.set(null); this.opcionesError.set(''); this.destinos = []; }
+  filasDetalle(id: number): DestinoDevolucionEdicion[] { return this.destinos.filter(x => x.detalleId===id); }
+  ubicaciones(almacen: number) { return this.opciones()?.cuarentenas.find(x => x.almacenId===almacen)?.ubicaciones ?? []; }
+  entero(v: string): number { const n=Number(v); return Number.isSafeInteger(n)&&n>=0?n:0; }
+  cambiarDisposicion(r: DestinoDevolucionEdicion, v: string): void {
+    r.disposicion=this.entero(v); r.almacen=0; r.ubicacion=0;
+  }
+  agregarDestino(l: OpcionLineaDevolucionCliente): void {
+    if (this.filasDetalle(l.detalleId).length<l.cantidad)
+      this.destinos.push({detalleId:l.detalleId,disposicion:0,cantidad:0,almacen:0,ubicacion:0,partidas:{}});
+  }
+  quitarDestino(r: DestinoDevolucionEdicion): void {
+    if (this.filasDetalle(r.detalleId).length>1) this.destinos=this.destinos.filter(x=>x!==r);
+  }
+  payloadFisico(): ConfirmarDevolucionFisica | null {
+    const opciones=this.opciones();
+    if (!opciones) return null;
+    const lineas: ConfirmarDevolucionFisica['lineas']=[];
+    for (const l of opciones.lineas) {
+      const filas=this.filasDetalle(l.detalleId);
+      const partidas=new Map<number,number>();
+      if (!filas.length || filas.reduce((s,r)=>s+r.cantidad,0)!==l.cantidad) return null;
+      for (const r of filas) {
+        if (r.cantidad<=0 || (r.disposicion!==1&&r.disposicion!==2)) return null;
+        if (r.disposicion===2 && (!opciones.cuarentenas.some(a=>a.almacenId===r.almacen) ||
+            (r.ubicacion!==0&&!this.ubicaciones(r.almacen).some(u=>u.ubicacionId===r.ubicacion)))) return null;
+        const seleccion=l.partidas.flatMap(p=>{
+          const n=r.partidas[p.partidaId]??0;
+          if (n<=0) return [];
+          partidas.set(p.partidaId,(partidas.get(p.partidaId)??0)+n);
+          return [{partidaSalidaId:p.partidaId,cantidad:n}];
+        });
+        if (l.requiereTraza && seleccion.reduce((s,p)=>s+p.cantidad,0)!==r.cantidad) return null;
+        lineas.push({devolucionDetalleId:l.detalleId,disposicion:r.disposicion,cantidad:r.cantidad,
+          almacenCuarentenaId:r.disposicion===2?r.almacen:null,ubicacionCuarentenaId:r.disposicion===2?r.ubicacion||null:null,
+          partidas:seleccion});
+      }
+      if (l.partidas.some(p=>(partidas.get(p.partidaId)??0)>p.cantidadRestante)) return null;
+    }
+    return lineas.length ? {lineas} : null;
+  }
+  private enviarConfirmacion(id: number, version: number, payload?: ConfirmarDevolucionFisica): void {
+    this.service.confirmar(id,payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => { if (this.consulta.aplicarAccion(version,r)) this.limpiarOpciones(); this.consulta.terminarAccion(version); },
       error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
       complete: () => {
         if (this.consulta.vigente(version) && this.acting()) {

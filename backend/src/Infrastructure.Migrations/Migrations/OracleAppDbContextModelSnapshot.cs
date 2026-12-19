@@ -14665,7 +14665,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasKey("Id");
                     b.HasIndex("EmpresaId", "PartidaTrazabilidadComercialId", "Etapa", "DetalleOrigenId").IsUnique().HasDatabaseName("UX_TransicionTraza_Origen");
                     b.HasIndex("MovimientoInventarioId");
-                    b.ToTable("TransicionesTrazabilidadComercial", null, t => t.HasCheckConstraint("CK_TransicionTraza_Origen", "Cantidad > 0 AND DetalleOrigenId > 0 AND ((Etapa IN (1, 4, 5, 6, 7, 8) AND MovimientoInventarioId IS NOT NULL) OR (Etapa IN (2, 3) AND MovimientoInventarioId IS NULL))"));
+                    b.ToTable("TransicionesTrazabilidadComercial", null, t => t.HasCheckConstraint("CK_TransicionTraza_Origen", "Cantidad > 0 AND DetalleOrigenId > 0 AND ((Etapa IN (1, 4, 5, 6, 7, 8, 9, 10, 11, 12) AND MovimientoInventarioId IS NOT NULL) OR (Etapa IN (2, 3) AND MovimientoInventarioId IS NULL)) AND (Etapa NOT IN (9, 10, 11, 12) OR (DetalleSalidaOriginalId IS NOT NULL AND DetalleReservaId IS NULL))"));
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.PartidaTrazabilidadComercial", b =>
@@ -14705,6 +14705,8 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasForeignKey("MovimientoInventarioId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
+
+            BuildQaDevolucionCliente(modelBuilder);
 
 #pragma warning restore 612, 618
         }

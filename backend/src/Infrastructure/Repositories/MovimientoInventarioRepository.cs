@@ -46,6 +46,7 @@ public class MovimientoInventarioRepository : IMovimientoInventarioRepository
         movimiento.TransferenciaInventarioId = origen.TransferenciaInventarioId;
         movimiento.RecepcionCompraId = origen.RecepcionCompraId;
         movimiento.DevolucionProveedorId = origen.DevolucionProveedorId;
+        movimiento.DevolucionClienteId = origen.DevolucionClienteId;
         movimiento.CorrelationId = string.IsNullOrWhiteSpace(movimiento.CorrelationId)
             ? CrearCorrelationIdCompatibilidad(movimiento.ReferenciaTipo, origen.DocumentoId)
             : NormalizarCorrelationId(movimiento.CorrelationId);
@@ -63,6 +64,7 @@ public class MovimientoInventarioRepository : IMovimientoInventarioRepository
         TipoOrigenMovimientoInventario.TransferenciaInventario => "TransferenciaInventario",
         TipoOrigenMovimientoInventario.RecepcionCompra => "RecepcionCompra",
         TipoOrigenMovimientoInventario.DevolucionProveedor => "DevolucionProveedor",
+        TipoOrigenMovimientoInventario.DevolucionCliente => "DevolucionCliente",
         _ => throw new InvalidOperationException($"Origen de inventario no soportado: {origen.Tipo}.")
     };
 
@@ -137,6 +139,7 @@ public class MovimientoInventarioRepository : IMovimientoInventarioRepository
                 "ajusteinventario" or "ajuste" => filter.OrigenId.HasValue ? query.Where(m => m.AjusteInventarioId == filter.OrigenId.Value) : query.Where(m => m.AjusteInventarioId != null),
                 "transferenciainventario" or "transferencia" => filter.OrigenId.HasValue ? query.Where(m => m.TransferenciaInventarioId == filter.OrigenId.Value) : query.Where(m => m.TransferenciaInventarioId != null),
                 "recepcioncompra" or "recepcion" => filter.OrigenId.HasValue ? query.Where(m => m.RecepcionCompraId == filter.OrigenId.Value) : query.Where(m => m.RecepcionCompraId != null),
+                "devolucioncliente" => filter.OrigenId.HasValue ? query.Where(m => m.DevolucionClienteId == filter.OrigenId.Value) : query.Where(m => m.DevolucionClienteId != null),
                 "devolucionproveedor" => filter.OrigenId.HasValue ? query.Where(m => m.DevolucionProveedorId == filter.OrigenId.Value) : query.Where(m => m.DevolucionProveedorId != null),
                 _ => query.Where(_ => false)
             };
@@ -144,7 +147,7 @@ public class MovimientoInventarioRepository : IMovimientoInventarioRepository
         else if (filter.OrigenId.HasValue)
         {
             var origenId = filter.OrigenId.Value;
-            query = query.Where(m => m.CompraId == origenId || m.VentaId == origenId || m.ConsumoInsumoId == origenId || m.AjusteInventarioId == origenId || m.TransferenciaInventarioId == origenId || m.RecepcionCompraId == origenId || m.DevolucionProveedorId == origenId);
+            query = query.Where(m => m.CompraId == origenId || m.VentaId == origenId || m.ConsumoInsumoId == origenId || m.AjusteInventarioId == origenId || m.TransferenciaInventarioId == origenId || m.RecepcionCompraId == origenId || m.DevolucionProveedorId == origenId || m.DevolucionClienteId == origenId);
         }
         if (filter.Desde.HasValue) query = query.Where(m => m.Fecha >= filter.Desde.Value);
         if (filter.Hasta.HasValue) query = query.Where(m => m.Fecha <= filter.Hasta.Value);
@@ -176,8 +179,10 @@ public class MovimientoInventarioRepository : IMovimientoInventarioRepository
         if (ids.Count == 0) return new Dictionary<int, MovimientoInventarioOrigenPersistido>();
         if (!_context.Database.IsRelational())
         {
-            var legacy = await _context.MovimientosInventario.AsNoTracking().Where(m => ids.Contains(m.Id)).Select(m => new { m.Id, m.ReferenciaTipo, m.ReferenciaId, m.TransferenciaInventarioId, m.RecepcionCompraId, m.DevolucionProveedorId }).ToListAsync();
-            return legacy.ToDictionary(m => m.Id, m => m.DevolucionProveedorId.HasValue
+            var legacy = await _context.MovimientosInventario.AsNoTracking().Where(m => ids.Contains(m.Id)).Select(m => new { m.Id, m.ReferenciaTipo, m.ReferenciaId, m.TransferenciaInventarioId, m.RecepcionCompraId, m.DevolucionProveedorId, m.DevolucionClienteId }).ToListAsync();
+            return legacy.ToDictionary(m => m.Id, m => m.DevolucionClienteId.HasValue
+                ? new MovimientoInventarioOrigenPersistido(m.Id, null, null, null, null, null, null, null, m.DevolucionClienteId)
+                : m.DevolucionProveedorId.HasValue
                 ? new MovimientoInventarioOrigenPersistido(m.Id, null, null, null, null, null, null, m.DevolucionProveedorId)
                 : m.RecepcionCompraId.HasValue
                 ? new MovimientoInventarioOrigenPersistido(m.Id, null, null, null, null, null, m.RecepcionCompraId)
@@ -185,13 +190,13 @@ public class MovimientoInventarioRepository : IMovimientoInventarioRepository
                     ? new MovimientoInventarioOrigenPersistido(m.Id, null, null, null, null, m.TransferenciaInventarioId)
                     : CrearOrigenCompatibilidadNoRelacional(m.Id, m.ReferenciaTipo, m.ReferenciaId));
         }
-        var movimientos = await _context.MovimientosInventario.AsNoTracking().Where(m => ids.Contains(m.Id)).Select(m => new { m.Id, m.CompraId, m.VentaId, m.ConsumoInsumoId, m.AjusteInventarioId, m.TransferenciaInventarioId, m.RecepcionCompraId, m.DevolucionProveedorId }).ToListAsync();
+        var movimientos = await _context.MovimientosInventario.AsNoTracking().Where(m => ids.Contains(m.Id)).Select(m => new { m.Id, m.CompraId, m.VentaId, m.ConsumoInsumoId, m.AjusteInventarioId, m.TransferenciaInventarioId, m.RecepcionCompraId, m.DevolucionProveedorId, m.DevolucionClienteId }).ToListAsync();
         var resultado = new Dictionary<int, MovimientoInventarioOrigenPersistido>(movimientos.Count);
         foreach (var movimiento in movimientos)
         {
-            var cantidadOrigenes = (movimiento.CompraId.HasValue ? 1 : 0) + (movimiento.VentaId.HasValue ? 1 : 0) + (movimiento.ConsumoInsumoId.HasValue ? 1 : 0) + (movimiento.AjusteInventarioId.HasValue ? 1 : 0) + (movimiento.TransferenciaInventarioId.HasValue ? 1 : 0) + (movimiento.RecepcionCompraId.HasValue ? 1 : 0) + (movimiento.DevolucionProveedorId.HasValue ? 1 : 0);
+            var cantidadOrigenes = (movimiento.CompraId.HasValue ? 1 : 0) + (movimiento.VentaId.HasValue ? 1 : 0) + (movimiento.ConsumoInsumoId.HasValue ? 1 : 0) + (movimiento.AjusteInventarioId.HasValue ? 1 : 0) + (movimiento.TransferenciaInventarioId.HasValue ? 1 : 0) + (movimiento.RecepcionCompraId.HasValue ? 1 : 0) + (movimiento.DevolucionProveedorId.HasValue ? 1 : 0) + (movimiento.DevolucionClienteId.HasValue ? 1 : 0);
             if (cantidadOrigenes > 1) throw new InvalidOperationException($"El movimiento {movimiento.Id} tiene más de un origen tipado persistido.");
-            resultado[movimiento.Id] = new MovimientoInventarioOrigenPersistido(movimiento.Id, movimiento.CompraId, movimiento.VentaId, movimiento.ConsumoInsumoId, movimiento.AjusteInventarioId, movimiento.TransferenciaInventarioId, movimiento.RecepcionCompraId, movimiento.DevolucionProveedorId);
+            resultado[movimiento.Id] = new MovimientoInventarioOrigenPersistido(movimiento.Id, movimiento.CompraId, movimiento.VentaId, movimiento.ConsumoInsumoId, movimiento.AjusteInventarioId, movimiento.TransferenciaInventarioId, movimiento.RecepcionCompraId, movimiento.DevolucionProveedorId, movimiento.DevolucionClienteId);
         }
         return resultado;
     }

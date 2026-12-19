@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-def canonical_supplier_checks(local_mode, migration_source, contract_source):
+def canonical_supplier_checks(local_mode, migration_source, contract_source, cliente_checks=None):
     """Materialize only the approved checks in a loopback disposable schema."""
     checks = {}
     for name, start in (
@@ -25,6 +25,8 @@ def canonical_supplier_checks(local_mode, migration_source, contract_source):
                 "Supplier CHECK source mismatch: " + name)
         checks[name] = values[0].strip()
 
+    if cliente_checks:
+        checks.update(cliente_checks)
     password = os.environ.get("LOCAL_MYSQL_PASSWORD", "") if local_mode else "solqaryn-ci-qa-v8-reference-only"
     require(password == ("solqaryn-ci-qa-disposable-only" if local_mode else "solqaryn-ci-qa-v8-reference-only"),
             "Supplier disposable reference credential mismatch")
@@ -48,18 +50,46 @@ def canonical_supplier_checks(local_mode, migration_source, contract_source):
                    "AlmacenId", "ProductoVarianteId", "StockAnterior", "StockNuevo", "Cantidad")
         columns = ",".join(f"`{column}` int NULL" for column in numeric)
         columns += ",ReferenciaTipo varchar(150),Tipo varchar(30),CorrelationId varchar(150)"
-        first, second, third = checks
-        # Aiven applied this migration through a latin1 session. Use the same
-        # session encoding for its strictly ASCII source literals; compare exact metadata.
-        local_query(f"SET NAMES latin1; USE {scratch}; CREATE TABLE MovimientosInventario ({columns}, "
-                    f"CONSTRAINT `{first}` CHECK ({checks[first]}), CONSTRAINT `{second}` CHECK ({checks[second]}));"
+        if cliente_checks:
+            columns += ",DevolucionClienteId int NULL"
+        third = "CK_TransicionTraza_Origen"
+        mov_checks = ",".join(f"CONSTRAINT `{nombre}` CHECK ({sql})" for nombre,sql in checks.items() if nombre != third)
+        # The approved migration literals are ASCII; reproduce the metadata
+        # using the same local-only canonical reference.
+        local_query(f"SET NAMES latin1; USE {scratch}; CREATE TABLE MovimientosInventario ({columns}, {mov_checks});"
                     "CREATE TABLE TransicionesTrazabilidadComercial (Cantidad int, DetalleOrigenId int, Etapa int, "
-                    f"MovimientoInventarioId int, CONSTRAINT `{third}` CHECK ({checks[third]}));")
+                    "MovimientoInventarioId int, DetalleSalidaOriginalId int, DetalleReservaId int, "
+                    f"CONSTRAINT `{third}` CHECK ({checks[third]}));")
         rows = local_query(f"SELECT CONCAT(CONSTRAINT_NAME,':',HEX(CHECK_CLAUSE)) FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS "
                            f"WHERE CONSTRAINT_SCHEMA='{scratch}' ORDER BY CONSTRAINT_NAME;")
-        require(len(rows) == 3 and all(re.fullmatch(r"[A-Za-z0-9_]+:(?:[0-9A-F]{2})+", row) for row in rows),
+        require(len(rows) == len(checks) and all(re.fullmatch(r"[A-Za-z0-9_]+:(?:[0-9A-F]{2})+", row) for row in rows),
                 "Supplier CHECK canonical reference incomplete")
-        return dict(row.split(":", 1) for row in rows)
+        expected = dict(row.split(":", 1) for row in rows)
+        if cliente_checks:
+            # The P2 ALTER rebuilds pre-existing movement CHECK metadata. Canonicalize
+            # the immutable supplier CHECK independently with MySQL's observed
+            # target charset; do not
+            # accept interchangeable collations or arbitrary changes to the clause.
+            supplier = "CK_MovInv_DevolucionProveedor_Origen"
+            rebuilt = "CK_QaReference_SupplierRebuild"
+            supplier_columns = columns.removesuffix(",DevolucionClienteId int NULL")
+            local_query(f"SET NAMES utf8mb4; USE {scratch}; "
+                        f"CREATE TABLE SupplierCheckRebuild ({supplier_columns}, "
+                        f"CONSTRAINT `{rebuilt}` CHECK ({checks[supplier]}));")
+            reference = local_query("SELECT HEX(c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t "
+                                    "JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON t.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA "
+                                    "AND t.CONSTRAINT_NAME=c.CONSTRAINT_NAME "
+                                    f"WHERE t.TABLE_SCHEMA='{scratch}' AND t.TABLE_NAME='SupplierCheckRebuild' "
+                                    f"AND t.CONSTRAINT_NAME='{rebuilt}' AND t.CONSTRAINT_TYPE='CHECK' AND t.ENFORCED='YES';")
+            original = bytes.fromhex(expected[supplier]).decode("ascii")
+            require(len(reference)==1
+                    and original.count(r"_latin1\'Salida\'")==1 and original.count(r"_latin1\'Entrada\'")==1,
+                    "Supplier CHECK rebuild reference not independently established")
+            converted = original.replace(r"_latin1\'Salida\'", r"_utf8mb4\'Salida\'").replace(r"_latin1\'Entrada\'", r"_utf8mb4\'Entrada\'")
+            require(bytes.fromhex(reference[0]).decode("ascii")==converted,
+                    "Supplier CHECK rebuild changed more than the two charset introducers")
+            expected[supplier] = reference[0]
+        return expected
     finally:
         local_query(f"DROP DATABASE {scratch};")
 
@@ -508,6 +538,16 @@ supplier_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE Migr
 require(supplier_marker in ("0", "1") and (supplier_marker == "0" or p3_marker == "1"),
         "Supplier-return marker or predecessor mismatch")
 history += int(supplier_marker)
+cliente_migration = "20261219153000_QaDevolucionClienteReingreso"
+cliente_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{cliente_migration}'")
+require(cliente_marker in ("0","1") and (cliente_marker=="0" or supplier_marker=="1"),
+        "Customer-return marker or predecessor mismatch")
+history += int(cliente_marker)
+cliente_tabla = "ReingresosFisicosDevolucionCliente"
+cliente_col = query("SELECT CONCAT(COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionClienteId'")
+cliente_ledger = query(f"SELECT ENGINE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{cliente_tabla}'")
+require((cliente_col,cliente_ledger) == ((["int:YES:"],["InnoDB"]) if cliente_marker=="1" else ([],[])),
+        "Unrecorded or incomplete customer-return schema delta")
 supplier_col = query("SELECT CONCAT(COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'")
 supplier_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',COALESCE(CAST(SUB_PART AS CHAR),'FULL'),':',IS_VISIBLE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND INDEX_NAME='UX_MovInv_DevolucionProveedor_Correlacion' ORDER BY SEQ_IN_INDEX")
 supplier_fk = query("SELECT CONCAT(k.ORDINAL_POSITION,':',k.COLUMN_NAME,':',k.REFERENCED_TABLE_NAME,':',k.REFERENCED_COLUMN_NAME,':',r.DELETE_RULE,':',r.UPDATE_RULE,':',IF(k.REFERENCED_TABLE_SCHEMA=DATABASE(),'LOCAL','FOREIGN')) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='MovimientosInventario' AND k.CONSTRAINT_NAME='FK_MovInv_DevolucionesProveedor_Origen' ORDER BY k.ORDINAL_POSITION")
@@ -518,13 +558,71 @@ if supplier_marker == "1":
             "Supplier-return FK mismatch")
     supplier_source = pathlib.Path(f"backend/src/Infrastructure.Migrations/Migrations/{supplier_migration}.cs").read_text()
     supplier_contract = pathlib.Path("backend/src/Infrastructure/Persistence/QaDevolucionProveedorPhysicalContract.cs").read_text()
-    expected_supplier = canonical_supplier_checks(not live, supplier_source, supplier_contract)
+    cliente_checks = None
+    if cliente_marker == "1":
+        cliente_source = pathlib.Path(f"backend/src/Infrastructure.Migrations/Migrations/{cliente_migration}.cs").read_text()
+        cliente_contract = pathlib.Path("backend/src/Infrastructure/Persistence/QaDevolucionClientePhysicalContract.cs").read_text()
+        original = re.findall(r'public const string ExclusividadOrigen = """(.*?)""";', supplier_contract, re.S)
+        origen = re.findall(r'public const string OrigenCliente = """(.*?)""";', cliente_contract, re.S)
+        trans = re.findall(r"ADD CONSTRAINT `CK_TransicionTraza_Origen` CHECK \(([^;]+)\);", cliente_source)
+        require(len(original)==len(origen)==len(trans)==1 and all(s.isascii() and ";" not in s for s in original+origen+trans),
+                "Customer-return CHECK source mismatch")
+        cliente_checks = {
+            "CK_MovimientosInventario_OrigenTipado_Exclusivo_N06":
+                f"(DevolucionClienteId IS NULL AND ({original[0]})) OR (DevolucionClienteId IS NOT NULL AND ({origen[0]}))",
+            "CK_TransicionTraza_Origen": trans[0],
+            "CK_MovInv_DevolucionCliente_Origen": origen[0],
+        }
+    expected_supplier = canonical_supplier_checks(not live, supplier_source, supplier_contract, cliente_checks)
     for table, name in (("MovimientosInventario", "CK_MovimientosInventario_OrigenTipado_Exclusivo_N06"),
                         ("MovimientosInventario", "CK_MovInv_DevolucionProveedor_Origen"),
                         ("TransicionesTrazabilidadComercial", "CK_TransicionTraza_Origen")):
         actual = query(f"SELECT HEX(c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON t.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{table}' AND t.CONSTRAINT_NAME='{name}' AND t.CONSTRAINT_TYPE='CHECK' AND t.ENFORCED='YES'")
         require(actual == [expected_supplier[name]], "Supplier-return enumerated CHECK mismatch: " + name)
     print("QA_FN01_SUPPLIER_PHYSICAL_EXACT=PASS column=1 index=1 fk=1 checks=3")
+    if cliente_marker == "1":
+        actual_cliente = scalar("SELECT HEX(c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON t.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='MovimientosInventario' AND t.CONSTRAINT_NAME='CK_MovInv_DevolucionCliente_Origen' AND t.ENFORCED='YES'")
+        require(actual_cliente == expected_supplier["CK_MovInv_DevolucionCliente_Origen"], "Customer-return movement CHECK mismatch")
+        cliente_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',COALESCE(CAST(SUB_PART AS CHAR),'FULL'),':',IS_VISIBLE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND INDEX_NAME='UX_MovInv_DevolucionCliente_Correlacion' ORDER BY SEQ_IN_INDEX")
+        require(cliente_idx==["1:DevolucionClienteId:0:BTREE:FULL:YES","2:CorrelationId:0:BTREE:FULL:YES"],"Customer-return movement index mismatch")
+        cliente_fk = query("SELECT CONCAT(k.COLUMN_NAME,':',k.REFERENCED_TABLE_NAME,':',k.REFERENCED_COLUMN_NAME,':',r.DELETE_RULE) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='MovimientosInventario' AND k.CONSTRAINT_NAME='FK_MovInv_DevolucionesCliente_Origen' AND k.REFERENCED_TABLE_SCHEMA=DATABASE()")
+        require(cliente_fk==["DevolucionClienteId:DevolucionesCliente:Id:RESTRICT"],"Customer-return movement FK mismatch")
+        body = re.search(rf"CREATE TABLE `{cliente_tabla}` \(\n(.+?)\n\s*\) ENGINE=InnoDB", cliente_source, re.S)
+        require(body is not None, "Customer-return ledger missing from migration source")
+        body = body.group(1)
+        expected_cols = sorted(n+":"+ty+":"+("YES" if nullable=="NULL" else "NO")+":"+("auto_increment" if extra else "")
+            for n,ty,nullable,extra in re.findall(r"^\s*`([A-Za-z0-9_]+)` (int|tinyint\(1\)|decimal\(18,4\)) (NOT NULL|NULL)( AUTO_INCREMENT)?,?\s*$",body,re.M))
+        require(len(expected_cols)==16,"Customer-return ledger column manifest incomplete")
+        actual_cols = query(f"SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{cliente_tabla}'")
+        require(sorted(actual_cols)==expected_cols,"Customer-return ledger column mismatch")
+        def cols(expr):
+            return ",".join(re.findall(r"`([A-Za-z0-9_]+)`",expr))
+        ledger_fk = sorted(":".join((name,cols(src),dest,cols(target),"RESTRICT"))
+            for name,src,dest,target in re.findall(r"CONSTRAINT `([^`]+)` FOREIGN KEY \(([^)]+)\) REFERENCES `([^`]+)` \(([^)]+)\) ON DELETE RESTRICT",body))
+        actual_fk = query(f"""SELECT CONCAT(k.CONSTRAINT_NAME,':',GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION),
+            ':',k.REFERENCED_TABLE_NAME,':',GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION),':',r.DELETE_RULE)
+          FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r
+            ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME
+          WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='{cliente_tabla}' AND k.REFERENCED_TABLE_SCHEMA=DATABASE()
+          GROUP BY k.CONSTRAINT_NAME,k.REFERENCED_TABLE_NAME,r.DELETE_RULE""")
+        require(len(ledger_fk)==11 and sorted(actual_fk)==ledger_fk, "Customer-return ledger FK mismatch")
+        ledger_checks = sorted(name+":"+re.sub(r"[`\s()]","",sql).lower()
+            for name, sql in re.findall(r"^\s*CONSTRAINT `([^`]+)` CHECK \((.+)\),?\s*$",body,re.M))
+        actual_checks = query(f"""SELECT CONCAT(t.CONSTRAINT_NAME,':',c.CHECK_CLAUSE)
+            FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c
+            ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
+            WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{cliente_tabla}' AND t.ENFORCED='YES' AND t.CONSTRAINT_TYPE='CHECK'""")
+        require(len(ledger_checks)==3 and sorted(re.sub(r"[`\s()]","",s).lower() for s in actual_checks)
+            == sorted(s.lower() for s in ledger_checks), "Customer-return ledger CHECK mismatch")
+        ledger_keys = query(f"""SELECT CONCAT(INDEX_NAME,':',NON_UNIQUE,':',GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX))
+          FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{cliente_tabla}'
+          GROUP BY INDEX_NAME,NON_UNIQUE""")
+        require({s for s in ledger_keys if ":0:" in s}==
+            {"PRIMARY:0:Id","UX_ReingresosCliente_TramoEntrada:0:DevolucionDetalleId,AsignacionCostoSalidaId,MovimientoEntradaId",
+             "UX_ReingresosCliente_CapaReingreso:0:CapaCostoReingresoId"} and
+            "IX_ReingresosCliente_SalidaActiva:1:EmpresaId,MovimientoSalidaId,MovimientoReversionId" in ledger_keys,
+            "Customer-return ledger indexes mismatch")
+        print("QA_FN02_CUSTOMER_PHYSICAL_EXACT=PASS movement-origin=1 ledger=1 fks=11 checks=3")
 else:
     require(not supplier_col and not supplier_idx and not supplier_fk and
             scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND CONSTRAINT_NAME='CK_MovInv_DevolucionProveedor_Origen'") == "0",
@@ -616,7 +714,7 @@ def digest(rows):
 expected_tables = "36b725a682b43d744509c8fd27a6ae54b6017d1c46e1301ee796f86f760e7489"
 expected_fks = "79f67fec9b5761f66cf93dbbcab3a7e7cfd769e132019e720e51d0317ef93b3c"
 expected_indexes = "3f91e8d03e2700329472bb3ee678c0f3d680495217d4cb4da48291351b3b90ec"
-base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME")
+base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente') ORDER BY TABLE_NAME")
 require(digest(base_tables) == expected_tables, "Baseline table topology changed")
 new_fks = {(t, "FK_QACT_"+t+"_Empresa") for t in tables} | {(e[0], e[5]) for e in edges}
 new_indexes = {(t, "UX_QACT_"+t+"_OwnerId") for t in tables} | {(e[0], e[4]) for e in edges} | {("ProductoVariantes","UX_QACT_Variante_Owner_Product_Id")}
@@ -649,10 +747,13 @@ if costeo_marker=="1":
 if supplier_marker == "1":
     new_fks.add(("MovimientosInventario", "FK_MovInv_DevolucionesProveedor_Origen"))
     new_indexes.add(("MovimientosInventario", "UX_MovInv_DevolucionProveedor_Correlacion"))
-fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
+if cliente_marker == "1":
+    new_fks.add(("MovimientosInventario", "FK_MovInv_DevolucionesCliente_Origen"))
+    new_indexes.add(("MovimientosInventario", "UX_MovInv_DevolucionCliente_Correlacion"))
+fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
-idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
+idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
 normalized = []
 for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")

@@ -53,6 +53,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
             if (transferencia.Estado != EstadoTransferenciaInventario.Aprobada)
                 throw new BusinessRuleException("Solo una transferencia aprobada puede despacharse.");
 
+            ValidarQueNoLiberaCuarentena(transferencia);
             AplicarDespacho(transferencia, dto);
             var lockSet = await _existencias.BloquearParaDespachoAsync(transferencia);
             var transiciones = await _existencias.AplicarDespachoCompletoAsync(lockSet, transferencia);
@@ -93,6 +94,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
             if (transferencia.Estado != EstadoTransferenciaInventario.EnTransito)
                 throw new BusinessRuleException("Solo una transferencia en tránsito puede recibirse.");
 
+            ValidarQueNoLiberaCuarentena(transferencia);
             AplicarRecepcion(transferencia, dto);
             if (transferencia.Detalles.Any(x => !x.RecepcionCerrada))
                 throw new BusinessRuleException("Todos los detalles deben cerrar su recepción antes de completar la transferencia.");
@@ -167,6 +169,13 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
         });
 
         return resultado is null ? null : Map(resultado);
+    }
+
+    private static void ValidarQueNoLiberaCuarentena(TransferenciaInventario transferencia)
+    {
+        if (transferencia.AlmacenOrigen?.Tipo == TipoAlmacen.Cuarentena &&
+            transferencia.AlmacenDestino?.Tipo != TipoAlmacen.Cuarentena)
+            throw new BusinessRuleException("Una transferencia no libera mercancía de Cuarentena a existencias operativas.");
     }
 
     private static void AplicarDespacho(

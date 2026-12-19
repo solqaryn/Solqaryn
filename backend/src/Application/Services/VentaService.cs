@@ -33,6 +33,8 @@ public partial class VentaService : IVentaService
     private readonly Func<IPedidoTrazabilidadComercial?>? _resolverIPedidoTrazabilidadComercial;
     private IPedidoTrazabilidadComercial? _trazabilidadPedido => _trazabilidadPedidoDirecta ?? _resolverIPedidoTrazabilidadComercial?.Invoke();
     private readonly IExistenciaVarianteConcurrencyService? _existenciasPedido;
+    private readonly IAlmacenRepository? _almacenes;
+    private readonly IDevolucionClienteRepository? _devoluciones;
     private readonly IPreparacionPedidoVentaRepository? _preparacionesPedido;
     private readonly ICosteoSalidaPedidoConfirmado? _costeoPedidoPredeterminado;
     private readonly Func<ICosteoSalidaPedidoConfirmado?>? _resolverICosteoSalidaPedidoConfirmado;
@@ -62,7 +64,9 @@ public partial class VentaService : IVentaService
         ICosteoSalidaPedidoConfirmado? costeoPedido = null,
         Func<ICosteoSalidaPedidoConfirmado?>? resolverICosteoSalidaPedidoConfirmado = null,
         IPedidoTrazabilidadComercial? trazabilidadPedido = null,
-        Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null)
+        Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null,
+        IAlmacenRepository? almacenes = null,
+        IDevolucionClienteRepository? devoluciones = null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -77,6 +81,8 @@ public partial class VentaService : IVentaService
         _trazabilidadPedidoDirecta = trazabilidadPedido;
         _resolverIPedidoTrazabilidadComercial = resolverIPedidoTrazabilidadComercial;
         _existenciasPedido = existenciasPedido;
+        _almacenes = almacenes;
+        _devoluciones = devoluciones;
         _preparacionesPedido = preparacionesPedido;
         _costeoPedidoPredeterminado = costeoPedido;
         _resolverICosteoSalidaPedidoConfirmado = resolverICosteoSalidaPedidoConfirmado;
@@ -224,6 +230,14 @@ public partial class VentaService : IVentaService
             if (venta.Detalles.Count == 0)
                 throw new BusinessRuleException("La venta debe tener al menos un producto para confirmarse.");
 
+            if (_almacenes is not null)
+                foreach (var idAlmacen in venta.Detalles.Select(d => d.AlmacenId).OfType<int>().Distinct().Order())
+                {
+                    var almacen = await _almacenes.GetByIdAsync(idAlmacen);
+                    if (almacen is null || almacen.Tipo == TipoAlmacen.Cuarentena)
+                        throw new BusinessRuleException("El almacén no está disponible para venta; Cuarentena no es vendible.");
+                }
+
             var fisico = _costeoPedido is null ? null : _existenciasPedido
                 ?? throw new InvalidOperationException("No está configurado el inventario físico de venta.");
             var llaves = fisico is null ? null : DocumentoInventarioFisico.Resolver(venta.Detalles
@@ -235,6 +249,7 @@ public partial class VentaService : IVentaService
             var inventario = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: true);
 
             var saldos = fisico is null ? null : await fisico.BloquearYValidarExistenciasAsync(llaves!);
+            saldos?.ExigirStockFueraDeCuarentena();
             if (saldos is not null && inventario.Variantes.Values.Any(v => v.RequiereTrazabilidad))
                 throw new BusinessRuleException("Las variantes trazables requieren un flujo con lote o serie.");
 
@@ -451,6 +466,8 @@ public partial class VentaService : IVentaService
             if (venta is null)
                 throw new ResourceNotFoundException($"Venta ID '{id}' no encontrada.");
 
+            if (_devoluciones is not null && await _devoluciones.TieneReingresoVigenteParaVentaAsync(venta.Id))
+                throw new BusinessRuleException("Anula primero las devoluciones físicas vigentes de esta venta.");
             if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
             {
                 if (_costeoPedido is null)

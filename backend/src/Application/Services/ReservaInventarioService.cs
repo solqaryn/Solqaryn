@@ -144,6 +144,7 @@ public sealed class ReservaInventarioService : IReservaInventarioService
             async (reserva, usuarioId, ahora) =>
             {
                 var lockSet = await BloquearReservaAsync(reserva, validarDisponible: true);
+                lockSet.ExigirStockFueraDeCuarentena();
                 foreach (var demanda in lockSet.Demandas)
                 {
                     var existencia = lockSet.Existencias[demanda.Clave];

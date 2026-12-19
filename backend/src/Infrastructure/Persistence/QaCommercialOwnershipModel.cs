@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Entities.Contabilidad;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Application.Exceptions;
 
 namespace Solqaryn.Infrastructure.Persistence;
@@ -198,6 +199,7 @@ internal static class QaCommercialOwnershipModel
 
     internal static async Task ValidateWritesAsync(AppDbContext db, CancellationToken ct)
     {
+        await ValidateCustomerReturnInventoryAsync(db, ct);
         if (!db.CommercialRequestRequiresTenant) return;
         await ValidatePhysicalWritesAsync(db, ct);
         await ValidateTraceabilityWritesAsync(db, ct);
@@ -327,6 +329,52 @@ internal static class QaCommercialOwnershipModel
                 !await db.Set<LoteInventario>().IgnoreQueryFilters().AsNoTracking()
                     .AnyAsync(l => l.Id == lotId && l.ProductoVarianteId == serie.ProductoVarianteId, ct))
                 throw new ForbiddenAccessException("El lote no pertenece a la variante autorizada.");
+        }
+    }
+
+    private static async Task ValidateCustomerReturnInventoryAsync(AppDbContext db, CancellationToken ct)
+    {
+        var movimientos = db.ChangeTracker.Entries<MovimientoInventario>().Where(e =>
+            e.Entity.DevolucionClienteId.HasValue &&
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        var huellas = db.ChangeTracker.Entries<ReingresoFisicoDevolucionCliente>().Where(e =>
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        if (movimientos.Length == 0 && huellas.Length == 0) return;
+        if (db.AuthorizedEmpresaId is not int empresa || empresa <= 0 || db.Database.CurrentTransaction is null)
+            throw new ForbiddenAccessException("La custodia de la devolución requiere empresa privada y transacción.");
+        foreach (var e in movimientos)
+        {
+            var m = e.Entity;
+            if (e.State != EntityState.Added ||
+                !await db.Set<DevolucionCliente>().AsNoTracking().AnyAsync(d => d.Id == m.DevolucionClienteId &&
+                    EF.Property<int?>(d.Venta, "EmpresaId") == empresa && !d.Venta.Eliminado, ct))
+                throw new ForbiddenAccessException("El Kardex de devolución no pertenece a la empresa autorizada o no es nuevo.");
+        }
+        foreach (var e in huellas)
+        {
+            var h = e.Entity;
+            if (e.State == EntityState.Deleted || h.EmpresaId != empresa ||
+                (e.State == EntityState.Modified && e.Properties.Any(x => x.IsModified &&
+                    x.Metadata.Name != nameof(ReingresoFisicoDevolucionCliente.MovimientoReversionId))))
+                throw new ForbiddenAccessException("No se puede alterar la identidad de la huella de devolución.");
+            var origen = await db.Set<DevolucionClienteDetalle>().AsNoTracking().Where(d =>
+                d.Id == h.DevolucionDetalleId && EF.Property<int?>(d.DevolucionCliente.Venta, "EmpresaId") == empresa &&
+                d.ProductoVarianteId == h.ProductoVarianteId)
+                .Select(d => new { d.DevolucionClienteId, d.DevolucionCliente.VentaId }).SingleOrDefaultAsync(ct);
+            if (origen is null ||
+                !await db.Set<MovimientoInventario>().AsNoTracking().AnyAsync(m =>
+                    EF.Property<int?>(m, "EmpresaId") == empresa && m.Id == h.MovimientoSalidaId &&
+                    m.VentaId == origen.VentaId && m.ProductoVarianteId == h.ProductoVarianteId, ct) ||
+                !await db.Set<MovimientoInventario>().AsNoTracking().AnyAsync(m =>
+                    EF.Property<int?>(m, "EmpresaId") == empresa && m.Id == h.MovimientoEntradaId &&
+                    m.DevolucionClienteId == origen.DevolucionClienteId && m.ProductoVarianteId == h.ProductoVarianteId, ct))
+                throw new ForbiddenAccessException("La huella no enlaza documentos y movimientos de la misma empresa.");
+            if (h.MovimientoReversionId is int reversion &&
+                !await db.Set<MovimientoInventario>().AsNoTracking().AnyAsync(m =>
+                    EF.Property<int?>(m, "EmpresaId") == empresa && m.Id == reversion &&
+                    m.DevolucionClienteId == origen.DevolucionClienteId && m.ProductoVarianteId == h.ProductoVarianteId &&
+                    m.Causa == CausaMovimientoInventario.AnulacionDevolucionCliente, ct))
+                throw new ForbiddenAccessException("No se acredita el movimiento inverso de la misma devolución.");
         }
     }
 

@@ -123,6 +123,7 @@ public partial class VentaService
             // Our own reservation is unavailable to other sales; validate reserved,
             // not available, and do not release it until the same transaction consumes it.
             var fisico = await existencias.BloquearYValidarExistenciasAsync(demandasFisicas, esDeduccion: false);
+            fisico.ExigirStockFueraDeCuarentena();
             foreach (var d in demandasFisicas)
             {
                 var e = fisico.Existencias[d.Clave];

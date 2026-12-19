@@ -13,7 +13,8 @@ public enum TipoOrigenMovimientoInventario
     AjusteInventario = 4,
     TransferenciaInventario = 5,
     RecepcionCompra = 6,
-    DevolucionProveedor = 7
+    DevolucionProveedor = 7,
+    DevolucionCliente = 8
 }
 
 /// <summary>

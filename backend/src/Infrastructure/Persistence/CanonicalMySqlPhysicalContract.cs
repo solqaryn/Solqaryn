@@ -29,6 +29,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaCosteoOwnership.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaTrazabilidadComercialSchema.AdoptFreshPhysicalAsync(db, cancellationToken);
         await QaDevolucionProveedorPhysicalContract.AdoptFreshAsync(db, cancellationToken);
+        await QaDevolucionClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -307,9 +308,12 @@ public static class CanonicalMySqlPhysicalContract
 
         if (await QaDevolucionProveedorPhysicalContract.TieneColumnaAsync(db, cancellationToken))
         {
+            var origen = await QaDevolucionClientePhysicalContract.TieneColumnaAsync(db, cancellationToken)
+                ? QaDevolucionClientePhysicalContract.ExclusividadOrigen
+                : QaDevolucionProveedorPhysicalContract.ExclusividadOrigen;
             await db.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE MovimientosInventario ADD CONSTRAINT CK_MovimientosInventario_OrigenTipado_Exclusivo_N06 CHECK (" +
-                    QaDevolucionProveedorPhysicalContract.ExclusividadOrigen + ");",
+                    origen + ");",
                 cancellationToken);
             return;
         }

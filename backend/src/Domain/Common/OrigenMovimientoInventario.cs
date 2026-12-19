@@ -21,6 +21,8 @@ public sealed record OrigenMovimientoInventario
 
     public int? DevolucionProveedorId => Tipo == TipoOrigenMovimientoInventario.DevolucionProveedor ? DocumentoId : null;
 
+    public int? DevolucionClienteId => Tipo == TipoOrigenMovimientoInventario.DevolucionCliente ? DocumentoId : null;
+
     private OrigenMovimientoInventario(TipoOrigenMovimientoInventario tipo, int documentoId)
     {
         if (documentoId <= 0)
@@ -51,6 +53,9 @@ public sealed record OrigenMovimientoInventario
     public static OrigenMovimientoInventario DesdeDevolucionProveedor(int devolucionProveedorId) =>
         new(TipoOrigenMovimientoInventario.DevolucionProveedor, devolucionProveedorId);
 
+    public static OrigenMovimientoInventario DesdeDevolucionCliente(int devolucionClienteId) =>
+        new(TipoOrigenMovimientoInventario.DevolucionCliente, devolucionClienteId);
+
     public static OrigenMovimientoInventario DesdeIds(
         int? compraId,
         int? ventaId,
@@ -58,7 +63,8 @@ public sealed record OrigenMovimientoInventario
         int? ajusteInventarioId = null,
         int? transferenciaInventarioId = null,
         int? recepcionCompraId = null,
-        int? devolucionProveedorId = null)
+        int? devolucionProveedorId = null,
+        int? devolucionClienteId = null)
     {
         var cantidadOrigenes =
             (compraId.HasValue ? 1 : 0) +
@@ -67,7 +73,8 @@ public sealed record OrigenMovimientoInventario
             (ajusteInventarioId.HasValue ? 1 : 0) +
             (transferenciaInventarioId.HasValue ? 1 : 0) +
             (recepcionCompraId.HasValue ? 1 : 0) +
-            (devolucionProveedorId.HasValue ? 1 : 0);
+            (devolucionProveedorId.HasValue ? 1 : 0) +
+            (devolucionClienteId.HasValue ? 1 : 0);
 
         if (cantidadOrigenes != 1)
             throw new InvalidOperationException("Un movimiento originado por documento debe tener exactamente un origen tipado.");
@@ -86,6 +93,8 @@ public sealed record OrigenMovimientoInventario
         if (recepcionCompraId.HasValue)
             return DesdeRecepcionCompra(recepcionCompraId.Value);
 
-        return DesdeDevolucionProveedor(devolucionProveedorId!.Value);
+        return devolucionProveedorId.HasValue
+            ? DesdeDevolucionProveedor(devolucionProveedorId.Value)
+            : DesdeDevolucionCliente(devolucionClienteId!.Value);
     }
 }

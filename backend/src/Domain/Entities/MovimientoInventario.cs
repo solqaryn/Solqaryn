@@ -52,6 +52,8 @@ public class MovimientoInventario
     public int? RecepcionCompraId { get; set; }
     public int? DevolucionProveedorId { get; set; }
 
+    public int? DevolucionClienteId { get; set; }
+
     [NotMapped]
     public OrigenMovimientoInventario? OrigenTipado
     {
@@ -64,7 +66,8 @@ public class MovimientoInventario
                 (AjusteInventarioId.HasValue ? 1 : 0) +
                 (TransferenciaInventarioId.HasValue ? 1 : 0) +
                 (RecepcionCompraId.HasValue ? 1 : 0) +
-                (DevolucionProveedorId.HasValue ? 1 : 0);
+                (DevolucionProveedorId.HasValue ? 1 : 0) +
+                (DevolucionClienteId.HasValue ? 1 : 0);
 
             if (cantidadOrigenes == 0)
                 return null;
@@ -76,7 +79,8 @@ public class MovimientoInventario
                 AjusteInventarioId,
                 TransferenciaInventarioId,
                 RecepcionCompraId,
-                DevolucionProveedorId);
+                DevolucionProveedorId,
+                DevolucionClienteId);
         }
     }
 

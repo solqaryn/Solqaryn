@@ -18,8 +18,11 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IReservaInventarioRepository? _reservasPedido;
+    private readonly IDevolucionClienteReingresoFisico? _fisica;
+    private readonly Func<IDevolucionClienteReingresoFisico?>? _resolverFisica;
+    private IDevolucionClienteReingresoFisico? ObtenerFisica() => _resolverFisica?.Invoke() ?? _fisica;
 
-    public DevolucionClienteService(IDevolucionClienteRepository repository, IVentaRepository ventas, IFacturaRepository facturas, IAuditoriaService auditoria, ICurrentUserService currentUser, IUnitOfWork unitOfWork, IReservaInventarioRepository? reservasPedido = null)
+    public DevolucionClienteService(IDevolucionClienteRepository repository, IVentaRepository ventas, IFacturaRepository facturas, IAuditoriaService auditoria, ICurrentUserService currentUser, IUnitOfWork unitOfWork, IReservaInventarioRepository? reservasPedido = null, IDevolucionClienteReingresoFisico? fisica = null, Func<IDevolucionClienteReingresoFisico?>? resolverFisica = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ventas = ventas ?? throw new ArgumentNullException(nameof(ventas));
@@ -28,6 +31,8 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _reservasPedido = reservasPedido;
+        _fisica = fisica;
+        _resolverFisica = resolverFisica;
     }
 
     public async Task<PagedResult<DevolucionClienteDto>> GetPagedAsync(DevolucionClienteFiltroDto filtro)
@@ -70,14 +75,17 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 }
 
                 var venta = await _ventas.GetByIdForUpdateAsync(dto.VentaId) ?? throw new ResourceNotFoundException($"Venta con Id {dto.VentaId} no encontrada.");
-                if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
-                    throw new BusinessRuleException("La devolución de un pedido facturado requiere un flujo fiscal y físico integrado.");
+                var esPedido = _reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id);
                 Factura? factura = null;
                 if (dto.FacturaId.HasValue)
                 {
                     factura = await _facturas.GetByIdAsync(dto.FacturaId.Value) ?? throw new ResourceNotFoundException($"Factura con Id {dto.FacturaId.Value} no encontrada.");
                     if (factura.VentaId != venta.Id) throw new BusinessRuleException("La factura debe pertenecer a la venta de origen.");
                 }
+
+                var fisica = ObtenerFisica();
+                if (esPedido && (factura is null || fisica is null || !await fisica.PuedePrepararPedidoFacturadoAsync(venta, factura)))
+                    throw new BusinessRuleException("La devolución de un pedido facturado requiere un flujo fiscal y físico integrado.");
 
                 var devolucion = DevolucionCliente.CrearDesdeVenta(venta, factura);
                 foreach (var linea in dto.Detalles)
@@ -110,7 +118,37 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
         return await GetByIdAsync(id);
     }
 
-    public async Task<DevolucionClienteDto> ConfirmarAsync(int id)
+    public async Task<OpcionesDevolucionClienteFisicaDto> OpcionesFisicasAsync(int id)
+    {
+        RequerirUsuario();
+        var referencia = await _repository.GetByIdAsync(id, asNoTracking: true)
+            ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
+        var respuesta = new OpcionesDevolucionClienteFisicaDto(false, [], []);
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            var fisica = ObtenerFisica();
+            if (fisica is null) return;
+            var venta = await _ventas.GetByIdForUpdateAsync(referencia.VentaId)
+                ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
+            var item = await RequerirForUpdateAsync(id);
+            if (item.VentaId != venta.Id || item.Estado != EstadoDevolucionCliente.Borrador)
+                throw new BusinessRuleException("Las disposiciones solo se consultan para una devolución en borrador.");
+            respuesta = await fisica.OpcionesAsync(item, venta);
+        });
+        return respuesta;
+    }
+
+    public Task<DevolucionClienteDto> ConfirmarAsync(int id) => ConfirmarCoreAsync(id, null);
+
+    public Task<DevolucionClienteDto> ConfirmarFisicaAsync(int id, ConfirmarDevolucionClienteFisicaDto solicitud)
+    {
+        ArgumentNullException.ThrowIfNull(solicitud);
+        if (solicitud.Lineas is not { Count: > 0 })
+            throw new BusinessRuleException("Se requiere la disposición física de cada línea de devolución.");
+        return ConfirmarCoreAsync(id, solicitud);
+    }
+
+    private async Task<DevolucionClienteDto> ConfirmarCoreAsync(int id, ConfirmarDevolucionClienteFisicaDto? solicitud)
     {
         var (usuarioId, nombre) = RequerirUsuario();
         if (id <= 0) throw new BusinessRuleException("El identificador de la devolución debe ser mayor que cero.");
@@ -123,7 +161,14 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
             var item = await RequerirForUpdateAsync(id);
             if (item.VentaId != venta.Id) throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
-            if (item.Estado == EstadoDevolucionCliente.Confirmada) return;
+            var fisica = ObtenerFisica();
+            if (solicitud is not null && fisica is null)
+                throw new BusinessRuleException("El reingreso físico de devoluciones no está habilitado.");
+            if (item.Estado == EstadoDevolucionCliente.Confirmada)
+            {
+                if (solicitud is not null) await fisica!.VerificarConfirmacionAsync(item, solicitud);
+                return;
+            }
             if (item.Estado != EstadoDevolucionCliente.Borrador) throw new BusinessRuleException("Solo una devolución en borrador puede confirmarse.");
             foreach (var linea in item.Detalles)
             {
@@ -132,6 +177,13 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 var yaDevuelta = await _repository.GetCantidadConfirmadaPorVentaDetalleAsync(linea.VentaDetalleId);
                 ValidarCantidadDisponible(detalleVenta.Cantidad, yaDevuelta, linea.Cantidad);
             }
+            if (solicitud is not null)
+            {
+                ValidarDisposiciones(item, solicitud);
+                await fisica!.AplicarAsync(item, venta, solicitud);
+            }
+            else if (fisica is not null && await fisica.ExigeDecisionFisicaAsync(item, venta))
+                throw new BusinessRuleException("Indica si la mercancía reingresa como apta o queda en Cuarentena.");
             item.Confirmar(usuarioId, nombre, DateTime.UtcNow);
             _repository.Update(item);
             await _repository.SaveChangesAsync();
@@ -144,15 +196,55 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
     {
         if (string.IsNullOrWhiteSpace(motivo)) throw new BusinessRuleException("El motivo de anulación es obligatorio.");
         var (usuarioId, nombre) = RequerirUsuario();
+        if (id <= 0) throw new BusinessRuleException("El identificador de la devolución debe ser mayor que cero.");
+        var referencia = await _repository.GetByIdAsync(id, asNoTracking: true)
+            ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            var venta = await _ventas.GetByIdForUpdateAsync(referencia.VentaId)
+                ?? throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
             var item = await RequerirForUpdateAsync(id);
+            if (item.VentaId != venta.Id) throw new ResourceNotFoundException($"Devolución de cliente con Id {id} no encontrada.");
+            var fisica = ObtenerFisica();
+            if (item.Estado == EstadoDevolucionCliente.Anulada && fisica is not null &&
+                await fisica.EsAnulacionFisicaVerificadaAsync(item, motivo.Trim())) return;
+            if (item.Estado == EstadoDevolucionCliente.Confirmada)
+            {
+                if (fisica is not null) await fisica.RevertirSiExisteAsync(item, venta);
+                else if (await _repository.TieneMovimientoFisicoAsync(item.Id))
+                    throw new BusinessRuleException("No se puede anular solo el documento: la devolución física requiere revertir existencias y Kardex.");
+            }
             item.Anular(usuarioId, nombre, motivo, DateTime.UtcNow);
             _repository.Update(item);
             await _repository.SaveChangesAsync();
             await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular, "Devolución de cliente anulada.", item.Id, nameof(DevolucionCliente), valoresNuevos: new { item.Estado }, motivo: motivo.Trim());
         });
         return await GetByIdAsync(id);
+    }
+
+    private static void ValidarDisposiciones(DevolucionCliente item, ConfirmarDevolucionClienteFisicaDto solicitud)
+    {
+        if (solicitud.Lineas.Any(l => l is null || l.DevolucionDetalleId <= 0 || l.Cantidad <= 0 ||
+            !Enum.IsDefined(l.Disposicion) || l.Partidas is null ||
+            l.Partidas.Any(p => p is null || p.PartidaSalidaId <= 0 || p.Cantidad <= 0)))
+            throw new BusinessRuleException("La disposición física contiene líneas o partidas inválidas.");
+        var cantidades = solicitud.Lineas.GroupBy(l => l.DevolucionDetalleId)
+            .ToDictionary(g => g.Key, g => g.Sum(l => (long)l.Cantidad));
+        if (cantidades.Count != item.Detalles.Count ||
+            item.Detalles.Any(d => !cantidades.TryGetValue(d.Id, out var cantidad) || cantidad != d.Cantidad))
+            throw new BusinessRuleException("Las disposiciones deben cuadrar exactamente con los detalles de la devolución.");
+        foreach (var linea in solicitud.Lineas)
+        {
+            if (linea.Disposicion == DisposicionFisicaDevolucionCliente.Cuarentena &&
+                (linea.AlmacenCuarentenaId is not > 0 || linea.UbicacionCuarentenaId is <= 0))
+                throw new BusinessRuleException("Selecciona un almacén de Cuarentena y una ubicación válida cuando corresponda.");
+            if (linea.Disposicion == DisposicionFisicaDevolucionCliente.Apta &&
+                (linea.AlmacenCuarentenaId.HasValue || linea.UbicacionCuarentenaId.HasValue))
+                throw new BusinessRuleException("La mercancía apta vuelve a su posición de salida; no admite un destino alternativo.");
+            if (linea.Partidas.Select(x => x.PartidaSalidaId).Distinct().Count() != linea.Partidas.Count ||
+                (linea.Partidas.Count != 0 && linea.Partidas.Sum(x => (long)x.Cantidad) != linea.Cantidad))
+                throw new BusinessRuleException("La selección de lotes y series no coincide con la cantidad de la línea.");
+        }
     }
 
     private static void ValidarCantidadDisponible(int vendida, int yaDevuelta, int solicitada)

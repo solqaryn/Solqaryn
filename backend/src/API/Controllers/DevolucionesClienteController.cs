@@ -5,6 +5,7 @@ using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Solqaryn.API.Controllers;
 
@@ -46,11 +47,19 @@ public sealed class DevolucionesClienteController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = creado.Id }, ApiResponse<DevolucionClienteDto>.Ok(creado, "Devolución de cliente creada correctamente."));
     }
 
+    [HttpGet("{id:int}/opciones-fisicas")]
+    [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Confirmar)]
+    public async Task<IActionResult> OpcionesFisicas(int id) =>
+        Ok(ApiResponse<OpcionesDevolucionClienteFisicaDto>.Ok(await _service.OpcionesFisicasAsync(id)));
+
     [HttpPost("{id:int}/confirmar")]
     [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Confirmar)]
-    public async Task<IActionResult> Confirmar(int id)
+    public async Task<IActionResult> Confirmar(int id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ConfirmarDevolucionClienteFisicaDto? solicitud = null)
     {
-        var item = await _service.ConfirmarAsync(id);
+        var item = solicitud?.Lineas is { Count: 0 } || solicitud is null
+            ? await _service.ConfirmarAsync(id)
+            : await _service.ConfirmarFisicaAsync(id, solicitud);
         return Ok(ApiResponse<DevolucionClienteDto>.Ok(item, "Devolución de cliente confirmada correctamente."));
     }
 

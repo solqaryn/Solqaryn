@@ -2,7 +2,9 @@ namespace Solqaryn.Domain.Common;
 
 public readonly record struct IdentidadCustodiaComercial(int EmpresaId, int VarianteId, int AlmacenId,
     int? UbicacionId, int? LoteId, int? SerieId);
-public enum EtapaCustodiaComercial { Entrada = 1, Reserva, Liberacion, Salida, Reversion, AnulacionEntrada, DevolucionProveedor, AnulacionDevolucionProveedor }
+public enum EtapaCustodiaComercial { Entrada = 1, Reserva, Liberacion, Salida, Reversion, AnulacionEntrada, DevolucionProveedor, AnulacionDevolucionProveedor,
+    DevolucionClienteApta, AnulacionDevolucionClienteApta,
+    DevolucionClienteCuarentena, AnulacionDevolucionClienteCuarentena }
 public readonly record struct EventoCustodiaComercial(EtapaCustodiaComercial Etapa, int DetalleOrigenId,
     int Cantidad, int? DetalleReservaId = null, int? DetalleSalidaOriginalId = null);
 
@@ -16,6 +18,9 @@ public sealed class CustodiaTrazableComercial
     private readonly Dictionary<int, int> _salidasReversibles = [];
     private readonly Dictionary<int, int> _devolucionesProveedorReversibles = [];
 
+    private readonly Dictionary<(EtapaCustodiaComercial Etapa, int Detalle), EventoCustodiaComercial> _devolucionesCliente = [];
+
+    public int CantidadReingresableDeSalida(int detalleSalida) => _salidasReversibles.GetValueOrDefault(detalleSalida);
     public IdentidadCustodiaComercial Identidad { get; }
     public int Fisico { get; private set; }
     public int Reservado { get; private set; }
@@ -73,6 +78,31 @@ public sealed class CustodiaTrazableComercial
                 var nuevoFisico = checked(Fisico + evento.Cantidad);
                 _salidasReversibles[salida] = vendido - evento.Cantidad;
                 Fisico = nuevoFisico;
+                break;
+            case EtapaCustodiaComercial.DevolucionClienteApta:
+            case EtapaCustodiaComercial.DevolucionClienteCuarentena:
+                if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId is not int salidaCliente ||
+                    !_salidasReversibles.TryGetValue(salidaCliente, out var vendidoCliente) || vendidoCliente < evento.Cantidad)
+                    throw new InvalidOperationException("La salida original no cubre las unidades devueltas.");
+                var fisicoAlDevolver = evento.Etapa == EtapaCustodiaComercial.DevolucionClienteApta
+                    ? checked(Fisico + evento.Cantidad) : Fisico;
+                _salidasReversibles[salidaCliente] = vendidoCliente - evento.Cantidad;
+                _devolucionesCliente.Add((evento.Etapa, evento.DetalleOrigenId), evento);
+                Fisico = fisicoAlDevolver;
+                break;
+            case EtapaCustodiaComercial.AnulacionDevolucionClienteApta:
+            case EtapaCustodiaComercial.AnulacionDevolucionClienteCuarentena:
+                var apta = evento.Etapa == EtapaCustodiaComercial.AnulacionDevolucionClienteApta;
+                var etapaOriginal = apta ? EtapaCustodiaComercial.DevolucionClienteApta : EtapaCustodiaComercial.DevolucionClienteCuarentena;
+                if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId is not int salidaAnulada ||
+                    !_devolucionesCliente.TryGetValue((etapaOriginal, evento.DetalleOrigenId), out var clienteOriginal) ||
+                    clienteOriginal.DetalleSalidaOriginalId != salidaAnulada ||
+                    clienteOriginal.Cantidad != evento.Cantidad || (apta && Disponible < evento.Cantidad))
+                    throw new InvalidOperationException("La anulación exige las mismas unidades trazables del reingreso vigente.");
+                var reingresable = checked(_salidasReversibles[salidaAnulada] + evento.Cantidad);
+                if (apta) Fisico -= evento.Cantidad;
+                _salidasReversibles[salidaAnulada] = reingresable;
+                _devolucionesCliente.Remove((etapaOriginal, evento.DetalleOrigenId));
                 break;
             case EtapaCustodiaComercial.DevolucionProveedor:
                 if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue || Disponible < evento.Cantidad)
