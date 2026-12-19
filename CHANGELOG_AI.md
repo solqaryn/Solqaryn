@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-19 QA-FN-02 P1 (QA manual): diagnóstico de venta pagada sin FacturaPago reproducido; candidato aislado con MySQL 28/28 y formulario compilado con contrato 3/3, sin despliegue. Evidencia: docs/evidencias/QA_FN_02_P1_VENTA_FACTURA_CXC_2026-12-19.md.
+
 ## 2026-12-19 · QA-FN-01 · Cierre de Compras en QA
 
 - Consolida respaldo/migración, CI exacto y evidencia de API, MySQL y navegador en el [acta de cierre](docs/evidencias/QA_FN_01_ACTA_CIERRE_2026-12-19.md) y su matriz. Cambios de este commit únicamente documentales; sin nuevo despliegue ni cambios en producción.
