@@ -1,0 +1,48 @@
+name: QA-FN-02 P3 - Conciliar caso de devolución en solo lectura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p3-conciliar-fixture-lectura.yml']
+permissions:
+  contents: read
+jobs:
+  conciliar:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fe68e02010b55d3e764bc0865addc19448404409'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: cliente-local-fixture
+    steps:
+      - name: Leer únicamente factura, devolución y nota del caso sintético
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          MYSQL_PWD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          test "$DB_HOST:$DB_PORT:$DB_USER:$DB_NAME" = 'solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa_user:solqaryn_qa'
+          docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" <<'SQL'
+          START TRANSACTION READ ONLY;
+          SELECT f.Id AS factura, f.Total, l.Cantidad, l.TotalLinea,
+                 n.Id AS nota, n.MontoCredito, em.Importe, em.DevolucionClienteId AS devolucion_vinculada,
+                 em.AnuladaUtc IS NOT NULL AS nota_anulada,
+                 d.Id AS devolucion, d.Estado AS estado_devolucion,
+                 (SELECT COUNT(*) FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.Activa=1) AS membresias_activas
+          FROM Empresas e
+          JOIN Ventas v ON v.EmpresaId=e.Id
+          JOIN Usuarios u ON u.Id=v.CreadoPorUsuarioId AND BINARY u.NombreUsuario='qafn2p3ab50547193622'
+          JOIN Facturas f ON f.VentaId=v.Id AND f.EmpresaId=e.Id
+          JOIN FacturaDetalles l ON l.FacturaId=f.Id
+          JOIN NotasCreditoCliente n ON n.FacturaId=f.Id AND n.MontoCredito=151
+          LEFT JOIN EmisionesNotasCreditoCliente em ON em.NotaCreditoClienteId=n.Id AND em.FacturaOrigenId=f.Id AND em.EmpresaId=e.Id
+          JOIN DevolucionesCliente d ON d.FacturaId=f.Id AND d.VentaId=v.Id
+          WHERE e.Id=195 AND BINARY e.Nombre='qa-fn02-p2-564575fb64-a';
+          ROLLBACK;
+          SQL
