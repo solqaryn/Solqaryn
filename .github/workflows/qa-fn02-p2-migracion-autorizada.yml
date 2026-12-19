@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   migracion-controlada:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '564575fb646dfe934fc02844e4a7051a7ae67cc3' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7d4456f3d5e1b18fcdd07c80770d802069734c4e' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Acreditar QA, la revisión previa y el candidato congelado
         env:
@@ -37,7 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '564575fb646dfe934fc02844e4a7051a7ae67cc3'
+          test "$(git rev-parse HEAD^)" = '7d4456f3d5e1b18fcdd07c80770d802069734c4e'
+          test "$(git diff --name-only '564575fb646dfe934fc02844e4a7051a7ae67cc3' HEAD)" = '.github/workflows/qa-fn02-p2-migracion-autorizada.yml'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/155907075823 | jq -e '.status=="completed" and .conclusion=="failure"' >/dev/null
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-migracion-autorizada.yml'
           gh api repos/solqaryn/Solqaryn/actions/runs/50513329255 | jq -e '.head_branch=="qa" and .head_sha=="6e69eea39683914fdca8d95ddbaecf22c0eb8b50" and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/50524678791 | jq -e '.head_branch=="qa" and .head_sha=="564575fb646dfe934fc02844e4a7051a7ae67cc3" and .path==".github/workflows/qa-ui01-cierre-unico.yml" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
