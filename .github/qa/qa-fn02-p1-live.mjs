@@ -58,10 +58,17 @@ try{
   };
   stage='runtime-defensive-check';
   const before=await read('/api/ventas?page=1&pageSize=10');
-  // Empty lines guarantee no sale could be created even if the guard regressed.
-  const invalid=await ctx.request.post(base+'/api/ventas',{headers,data:{
-    clienteNombre:'Cliente final',metodoPago:'Efectivo',estadoPago:'Pagado',detalles:[]
-  },maxRedirects:0});
+  // Bypass only the empty-line validator using an existing sellable QA product.
+  // An absent payment method is an independent barrier to all persistence.
+  const catalog=await read('/api/productos?page=1&pageSize=10&activo=true&tipoInventario=MercaderiaVenta');
+  const product=catalog?.items?.find(item=>Number.isSafeInteger(item?.id)&&item.id>0&&item.activo===true);
+  assert(product,'La empresa de prueba no tiene un producto de venta activo');
+  const metodoPago='QA_FN02_INEXISTENTE_'+crypto.randomUUID();
+  const datos={clienteNombre:'Cliente final',metodoPago,detalles:[{productoId:product.id,cantidad:1,precioUnitario:1}]};
+  const check=await ctx.request.post(base+'/api/ventas',{headers,data:{...datos,estadoPago:'Pendiente'},maxRedirects:0});
+  assert([400,422].includes(check.status())&&check.headers()['x-solqaryn-environment']==='QA','No se pudo demostrar la barrera del método de pago');
+  assert(JSON.stringify(await check.json()).includes('no existe en el catálogo'),'No se acreditó el rechazo previo a toda escritura');
+  const invalid=await ctx.request.post(base+'/api/ventas',{headers,data:{...datos,estadoPago:'Pagado'},maxRedirects:0});
   assert([400,422].includes(invalid.status()),'Venta inválida no rechazada');
   assert(invalid.headers()['x-solqaryn-environment']==='QA','Respuesta no pertenece a QA');
   const message=await invalid.json();

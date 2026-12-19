@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validar:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1dd26e2a4532366d25fdaf77f43cef4108e2e85f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ca167addb5529c812256d210299fac946caee099' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: QA
@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '1dd26e2a4532366d25fdaf77f43cef4108e2e85f'
+          test "$(git rev-parse HEAD^)" = 'ca167addb5529c812256d210299fac946caee099'
           git merge-base --is-ancestor "$QA_FN02_APP_SHA" HEAD
           git diff --quiet "$QA_FN02_APP_SHA" HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
