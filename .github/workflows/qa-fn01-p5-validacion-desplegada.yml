@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validar:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1753364a9601066ca592678b8ac99141e3ff13ac' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'baa15f54dcb8250da2e06dfefa3472a21ee8657c' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: QA
     timeout-minutes: 30
@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '1753364a9601066ca592678b8ac99141e3ff13ac'
+          test "$(git rev-parse HEAD^)" = 'baa15f54dcb8250da2e06dfefa3472a21ee8657c'
           diff -u <(printf '%s\n' '.github/qa/qa-fn01-p5-validacion-desplegada.py' '.github/workflows/qa-fn01-p5-validacion-desplegada.yml') <(git diff --name-only HEAD^ HEAD)
           git diff --check HEAD^ HEAD
           python3 -m py_compile '.github/qa/qa-fn01-p5-validacion-desplegada.py'

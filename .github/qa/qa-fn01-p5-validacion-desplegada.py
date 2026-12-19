@@ -429,8 +429,12 @@ for migration in ("20261218151000_QaTrazabilidadComercial","20261218174500_QaDev
     assert number(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{migration}';")==1
 for tenant,expected in zip((A,B),names):
     assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre='{expected}' AND Activa=1;")==1
-for table in ("Clientes","Productos","ProductoVariantes","ExistenciasVariante","MovimientosInventario","Roles","UsuarioEmpresas","PartidasTrazabilidadComercial","TransicionesTrazabilidadComercial","ConfigEmpresas","OrdenesCompra","RecepcionesCompra","DevolucionesProveedor"):
+for table in ("Clientes","Productos","ProductoVariantes","ExistenciasVariante","MovimientosInventario","Roles","UsuarioEmpresas","PartidasTrazabilidadComercial","TransicionesTrazabilidadComercial","ConfigEmpresas","OrdenesCompra","RecepcionesCompra"):
+    print("QA_FN01_P5_PRECHECK="+table,flush=True)
     assert number(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId IN ({A},{B});")==0,table
+for table in ("FacturasProveedor","DevolucionesProveedor"):
+    print("QA_FN01_P5_PRECHECK="+table+"_POR_ORDEN",flush=True)
+    assert number(f"SELECT COUNT(*) FROM {table} doc JOIN OrdenesCompra o ON o.Id=doc.OrdenCompraId WHERE o.EmpresaId IN ({A},{B});")==0,table
 before=huella_no_fixtures()
 codes=("COMPRAS.VER","COMPRAS.CREAR","COMPRAS.EDITAR","COMPRAS.CONFIRMAR","COMPRAS.APROBAR",
        "COMPRAS.ANULAR","PROVEEDORES.CREAR","MOVIMIENTOSINVENTARIO.VER","MOVIMIENTOSINVENTARIO.EDITAR",
@@ -445,6 +449,7 @@ signal.signal(signal.SIGINT,interrumpido)
 
 
 try:
+    log("FIXTURES_INICIADOS","SI")
     token=membresias()
     p,v,w,oi,od,pro=expediente(A,"ORD",10,terminar="orden")
     noauth("ordenes-compra",oi,"cancelar")
