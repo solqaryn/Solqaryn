@@ -1,0 +1,68 @@
+name: QA-FN-02 P1 - Menú y carga de módulos dirigida
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p1-navegacion.yml']
+permissions:
+  contents: read
+jobs:
+  navegador:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3dc261ef799e01e95196b460c79ea5a273b2535b' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - name: Alcance e identidad de candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '3dc261ef799e01e95196b460c79ea5a273b2535b'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+          ref='27bdeb6628144b50be3787484681d9bbf078e292'
+          gh api "repos/solqaryn/Solqaryn/git/commits/$ref" --jq '.parents[0].sha' | grep -Fx '3dc261ef799e01e95196b460c79ea5a273b2535b'
+          importar() {
+            local ruta="$1" nuevo="$2" anterior="$3"
+            if [ "$anterior" = '-' ]; then test ! -e "$ruta"; else test "$(git hash-object "$ruta")" = "$anterior"; fi
+            gh api "repos/solqaryn/Solqaryn/contents/$ruta?ref=$ref" --jq '.sha' | grep -Fx "$nuevo"
+            gh api "repos/solqaryn/Solqaryn/git/blobs/$nuevo" --jq '.content' | base64 -d > "$ruta"
+            test "$(git hash-object "$ruta")" = "$nuevo"
+          }
+          importar 'frontend/src/app/core/auth/permisos-runtime.service.ts' '757a68f7914d0f5a1c417d31a3d12f8d10f27a11' '3adb43847dd4d1064539e76d96c98612bd23c121'
+          importar 'frontend/src/app/core/auth/tenant-context.concurrency.spec.ts' '62a08025b14190c70772c3d3f94182cabfb2c8e6' '3d52558070fa8e8fa8c5596d618c4232d6842830'
+          importar 'frontend/src/app/core/navigation/list-navigation-state.service.spec.ts' '8bb51a7dc3c16f82f7613c9e1993a08367048d11' '-'
+          importar 'frontend/src/app/core/navigation/list-navigation-state.service.ts' 'f52f8a66aceedc756edfbfd5358c42f74aa5e23a' '56bbb2ca8aa0680702ba8aa51a49d1e22e59028e'
+          importar 'frontend/src/app/shared/navigation/app-navigation-menu.component.ts' 'dc403d3c2baf92c460ab50966523ff9590a95641' '2f62f39f0c1b91fb3d296e85ec950a536cc5c789'
+      - name: Guard, permisos, filtros y compilación
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/core/auth/tenant-context.concurrency.spec.ts --include=src/app/core/navigation/list-navigation-state.service.spec.ts --include=src/app/features/productos/productos-list.component.spec.ts
+          npm run build -- --configuration development --source-map=false
+          ./node_modules/.bin/playwright install chromium
+      - name: Menú estable y navegación en escritorio y móvil
+        run: |
+          set -euo pipefail
+          root="$(find frontend/dist/solqaryn-frontend -name index.html -print -quit)"
+          test -f "$root"
+          python3 - "$(dirname "$root")" <<'PY' &
+          import http.server, os, sys
+          os.chdir(sys.argv[1])
+          class Spa(http.server.SimpleHTTPRequestHandler):
+            def do_GET(self):
+              if '.' not in self.path.split('?')[0].split('/')[-1]:
+                self.path='/index.html'
+              super().do_GET()
+          http.server.ThreadingHTTPServer(('127.0.0.1', 4207), Spa).serve_forever()
+          PY
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -sf http://127.0.0.1:4207/marcas >/dev/null && break; sleep 1; done
+          node .github/qa/qa-fn02-p1-navegacion.mjs
