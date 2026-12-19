@@ -221,9 +221,8 @@ jobs:
           # to this existing test container; never remap the remote credentials.
           wrap="$work/auditoria-live-bin"
           mkdir "$wrap"
-          cat > "$wrap/mysql" <<'SH'
-          #!/usr/bin/env bash
-          set -euo pipefail
+          printf '#!/usr/bin/env bash\nset -euo pipefail\ncontainer="%s"\n' "$QA_MYSQL_CLIENT" > "$wrap/mysql"
+          cat >> "$wrap/mysql" <<'SH'
           host=''
           args=("$@")
           for ((i=0;i+1<${#args[@]};i++)); do
@@ -232,9 +231,11 @@ jobs:
           if [[ "$host" == 127.0.0.1 && "${MYSQL_PWD:-}" == solqaryn-ci-qa-v8-reference-only ]]; then
             export MYSQL_PWD=solqaryn-ci-qa-disposable-only
           fi
-          exec docker exec -i --env MYSQL_PWD "$QA_MYSQL_CLIENT" mysql "$@"
+          exec docker exec -i --env MYSQL_PWD "$container" mysql "$@"
           SH
           chmod 0700 "$wrap/mysql"
+          # Exercise the exact restricted environment used by the disposable reference.
+          test "$(env -i PATH="$wrap:$PATH" LANG=C.UTF-8 MYSQL_PWD=solqaryn-ci-qa-v8-reference-only mysql --protocol=TCP --ssl-mode=DISABLED -h 127.0.0.1 -P 3306 -u root --batch --skip-column-names -e 'SELECT 1')" = 1
           auditoria_live() { PATH="$wrap:$PATH" DB_PASSWORD="$QA_DB_PASSWORD" python3 .github/qa/qa-commercial-schema-v4.py --live; }
           auditoria_live > "$work/aiven-antes.log"
           grep -F 'QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS' "$work/aiven-antes.log"
