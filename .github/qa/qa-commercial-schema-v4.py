@@ -681,6 +681,66 @@ if p3_marker == "1":
                     "P3 check mismatch in "+table)
     print("QA_P3_SCHEMA_EXACT=PASS tables=2 fks=9 checks=2")
 
+
+# QA-FN-02 P3: validate the credit ledger before admitting its history row.
+credit_migration = "20261219213000_QaNotaCreditoClienteCxC"
+credit_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{credit_migration}'")
+require(credit_marker in ("0","1"), "Invalid credit-note history marker")
+credit_tables = ("AplicacionesNotasCreditoCliente", "EmisionesNotasCreditoCliente")
+credit_table_sql = "','".join(credit_tables)
+credit_legacy_keys = {
+    ("NotasCreditoCliente","AK_NotasCliente_Factura_Id"): "FacturaId,Id",
+    ("DevolucionesCliente","AK_DevolCli_Venta_Id"): "VentaId,Id",
+}
+actual_credit_tables = query(f"SELECT CONCAT(TABLE_NAME,':',ENGINE) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('{credit_table_sql}') ORDER BY TABLE_NAME")
+credit_total = query("SELECT CONCAT(COLUMN_TYPE,':',IS_NULLABLE,':',COALESCE(COLUMN_DEFAULT,'<NULL>'),':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Facturas' AND COLUMN_NAME='TotalCreditoAplicado'")
+for (table, key), col_list in credit_legacy_keys.items():
+    got = query(f"""SELECT CONCAT(NON_UNIQUE,':',INDEX_TYPE,':',IS_VISIBLE,':',GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX))
+      FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{table}' AND INDEX_NAME='{key}'
+      GROUP BY NON_UNIQUE,INDEX_TYPE,IS_VISIBLE""")
+    require(got == (["0:BTREE:YES:"+col_list] if credit_marker=="1" else []), "Credit-note legacy key mismatch: "+key)
+if credit_marker == "0":
+    require(not actual_credit_tables and not credit_total, "Unrecorded credit-note schema delta")
+else:
+    require(cliente_marker == "1", "Credit-note marker without predecessor")
+    require(actual_credit_tables == [n+":InnoDB" for n in credit_tables] and credit_total == ["decimal(18,2):NO:0.00:"], "Credit-note tables or projection mismatch")
+    src = pathlib.Path("backend/src/Infrastructure.Migrations/Migrations/"+credit_migration+".cs").read_text()
+    for table, counts in zip(credit_tables, ((11,2,2),(13,5,2))):
+        body = re.search(rf"CREATE TABLE {table} \(\n(.+?)\n\s*\) ENGINE=InnoDB",src,re.S)
+        require(body is not None, "Credit-note table missing from migration: "+table)
+        body = body.group(1)
+        expected_cols = sorted(n+":"+ty+":"+("YES" if nullable=="NULL" else "NO")+":"+("auto_increment" if extra else "")+ ":<NULL>"
+            for n,ty,nullable,extra in re.findall(r"^\s*(\w+) (int|varchar\(\d+\)|decimal\(18,2\)|datetime\(6\)) (NOT NULL|NULL)( AUTO_INCREMENT)?,?\s*$",body,re.M))
+        actual_cols = query(f"SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA,':',COALESCE(COLUMN_DEFAULT,'<NULL>')) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{table}'")
+        require(len(expected_cols)==counts[0] and sorted(actual_cols)==expected_cols,"Credit-note columns mismatch: "+table)
+        compact = lambda txt: re.sub(r"\s","",txt)
+        expected_fk = sorted(":".join((name,compact(cols),parent,compact(target),"RESTRICT","RESTRICT"))
+            for name,cols,parent,target in re.findall(r"CONSTRAINT (\w+) FOREIGN KEY \(([^)]+)\) REFERENCES (\w+)\(([^)]+)\) ON DELETE RESTRICT",body))
+        actual_fk = query(f"""SELECT CONCAT(k.CONSTRAINT_NAME,':',GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION),':',
+          k.REFERENCED_TABLE_NAME,':',GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION),':',r.DELETE_RULE,':',r.UPDATE_RULE)
+          FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r
+          ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME
+          WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='{table}' AND k.REFERENCED_TABLE_SCHEMA=DATABASE()
+          GROUP BY k.CONSTRAINT_NAME,k.REFERENCED_TABLE_NAME,r.DELETE_RULE,r.UPDATE_RULE""")
+        require(len(expected_fk)==counts[1] and sorted(r.replace(":NO ACTION",":RESTRICT") for r in actual_fk)==expected_fk, "Credit-note FK mismatch: "+table)
+        norm = lambda txt: re.sub(r"[\s()]","",txt.replace(chr(96),"")).lower()
+        expected_checks = sorted(name.lower()+":"+norm(rule) for name,rule in re.findall(r"CONSTRAINT (CK_\w+) CHECK \((.*?)\)(?=,\s*CONSTRAINT|\s*$)",body,re.S))
+        actual_checks = query(f"""SELECT CONCAT(t.CONSTRAINT_NAME,':',c.CHECK_CLAUSE)
+          FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c
+          ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
+          WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{table}' AND t.ENFORCED='YES' AND t.CONSTRAINT_TYPE='CHECK'""")
+        require(len(expected_checks)==counts[2] and sorted(norm(x) for x in actual_checks)==expected_checks, "Credit-note CHECK mismatch: "+table)
+        expected_indexes = {"PRIMARY:0:BTREE:YES:Id"}
+        expected_indexes |= {f"{name}:{0 if un else 1}:BTREE:YES:{compact(cols)}"
+            for un,name,cols in re.findall(r"^\s*(UNIQUE )?KEY (\w+) \(([^)]+)\)",body,re.M)}
+        actual_indexes = set(query(f"""SELECT CONCAT(INDEX_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',IS_VISIBLE,':',
+           GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)) FROM INFORMATION_SCHEMA.STATISTICS
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{table}' AND SUB_PART IS NULL
+           GROUP BY INDEX_NAME,NON_UNIQUE,INDEX_TYPE,IS_VISIBLE"""))
+        require(expected_indexes <= actual_indexes and {x for x in actual_indexes if ":0:" in x} == {x for x in expected_indexes if ":0:" in x}, "Credit-note index mismatch: "+table)
+    history += 1
+    print("QA_FN02_CREDIT_SCHEMA_EXACT=PASS ledger_tables=2 fks=7 checks=4 legacy_keys=2 projection=1")
+
 observed_history = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory")
 require(observed_history == str(history), f"Unexpected migration history: expected {history}, observed {observed_history}")
 quote_check = scalar("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='Cotizaciones' AND t.CONSTRAINT_NAME='CK_Cotizaciones_Estado' AND t.CONSTRAINT_TYPE='CHECK'")
@@ -714,7 +774,7 @@ def digest(rows):
 expected_tables = "36b725a682b43d744509c8fd27a6ae54b6017d1c46e1301ee796f86f760e7489"
 expected_fks = "79f67fec9b5761f66cf93dbbcab3a7e7cfd769e132019e720e51d0317ef93b3c"
 expected_indexes = "3f91e8d03e2700329472bb3ee678c0f3d680495217d4cb4da48291351b3b90ec"
-base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente') ORDER BY TABLE_NAME")
+base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente','AplicacionesNotasCreditoCliente','EmisionesNotasCreditoCliente') ORDER BY TABLE_NAME")
 require(digest(base_tables) == expected_tables, "Baseline table topology changed")
 new_fks = {(t, "FK_QACT_"+t+"_Empresa") for t in tables} | {(e[0], e[5]) for e in edges}
 new_indexes = {(t, "UX_QACT_"+t+"_OwnerId") for t in tables} | {(e[0], e[4]) for e in edges} | {("ProductoVariantes","UX_QACT_Variante_Owner_Product_Id")}
@@ -750,10 +810,12 @@ if supplier_marker == "1":
 if cliente_marker == "1":
     new_fks.add(("MovimientosInventario", "FK_MovInv_DevolucionesCliente_Origen"))
     new_indexes.add(("MovimientosInventario", "UX_MovInv_DevolucionCliente_Correlacion"))
-fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
+if credit_marker == "1":
+    new_indexes.update(credit_legacy_keys)
+fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente','AplicacionesNotasCreditoCliente','EmisionesNotasCreditoCliente') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
-idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
+idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente','AplicacionesNotasCreditoCliente','EmisionesNotasCreditoCliente') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
 normalized = []
 for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")
