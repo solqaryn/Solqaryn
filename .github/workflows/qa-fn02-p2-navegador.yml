@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   navegador:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b1fd8e7e039d97b37f02c3ed0a8d0d53f8f4cf95' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b0a947a6be003c09c9fb7aaa15f793ac2ae5d0d9' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 17
@@ -33,6 +33,7 @@ jobs:
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p2-navegador.yml'
           gh api repos/solqaryn/Solqaryn/actions/runs/50534582268 | jq -e '.head_branch=="qa" and .head_sha=="b1fd8e7e039d97b37f02c3ed0a8d0d53f8f4cf95" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/155931551002 | jq -e '.status=="completed" and .conclusion=="failure"' >/dev/null
           command -v htpasswd >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -306,22 +307,86 @@ jobs:
               assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={t} AND BINARY Nombre='{n}' AND Activa=1;")==1
           assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
           assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ('{dual}','{only}');")==0
-          codes=("VENTAS.VER","VENTAS.CREAR","VENTAS.CONFIRMAR","VENTAS.ANULAR")
+          codes=("VENTAS.VER","VENTAS.CREAR","VENTAS.CONFIRMAR","VENTAS.ANULAR",
+                 "COMPRAS.CREAR","COMPRAS.CONFIRMAR","METODOSPAGO.CREAR","ALMACENES.CREAR")
           perms=[number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;") for code in codes]
           assert len(set(perms))==len(perms)
-          variant=number(f"SELECT Id FROM ProductoVariantes WHERE EmpresaId={A} AND BINARY Sku='FN2L50534582268DD';")
-          vid,linea,origen=map(int,sql(f"""SELECT s.Id,d.Id,m.AlmacenId FROM Ventas s
-          JOIN VentaDetalles d ON d.VentaId=s.Id AND d.ProductoVarianteId={variant}
-          JOIN MovimientosInventario m ON m.VentaId=s.Id AND m.EmpresaId=s.EmpresaId AND m.ProductoVarianteId={variant} AND m.Causa=2 AND m.Cantidad=12
-          WHERE s.EmpresaId={A};""").split("\t"))
-          fid=number(f"SELECT Id FROM Facturas WHERE EmpresaId={A} AND VentaId={vid};")
-          q=number(f"""SELECT a.Id FROM Almacenes a JOIN Sucursales s ON s.Id=a.SucursalId
-          WHERE s.EmpresaId={A} AND BINARY a.Codigo='QFN2L50534582268D';""")
+          def preparar_venta_del_navegador(token):
+              tag = globals()["tag"] + "D"
+              def seed(tenant, mark):
+                  assert tenant in (A,B) and re.fullmatch(r"[A-Z0-9]+",mark)
+                  assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre='{names[(A,B).index(tenant)]}' AND Activa=1;")==1
+                  data = sql(f"""START TRANSACTION;
+                  UPDATE Empresas SET Rtn=CONCAT('08011999',LPAD({tenant},6,'0')),Direccion='Dirección QA aislada' WHERE Id={tenant};
+                  INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},'HNL','America/Tegucigalpa','{{}}','{{}}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                  ON DUPLICATE KEY UPDATE Moneda='HNL';
+                  INSERT INTO TipoClientes (EmpresaId,Codigo,Nombre,NombreNormalizado,ColorHex,EsSistema,Activo,Eliminado,Orden,EsPredeterminado,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},'{mark}','{mark}','{mark}','#FFFFFF',0,1,0,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @tipo=LAST_INSERT_ID();
+                  INSERT INTO Clientes (EmpresaId,TipoClienteId,Nombre,Activo,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},@tipo,'{mark}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @cliente=LAST_INSERT_ID();
+                  INSERT INTO Categorias (EmpresaId,Nombre,Activa,Eliminada,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},'{mark}',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @cat=LAST_INSERT_ID();
+                  INSERT INTO Sucursales (EmpresaId,Codigo,Nombre,Activa,Eliminado,ZonaHoraria,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},'{mark}','{mark}',1,0,'America/Tegucigalpa',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @s=LAST_INSERT_ID();
+                  INSERT INTO Almacenes (SucursalId,Codigo,Nombre,Tipo,Activo,Eliminado,FechaCreacion,FechaActualizacion)
+                  VALUES (@s,'{mark}','{mark}',1,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @w=LAST_INSERT_ID();
+                  INSERT INTO Productos (EmpresaId,CategoriaId,Nombre,Marca,Modelo,TipoInventario,Cantidad,Costo,Precio,UmbralStockBajo,Activo,EsDestacado,Eliminado,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},@cat,'{mark}','','',1,0,100,160,1,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @p=LAST_INSERT_ID();
+                  INSERT INTO ProductoVariantes (EmpresaId,ProductoId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},@p,'{mark}',0,1,100,160,1,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @v=LAST_INSERT_ID();
+                  INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},@v,@w,0,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+                  SET @instante=UTC_TIMESTAMP(6);
+                  UPDATE PoliticasCosteoInventario SET VigenteHastaUtc=@instante WHERE EmpresaId={tenant} AND VigenteHastaUtc IS NULL;
+                  INSERT INTO PoliticasCosteoInventario (EmpresaId,EmpresaConfiguracionId,Metodo,VigenteDesdeUtc,Motivo,FechaCreacion,FechaActualizacion)
+                  VALUES ({tenant},NULL,1,@instante,'QA P2 Promedio',@instante,@instante);
+                  COMMIT;
+                  SELECT @cliente,@p,@v,@w;""").split("\t")
+                  assert len(data) == 4 and all(v.isdigit() and int(v) > 0 for v in data), "Fixture incompleto"
+                  return tuple(map(int, data))
+              def api(tenant, path, label, payload=None, codes=(200,), method=None):
+                  return request(path,label,payload,token,tenant,codes,method)
+              def ids(s, length):
+                  xs=s.split("\t")
+                  assert len(xs)==length and all(re.fullmatch(r"[1-9][0-9]*",x) for x in xs), s
+                  return tuple(map(int,xs))
+              def stock(t,v,w,physical,reserved):
+                  assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={v} AND AlmacenId={w} AND UbicacionAlmacenId IS NULL;")==f"{physical}\t{reserved}"
+              
+              cliente,producto,variante,almacen=seed(A,tag+"D")
+              code="QA_"+tag
+              api(A,"/metodos-pago","METODO_INTERNO",{"codigo":code,"nombre":"Efectivo "+tag,"tipo":"Efectivo","activo":True,"orden":0,"requiereReferencia":False,"requiereBanco":False,"permiteCambio":True},(200,201))
+              for pos, precio in enumerate((100,140),1):
+                  compra=api(A,"/compras",f"COMPRA_DIRECTA_{pos}",{"proveedorNombre":"Proveedor "+tag,"metodoPago":code,
+                      "estadoPago":"Pendiente","detalles":[{"productoId":producto,"productoVarianteId":variante,
+                      "almacenId":almacen,"cantidad":10,"costoUnitario":precio}]},(200,201))
+                  api(A,f"/compras/{integer(compra['id'])}/confirmar",f"ENTRADA_{pos}",{})
+              stock(A,variante,almacen,20,0)
+              venta=api(A,"/ventas","VENTA_DIRECTA",{"clienteId":cliente,"metodoPago":code,"estadoPago":"Pendiente",
+                  "envioExonerado":True,"motivoExoneracionEnvio":"QA retiro",
+                  "detalles":[{"productoId":producto,"productoVarianteId":variante,"almacenId":almacen,"cantidad":12,"precioUnitario":160}]},(200,201))
+              vid=integer(venta["id"])
+              confirmada=api(A,f"/ventas/{vid}/confirmar","VENTA_CONFIRMADA",{})
+              fid=number(f"SELECT Id FROM Facturas WHERE VentaId={vid} AND EmpresaId={A};")
+              stock(A,variante,almacen,8,0)
+              linea=number(f"SELECT Id FROM VentaDetalles WHERE VentaId={vid} AND ProductoVarianteId={variante};")
+              salida=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={vid} AND Causa=2 AND Cantidad=12;")
+              costo=lambda m: Decimal(sql(f"SELECT SUM(Cantidad*CostoUnitario) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId={m};"))
+              assert costo(salida)==Decimal(1440)
+              sucursal=number(f"SELECT SucursalId FROM Almacenes WHERE Id={almacen};")
+              q=integer(api(A,"/almacenes","CUARENTENA_DIRECTA",{"sucursalId":sucursal,"codigo":"Q"+tag,"nombre":"Cuarentena "+tag,"tipo":"Cuarentena","activo":True},(200,201))["id"])
+              assert number(f"SELECT COUNT(*) FROM Ventas v JOIN Usuarios u ON v.CreadoPorUsuarioId=u.Id WHERE v.EmpresaId={A} AND v.Id={vid} AND BINARY u.NombreUsuario='{dual}';")==1
+              return vid,fid,linea,variante,almacen,q
           def stock(w,expected):
               assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={A} AND ProductoVarianteId={variant} AND AlmacenId={w} AND UbicacionAlmacenId IS NULL;")==f"{expected}\t0"
-          stock(origen,8)
-          stock(q,0)
-          assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={fid};")==0
           before=huella_no_fixtures()
           def interrumpido(signum,frame):
               raise RuntimeError("Prueba de navegador interrumpida")
@@ -330,6 +395,10 @@ jobs:
           did=None
           try:
               tok,pwd=membresias()
+              vid,fid,linea,variant,origen,q=preparar_venta_del_navegador(tok)
+              stock(origen,8)
+              assert number(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={A} AND ProductoVarianteId={variant} AND AlmacenId={q};")==0
+              assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={fid};")==0
               doc=request("/devoluciones-clientes","BORRADOR_NAVEGADOR",{"ventaId":vid,"facturaId":fid,"observaciones":tag,
                       "detalles":[{"ventaDetalleId":linea,"cantidad":2,"resolucion":2}]},tok,A,(201,))
               did=integer(doc["id"])
