@@ -199,7 +199,7 @@ internal static class QaCommercialOwnershipModel
 
     internal static async Task ValidateWritesAsync(AppDbContext db, CancellationToken ct)
     {
-        await ValidateCustomerReturnInventoryAsync(db, ct);
+        await ValidarCustodiaDevolucionClienteAsync(db, ct);
         if (!db.CommercialRequestRequiresTenant) return;
         await ValidatePhysicalWritesAsync(db, ct);
         await ValidateTraceabilityWritesAsync(db, ct);
@@ -332,7 +332,7 @@ internal static class QaCommercialOwnershipModel
         }
     }
 
-    private static async Task ValidateCustomerReturnInventoryAsync(AppDbContext db, CancellationToken ct)
+    private static async Task ValidarCustodiaDevolucionClienteAsync(AppDbContext db, CancellationToken ct)
     {
         var movimientos = db.ChangeTracker.Entries<MovimientoInventario>().Where(e =>
             e.Entity.DevolucionClienteId.HasValue &&
