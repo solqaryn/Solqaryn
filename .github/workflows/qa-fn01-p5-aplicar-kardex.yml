@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   aplicar-una-vez:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ef99f72cb393d1067edfd6e4c9d4a2dbaaf1483f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c95210a59261cce49e5592d1e5802d8bbfb0ec28' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           umask 077
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = 'ef99f72cb393d1067edfd6e4c9d4a2dbaaf1483f'
+          test "$(git rev-parse HEAD^)" = 'c95210a59261cce49e5592d1e5802d8bbfb0ec28'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn01-p5-aplicar-kardex.yml'
           git diff --check HEAD^ HEAD
           gh api repos/solqaryn/Solqaryn/actions/runs/50384045993 | jq -e '.head_branch=="qa" and .head_sha=="6fea6da68be508831c2f6dd18b2333375fde0af2" and .run_attempt==3 and .conclusion=="success"' >/dev/null
@@ -70,20 +70,25 @@ jobs:
           [[ "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
           tmp="$RUNNER_TEMP/fn01-recuperacion-verificada"
           trap 'rm -rf -- "$tmp" "$RUNNER_TEMP/fn01-recovery.zip"' EXIT
-          db() { MYSQL_PWD="$QA_DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch --raw --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          db() { MYSQL_PWD="$QA_DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
           ro() { db --init-command='SET SESSION TRANSACTION READ ONLY' "$@"; }
           ident="SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));"
           topo="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1),(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario' AND COLUMN_NAME='DevolucionProveedorId'));"
           schema="SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COALESCE(COLUMN_DEFAULT,'<NULL>'), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION;"
           checks="SELECT c.CONSTRAINT_NAME,k.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS c JOIN information_schema.CHECK_CONSTRAINTS k ON k.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME=c.CONSTRAINT_NAME WHERE c.TABLE_SCHEMA=DATABASE() AND c.CONSTRAINT_NAME IN ('CK_MovimientosInventario_OrigenTipado_Exclusivo_N06','CK_TransicionTraza_Origen') ORDER BY c.CONSTRAINT_NAME;"
+          echo QA_FN01_P5_PREFLIGHT=IDENTIDAD
           test "$(ro -e "$ident")" = solqaryn_qa:solqaryn_qa_user
+          echo QA_FN01_P5_PREFLIGHT=BASE_EF
           mark=$(cat "$tmp/qa-baseline.txt")
           [[ "$mark" =~ ^[0-9]+:[0-9]+:20261218151000_QaTrazabilidadComercial:0$ ]]
           test "$(ro -e "$topo")" = "$mark"
+          echo QA_FN01_P5_PREFLIGHT=COLUMNAS
           test "$(ro -e "$schema" | sha256sum | cut -d' ' -f1)" = "$(cat "$tmp/qa-baseline-columns.sha256")"
+          echo QA_FN01_P5_PREFLIGHT=RESTRICCIONES
           test "$(ro -e "$checks" | sha256sum | cut -d' ' -f1)" = "$(cat "$tmp/qa-baseline-checks.sha256")"
           mov=$(ro -e "SELECT GROUP_CONCAT(CONCAT(CHAR(96),COLUMN_NAME,CHAR(96)) ORDER BY ORDINAL_POSITION SEPARATOR ',') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MovimientosInventario';")
           huella() { ro -e "SELECT $mov FROM MovimientosInventario ORDER BY Id; SELECT * FROM TransicionesTrazabilidadComercial ORDER BY Id;" | sha256sum | cut -d' ' -f1; }
+          echo QA_FN01_P5_PREFLIGHT=HUELLA
           before=$(huella)
           test "$(ro -e "$topo")" = "$mark"
           echo QA_FN01_P5_APLICACION_INICIADA
