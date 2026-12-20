@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6e5230d73eb68bdf58e196380dae109014cd6a6f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '71097c83110a4375b07ac6453c805bab54a98348' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -339,8 +339,12 @@ jobs:
                       assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND CobroFacturaPagoId={pago} AND FacturaId={factura} AND ReferenciaId={cuenta} AND Descripcion='{ref}' AND Monto=50;")==1
                   else:
                       assert number(f"SELECT COUNT(*) FROM CajaMovimientos WHERE CajaSesionId={turno} AND CobroFacturaPagoId={pago} AND Monto=50;")==1
-                  for etapa in ("REVERSION","REINTENTO_REVERSION"):
-                      assert call(B,path+f"/pagos/{pago}/anular",modo+"_"+etapa,{"motivo":"QA P5 "+ref})["saldoPendiente"]==saldo
+                  url_anular=path+f"/pagos/{pago}/anular"
+                  motivo={"motivo":"QA P5 "+ref}
+                  assert call(B,url_anular,modo+"_REVERSION",motivo)["saldoPendiente"]==saldo
+                  rechazo=call(B,url_anular,modo+"_REINTENTO_REVERSION",motivo,(400,))
+                  assert (rechazo.get("message") or rechazo.get("detail"))=="El pago ya se encuentra anulado.", repr(rechazo)[:150]
+                  assert call(B,path,modo+"_SALDO_TRAS_REINTENTO")["saldoPendiente"]==saldo
                   if modo=="Banco":
                       assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND CobroFacturaPagoId={pago} AND LOWER(CAST(Estado AS CHAR)) IN ('anulado','3');")==1
                   else:
@@ -617,9 +621,18 @@ jobs:
              const banco=(await disponibles.json()).find(x=>x.id===d.cuenta&&x.moneda==='HNL');
              if(!banco)throw Error();
              phase='cuenta_destino';
-             await shell.getByLabel('Cuenta para traslado',{exact:true}).selectOption({label:banco.nombre+' ('+banco.moneda+')'});
-             await shell.getByLabel('Importe',{exact:true}).fill('30');
-             await shell.getByLabel('Referencia',{exact:true}).fill(d.tag+' Traslado');
+             const bloque=shell.locator('details').filter({has:p.getByText('Traslado entre caja y banco',{exact:true})});
+             const selector=bloque.locator('select[aria-label="Cuenta para traslado"]');
+             await expect(selector).toBeVisible();
+             const opcion=selector.locator('option').filter({hasText:new RegExp('^\\s*'+d.tag+' Cuenta \\(HNL\\)\\s*$')});
+             await expect(opcion).toHaveCount(1);
+             const value=await opcion.getAttribute('value');
+             if(!value||!value.endsWith(': '+d.cuenta))throw Error('idAngular');
+             await selector.selectOption({value});
+             phase='importe_traslado';
+             await bloque.getByLabel('Importe',{exact:true}).fill('30');
+             phase='referencia_traslado';
+             await bloque.getByLabel('Referencia',{exact:true}).fill(d.tag+' Traslado');
              phase='registrar_perder_respuesta';
              const perdido=response(p,'POST','/api/operaciones-bancarias/traslados-caja');
              await shell.getByRole('button',{name:'Registrar traslado',exact:true}).click();
