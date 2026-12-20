@@ -64,7 +64,7 @@ public sealed class DevolucionClienteOperacionFisica(
     {
         Empresa();
         return Task.FromResult(venta.Estado == EstadoDocumento.Confirmada && factura.VentaId == venta.Id &&
-            factura.Estado == EstadoFactura.Emitida);
+            (factura.Estado is EstadoFactura.Emitida or EstadoFactura.ParcialmentePagada));
     }
 
     public Task<bool> ExigeDecisionFisicaAsync(DevolucionCliente devolucion, Venta venta)

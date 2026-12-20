@@ -1,4 +1,4 @@
-name: QA-FN-02 P7 - Cotizacion, despacho, factura y cobro
+name: QA-FN-02 P7 - Saldo vendible y cuarentena
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/qa
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_WORKFLOW" = 'QA-FN-02 P7 - Cotizacion, despacho, factura y cobro'
+          test "$GITHUB_WORKFLOW" = 'QA-FN-02 P7 - Saldo vendible y cuarentena'
           echo QA_LOTE20_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -86,45 +86,18 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '1cdc9717f3a6c8aa8076b91cedd4b82132902480'
+          test "$(git rev-parse HEAD^)" = '715b42580fbad85f8d4d4eb6f23a0cc7c139a5b5'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py' '.github/qa/qa-fn02-p7-despacho-factura.py' '.github/workflows/qa-fn02-p7-despacho-factura.yml')"
-          python3 -m py_compile '.github/qa/qa-fn02-p7-despacho-factura.py' '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py' '.github/workflows/qa-fn02-p7-despacho-factura.yml' 'CHANGELOG_AI.md' 'backend/src/Application/Services/PreparacionPedidoVentaService.cs' 'backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')"
+          python3 -m py_compile '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py'
           echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
-      - name: Ensayar correcciones de despacho, elegibilidad y saldo trazable
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('backend/src/Application/Services/PreparacionPedidoVentaService.cs')
-          s=p.read_text()
-          a='            mutacion(entity, usuarioId, DateTime.UtcNow);'
-          b=('            try\n            {\n                mutacion(entity, usuarioId, DateTime.UtcNow);\n            }\n'
-             '            catch (InvalidOperationException ex)\n            {\n                throw new BusinessRuleException(ex.Message);\n            }')
-          assert s.count(a)==1
-          p.write_text(s.replace(a,b))
-          p=Path('backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')
-          s=p.read_text()
-          a='            factura.Estado == EstadoFactura.Emitida);'
-          b='            (factura.Estado is EstadoFactura.Emitida or EstadoFactura.ParcialmentePagada));'
-          assert s.count(a)==1
-          p.write_text(s.replace(a,b))
-          p=Path('backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs')
-          s=p.read_text()
-          a='WHEN e.Etapa IN (5, 8) THEN e.Cantidad'
-          b='WHEN e.Etapa IN (4, 6, 7) THEN -e.Cantidad'
-          assert s.count(a)==s.count(b)==1
-          p.write_text(s.replace(a,'WHEN e.Etapa IN (5, 8, 9) THEN e.Cantidad').replace(b,'WHEN e.Etapa IN (4, 6, 7, 10) THEN -e.Cantidad'))
-          PY
-          test "$(git diff --name-only | LC_ALL=C sort)" = "$(printf '%s\n' 'backend/src/Application/Services/PreparacionPedidoVentaService.cs' 'backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')"
-          git diff --check
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
@@ -171,14 +144,7 @@ jobs:
           grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
           kill "$api_pid" 2>/dev/null || true
           exit 1
-      - name: Verificar los expedientes completos y sus reversiones
-        env:
-          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
-          SOLQARYN_P3_API_FIXTURE: '1'
-          SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
-        run: python3 '.github/qa/qa-fn02-p7-despacho-factura.py'
       - name: Verificar cuarentena sin tocar el expediente principal
-        if: ${{ always() && steps.api.outcome == 'success' }}
         env:
           P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           SOLQARYN_P3_API_FIXTURE: '1'

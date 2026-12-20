@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-20 QA-FN-02 P7: el despacho fuera de orden devuelve rechazo de negocio sin alterar la preparación; una factura propia parcialmente pagada admite devolución física sin generar un reembolso; el saldo de partida incluye reingresos aptos y resta su reversión, sin contar cuarentena. No cambia el esquema ni la autorización de la operación.
+
 - 2026-12-20 QA-FN-02 P6: las altas contables respetan el período cerrado de su empresa y mantienen el reintento idéntico de asientos ya registrados. La falta de cuadre devuelve un rechazo de negocio sin guardar líneas. No incorpora asientos automáticos ni requiere migración.
 
 - 2026-12-19 QA-FN-02 P4: bloquear las anulaciones de venta si el ingreso conserva un vínculo con conciliación bancaria. Para el ingreso automático de venta, la conciliación manual y la anulación usan el mismo bloqueo de fila; conciliar exige que el ingreso esté pagado y vigente. No se eliminan vínculos ni se ejecuta reversión bancaria o cambio de período. Sin migración.

@@ -22,11 +22,13 @@ public sealed class ConsultaTrazabilidadComercial(AppDbContext db) : IConsultaTr
         // se vuelve a validar dentro de la transacción de reserva; esto no otorga stock.
         // La proyección explícita evita que el proveedor Oracle EF intente traducir
         // una colección correlacionada y mantiene stock e historial en una sola lectura.
+        // Los reingresos aptos (9) y su anulación (10) cambian el físico vendible.
+        // La cuarentena (11/12) se conserva fuera de este saldo.
         var partidas = await db.Database.SqlQuery<SaldoPartidaFila>($"""
             SELECT p.Id, p.RecepcionCompraDetalleId, p.LoteInventarioId, p.SerieInventarioId,
                    CAST(p.CantidadInicial + COALESCE(SUM(CASE
-                       WHEN e.Etapa IN (5, 8) THEN e.Cantidad
-                       WHEN e.Etapa IN (4, 6, 7) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Fisico,
+                       WHEN e.Etapa IN (5, 8, 9) THEN e.Cantidad
+                       WHEN e.Etapa IN (4, 6, 7, 10) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Fisico,
                    CAST(COALESCE(SUM(CASE
                        WHEN e.Etapa = 2 THEN e.Cantidad
                        WHEN e.Etapa IN (3, 4) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Reservado

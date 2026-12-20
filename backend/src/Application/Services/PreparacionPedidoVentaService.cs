@@ -126,7 +126,14 @@ public sealed class PreparacionPedidoVentaService : IPreparacionPedidoVentaServi
                 (await _reservas.GetByPedidoVentaIdAsync(entity.PedidoVentaId, tracking: true))?.VentaId is not null)
                 throw new BusinessRuleException("No puede cancelarse la preparación de un pedido facturado sin reversión integrada.");
             var estadoAnterior = entity.Estado;
-            mutacion(entity, usuarioId, DateTime.UtcNow);
+            try
+            {
+                mutacion(entity, usuarioId, DateTime.UtcNow);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new BusinessRuleException(ex.Message);
+            }
             entity.ActualizadoPorUsuarioId = usuarioId;
             entity.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
             _preparaciones.Update(entity);

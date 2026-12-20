@@ -231,7 +231,7 @@ movs=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND Venta
 # El pedido, la factura y la salida provienen de la API ordinaria; el
 # único almacén adicional es sintético y se crea igualmente por API.
 sucursal=number(f"SELECT SucursalId FROM Almacenes WHERE Id={wa};")
-q=integer(api(A,"/almacenes","CUARENTENA",{"sucursalId":sucursal,"codigo":"Q"+tag,"nombre":"Cuarentena "+tag,"tipo":5,"activo":True},(200,201))["id"])
+q=integer(api(A,"/almacenes","CUARENTENA",{"sucursalId":sucursal,"codigo":"Q"+tag,"nombre":"Cuarentena "+tag,"tipo":"Cuarentena","activo":True},(200,201))["id"])
 linea=number(f"SELECT Id FROM VentaDetalles WHERE VentaId={vid} AND ProductoVarianteId={va};")
 devolucion=api(A,"/devoluciones-clientes","BORRADOR_PEDIDO_FACTURADO",
     {"ventaId":vid,"facturaId":fid,"detalles":[{"ventaDetalleId":linea,"cantidad":1,"resolucion":2}]},(201,))
