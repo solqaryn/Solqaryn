@@ -741,6 +741,41 @@ else:
     history += 1
     print("QA_FN02_CREDIT_SCHEMA_EXACT=PASS ledger_tables=2 fks=7 checks=4 legacy_keys=2 projection=1")
 
+# Match only the approved Treasury migration; never accept a larger history
+# counter or exclude physical deltas which have not been verified.
+treasury_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261220154434_QaTesoreriaP5'")
+require(treasury_marker in ("0","1") and (treasury_marker=="0" or credit_marker=="1"), "Invalid Treasury marker or predecessor")
+treasury_path, = pathlib.Path("backend/src/Infrastructure.Migrations/Migrations").glob("20261220154434_QaTesoreriaP5.cs")
+treasury_ddl = treasury_path.read_text().split("protected override void Up(",1)[1].split("protected override void Down(",1)[0]
+treasury_cols = {(t,c): typ for c,t,typ in re.findall(r'AddColumn<\w+>\(\s*name: "(\w+)",\s*table: "(\w+)",\s*type: "([^"]+)",\s*(?:maxLength: 64,\s*)?nullable: true\)',treasury_ddl)}
+treasury_ix = {(t,n):(c,"0" if unique else "1") for n,t,c,unique in re.findall(r'CreateIndex\(\s*name: "(\w+)",\s*table: "(\w+)",\s*column: "(\w+)"(,\s*unique: true)?\)',treasury_ddl)}
+treasury_fk = {(t,n):(c,pt,pc) for n,t,c,pt,pc in re.findall(r'AddForeignKey\(\s*name: "([\w~]+)",\s*table: "(\w+)",\s*column: "(\w+)",\s*principalTable: "(\w+)",\s*principalColumn: "(\w+)",\s*onDelete: ReferentialAction.Restrict\)',treasury_ddl)}
+require((len(treasury_cols),len(treasury_ix),len(treasury_fk))==(8,8,7)
+    and {t for t,_ in treasury_cols}=={"Cajas","CajaMovimientos","MovimientosFinancieros"}
+    and {(t,c) for (t,_),(c,_) in treasury_ix.items()} == set(treasury_cols), "Treasury manifest mismatch")
+treasury_where = "TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('Cajas','CajaMovimientos','MovimientosFinancieros')"
+def treasury_selected(rows, keys):
+    return {row for row in rows if tuple(row.split("|")[:2]) in keys}
+def treasury_compare(rows, expected, keys, label):
+    require(treasury_selected(rows, keys)==(expected if treasury_marker=="1" else set()), label)
+treasury_compare(query(f"""SELECT CONCAT(TABLE_NAME,'|',COLUMN_NAME,'|',COLUMN_TYPE,'|',IS_NULLABLE,'|',
+    COALESCE(COLUMN_DEFAULT,'<NULL>'),'|',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE {treasury_where}"""),
+    {f"{t}|{c}|{typ}|YES|<NULL>|" for (t,c),typ in treasury_cols.items()},treasury_cols,"Treasury column mismatch")
+treasury_compare(query(f"""SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',COLUMN_NAME,'|',NON_UNIQUE,'|',INDEX_TYPE,
+    '|',IS_VISIBLE,'|',SEQ_IN_INDEX,'|',COALESCE(SUB_PART,'<NULL>')) FROM INFORMATION_SCHEMA.STATISTICS WHERE {treasury_where}"""),
+    {f"{t}|{n}|{c}|{un}|BTREE|YES|1|<NULL>" for (t,n),(c,un) in treasury_ix.items()},treasury_ix,"Treasury index mismatch")
+treasury_compare(query("""SELECT CONCAT(k.TABLE_NAME,'|',k.CONSTRAINT_NAME,'|',k.COLUMN_NAME,'|',
+    k.REFERENCED_TABLE_NAME,'|',k.REFERENCED_COLUMN_NAME,'|',k.ORDINAL_POSITION,'|',
+    IF(r.DELETE_RULE='NO ACTION','RESTRICT',r.DELETE_RULE),'|',IF(r.UPDATE_RULE='NO ACTION','RESTRICT',r.UPDATE_RULE))
+    FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r
+    ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME
+    WHERE k.TABLE_SCHEMA=DATABASE() AND k.REFERENCED_TABLE_SCHEMA=DATABASE()
+    AND k.TABLE_NAME IN ('Cajas','CajaMovimientos','MovimientosFinancieros')"""),
+    {f"{t}|{n}|{c}|{pt}|{pc}|1|RESTRICT|RESTRICT" for (t,n),(c,pt,pc) in treasury_fk.items()},treasury_fk,"Treasury FK mismatch")
+history += int(treasury_marker)
+if treasury_marker == "1":
+    print("QA_FN02_P5_TREASURY_SCHEMA_EXACT=PASS columns=8 indexes=8 fks=7")
+
 observed_history = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory")
 require(observed_history == str(history), f"Unexpected migration history: expected {history}, observed {observed_history}")
 quote_check = scalar("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='Cotizaciones' AND t.CONSTRAINT_NAME='CK_Cotizaciones_Estado' AND t.CONSTRAINT_TYPE='CHECK'")
@@ -812,6 +847,9 @@ if cliente_marker == "1":
     new_indexes.add(("MovimientosInventario", "UX_MovInv_DevolucionCliente_Correlacion"))
 if credit_marker == "1":
     new_indexes.update(credit_legacy_keys)
+if treasury_marker == "1":
+    new_fks.update(treasury_fk)
+    new_indexes.update(treasury_ix)
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias','PartidasTrazabilidadComercial','TransicionesTrazabilidadComercial','ReingresosFisicosDevolucionCliente','AplicacionesNotasCreditoCliente','EmisionesNotasCreditoCliente') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
