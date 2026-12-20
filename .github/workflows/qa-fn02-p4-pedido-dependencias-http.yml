@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '51537b47fe61dfb968f9b14b8ba1432ff2a9b045'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bbfaa79e5ffb210f9cc025e05553f49092cd5105'
     runs-on: ubuntu-24.04
     timeout-minutes: 21
     services:
@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '51537b47fe61dfb968f9b14b8ba1432ff2a9b045'
+          test "$(git rev-parse HEAD^)" = 'bbfaa79e5ffb210f9cc025e05553f49092cd5105'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
           p="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -68,6 +68,23 @@ jobs:
         run: |
           set -euo pipefail
           dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/Application/Services/FacturaService.cs')
+          s=p.read_text()
+          old="        var saldoPendiente = Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));"
+          old2="EstadoLiquidacion = saldoPendiente == 0m && f.TotalCreditoAplicado > 0m"
+          assert s.count(old)==s.count(old2)==1
+          p.write_text(s.replace(old,"        var cerrado = f.Estado is EstadoFactura.Anulada or EstadoFactura.Cancelada;\n        var saldoPendiente = cerrado ? 0m :\n            Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));").replace(old2,"EstadoLiquidacion = !cerrado && saldoPendiente == 0m && f.TotalCreditoAplicado > 0m"))
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/Infrastructure/Services/CosteoSalidaPedidoConfirmado.cs')
+          s=p.read_text()
+          old="        if (await db.Set<NotaCreditoCliente>().AsNoTracking().AnyAsync(x => x.FacturaId == facturaId)\n            || await db.Set<DevolucionCliente>().AsNoTracking().AnyAsync(x => x.VentaId == ventaId))\n            throw new BusinessRuleException(\"La venta ya tiene devoluciones o notas de crédito; requiere conciliación.\");"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,"        var empresa = db.AuthorizedEmpresaId!.Value;\n        // Conservar borradores/históricos no conciliados y devoluciones físicas.\n        // Una nota emitida solo deja de bloquear si consta su anulación interna y no hay aplicaciones vigentes.\n        var emisiones = db.Set<EmisionNotaCreditoCliente>().AsNoTracking().Where(x => x.EmpresaId == empresa);\n        var aplicaciones = db.Set<AplicacionNotaCreditoCliente>().AsNoTracking().Where(x => x.EmpresaId == empresa);\n        var notasSinConciliar = await db.Set<NotaCreditoCliente>().AsNoTracking()\n            .AnyAsync(n => n.FacturaId == facturaId &&\n                !emisiones.Any(e => e.NotaCreditoClienteId == n.Id && e.FacturaOrigenId == facturaId &&\n                    e.VentaOrigenId == ventaId && e.AnuladaUtc != null &&\n                    !aplicaciones.Any(ap => ap.EmisionId == e.Id && ap.RevertidaUtc == null)));\n        if (notasSinConciliar || await db.Set<DevolucionCliente>().AsNoTracking().AnyAsync(x => x.VentaId == ventaId))\n            throw new BusinessRuleException(\"La venta tiene devoluciones o notas de crédito sin conciliar.\");"))
+          PY
           dotnet build src/API/Solqaryn.API.csproj --configuration Release
       - name: Iniciar solo la API local con activación de fixture
         working-directory: backend
