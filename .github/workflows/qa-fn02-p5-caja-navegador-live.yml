@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2a84e16459f6dbe6fff82b2f1245bff9d9cb0ded' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bcba5fc044aa438b70d96abf5c2c2df8861166be' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-periodo-candidato.py' '.github/qa/qa-fn02-p5-periodo-http.py' '.github/workflows/qa-fn02-p5-caja-navegador-live.yml' '.github/workflows/qa-fn02-p5-periodo-candidato.yml') <(git diff --name-only HEAD^ HEAD)
+          diff -u <(printf '%s\n' '.github/workflows/qa-fn02-p5-caja-navegador-live.yml' '.github/workflows/qa-fn02-p5-periodo-candidato.yml') <(git diff --name-only HEAD^ HEAD)
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           gh api repos/solqaryn/Solqaryn/actions/runs/50655090160 | jq -e '.head_branch=="qa" and .head_sha=="95921c5e6845daf6be4911801a6bd7bc0a08c792" and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/50659355248 | jq -e '.head_branch=="qa" and .head_sha=="d7fe76102c17fcd330c172040b268093b002abf6" and .status=="completed" and .conclusion=="success"' >/dev/null
