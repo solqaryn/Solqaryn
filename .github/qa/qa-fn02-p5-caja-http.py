@@ -149,18 +149,23 @@ vista=c(A,f"/cajas/sesiones/{s}","CAJA_TRASLADO")
 assert vista["totalDepositos"]==30 and len(vista["movimientos"])==1
 assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE Id={t} AND EmpresaId={A} AND ReferenciaId={bank} AND TrasladoCajaMovimientoId IS NOT NULL;")==1
 # Solo el rol de la membresía sintética, en MySQL local; no se cambian controles de producción.
-c(A,f"/operaciones-bancarias/traslados-caja/{t}/anular","SIN_ANULAR_DENEGADO",{"motivo":"QA sin permiso"},(403,))
-assert c(A,f"/cajas/sesiones/{s}","SALDO_TRAS_DENEGAR")["totalDepositos"]==30
-rid=number(f"SELECT ue.RolId FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='e2e_admin' AND ue.EmpresaId={A};")
+# Tiene Finanzas.Anular pero todavía no Caja.Anular: ambos son obligatorios.
+rid=number(f"SELECT Id FROM Roles WHERE NombreNormalizado='{rol.upper()}' AND EmpresaId={A};")
 assert number("SELECT COUNT(*) FROM Permisos WHERE Codigo IN ('CAJA.ANULAR','FINANZAS.ANULAR') AND Ambito=1 AND Activo=1 AND Eliminado=0;")==2
-sql(f"INSERT IGNORE INTO RolPermisos (RolId,PermisoId) SELECT {rid},Id FROM Permisos WHERE Codigo IN ('CAJA.ANULAR','FINANZAS.ANULAR') AND Ambito=1 AND Activo=1 AND Eliminado=0;")
-token=request("/auth/login","LOGIN",{"nombreUsuario":"e2e_admin","password":os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
+sql(f"INSERT INTO RolPermisos (RolId,PermisoId) SELECT {rid},Id FROM Permisos WHERE Codigo='FINANZAS.ANULAR' AND Ambito=1 AND Activo=1 AND Eliminado=0;")
+lk=request("/auth/login","LOGIN",{"nombreUsuario":lector,"password":clave})["token"]
+request(f"/operaciones-bancarias/traslados-caja/{t}/anular","SIN_ANULAR_DENEGADO",{"motivo":"QA sin permiso"},token=lk,tenant=A,codes=(403,))
+assert c(A,f"/cajas/sesiones/{s}","SALDO_TRAS_DENEGAR")["totalDepositos"]==30
+sql(f"INSERT INTO RolPermisos (RolId,PermisoId) SELECT {rid},Id FROM Permisos WHERE Codigo='CAJA.ANULAR' AND Ambito=1 AND Activo=1 AND Eliminado=0;")
+lk=request("/auth/login","LOGIN",{"nombreUsuario":lector,"password":clave})["token"]
 for label in ("ANULA_TRASLADO","ANULA_TRASLADO_REPLAY"):
-    c(A,f"/operaciones-bancarias/traslados-caja/{t}/anular",label,{"motivo":"QA reversión HTTP"})
+    request(f"/operaciones-bancarias/traslados-caja/{t}/anular",label,{"motivo":"QA reversión HTTP"},token=lk,tenant=A)
 c(A,f"/cajas/sesiones/{s}/arqueo","ARQUEO",{})
 assert c(A,f"/cajas/sesiones/{s}","ARQUEO_SALDO")["saldoEsperado"]==100
 c(A,f"/cajas/sesiones/{s}/cierre","CIERRE_SIN_MOTIVO_DENEGADO",{"saldoContado":99},(400,409,422))
 final=c(A,f"/cajas/sesiones/{s}/cierre","CIERRE_HTTP",{"saldoContado":100})
 assert final["saldoContado"]==100 and len(final["movimientos"])==2
+assert [x["id"] for x in c(A,f"/cajas/{a}/historial","HISTORIAL_A")]==[s]
+c(B,f"/cajas/{a}/historial","HISTORIAL_AISLADO",codes=(404,))
 c(A,f"/cajas/sesiones/{s}/movimientos","CIERRE_NO_RECIBE",{"tipo":1,"monto":1,"referencia":"No se registra"},(400,409,422))
 print("QA_FN02_P5_HTTP_CAJA=PASS lista_aislada lector_403 traslado_replay saldo_100",flush=True)

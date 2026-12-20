@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'aa7e151c845cfac92f9cb7e0ec7339cb83d32ca6'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c63089a3f1d88b37297fd7a539d3631af47d8cbf'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -44,7 +44,7 @@ jobs:
           print("QA_P5_SRC_COMPLETO="+str(len(archivos)),flush=True)
           PY
   frontend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'aa7e151c845cfac92f9cb7e0ec7339cb83d32ca6'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c63089a3f1d88b37297fd7a539d3631af47d8cbf'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:

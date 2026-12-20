@@ -208,3 +208,7 @@ cambio(p,h,r'''  etiquetaSesion(estado:number):string{
 '''+h)
 h="import { takeUntilDestroyed } from '@angular/core/rxjs-interop';"
 cambio(p,h,h+"\nimport { map } from 'rxjs';")
+
+p='backend/src/Application/Common/CatalogoPermisosBase.cs'
+h='            AccionPermiso.Desactivar, AccionPermiso.Actualizar, AccionPermiso.Cerrar\n        }),\n        (ModuloSistema.Auditoria'
+cambio(p,h,h.replace('AccionPermiso.Cerrar','AccionPermiso.Cerrar, AccionPermiso.Anular'))
