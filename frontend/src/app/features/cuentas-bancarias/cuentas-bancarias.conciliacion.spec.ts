@@ -73,8 +73,8 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
   });
 
   it('inicializa el permiso Finanzas:Importar y expone la sección de conciliación', () => {
-    expect(puede).toHaveBeenCalledWith('Finanzas', 'Importar');
     expect(component.puedeImportar()).toBe(true);
+    expect(puede).toHaveBeenCalledWith('Finanzas', 'Importar');
     expect(component.reconSelectedAccount()).toEqual(cuenta);
 
     fixture.detectChanges();
@@ -83,7 +83,7 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
   });
 
   it('importa estado de cuenta con endpoint y DTO canónicos y refleja éxito', () => {
-    httpPost.mockReturnValue(of(undefined));
+    httpPost.mockReturnValue(of({ errores: [], movimientosImportados: 1, movimientosDuplicadosIgnorados: 0 }));
     const movimientos = [{
       fechaOperacion: '2026-09-02',
       monto: 125.5,
@@ -108,7 +108,7 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
   });
 
   it('registra matches con endpoint y DTO canónicos', () => {
-    httpPost.mockReturnValue(of(undefined));
+    httpPost.mockReturnValue(of({ errores: [], matchesExitosos: 1 }));
     const matches = [{ movimientoInternoId: 99, identificadorExternoTransaccion: 'EXT-099' }];
 
     component.registrarMatches('match-001', matches);
@@ -123,6 +123,25 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
     expect(component.reconSuccess()).toBe(true);
     expect(component.reconMatchRows()).toEqual(matches);
     expect(component.reconEmpty()).toBe(false);
+  });
+
+  it('no anuncia éxito para un rechazo funcional en HTTP 200', () => {
+    httpPost.mockReturnValue(of({ errores: ['No hay un período abierto.'], movimientosImportados: 0, movimientosDuplicadosIgnorados: 0 }));
+    component.importarEstadoCuenta('sin-periodo', []);
+    expect(component.reconSuccess()).toBe(false);
+    expect(component.reconError()).toBe('No hay un período abierto.');
+    expect(component.reconMovementRows()).toEqual([]);
+  });
+
+  it('abre el período de una sola cuenta y muestra únicamente la respuesta confirmada', () => {
+    const periodo = { id: 25, cuentaBancariaId: cuenta.id, estado: 'Borrador', fechaInicio: '2026-12-01',
+      saldoInicialBanco: 300, saldoFinalBanco: 330, saldoConciliado: 300, diferencia: 30 };
+    httpPost.mockReturnValue(of(periodo));
+    component.abrirPeriodoConciliacion('2026-12', 300, 330);
+    expect(httpPost.mock.calls[0][0]).toContain('/conciliaciones-bancarias/apertura-periodo');
+    expect(httpPost.mock.calls[0][1]).toEqual({ cuentaBancariaId: cuenta.id, anio: 2026, mes: 12, saldoInicialBanco: 300, saldoFinalBanco: 330 });
+    expect(component.reconPeriodos()).toEqual([periodo]);
+    expect(component.reconSuccess()).toBe(true);
   });
 
   it('bloquea la importación cuando Finanzas:Importar no está concedido', () => {

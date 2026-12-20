@@ -100,7 +100,7 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
       movimientos
     });
 
-    request.flush(null);
+    request.flush({ errores: [], movimientosImportados: 1, movimientosDuplicadosIgnorados: 0 });
 
     expect(component.reconSubmitting()).toBe(false);
     expect(component.reconSuccess()).toBe(true);
@@ -112,9 +112,9 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
     component.importarEstadoCuenta('import-empty', []);
 
     const request = httpMock.expectOne((req) => req.url.endsWith('/conciliaciones-bancarias/importaciones-estado-cuenta'));
-    request.flush(null);
+    request.flush({ errores: [], movimientosImportados: 0, movimientosDuplicadosIgnorados: 0 });
 
-    expect(component.reconSuccess()).toBe(true);
+    expect(component.reconSuccess()).toBe(false);
     expect(component.reconEmpty()).toBe(true);
     expect(component.reconMovementRows()).toEqual([]);
   });
@@ -147,7 +147,7 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
       matches
     });
 
-    request.flush(null);
+    request.flush({ errores: [], matchesExitosos: 1 });
 
     expect(component.reconSubmitting()).toBe(false);
     expect(component.reconSuccess()).toBe(true);
