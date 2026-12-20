@@ -1,0 +1,211 @@
+name: QA-FN-02 P5 - Candidato de reversión de cobro aislado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-cobro-conciliado-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f79ec697916811aa2c1145596721eeaca113e08b' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Verificar reversión de cobro ligado a extracto sintético
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-cobro-conciliado-candidato.yml'
+          test "$(git rev-parse HEAD^)" = 'f79ec697916811aa2c1145596721eeaca113e08b'
+          python3 - <<'PY'
+          from pathlib import Path
+          # Ensayar el parche en el runner aislado; no es el backend desplegado.
+          i=Path('backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs')
+          repo=Path('backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs')
+          srv=Path('backend/src/Application/Services/FacturaService.cs')
+          def modificar(p, viejo, nuevo):
+              texto=p.read_text()
+              assert texto.count(viejo)==1, p.name
+              p.write_text(texto.replace(viejo,nuevo))
+          orig='    Task VerificarIngresoVentaSinConciliacionAsync(int ingresoId);'
+          modificar(i, orig, orig+'\n    Task VerificarReversionCobroSinConciliacionAsync(int ventaId);')
+          orig='    public async Task<bool> EsIngresoVentaConciliableAsync(int ingresoId)'
+          candidate=r'''    public async Task VerificarReversionCobroSinConciliacionAsync(int ventaId)
+              {
+                  if (_context.Database.CurrentTransaction is null)
+                      throw new InvalidOperationException("La reversión de cobro exige una transacción.");
+                  var empresa = _context.AuthorizedEmpresaId
+                      ?? throw new ForbiddenAccessException("Se requiere una empresa autorizada.");
+
+                  // Se invoca sólo después de autorizar y bloquear la factura. El dueño del
+                  // ingreso puede ser otro operador; el filtro obligatorio aquí es empresa/venta.
+                  var ingresos = (await _context.MovimientosFinancieros
+                      .FromSqlInterpolated($@"SELECT m.* FROM MovimientosFinancieros m
+                          WHERE m.EmpresaId = {empresa} AND m.VentaId = {ventaId} FOR UPDATE")
+                      .IgnoreQueryFilters().AsNoTracking().ToListAsync())
+                      .Where(m => m.EsAutomatico && m.Tipo == TipoMovimientoFinanciero.Ingreso
+                          && m.Categoria == CategoriaMovimientoFinanciero.Venta).ToList();
+                  if (ingresos.Count == 0) return;
+                  if (ingresos.Count != 1)
+                      throw new BusinessRuleException("La venta tiene varios ingresos originales; revise Tesorería.");
+
+                  // Mismo orden de bloqueos que la conciliación: movimiento, luego vínculo.
+                  var vinculos = await _context.Database.SqlQuery<int>(
+                      $@"SELECT m.Id AS `Value` FROM MatchesConciliacion m
+                          WHERE m.MovimientoFinancieroId = {ingresos[0].Id} LIMIT 1 FOR UPDATE").ToListAsync();
+                  if (vinculos.Count != 0)
+                      throw new BusinessRuleException("El ingreso está vinculado a conciliación bancaria; revierta el vínculo antes de anular el cobro.");
+              }
+
+          '''
+          modificar(repo,orig,candidate+orig)
+          orig='            pago.Anulado = true;'
+          guard='''            if (_movimientoFinancieroRepository is not null && factura.VentaId > 0)
+                          await _movimientoFinancieroRepository.VerificarReversionCobroSinConciliacionAsync(factura.VentaId);
+          '''
+          modificar(srv,orig,guard+'\n'+orig)
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<(int Venta,int Factura,(int Producto,int Variante) Item)> Caso(string sku)
+                      {
+                          var item=await SeedDirect(a,sku);
+                          var venta=await Crear(a,item,false);
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var factura=await db.Facturas.SingleAsync(x=>x.VentaId==venta);
+                          return (venta,factura.Id,item);
+                      }
+                      async Task<(EstadoDocumento Venta,EstadoFactura Factura,decimal Saldo,decimal Pagado,int Historial,int Activos,int Stock,int Variante,int Kardex,int Egresos,EstadoMovimientoFinanciero Ingreso)> Foto(
+                          int ventaId,int facturaId,(int Producto,int Variante) item)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var venta=await db.Ventas.SingleAsync(x=>x.Id==ventaId);
+                          var factura=await db.Facturas.Include(x=>x.Pagos).SingleAsync(x=>x.Id==facturaId);
+                          var producto=await db.Productos.SingleAsync(x=>x.Id==item.Producto);
+                          var variante=await db.ProductoVariantes.SingleAsync(x=>x.Id==item.Variante);
+                          var movimientos=await db.MovimientosFinancieros.Where(x=>x.VentaId==ventaId).ToListAsync();
+                          var ingreso=movimientos.Single(x=>x.Tipo==TipoMovimientoFinanciero.Ingreso);
+                          var kardex=await db.MovimientosInventario.CountAsync(x=>x.ProductoId==item.Producto);
+                          return (venta.Estado,factura.Estado,factura.SaldoPendiente,factura.TotalPagado,
+                              factura.Pagos.Count,factura.Pagos.Count(x=>!x.Anulado),producto.Cantidad,variante.Cantidad,
+                              kardex,movimientos.Count(x=>x.Tipo==TipoMovimientoFinanciero.Egreso),ingreso.Estado);
+                      }
+                      var banco=await Caso("QA-P5-COBRO");
+                      var cobrada=await Cobrar(a,banco.Factura,Pago(200m,200m));
+                      var pago=Assert.Single(cobrada.Pagos);;
+                      int ingresoId;
+                      int matchId;
+                      var bb=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:bb))
+                      {
+                          var ingreso=await db.MovimientosFinancieros.SingleAsync(x=>x.VentaId==banco.Venta);
+                          Assert.Equal(EstadoMovimientoFinanciero.Pagado,ingreso.Estado);
+                          ingresoId=ingreso.Id;
+                          var institucion=new Solqaryn.Domain.Entities.Catalogos.Banco { Codigo="P5FICTICIO",Nombre="Entidad de prueba sin conexión" };
+                          db.Add(institucion);
+                          await db.SaveChangesAsync();
+                          var cuenta=new CuentaBancaria(institucion.Id,"Cuenta exclusivamente sintética","P5-000001","HNL");
+                          db.Add(cuenta);
+                          await db.SaveChangesAsync();
+                          var hoy=DateTime.UtcNow.Date;
+                          var conciliacion=new ConciliacionBancaria(cuenta.Id,hoy,hoy,0m,ingreso.Monto);
+                          var renglon=new MovimientoEstadoCuenta(Guid.NewGuid().ToString("N"),hoy,
+                              "Movimiento de estado de cuenta sintético", "QA",TipoMovimientoEstadoCuenta.Credito,ingreso.Monto);
+                          conciliacion.AgregarMovimiento(renglon);
+                          conciliacion.MarcarComoEnProceso();
+                          renglon.AgregarMatch(ingreso.Id,ingreso.Monto,TipoMatchConciliacion.Manual);
+                          db.Add(conciliacion);
+                          await db.SaveChangesAsync();
+                          matchId=Assert.Single(renglon.Matches).Id;
+                          Assert.True(matchId>0);
+                      }
+                      var antes=await Foto(banco.Venta,banco.Factura,banco.Item);
+                      Exception? bloqueo=null;
+                      var authPago=Authority(a);
+                      await using (var contexto=new AppDbContext(options,httpContextAccessor:authPago))
+                      {
+                          try {
+                              await Facturas(contexto,authPago).AnularPagoAsync(
+                                  banco.Factura,pago.Id,new(){Motivo="QA validar vínculo bancario"},actor,"fixture_factura");
+                          }
+                          catch(BusinessRuleException e) { bloqueo=e; }
+                          catch(ConflictException e) { bloqueo=e; }
+                      }
+                      var despues=await Foto(banco.Venta,banco.Factura,banco.Item);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                          Assert.True(await db.Set<MatchConciliacion>().AnyAsync(x=>x.Id==matchId && x.MovimientoFinancieroId==ingresoId));
+                      Console.WriteLine($"QA_FN02_P5_PAGO_CONCILIADO resultado={(bloqueo is null ? "ACEPTADO" : "BLOQUEADO")} antes={antes} despues={despues}");
+                      Assert.True(bloqueo is not null,"Un cobro todavía vinculado a conciliación no debe reabrir CxC.");
+                      Assert.Equal(antes,despues);
+                      var libre=await Caso("QA-P5-COBRO-SIN-MATCH");
+                      var pagoLibre=Assert.Single((await Cobrar(a,libre.Factura,Pago(200m,200m))).Pagos);
+                      var scopeLibre=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:scopeLibre))
+                      {
+                          var r=await Facturas(db,scopeLibre).AnularPagoAsync(libre.Factura,pagoLibre.Id,
+                              new(){Motivo="QA comprobar cobro no conciliado"},actor,"fixture_factura");
+                          Assert.Equal(200m,r.SaldoPendiente);
+                      }
+                      var despuesLibre=await Foto(libre.Venta,libre.Factura,libre.Item);
+                      Assert.Equal(0,despuesLibre.Activos);
+                      Assert.Equal(EstadoMovimientoFinanciero.Pendiente,despuesLibre.Ingreso);
+                      Console.WriteLine("QA_FN02_P5_PAGO_NO_CONCILIADO_REVIERTE=PASS");
+          '''
+          p.write_text(s[:i]+body+s[j:])
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
