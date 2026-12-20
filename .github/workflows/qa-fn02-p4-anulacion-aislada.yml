@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   anulacion-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ffffb9b07c7a2fbd5e1cc437aa2383d969af0fb6' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7057bf80ab8ca37c734d1b27bd75c4a8f3672715' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -55,7 +55,7 @@ jobs:
                       {
                           var context = new DefaultHttpContext();
                           context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
-                          return Mock.Of<IHttpContextAccessor>(a => a.HttpContext == context);
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
                       }'''
           assert s.count(old_auth)==1
           s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
