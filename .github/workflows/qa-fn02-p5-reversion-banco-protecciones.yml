@@ -1,0 +1,303 @@
+name: QA-FN-02 P5 - Reversión bancaria: conciliación, cierre y rollback
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-reversion-banco-protecciones.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3e9c3b269c13148920e386c568f6235ec0f9a11d' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Reconciliar depósitos, traspaso y extractos sintéticos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-reversion-banco-protecciones.yml'
+          test "$(git rev-parse HEAD^)" = '3e9c3b269c13148920e386c568f6235ec0f9a11d'
+          python3 - <<'PY'
+          from pathlib import Path
+          def agregar(p, viejo, nuevo):
+              f=Path(p)
+              texto=f.read_text()
+              assert texto.count(viejo)==1, p
+              f.write_text(texto.replace(viejo,nuevo))
+          i='backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs'
+          h='    Task<bool> EsIngresoVentaConciliableAsync(int ingresoId);'
+          agregar(i,h,h+'\n    Task<bool> AnularOperacionBancariaAsync(int movimientoId, string motivo, int actor);')
+          i='backend/src/Application/Interfaces/IOperacionBancariaService.cs'
+          h='    Task RegistrarDepositoAsync(DepositoBancarioDto dto, int usuarioId);'
+          agregar(i,h,h+'\n    Task AnularOperacionAsync(int id, string motivo, int usuarioId);')
+          h='    public async Task RegistrarDepositoAsync(DepositoBancarioDto dto, int usuarioId)'
+          agregar('backend/src/Application/Bancos/OperacionBancariaService.cs',h,r'''    public Task AnularOperacionAsync(int id, string motivo, int usuarioId)
+              {
+                  if (id <= 0 || usuarioId <= 0 || string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > 500)
+                      throw new BusinessRuleException("Indique un movimiento, usuario y motivo válidos.");
+                  return _unitOfWork.ExecuteInTransactionAsync(async () =>
+                  {
+                      if (await _movimientoRepo.AnularOperacionBancariaAsync(id, motivo.Trim(), usuarioId)
+                          && _auditoria is not null)
+                      {
+                          await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas, AccionPermiso.Anular,
+                              "Operación bancaria anulada íntegramente.", id, entidad: "MovimientoFinanciero", motivo: motivo.Trim());
+                      }
+                  });
+              }
+
+          '''+h)
+          h='        if (movimiento.EsAutomatico)'
+          agregar('backend/src/Application/Services/FinanzasService.cs',h,r'''        if (movimiento.ModuloOrigen == "Bancos")
+                      throw new BusinessRuleException("Anule la operación completa desde Bancos.");
+          '''+h)
+          h='    [HttpPost("deposito")]'
+          agregar('backend/src/API/Controllers/OperacionBancariaController.cs',h,r'''    public sealed record AnularOperacionBancariaRequest(string Motivo);
+
+              [HttpPost("{id:int}/anular")]
+              [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Anular)]
+              public async Task<IActionResult> AnularOperacion(int id, [FromBody] AnularOperacionBancariaRequest dto)
+              {
+                  if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+                  await _service.AnularOperacionAsync(id, dto.Motivo, usuarioId);
+                  return Ok();
+              }
+
+          '''+h)
+          h='    public async Task<bool> EsIngresoVentaConciliableAsync(int ingresoId)'
+          agregar('backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs',h,r'''    public async Task<bool> AnularOperacionBancariaAsync(int movimientoId, string motivo, int actor)
+              {
+                  var origen = await GetByIdAsync(movimientoId);
+                  const string prefijo = "IdempotencyKey: ";
+                  if (origen is null || origen.ModuloOrigen != "Bancos" || origen.CreadoPorUsuarioId is not int creador
+                      || origen.Descripcion is not string etiqueta || !etiqueta.StartsWith(prefijo, StringComparison.Ordinal))
+                      throw new BusinessRuleException("La operación bancaria no tiene una identidad que permita anularla íntegramente.");
+
+                  var clave = etiqueta[prefijo.Length..];
+                  var traspaso = origen.Concepto.StartsWith("Transferencia a cuenta ", StringComparison.Ordinal)
+                      || origen.Concepto.StartsWith("Transferencia de cuenta ", StringComparison.Ordinal);
+                  if (traspaso)
+                  {
+                      if (!(clave.EndsWith("-Ingreso", StringComparison.Ordinal) || clave.EndsWith("-Egreso", StringComparison.Ordinal)))
+                          throw new BusinessRuleException("La orden de transferencia no tiene una identidad válida.");
+                      clave = clave[..clave.LastIndexOf('-')];
+                  }
+                  if (string.IsNullOrWhiteSpace(clave))
+                      throw new BusinessRuleException("La clave de la operación bancaria no es válida.");
+                  var asociados = await GetByBancosIdempotencyKeyAsync(clave, creador);
+                  if (asociados.Count != (traspaso ? 2 : 1) || !asociados.Any(x => x.Id == movimientoId))
+                      throw new BusinessRuleException("Las partes de la operación bancaria no concilian.");
+
+                  var vigentes = new List<MovimientoFinanciero>();
+                  foreach (var candidato in asociados.OrderBy(x => x.Id))
+                      vigentes.Add(await BloquearMovimientoDeEmpresaAsync(candidato.Id)
+                          ?? throw new BusinessRuleException("No se encontró una parte autorizada de la operación bancaria."));
+                  if (vigentes.Any(x => x.ModuloOrigen != "Bancos" || x.ReferenciaId is not > 0 || x.CreadoPorUsuarioId != creador
+                      || x.Monto <= 0m))
+                      throw new BusinessRuleException("Las partes bancarias no tienen destinos válidos.");
+                  if (traspaso && (vigentes.Count(x => x.Tipo == TipoMovimientoFinanciero.Egreso && x.Descripcion == prefijo + clave + "-Egreso") != 1
+                      || vigentes.Count(x => x.Tipo == TipoMovimientoFinanciero.Ingreso && x.Descripcion == prefijo + clave + "-Ingreso") != 1
+                      || vigentes.Select(x => x.ReferenciaId).Distinct().Count() != 2 || vigentes[0].Monto != vigentes[1].Monto))
+                      throw new BusinessRuleException("El traspaso no tiene un ingreso y un egreso equivalentes.");
+                  if (vigentes.All(x => x.Estado == EstadoMovimientoFinanciero.Anulado && x.MotivoAnulacion == motivo))
+                      return false;
+                  if (vigentes.Any(x => x.Estado != EstadoMovimientoFinanciero.Pagado))
+                      throw new BusinessRuleException("Solo se puede anular una operación bancaria vigente y completa.");
+
+                  var empresa = _context.AuthorizedEmpresaId!.Value;
+                  foreach (var m in vigentes)
+                  {
+                      var fecha = m.Fecha.Date;
+                      var conciliados = await _context.Database.SqlQuery<int>($@"SELECT mc.Id AS `Value`
+                          FROM MatchesConciliacion mc JOIN MovimientosEstadoCuenta me ON me.Id=mc.MovimientoEstadoCuentaId
+                          JOIN ConciliacionesBancarias cb ON cb.Id=me.ConciliacionBancariaId
+                          WHERE mc.MovimientoFinancieroId={m.Id} AND cb.EmpresaId={empresa} AND cb.Estado<>{4}
+                          LIMIT 1 FOR UPDATE").ToListAsync();
+                      var cerrados = await _context.Database.SqlQuery<int>($@"SELECT cb.Id AS `Value`
+                          FROM ConciliacionesBancarias cb WHERE cb.EmpresaId={empresa}
+                          AND cb.CuentaBancariaId={m.ReferenciaId} AND cb.Estado={3}
+                          AND cb.FechaInicio<={fecha} AND cb.FechaFin>={fecha} LIMIT 1 FOR UPDATE").ToListAsync();
+                      if (conciliados.Count > 0 || cerrados.Count > 0)
+                          throw new BusinessRuleException("La operación está conciliada o corresponde a un período bancario cerrado.");
+                  }
+                  var fechaAnulacion=DateTime.UtcNow;
+                  foreach (var actual in vigentes)
+                  {
+                      var entity=asociados.Single(x=>x.Id==actual.Id);
+                      _context.Entry(entity).Property(x=>x.Estado).OriginalValue=actual.Estado;
+                      entity.Estado=EstadoMovimientoFinanciero.Anulado;
+                      entity.AnuladoPorUsuarioId=actor;
+                      entity.FechaAnulacion=fechaAnulacion;
+                      entity.MotivoAnulacion=motivo;
+                  }
+                  await SaveChangesAsync();
+                  return true;
+              }
+
+          '''+h)
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\nusing Solqaryn.Application.DTOs.Bancos;\nusing Solqaryn.Application.Bancos;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      const decimal importe=25m;
+                      const string referencia="QA P5 transferencia interna ficticia";
+                      var hoy=DateTime.UtcNow.Date;
+                      int cuentaA,cuentaB,cuentaAjena;
+                      async Task<int> Cuenta(int t,string numero,decimal saldo)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(t));
+                          var banco=new Solqaryn.Domain.Entities.Catalogos.Banco {
+                              Codigo="BP"+numero,Nombre="Banco sintético "+numero };
+                          db.Add(banco);
+                          await db.SaveChangesAsync();
+                          var cuenta=new CuentaBancaria(banco.Id,"Cuenta sintética "+numero,numero,"HNL",saldo);
+                          db.Add(cuenta);
+                          await db.SaveChangesAsync();
+                          return cuenta.Id;
+                      }
+                      cuentaA=await Cuenta(a,"001",100m);
+                      cuentaB=await Cuenta(a,"002",80m);
+                      cuentaAjena=await Cuenta(b,"003",60m);
+                      async Task ConBanco(int tenant,Func<AppDbContext,OperacionBancariaService,ConciliacionBancariaService,Task> tarea,IAuditoriaService? auditor=null)
+                      {
+                          var aut=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:aut);
+                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object);
+                          var uow=new Solqaryn.Infrastructure.Services.UnitOfWork(db);
+                          var banco=new OperacionBancariaService(new CuentaBancariaRepository(db),movimientos,uow,auditor);
+                          var conciliador=new ConciliacionBancariaService(new ConciliacionBancariaRepository(db),movimientos,banco,uow);
+                          await tarea(db,banco,conciliador);
+                      }
+                      var traspaso=new TransferenciaBancariaDto {CuentaId=cuentaA,CuentaDestinoId=cuentaB,
+                          Monto=importe,Referencia=referencia,IdempotencyKey=Guid.NewGuid().ToString("D")};
+                      await ConBanco(a,(_,op,_)=>op.RegistrarTransferenciaAsync(traspaso,actor));
+                      await ConBanco(a,(_,op,_)=>op.RegistrarTransferenciaAsync(traspaso,actor));
+                      int egreso=0,ingreso=0;
+                      await ConBanco(a,async(db,_,_)=>{
+                          var m=await db.MovimientosFinancieros.Where(x=>x.ModuloOrigen=="Bancos").ToListAsync();
+                          egreso=Assert.Single(m.Where(x=>x.ReferenciaId==cuentaA && x.Tipo==TipoMovimientoFinanciero.Egreso && x.Monto==importe)).Id;
+                          ingreso=Assert.Single(m.Where(x=>x.ReferenciaId==cuentaB && x.Tipo==TipoMovimientoFinanciero.Ingreso && x.Monto==importe)).Id;
+                          Assert.Equal(2,m.Count);
+                          Assert.Equal(75m,100m-m.Single(x=>x.Id==egreso).Monto);
+                          Assert.Equal(105m,80m+m.Single(x=>x.Id==ingreso).Monto);
+                          db.Add(new ConciliacionBancaria(cuentaA,hoy,hoy,100m,75m));
+                          db.Add(new ConciliacionBancaria(cuentaB,hoy,hoy,80m,105m));
+                          await db.SaveChangesAsync();
+                      });
+                      Console.WriteLine("QA_FN02_P5_TRASPASO=PASS saldo_origen=75 saldo_destino=105 patas=2 replay=sin_duplicado");
+                      async Task<(int Egreso,int Ingreso)> Otra(string referenciaNueva)
+                      {
+                          var copia=traspaso with {Referencia=referenciaNueva,IdempotencyKey=Guid.NewGuid().ToString("D")};
+                          await ConBanco(a,(_,op,_)=>op.RegistrarTransferenciaAsync(copia,actor));
+                          var ids=(Egreso:0,Ingreso:0);
+                          await ConBanco(a,async(db,_,_)=>{
+                              var m=await db.MovimientosFinancieros.Where(x=>x.Concepto.EndsWith(referenciaNueva)).ToListAsync();
+                              Assert.Equal(2,m.Count);
+                              ids=(m.Single(x=>x.Tipo==TipoMovimientoFinanciero.Egreso).Id,
+                                   m.Single(x=>x.Tipo==TipoMovimientoFinanciero.Ingreso).Id);
+                          });
+                          return ids;
+                      }
+                      async Task AmbosVigentes(int salida,int entrada)
+                      {
+                          await ConBanco(a,async(db,_,_)=>{
+                              var m=await db.MovimientosFinancieros.Where(x=>x.Id==salida || x.Id==entrada).ToListAsync();
+                              Assert.Equal(2,m.Count);
+                              Assert.All(m,x=>{Assert.Equal(EstadoMovimientoFinanciero.Pagado,x.Estado);Assert.Null(x.FechaAnulacion);});
+                          });
+                      }
+
+                      var falloAudit=new Mock<IAuditoriaService>();
+                      falloAudit.Setup(x=>x.RegistrarEstrictoAsync(It.IsAny<ModuloSistema>(),It.IsAny<AccionPermiso>(),It.IsAny<string>(),
+                          It.IsAny<int?>(),It.IsAny<string?>(),It.IsAny<object?>(),It.IsAny<object?>(),
+                          It.IsAny<string?>(),It.IsAny<string>(),It.IsAny<string?>()))
+                          .ThrowsAsync(new InvalidOperationException("QA auditoría no persistida"));
+                      var e=await Assert.ThrowsAsync<InvalidOperationException>(()=>ConBanco(a,
+                          (_,op,_)=>op.AnularOperacionAsync(egreso,"QA rollback íntegro",actor),falloAudit.Object));
+                      Assert.Equal("QA auditoría no persistida",e.Message);
+                      await AmbosVigentes(egreso,ingreso);
+                      Console.WriteLine("QA_FN02_P5_REVERSA_BANCO_AUDITORIA=PASS rollback_dos_patas");
+
+                      var match=await Otra("QA traspaso con coincidencia");
+                      await ConBanco(a,async(_,_,c)=>{
+                          Assert.Equal(1,(await c.ImportarEstadoCuentaAsync(new() {
+                              CuentaBancariaId=cuentaB,IdempotencyKey=Guid.NewGuid().ToString("D"),
+                              Movimientos=new[]{new MovimientoEstadoCuentaDto {FechaOperacion=hoy,Monto=importe,
+                                  ReferenciaExterna="TRP5",Descripcion="Pata de ingreso de prueba",IdentificadorExternoTransaccion="TRP5"}}
+                          },actor)).MovimientosImportados);
+                          Assert.Equal(1,(await c.ConciliarMovimientosAsync(new(){
+                              CuentaBancariaId=cuentaB,IdempotencyKey=Guid.NewGuid().ToString("D"),
+                              Matches=new[]{new MatchConciliacionDto {MovimientoInternoId=match.Ingreso,IdentificadorExternoTransaccion="TRP5"}}
+                          },actor)).MatchesExitosos);
+                      });
+                      await Assert.ThrowsAsync<BusinessRuleException>(()=>ConBanco(a,(_,op,_)=>op.AnularOperacionAsync(match.Egreso,"QA mantener conciliado",actor)));
+                      await AmbosVigentes(match.Egreso,match.Ingreso);
+                      Console.WriteLine("QA_FN02_P5_REVERSA_BANCO_MATCH=PASS bloquea_operacion_completa");
+
+                      var cerrado=await Otra("QA traspaso con periodo cerrado");
+                      await ConBanco(a,async(db,_,_)=>{
+                          var c=await db.Set<ConciliacionBancaria>().SingleAsync(x=>x.CuentaBancariaId==cuentaB);
+                          c.Completar();
+                          await db.SaveChangesAsync();
+                      });
+                      await Assert.ThrowsAsync<BusinessRuleException>(()=>ConBanco(a,(_,op,_)=>op.AnularOperacionAsync(cerrado.Egreso,"QA periodo cerrado",actor)));
+                      await AmbosVigentes(cerrado.Egreso,cerrado.Ingreso);
+                      Console.WriteLine("QA_FN02_P5_REVERSA_BANCO_PERIODO=PASS bloquea_operacion_sin_match_ante_cierre");
+          '''
+          p.write_text(s[:i]+body+s[j:])
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
