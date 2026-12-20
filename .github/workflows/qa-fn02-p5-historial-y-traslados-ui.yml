@@ -1,0 +1,37 @@
+name: QA-FN-02 P5 - Historial de caja y traslado con auditoría
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-historial-y-traslados-ui.yml']
+permissions:
+  contents: read
+jobs:
+  cambios-locales:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1a75613aa1351739182995b5589b5459ffc61e24'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Ensamblar backend y frontend de Tesorería en runner
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-fn02-p5-preparar-candidato.py
+          python3 .github/qa/qa-fn02-p5-preparar-caja-ui.py
+          python3 .github/qa/qa-fn02-p5-preparar-destinos-ui.py
+          python3 .github/qa/qa-fn02-p5-historial-y-traslados-ui.py
+          git diff --check
+      - run: dotnet build backend/src/API/Solqaryn.API.csproj --configuration Release
+      - run: npm ci && npm run build:prod
+        working-directory: frontend
