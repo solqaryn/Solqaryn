@@ -148,6 +148,13 @@ assert c(A,"/operaciones-bancarias/traslados-caja","TRASLADO_REPLAY",transfer)["
 vista=c(A,f"/cajas/sesiones/{s}","CAJA_TRASLADO")
 assert vista["totalDepositos"]==30 and len(vista["movimientos"])==1
 assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE Id={t} AND EmpresaId={A} AND ReferenciaId={bank} AND TrasladoCajaMovimientoId IS NOT NULL;")==1
+# Solo el rol de la membresía sintética, en MySQL local; no se cambian controles de producción.
+c(A,f"/operaciones-bancarias/traslados-caja/{t}/anular","SIN_ANULAR_DENEGADO",{"motivo":"QA sin permiso"},(403,))
+assert c(A,f"/cajas/sesiones/{s}","SALDO_TRAS_DENEGAR")["totalDepositos"]==30
+rid=number(f"SELECT ue.RolId FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='e2e_admin' AND ue.EmpresaId={A};")
+assert number("SELECT COUNT(*) FROM Permisos WHERE Codigo IN ('CAJA.ANULAR','FINANZAS.ANULAR') AND Ambito=1 AND Activo=1 AND Eliminado=0;")==2
+sql(f"INSERT IGNORE INTO RolPermisos (RolId,PermisoId) SELECT {rid},Id FROM Permisos WHERE Codigo IN ('CAJA.ANULAR','FINANZAS.ANULAR') AND Ambito=1 AND Activo=1 AND Eliminado=0;")
+token=request("/auth/login","LOGIN",{"nombreUsuario":"e2e_admin","password":os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
 for label in ("ANULA_TRASLADO","ANULA_TRASLADO_REPLAY"):
     c(A,f"/operaciones-bancarias/traslados-caja/{t}/anular",label,{"motivo":"QA reversión HTTP"})
 c(A,f"/cajas/sesiones/{s}/arqueo","ARQUEO",{})

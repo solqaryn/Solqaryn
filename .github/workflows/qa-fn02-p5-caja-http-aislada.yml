@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   migracion-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'edd2aa84a994b284b7933a42ebab9605a4f00c4d'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c15e716b04741f549236442e60e691a0ef6ac14'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -53,6 +53,9 @@ jobs:
           set -euo pipefail
           diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-caja-http.py' '.github/workflows/qa-fn02-p5-caja-http-aislada.yml') <(git diff --name-only HEAD^ HEAD)
           python3 .github/qa/qa-fn02-p5-preparar-candidato.py
+          python3 .github/qa/qa-fn02-p5-preparar-caja-ui.py
+          python3 .github/qa/qa-fn02-p5-preparar-destinos-ui.py
+          python3 .github/qa/qa-fn02-p5-historial-y-traslados-ui.py
           python3 .github/qa/qa-fn02-p5-modelo-ef.py
           cd backend
           dotnet restore src/API/Solqaryn.API.csproj

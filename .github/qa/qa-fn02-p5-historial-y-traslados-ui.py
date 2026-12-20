@@ -96,19 +96,19 @@ cambio(p,h,r'''      <details (toggle)="historialAbierto($event)">
           <summary>Traslado entre caja y banco</summary>
           <div class="controls">
             <label>Sentido
-              <select [ngModel]="haciaBanco" (ngModelChange)="haciaBanco=$event" [disabled]="busy() || trasladoPendiente()">
+              <select [ngModel]="haciaBanco" (ngModelChange)="haciaBanco=$event" [disabled]="busy() || trasladoPendiente() !== null">
                 <option [ngValue]="true">De caja a banco</option>
                 <option [ngValue]="false">De banco a caja</option>
               </select>
             </label>
             <label>Cuenta
-              <select [(ngModel)]="cuentaBanco" [disabled]="busy() || trasladoPendiente()">
+              <select [(ngModel)]="cuentaBanco" [disabled]="busy() || trasladoPendiente() !== null">
                 <option [ngValue]="null">Seleccionar cuenta</option>
                 @for (c of cuentasBanco(); track c.id) { <option [ngValue]="c.id">{{c.nombre}} ({{c.moneda}})</option> }
               </select>
             </label>
-            <label>Importe <input type="number" min=".01" step=".01" [(ngModel)]="montoTraslado" [disabled]="busy() || trasladoPendiente()"></label>
-            <label>Referencia <input maxlength="100" [(ngModel)]="refTraslado" [disabled]="busy() || trasladoPendiente()"></label>
+            <label>Importe <input type="number" min=".01" step=".01" [(ngModel)]="montoTraslado" [disabled]="busy() || trasladoPendiente() !== null"></label>
+            <label>Referencia <input maxlength="100" [(ngModel)]="refTraslado" [disabled]="busy() || trasladoPendiente() !== null"></label>
             <button type="button" [disabled]="busy() || !trasladoPendiente() && (!cuentaBanco || !montoTraslado || !refTraslado.trim())"
               (click)="trasladar()">{{trasladoPendiente() ? 'Reintentar el mismo traslado' : 'Registrar traslado'}}</button>
           </div>
