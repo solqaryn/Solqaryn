@@ -86,11 +86,12 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'ee997ec0eaa18ec1fc2113dcd1154a97af62af48'
+          test "$(git rev-parse HEAD^)" = '0ecc0f6b3088436684ed438ef6edd68127d352ba'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          git diff --quiet 13dc99d0160c98876f772d0f01a1028ed76e43ae HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
-          echo QA_LOTE20_SCHEMA_FILES_UNCHANGED=PASS
+          git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
+          test "$(git diff --name-only ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD)" = '.github/workflows/qa-fn02-p6-contabilidad-diagnostico.yml'
+          echo QA_FN02_P6_SCOPE_SIN_CAMBIO_APLICATIVO=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
