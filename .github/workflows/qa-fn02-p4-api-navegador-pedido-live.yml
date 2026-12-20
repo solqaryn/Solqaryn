@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   anulacion-comercial:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6d30b0b1bc51aed7aa6c6326281eac16c863577c' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c343ea81b4a2e3a148c6064f0337585594cf205e' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -324,7 +324,7 @@ jobs:
           for t in (A,B):
               assert number(f"SELECT COUNT(*) FROM PoliticasCosteoInventario WHERE EmpresaId={t} AND VigenteHastaUtc IS NULL;")==1
           codes=("VENTAS.VER","VENTAS.CREAR","VENTAS.EDITAR","VENTAS.CONFIRMAR","VENTAS.APROBAR","VENTAS.ANULAR",
-                 "FACTURACION.VER","FACTURACION.CREAR","FACTURACION.APLICAR","FACTURACION.ANULAR","FACTURACION.CAMBIARESTADO")
+                 "FACTURACION.VER","FACTURACION.CREAR","FACTURACION.APLICAR","FACTURACION.ANULAR","FACTURACION.CAMBIARESTADO","MOVIMIENTOSINVENTARIO.CONFIRMAR")
           perms=[number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;") for code in codes]
           assert len(set(perms))==len(perms)
           before=huella_no_fixtures()
