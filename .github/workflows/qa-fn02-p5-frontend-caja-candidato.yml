@@ -1,0 +1,32 @@
+name: QA-FN-02 P5 - Pantalla de caja en Finanzas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-frontend-caja-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  caja-angular:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7e71a4deea29cca6340a5c370656940f04733f35'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          python3 .github/qa/qa-fn02-p5-preparar-caja-ui.py
+          git diff --check
+      - run: npm ci && npm run build:prod
+        working-directory: frontend
+      - run: npm run test:unit -- --include='src/app/features/caja/*.spec.ts' --include='src/app/features/finanzas/finanzas.component.spec.ts'
+        working-directory: frontend
