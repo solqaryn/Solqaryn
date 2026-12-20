@@ -1,4 +1,4 @@
-name: QA-FN-02 P5 - Reversión bancaria: conciliación, cierre y rollback
+name: QA-FN-02 P5 - Protecciones de reversión bancaria y auditoría
 on:
   push:
     branches: [qa]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   cobro-conciliado:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3e9c3b269c13148920e386c568f6235ec0f9a11d' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9ff2b87a46c5f8673565078350bfe59aea81c7c8' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-reversion-banco-protecciones.yml'
-          test "$(git rev-parse HEAD^)" = '3e9c3b269c13148920e386c568f6235ec0f9a11d'
+          test "$(git rev-parse HEAD^)" = '9ff2b87a46c5f8673565078350bfe59aea81c7c8'
           python3 - <<'PY'
           from pathlib import Path
           def agregar(p, viejo, nuevo):
