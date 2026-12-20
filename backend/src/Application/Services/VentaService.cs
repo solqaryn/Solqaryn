@@ -498,6 +498,7 @@ public partial class VentaService : IVentaService
                 ingreso.Categoria != CategoriaMovimientoFinanciero.Venta || ingreso.Estado != EstadoMovimientoFinanciero.Pendiente ||
                 ingreso.Monto != venta.Total)
                 throw new BusinessRuleException("No se acreditó el ingreso original pendiente para anular sin reembolso.");
+            await _movimientoFinancieroRepository.VerificarIngresoVentaSinConciliacionAsync(ingreso.Id);
 
             var demanda = venta.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
@@ -600,6 +601,7 @@ public partial class VentaService : IVentaService
             ingreso.Categoria != CategoriaMovimientoFinanciero.Venta || ingreso.Estado != EstadoMovimientoFinanciero.Pendiente ||
             ingreso.Monto != venta.Total)
             throw new BusinessRuleException("No se acreditó un ingreso pendiente para anular sin reembolso.");
+        await _movimientoFinancieroRepository.VerificarIngresoVentaSinConciliacionAsync(ingreso.Id);
         var existencia = _existenciasPedido ?? throw new InvalidOperationException("Inventario físico no configurado.");
         var costeo = _costeoPedido ?? throw new InvalidOperationException("Costeo no configurado.");
         await costeo.ValidarDocumentosReversiblesAsync(venta.Id, factura.Id);

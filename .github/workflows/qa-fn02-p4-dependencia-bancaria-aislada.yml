@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   anulacion-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd2383f05b56be6b68317470bc9e8d0d79ae6f9a1' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a38c00ea382119f68780373006d70bd54ad2f9e9' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -40,8 +40,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --quiet 0f41cdbccaacc21fc140970a750587229e9a9b1d HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          test "$(git rev-parse HEAD^)" = 'd2383f05b56be6b68317470bc9e8d0d79ae6f9a1'
+          diff -u <(printf '%s\n' '.github/workflows/qa-fn02-p4-dependencia-bancaria-aislada.yml' 'CHANGELOG_AI.md' 'backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs' 'backend/src/Application/Services/ConciliacionBancariaService.cs' 'backend/src/Application/Services/VentaService.PedidoFacturacion.cs' 'backend/src/Application/Services/VentaService.cs' 'backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = 'a38c00ea382119f68780373006d70bd54ad2f9e9'
           python3 - <<'PY'
           from pathlib import Path
           p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
@@ -162,37 +162,21 @@ jobs:
             Console.WriteLine($"QA_FN02_P4_BANCO caso=ingreso_vinculado resultado={intento} antes={antes} despues={despues}");
                       Assert.Equal("BLOQUEADA",intento);
                       Assert.Equal(antes,despues);
+
+            var pagada=await Caso("QA-P4-PAGADA-CONTROL");
+            await Cobrar(a,pagada.Factura,Pago(200m,200m));
+            var cc=Authority(a);
+            await using(var db=new AppDbContext(options,httpContextAccessor:cc))
+            {
+                var ingreso=await db.MovimientosFinancieros.AsNoTracking().SingleAsync(x=>x.VentaId==pagada.Venta);
+                Assert.Equal(EstadoMovimientoFinanciero.Pagado,ingreso.Estado);
+                await using var tx=await db.Database.BeginTransactionAsync();
+                Assert.True(await new MovimientoFinancieroRepository(db,scope.Object).EsIngresoVentaConciliableAsync(ingreso.Id));
+                await tx.RollbackAsync();
+            }
+            Console.WriteLine("QA_FN02_P4_BANCO_PAGADO_ELEGIBLE=PASS");
           '''
           p.write_text(s[:i]+body+s[j:])
-          file=Path('backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs')
-          text=file.read_text()
-          old="    Task<MovimientoFinanciero?> GetByVentaIdAsync(int ventaId);"
-          assert text.count(old)==1, str(file)
-          file.write_text(text.replace(old,"    Task<MovimientoFinanciero?> GetByVentaIdAsync(int ventaId);\n    Task VerificarIngresoVentaSinConciliacionAsync(int ingresoId);\n    Task<bool> EsIngresoVentaConciliableAsync(int ingresoId);"))
-          file=Path('backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs')
-          text=file.read_text()
-          old="    public async Task<List<MovimientoFinanciero>> GetByBancosIdempotencyKeyAsync(string key, int usuarioId)"
-          assert text.count(old)==1, str(file)
-          file.write_text(text.replace(old,"    private async Task<MovimientoFinanciero?> BloquearMovimientoDeEmpresaAsync(int id)\n    {\n        if (_context.Database.CurrentTransaction is null)\n            throw new InvalidOperationException(\"La conciliación y la anulación deben compartir una transacción.\");\n        var empresa = _context.AuthorizedEmpresaId\n            ?? throw new ForbiddenAccessException(\"Se requiere una empresa autorizada.\");\n        var alcance = await _usuarioScope.ObtenerActualAsync();\n        if (alcance is null) return null;\n\n        return await _context.MovimientosFinancieros\n            .FromSqlInterpolated($@\"SELECT m.* FROM MovimientosFinancieros m\n                WHERE m.Id = {id} AND m.EmpresaId = {empresa}\n                AND ({alcance.EsAdministrador} = 1 OR m.CreadoPorUsuarioId = {alcance.UsuarioId}) FOR UPDATE\")\n            .IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync();\n    }\n\n    public async Task VerificarIngresoVentaSinConciliacionAsync(int ingresoId)\n    {\n        var movimiento = await BloquearMovimientoDeEmpresaAsync(ingresoId);\n        if (movimiento is not { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,\n            Categoria: CategoriaMovimientoFinanciero.Venta, Estado: EstadoMovimientoFinanciero.Pendiente })\n            throw new BusinessRuleException(\"El ingreso original no está pendiente o no se puede conciliar con la venta.\");\n        var vinculos = await _context.Database.SqlQuery<int>(\n            $@\"SELECT m.Id AS `Value` FROM MatchesConciliacion m\n                WHERE m.MovimientoFinancieroId = {ingresoId} LIMIT 1 FOR UPDATE\").ToListAsync();\n        if (vinculos.Count != 0)\n            throw new BusinessRuleException(\"El ingreso de la venta está vinculado a conciliación bancaria; revierta esa dependencia antes de anular.\");\n    }\n\n    public async Task<bool> EsIngresoVentaConciliableAsync(int ingresoId)\n    {\n        var movimiento = await BloquearMovimientoDeEmpresaAsync(ingresoId);\n        return movimiento is { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,\n            Categoria: CategoriaMovimientoFinanciero.Venta, Estado: EstadoMovimientoFinanciero.Pagado };\n    }\n\n    public async Task<List<MovimientoFinanciero>> GetByBancosIdempotencyKeyAsync(string key, int usuarioId)"))
-          file=Path('backend/src/Application/Services/VentaService.cs')
-          text=file.read_text()
-          old="                throw new BusinessRuleException(\"No se acreditó el ingreso original pendiente para anular sin reembolso.\");"
-          assert text.count(old)==1, str(file)
-          file.write_text(text.replace(old,"                throw new BusinessRuleException(\"No se acreditó el ingreso original pendiente para anular sin reembolso.\");\n            await _movimientoFinancieroRepository.VerificarIngresoVentaSinConciliacionAsync(ingreso.Id);"))
-          file=Path('backend/src/Application/Services/VentaService.cs')
-          text=file.read_text()
-          old="            throw new BusinessRuleException(\"No se acreditó un ingreso pendiente para anular sin reembolso.\");"
-          assert text.count(old)==1, str(file)
-          file.write_text(text.replace(old,"            throw new BusinessRuleException(\"No se acreditó un ingreso pendiente para anular sin reembolso.\");\n        await _movimientoFinancieroRepository.VerificarIngresoVentaSinConciliacionAsync(ingreso.Id);"))
-          file=Path('backend/src/Application/Services/VentaService.PedidoFacturacion.cs')
-          text=file.read_text()
-          old="            throw new BusinessRuleException(\"No se acreditó un ingreso comercial pendiente para anular sin reembolso.\");"
-          assert text.count(old)==1, str(file)
-          file.write_text(text.replace(old,"            throw new BusinessRuleException(\"No se acreditó un ingreso comercial pendiente para anular sin reembolso.\");\n        await _movimientoFinancieroRepository.VerificarIngresoVentaSinConciliacionAsync(ingreso.Id);"))
-          file=Path('backend/src/Application/Services/ConciliacionBancariaService.cs')
-          text=file.read_text()
-          old="                try\n                {\n                    movimientoBancario.AgregarMatch"
-          assert text.count(old)==1, str(file)
-          file.write_text(text.replace(old,"                if (movimientoFinanciero is { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,\n                    Categoria: CategoriaMovimientoFinanciero.Venta } &&\n                    !await _movimientoFinancieroRepo.EsIngresoVentaConciliableAsync(movimientoFinanciero.Id))\n                {\n                    errores.Add($\"El ingreso de venta {movimientoFinanciero.Id} debe estar pagado y vigente para conciliarlo.\");\n                    continue;\n                }\n\n                try\n                {\n                    movimientoBancario.AgregarMatch"))
+
           PY
           dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'

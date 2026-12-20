@@ -354,6 +354,7 @@ public partial class VentaService
             ingreso.Categoria != CategoriaMovimientoFinanciero.Venta || ingreso.Estado != EstadoMovimientoFinanciero.Pendiente ||
             ingreso.Monto != venta.Total)
             throw new BusinessRuleException("No se acreditó un ingreso comercial pendiente para anular sin reembolso.");
+        await _movimientoFinancieroRepository.VerificarIngresoVentaSinConciliacionAsync(ingreso.Id);
         var demanda = venta.Detalles.Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad)).ToArray();
         var stock = await _inventarioConcurrency.BloquearInventarioParaReversionAsync(demanda);
         var huellas = reserva.Detalles.OrderBy(d => d.ProductoVarianteId).ThenBy(d => d.AlmacenId)

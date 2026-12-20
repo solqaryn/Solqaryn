@@ -113,6 +113,42 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             .FirstOrDefaultAsync(m => m.VentaId == ventaId && m.EsAutomatico);
     }
 
+    private async Task<MovimientoFinanciero?> BloquearMovimientoDeEmpresaAsync(int id)
+    {
+        if (_context.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("La conciliación y la anulación deben compartir una transacción.");
+        var empresa = _context.AuthorizedEmpresaId
+            ?? throw new ForbiddenAccessException("Se requiere una empresa autorizada.");
+        var alcance = await _usuarioScope.ObtenerActualAsync();
+        if (alcance is null) return null;
+
+        return await _context.MovimientosFinancieros
+            .FromSqlInterpolated($@"SELECT m.* FROM MovimientosFinancieros m
+                WHERE m.Id = {id} AND m.EmpresaId = {empresa}
+                AND ({alcance.EsAdministrador} = 1 OR m.CreadoPorUsuarioId = {alcance.UsuarioId}) FOR UPDATE")
+            .IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync();
+    }
+
+    public async Task VerificarIngresoVentaSinConciliacionAsync(int ingresoId)
+    {
+        var movimiento = await BloquearMovimientoDeEmpresaAsync(ingresoId);
+        if (movimiento is not { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,
+            Categoria: CategoriaMovimientoFinanciero.Venta, Estado: EstadoMovimientoFinanciero.Pendiente })
+            throw new BusinessRuleException("El ingreso original no está pendiente o no se puede conciliar con la venta.");
+        var vinculos = await _context.Database.SqlQuery<int>(
+            $@"SELECT m.Id AS `Value` FROM MatchesConciliacion m
+                WHERE m.MovimientoFinancieroId = {ingresoId} LIMIT 1 FOR UPDATE").ToListAsync();
+        if (vinculos.Count != 0)
+            throw new BusinessRuleException("El ingreso de la venta está vinculado a conciliación bancaria; revierta esa dependencia antes de anular.");
+    }
+
+    public async Task<bool> EsIngresoVentaConciliableAsync(int ingresoId)
+    {
+        var movimiento = await BloquearMovimientoDeEmpresaAsync(ingresoId);
+        return movimiento is { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,
+            Categoria: CategoriaMovimientoFinanciero.Venta, Estado: EstadoMovimientoFinanciero.Pagado };
+    }
+
     public async Task<List<MovimientoFinanciero>> GetByBancosIdempotencyKeyAsync(string key, int usuarioId)
     {
         var descripcionBase = $"IdempotencyKey: {key}";

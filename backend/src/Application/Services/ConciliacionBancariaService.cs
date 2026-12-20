@@ -143,6 +143,14 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
                     continue;
                 }
 
+                if (movimientoFinanciero is { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,
+                    Categoria: CategoriaMovimientoFinanciero.Venta } &&
+                    !await _movimientoFinancieroRepo.EsIngresoVentaConciliableAsync(movimientoFinanciero.Id))
+                {
+                    errores.Add($"El ingreso de venta {movimientoFinanciero.Id} debe estar pagado y vigente para conciliarlo.");
+                    continue;
+                }
+
                 try
                 {
                     movimientoBancario.AgregarMatch(movimientoFinanciero.Id, movimientoFinanciero.Monto, TipoMatchConciliacion.Manual);

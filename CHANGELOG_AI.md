@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-19 QA-FN-02 P4: bloquear las anulaciones de venta si el ingreso conserva un vínculo con conciliación bancaria. Para el ingreso automático de venta, la conciliación manual y la anulación usan el mismo bloqueo de fila; conciliar exige que el ingreso esté pagado y vigente. No se eliminan vínculos ni se ejecuta reversión bancaria o cambio de período. Sin migración.
+
 - 2026-12-19 QA-FN-02 P4: la anulación histórica exige una factura y un ingreso conciliados sin cobro, restaura stock y Kardex una sola vez y cierra el saldo sin generar egreso. Las facturas anuladas o canceladas muestran saldo exigible cero sin borrar el historial. En venta valorada y pedido facturado, una nota interna con anulación acreditada y sin aplicaciones vigentes ya no bloquea incorrectamente; siguen los bloqueos de pagos, devoluciones y notas no conciliadas. Solo QA; sin migración ni ajuste de históricos.
 
 - 2026-12-19 QA-FN-02 P1: cierre desplegado en QA de venta/cobro/CxC y navegación (menú y filtros). CI 50494425281 y LIVE 50497143014 verdes; sin escrituras de negocio en QA ni cambios productivos. Evidencia: docs/evidencias/QA_FN_02_P1_CIERRE_QA_2026-12-19.md.
