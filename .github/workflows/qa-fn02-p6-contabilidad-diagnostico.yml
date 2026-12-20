@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'ec8c3bea276614ce8fa006d93d362dec07dd040c'
+          test "$(git rev-parse HEAD^)" = 'bbf14fa6159ee964da7afdb01b766e5d5527785f'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
@@ -203,7 +203,9 @@ jobs:
           assert req('/asientos-contables/'+str(primero['id']),token=token,tenant=B)[0]==404
           invalido=body('QA-P6-DESCUADRADO',fecha)
           invalido['detalles'][0]['debe']=23
-          assert req('/asientos-contables','POST',invalido,token)[0] in (400,409,422)
+          estado_invalido,_=req('/asientos-contables','POST',invalido,token)
+          filas_invalido=good('/asientos-contables?numero='+invalido['numero'],token=token)['items']
+          print(f'QA_FN02_P6_DESCUADRADO_HTTP={estado_invalido} filas={len(filas_invalido)}',flush=True)
           wr=body('QA-P6-ORIGEN-INEXISTENTE',fecha)
           wr.update(documentoOrigenId=2147483647,tipoDocumentoOrigen='Venta')
           assert req('/asientos-contables','POST',wr,token)[0]==404
@@ -217,6 +219,9 @@ jobs:
           estado,dato=req('/asientos-contables','POST',nuevo,token)
           lectura=good('/asientos-contables?numero='+nuevo['numero'],token=token)['items']
           print(f'QA_FN02_P6_PERIODO_CERRADO_HTTP={estado} filas={len(lectura)}',flush=True)
-          assert estado in (400,409,422) and not lectura, 'Se registró asiento nuevo dentro de un periodo contable cerrado o falló el contrato esperado'
+          fallos=[]
+          if estado_invalido not in (400,409,422) or filas_invalido: fallos.append('Asiento descuadrado no produjo rechazo de negocio limpio')
+          if estado not in (400,409,422) or lectura: fallos.append('Alta posterior al cierre no bloqueada correctamente')
+          assert not fallos, '; '.join(fallos)
           print('QA_FN02_P6_PERIODO_CERRADO=PASS',flush=True)
           PY
