@@ -1,6 +1,8 @@
 # QA-FN-02 P5 — Tesorería: contrato de verificación y brechas
 
-Estado: **ABIERTO**. QA manual, solo datos de prueba. Esta hoja no certifica P5 ni autoriza pagos externos, cambios de producción, aplicación de migraciones o reapertura de QA-FN-01. Las pruebas de un parche temporal no equivalen a una versión desplegada.
+**Nota de cierre:** consultar el [acta vigente de P5](QA_FN_02_P5_CIERRE_QA_2026-12-20.md). Lo siguiente conserva el estado y diagnóstico del corte inicial.
+
+Estado al corte inicial: **ABIERTO**. QA manual, solo datos de prueba. Esta hoja no certifica P5 ni autoriza pagos externos, cambios de producción, aplicación de migraciones o reapertura de QA-FN-01. Las pruebas de un parche temporal no equivalen a una versión desplegada.
 
 ## Autoridad por documento
 
