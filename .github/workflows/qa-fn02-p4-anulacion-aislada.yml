@@ -1,0 +1,156 @@
+name: QA-FN-02 P4 - Diagnóstico de anulación en MySQL aislado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p4-anulacion-aislada.yml']
+permissions:
+  contents: read
+jobs:
+  anulacion-mysql:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '97de41354e9618b5d5b529957bde361a738ac385' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Comparar venta histórica con y sin cobro y cancelación documental
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<(int Venta,int Factura,(int Producto,int Variante) Item)> Caso(string sku)
+                      {
+                          var item=await SeedDirect(a,sku);
+                          var venta=await Crear(a,item,false);
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var factura=await db.Facturas.SingleAsync(x=>x.VentaId==venta);
+                          return (venta,factura.Id,item);
+                      }
+                      async Task<(EstadoDocumento Venta,EstadoFactura Factura,decimal Saldo,decimal Pagado,int Historial,int Activos,int Stock,int Variante,int Kardex,int Egresos,EstadoMovimientoFinanciero Ingreso)> Foto(
+                          int ventaId,int facturaId,(int Producto,int Variante) item)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var venta=await db.Ventas.SingleAsync(x=>x.Id==ventaId);
+                          var factura=await db.Facturas.Include(x=>x.Pagos).SingleAsync(x=>x.Id==facturaId);
+                          var producto=await db.Productos.SingleAsync(x=>x.Id==item.Producto);
+                          var variante=await db.ProductoVariantes.SingleAsync(x=>x.Id==item.Variante);
+                          var movimientos=await db.MovimientosFinancieros.Where(x=>x.VentaId==ventaId).ToListAsync();
+                          var ingreso=movimientos.Single(x=>x.Tipo==TipoMovimientoFinanciero.Ingreso);
+                          var kardex=await db.MovimientosInventario.CountAsync(x=>x.ProductoId==item.Producto);
+                          return (venta.Estado,factura.Estado,factura.SaldoPendiente,factura.TotalPagado,
+                              factura.Pagos.Count,factura.Pagos.Count(x=>!x.Anulado),producto.Cantidad,variante.Cantidad,
+                              kardex,movimientos.Count(x=>x.Tipo==TipoMovimientoFinanciero.Egreso),ingreso.Estado);
+                      }
+                      async Task<string> AnularVenta(int tenant,int venta)
+                      {
+                          var auth=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          try { await Services(db,auth).Ventas.AnularAsync(venta,"QA P4 reversión interna"); return "ACEPTADA"; }
+                          catch (BusinessRuleException) { return "BLOQUEADA"; }
+                          catch (ResourceNotFoundException) { return "AJENA"; }
+                      }
+                      var fallos=new List<string>();
+                      void Exigir(bool condicion,string codigo) { if(!condicion) fallos.Add(codigo); }
+                      foreach(var modalidad in new[]{"sin-cobro","parcial","total","cobro-anulado","cancelacion-documental"})
+                      {
+                          var c=await Caso("QA-P4-"+modalidad);
+                          if(modalidad is "parcial" or "total" or "cobro-anulado")
+                          {
+                              var cobro=await Cobrar(a,c.Factura,Pago(modalidad=="total"?200m:50m,200m));
+                              if(modalidad=="cobro-anulado")
+                              {
+                                  var auth=Authority(a);
+                                  await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                                  await Facturas(db,auth).AnularPagoAsync(c.Factura,Assert.Single(cobro.Pagos).Id,
+                                      new(){Motivo="QA P4 reversión de abono interno"},actor,"fixture_factura");
+                              }
+                          }
+                          var antes=await Foto(c.Venta,c.Factura,c.Item);
+                          if(modalidad=="cancelacion-documental")
+                          {
+                              var auth=Authority(a);
+                              await using(var db=new AppDbContext(options,httpContextAccessor:auth))
+                                  await Assert.ThrowsAsync<BusinessRuleException>(()=>Facturas(db,auth).CambiarEstadoAsync(c.Factura,
+                                      new(){Estado="Anulada",Motivo="QA P4 ruta documental"},actor,"fixture_factura"));
+                              Assert.Equal(antes,await Foto(c.Venta,c.Factura,c.Item));
+                              await using(var db=new AppDbContext(options,httpContextAccessor:auth))
+                                  await Facturas(db,auth).CambiarEstadoAsync(c.Factura,
+                                      new(){Estado="Cancelada",Motivo="QA P4 ruta documental"},actor,"fixture_factura");
+                              var cancelada=await Foto(c.Venta,c.Factura,c.Item);
+                              Assert.Equal(EstadoFactura.Cancelada,cancelada.Factura);
+                              Assert.Equal(antes.Venta,cancelada.Venta);
+                              Assert.Equal((antes.Stock,antes.Variante,antes.Kardex,antes.Egresos),
+                                  (cancelada.Stock,cancelada.Variante,cancelada.Kardex,cancelada.Egresos));
+                              Console.WriteLine("QA_FN02_P4_BASE cancelacion_documental_sin_efecto_fisico=PASS");
+                              continue;
+                          }
+                          Assert.Equal("AJENA",await AnularVenta(b,c.Venta));
+                          Assert.Equal(antes,await Foto(c.Venta,c.Factura,c.Item));
+                          var resultado=await AnularVenta(a,c.Venta);
+                          var despues=await Foto(c.Venta,c.Factura,c.Item);
+                          Console.WriteLine($"QA_FN02_P4_BASE caso={modalidad} resultado={resultado} antes={antes} despues={despues}");
+                          if(modalidad is "parcial" or "total")
+                          {
+                              Exigir(resultado=="BLOQUEADA" && antes==despues,modalidad+"-no-revertir-con-cobro-activo");
+                          }
+                          else if(modalidad=="sin-cobro")
+                          {
+                              Exigir(resultado=="ACEPTADA" && despues.Venta==EstadoDocumento.Anulada &&
+                                  despues.Factura==EstadoFactura.Anulada && despues.Saldo==0m &&
+                                  despues.Stock==antes.Stock+2 && despues.Variante==antes.Variante+2 &&
+                                  despues.Kardex==antes.Kardex+1 && despues.Egresos==antes.Egresos &&
+                                  despues.Ingreso==EstadoMovimientoFinanciero.Anulado,
+                                  "sin-cobro-restaurar-sin-egreso-ficticio");
+                          }
+                          else
+                          {
+                              Exigir(despues.Historial==antes.Historial && despues.Activos==0 &&
+                                  despues.Egresos==antes.Egresos,"abono-anulado-preservar-historial-y-no-emitir-egreso");
+                          }
+                          await AnularVenta(a,c.Venta);
+                          Assert.Equal(despues,await Foto(c.Venta,c.Factura,c.Item));
+                      }
+                      Assert.True(fallos.Count==0,string.Join(" | ",fallos));
+          '''
+          p.write_text(s[:i]+body+s[j:])
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
