@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   cobro-conciliado:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '40dd6baa2e15d39776bfa880f7b8c635adfc2b6f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '051333b2e7cd93d9fd244a979348c727c91f9d32' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-caja-arqueo-aislado.yml'
-          test "$(git rev-parse HEAD^)" = '40dd6baa2e15d39776bfa880f7b8c635adfc2b6f'
+          test "$(git rev-parse HEAD^)" = '051333b2e7cd93d9fd244a979348c727c91f9d32'
           python3 - <<'PY'
           from pathlib import Path
           p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
@@ -86,6 +86,7 @@ jobs:
                           return await operacion(servicio);
                       }
                       var caja=await Caja(s=>s.CrearCajaAsync(new(){Nombre="QA P5 caja de arqueo A"}));
+                      Assert.Equal(EstadoCaja.Activa,(await Caja(s=>s.ActivarCajaAsync(caja.Id))).Estado);
                       var abierta=await Caja(s=>s.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
                       Assert.Equal(actor,abierta.UsuarioId);
                       Assert.Equal(EstadoCajaSesion.Apertura,abierta.Estado);
