@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   cobro-conciliado:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e9c336467c1e5b62cbdf52b3ab32f3a8932ee835' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '63bc09d9d6d91920a78cf0e76877b99023d7defb' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-caja-propiedad-candidato.yml'
-          test "$(git rev-parse HEAD^)" = 'e9c336467c1e5b62cbdf52b3ab32f3a8932ee835'
+          test "$(git rev-parse HEAD^)" = '63bc09d9d6d91920a78cf0e76877b99023d7defb'
           python3 - <<'PY'
           from pathlib import Path
           # Esquema experimental sólo en la base descartable; no hay credenciales compartidas.
@@ -202,13 +202,8 @@ jobs:
                       Console.WriteLine("QA_FN02_P5_CAJA_PROPIEDAD=PASS lecturas_proporcionadas_por_empresa movimiento_scope=pass");
                       Console.WriteLine("QA_FN02_P5_ARQUEO=PASS justificacion=obligatoria cierre=unico historico=legible");
           '''
-          s=s[:i]+body+s[j:]
-          marca='                await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);'
-          assert s.count(marca)==1
-          s=s.replace(marca,marca+'''
-                          await setup.Database.ExecuteSqlRawAsync("ALTER TABLE Cajas ADD COLUMN EmpresaId INT NULL, ADD CONSTRAINT FK_Cajas_Tesoreria_Empresa FOREIGN KEY (EmpresaId) REFERENCES Empresas(Id) ON DELETE RESTRICT, ADD INDEX IX_Cajas_Tesoreria_EmpresaId (EmpresaId);");
-          ''')
-          p.write_text(s)
+          # EnsureCreated uses the experimental EF model, including the owner FK.
+          p.write_text(s[:i]+body+s[j:])
 
           PY
           dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests|FullyQualifiedName~CajaServiceTests|FullyQualifiedName~CajaDomainTests' --logger 'console;verbosity=detailed'
