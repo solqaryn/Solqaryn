@@ -1,0 +1,33 @@
+name: QA-FN-02 P5 - Solo regresión de conciliación bancaria
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-regresion-banco-dirigida.yml']
+permissions:
+  contents: read
+jobs:
+  pruebas_bancarias:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd1697ea6a612da027ab6ff5655c063a54dd8274a'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verificar alcance y equivalencia del código
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-regresion-banco-dirigida.yml'
+          git diff --quiet 'd1697ea6a612da027ab6ff5655c063a54dd8274a' HEAD -- frontend backend scripts .agents AGENTS.md render.yaml
+      - name: Regresión dirigida de cuentas bancarias y conciliación
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.conciliacion.spec.ts --include=src/app/core/services/cuenta-bancaria.service.spec.ts
