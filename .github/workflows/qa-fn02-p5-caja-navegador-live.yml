@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'df11e178760ac246ca230c0dcd5b52653c5f3325' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2a84e16459f6dbe6fff82b2f1245bff9d9cb0ded' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-caja-navegador-live.yml'
+          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-periodo-candidato.py' '.github/qa/qa-fn02-p5-periodo-http.py' '.github/workflows/qa-fn02-p5-caja-navegador-live.yml' '.github/workflows/qa-fn02-p5-periodo-candidato.yml') <(git diff --name-only HEAD^ HEAD)
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           gh api repos/solqaryn/Solqaryn/actions/runs/50655090160 | jq -e '.head_branch=="qa" and .head_sha=="95921c5e6845daf6be4911801a6bd7bc0a08c792" and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/50659355248 | jq -e '.head_branch=="qa" and .head_sha=="d7fe76102c17fcd330c172040b268093b002abf6" and .status=="completed" and .conclusion=="success"' >/dev/null
@@ -271,7 +271,10 @@ jobs:
           def main(token,password,reader):
               def call(t,path,label,body=None,codes=(200,),method=None):
                   return request(path,label,body,token,t,codes,method)
-              bank_id=number("SELECT MIN(Id) FROM Bancos WHERE Activo=1 AND Eliminado=0;")
+              codigo=tag+"BAN"
+              assert number(f"SELECT COUNT(*) FROM Bancos WHERE BINARY Codigo='{codigo}';")==0
+              sql(f"INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('{codigo}','Solo QA ficticio {tag}',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+              bank_id=number(f"SELECT Id FROM Bancos WHERE BINARY Codigo='{codigo}' AND BINARY Nombre='Solo QA ficticio {tag}' AND Activo=1 AND Eliminado=0;")
               obj=call(B,"/cuentas-bancarias","CUENTA_SINTETICA",{"bancoId":bank_id,"nombre":tag+" Cuenta","numeroCuenta":tag,"moneda":"HNL","saldoInicial":300},(200,201))
               cuenta=integer(obj["id"])
               caja=integer(call(B,"/cajas","CAJA_SINTETICA",{"nombre":tag+" Caja"})["id"])
@@ -423,8 +426,13 @@ jobs:
               main(token,password,reader)
               assert huella_no_fixtures()==before
           finally:
-              revocar()
-              print("QA_FN02_P5_LIVE_CREDENCIALES_REVOCADAS=PASS",flush=True)
+              try:
+                  revocar()
+                  print("QA_FN02_P5_LIVE_CREDENCIALES_REVOCADAS=PASS",flush=True)
+              finally:
+                  sql(f"UPDATE Bancos SET Activo=0,FechaActualizacion=UTC_TIMESTAMP(6) WHERE BINARY Codigo='{tag}BAN' AND BINARY Nombre='Solo QA ficticio {tag}' AND Activo=1;")
+                  assert number(f"SELECT COUNT(*) FROM Bancos WHERE BINARY Codigo='{tag}BAN' AND Activo=1;")==0
+                  print("QA_FN02_P5_BANCO_FICTICIO_DESACTIVADO=PASS",flush=True)
           PY
           cat > "$dir/probar.cjs" <<'JS'
           const { createRequire }=require('node:module');
@@ -504,3 +512,25 @@ jobs:
           python3 -m py_compile "$dir/probar.py"
           node --check "$dir/probar.cjs"
           P5_BROWSER_SCRIPT="$dir/probar.cjs" python3 "$dir/probar.py"
+      - name: Asegurar desactivación del único banco ficticio de esta corrida
+        if: always() && github.run_attempt == 1
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]{1,15}$ && "$QA_MYSQL_CLIENT" =~ ^[a-f0-9]{64}$ ]]
+          test -n "$DB_PASSWORD"
+          query(){ MYSQL_PWD="$DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          test "$(query -e "SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));")" = solqaryn_qa:solqaryn_qa_user
+          tag="FN5L${GITHUB_RUN_ID}"
+          query -e "UPDATE Bancos SET Activo=0,FechaActualizacion=UTC_TIMESTAMP(6) WHERE BINARY Codigo='${tag}BAN' AND BINARY Nombre='Solo QA ficticio ${tag}' AND Activo=1;"
+          test "$(query -e "SELECT COUNT(*) FROM Bancos WHERE BINARY Codigo='${tag}BAN' AND Activo=1;")" = 0
+          echo QA_FN02_P5_BANCO_FICTICIO_DESACTIVADO=PASS
