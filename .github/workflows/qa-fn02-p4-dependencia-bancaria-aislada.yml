@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   anulacion-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '36ff39406da0baedde7508b834aafc982c10c8f4' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1fbf268dec002bee22638238caa4983789e8089b' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 12
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --quiet 0f41cdbccaacc21fc140970a750587229e9a9b1d HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          test "$(git rev-parse HEAD^)" = '36ff39406da0baedde7508b834aafc982c10c8f4'
+          test "$(git rev-parse HEAD^)" = '1fbf268dec002bee22638238caa4983789e8089b'
           python3 - <<'PY'
           from pathlib import Path
           p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
