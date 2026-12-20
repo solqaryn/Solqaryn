@@ -1,0 +1,214 @@
+name: QA-FN-02 P5 - Ensayo de propiedad de caja en MySQL local
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-caja-propiedad-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e9c336467c1e5b62cbdf52b3ab32f3a8932ee835' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Conciliar saldo y justificación de arqueo
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-caja-propiedad-candidato.yml'
+          test "$(git rev-parse HEAD^)" = 'e9c336467c1e5b62cbdf52b3ab32f3a8932ee835'
+          python3 - <<'PY'
+          from pathlib import Path
+          # Esquema experimental sólo en la base descartable; no hay credenciales compartidas.
+          def sustituir_archivo(p, hito, delta):
+              f=Path(p)
+              s=f.read_text()
+              assert s.count(hito)==1, p
+              f.write_text(s.replace(hito,delta))
+          hito='    public int CajaId { get; private set; }'
+          sustituir_archivo('backend/src/Domain/Entities/Cajas/CajaSesion.cs',hito,hito+'\n    public Caja Caja { get; private set; } = null!;')
+          hito='    public int CajaSesionId { get; private set; }'
+          sustituir_archivo('backend/src/Domain/Entities/Cajas/CajaMovimiento.cs',hito,hito+'\n    public CajaSesion Sesion { get; private set; } = null!;')
+          p='backend/src/Infrastructure/Persistence/Configurations/CajaSesionConfiguration.cs'
+          sustituir_archivo(p,'builder.HasOne<Caja>()','builder.HasOne(x => x.Caja)')
+          hito='builder.HasMany(x => x.Movimientos)\n            .WithOne()'
+          sustituir_archivo(p,hito,'builder.HasMany(x => x.Movimientos)\n            .WithOne(x => x.Sesion)')
+          p='backend/src/Infrastructure/Persistence/AppDbContext.cs'
+          hito='        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);'
+          caja=r'''
+                  var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();
+                  cajaTesoreria.Property<int?>("EmpresaId");
+                  cajaTesoreria.HasIndex("EmpresaId").HasDatabaseName("IX_Cajas_Tesoreria_EmpresaId");
+                  cajaTesoreria.HasOne<Empresa>().WithMany().HasForeignKey("EmpresaId").OnDelete(DeleteBehavior.Restrict);
+                  cajaTesoreria.HasQueryFilter("CajaTesoreriaTenant", c => !CommercialRequestRequiresTenant ||
+                      AuthorizedEmpresaId.HasValue && EF.Property<int?>(c,"EmpresaId")==AuthorizedEmpresaId);
+                  modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.CajaSesion>()
+                      .HasQueryFilter("CajaSesionTesoreriaTenant", s => !CommercialRequestRequiresTenant ||
+                          AuthorizedEmpresaId.HasValue && EF.Property<int?>(s.Caja,"EmpresaId")==AuthorizedEmpresaId);
+                  modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>()
+                      .HasQueryFilter("CajaMovimientoTesoreriaTenant", m => !CommercialRequestRequiresTenant ||
+                          AuthorizedEmpresaId.HasValue && EF.Property<int?>(m.Sesion.Caja,"EmpresaId")==AuthorizedEmpresaId);
+          '''
+          sustituir_archivo(p,hito,hito+caja)
+          p='backend/src/Infrastructure/Repositories/CajaRepository.cs'
+          hito='    public Task AddCajaAsync(Caja caja) => Cajas.AddAsync(caja).AsTask();'
+          delta=r'''    public async Task AddCajaAsync(Caja caja)
+              {
+                  if (_context.CommercialRequestRequiresTenant && _context.AuthorizedEmpresaId is not > 0)
+                      throw new global::Solqaryn.Application.Exceptions.ForbiddenAccessException("Abra una empresa autorizada antes de crear caja.");
+                  await Cajas.AddAsync(caja);
+                  if (_context.AuthorizedEmpresaId is int empresa)
+                      _context.Entry(caja).Property<int?>("EmpresaId").CurrentValue=empresa;
+              }'''
+          sustituir_archivo(p,hito,delta)
+          dominio=Path('backend/src/Domain/Entities/Cajas/CajaSesion.cs')
+          texto=dominio.read_text()
+          hito='        SaldoContado = saldoContado;'
+          guarda='''        if (saldoContado != SaldoEsperado.Value && string.IsNullOrWhiteSpace(observaciones))
+                      throw new InvalidOperationException("Indique la justificación de la diferencia de arqueo.");
+
+          '''
+          assert texto.count(hito)==1
+          dominio.write_text(texto.replace(hito,guarda+hito))
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\nusing Solqaryn.Application.DTOs.Bancos;\nusing Solqaryn.Application.Bancos;\nusing Solqaryn.Domain.Enums.Cajas;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<T> Caja<T>(Func<CajaService,Task<T>> operacion,int? empresa=null)
+                      {
+                          var authCaja=Authority(empresa ?? a);
+                          await using var db=new AppDbContext(options,httpContextAccessor:authCaja);
+                          var servicio=new CajaService(new CajaRepository(db),current.Object,
+                              new Solqaryn.Infrastructure.Services.UnitOfWork(db),
+                              Mock.Of<IAuditoriaService>(),Mock.Of<IPermisoService>());
+                          return await operacion(servicio);
+                      }
+                      var caja=await Caja(s=>s.CrearCajaAsync(new(){Nombre="QA P5 caja de arqueo A"}));
+                      var cajaB=await Caja(s=>s.CrearCajaAsync(new(){Nombre="QA P5 caja de propietario B"}),b);
+                      await using(var lectura=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var propia=Assert.Single(await lectura.Set<global::Solqaryn.Domain.Entities.Cajas.Caja>().Select(x=>x.Id).ToListAsync());
+                          Assert.Equal(caja.Id,propia);
+                      }
+                      await using(var lectura=new AppDbContext(options,httpContextAccessor:Authority(b)))
+                      {
+                          var propia=Assert.Single(await lectura.Set<global::Solqaryn.Domain.Entities.Cajas.Caja>().Select(x=>x.Id).ToListAsync());
+                          Assert.Equal(cajaB.Id,propia);
+                      }
+                      Assert.Equal(EstadoCaja.Activa,(await Caja(s=>s.ActivarCajaAsync(caja.Id))).Estado);
+                      var abierta=await Caja(s=>s.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
+                      Assert.Equal(actor,abierta.UsuarioId);
+                      Assert.Equal(EstadoCajaSesion.Apertura,abierta.Estado);
+                      var sid=abierta.Id;
+                      await Caja(s=>s.IniciarOperacionesAsync(sid));
+                      await Caja(s=>s.RegistrarMovimientoAsync(sid,new(){Tipo=TipoMovimientoCaja.Ingreso,Monto=25m,Referencia="QA entrada manual"}));
+                      await Caja(s=>s.RegistrarMovimientoAsync(sid,new(){Tipo=TipoMovimientoCaja.Retiro,Monto=15m,Referencia="QA salida manual"}));
+                      await Caja(s=>s.RegistrarMovimientoAsync(sid,new(){Tipo=TipoMovimientoCaja.DepositoBanco,Monto=20m,Referencia="QA salida a depósito; sin comprobación bancaria"}));
+                      var arqueo=await Caja(s=>s.IniciarArqueoAsync(sid));
+                      Assert.Equal(90m,arqueo.SaldoEsperado);
+                      Assert.Equal(3,arqueo.Movimientos.Count);
+                      string sinJustificacion;
+                      try {
+                          var cerrado=await Caja(s=>s.CerrarSesionAsync(sid,new(){SaldoContado=88m,Observaciones=" "}));
+                          sinJustificacion="ACEPTADO";
+                          Assert.Equal(-2m,cerrado.Diferencia);
+                      }
+                      catch(BusinessRuleException) { sinJustificacion="BLOQUEADO"; }
+                      var foto=await Caja(s=>s.GetSesionByIdAsync(sid));
+                      Console.WriteLine($"QA_FN02_P5_ARQUEO esperado=90 contado=88 diferencia=-2 sin_justificacion={sinJustificacion} estado={foto.Estado}");
+                      if(sinJustificacion=="BLOQUEADO")
+                      {
+                          Assert.Equal(EstadoCajaSesion.Arqueo,foto.Estado);
+                          Assert.Equal(3,foto.Movimientos.Count);
+                          foto=await Caja(s=>s.CerrarSesionAsync(sid,new(){SaldoContado=88m,Observaciones="QA diferencia corroborada por quien cierra"}));
+                      }
+                      Assert.Equal(-2m,foto.Diferencia);
+                      await Assert.ThrowsAsync<BusinessRuleException>(()=>Caja(s=>s.RegistrarMovimientoAsync(sid,
+                          new(){Tipo=TipoMovimientoCaja.Ingreso,Monto=1m,Referencia="QA caja ya cerrada"})));
+                      Assert.Null(await Caja(s=>s.GetSesionActivaAsync(caja.Id)));
+                      Assert.Single((await Caja(s=>s.GetSesionByIdAsync(sid))).Movimientos.Where(x=>x.Tipo==TipoMovimientoCaja.DiferenciaFaltante));
+                      Assert.Equal("BLOQUEADO",sinJustificacion);
+                      var sobra=await Caja(c=>c.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
+                      await Caja(c=>c.IniciarOperacionesAsync(sobra.Id));
+                      await Caja(c=>c.IniciarArqueoAsync(sobra.Id));
+                      await Assert.ThrowsAsync<BusinessRuleException>(()=>Caja(c=>c.CerrarSesionAsync(sobra.Id,new(){SaldoContado=101m})));
+                      var cierreSobrante=await Caja(c=>c.CerrarSesionAsync(sobra.Id,new(){SaldoContado=101m,Observaciones="QA sobrante corroborado"}));
+                      Assert.Equal(1m,cierreSobrante.Diferencia);
+                      Assert.Single(cierreSobrante.Movimientos.Where(x=>x.Tipo==TipoMovimientoCaja.DiferenciaSobrante));
+                      var igual=await Caja(c=>c.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
+                      await Caja(c=>c.IniciarOperacionesAsync(igual.Id));
+                      await Caja(c=>c.IniciarArqueoAsync(igual.Id));
+                      var cierreExacto=await Caja(c=>c.CerrarSesionAsync(igual.Id,new(){SaldoContado=100m}));
+                      Assert.Equal(0m,cierreExacto.Diferencia);
+                      Assert.Empty(cierreExacto.Movimientos);
+                      await using(var lectura=new AppDbContext(options,httpContextAccessor:Authority(b)))
+                      {
+                          Assert.Empty(await lectura.Set<global::Solqaryn.Domain.Entities.Cajas.CajaSesion>().ToListAsync());
+                          Assert.Empty(await lectura.Set<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>().ToListAsync());
+                      }
+                      Console.WriteLine("QA_FN02_P5_CAJA_PROPIEDAD=PASS lecturas_proporcionadas_por_empresa movimiento_scope=pass");
+                      Console.WriteLine("QA_FN02_P5_ARQUEO=PASS justificacion=obligatoria cierre=unico historico=legible");
+          '''
+          s=s[:i]+body+s[j:]
+          marca='                await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);'
+          assert s.count(marca)==1
+          s=s.replace(marca,marca+'''
+                          await setup.Database.ExecuteSqlRawAsync("ALTER TABLE Cajas ADD COLUMN EmpresaId INT NULL, ADD CONSTRAINT FK_Cajas_Tesoreria_Empresa FOREIGN KEY (EmpresaId) REFERENCES Empresas(Id) ON DELETE RESTRICT, ADD INDEX IX_Cajas_Tesoreria_EmpresaId (EmpresaId);");
+          ''')
+          p.write_text(s)
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests|FullyQualifiedName~CajaServiceTests|FullyQualifiedName~CajaDomainTests' --logger 'console;verbosity=detailed'
