@@ -1,0 +1,126 @@
+name: QA-FN-02 P5 - Arqueo y cierre de caja en MySQL descartable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-caja-arqueo-aislado.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '40dd6baa2e15d39776bfa880f7b8c635adfc2b6f' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Conciliar saldo y justificación de arqueo
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-caja-arqueo-aislado.yml'
+          test "$(git rev-parse HEAD^)" = '40dd6baa2e15d39776bfa880f7b8c635adfc2b6f'
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\nusing Solqaryn.Application.DTOs.Bancos;\nusing Solqaryn.Application.Bancos;\nusing Solqaryn.Domain.Enums.Cajas;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<T> Caja<T>(Func<CajaService,Task<T>> operacion)
+                      {
+                          var authCaja=Authority(a);
+                          await using var db=new AppDbContext(options,httpContextAccessor:authCaja);
+                          var servicio=new CajaService(new CajaRepository(db),current.Object,
+                              new Solqaryn.Infrastructure.Services.UnitOfWork(db),
+                              Mock.Of<IAuditoriaService>(),Mock.Of<IPermisoService>());
+                          return await operacion(servicio);
+                      }
+                      var caja=await Caja(s=>s.CrearCajaAsync(new(){Nombre="QA P5 caja de arqueo A"}));
+                      var abierta=await Caja(s=>s.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
+                      Assert.Equal(actor,abierta.UsuarioId);
+                      Assert.Equal(EstadoCajaSesion.Apertura,abierta.Estado);
+                      var sid=abierta.Id;
+                      await Caja(s=>s.IniciarOperacionesAsync(sid));
+                      await Caja(s=>s.RegistrarMovimientoAsync(sid,new(){Tipo=TipoMovimientoCaja.Ingreso,Monto=25m,Referencia="QA entrada manual"}));
+                      await Caja(s=>s.RegistrarMovimientoAsync(sid,new(){Tipo=TipoMovimientoCaja.Retiro,Monto=15m,Referencia="QA salida manual"}));
+                      await Caja(s=>s.RegistrarMovimientoAsync(sid,new(){Tipo=TipoMovimientoCaja.DepositoBanco,Monto=20m,Referencia="QA salida a depósito; sin comprobación bancaria"}));
+                      var arqueo=await Caja(s=>s.IniciarArqueoAsync(sid));
+                      Assert.Equal(90m,arqueo.SaldoEsperado);
+                      Assert.Equal(3,arqueo.Movimientos.Count);
+                      string sinJustificacion;
+                      try {
+                          var cerrado=await Caja(s=>s.CerrarSesionAsync(sid,new(){SaldoContado=88m,Observaciones=" "}));
+                          sinJustificacion="ACEPTADO";
+                          Assert.Equal(-2m,cerrado.Diferencia);
+                      }
+                      catch(BusinessRuleException) { sinJustificacion="BLOQUEADO"; }
+                      var foto=await Caja(s=>s.GetSesionByIdAsync(sid));
+                      Console.WriteLine($"QA_FN02_P5_ARQUEO esperado=90 contado=88 diferencia=-2 sin_justificacion={sinJustificacion} estado={foto.Estado}");
+                      if(sinJustificacion=="BLOQUEADO")
+                      {
+                          Assert.Equal(EstadoCajaSesion.Arqueo,foto.Estado);
+                          Assert.Equal(3,foto.Movimientos.Count);
+                          foto=await Caja(s=>s.CerrarSesionAsync(sid,new(){SaldoContado=88m,Observaciones="QA diferencia corroborada por quien cierra"}));
+                      }
+                      Assert.Equal(-2m,foto.Diferencia);
+                      await Assert.ThrowsAsync<BusinessRuleException>(()=>Caja(s=>s.RegistrarMovimientoAsync(sid,
+                          new(){Tipo=TipoMovimientoCaja.Ingreso,Monto=1m,Referencia="QA caja ya cerrada"})));
+                      Assert.Null(await Caja(s=>s.GetSesionActivaAsync(caja.Id)));
+                      Assert.Single((await Caja(s=>s.GetSesionByIdAsync(sid))).Movimientos.Where(x=>x.Tipo==TipoMovimientoCaja.DiferenciaFaltante));
+                      Assert.Equal("BLOQUEADO",sinJustificacion);
+                      Console.WriteLine("QA_FN02_P5_ARQUEO=PASS justificacion=obligatoria cierre=unico historico=legible");
+          '''
+          p.write_text(s[:i]+body+s[j:])
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
