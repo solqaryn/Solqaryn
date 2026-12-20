@@ -1,0 +1,428 @@
+name: QA-FN-02 P8 - Pruebas residuales de Tesorería
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p8-tesoreria-residual.yml']
+permissions:
+  contents: read
+jobs:
+  tesoreria_aislada:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2de2d2ca0c2294a7b705a4d642394aa2ca6eb414'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alcance exacto; no conexión a ningún servicio real
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p8-tesoreria-residual.yml'
+          git diff --check HEAD^ HEAD
+          git diff --quiet 'e3225076b26cf67364ccebdbdce734164b73315f' HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+      - name: Vencimientos, período cerrado y pago a proveedor en MySQL descartable
+        run: |
+          set -euo pipefail
+          cat > backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs <<'CS_SOURCE'
+          using Solqaryn.Domain.Entities.Bancos;
+          using Solqaryn.Domain.Enums.Bancos;
+          using Solqaryn.Application.DTOs.Bancos;
+          using Solqaryn.Application.Bancos;
+          using Microsoft.AspNetCore.Http;
+          using Microsoft.AspNetCore.Mvc;
+          using Solqaryn.API.Controllers;
+          using Solqaryn.Application.Common;
+          using Microsoft.EntityFrameworkCore;
+          using Microsoft.Extensions.Logging.Abstractions;
+          using Moq;
+          using MySql.EntityFrameworkCore.Extensions;
+          using Solqaryn.Application.DTOs;
+          using Solqaryn.Application.Exceptions;
+          using Solqaryn.Application.Interfaces;
+          using Solqaryn.Application.Services;
+          using Solqaryn.Domain.Entities;
+          using Solqaryn.Domain.Enums;
+          using Solqaryn.Domain.ValueObjects;
+          using Solqaryn.Infrastructure.Persistence;
+          using Solqaryn.Infrastructure.Repositories;
+          using Solqaryn.Infrastructure.Services;
+          using Xunit;
+
+          namespace Solqaryn.Tests;
+
+          [Trait("Category", "Integration")]
+          public sealed class QaFn02P1VentaCobroMySqlTests
+          {
+              [Fact]
+              public async Task VentaDirecta_Emision_Y_Cobro_Comparten_Autoridad()
+              {
+                  // A unique, disposable DB on the workflow's local MySQL service only.
+                  var options = new DbContextOptionsBuilder<AppDbContext>()
+                      .UseMySQL($"Server=localhost;Port=3306;Database=test_qa_fn02_p1_{Guid.NewGuid():N};User=root;Password=root;",
+                          mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+                  try
+                  {
+                      int a, b, actor, rol;
+                      await using (var setup = new AppDbContext(options))
+                      {
+                          await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+                          await QaCommercialOwnershipV4.VerifyPhysicalAsync(setup);
+                          var ea = new Empresa("QA factura A");
+                          ea.ActualizarIdentidadLegal("QA-A", "Dirección A", null, null);
+                          var eb = new Empresa("QA factura B");
+                          eb.ActualizarIdentidadLegal("QA-B", "Dirección B", null, null);
+                          setup.AddRange(ea, eb);
+                          var role = new Rol { Nombre="Fixture factura", NombreNormalizado="FIXTURE_FACTURA", EsAdministrador=true };
+                          setup.Roles.Add(role);
+                          await setup.SaveChangesAsync();
+                          a=ea.Id; b=eb.Id; rol=role.Id;
+                          var user = new Usuario { NombreUsuario="fixture_factura", NombreCompleto="QA factura", PasswordHash="unused", RolId=rol };
+                          setup.Usuarios.Add(user);
+                          setup.AddRange(new ConfigEmpresa(a) { Moneda="HNL" }, new ConfigEmpresa(b) { Moneda="USD" });
+                          await setup.SaveChangesAsync();
+                          actor=user.Id;
+                          await using var tx=await setup.Database.BeginTransactionAsync();
+                          await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,a);
+                          await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,b);
+                          await tx.CommitAsync();
+                      }
+                      // The service-level integration test supplies the already authorized
+                      // server-side scope, not a client header. HTTP grants are tested separately.
+                      IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(a => a.HttpContext == context);
+                      }
+                      var current = new Mock<ICurrentUserService>();
+                      current.SetupGet(x=>x.UsuarioId).Returns(actor);
+                      current.SetupGet(x=>x.NombreUsuario).Returns("fixture_factura");
+                      current.SetupGet(x=>x.NombreCompleto).Returns("QA factura");
+                      current.SetupGet(x=>x.RolId).Returns(rol);
+                      current.SetupGet(x=>x.EstaAutenticado).Returns(true);
+                      var scope=new Mock<IUsuarioScopeService>();
+                      scope.Setup(x=>x.ObtenerActualAsync()).ReturnsAsync(new UsuarioScopeActual(actor,rol,"Fixture",true));
+
+                      (PedidoVentaService Pedidos, VentaService Ventas) Services(AppDbContext db,IHttpContextAccessor accessor,bool failAudit=false)
+                      {
+                          var pr=new ProductoRepository(db);
+                          var vr=new ProductoVarianteRepository(db);
+                          var rr=new ReservaInventarioRepository(db);
+                          var or=new PedidoVentaRepository(db);
+                          var iv=new ExistenciaVarianteConcurrencyService(db,new ExistenciaVarianteRepository(db));
+                          var sales=new VentaRepository(db,current.Object,scope.Object);
+                          var uow=new UnitOfWork(db);
+                          IAuditoriaService audit=new AuditoriaService(new AuditoriaRepository(db),current.Object,accessor,NullLogger<AuditoriaService>.Instance);
+                          if(failAudit)
+                          {
+                              var failed=new Mock<IAuditoriaService>();
+                              failed.Setup(x=>x.RegistrarEstrictoAsync(It.IsAny<ModuloSistema>(),It.IsAny<AccionPermiso>(),It.IsAny<string>(),It.IsAny<int?>(),It.IsAny<string?>(),It.IsAny<object?>(),It.IsAny<object?>(),It.IsAny<string?>(),It.IsAny<string>(),It.IsAny<string?>()))
+                                  .ThrowsAsync(new InvalidOperationException("QA rollback audit"));
+                              audit=failed.Object;
+                          }
+                          return (new PedidoVentaService(or,new CotizacionRepository(db),audit,current.Object,uow,rr,vr,iv,sales),
+                              new VentaService(sales,new ClienteRepository(db),pr,vr,new InventarioConcurrencyService(db,pr,vr),
+                                  new FacturaRepository(db,scope.Object,accessor),new MovimientoInventarioRepository(db,scope.Object),
+                                  new MovimientoFinancieroRepository(db,scope.Object),Mock.Of<IEmpresaConfiguracionService>(),
+                                  new CalculoService(new DescuentoRepository(db),new ImpuestoRepository(db),new CostoEnvioRepository(db)),
+                                  current.Object,uow,audit,Mock.Of<ITipoClientePredeterminadoResolver>(),
+                                  empresaDocumentoIdentity:new EmpresaDocumentoIdentity(db),pedidos:or,reservasPedido:rr,
+                                  existenciasPedido:iv,preparacionesPedido:new PreparacionPedidoVentaRepository(db)));
+                      }
+
+
+
+                      async Task<(int Producto,int Variante)> SeedDirect(int tenant,string sku)
+                      {
+                          var auth=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          var p=new Producto { Nombre=sku,Precio=100m,Costo=30m,Cantidad=7 };
+                          db.Productos.Add(p);
+                          await db.SaveChangesAsync();
+                          var v=new ProductoVariante { ProductoId=p.Id,Sku=sku,Cantidad=7,Costo=30m,Precio=100m,EsTecnica=true };
+                          db.ProductoVariantes.Add(v);
+                          await db.SaveChangesAsync();
+                          return (p.Id,v.Id);
+                      }
+                      var pa=await SeedDirect(a,"QA-P1-A");
+                      var pb=await SeedDirect(b,"QA-P1-B");
+                      List<VentaDetalleInputDto> Lineas((int Producto,int Variante) p)=>new(){new(){
+                          ProductoId=p.Producto,ProductoVarianteId=p.Variante,Cantidad=2,PrecioUnitario=100m}};
+                      FacturaService Facturas(AppDbContext db,IHttpContextAccessor auth)=>new(
+                          new FacturaRepository(db,scope.Object,auth),Mock.Of<IEmpresaConfiguracionService>(),
+                          new MovimientoFinancieroRepository(db,scope.Object),
+                          auditoria:new AuditoriaService(new AuditoriaRepository(db),current.Object,auth,NullLogger<AuditoriaService>.Instance));
+                      async Task<int> Crear(int tenant,(int Producto,int Variante) p,bool borradorAnterior)
+                      {
+                          var auth=Authority(tenant);
+                          int id;
+                          await using(var db=new AppDbContext(options,httpContextAccessor:auth))
+                          {
+                              var ventas=Services(db,auth).Ventas;
+                              foreach(var estado in new[]{"Pagado","Parcial","desconocido"})
+                                  await Assert.ThrowsAsync<BusinessRuleException>(()=>ventas.CreateAsync(new(){
+                                      MetodoPago="Efectivo",EnvioExonerado=true,MotivoExoneracionEnvio="QA retiro",EstadoPago=estado,Detalles=Lineas(p)}));
+                              Assert.Empty(await db.Ventas.ToListAsync());
+                              id=(await ventas.CreateAsync(new(){MetodoPago="Efectivo",EnvioExonerado=true,MotivoExoneracionEnvio="QA retiro",Detalles=Lineas(p)})).Id;
+                              foreach(var estado in new[]{"Pagado","Parcial","desconocido"})
+                                  await Assert.ThrowsAsync<BusinessRuleException>(()=>ventas.UpdateAsync(id,new(){
+                                      MetodoPago="Efectivo",EnvioExonerado=true,MotivoExoneracionEnvio="QA retiro",EstadoPago=estado,Detalles=Lineas(p)}));
+                          }
+                          await using(var db=new AppDbContext(options,httpContextAccessor:auth))
+                          {
+                              var draft=await db.Ventas.SingleAsync(x=>x.Id==id);
+                              Assert.Equal(EstadoPago.Pendiente,draft.EstadoPago);
+                              Assert.Empty(await db.Facturas.ToListAsync());
+                              Assert.Empty(await db.MovimientosFinancieros.ToListAsync());
+                              if(borradorAnterior)
+                              {
+                                  draft.EstadoPago=EstadoPago.Pagado;
+                                  await db.SaveChangesAsync();
+                              }
+                          }
+                          await using(var db=new AppDbContext(options,httpContextAccessor:auth))
+                              await Services(db,auth).Ventas.ConfirmarAsync(id);
+                          return id;
+                      }
+                      var va=await Crear(a,pa,true);
+                      var vb=await Crear(b,pb,false);
+                      async Task<int> Comprobar(int tenant,int ventaId,string moneda,decimal pagado,int pagos,int activos,
+                          EstadoFactura estado,decimal saldo)
+                      {
+                          var auth=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          var venta=await db.Ventas.SingleAsync(x=>x.Id==ventaId);
+                          var f=await db.Facturas.Include(x=>x.Pagos).SingleAsync(x=>x.VentaId==ventaId);
+                          var m=await db.MovimientosFinancieros.SingleAsync(x=>x.VentaId==ventaId && x.EsAutomatico);
+                          Assert.Equal(venta.Total,f.Total);
+                          Assert.Equal(f.Total,m.Monto);
+                          Assert.Equal(moneda,f.Moneda);
+                          Assert.Equal(estado,f.Estado);
+                          Assert.Equal(pagado,f.TotalPagado);
+                          Assert.Equal(saldo,f.SaldoPendiente);
+                          Assert.Equal(pagos,f.Pagos.Count);
+                          Assert.Equal(activos,f.Pagos.Count(x=>!x.Anulado));
+                          Assert.Equal(pagado,f.Pagos.Where(x=>!x.Anulado).Sum(x=>x.Monto));
+                          Assert.Equal(pagado==0m?EstadoPago.Pendiente:saldo==0m?EstadoPago.Pagado:EstadoPago.Parcial,venta.EstadoPago);
+                          Assert.Equal(saldo==0m?EstadoMovimientoFinanciero.Pagado:EstadoMovimientoFinanciero.Pendiente,m.Estado);
+                          var resp=Assert.IsType<OkObjectResult>(await new CuentasPorCobrarController(Facturas(db,auth)).GetAll());
+                          var cxc=Assert.IsType<ApiResponse<List<FacturaDto>>>(resp.Value).Data!;
+                          if(saldo==0m) Assert.Empty(cxc);
+                          else
+                          {
+                              var cuenta=Assert.Single(cxc);
+                              Assert.Equal(f.Id,cuenta.Id);
+                              Assert.Equal(saldo,cuenta.SaldoPendiente);
+                              Assert.Equal(moneda,cuenta.Moneda);
+                              Assert.Equal(f.FechaVencimiento,cuenta.FechaVencimiento);
+                          }
+                          return f.Id;
+                      }
+                      const decimal total=200m;
+                      var fa=await Comprobar(a,va,"HNL",0m,0,0,EstadoFactura.Emitida,total);
+                      var fb=await Comprobar(b,vb,"USD",0m,0,0,EstadoFactura.Emitida,total);
+                      RegistrarFacturaPagoDto Pago(decimal monto,decimal saldo)=>new(){
+                          ClaveIdempotencia=Guid.NewGuid().ToString("D"),Monto=monto,SaldoEsperado=saldo,MetodoPago="Efectivo"};
+                      async Task<FacturaDto> Cobrar(int tenant,int f,RegistrarFacturaPagoDto dto)
+                      {
+                          var auth=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          return await Facturas(db,auth).RegistrarPagoAsync(f,dto,actor,"fixture_factura");
+                      }
+                      await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(b,fa,Pago(50m,total)));
+                      var parcial=Pago(50m,total);
+                      var primer=await Cobrar(a,fa,parcial);
+                      var replay=await Cobrar(a,fa,parcial);
+                      Assert.Equal(Assert.Single(primer.Pagos).Id,Assert.Single(replay.Pagos).Id);
+                      await Comprobar(a,va,"HNL",50m,1,1,EstadoFactura.ParcialmentePagada,150m);
+                      async Task<FacturaDto?> Competir(RegistrarFacturaPagoDto dto)
+                      {
+                          try { return await Cobrar(a,fa,dto); }
+                          catch(BusinessRuleException e) when(e.Message=="La factura ya se encuentra pagada.") { return null; }
+                          catch(ConflictException e) when(e.Message.StartsWith("El saldo cambió",StringComparison.Ordinal)) { return null; }
+                      }
+                      var carrera=await Task.WhenAll(Competir(Pago(150m,150m)),Competir(Pago(150m,150m)));
+                      var ganador=Assert.Single(carrera.OfType<FacturaDto>());
+                      await Comprobar(a,va,"HNL",total,2,2,EstadoFactura.Pagada,0m);
+                      var final=Assert.Single(ganador.Pagos.Where(x=>x.Monto==150m));
+                      async Task Anular(int pago)
+                      {
+                          var aa=Authority(a);
+                          await using var db=new AppDbContext(options,httpContextAccessor:aa);
+                          await Facturas(db,aa).AnularPagoAsync(fa,pago,new(){Motivo="QA deshacer cobro interno"},actor,"fixture_factura");
+                      }
+                      await Anular(final.Id);
+                      await Assert.ThrowsAsync<BusinessRuleException>(()=>Anular(final.Id));
+                      await Comprobar(a,va,"HNL",50m,2,1,EstadoFactura.ParcialmentePagada,150m);
+                      var aa=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:aa))
+                      {
+                          // A dated invoice fixture, without inventing payment terms at issuance.
+                          var f=await db.Facturas.SingleAsync(x=>x.Id==fa);
+                          f.FechaVencimiento=DateTime.UtcNow.AddDays(-1);
+                          await db.SaveChangesAsync();
+                      }
+                      await Anular(Assert.Single(primer.Pagos).Id);
+                      await Comprobar(a,va,"HNL",0m,2,0,EstadoFactura.Vencida,total);
+                      await Cobrar(b,fb,Pago(total,total));
+                      await Comprobar(b,vb,"USD",total,1,1,EstadoFactura.Pagada,0m);
+
+                      Console.WriteLine("QA_FN02_P8_P05_07=PASS vencimiento_y_pendiente_reconciliados_en_CxC");
+                      var hoyBanco=DateTime.UtcNow.Date;
+                      int bancoP8, cuentaP8;
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var entidad=new Solqaryn.Domain.Entities.Catalogos.Banco { Codigo="P8-TEST",Nombre="Banco interno sintético" };
+                          db.Add(entidad); await db.SaveChangesAsync(); bancoP8=entidad.Id;
+                          var cuenta=new CuentaBancaria(bancoP8,"Cuenta cerrada P8","P8-CERRADA","HNL",100m);
+                          db.Add(cuenta); await db.SaveChangesAsync(); cuentaP8=cuenta.Id;
+                          var cerrado=new ConciliacionBancaria(cuentaP8,hoyBanco,hoyBanco,100m,100m);
+                          cerrado.Completar();
+                          db.Add(cerrado);
+                          var transferencia=await db.Set<Solqaryn.Domain.Entities.Catalogos.MetodoPago>()
+                              .SingleAsync(m=>m.Codigo=="Transferencia");
+                          transferencia.RequiereBanco=true;
+                          await db.SaveChangesAsync();
+                      }
+                      var cobroCerrado=new RegistrarFacturaPagoDto {
+                          ClaveIdempotencia=Guid.NewGuid().ToString("D"),Monto=50m,SaldoEsperado=200m,MetodoPago="Transferencia",
+                          BancoId=bancoP8,Referencia="QA-P8-PERIODO-CERRADO",CuentaBancariaDestinoId=cuentaP8,FechaPago=hoyBanco.AddHours(12)
+                      };
+                      var bloqueado=await Assert.ThrowsAsync<BusinessRuleException>(()=>Cobrar(a,fa,cobroCerrado));
+                      Assert.Contains("periodo bancario está cerrado",bloqueado.Message,StringComparison.OrdinalIgnoreCase);
+                      await Comprobar(a,va,"HNL",0m,2,0,EstadoFactura.Vencida,total);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                          Assert.Empty(await db.MovimientosFinancieros.Where(x=>x.ModuloOrigen=="Bancos" && x.ReferenciaId==cuentaP8).ToListAsync());
+                      Console.WriteLine("QA_FN02_P8_P05_09=PASS periodo_bancario_cerrado_sin_movimiento_ni_alterar_CxC");
+
+                      var sku=await SeedDirect(a,"QA-P5-PROVEEDOR");
+                      var hoy=DateTime.UtcNow.Date;
+                      int proveedorFact,cuentaBanco;
+                      var auto=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:auto))
+                      {
+                          var prov=new Proveedor { Nombre="Proveedor interno de prueba" };
+                          var banco=new Solqaryn.Domain.Entities.Catalogos.Banco { Codigo="P5-CXP",Nombre="Banco ficticio CxP" };
+                          db.AddRange(prov,banco);await db.SaveChangesAsync();
+                          var cuenta=new CuentaBancaria(banco.Id,"Cuenta proveedor sintética","P5-CXP-001","HNL",400m);
+                          var orden=new OrdenCompra {NumeroOrden="P5-CXP-001",ProveedorId=prov.Id,ProveedorNombreSnapshot=prov.Nombre,Moneda="HNL"};
+                          var renglon=new OrdenCompraDetalle {ProductoId=sku.Producto};
+                          renglon.EstablecerValores(2m,100m);
+                          orden.Detalles.Add(renglon);
+                          db.AddRange(cuenta,orden);await db.SaveChangesAsync();
+                          var fact=new FacturaProveedor {NumeroFactura="P5-CXP-001",ProveedorId=prov.Id,
+                              ProveedorNombreSnapshot=prov.Nombre,OrdenCompraId=orden.Id,Moneda="HNL",FechaEmisionUtc=hoy};
+                          var detalle=new FacturaProveedorDetalle {OrdenCompraDetalleId=renglon.Id,ProductoId=sku.Producto,ProductoNombreSnapshot="QA mercancía"};
+                          detalle.EstablecerValores(2m,100m);
+                          fact.Detalles.Add(detalle);fact.Registrar(actor,"QA P5",hoy);
+                          db.Add(fact);await db.SaveChangesAsync();proveedorFact=fact.Id;cuentaBanco=cuenta.Id;
+                      }
+                      async Task<T> Cxp<T>(Func<CuentaPorPagarService,Task<T>> fn)
+                      {
+                          var auth=Authority(a);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          return await fn(new CuentaPorPagarService(new CuentaPorPagarRepository(db),
+                              new FacturaProveedorRepository(db),current.Object,new Solqaryn.Infrastructure.Services.UnitOfWork(db),
+                              Mock.Of<IAuditoriaService>(),tesoreria:new MovimientoFinancieroRepository(db,scope.Object)));
+                      }
+                      var obligacion=await Cxp(x=>x.GenerarAsync(new(){FacturaProveedorId=proveedorFact,CondicionPago=CondicionPagoProveedor.Credito,
+                          FechaVencimientoUtc=hoy.AddDays(30)}));
+                      Assert.Equal(200m,obligacion.Saldo);
+                      const string clave="p5-pago-proveedor-banco";
+                      var dto=new AplicarCuentaPorPagarDto {Tipo=TipoAplicacionCuentaPorPagar.Pago,Monto=80m,IdempotencyKey=clave,
+                          ReferenciaExterna="P5-ORDEN-PAGO",FechaAplicacionUtc=hoy,CuentaBancariaOrigenId=cuentaBanco};
+                      var parcial=await Cxp(c=>c.AplicarAsync(obligacion.Id,dto));
+                      var pi=Assert.Single(parcial.Aplicaciones).Id;
+                      Assert.Equal(120m,parcial.Saldo);
+                      Assert.Equal(pi,Assert.Single((await Cxp(c=>c.AplicarAsync(obligacion.Id,dto))).Aplicaciones).Id);
+                      var pagoSinDestino=new AplicarCuentaPorPagarDto {Tipo=dto.Tipo,Monto=dto.Monto,IdempotencyKey=dto.IdempotencyKey,
+                          ReferenciaExterna=dto.ReferenciaExterna,FechaAplicacionUtc=dto.FechaAplicacionUtc};
+                      await Assert.ThrowsAsync<ConflictException>(()=>Cxp(c=>c.AplicarAsync(obligacion.Id,pagoSinDestino)));
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var m=Assert.Single(await db.MovimientosFinancieros.Where(x=>x.PagoProveedorAplicacionId==pi).ToListAsync());
+                          Assert.Equal((80m,cuentaBanco,"P5-ORDEN-PAGO"),(m.Monto,m.ReferenciaId!.Value,m.Descripcion));
+                          Assert.Equal(TipoMovimientoFinanciero.Egreso,m.Tipo);
+                          Assert.Null(m.VentaId);
+                          Assert.Equal(320m,400m-m.Monto);
+                      }
+
+                      var epa=Authority(a);
+                      int idMovimiento;
+                      await using(var db=new AppDbContext(options,httpContextAccessor:epa))
+                      {
+                          idMovimiento=await db.MovimientosFinancieros.Where(x=>x.PagoProveedorAplicacionId==pi).Select(x=>x.Id).SingleAsync();
+                          db.Add(new ConciliacionBancaria(cuentaBanco,hoy,hoy,400m,320m));
+                          await db.SaveChangesAsync();
+                      }
+                      var keyBanco=Guid.NewGuid().ToString("D");
+                      async Task<T> Conciliar<T>(Func<ConciliacionBancariaService,Task<T>> op)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object);
+                          var trabajo=new UnitOfWork(db);
+                          var banco=new OperacionBancariaService(new CuentaBancariaRepository(db),movimientos,trabajo);
+                          var service=new ConciliacionBancariaService(new ConciliacionBancariaRepository(db),movimientos,banco,trabajo);
+                          return await op(service);
+                      }
+                      var linea="QA-P8-PAGO-PENDIENTE";
+                      var importado=await Conciliar(c=>c.ImportarEstadoCuentaAsync(new(){
+                          CuentaBancariaId=cuentaBanco,IdempotencyKey=keyBanco,
+                          Movimientos=new[]{new MovimientoEstadoCuentaDto {FechaOperacion=hoy,Monto=-80m,ReferenciaExterna=linea,
+                              Descripcion="Egreso pendiente de emparejar",IdentificadorExternoTransaccion=linea}}},actor));
+                      Assert.Equal(1,importado.MovimientosImportados);
+                      var cerrar=new CerrarPeriodoConciliacionRequestDto {CuentaBancariaId=cuentaBanco,Mes=hoy.Month,Anio=hoy.Year,
+                          SaldoFinalEstadoCuenta=320m,IdempotencyKey=Guid.NewGuid().ToString("D")};
+                      var pendiente=await Conciliar(c=>c.CerrarPeriodoAsync(cerrar,actor));
+                      Assert.False(pendiente.Exitoso);
+                      Assert.Contains(linea,pendiente.DiferenciasPendientes);
+                      Console.WriteLine("QA_FN02_P8_P09_08=PASS pago_en_extracto_pendiente_impide_cierre");
+                      var resultadoMatch=await Conciliar(c=>c.ConciliarMovimientosAsync(new(){
+                          CuentaBancariaId=cuentaBanco,IdempotencyKey=Guid.NewGuid().ToString("D"),
+                          Matches=new[]{new MatchConciliacionDto {MovimientoInternoId=idMovimiento,IdentificadorExternoTransaccion=linea}}},actor));
+                      Assert.Equal(1,resultadoMatch.MatchesExitosos);
+                      var anula=new RevertirAplicacionCuentaPorPagarDto {IdempotencyKey=clave,Motivo="QA reversión protegida",FechaReversionUtc=hoy};
+                      var protegido=await Assert.ThrowsAsync<BusinessRuleException>(()=>Cxp(c=>c.RevertirAplicacionAsync(obligacion.Id,anula)));
+                      Assert.Contains("sigue conciliado",protegido.Message,StringComparison.OrdinalIgnoreCase);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var saldo=await db.Set<CuentaPorPagar>().SingleAsync(x=>x.Id==obligacion.Id);
+                          Assert.Equal(120m,saldo.Saldo);
+                          var mov=await db.MovimientosFinancieros.SingleAsync(x=>x.Id==idMovimiento);
+                          Assert.Equal(EstadoMovimientoFinanciero.Pagado,mov.Estado);
+                          Assert.Null(mov.FechaAnulacion);
+                          Assert.Single(await db.MovimientosFinancieros.Where(x=>x.PagoProveedorAplicacionId==pi).ToListAsync());
+                      }
+                      Console.WriteLine("QA_FN02_P8_P06_07=PASS pago_con_match_preserva_cxp_y_egreso");
+                      Console.WriteLine("QA_FN02_P1_DIRECTA=PASS factura_pago_cxc sentencia=contado_credito_interno moneda=HNL_USD");
+                  }
+                  finally
+                  {
+                      await using var cleanup=new AppDbContext(options);
+                      await cleanup.Database.EnsureDeletedAsync();
+                  }
+              }
+          }
+          CS_SOURCE
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed' | tee /tmp/qa-fn02-p8-tesoreria.txt
+          for marker in P05_07 P05_09 P06_07 P09_08; do
+            grep -q "^QA_FN02_P8_${marker}=PASS " /tmp/qa-fn02-p8-tesoreria.txt
+          done
