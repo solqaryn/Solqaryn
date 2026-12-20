@@ -54,6 +54,8 @@ jobs:
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-ensayo-esquema.yml'
           python3 .github/qa/qa-fn02-p5-preparar-candidato.py
           cd backend
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
           common=(--context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release)
           dotnet ef migrations add QaTesoreriaP5 "${common[@]}" --output-dir Migrations
           mapfile -t files < <(find src/Infrastructure.Migrations/Migrations -name '*_QaTesoreriaP5.cs')
