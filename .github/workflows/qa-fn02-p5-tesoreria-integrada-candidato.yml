@@ -1,0 +1,140 @@
+name: QA-FN-02 P5 - Integración única de backend de Tesorería
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-tesoreria-integrada-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '24a1bbe3cf76b7b92f321f733980d3c4fea6875e' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Verificar reversión de cobro ligado a extracto sintético
+        shell: bash
+        run: |
+          set -euo pipefail
+          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-preparar-candidato.py' '.github/workflows/qa-fn02-p5-tesoreria-integrada-candidato.yml') <(git diff --name-only HEAD^ HEAD)
+          test "$(git rev-parse HEAD^)" = '24a1bbe3cf76b7b92f321f733980d3c4fea6875e'
+          python3 '.github/qa/qa-fn02-p5-preparar-candidato.py'
+          git diff --check
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<T> Caja<T>(Func<CajaService,Task<T>> op)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          return await op(new CajaService(new CajaRepository(db),current.Object,new Solqaryn.Infrastructure.Services.UnitOfWork(db),
+                              Mock.Of<IAuditoriaService>(),Mock.Of<IPermisoService>()));
+                      }
+                      var caja=await Caja(c=>c.CrearCajaAsync(new(){Nombre="QA P5 caja destino"}));
+                      await Caja(c=>c.ActivarCajaAsync(caja.Id));
+                      var abierta=await Caja(c=>c.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
+                      await Caja(c=>c.IniciarOperacionesAsync(abierta.Id));
+                      int cuenta;
+                      var aCuenta=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:aCuenta))
+                      {
+                          var banco=new Solqaryn.Domain.Entities.Catalogos.Banco {Codigo="P5-CB",Nombre="Banco ficticio de traslado"};
+                          db.Add(banco);await db.SaveChangesAsync();
+                          var destino=new CuentaBancaria(banco.Id,"Banco local de prueba","CAJA-BANCO-05","HNL",300m);
+                          db.Add(destino);await db.SaveChangesAsync();cuenta=destino.Id;
+                      }
+                      async Task<T> Movimiento<T>(Func<MovimientoFinancieroRepository,Task<T>> op)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          await using var tx=await db.Database.BeginTransactionAsync();
+                          var valor=await op(new MovimientoFinancieroRepository(db,scope.Object));
+                          await tx.CommitAsync();return valor;
+                      }
+                      var kv1=Guid.NewGuid().ToString("D");
+                      var salida=await Movimiento(m=>m.TrasladarCajaBancoAsync(abierta.Id,cuenta,true,30m,"P5 caja a banco",kv1,actor));
+                      Assert.Equal(salida,await Movimiento(m=>m.TrasladarCajaBancoAsync(abierta.Id,cuenta,true,30m,"P5 caja a banco",kv1,actor)));
+                      await Assert.ThrowsAsync<ConflictException>(()=>Movimiento(m=>m.TrasladarCajaBancoAsync(abierta.Id,cuenta,true,31m,"P5 caja a banco",kv1,actor)));
+                      var kv2=Guid.NewGuid().ToString("D");
+                      var entrada=await Movimiento(m=>m.TrasladarCajaBancoAsync(abierta.Id,cuenta,false,15m,"P5 banco a caja",kv2,actor));
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var m=await db.MovimientosFinancieros.Where(m=>m.ReferenciaId==cuenta && m.ModuloOrigen=="Bancos").ToListAsync();
+                          Assert.Equal(2,m.Count);
+                          Assert.Equal(315m,300m+m.Single(x=>x.Id==salida).Monto-m.Single(x=>x.Id==entrada).Monto);
+                          var l=await db.Set<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>().Where(x=>x.CajaSesionId==abierta.Id).ToListAsync();
+                          Assert.Equal(2,l.Count);
+                          Assert.Equal(85m,100m+l.Sum(x=>x.ImpactoSaldo));
+                          Assert.Equal(30m,l.Single(x=>x.Id==m.Single(x=>x.Id==salida).TrasladoCajaMovimientoId).Monto);
+                          Assert.Equal(15m,l.Single(x=>x.Id==m.Single(x=>x.Id==entrada).TrasladoCajaMovimientoId).Monto);
+                      }
+                      foreach(var id in new[]{salida,entrada,salida})
+                          await Movimiento(async m=>{await m.RevertirTrasladoCajaBancoAsync(id,"P5 reversión de traslado",actor);return true;});
+                      var arqueo=await Caja(c=>c.IniciarArqueoAsync(abierta.Id));
+                      Assert.Equal(100m,arqueo.SaldoEsperado);
+                      Assert.Equal(4,arqueo.Movimientos.Count);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var archivados=await db.MovimientosFinancieros.Where(x=>x.ReferenciaId==cuenta && x.ModuloOrigen=="Bancos").ToListAsync();
+                          Assert.Equal(2,archivados.Count);
+                          Assert.All(archivados,x=>Assert.Equal(EstadoMovimientoFinanciero.Anulado,x.Estado));
+                      }
+                      Console.WriteLine("QA_FN02_P5_CAJA_BANCO=PASS caja_100-85-100 banco_300-315-300 dos_traslados dos_reversiones identidad_2");
+          '''
+          p.write_text((s[:i]+body+s[j:]).replace('new MovimientoFinancieroRepository(db,scope.Object)','new MovimientoFinancieroRepository(db,scope.Object,Mock.Of<IPermisoService>())'))
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
