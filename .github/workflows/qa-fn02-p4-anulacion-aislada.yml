@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   anulacion-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '97de41354e9618b5d5b529957bde361a738ac385' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7977a5a771dc9065141d212d499aa917538ec6b8' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -51,6 +51,9 @@ jobs:
           s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
           s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
           s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
           i=s.index('            async Task<int> Comprobar(')
           j=s.index('            RegistrarFacturaPagoDto Pago(',i)
           s=s[:i]+s[j:]
