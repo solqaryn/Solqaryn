@@ -137,7 +137,8 @@ assert [x["id"] for x in request("/cajas","LECTOR_CAJA",token=lk,tenant=A)]==[a]
 request(f"/cajas/sesiones/{s}/movimientos","LECTOR_NO_REGISTRA",{"tipo":1,"monto":10,"referencia":"No se registra"},
     token=lk,tenant=A,codes=(403,))
 assert not c(A,f"/cajas/sesiones/{s}","SALDO_INTACTO_LECTOR")["movimientos"]
-bid=number("SELECT MIN(Id) FROM Bancos WHERE Activo=1 AND Eliminado=0;")
+sql(f"INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('{tag}BAN','Banco interno ficticio',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+bid=number(f"SELECT Id FROM Bancos WHERE Codigo='{tag}BAN';")
 bank=c(A,"/cuentas-bancarias","CREAR_CUENTA",{"bancoId":bid,"nombre":tag+"CTA","numeroCuenta":tag+"01","moneda":"HNL","saldoInicial":300},(200,201))
 bank=integer(bank["id"])
 from uuid import uuid4

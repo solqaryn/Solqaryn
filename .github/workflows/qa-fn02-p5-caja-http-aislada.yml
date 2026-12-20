@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   migracion-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '8087ac99728f8a99a00ef6e6675c7d9ad732392c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'edd2aa84a994b284b7933a42ebab9605a4f00c4d'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
