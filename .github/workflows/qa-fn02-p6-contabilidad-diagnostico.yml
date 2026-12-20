@@ -1,0 +1,198 @@
+name: QA-FN-02 P6 - Diagnostico contable aislado
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn02-p6-contabilidad-diagnostico.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-fn02-p6-diagnostico-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  local:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Contabilidad estandar - backend, MySQL y aislamiento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI" = true
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW" = 'QA-FN-02 P6 - Diagnostico contable aislado'
+          echo QA_LOTE20_INVOCATION=PASS
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 'ee997ec0eaa18ec1fc2113dcd1154a97af62af48'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          git diff --quiet 13dc99d0160c98876f772d0f01a1028ed76e43ae HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
+          echo QA_LOTE20_SCHEMA_FILES_UNCHANGED=PASS
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter '(FullyQualifiedName~AsientoContable|FullyQualifiedName~ContabilizacionService|FullyQualifiedName~PeriodoContable)&Category!=Integration&Category!=ExternalQA' --logger "trx;LogFileName=qa-lote20-standard.trx"
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          echo QA_LOTE20_ORACLE_MODEL_PARITY=PASS
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Conciliar origen y validar bloqueo real en periodo cerrado
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          api = 'http://127.0.0.1:5005'
+          def req(path,verb='GET',body=None,token=None,tenant=1):
+              headers={'Accept':'application/json','X-Empresa-Id':str(tenant)}
+              if token: headers['Authorization']='Bearer '+token
+              if body is not None: headers['Content-Type']='application/json'
+              rq=urllib.request.Request(api+path,None if body is None else json.dumps(body).encode(),headers,method=verb)
+              try:
+                  with urllib.request.urlopen(rq,timeout=30) as r:
+                      raw=r.read()
+                      return r.status,json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raw=e.read()
+                  return e.code,json.loads(raw) if raw else {}
+          def good(path,verb='GET',body=None,token=None,tenant=1):
+              status,j=req(path,verb,body,token,tenant)
+              assert status in (200,201), f'{verb} {path}: HTTP {status} {j.get("message","")[:140]}'
+              assert j.get('success') is True, f'{verb} {path}'
+              return j.get('data')
+          token=good('/auth/login','POST',{'nombreUsuario':os.environ['PHASE7_ADMIN_USERNAME'],'password':os.environ['PHASE7_ADMIN_PASSWORD']})['token']
+          for tenant in (1,2):
+              assert good('/tenant-context/'+str(tenant),token=token,tenant=tenant)['empresaId']==tenant
+          ids=[good('/cuentas-contables','POST',{'codigo':code,'nombre':code,'tipo':1,'aceptaMovimientos':True,'activa':True},token)['id'] for code in ('QA-P6-DEBE-01','QA-P6-HABER-01')]
+          def body(num,fecha,monto=19.75):
+              return {'numero':num,'concepto':'Verificación contable aislada','fecha':fecha,'detalles':[
+                  {'cuentaContableId':ids[0],'debe':monto,'haber':0},{'cuentaContableId':ids[1],'debe':0,'haber':monto}]}
+          fecha='2093-01-17T12:00:00Z'
+          periodo=good('/api/periodos-contables','POST',{'fechaInicio':'2093-01-01T00:00:00Z','fechaFin':'2093-01-31T23:59:59Z'},token)
+          data=body('QA-P6-ASIENTO-ABIERTO',fecha)
+          primero=good('/asientos-contables','POST',data,token)
+          replay=good('/asientos-contables','POST',data,token)
+          assert replay['id']==primero['id'] and replay['totalDebe']==replay['totalHaber']==19.75
+          assert req('/asientos-contables/'+str(primero['id']),token=token,tenant=2)[0]==404
+          invalido=body('QA-P6-DESCUADRADO',fecha)
+          invalido['detalles'][0]['debe']=23
+          assert req('/asientos-contables','POST',invalido,token)[0] in (400,409,422)
+          wr=body('QA-P6-ORIGEN-INEXISTENTE',fecha)
+          wr.update(documentoOrigenId=2147483647,tipoDocumentoOrigen='Venta')
+          assert req('/asientos-contables','POST',wr,token)[0]==404
+          print('QA_FN02_P6_PARTIDA_DOBLE_REPLAY_ORIGEN_A_B=PASS',flush=True)
+          estado,_=req('/api/periodos-contables/'+str(periodo['id'])+'/cerrar','POST',token=token)
+          assert estado in (200,204)
+          assert good('/api/periodos-contables/'+str(periodo['id']),token=token)['estado'] in (2,'Cerrado')
+          estado,dup=req('/asientos-contables','POST',data,token)
+          assert estado==200 and dup['data']['id']==primero['id'], 'Relectura idempotente tras cierre debe conservar el asiento previo'
+          nuevo=body('QA-P6-ASIENTO-CERRADO',fecha)
+          estado,dato=req('/asientos-contables','POST',nuevo,token)
+          lectura=good('/asientos-contables?numero='+nuevo['numero'],token=token)['items']
+          print(f'QA_FN02_P6_PERIODO_CERRADO_HTTP={estado} filas={len(lectura)}',flush=True)
+          assert estado in (400,409,422) and not lectura, 'Se registró asiento nuevo dentro de un periodo contable cerrado o falló el contrato esperado'
+          print('QA_FN02_P6_PERIODO_CERRADO=PASS',flush=True)
+          PY
