@@ -1,0 +1,73 @@
+name: QA-FN-02 P5 - Paquete verificable del candidato de aplicación
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-empaquetar-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '693f7acb73350d2e9527868b89ea66ef1ce6aa3d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Materializar únicamente archivos de aplicación ensayados
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-fn02-p5-preparar-candidato.py
+          git diff --check
+          python3 - <<'PY'
+          import base64, json, re, subprocess
+          from pathlib import Path
+          raiz='backend/src/'
+          datos=subprocess.check_output(["git","status","--short","--untracked-files=all"],text=True)
+          archivos=[r[3:] for r in datos.splitlines()]
+          assert archivos and len(archivos)<40 and all(p.startswith(raiz) for p in archivos)
+          for p in archivos:
+              assert re.fullmatch(r"[a-zA-Z0-9_./-]+\.(cs|ts|html)",p)
+              body=Path(p).read_bytes()
+              sha=subprocess.check_output(["git","hash-object",p],text=True).strip()
+              chunks=[base64.b64encode(body).decode()[i:i+5000] for i in range(0,((len(body)+2)//3)*4,5000)]
+              print("QA_P5_SRC_META "+json.dumps([p,sha,len(chunks)],separators=(",",":")),flush=True)
+              for i,x in enumerate(chunks):
+                  print("QA_P5_SRC_PART "+json.dumps([p,i,x],separators=(",",":")),flush=True)
+          print("QA_P5_SRC_COMPLETO="+str(len(archivos)),flush=True)
+          PY
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '693f7acb73350d2e9527868b89ea66ef1ce6aa3d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Materializar únicamente archivos de aplicación ensayados
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-fn02-p5-preparar-caja-ui.py
+          python3 .github/qa/qa-fn02-p5-preparar-destinos-ui.py
+          git diff --check
+          python3 - <<'PY'
+          import base64, json, re, subprocess
+          from pathlib import Path
+          raiz='frontend/src/app/'
+          datos=subprocess.check_output(["git","status","--short","--untracked-files=all"],text=True)
+          archivos=[r[3:] for r in datos.splitlines()]
+          assert archivos and len(archivos)<40 and all(p.startswith(raiz) for p in archivos)
+          for p in archivos:
+              assert re.fullmatch(r"[a-zA-Z0-9_./-]+\.(cs|ts|html)",p)
+              body=Path(p).read_bytes()
+              sha=subprocess.check_output(["git","hash-object",p],text=True).strip()
+              chunks=[base64.b64encode(body).decode()[i:i+5000] for i in range(0,((len(body)+2)//3)*4,5000)]
+              print("QA_P5_SRC_META "+json.dumps([p,sha,len(chunks)],separators=(",",":")),flush=True)
+              for i,x in enumerate(chunks):
+                  print("QA_P5_SRC_PART "+json.dumps([p,i,x],separators=(",",":")),flush=True)
+          print("QA_P5_SRC_COMPLETO="+str(len(archivos)),flush=True)
+          PY
