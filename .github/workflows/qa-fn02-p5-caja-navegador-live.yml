@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '71097c83110a4375b07ac6453c805bab54a98348' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '409ac9bf81431d93cc76993255ea232d647b4057' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -140,7 +140,7 @@ jobs:
               if status < 300 and stage not in ("CUENTA_SINTETICA","CUENTA_EXTRACTO_SINTETICA","ANULA_TRASLADO","REINTENTO_ANULACION","TRASLADO_API_TRAS_DIAGNOSTICO","APERTURA_EXTRACTO","BANCO_NATIVO","IMPORTAR_EXTRACTO","IMPORTAR_REPETIDO","MATCH_BANCARIO","CIERRE_DIFERENCIAS","CIERRE_BANCO","REAPERTURA_BANCO","HISTORIAL_BANCO"):
                   assert parsed.get("success") is True, stage
               print(f"QA_FN02_P5_API_STAGE={stage} http={status}", flush=True)
-              return parsed.get("data",parsed)
+              return parsed if stage.endswith("_REINTENTO_REVERSION") and status == 400 else parsed.get("data",parsed)
 
           def sql(statement):
               passwd=dict(os.environ,MYSQL_PWD=os.environ["DB_PASSWORD"])
@@ -648,9 +648,16 @@ jobs:
              await shell.getByRole('button',{name:'Reintentar el mismo traslado',exact:true}).click();
              if((await posterior).status()!==200)throw Error();
              await expect(shell.getByText('Traslado confirmado.',{exact:true})).toBeVisible();
-             phase='historial';
-             await shell.getByText('Historial de la caja',{exact:true}).click();
-             await expect(shell.getByRole('button',{name:new RegExp('^Turno '+d.turno+' ·')})).toBeVisible();
+             console.log('QA_FN02_P5_BROWSER_TRASLADO_REINTENTO=PASS misma_solicitud_tras_recarga');
+             phase='historial_abrir';
+             const resumen=shell.locator('summary').filter({hasText:/^\s*Historial de la caja\s*$/});
+             const cargaHistorial=response(p,'GET','/api/cajas/'+d.caja+'/historial');
+             await resumen.click();
+             phase='historial_respuesta';
+             const historial=await cargaHistorial;
+             if(historial.status()!==200||!(await historial.json()).data?.some(x=>x.id===d.turno))throw Error('Historial sin turno actual');
+             phase='historial_visible';
+             await expect(shell.getByRole('button',{name:new RegExp('^Turno '+d.turno+' ·')})).toBeVisible({timeout:12000});
              console.log('QA_FN02_P5_BROWSER_CAJA=PASS movil_escritorio solicitud_igual tras_recarga historial');
              phase='conciliacion_navegador';
              await p.goto(origin+'/cuentas-bancarias',{waitUntil:'domcontentloaded'});
