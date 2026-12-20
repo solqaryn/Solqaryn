@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd7fe76102c17fcd330c172040b268093b002abf6' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'df11e178760ac246ca230c0dcd5b52653c5f3325' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -396,7 +396,26 @@ jobs:
                  "FINANZAS.VER","FINANZAS.CREAR","FINANZAS.EDITAR","FINANZAS.ANULAR","METODOSPAGO.VER","METODOSPAGO.CREAR",
                  "VENTAS.VER","VENTAS.CREAR","VENTAS.CONFIRMAR","VENTAS.EDITAR","COMPRAS.VER","COMPRAS.CREAR","COMPRAS.CONFIRMAR","COMPRAS.EDITAR","COMPRAS.APROBAR","PROVEEDORES.CREAR",
                  "FACTURACION.VER","FACTURACION.APLICAR","FACTURACION.ANULAR","MOVIMIENTOSINVENTARIO.CONFIRMAR")
-          perms=[number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;") for code in codes]
+          def permiso_activo(code):
+              valor=sql(f"SELECT Id FROM Permisos WHERE BINARY Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;")
+              if not re.fullmatch(r"[1-9][0-9]*",valor):
+                  raise RuntimeError("Permiso QA no disponible: "+code)
+              return int(valor)
+          for code in codes:
+              if code!="CAJA.ANULAR": permiso_activo(code)
+          candidata=sql("SELECT CONCAT_WS(':',Modulo,Accion,Ambito,EsSistema,Activo,Eliminado) FROM Permisos WHERE BINARY Codigo='CAJA.ANULAR';")
+          if not candidata:
+              # El runtime QA no ejecuta el seeder global. Añadir solo la definición publicada, sin grants a roles existentes.
+              previa=sql("SET SESSION group_concat_max_len=16777216; SELECT SHA2(GROUP_CONCAT(CONCAT_WS(':',RolId,PermisoId) ORDER BY RolId,PermisoId SEPARATOR ','),256) FROM RolPermisos;")
+              assert number("SELECT COUNT(*) FROM Permisos WHERE Modulo=31 AND Accion=6;")==0
+              sql("""INSERT INTO Permisos (Codigo,Nombre,Descripcion,Modulo,Accion,Ambito,EsSistema,Activo,Eliminado,FechaCreacion)
+                  SELECT 'CAJA.ANULAR','Caja - Anular','Permite Anular en Caja.',31,6,1,1,1,0,UTC_TIMESTAMP(6)
+                  WHERE NOT EXISTS (SELECT 1 FROM Permisos WHERE Modulo=31 AND Accion=6);""")
+              assert sql("SET SESSION group_concat_max_len=16777216; SELECT SHA2(GROUP_CONCAT(CONCAT_WS(':',RolId,PermisoId) ORDER BY RolId,PermisoId SEPARATOR ','),256) FROM RolPermisos;")==previa
+              print("QA_FN02_P5_CATALOGO_CAJA_ANULAR=AGREGADO_SIN_GRANTS",flush=True)
+          elif candidata!="31:6:1:1:1:0":
+              raise RuntimeError("La definición existente de CAJA.ANULAR no coincide; no modifico permisos históricos.")
+          perms=[permiso_activo(code) for code in codes]
           assert len(set(perms))==len(perms)
           before=huella_no_fixtures()
           try:
