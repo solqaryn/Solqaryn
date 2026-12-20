@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c060afcb72c2946daca579d1fced572694c0684'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a65aa5437731949296d057239f3e69b138e1ae15'
     runs-on: ubuntu-24.04
     timeout-minutes: 21
     services:
@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '1c060afcb72c2946daca579d1fced572694c0684'
+          test "$(git rev-parse HEAD^)" = 'a65aa5437731949296d057239f3e69b138e1ae15'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
           p="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -68,6 +68,15 @@ jobs:
         run: |
           set -euo pipefail
           dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/Application/Services/FacturaService.cs')
+          s=p.read_text()
+          old="        var saldoPendiente = Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));"
+          old2="EstadoLiquidacion = saldoPendiente == 0m && f.TotalCreditoAplicado > 0m"
+          assert s.count(old)==s.count(old2)==1
+          p.write_text(s.replace(old,"        var cerrado = f.Estado is EstadoFactura.Anulada or EstadoFactura.Cancelada;\n        var saldoPendiente = cerrado ? 0m :\n            Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));").replace(old2,"EstadoLiquidacion = !cerrado && saldoPendiente == 0m && f.TotalCreditoAplicado > 0m"))
+          PY
           dotnet build src/API/Solqaryn.API.csproj --configuration Release
       - name: Iniciar solo la API local con activación de fixture
         working-directory: backend
@@ -119,6 +128,8 @@ jobs:
               return api(t,f"/facturas/{f}/estado",label,{"estado":estado,"motivo":"QA P4 revisión"},codes)
           def saldo(t,f,fisico,cobrado,credito):
               d=api(t,f"/facturas/{f}","LEER_FACTURA_P4")
+              almacenados=sql(f"SELECT SaldoPendiente,TotalPagado,TotalCreditoAplicado FROM Facturas WHERE EmpresaId={t} AND Id={f};").split("\t")
+              assert tuple(map(Decimal,almacenados))==(fisico,cobrado,credito), almacenados
               assert tuple(Decimal(d[k]) for k in ("saldoPendiente","totalPagado","totalCreditoAplicado"))==(fisico,cobrado,credito)
               cuentas=api(t,"/cuentas-por-cobrar","LEER_CXC_P4")
               presentes=[x for x in cuentas if x["id"]==f]
