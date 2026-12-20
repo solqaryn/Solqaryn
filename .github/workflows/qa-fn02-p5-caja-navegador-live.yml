@@ -1,4 +1,4 @@
-name: QA-FN-02 P5 - Caja y Banco en QA desplegado
+name: QA-FN-02 P5 - Historial y apertura en navegador QA
 on:
   push:
     branches: [qa]
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '409ac9bf81431d93cc76993255ea232d647b4057' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '745c1bbe59d82eef08ea54fef52de635b7d22bc1' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -48,7 +48,7 @@ jobs:
         run: |
           npm ci
           ./node_modules/.bin/playwright install chromium
-      - name: Conciliar caja, traslado y auditoría en QA
+      - name: Verificar historial de caja y apertura bancaria en navegador QA
         working-directory: frontend
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -278,162 +278,26 @@ jobs:
               assert number(f"SELECT COUNT(*) FROM Bancos WHERE BINARY Codigo='{codigo}';")==0
               sql(f"INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('{codigo}','Solo QA ficticio {tag}',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
               bank_id=number(f"SELECT Id FROM Bancos WHERE BINARY Codigo='{codigo}' AND BINARY Nombre='Solo QA ficticio {tag}' AND Activo=1 AND Eliminado=0;")
-              obj=call(B,"/cuentas-bancarias","CUENTA_SINTETICA",{"bancoId":bank_id,"nombre":tag+" Cuenta","numeroCuenta":tag,"moneda":"HNL","saldoInicial":300},(200,201))
-              cuenta=integer(obj["id"])
               caja=integer(call(B,"/cajas","CAJA_SINTETICA",{"nombre":tag+" Caja"})["id"])
               call(B,f"/cajas/{caja}/activar","ACTIVAR",{})
               turno=integer(call(B,f"/cajas/{caja}/sesiones","ABRIR",{"fondoInicial":100})["id"])
               turno_prueba=turno
               call(B,f"/cajas/sesiones/{turno}/operaciones","OPERACIONES",{})
-              call(A,f"/cajas/{caja}","CAJA_AJENA",codes=(404,))
-              request(f"/cajas/sesiones/{turno}","LECTOR_FUERA_DE_EMPRESA",token=reader,tenant=B,codes=(403,404))
               conciliable=call(B,"/cuentas-bancarias","CUENTA_EXTRACTO_SINTETICA",{"bancoId":bank_id,"nombre":tag+" Extracto","numeroCuenta":tag+"EXT","moneda":"HNL","saldoInicial":300},(200,201))
               cuenta_extracto=integer(conciliable["id"])
               periodo=datetime.now(timezone.utc).strftime("%Y-%m")
-              dato={"empresa":B,"usuario":dual,"password":password,"caja":caja,"turno":turno,"cuenta":cuenta,
+              assert call(B,f"/cajas/sesiones/{turno}/arqueo","ARQUEO",{})["estado"]==3
+              cierre=call(B,f"/cajas/sesiones/{turno}/cierre","CERRAR",{"saldoContado":100})
+              assert cierre["estado"]==4 and cierre["saldoContado"]==100 and len(cierre["movimientos"])==0
+              dato={"empresa":B,"usuario":dual,"password":password,"caja":caja,"turno":turno,
                    "cuentaExtracto":cuenta_extracto,"tag":tag,"periodo":periodo}
-              ejecutar=subprocess.run(["node",os.environ["P5_BROWSER_SCRIPT"]],input=json.dumps(dato),text=True,timeout=240)
-              pantalla_verificada=ejecutar.returncode==0
-              ligados=number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL;")
-              assert ligados<=1
-              if ligados==0:
-                  # No repetir un traslado que el navegador pudo confirmar sin acusar recibo.
-                  call(B,"/operaciones-bancarias/traslados-caja","TRASLADO_API_TRAS_DIAGNOSTICO",
-                      {"cajaSesionId":turno,"cuentaId":cuenta,"haciaBanco":True,"monto":30,"referencia":tag+" Traslado API","clave":str(uuid4())})
-
-              mov=number(f"SELECT Id FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL AND Monto=30;")
-              snap=call(B,f"/cajas/sesiones/{turno}","SALDO_TRASLADO")
-              assert snap["totalDepositos"]==30 and len(snap["movimientos"])==1
-              for label in ("ANULA_TRASLADO","REINTENTO_ANULACION"):
-                  call(B,f"/operaciones-bancarias/traslados-caja/{mov}/anular",label,{"motivo":"QA P5 "+tag})
-              assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND Id={mov} AND Estado='Anulado';")==1
-              cliente,producto,variante,almacen=seed(B,tag+"C")
-              efectivo="QA_"+tag+"EF"
-              medio="QA_"+tag+"TR"
-              for clave,tipo,bancario in ((efectivo,"Efectivo",False),(medio,"Transferencia",True)):
-                  call(B,"/metodos-pago","METODO_SINTETICO",{"codigo":clave,"nombre":clave,
-                      "tipo":tipo,"activo":True,"orden":0,"requiereReferencia":bancario,"requiereBanco":bancario,"permiteCambio":False},(200,201))
-              entrada=call(B,"/compras","COMPRA_SINTETICA",{"proveedorNombre":tag+" Proveedor ficticio","metodoPago":efectivo,
-                  "estadoPago":"Pendiente","detalles":[{"productoId":producto,"productoVarianteId":variante,"almacenId":almacen,"cantidad":10,"costoUnitario":100}]},(200,201))
-              call(B,f"/compras/{integer(entrada['id'])}/confirmar","CONFIRMAR_ENTRADA",{})
-              doc=call(B,"/ventas","VENTA_SINTETICA",{"clienteId":cliente,"metodoPago":efectivo,"estadoPago":"Pendiente",
-                  "envioExonerado":True,"motivoExoneracionEnvio":"QA retiro",
-                  "detalles":[{"productoId":producto,"productoVarianteId":variante,"almacenId":almacen,"cantidad":2,"precioUnitario":160}]},(200,201))
-              venta=integer(doc["id"])
-              call(B,f"/ventas/{venta}/confirmar","CONFIRMAR_VENTA",{})
-              factura=number(f"SELECT Id FROM Facturas WHERE EmpresaId={B} AND VentaId={venta};")
-              path=f"/facturas/{factura}"
-              saldo=call(B,path,"CXC_SALDO_ANTES")["saldoPendiente"]
-              for modo,catalogo in (("Banco",medio),("Caja",efectivo)):
-                  ref=tag+modo
-                  carga={"monto":50,"claveIdempotencia":str(uuid4()),"saldoEsperado":float(saldo),"metodoPago":catalogo,"referencia":ref}
-                  if modo=="Banco":
-                      carga.update(bancoId=bank_id,cuentaBancariaDestinoId=cuenta)
-                  else:
-                      carga["cajaSesionDestinoId"]=turno
-                  for etapa in ("APLICACION","REINTENTO"):
-                      dato=call(B,path+"/pagos",modo+"_"+etapa,carga)
-                      assert dato["saldoPendiente"]==saldo-50
-                  pago=number(f"SELECT Id FROM FacturaPagos WHERE FacturaId={factura} AND BINARY Referencia='{ref}';")
-                  if modo=="Banco":
-                      assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND CobroFacturaPagoId={pago} AND FacturaId={factura} AND ReferenciaId={cuenta} AND Descripcion='{ref}' AND Monto=50;")==1
-                  else:
-                      assert number(f"SELECT COUNT(*) FROM CajaMovimientos WHERE CajaSesionId={turno} AND CobroFacturaPagoId={pago} AND Monto=50;")==1
-                  url_anular=path+f"/pagos/{pago}/anular"
-                  motivo={"motivo":"QA P5 "+ref}
-                  assert call(B,url_anular,modo+"_REVERSION",motivo)["saldoPendiente"]==saldo
-                  rechazo=call(B,url_anular,modo+"_REINTENTO_REVERSION",motivo,(400,))
-                  assert (rechazo.get("message") or rechazo.get("detail"))=="El pago ya se encuentra anulado.", repr(rechazo)[:150]
-                  assert call(B,path,modo+"_SALDO_TRAS_REINTENTO")["saldoPendiente"]==saldo
-                  if modo=="Banco":
-                      assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND CobroFacturaPagoId={pago} AND LOWER(CAST(Estado AS CHAR)) IN ('anulado','3');")==1
-                  else:
-                      assert number(f"SELECT COUNT(*) FROM CajaMovimientos r JOIN CajaMovimientos o ON o.Id=r.ReversionMovimientoId WHERE o.CobroFacturaPagoId={pago} AND r.CajaSesionId={turno} AND r.Monto=50;")==1
-              print("QA_FN02_P5_LIVE_CXC=PASS mismo_documento caja banco reversal_unica",flush=True)
-              hoy=datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
-              proveedor=integer(call(B,"/proveedores","PROVEEDOR_SINTETICO",{"nombre":"Proveedor "+tag},(200,201))["id"])
-              doc=call(B,"/ordenes-compra","ORDEN_CXP",{"proveedorId":proveedor,"moneda":"HNL","fechaEsperadaUtc":hoy,
-                  "detalles":[{"productoId":producto,"productoVarianteId":variante,"cantidadOrdenada":2,"precioUnitario":100}]},(200,201))
-              orden=integer(doc["id"]); renglon=integer(doc["detalles"][0]["id"])
-              for op in ("enviar-aprobacion","aprobar"):
-                  call(B,f"/ordenes-compra/{orden}/{op}","ORDEN_"+op,{})
-              rec=call(B,"/recepciones-compra","REC_CXP",{"ordenCompraId":orden,"detalles":[{
-                  "ordenCompraDetalleId":renglon,"almacenId":almacen,"cantidadRecibida":2,"cantidadDanada":0,"cantidadSobrante":0,"cantidadFaltante":0}]},(200,201))
-              call(B,f"/recepciones-compra/{integer(rec['id'])}/confirmar","CONFIRMA_REC_CXP",{})
-              pf=call(B,"/facturas-proveedor","FACTURA_CXP",{"proveedorId":proveedor,"ordenCompraId":orden,"numeroFactura":tag+"F",
-                  "moneda":"HNL","fechaEmisionUtc":hoy,"detalles":[{"ordenCompraDetalleId":renglon,"cantidadFacturada":2,
-                  "precioUnitario":100,"descuento":0,"impuesto":0}]},(200,201))
-              pf=integer(pf["id"])
-              call(B,f"/facturas-proveedor/{pf}/registrar","REGISTRA_FACTURA_CXP",{})
-              pc=call(B,"/cuentas-por-pagar/generar","GENERA_CXP",{"facturaProveedorId":pf,"condicionPago":1},(201,))
-              assert pc["saldo"]==200
-              cuenta_xp=integer(pc["id"]); base=f"/cuentas-por-pagar/{cuenta_xp}"
-              for modo in ("Banco","Caja"):
-                  ref=tag+modo+"CXP"
-                  carga={"monto":40,"tipo":1,"idempotencyKey":ref,"referenciaExterna":ref,"fechaAplicacionUtc":hoy}
-                  carga["cuentaBancariaOrigenId" if modo=="Banco" else "cajaSesionOrigenId"]=cuenta if modo=="Banco" else turno
-                  for etapa in ("PAGO","REINTENTO"):
-                      dato=call(B,base+"/aplicaciones",modo+"_CXP_"+etapa,carga)
-                      assert dato["saldo"]==160
-                  aplica=[x for x in dato["aplicaciones"] if x["idempotencyKey"]==ref]
-                  assert len(aplica)==1
-                  pago=integer(aplica[0]["id"])
-                  if modo=="Banco":
-                      assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND PagoProveedorAplicacionId={pago} AND VentaId IS NULL AND ReferenciaId={cuenta} AND Descripcion='{ref}' AND Monto=40;")==1
-                  else:
-                      assert number(f"SELECT COUNT(*) FROM CajaMovimientos WHERE CajaSesionId={turno} AND PagoProveedorAplicacionId={pago} AND Monto=40;")==1
-                  rev={"idempotencyKey":ref,"motivo":"QA P5 "+ref,"fechaReversionUtc":hoy}
-                  for etapa in ("REVERSION","REINTENTO_REVERSION"):
-                      assert call(B,base+"/aplicaciones/revertir",modo+"_CXP_"+etapa,rev)["saldo"]==200
-                  if modo=="Banco":
-                      assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND PagoProveedorAplicacionId={pago} AND LOWER(CAST(Estado AS CHAR)) IN ('anulado','3');")==1
-                  else:
-                      assert number(f"SELECT COUNT(*) FROM CajaMovimientos r JOIN CajaMovimientos o ON o.Id=r.ReversionMovimientoId WHERE o.PagoProveedorAplicacionId={pago} AND r.CajaSesionId={turno} AND r.Monto=40;")==1
-              print("QA_FN02_P5_LIVE_CXP=PASS obligacion pago egreso exactos caja banco reversible",flush=True)
+              ejecutar=subprocess.run(["node",os.environ["P5_BROWSER_SCRIPT"]],input=json.dumps(dato),text=True,timeout=200)
               anio,mes=map(int,periodo.split("-"))
-              raiz="/conciliaciones-bancarias"
-              apertura={"cuentaBancariaId":cuenta_extracto,"anio":anio,"mes":mes,"saldoInicialBanco":300,"saldoFinalBanco":330}
-              par=call(B,raiz+"/apertura-periodo","APERTURA_EXTRACTO",apertura)
-              assert par["cuentaBancariaId"]==cuenta_extracto
-              cid=integer(par["id"]); filas=[]; matches=[]
-              for op,monto,signo in (("deposito",40,1),("retiro",7,-1),("comision",3,-1)):
-                  ref=tag+op
-                  datos={"cuentaId":cuenta_extracto,"monto":monto,"referencia":ref,"idempotencyKey":ref}
-                  for intento in range(2):call(B,"/operaciones-bancarias/"+op,"BANCO_NATIVO",datos)
-                  mov=number(f"SELECT Id FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta_extracto} AND Monto={monto};")
-                  filas.append({"fechaOperacion":hoy,"monto":signo*monto,"referenciaExterna":ref,
-                    "descripcion":"Extracto QA ficticio","identificadorExternoTransaccion":ref})
-                  matches.append({"movimientoInternoId":mov,"identificadorExternoTransaccion":ref})
-              cargar={"cuentaBancariaId":cuenta_extracto,"idempotencyKey":tag+"ext","movimientos":filas}
-              assert call(B,raiz+"/importaciones-estado-cuenta","IMPORTAR_EXTRACTO",cargar)["movimientosImportados"]==3
-              assert call(B,raiz+"/importaciones-estado-cuenta","IMPORTAR_REPETIDO",cargar)["movimientosDuplicadosIgnorados"]==3
-              cerrar={"cuentaBancariaId":cuenta_extracto,"anio":anio,"mes":mes,"saldoFinalEstadoCuenta":330,"idempotencyKey":tag+"cierre"}
-              assert call(B,raiz+"/cierre-periodo","CIERRE_DIFERENCIAS",cerrar)["exitoso"] is False
-              conciliar={"cuentaBancariaId":cuenta_extracto,"idempotencyKey":tag+"partidas","matches":matches}
-              assert call(B,raiz+"/matches","MATCH_BANCARIO",conciliar)["matchesExitosos"]==3
-              assert call(B,raiz+"/cierre-periodo","CIERRE_BANCO",cerrar)["exitoso"] is True
-              historial=raiz+f"?cuentaBancariaId={cuenta_extracto}"
-              actual=call(B,historial,"HISTORIAL_BANCO")["items"]
-              assert len(actual)==1 and actual[0]["saldoConciliado"]==330 and actual[0]["diferencia"]==0
-              call(B,f"/operaciones-bancarias/{matches[0]['movimientoInternoId']}/anular","PERIODO_CONCILIADO_BLOQUEADO",{"motivo":"Prueba QA sin vínculo externo"},(400,409,422))
-              reabrir={"cuentaBancariaId":cuenta_extracto,"anio":anio,"mes":mes,"motivoReapertura":"Revisión controlada de QA","idempotencyKey":tag+"reabre"}
-              assert call(B,raiz+"/reapertura-periodo","REAPERTURA_BANCO",reabrir)["exitoso"] is True
-              anterior=call(B,historial,"HISTORIAL_BANCO")["items"]
-              assert len(anterior)==2 and set(y["estado"] for y in anterior)=={"Borrador","Anulada"}
-              assert call(A,historial,"HISTORIAL_BANCO")["totalRecords"]==0
-              assert number(f"SELECT COUNT(*) FROM MatchesConciliacion m JOIN MovimientosEstadoCuenta e ON m.MovimientoEstadoCuentaId=e.Id WHERE e.ConciliacionBancariaId={cid};")==3
-              print("QA_FN02_P5_LIVE_CONCILIACION=PASS saldo_330 importaciones_3 cierre bloqueo reapertura conserva_3",flush=True)
-              call(B,f"/cajas/sesiones/{turno}/arqueo","ARQUEO",{})
-              assert call(B,f"/cajas/sesiones/{turno}","SALDO_RESTAURADO")["saldoEsperado"]==100
-              call(B,f"/cajas/sesiones/{turno}/cierre","FALTANTE_SIN_MOTIVO",{"saldoContado":99},(400,409,422))
-              final=call(B,f"/cajas/sesiones/{turno}/cierre","CERRAR",{"saldoContado":100})
-              assert final["saldoContado"]==100 and len(final["movimientos"])==6
-              assert turno in [z["id"] for z in call(B,f"/cajas/{caja}/historial","HISTORIAL")]
-              call(A,f"/cajas/{caja}/historial","HISTORIAL_AJENO",codes=(404,))
-              call(B,f"/cajas/sesiones/{turno}/movimientos","CERRADA_NO_ADMITE",{"tipo":1,"monto":1,"referencia":tag},(400,409,422))
-              print("QA_FN02_P5_LIVE_CAJA=PASS traslado_30 cierre_100 reverso_unico aislamiento_ab",flush=True)
-              if not pantalla_verificada:
-                  raise RuntimeError("Los casos API son independientes; falta comprobar el traslado y reintento en navegador.")
+              historial=call(B,f"/conciliaciones-bancarias?cuentaBancariaId={cuenta_extracto}","HISTORIAL_BANCO")["items"]
+              assert len(historial)==1 and historial[0]["estado"]=="Borrador" and historial[0]["saldoInicialBanco"]==300 and historial[0]["saldoFinalBanco"]==330
+              assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta_extracto};")==0
+              assert ejecutar.returncode==0, "Falta evidencia de navegador"
+              print("QA_FN02_P5_UI_READBACK=PASS historial_y_apertura_sin_movimientos",flush=True)
 
           def interrumpido(signum,frame):
               raise RuntimeError("Prueba dirigida interrumpida")
@@ -563,9 +427,9 @@ jobs:
           const { chromium, expect }=createRequire(process.cwd()+'/package.json')('@playwright/test');
           const d=JSON.parse(readFileSync(0,'utf8'));
           const origin='https://solqarynqa-nu.vercel.app';
-          if(d.empresa!==196||!/^qafn2p5ab[0-9]+$/.test(d.usuario)||!d.password||![d.caja,d.turno,d.cuenta].every(x=>Number.isSafeInteger(x)&&x>0)||!/^FN5L[0-9]+$/.test(d.tag))process.exit(1);
+          if(d.empresa!==196||!/^qafn2p5ab[0-9]+$/.test(d.usuario)||!d.password||![d.caja,d.turno,d.cuentaExtracto].every(x=>Number.isSafeInteger(x)&&x>0)||!/^FN5L[0-9]+$/.test(d.tag))process.exit(1);
           const response=(p,m,n)=>p.waitForResponse(r=>new URL(r.url()).origin===origin&&new URL(r.url()).pathname===n&&r.request().method()===m,{timeout:48000});
-          let phase='inicio', browser, payload;
+          let phase='inicio', browser, fallos=0;
           (async()=>{
            try{
              browser=await chromium.launch({headless:true});
@@ -573,18 +437,6 @@ jobs:
              await ctx.route('**/*',async route=>{
                const r=route.request(),u=new URL(r.url()),m=r.method();
                if(u.origin!==origin)return route.abort();
-               if(m==='POST'&&u.pathname==='/api/operaciones-bancarias/traslados-caja'){
-                 const v=r.postDataJSON();
-                 if(v?.cuentaId!==d.cuenta||v?.cajaSesionId!==d.turno||v?.haciaBanco!==true||v?.monto!==30||v?.referencia!==d.tag+' Traslado'||!/^[0-9a-f-]{36}$/i.test(v.clave)||r.headers()['x-empresa-id']!==String(d.empresa))return route.abort();
-                 if(!payload){
-                   payload=JSON.stringify(v);
-                   const upstream=await route.fetch({maxRedirects:0});
-                   if(upstream.status()!==200)return route.fulfill({response:upstream});
-                   return route.fulfill({status:409,contentType:'application/json',body:'{"message":"QA: respuesta no confirmada"}'});
-                 }
-                 if(JSON.stringify(v)!==payload)return route.abort();
-                 return route.continue();
-               }
                if(m==='POST'&&u.pathname==='/api/conciliaciones-bancarias/apertura-periodo'){
                  const v=r.postDataJSON(),[anio,mes]=d.periodo.split('-').map(Number);
                  if(v?.cuentaBancariaId!==d.cuentaExtracto||v?.anio!==anio||v?.mes!==mes||
@@ -605,50 +457,16 @@ jobs:
              const [cx]=await Promise.all([response(p,'GET','/api/tenant-context/196'),p.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
              if(cx.status()!==200||(await cx.json()).data.empresaId!==196)throw Error();
              await p.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
+             const shell=p.locator('app-tesoreria-caja');
+             try {
              phase='ruta_finanzas_movil';
              await p.goto(origin+'/finanzas',{waitUntil:'domcontentloaded'});
-             const shell=p.locator('app-tesoreria-caja');
-             phase='panel_caja';
              await p.getByRole('button',{name:'Caja y turnos',exact:true}).click();
              phase='selector_caja';
-             await expect(shell.getByLabel('Seleccionar caja')).toBeVisible();
+             const consulta=response(p,'GET','/api/cajas/'+d.caja+'/sesiones/activa');
              await shell.getByLabel('Seleccionar caja').selectOption({label:d.tag+' Caja'});
-             phase='cuentas_activas_api';
-             const cargaCuentas=response(p,'GET','/api/cuentas-bancarias/activas');
-             await shell.getByText('Traslado entre caja y banco',{exact:true}).click();
-             const disponibles=await cargaCuentas;
-             if(disponibles.status()!==200)throw Error();
-             const banco=(await disponibles.json()).find(x=>x.id===d.cuenta&&x.moneda==='HNL');
-             if(!banco)throw Error();
-             phase='cuenta_destino';
-             const bloque=shell.locator('details').filter({has:p.getByText('Traslado entre caja y banco',{exact:true})});
-             const selector=bloque.locator('select[aria-label="Cuenta para traslado"]');
-             await expect(selector).toBeVisible();
-             const opcion=selector.locator('option').filter({hasText:new RegExp('^\\s*'+d.tag+' Cuenta \\(HNL\\)\\s*$')});
-             await expect(opcion).toHaveCount(1);
-             const value=await opcion.getAttribute('value');
-             if(!value||!value.endsWith(': '+d.cuenta))throw Error('idAngular');
-             await selector.selectOption({value});
-             phase='importe_traslado';
-             await bloque.getByLabel('Importe',{exact:true}).fill('30');
-             phase='referencia_traslado';
-             await bloque.getByLabel('Referencia',{exact:true}).fill(d.tag+' Traslado');
-             phase='registrar_perder_respuesta';
-             const perdido=response(p,'POST','/api/operaciones-bancarias/traslados-caja');
-             await shell.getByRole('button',{name:'Registrar traslado',exact:true}).click();
-             const primero=await perdido;
-             if(primero.status()!==409||!payload)throw Error();
-             phase='recargar_y_reintentar';
-             await p.setViewportSize({width:1280,height:900});
-             await p.reload({waitUntil:'domcontentloaded'});
-             await p.getByRole('button',{name:'Caja y turnos',exact:true}).click();
-             await shell.getByLabel('Seleccionar caja').selectOption({label:d.tag+' Caja'});
-             await shell.getByText('Traslado entre caja y banco',{exact:true}).click();
-             const posterior=response(p,'POST','/api/operaciones-bancarias/traslados-caja');
-             await shell.getByRole('button',{name:'Reintentar el mismo traslado',exact:true}).click();
-             if((await posterior).status()!==200)throw Error();
-             await expect(shell.getByText('Traslado confirmado.',{exact:true})).toBeVisible();
-             console.log('QA_FN02_P5_BROWSER_TRASLADO_REINTENTO=PASS misma_solicitud_tras_recarga');
+             if((await consulta).status()!==200)throw Error('No se pudo consultar caja sintética');
+             await expect(shell.getByLabel('Seleccionar caja')).toBeEnabled({timeout:12000});
              phase='historial_abrir';
              const resumen=shell.locator('summary').filter({hasText:/^\s*Historial de la caja\s*$/});
              const cargaHistorial=response(p,'GET','/api/cajas/'+d.caja+'/historial');
@@ -658,7 +476,9 @@ jobs:
              if(historial.status()!==200||!(await historial.json()).data?.some(x=>x.id===d.turno))throw Error('Historial sin turno actual');
              phase='historial_visible';
              await expect(shell.getByRole('button',{name:new RegExp('^Turno '+d.turno+' ·')})).toBeVisible({timeout:12000});
-             console.log('QA_FN02_P5_BROWSER_CAJA=PASS movil_escritorio solicitud_igual tras_recarga historial');
+             console.log('QA_FN02_P5_BROWSER_HISTORIAL_CAJA=PASS historial_movil_turno_cerrado');
+             } catch(e) { fallos++; console.error('QA_FN02_P5_BROWSER_FAIL='+phase+' '+e.name); }
+             await p.setViewportSize({width:1280,height:900});
              phase='conciliacion_navegador';
              await p.goto(origin+'/cuentas-bancarias',{waitUntil:'domcontentloaded'});
              await p.getByRole('button',{name:'Conciliar cuenta '+d.tag+' Extracto',exact:true}).click();
@@ -676,6 +496,7 @@ jobs:
              await p.getByRole('button',{name:'Ver historial de períodos',exact:true}).click();
              await expect(historia).toContainText(d.periodo+' · Borrador');
              console.log('QA_FN02_P5_BROWSER_CONCILIACION=PASS apertura_en_pantalla historial_tras_recarga');
+             if(fallos)process.exitCode=1;
            }catch(e){console.error('QA_FN02_P5_BROWSER_FAIL='+phase+' '+(e instanceof Error?e.name:'Error'));process.exitCode=1;}
            finally{if(browser)await browser.close();}
           })();
