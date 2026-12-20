@@ -1,0 +1,405 @@
+name: QA-FN-02 P6 - Contabilidad en QA desplegado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p6-contabilidad-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn02-p6-fixtures-live
+  cancel-in-progress: false
+jobs:
+  contabilidad:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '13a1540ed106f094a61ea53491989a0893488c16' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: cliente-local-fixture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - name: Verificar alcance y evidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p6-contabilidad-live.yml'
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          for item in '50682754991:4655bb859a782d79524761a1ea37f03f16b54391' '50682754923:4655bb859a782d79524761a1ea37f03f16b54391' '50683147413:13a1540ed106f094a61ea53491989a0893488c16' '50683147327:13a1540ed106f094a61ea53491989a0893488c16'; do
+            IFS=: read -r run sha <<< "$item"
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$run" | jq -e --arg sha "$sha" '.head_branch=="qa" and .head_sha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          git diff --quiet '4655bb859a782d79524761a1ea37f03f16b54391' HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          command -v htpasswd >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium antes de habilitar credenciales
+        working-directory: frontend
+        run: |
+          npm ci
+          ./node_modules/.bin/playwright install chromium
+      - name: Conciliar período, asiento e informes en QA
+        id: p6functional
+        working-directory: frontend
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+          QA_FN02_P6_LIVE: '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          cat > "$dir/probar.py" <<'PY'
+          """QA-FN-02 P6: aceptación sobre dos empresas sintéticas autorizadas, no producción."""
+          import json, secrets, signal
+          from uuid import uuid4
+          from concurrent.futures import ThreadPoolExecutor
+          from datetime import datetime, timezone
+          import os
+          import re
+          import subprocess
+          import urllib.error
+          import urllib.request
+          from decimal import Decimal, ROUND_HALF_UP
+
+          assert os.environ.get("CI") == "true"
+          assert os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn"
+          assert os.environ.get("GITHUB_REF") == "refs/heads/qa"
+          assert os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+          assert os.environ.get("QA_FN02_P6_LIVE") == "1"
+          API="https://solqaryn.onrender.com"
+          DEPLOYED="13a1540ed106f094a61ea53491989a0893488c16"
+          for key,value in {"DB_HOST":"solqaryn-mysql-solqaryn.h.aivencloud.com","DB_PORT":"14402","DB_NAME":"solqaryn_qa","DB_USER":"solqaryn_qa_user"}.items():
+              assert os.environ.get(key)==value,key
+          assert os.environ.get("DB_PASSWORD")
+          instance=os.environ["QA_MYSQL_CLIENT"]
+          assert re.fullmatch(r"[a-f0-9]{64}",instance)
+          run=os.environ["GITHUB_RUN_ID"]
+          assert re.fullmatch(r"[0-9]{1,15}",run)
+          tag="FN6L"+run
+          names=("qa-fn02-p2-564575fb64-a","qa-fn02-p2-564575fb64-b")
+          dual="qafn2p6ab"+run
+          only="qafn2p6a"+run
+          reader_name="qafn2p6r"+run
+          none_name="qafn2p6n"+run
+          A,B=195,196
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), method=None):
+              assert re.fullmatch(r"/(?:auth/login|tenant-context/[0-9]+|cuentas-contables|asientos-contables(?:/[0-9]+|\?numero=FN6L[0-9]+[A-Z]+)?|api/periodos-contables(?:/[0-9]+(?:/cerrar)?)?|estados-financieros/[345]\?periodoContableId=[0-9]+)",path), "Ruta fuera del escenario contable"
+              headers = {"Accept": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              if tenant:
+                  assert tenant in (A,B), "Empresa fuera del alcance"
+                  headers["X-Empresa-Id"] = str(tenant)
+              if payload is not None and path in {"/ordenes-compra", "/recepciones-compra", "/devoluciones-clientes", "/notas-credito-cliente"}:
+                  assert type(tenant) is int and tenant > 0
+                  run_id = os.environ["GITHUB_RUN_ID"]
+                  assert re.fullmatch(r"[0-9]+", run_id)
+                  label = re.sub(r"[^a-zA-Z0-9_-]", "", stage)
+                  assert label and len(label) < 60
+                  headers["Idempotency-Key"] = f"qa-fn02-{run_id}-{tenant}-{path[1:]}-{label}"
+              raw = None
+              if payload is not None:
+                  headers["Content-Type"] = "application/json"
+                  raw = json.dumps(payload).encode()
+              req = urllib.request.Request(API + path, raw, headers=headers, method=method)
+              try:
+                  with opener.open(req, timeout=45) as reply:
+                      status, body = reply.status, reply.read(1500000)
+              except urllib.error.HTTPError as exc:
+                  status, body = exc.code, exc.read(200000)
+              parsed = json.loads(body, parse_float=Decimal) if body else {}
+              if status not in codes:
+                  detail = str(parsed.get("message") or parsed.get("detail") or parsed.get("title") or "")
+                  detail = re.sub(r"[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ,.()-]", "", detail)[:220] if not stage.startswith("LOGIN") else ""
+                  raise RuntimeError(f"{stage} unexpected HTTP {status}: {detail}")
+              if status < 300 and stage not in ("CUENTA_SINTETICA","CUENTA_EXTRACTO_SINTETICA","ANULA_TRASLADO","REINTENTO_ANULACION","TRASLADO_API_TRAS_DIAGNOSTICO","APERTURA_EXTRACTO","BANCO_NATIVO","IMPORTAR_EXTRACTO","IMPORTAR_REPETIDO","MATCH_BANCARIO","CIERRE_DIFERENCIAS","CIERRE_BANCO","REAPERTURA_BANCO","HISTORIAL_BANCO"):
+                  assert parsed.get("success") is True, stage
+              print(f"QA_FN02_P6_API_STAGE={stage} http={status}", flush=True)
+              return parsed if status >= 400 else parsed.get("data",parsed)
+
+          def sql(statement):
+              passwd=dict(os.environ,MYSQL_PWD=os.environ["DB_PASSWORD"])
+              p=subprocess.run(["docker","exec","-i","--env","MYSQL_PWD",instance,
+                  "mysql","--protocol=TCP","--ssl-mode=REQUIRED","--connect-timeout=12",
+                  "--default-character-set=utf8mb4","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],
+                  "-u",os.environ["DB_USER"],"--batch","--skip-column-names","--raw","solqaryn_qa"],
+                  input=statement,text=True,capture_output=True,timeout=45,env=passwd)
+              if p.returncode:
+                  m=re.search(r"\bERROR ([0-9]{4}) \(([A-Z0-9]{5})\)",p.stderr)
+                  raise RuntimeError("SQL QA: "+(m.group(1) if m else "error de acceso"))
+              return p.stdout.strip()
+
+          def integer(value):
+              assert type(value) is int and value > 0
+              return value
+
+          def number(query):
+              value = sql(query)
+              assert re.fullmatch(r"[0-9]+", value), value
+              return int(value)
+
+
+          def identity():
+              for path in ("/health", "/health/ready"):
+                  with opener.open(urllib.request.Request(API+path,headers={"Cache-Control":"no-cache"}),timeout=35) as r:
+                      assert r.status==200
+                      data=json.load(r)
+                      if path=="/health":
+                          assert r.headers.get_all("X-Solqaryn-Backend-Commit")==[DEPLOYED],"SHA backend"
+                          assert data.get("service")=="Solqaryn API"
+                      else:
+                          assert data.get("status")=="ready" and data.get("database")=="connected"
+              assert sql("SELECT DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1);").split("\t")==["solqaryn_qa","solqaryn_qa_user"]
+
+          def nombres():
+              return ",".join("'"+n+"'" for n in names)
+
+          def huella_no_fixtures():
+              return sql(f"""SELECT SHA2(CONCAT_WS(':',Id,HEX(Nombre),Activa),256) FROM Empresas
+          WHERE BINARY Nombre NOT IN ({nombres()}) ORDER BY Id;
+          SELECT SHA2(CONCAT_WS(':',Id,HEX(COALESCE(NombreComercial,'')),HEX(COALESCE(NombreVisibleSistema,''))),256)
+          FROM EmpresaConfiguraciones WHERE Activa=1 ORDER BY Id;""")
+
+          def clave_en_memoria(usuario, password):
+              r=subprocess.run(["htpasswd","-niBC","12",usuario],input=password+"\n",text=True,capture_output=True,timeout=30,check=True)
+              h=r.stdout.strip().split(":",1)[1]
+              assert re.fullmatch(r"\$2[aby]\$12\$[./A-Za-z0-9]{53}", h)
+              return h
+
+          def revocar():
+              usuarios=",".join("'"+n+"'" for n in (dual,only,reader_name,none_name))
+              roles=",".join("'"+n+"'" for n in (dual+"a",dual+"b",reader_name,none_name))
+              sql(f"""START TRANSACTION;
+          UPDATE UsuarioEmpresas m JOIN Usuarios u ON m.UsuarioId=u.Id JOIN Empresas e ON e.Id=m.EmpresaId
+          SET m.Activa=0 WHERE BINARY u.NombreUsuario IN ({usuarios})
+           AND e.Id IN ({A},{B}) AND BINARY e.Nombre IN ({nombres()});
+          UPDATE Usuarios u JOIN UsuarioEmpresas m ON m.UsuarioId=u.Id JOIN Empresas e ON e.Id=m.EmpresaId
+          SET u.Activo=0,u.Bloqueado=1 WHERE BINARY u.NombreUsuario IN ({usuarios})
+           AND e.Id IN ({A},{B}) AND BINARY e.Nombre IN ({nombres()});
+          UPDATE Roles r JOIN Empresas e ON e.Id=r.EmpresaId SET r.Activo=0
+          WHERE r.EmpresaId IN ({A},{B}) AND BINARY e.Nombre IN ({nombres()}) AND BINARY r.Nombre IN ({roles});
+          COMMIT;""")
+              assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ({usuarios}) AND Activo=1;")==0
+              assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
+
+          def membresias():
+              pa,pb=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
+              ha,hb=clave_en_memoria(dual,pa),clave_en_memoria(only,pb)
+              stmts=["START TRANSACTION;"]
+              for side,empresa in (("a",A),("b",B)):
+                  nm=dual+side
+                  stmts.extend([f"INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion) VALUES ('{nm}','{nm.upper()}','Fixture temporal FN02 QA',0,0,1,{empresa},1,0,UTC_TIMESTAMP(6));",f"SET @r{side}=LAST_INSERT_ID();"])
+                  stmts.extend(f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@r{side},{perm});" for perm in perms)
+              stmts.extend([f"INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion) VALUES ('{reader_name}','{reader_name.upper()}','Fixture lector temporal P6',0,0,1,{A},1,0,UTC_TIMESTAMP(6));",
+                        "SET @rl=LAST_INSERT_ID();",
+                        f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@rl,{perms[0]});"])
+              for usr,h,bind in ((dual,ha,True),(only,hb,False)):
+                  rol="@ra" if bind else "@rl"
+                  stmts.extend([f"INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion) VALUES ('{usr}','{usr}','{h}',{rol},1,0,0,UTC_TIMESTAMP(6));",
+                                "SET @u=LAST_INSERT_ID();",f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@u,{A},{rol},1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"])
+                  if bind:
+                      stmts.append(f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@u,{B},@rb,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+              stmts.append("COMMIT;")
+              sql("\n".join(stmts))
+              aa=request("/auth/login","LOGIN_DOBLE",{"nombreUsuario":dual,"password":pa})["token"]
+              outsider=request("/auth/login","LOGIN_SOLO_A",{"nombreUsuario":only,"password":pb})["token"]
+              assert request(f"/tenant-context/{A}","CUENTA_SOLO_A_AUTORIZADA",token=outsider,tenant=A)["empresaId"]==A
+              request(f"/tenant-context/{B}","CUENTA_SIN_MEMBRESIA_EN_B",token=outsider,tenant=B,codes=(403,404))
+              for k in (A,B):
+                  cargo=request(f"/tenant-context/{k}","ROL_MINIMO_QA",token=aa,tenant=k)
+                  assert cargo["empresaId"]==k and cargo["esAdministrador"] is False
+              return aa,pa,outsider
+
+
+          def identity_full():
+              identity()
+              with opener.open(urllib.request.Request("https://solqarynqa-nu.vercel.app/api/health",headers={"Cache-Control":"no-cache"}),timeout=35) as r:
+                  for name,value in (("X-Solqaryn-Backend-Commit",DEPLOYED),("X-Solqaryn-Frontend-Commit",DEPLOYED),("X-Solqaryn-Environment","QA")):
+                      assert r.headers.get_all(name)==[value],name
+
+          def main(token,password,reader):
+              def req(path,stage,body=None,tenant=A,ok=(200,),method=None):
+                  return request(path,stage,body,token,tenant,ok,method)
+              day=sql(f"""WITH RECURSIVE d(fecha,n) AS (
+                SELECT DATE('2098-01-01'),0 UNION ALL SELECT fecha+INTERVAL 1 DAY,n+1 FROM d WHERE n<59
+              ) SELECT fecha FROM d WHERE NOT EXISTS (
+                  SELECT 1 FROM PeriodosContables p WHERE p.EmpresaId={A} AND p.FechaInicio <= TIMESTAMP(d.fecha,'23:59:59')
+                    AND p.FechaFin >= TIMESTAMP(d.fecha)
+              ) AND NOT EXISTS (SELECT 1 FROM AsientosContables a WHERE a.EmpresaId={A} AND a.Fecha>=TIMESTAMP(d.fecha) AND a.Fecha<TIMESTAMP(d.fecha+INTERVAL 1 DAY))
+              ORDER BY fecha LIMIT 1;""")
+              assert re.fullmatch(r"2098-0[123]-[0-9]{2}",day)
+              p=req("/api/periodos-contables","PERIODO_QA",{"fechaInicio":day+"T00:00:00Z","fechaFin":day+"T23:59:59.999999Z"},ok=(200,201))
+              period=integer(p["id"])
+              assert number(f"SELECT COUNT(*) FROM PeriodosContables WHERE Id={period} AND EmpresaId={A};")==1
+              ids=[integer(req("/cuentas-contables","CUENTA_QA",{"codigo":tag+c,"nombre":tag+c,"tipo":1,"aceptaMovimientos":True,"activa":True},ok=(200,201))["id"]) for c in ("DEBE","HABER")]
+              num=tag+"ASIENTO"
+              def asiento(numero):
+                  return {"numero":numero,"concepto":"Verificación contable sintética QA "+tag,"fecha":day+"T12:00:00Z","detalles":[
+                    {"cuentaContableId":ids[0],"debe":19.75,"haber":0},{"cuentaContableId":ids[1],"debe":0,"haber":19.75}]}
+              body=asiento(num)
+              first=req("/asientos-contables","ALTA_CUADRADA",body,ok=(201,))
+              ident=integer(first["id"])
+              assert first["totalDebe"]==first["totalHaber"]==Decimal("19.75")
+              req(f"/asientos-contables/{ident}","ASIENTO_AJENO",tenant=B,ok=(404,))
+              request("/asientos-contables","LECTOR_NO_ESCRIBE",asiento(tag+"LECTOR"),reader,A,(403,))
+              # Un contraasiento explícito no anula documentos ni genera caja/banco.
+              contranum=tag+"CONTRA"
+              contra=asiento(contranum); contra["concepto"]="Contraasiento explícito de "+num
+              contra["detalles"]=[{"cuentaContableId":ids[1],"debe":19.75,"haber":0,"referencia":num},
+                                  {"cuentaContableId":ids[0],"debe":0,"haber":19.75,"referencia":num}]
+              contrapartida=req("/asientos-contables","CONTRAASIENTO_EXPLICITO",contra,ok=(201,))
+              contraid=integer(contrapartida["id"])
+              assert contraid!=ident and contrapartida["totalDebe"]==contrapartida["totalHaber"]==Decimal("19.75")
+              assert req("/asientos-contables","REINTENTO_CONTRAASIENTO",contra,ok=(200,))["id"]==contraid
+              saldos=sql(f"""SELECT CuentaContableId,SUM(Debe-Haber),COUNT(*) FROM AsientoDetalles
+                WHERE EmpresaId={A} AND AsientoContableId IN ({ident},{contraid}) GROUP BY CuentaContableId ORDER BY CuentaContableId;""")
+              partes=[x.split("\t") for x in saldos.splitlines()]
+              assert {int(i) for i,_,_ in partes}==set(ids) and all(Decimal(s)==0 and c=="2" for _,s,c in partes)
+              print("QA_FN02_P6_CONTRAASIENTO_EXPLICITO=PASS saldo_neto_cero sin_duplicado",flush=True)
+              invalido=asiento(tag+"DESCUADRE"); invalido["detalles"][0]["debe"]=18.25
+              req("/asientos-contables","DESCUADRE",invalido,ok=(400,))
+              req(f"/api/periodos-contables/{period}/cerrar","CIERRE_PERIODO",{},ok=(200,))
+              assert req(f"/api/periodos-contables/{period}","PERIODO_LEIDO")["estado"] in (2,"Cerrado")
+              assert req("/asientos-contables","REINTENTO_TRAS_CIERRE",body,ok=(200,))["id"]==ident
+              req("/asientos-contables","ALTA_TRAS_CIERRE",asiento(tag+"BLOQUEADO"),ok=(409,))
+              assert number(f"SELECT COUNT(*) FROM AsientosContables WHERE EmpresaId={A} AND Numero IN ('{num}','{contranum}','{tag}BLOQUEADO','{tag}DESCUADRE','{tag}LECTOR');")==2
+              assert number(f"SELECT COUNT(*) FROM AsientoDetalles WHERE EmpresaId={A} AND AsientoContableId={ident};")==2
+              for tipo in (3,4,5):
+                  route=f"/estados-financieros/{tipo}?periodoContableId={period}"
+                  reporte=req(route,"INFORME_POR_PERIODO")
+                  tot={x["etiqueta"]:x["valor"] for x in reporte["totales"]}
+                  assert tot["Total Debe"]==tot["Total Haber"]==Decimal("39.50")
+                  req(route,"PERIODO_AJENO",tenant=B,ok=(404,))
+              print("QA_FN02_P6_LIVE_API_MYSQL=PASS 39.50 debe_haber neto_cero periodo_cerrado sin_duplicado aislamiento",flush=True)
+              spec={"user":dual,"password":password,"empresa":A,"num":num,"period":period,"tag":tag}
+              r=subprocess.run(["node",os.environ["P6_BROWSER_SCRIPT"]],input=json.dumps(spec),text=True,timeout=190)
+              assert r.returncode==0, "Pendiente comprobación UI"
+
+          def parar(*_):
+              raise RuntimeError("Verificación contable interrumpida")
+          signal.signal(signal.SIGTERM,parar)
+          signal.signal(signal.SIGINT,parar)
+          identity_full()
+          for t,n in zip((A,B),names):
+              assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={t} AND BINARY Nombre='{n}' AND Activa=1;")==1
+          assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
+          assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ('{dual}','{only}');")==0
+          codes=("FINANZAS.VER","FINANZAS.CREAR","CONFIGURACION.VER","CONFIGURACION.CREAR","CONFIGURACION.CERRAR")
+          perms=[number(f"SELECT Id FROM Permisos WHERE BINARY Codigo='{c}' AND Ambito=1 AND Activo=1 AND Eliminado=0;") for c in codes]
+          assert len(set(perms))==len(codes) and all(i>0 for i in perms)
+          before=huella_no_fixtures()
+          try:
+              token,password,reader=membresias()
+              main(token,password,reader)
+              identity_full()
+          finally:
+              revocar()
+              assert huella_no_fixtures()==before
+              print("QA_FN02_P6_LIVE_ACCESOS_REVOCADOS=PASS",flush=True)
+          PY
+          cat > "$dir/probar.cjs" <<'JS'
+          const {createRequire}=require('node:module');
+          const {readFileSync}=require('node:fs');
+          const {chromium,expect}=createRequire(process.cwd()+'/package.json')('@playwright/test');
+          const d=JSON.parse(readFileSync(0,'utf8')),origin='https://solqarynqa-nu.vercel.app';
+          if(d.empresa!==195||!/^qafn2p6ab[0-9]+$/.test(d.user)||!/^FN6L[0-9]+ASIENTO$/.test(d.num)||!Number.isSafeInteger(d.period)) process.exit(1);
+          const response=(p,m,path)=>p.waitForResponse(r=>new URL(r.url()).origin===origin&&new URL(r.url()).pathname===path&&r.request().method()===m,{timeout:25000});
+          (async()=>{
+           const b=await chromium.launch({headless:true}); let etapa='login';
+           try {
+             const ctx=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+             await ctx.route('**/*',r=>{
+               const q=r.request(),u=new URL(q.url()),m=q.method();
+               return u.origin===origin&&(['GET','HEAD','OPTIONS'].includes(m)||m==='POST'&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))?r.continue():r.abort();
+             });
+             const p=await ctx.newPage();
+             await p.goto(origin+'/login',{waitUntil:'domcontentloaded'});
+             const f=p.locator('app-login form[aria-labelledby="login-title"]');
+             await f.locator('input[autocomplete="username"]').fill(d.user);
+             await f.locator('input[autocomplete="current-password"]').fill(d.password);
+             const [l]=await Promise.all([response(p,'POST','/api/auth/login'),f.locator('button[type=submit]').click()]);
+             if(l.status()!==200)throw Error('auth');
+             etapa='empresa';
+             await p.locator('#empresa-id').fill(String(d.empresa));
+             const [cx]=await Promise.all([response(p,'GET','/api/tenant-context/'+d.empresa),p.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
+             if(cx.status()!==200||(await cx.json()).data.empresaId!==d.empresa)throw Error('empresa');
+             await p.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
+             etapa='asiento_movil';
+             await p.goto(origin+'/asientos-contables',{waitUntil:'domcontentloaded'});
+             await p.getByPlaceholder('Número de asiento',{exact:true}).fill(d.num);
+             const t=p.getByRole('region',{name:'Tabla de asientos contables'});
+             await expect(t.getByText(d.num,{exact:true})).toBeVisible({timeout:12000});
+             await t.getByRole('button',{name:'Ver detalles del asiento '+d.num,exact:true}).click();
+             const detalle=p.getByRole('region',{name:'Detalle de asiento contable'});
+             await expect(detalle).toContainText(d.tag+'DEBE');
+             await expect(detalle).toContainText(d.tag+'HABER');
+             etapa='diario_escritorio';
+             await p.setViewportSize({width:1280,height:900});
+             await p.goto(origin+'/estados-financieros',{waitUntil:'domcontentloaded'});
+             await p.locator('select[formcontrolname="tipo"]').selectOption({label:'Libro diario'});
+             await p.getByRole('radio',{name:'Período contable'}).check();
+             await p.locator('input[formcontrolname="periodoContableId"]').fill(String(d.period));
+             const [diario]=await Promise.all([response(p,'GET','/api/estados-financieros/4'),p.getByRole('button',{name:'Generar estado financiero',exact:true}).click()]);
+             if(diario.status()!==200||new URL(diario.url()).searchParams.get('periodoContableId')!==String(d.period))throw Error('diario');
+             const tot=(await diario.json()).data.totales;
+             if(!['Total Debe','Total Haber'].every(k=>tot.some(x=>x.etiqueta===k&&x.valor===39.5)))throw Error('totales');
+             await expect(p.locator('.totals')).toContainText('Total Debe');
+             await expect(p.locator('.totals')).toContainText('Total Haber');
+             console.log('QA_FN02_P6_LIVE_NAVEGADOR=PASS asiento_movil diario_escritorio');
+           }catch(e){console.error('QA_FN02_P6_BROWSER_FAIL='+etapa+' '+e.name);process.exitCode=1;} finally {await b.close();}
+          })();
+          JS
+          export P6_BROWSER_SCRIPT="$dir/probar.cjs"
+          node --check "$P6_BROWSER_SCRIPT"
+          python3 -m py_compile "$dir/probar.py"
+          python3 "$dir/probar.py"
+      - name: Confirmar revocación exacta aun si falla el escenario
+        if: ${{ always() && steps.p6functional.outcome != 'skipped' && steps.p6functional.outcome != '' }}
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY:$GITHUB_REF" = solqaryn/Solqaryn:refs/heads/qa
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]{1,15}$ && "$QA_MYSQL_CLIENT" =~ ^[0-9a-f]{64}$ ]]
+          test -n "$DB_PASSWORD"
+          q(){ MYSQL_PWD="$DB_PASSWORD" docker exec -i -e MYSQL_PWD "$QA_MYSQL_CLIENT" mysql --protocol=TCP --ssl-mode=REQUIRED --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" "$@"; }
+          test "$(q -e "SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1));")" = solqaryn_qa:solqaryn_qa_user
+          scope="((e.Id=195 AND BINARY e.Nombre='qa-fn02-p2-564575fb64-a') OR (e.Id=196 AND BINARY e.Nombre='qa-fn02-p2-564575fb64-b'))"
+          us="'qafn2p6ab${GITHUB_RUN_ID}','qafn2p6a${GITHUB_RUN_ID}'"
+          rs="'qafn2p6ab${GITHUB_RUN_ID}a','qafn2p6ab${GITHUB_RUN_ID}b','qafn2p6r${GITHUB_RUN_ID}'"
+          q -e "START TRANSACTION;
+            UPDATE UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId JOIN Empresas e ON e.Id=m.EmpresaId SET m.Activa=0 WHERE $scope AND BINARY u.NombreUsuario IN ($us);
+            UPDATE Usuarios u JOIN UsuarioEmpresas m ON m.UsuarioId=u.Id JOIN Empresas e ON e.Id=m.EmpresaId SET u.Activo=0,u.Bloqueado=1 WHERE $scope AND BINARY u.NombreUsuario IN ($us);
+            UPDATE Roles r JOIN Empresas e ON e.Id=r.EmpresaId SET r.Activo=0 WHERE $scope AND BINARY r.Nombre IN ($rs);
+            COMMIT;"
+          test "$(q -e "SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ($us) AND Activo=1;")" = 0
+          echo QA_FN02_P6_LIVE_REVOCACION_INDEPENDIENTE=PASS
