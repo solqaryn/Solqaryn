@@ -1,0 +1,172 @@
+name: QA-FN-02 P5 - Banco y conciliación por cuenta en MySQL
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-conciliacion-cuentas-aislada.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7c02122ebe895eafcdec76abf31ec51a06836156' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Reconciliar depósitos, traspaso y extractos sintéticos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-conciliacion-cuentas-aislada.yml'
+          test "$(git rev-parse HEAD^)" = '7c02122ebe895eafcdec76abf31ec51a06836156'
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\nusing Solqaryn.Application.DTOs.Bancos;\nusing Solqaryn.Application.Bancos;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      const decimal importe=25m;
+                      const string referencia="QA P5 transferencia interna ficticia";
+                      var hoy=DateTime.UtcNow.Date;
+                      int cuentaA,cuentaB,cuentaAjena;
+                      async Task<int> Cuenta(int t,string numero,decimal saldo)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(t));
+                          var banco=new Solqaryn.Domain.Entities.Catalogos.Banco {
+                              Codigo="BP"+numero,Nombre="Banco sintético "+numero };
+                          db.Add(banco);
+                          await db.SaveChangesAsync();
+                          var cuenta=new CuentaBancaria(banco.Id,"Cuenta sintética "+numero,numero,"HNL",saldo);
+                          db.Add(cuenta);
+                          await db.SaveChangesAsync();
+                          return cuenta.Id;
+                      }
+                      cuentaA=await Cuenta(a,"001",100m);
+                      cuentaB=await Cuenta(a,"002",80m);
+                      cuentaAjena=await Cuenta(b,"003",60m);
+                      async Task ConBanco(int tenant,Func<AppDbContext,OperacionBancariaService,ConciliacionBancariaService,Task> tarea)
+                      {
+                          var aut=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:aut);
+                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object);
+                          var uow=new Solqaryn.Infrastructure.Services.UnitOfWork(db);
+                          var banco=new OperacionBancariaService(new CuentaBancariaRepository(db),movimientos,uow);
+                          var conciliador=new ConciliacionBancariaService(new ConciliacionBancariaRepository(db),movimientos,banco,uow);
+                          await tarea(db,banco,conciliador);
+                      }
+                      var traspaso=new TransferenciaBancariaDto {CuentaId=cuentaA,CuentaDestinoId=cuentaB,
+                          Monto=importe,Referencia=referencia,IdempotencyKey=Guid.NewGuid().ToString("D")};
+                      await ConBanco(a,(_,op,_)=>op.RegistrarTransferenciaAsync(traspaso,actor));
+                      await ConBanco(a,(_,op,_)=>op.RegistrarTransferenciaAsync(traspaso,actor));
+                      int egreso=0,ingreso=0;
+                      await ConBanco(a,async(db,_,_)=>{
+                          var m=await db.MovimientosFinancieros.Where(x=>x.ModuloOrigen=="Bancos").ToListAsync();
+                          egreso=Assert.Single(m.Where(x=>x.ReferenciaId==cuentaA && x.Tipo==TipoMovimientoFinanciero.Egreso && x.Monto==importe)).Id;
+                          ingreso=Assert.Single(m.Where(x=>x.ReferenciaId==cuentaB && x.Tipo==TipoMovimientoFinanciero.Ingreso && x.Monto==importe)).Id;
+                          Assert.Equal(2,m.Count);
+                          Assert.Equal(75m,100m-m.Single(x=>x.Id==egreso).Monto);
+                          Assert.Equal(105m,80m+m.Single(x=>x.Id==ingreso).Monto);
+                          db.Add(new ConciliacionBancaria(cuentaA,hoy,hoy,100m,75m));
+                          db.Add(new ConciliacionBancaria(cuentaB,hoy,hoy,80m,105m));
+                          await db.SaveChangesAsync();
+                      });
+                      Console.WriteLine("QA_FN02_P5_TRASPASO=PASS saldo_origen=75 saldo_destino=105 patas=2 replay=sin_duplicado");
+                      MovimientoEstadoCuentaDto Linea(string clave,decimal monto)=>new(){
+                          FechaOperacion=hoy,Monto=monto,ReferenciaExterna=clave,
+                          Descripcion="Extracto aislado "+clave,IdentificadorExternoTransaccion=clave};
+                      foreach(var (cuenta,lineas) in new[]{
+                          (cuentaA,new[]{Linea("SALIDA", -importe),Linea("CREDITO_A", importe)}),
+                          (cuentaB,new[]{Linea("ENTRADA", importe),Linea("ENTRADA_DUP", importe)})})
+                      {
+                          var datos=new ImportarEstadoCuentaRequestDto {CuentaBancariaId=cuenta,IdempotencyKey=Guid.NewGuid().ToString("D"),Movimientos=lineas};
+                          await ConBanco(a,async(_,_,c)=>Assert.Equal(2,(await c.ImportarEstadoCuentaAsync(datos,actor)).MovimientosImportados));
+                          await ConBanco(a,async(_,_,c)=>Assert.Equal(2,(await c.ImportarEstadoCuentaAsync(datos,actor)).MovimientosDuplicadosIgnorados));
+                      }
+                      Console.WriteLine("QA_FN02_P5_EXTRACTO=PASS dos_cuentas replay=sin_duplicado");
+                      async Task<int> Match(int tenant,int cuenta,string ext,int mov)
+                      {
+                          int n=-1;
+                          await ConBanco(tenant,async(_,_,c)=>n=(await c.ConciliarMovimientosAsync(
+                              new ConciliarMovimientosRequestDto {
+                                  CuentaBancariaId=cuenta,IdempotencyKey=Guid.NewGuid().ToString("D"),
+                                  Matches=new[]{ new MatchConciliacionDto {MovimientoInternoId=mov,IdentificadorExternoTransaccion=ext}}
+                              },actor)).MatchesExitosos);
+                          return n;
+                      }
+                      Assert.Equal(0,await Match(b,cuentaB,"ENTRADA",ingreso));
+                      Assert.Equal(0,await Match(a,cuentaAjena,"ENTRADA",ingreso));
+                      int valido=await Match(a,cuentaB,"ENTRADA",ingreso);
+                      int duplicado=await Match(a,cuentaB,"ENTRADA_DUP",ingreso);
+                      // Renglón crédito de A con la pata débito de A: mismo importe, signo distinto.
+                      int signo=await Match(a,cuentaA,"CREDITO_A",egreso);
+                      // Renglón crédito de A con la pata crédito de B: mismo importe y signo, cuenta distinta.
+                      if(signo==1)
+                      {
+                          await ConBanco(a,async(_,_,c)=>Assert.Equal(1,(await c.ImportarEstadoCuentaAsync(
+                              new ImportarEstadoCuentaRequestDto {CuentaBancariaId=cuentaA,IdempotencyKey=Guid.NewGuid().ToString("D"),
+                                  Movimientos=new[]{Linea("CREDITO_OTRA",importe)}},actor)).MovimientosImportados));
+                      }
+                      // Esta nueva pata crédito no fue conciliada previamente.
+                      await ConBanco(a,(_,op,_)=>op.RegistrarDepositoAsync(new DepositoBancarioDto {
+                          CuentaId=cuentaB,Monto=importe,Referencia="QA P5 depósito diferente",IdempotencyKey=Guid.NewGuid().ToString("D")},actor));
+                      int otroIngreso=0;
+                      await ConBanco(a,async(db,_,_)=>otroIngreso=(await db.MovimientosFinancieros.SingleAsync(m=>m.Concepto=="Depósito Bancario - QA P5 depósito diferente")).Id);
+                      int otraCuenta=await Match(a,cuentaA,signo==1?"CREDITO_OTRA":"CREDITO_A",otroIngreso);
+                      Console.WriteLine($"QA_FN02_P5_MATCH cuenta_correcta={valido} duplicado={duplicado} lado_incorrecto={signo} otra_cuenta={otraCuenta}");
+                      Assert.Equal((1,0,0,0),(valido,duplicado,signo,otraCuenta));
+          '''
+          p.write_text(s[:i]+body+s[j:])
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
