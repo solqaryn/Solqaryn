@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '0392f552f550f5f6a32275e439e70947cde83a7d'
+          test "$(git rev-parse HEAD^)" = 'bad526dc1ba6d32c117354b37e3bf8d5e9b07a67'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
@@ -98,6 +98,21 @@ jobs:
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Ensayar corrección de rechazo de despacho sin publicarla en aplicación
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/src/Application/Services/PreparacionPedidoVentaService.cs')
+          s=p.read_text()
+          a='            mutacion(entity, usuarioId, DateTime.UtcNow);'
+          b=('            try\n            {\n                mutacion(entity, usuarioId, DateTime.UtcNow);\n            }\n'
+             '            catch (InvalidOperationException ex)\n            {\n                throw new BusinessRuleException(ex.Message);\n            }')
+          assert s.count(a)==1
+          p.write_text(s.replace(a,b))
+          PY
+          test "$(git diff --name-only)" = 'backend/src/Application/Services/PreparacionPedidoVentaService.cs'
+          git diff --check
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
@@ -143,7 +158,7 @@ jobs:
           grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
           kill "$api_pid" 2>/dev/null || true
           exit 1
-      - name: Verificar los mismos IDs desde cotización hasta cobro parcial
+      - name: Verificar los expedientes completos y sus reversiones
         env:
           P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           SOLQARYN_P3_API_FIXTURE: '1'

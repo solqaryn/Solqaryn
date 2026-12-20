@@ -34,11 +34,12 @@ def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), me
         headers["Authorization"] = "Bearer " + token
     if tenant:
         headers["X-Empresa-Id"] = str(tenant)
-    if payload is not None and path in {"/ordenes-compra", "/recepciones-compra", "/devoluciones-clientes"}:
+    if payload is not None and path in {"/ordenes-compra", "/recepciones-compra", "/devoluciones-clientes", "/notas-credito-cliente"}:
         assert type(tenant) is int and tenant > 0
         run_id = os.environ["GITHUB_RUN_ID"]
         assert re.fullmatch(r"[0-9]+", run_id)
-        headers["Idempotency-Key"] = f"qa-p3-{run_id}-{tenant}-{path[1:]}"
+        suffix = "-" + stage if stage in ("RETORNO_PARCIAL_DIRECTA","RETORNO_RESTO_DIRECTA") else ""
+        headers["Idempotency-Key"] = f"qa-p3-{run_id}-{tenant}-{path[1:]}{suffix}"
     raw = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
@@ -229,7 +230,11 @@ assert preparacion["pedidoVentaId"]==pedido and integer(preparacion["reservaInve
 assert api(A,f"{baseprep}/pedido/{pedido}","REINTENTO_PREPARACION",{},(201,))["id"]==prepid
 api(B,f"{baseprep}/{prepid}","PREPARACION_AJENA",codes=(403,404))
 api(A,path+"/facturar","PREPARACION_INCOMPLETA_NO_FACTURA",req,(400,409,422))
-api(A,f"{baseprep}/{prepid}/despachar","DESPACHO_SIN_EMPAQUE_RECHAZADO",{},(400,409,422))
+api(A,f"{baseprep}/{prepid}/despachar","DESPACHO_SIN_EMPAQUE_RECHAZADO",{},(400,))
+observada=api(A,f"{baseprep}/{prepid}","DESPACHO_INVALIDO_NO_CAMBIA_ESTADO")
+assert observada["estado"]==preparacion["estado"] and observada["fechaDespachoUtc"] is None
+stock(A,va,wa,1,1)
+print("QA_FN02_P7_DESPACHO_INVALIDO=PASS rechazo_400 sin_efecto",flush=True)
 for op in ("picking","packing","despachar"):
     logistica=api(A,f"{baseprep}/{prepid}/{op}",op.upper(),{})
     assert logistica["id"]==prepid and logistica["pedidoVentaId"]==pedido
@@ -256,3 +261,137 @@ assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={fid} AND Mont
 api(B,f"/facturas/{fid}","FACTURA_AJENA",codes=(403,404))
 assert api(A,f"/facturas/{fid}","LECTURA_SALDO_MISMO_EXPEDIENTE")["saldoPendiente"]==total-40
 print("QA_FN02_P7_COTIZACION_PEDIDO_RESERVA_DESPACHO_FACTURA_COBRO=PASS mismo_expediente costo_original pago_unico",flush=True)
+
+# Mismo pedido despachado: retorno de la misma serie y nota vinculada.
+linea=number(f"SELECT Id FROM VentaDetalles WHERE VentaId={vid} AND ProductoVarianteId={va};")
+retorno=api(A,"/devoluciones-clientes","DEVOLUCION_MISMA_FACTURA",
+    {"ventaId":vid,"facturaId":fid,"detalles":[{"ventaDetalleId":linea,"cantidad":1,"resolucion":3}]},(201,))
+rid=integer(retorno["id"]); det=integer(retorno["detalles"][0]["id"])
+ruri=f"/devoluciones-clientes/{rid}"
+elegible=api(A,ruri+"/opciones-fisicas","MISMA_PARTIDA_DE_SALIDA")
+assert elegible["lineas"][0]["partidas"][0]["partidaId"]==pta
+cuerpo={"lineas":[{"devolucionDetalleId":det,"disposicion":1,"cantidad":1,"partidas":[{"partidaSalidaId":pta,"cantidad":1}]}]}
+api(A,ruri+"/confirmar","REINGRESO_MISMA_SERIE",cuerpo)
+api(A,ruri+"/confirmar","REINTENTO_REINGRESO",cuerpo)
+stock(A,va,wa,1,0)
+saldo_publico(1,0,"SALDO_RESTITUIDO_DE_LA_MISMA_SERIE")
+reingreso=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND DevolucionClienteId={rid} AND ProductoVarianteId={va} AND AlmacenId={wa} AND Cantidad=1;")
+assert Decimal(sql(f"SELECT SUM(Cantidad*CostoUnitario) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId={reingreso};"))==100
+assert api(A,f"/facturas/{fid}","RETORNO_NO_ES_REEMBOLSO")["saldoPendiente"]==total-40
+credito=total-40
+nota=api(A,"/notas-credito-cliente","NOTA_DE_LA_MISMA_FACTURA",
+    {"facturaId":fid,"montoCredito":float(credito),"motivo":"QA P7 retorno trazable"},(201,))
+nid=integer(nota["id"]); nuri=f"/notas-credito-cliente/{nid}"
+assert api(A,nuri+"/emitir","EMISION_CON_RETORNO",{"devolucionClienteId":rid})["devolucionClienteId"]==rid
+api(B,nuri,"NOTA_AJENA",codes=(403,404))
+def saldo(esperado, etapa):
+    actual=api(A,f"/facturas/{fid}",etapa)
+    assert actual["saldoPendiente"]==esperado, (etapa,actual["saldoPendiente"],esperado)
+def aplica(importe,etapa):
+    body={"facturaId":fid,"importe":float(importe),"claveOperacion":str(uuid4())}
+    x=api(A,nuri+"/aplicaciones",etapa,body)
+    y=api(A,nuri+"/aplicaciones",etapa+"_REINTENTO",body)
+    assert x["aplicaciones"]==y["aplicaciones"]
+    return integer(x["aplicaciones"][-1]["id"])
+primer=aplica(Decimal(50),"CREDITO_PARCIAL"); saldo(credito-50,"SALDO_DESPUES_CREDITO_PARCIAL")
+segundo=aplica(credito-50,"CREDITO_TOTAL"); saldo(0,"SALDO_CUBIERTO_CON_PAGO_Y_CREDITO")
+assert primer!=segundo
+api(A,ruri+"/anular","BLOQUEO_RETORNO_CON_NOTA_VIGENTE",{"motivo":"QA P7 dependencias"},(400,409,422))
+api(A,nuri+"/anular","BLOQUEO_NOTA_APLICADA",{"motivo":"QA P7 dependencias"},(400,409,422))
+def rev(ap,etapa):
+    ruta=f"{nuri}/aplicaciones/{ap}/revertir"
+    motivo={"motivo":"QA P7 conservar historial"}
+    a=api(A,ruta,etapa,motivo)
+    b=api(A,ruta,etapa+"_REINTENTO",motivo)
+    assert a["saldoAFavor"]==b["saldoAFavor"]
+rev(segundo,"REVERSO_SEGUNDA_APLICACION"); saldo(credito-50,"REABRE_SOLO_SEGUNDO_CREDITO")
+rev(primer,"REVERSO_PRIMERA_APLICACION"); saldo(credito,"REABRE_CREDITO_COMPLETO")
+api(A,nuri+"/anular","NOTA_LIBERADA",{"motivo":"QA P7 conservar historial"})
+api(A,ruri+"/anular","RETORNO_LIBERADO",{"motivo":"QA P7 conservar historial"})
+api(A,ruri+"/anular","REINTENTO_RETIRAR_REINGRESO",{"motivo":"QA P7 conservar historial"})
+stock(A,va,wa,0,0)
+saldo_publico(0,0,"RETORNO_REVERTIDO_MISMA_SERIE")
+assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND DevolucionClienteId={rid};")==2
+pagoid=number(f"SELECT Id FROM FacturaPagos WHERE FacturaId={fid} AND BINARY Referencia='{tag} PARCIAL';")
+api(A,f"/facturas/{fid}/pagos/{pagoid}/anular","REVERSO_DEL_COBRO",{"motivo":"QA P7 mismo expediente"})
+saldo(total,"SALDO_FINAL_RESTAURADO")
+api(A,f"/ventas/{vid}/anular","DESPACHADO_NO_SE_ANULA_EN_CASCADA",{"motivoAnulacion":"QA P7 sin cascada"},(400,409,422))
+stock(A,va,wa,0,0)
+saldo(total,"BLOQUEO_NO_MUTA_SALDOS")
+assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={vid} AND Causa=2;")==1
+assert number(f"SELECT COUNT(*) FROM Facturas WHERE Id={fid} AND EmpresaId={A} AND VentaId={vid};")==1
+print("QA_FN02_P7_MISMO_EXPEDIENTE_COMPLETO=PASS retorno_nota_aplicacion_reversion_y_bloqueo_despacho",flush=True)
+
+# Contraste independiente: directa, impuestos, descuento, redondeo y devolución total acumulada.
+dc,dp,dv,dw=seed(B,tag+"D")
+metodo="QA_FISCAL_"+tag
+api(B,"/metodos-pago","MEDIO_DIRECTA",{"codigo":metodo,"nombre":metodo,"tipo":"Efectivo","activo":True,"orden":0,
+    "requiereReferencia":False,"requiereBanco":False,"permiteCambio":False},(200,201))
+api(B,"/impuestos","REGLA_FISCAL_PRODUCTO",{"nombre":"QA tributo "+tag,"codigo":"ISV"+tag,"tipo":"Porcentaje","tasa":15,
+    "incluidoEnPrecio":False,"seCalculaAntesDescuento":False,"operaciones":["Venta"],"productoIds":[dp]},(200,201))
+promo="DES"+tag
+api(B,"/descuentos","REGLA_DESCUENTO_PRODUCTO",{"nombre":"QA descuento "+tag,"codigoPromocional":promo,"tipo":"MontoFijo",
+    "valor":10.02,"productoIds":[dp]},(200,201))
+buy=integer(api(B,"/compras","ENTRADA_DIRECTA_FISCAL",{"proveedorNombre":"QA "+tag,"metodoPago":metodo,"estadoPago":"Pendiente",
+    "detalles":[{"productoId":dp,"productoVarianteId":dv,"almacenId":dw,"cantidad":10,"costoUnitario":100}]},(200,201))["id"])
+api(B,f"/compras/{buy}/confirmar","STOCK_DIRECTA_FISCAL",{})
+vdoc=api(B,"/ventas","DIRECTA_FISCAL",{"clienteId":dc,"metodoPago":metodo,"estadoPago":"Pendiente",
+    "codigoPromocional":promo,"envioExonerado":True,"motivoExoneracionEnvio":"QA retiro",
+    "detalles":[{"productoId":dp,"productoVarianteId":dv,"almacenId":dw,"cantidad":3,"precioUnitario":100.05}]},(200,201))
+vd=integer(vdoc["id"])
+api(B,f"/ventas/{vd}/confirmar","DIRECTA_FISCAL_CONFIRMADA",{})
+fd=number(f"SELECT Id FROM Facturas WHERE EmpresaId={B} AND VentaId={vd};")
+df=api(B,f"/facturas/{fd}","DIRECTA_FISCAL_FACTURA")
+assert (df["moneda"],df["subtotal"],df["descuento"],df["impuesto"],df["total"])==(
+    "HNL",Decimal("300.15"),Decimal("10.02"),Decimal("43.52"),Decimal("333.65")),df
+expect=Decimal("333.65")
+assert sql(f"SELECT CONCAT_WS(':',Moneda,Subtotal,Descuento,Impuesto,Total) FROM Facturas WHERE Id={fd} AND EmpresaId={B};")=="HNL:300.15:10.02:43.52:333.65"
+assert sum(x["totalLinea"] for x in df["detalles"])==expect
+stock(B,dv,dw,7,0)
+body={"monto":float(expect),"saldoEsperado":float(expect),"metodoPago":metodo,"claveIdempotencia":str(uuid4()),"referencia":tag+" TOTAL"}
+assert api(B,f"/facturas/{fd}/pagos","COBRO_TOTAL_DIRECTA",body)["saldoPendiente"]==0
+assert api(B,f"/facturas/{fd}/pagos","COBRO_TOTAL_REINTENTO",body)["saldoPendiente"]==0
+assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={fd};")==1
+dl=number(f"SELECT Id FROM VentaDetalles WHERE VentaId={vd} AND ProductoVarianteId={dv};")
+def retorno_directo(cant,etapa):
+    body={"ventaId":vd,"facturaId":fd,"detalles":[{"ventaDetalleId":dl,"cantidad":cant,"resolucion":3}]}
+    r=api(B,"/devoluciones-clientes",etapa,body,(201,))
+    rid=integer(r["id"])
+    ln=integer(r["detalles"][0]["id"])
+    api(B,f"/devoluciones-clientes/{rid}/confirmar",etapa+"_CONFIRMADO",{"lineas":[{"devolucionDetalleId":ln,"disposicion":1,"cantidad":cant}]})
+    m=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={B} AND DevolucionClienteId={rid} AND ProductoVarianteId={dv} AND Cantidad={cant};")
+    assert Decimal(sql(f"SELECT SUM(Cantidad*CostoUnitario) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId={m};"))==100*cant
+    return rid
+rp=retorno_directo(1,"RETORNO_PARCIAL_DIRECTA")
+stock(B,dv,dw,8,0)
+rt=retorno_directo(2,"RETORNO_RESTO_DIRECTA")
+assert rp!=rt
+stock(B,dv,dw,10,0)
+api(B,"/devoluciones-clientes","EXCESO_ACUMULADO_DIRECTA",
+    {"ventaId":vd,"facturaId":fd,"detalles":[{"ventaDetalleId":dl,"cantidad":1,"resolucion":3}]},(400,409,422))
+assert api(B,f"/facturas/{fd}","SIN_REEMBOLSO_AUTOMATICO_DIRECTA")["saldoPendiente"]==0
+print("QA_FN02_P7_DIRECTA_FISCAL_RETORNO=PASS HNL total_333_65 cobro_total fisico_parcial_y_total costo_original",flush=True)
+
+# Rama separada compatible con anulación: misma cadena de origen, sin logística ni cobro.
+xc,xp,xv,xw=seed(B,tag+"R")
+xb=integer(api(B,"/compras","ENTRADA_CASO_ANULABLE",{"proveedorNombre":"QA "+tag,"metodoPago":metodo,"estadoPago":"Pendiente",
+    "detalles":[{"productoId":xp,"productoVarianteId":xv,"almacenId":xw,"cantidad":4,"costoUnitario":100}]},(200,201))["id"])
+api(B,f"/compras/{xb}/confirmar","ENTRADA_CASO_ANULABLE_CONFIRMADA",{})
+q2=integer(api(B,"/cotizaciones","COTIZACION_CASO_ANULABLE",{"clienteId":xc,"observaciones":tag+" R",
+    "detalles":[{"productoId":xp,"productoVarianteId":xv,"cantidad":2,"precioUnitario":160}]},(201,))["id"])
+for paso in ("enviar","aceptar","convertir"): api(B,f"/cotizaciones/{q2}/{paso}","ANULABLE_"+paso,{})
+ord2=number(f"SELECT Id FROM PedidosVenta WHERE EmpresaId={B} AND CotizacionId={q2} AND ClienteId={xc};")
+api(B,f"/pedidos-venta/{ord2}/confirmar","RESERVA_CASO_ANULABLE",{"asignaciones":[{"productoVarianteId":xv,"almacenId":xw,"cantidad":2}]})
+stock(B,xv,xw,4,2)
+p2=api(B,f"/pedidos-venta/{ord2}/facturar","FACTURA_CASO_ANULABLE",{"metodoPago":metodo,"totalEsperado":320})
+v2,f2=integer(p2["id"]),integer(p2["facturaId"])
+stock(B,xv,xw,2,0)
+assert api(B,f"/facturas/{f2}","SALDO_CASO_ANULABLE")["saldoPendiente"]==320
+for etapa in ("ANULACION_ELEGIBLE","REINTENTO_ANULACION_ELEGIBLE"):
+    api(B,f"/ventas/{v2}/anular",etapa,{"motivoAnulacion":"QA P7 reversión explícita"})
+stock(B,xv,xw,4,0)
+assert api(B,f"/facturas/{f2}","SALDO_ANULADO_CERO")["saldoPendiente"]==0
+assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={B} AND VentaId={v2} AND ProductoVarianteId={xv};")==2
+assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={f2};")==0
+api(A,f"/facturas/{f2}","ANULACION_CASO_B_AJENA",codes=(403,404))
+print("QA_FN02_P7_ANULACION_ELEGIBLE=PASS mismo_pedido sin_envio ni_cobro reverso_unico",flush=True)
