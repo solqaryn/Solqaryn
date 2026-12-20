@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   esquema:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9b0122cb9c4fedd07f40d2b0a28f3f8b1f00c816'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '51537b47fe61dfb968f9b14b8ba1432ff2a9b045'
     runs-on: ubuntu-24.04
     timeout-minutes: 21
     services:
@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = '9b0122cb9c4fedd07f40d2b0a28f3f8b1f00c816'
+          test "$(git rev-parse HEAD^)" = '51537b47fe61dfb968f9b14b8ba1432ff2a9b045'
           git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
           p="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -133,8 +133,12 @@ jobs:
           assert fotografia(A,vid,fid,va,wa)==antes
           monto=Decimal(total)
           def cobrar(m,esperado):
+              consulta=f"SELECT Id FROM FacturaPagos WHERE EmpresaId={A} AND FacturaId={fid} ORDER BY Id;"
+              antes={integer(int(x)) for x in sql(consulta).splitlines()}
               doc=api(A,f"/facturas/{fid}/pagos","ABONO_PEDIDO_SINTETICO",{"monto":float(m),"saldoEsperado":float(esperado),"metodoPago":code,"claveIdempotencia":str(uuid4())})
-              return integer(doc["pagos"][-1]["id"])
+              nuevos={integer(p["id"]) for p in doc["pagos"]}-antes
+              assert len(nuevos)==1
+              return nuevos.pop()
           parcial=cobrar(monto/2,monto)
           for estado in ("PARCIAL","TOTAL","COBROS_REVERTIDOS"):
               if estado=="TOTAL": final=cobrar(monto/2,monto/2)
