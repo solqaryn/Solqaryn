@@ -1,0 +1,159 @@
+name: QA-FN-02 P4 - Diagnóstico bancario y rollback comercial aislado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p4-dependencia-bancaria-aislada.yml']
+permissions:
+  contents: read
+jobs:
+  anulacion-mysql:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0f41cdbccaacc21fc140970a750587229e9a9b1d' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Aislar vínculo bancario sintético y rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<(int Venta,int Factura,(int Producto,int Variante) Item)> Caso(string sku)
+                      {
+                          var item=await SeedDirect(a,sku);
+                          var venta=await Crear(a,item,false);
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var factura=await db.Facturas.SingleAsync(x=>x.VentaId==venta);
+                          return (venta,factura.Id,item);
+                      }
+                      async Task<(EstadoDocumento Venta,EstadoFactura Factura,decimal Saldo,decimal Pagado,int Historial,int Activos,int Stock,int Variante,int Kardex,int Egresos,EstadoMovimientoFinanciero Ingreso)> Foto(
+                          int ventaId,int facturaId,(int Producto,int Variante) item)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          var venta=await db.Ventas.SingleAsync(x=>x.Id==ventaId);
+                          var factura=await db.Facturas.Include(x=>x.Pagos).SingleAsync(x=>x.Id==facturaId);
+                          var producto=await db.Productos.SingleAsync(x=>x.Id==item.Producto);
+                          var variante=await db.ProductoVariantes.SingleAsync(x=>x.Id==item.Variante);
+                          var movimientos=await db.MovimientosFinancieros.Where(x=>x.VentaId==ventaId).ToListAsync();
+                          var ingreso=movimientos.Single(x=>x.Tipo==TipoMovimientoFinanciero.Ingreso);
+                          var kardex=await db.MovimientosInventario.CountAsync(x=>x.ProductoId==item.Producto);
+                          return (venta.Estado,factura.Estado,factura.SaldoPendiente,factura.TotalPagado,
+                              factura.Pagos.Count,factura.Pagos.Count(x=>!x.Anulado),producto.Cantidad,variante.Cantidad,
+                              kardex,movimientos.Count(x=>x.Tipo==TipoMovimientoFinanciero.Egreso),ingreso.Estado);
+                      }
+                      async Task<string> AnularVenta(int tenant,int venta)
+                      {
+                          var auth=Authority(tenant);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          try { await Services(db,auth).Ventas.AnularAsync(venta,"QA P4 reversión interna"); return "ACEPTADA"; }
+                          catch (BusinessRuleException) { return "BLOQUEADA"; }
+                          catch (ResourceNotFoundException) { return "AJENA"; }
+                      }
+                                var rollback=await Caso("QA-P4-ROLLBACK");
+                      var cr=await Foto(rollback.Venta,rollback.Factura,rollback.Item);
+                      var auth=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:auth))
+                      {
+                          var error=await Assert.ThrowsAsync<InvalidOperationException>(()=>Services(db,auth,failAudit:true)
+                              .Ventas.AnularAsync(rollback.Venta,"QA comprobar transacción"));
+                          Assert.Equal("QA rollback audit",error.Message);
+                      }
+                      Assert.Equal(cr,await Foto(rollback.Venta,rollback.Factura,rollback.Item));
+                      Console.WriteLine("QA_FN02_P4_ROLLBACK=PASS sin_delta_en_documentos_inventario_y_finanzas");
+          
+                      var banco=await Caso("QA-P4-BANCO");
+                      int ingresoId;
+                      int matchId;
+                      var bb=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:bb))
+                      {
+                          var ingreso=await db.MovimientosFinancieros.SingleAsync(x=>x.VentaId==banco.Venta);
+                          Assert.Equal(EstadoMovimientoFinanciero.Pendiente,ingreso.Estado);
+                          ingresoId=ingreso.Id;
+                          var institucion=new Solqaryn.Domain.Entities.Catalogos.Banco { Codigo="P4FICTICIO",Nombre="Entidad de prueba sin conexión" };
+                          db.Add(institucion);
+                          await db.SaveChangesAsync();
+                          var cuenta=new CuentaBancaria(institucion.Id,"Cuenta exclusivamente sintética","P4-000001","HNL");
+                          db.Add(cuenta);
+                          await db.SaveChangesAsync();
+                          var hoy=DateTime.UtcNow.Date;
+                          var conciliacion=new ConciliacionBancaria(cuenta.Id,hoy,hoy,0m,ingreso.Monto);
+                          var renglon=new MovimientoEstadoCuenta(Guid.NewGuid().ToString("N"),hoy,
+                              "Movimiento de estado de cuenta sintético", "QA",TipoMovimientoEstadoCuenta.Credito,ingreso.Monto);
+                          conciliacion.AgregarMovimiento(renglon);
+                          conciliacion.MarcarComoEnProceso();
+                          renglon.AgregarMatch(ingreso.Id,ingreso.Monto,TipoMatchConciliacion.Manual);
+                          db.Add(conciliacion);
+                          await db.SaveChangesAsync();
+                          matchId=Assert.Single(renglon.Matches).Id;
+                          Assert.True(matchId>0);
+                      }
+                      var antes=await Foto(banco.Venta,banco.Factura,banco.Item);
+                      var intento=await AnularVenta(a,banco.Venta);
+                      var despues=await Foto(banco.Venta,banco.Factura,banco.Item);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                          Assert.True(await db.Set<MatchConciliacion>().AnyAsync(x=>x.Id==matchId && x.MovimientoFinancieroId==ingresoId));
+                      Console.WriteLine($"QA_FN02_P4_BANCO caso=ingreso_vinculado resultado={intento} antes={antes} despues={despues}");
+                      Assert.Equal("BLOQUEADA",intento);
+                      Assert.Equal(antes,despues);
+          '''
+          p.write_text(s[:i]+body+s[j:])
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
