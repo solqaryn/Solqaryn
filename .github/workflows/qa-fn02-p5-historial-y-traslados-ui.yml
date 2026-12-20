@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   cambios-locales:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c15e716b04741f549236442e60e691a0ef6ac14'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fe3cde44927d993e105af85e81a7b36758cc5011'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

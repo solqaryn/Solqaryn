@@ -115,6 +115,10 @@ cambio(p,h,r'''      <details (toggle)="historialAbierto($event)">
         </details>
       }
 '''+h)
+h='  private accionSesion(ruta:string,datos:object,aviso:string):void {'
+cambio(p,'s=>this.sesion.set(s));','s=>this.mostrarTurno(s));')
+cambio(p,'x=>this.sesion.set(x),aviso);','x=>this.mostrarTurno(x),aviso);')
+cambio(p,'this.caja.set(caja);this.sesion.set(null);','this.caja.set(caja);this.mostrarTurno(null);')
 h="  readonly cajas=signal<CajaVista[]>([]);"
 cambio(p,h,h+r'''
   readonly historial=signal<CajaSesionVista[]>([]);
@@ -148,12 +152,33 @@ cambio(p,h,r'''  etiquetaSesion(estado:number):string{
   }
   leerSesion(id:number):void{
     if(!this.historial().some(s=>s.id===id))return;
-    this.ejecutar(this.http.get<Api<CajaSesionVista>>(`${this.api}/sesiones/${id}`),r=>this.sesion.set(r));
+    this.ejecutar(this.http.get<Api<CajaSesionVista>>(`${this.api}/sesiones/${id}`),r=>this.mostrarTurno(r));
   }
   cuentasAbiertas(e:Event):void{
     if(!(e.target instanceof HTMLDetailsElement)||!e.target.open||!this.puedeTrasladar())return;
     this.ejecutar(this.http.get<CuentaTraslado[]>(`${environment.apiUrl}/cuentas-bancarias/activas`).pipe(
       map(data=>({success:Array.isArray(data),data}))),r=>this.cuentasBanco.set(r));
+  }
+  private mostrarTurno(s:CajaSesionVista|null):void{
+    const anterior=this.sesion()?.id;
+    this.sesion.set(s);
+    this.trasladoPendiente.set(null);
+    if(anterior!==s?.id){
+      this.cuentaBanco=null;this.montoTraslado=null;this.refTraslado='';
+    }
+    const ctx=this.tenant.contextoVerificado();
+    if(!ctx||!s||s.estado!==2)return;
+    try{
+      const bruto=sessionStorage.getItem(`qa-tesoreria-traslado:${ctx.empresaId}:${s.id}`);
+      if(!bruto)return;
+      const dto=JSON.parse(bruto) as SolicitudTraslado;
+      if(dto.cajaSesionId!==s.id||!Number.isSafeInteger(dto.cuentaId)||dto.cuentaId<1||
+        typeof dto.haciaBanco!=='boolean'||!Number.isFinite(dto.monto)||dto.monto<=0||
+        typeof dto.referencia!=='string'||!dto.referencia.trim()||
+        typeof dto.clave!=='string'||!dto.clave)return;
+      this.trasladoPendiente.set(dto);this.cuentaBanco=dto.cuentaId;
+      this.haciaBanco=dto.haciaBanco;this.montoTraslado=dto.monto;this.refTraslado=dto.referencia;
+    }catch{this.error.set('No se pudo recuperar la misma solicitud de traslado.');}
   }
   trasladar():void{
     const s=this.sesion(),ctx=this.tenant.contextoVerificado();

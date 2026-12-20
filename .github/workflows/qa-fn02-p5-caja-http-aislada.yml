@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   migracion-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c15e716b04741f549236442e60e691a0ef6ac14'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fe3cde44927d993e105af85e81a7b36758cc5011'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -51,7 +51,7 @@ jobs:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
           set -euo pipefail
-          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-caja-http.py' '.github/workflows/qa-fn02-p5-caja-http-aislada.yml') <(git diff --name-only HEAD^ HEAD)
+          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-historial-y-traslados-ui.py' '.github/workflows/qa-fn02-p5-caja-http-aislada.yml' '.github/workflows/qa-fn02-p5-empaquetar-candidato.yml' '.github/workflows/qa-fn02-p5-historial-y-traslados-ui.yml') <(git diff --name-only HEAD^ HEAD)
           python3 .github/qa/qa-fn02-p5-preparar-candidato.py
           python3 .github/qa/qa-fn02-p5-preparar-caja-ui.py
           python3 .github/qa/qa-fn02-p5-preparar-destinos-ui.py
