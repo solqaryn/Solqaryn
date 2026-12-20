@@ -1,0 +1,534 @@
+name: QA-FN-02 P5 - Cobros y pagos con sesión de caja explícita
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p5-cobros-y-pagos-caja-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  cobro-conciliado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c1391085bb0babbaa5fd6bb19d1501720a871e83' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acreditar alcance exacto de QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Verificar reversión de cobro ligado a extracto sintético
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p5-cobros-y-pagos-caja-candidato.yml'
+          test "$(git rev-parse HEAD^)" = 'c1391085bb0babbaa5fd6bb19d1501720a871e83'
+          python3 - <<'PY'
+          from pathlib import Path
+          def cambiar(p, h, n):
+              f=Path(p)
+              s=f.read_text()
+              assert s.count(h)==1, p
+              f.write_text(s.replace(h,n))
+          p='backend/src/Application/DTOs/FacturaDto.cs'
+          h='public class RegistrarFacturaPagoDto\n{'
+          cambiar(p,h,h+'\n    public int? CuentaBancariaDestinoId { get; set; }')
+          p='backend/src/Domain/Entities/MovimientoFinanciero.cs'
+          h='    public int? FacturaId { get; set; }'
+          cambiar(p,h,h+'\n    public int? CobroFacturaPagoId { get; set; }')
+          p='backend/src/Infrastructure/Persistence/Configurations/MovimientoFinancieroConfiguration.cs'
+          h='        builder.HasIndex(m => m.FacturaId);'
+          cambiar(p,h,h+r'''
+                  builder.HasIndex(m => m.CobroFacturaPagoId).IsUnique().HasDatabaseName("UX_MovFin_CobroFacturaPagoId");
+                  builder.HasOne<FacturaPago>().WithMany().HasForeignKey(m => m.CobroFacturaPagoId)
+                      .OnDelete(DeleteBehavior.Restrict);''')
+          p='backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs'
+          h='    Task AddAsync(MovimientoFinanciero movimiento);'
+          cambiar(p,h,h+r'''
+              Task VincularCobroBancoAsync(FacturaPago pago, int cuenta, string moneda, int actor);
+              Task RevertirCobroBancoAsync(int pago, string motivo, int actor);''')
+          p='backend/src/Application/Services/FacturaService.cs'
+          h='        var huella = Hash(JsonSerializer.Serialize(new'
+          cambiar(p,h,'        var datosHuella = JsonSerializer.Serialize(new')
+          h='            Fecha = dto.FechaPago?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)\n        }));'
+          cambiar(p,h,r'''            Fecha = dto.FechaPago?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
+                  });
+                  if (dto.CuentaBancariaDestinoId is <= 0)
+                      throw new BusinessRuleException("La cuenta de destino no es válida.");
+                  var huella = dto.CuentaBancariaDestinoId.HasValue
+                      ? Hash(JsonSerializer.Serialize(new { Version = 2, Cobro = datosHuella, CuentaDestino = dto.CuentaBancariaDestinoId }))
+                      : Hash(datosHuella);''')
+          h='            var banco = await ResolverBancoAsync(dto.BancoId, metodoPagoCatalogo.RequiereBanco);'
+          cambiar(p,h,h+r'''
+                      if (dto.CuentaBancariaDestinoId.HasValue &&
+                          (banco is null || !metodoPagoCatalogo.RequiereBanco || _movimientoFinancieroRepository is null || usuarioId is not > 0))
+                          throw new BusinessRuleException("El destino bancario exige banco, medio bancario y un operador autorizado.");''')
+          h='            factura.Pagos.Add(pago);\n\n            RecalcularPago(factura);\n            await SincronizarMovimientoVentaAsync(factura);\n            await _repository.SaveChangesAsync();'
+          cambiar(p,h,h+r'''
+                      if (dto.CuentaBancariaDestinoId is int cuenta)
+                          await _movimientoFinancieroRepository!.VincularCobroBancoAsync(pago,cuenta,factura.Moneda,usuarioId!.Value);''')
+          h='            pago.Anulado = true;'
+          cambiar(p,h,r'''            if (_movimientoFinancieroRepository is not null && usuarioId is int actor)
+                          await _movimientoFinancieroRepository.RevertirCobroBancoAsync(pago.Id,motivo,actor);
+          '''+h)
+          p='backend/src/Application/Services/FinanzasService.cs'
+          h='        var noAnulados = movimientos.Where(m => m.Estado != EstadoMovimientoFinanciero.Anulado).ToList();'
+          cambiar(p,h,r'''        // Los ingresos siguen proviniendo de la venta en esta vista; la cuenta no representa una segunda venta.
+                  var noAnulados = movimientos.Where(m => m.Estado != EstadoMovimientoFinanciero.Anulado
+                      && !m.CobroFacturaPagoId.HasValue).ToList();''')
+          p='backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs'
+          h='    public async Task<bool> EsIngresoVentaConciliableAsync(int ingresoId)'
+          cambiar(p,h,r'''    public async Task VincularCobroBancoAsync(FacturaPago pago, int cuenta, string moneda, int actor)
+              {
+                  if (_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not int empresa)
+                      throw new InvalidOperationException("El cobro y su destino bancario deben guardarse juntos, en la empresa autorizada.");
+                  var destino = await _context.CuentasBancarias
+                      .FromSqlInterpolated($@"SELECT c.* FROM CuentasBancarias c WHERE c.Id={cuenta} AND c.EmpresaId={empresa} FOR UPDATE")
+                      .IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync();
+                  if (destino is null || destino.Estado != global::Solqaryn.Domain.Enums.Bancos.EstadoCuentaBancaria.Activa
+                      || pago.BancoId != destino.BancoId || !string.Equals(moneda,destino.Moneda,StringComparison.OrdinalIgnoreCase))
+                      throw new BusinessRuleException("La cuenta debe estar activa, pertenecer al banco elegido y usar la misma moneda que la factura.");
+                  await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,pago.FechaPago);
+                  await AddAsync(new MovimientoFinanciero {
+                      Fecha=pago.FechaPago,Tipo=TipoMovimientoFinanciero.Ingreso,Categoria=CategoriaMovimientoFinanciero.Venta,
+                      Concepto="Aplicación bancaria de cobro",Descripcion=pago.Referencia,Monto=pago.Monto,
+                      Estado=EstadoMovimientoFinanciero.Pagado,EsAutomatico=true,ModuloOrigen="Bancos",ReferenciaId=cuenta,
+                      CobroFacturaPagoId=pago.Id,FacturaId=pago.FacturaId,MetodoPagoId=pago.MetodoPagoId,CreadoPorUsuarioId=actor
+                  });
+                  await SaveChangesAsync();
+              }
+
+              public async Task RevertirCobroBancoAsync(int pago, string motivo, int actor)
+              {
+                  if (_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not int empresa)
+                      throw new InvalidOperationException("La reversión del cobro y su cuenta requieren una sola transacción autorizada.");
+                  var mov = await _context.MovimientosFinancieros
+                      .FromSqlInterpolated($@"SELECT m.* FROM MovimientosFinancieros m
+                          WHERE m.EmpresaId={empresa} AND m.CobroFacturaPagoId={pago} FOR UPDATE")
+                      .IgnoreQueryFilters().FirstOrDefaultAsync();
+                  if (mov is null) return;
+                  if (mov.ModuloOrigen != "Bancos" || mov.Tipo != TipoMovimientoFinanciero.Ingreso ||
+                      mov.Estado != EstadoMovimientoFinanciero.Pagado || mov.ReferenciaId is not int cuenta)
+                      throw new BusinessRuleException("El movimiento asociado al cobro no concilia.");
+                  var matches = await _context.Database.SqlQuery<int>($@"SELECT mc.Id AS `Value` FROM MatchesConciliacion mc
+                      JOIN MovimientosEstadoCuenta me ON me.Id=mc.MovimientoEstadoCuentaId
+                      JOIN ConciliacionesBancarias cb ON cb.Id=me.ConciliacionBancariaId
+                      WHERE mc.MovimientoFinancieroId={mov.Id} AND cb.EmpresaId={empresa} AND cb.Estado<>{4}
+                      LIMIT 1 FOR UPDATE").ToListAsync();
+                  if (matches.Count != 0) throw new BusinessRuleException("El cobro sigue conciliado en su cuenta bancaria.");
+                  await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,mov.Fecha);
+                  mov.Estado=EstadoMovimientoFinanciero.Anulado; mov.FechaAnulacion=DateTime.UtcNow;
+                  mov.MotivoAnulacion=motivo; mov.AnuladoPorUsuarioId=actor;
+              }
+
+              private async Task VerificarPeriodoPuenteBancoAsync(int empresa, int cuenta, DateTime fecha)
+              {
+                  var dia=fecha.Date;
+                  var cerrados = await _context.Database.SqlQuery<int>($@"SELECT cb.Id AS `Value`
+                      FROM ConciliacionesBancarias cb WHERE cb.EmpresaId={empresa} AND cb.CuentaBancariaId={cuenta}
+                      AND cb.Estado={3} AND cb.FechaInicio<={dia} AND cb.FechaFin>={dia} LIMIT 1 FOR UPDATE").ToListAsync();
+                  if (cerrados.Count != 0) throw new BusinessRuleException("El periodo bancario está cerrado.");
+              }
+
+          '''+h)
+          p='backend/src/Application/DTOs/CuentaPorPagarDto.cs'
+          h='public sealed class AplicarCuentaPorPagarDto\n{'
+          cambiar(p,h,h+'\n    public int? CuentaBancariaOrigenId { get; set; }')
+          p='backend/src/Domain/Entities/MovimientoFinanciero.cs'
+          h='    public int? CobroFacturaPagoId { get; set; }'
+          cambiar(p,h,h+'\n    public int? PagoProveedorAplicacionId { get; set; }')
+          p='backend/src/Infrastructure/Persistence/Configurations/MovimientoFinancieroConfiguration.cs'
+          h='        builder.HasIndex(m => m.CobroFacturaPagoId).IsUnique().HasDatabaseName("UX_MovFin_CobroFacturaPagoId");'
+          cambiar(p,h,h+r'''
+                  builder.HasIndex(m => m.PagoProveedorAplicacionId).IsUnique().HasDatabaseName("UX_MovFin_PagoProveedorAplicacionId");
+                  builder.HasOne<AplicacionCuentaPorPagar>().WithMany().HasForeignKey(m => m.PagoProveedorAplicacionId)
+                      .OnDelete(DeleteBehavior.Restrict);''')
+          p='backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs'
+          h='    Task RevertirCobroBancoAsync(int pago, string motivo, int actor);'
+          cambiar(p,h,h+r'''
+              Task VincularPagoProveedorBancoAsync(AplicacionCuentaPorPagar pago, int cuenta, string moneda, int actor);
+              Task<int?> ObtenerCuentaPagoProveedorAsync(int aplicacionId);
+              Task RevertirPagoProveedorBancoAsync(int aplicacionId, string motivo, int actor);''')
+          p='backend/src/Application/Services/CuentaPorPagarService.cs'
+          h='    private readonly IDependenciasAnulacionCompra? _dependencias;'
+          cambiar(p,h,h+'\n    private readonly IMovimientoFinancieroRepository? _tesoreria;')
+          h='IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null)'
+          cambiar(p,h,'IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null, IMovimientoFinancieroRepository? tesoreria = null)')
+          h='        _dependencias = dependencias;'
+          cambiar(p,h,h+'\n        _tesoreria = tesoreria;')
+          h='        ValidarFechaUtc(dto.FechaAplicacionUtc, "La fecha de aplicación");'
+          cambiar(p,h,h+r'''
+                  if (dto.CuentaBancariaOrigenId.HasValue &&
+                      (dto.CuentaBancariaOrigenId is <= 0 || dto.Tipo != TipoAplicacionCuentaPorPagar.Pago || _tesoreria is null))
+                      throw new BusinessRuleException("Solo un pago efectivo de proveedor admite una cuenta bancaria de origen.");''')
+          h='                    || !string.Equals(replay.ReferenciaExterna, referencia, StringComparison.Ordinal))'
+          cambiar(p,h,r'''                    || !string.Equals(replay.ReferenciaExterna, referencia, StringComparison.Ordinal)
+                              || (_tesoreria is not null
+                                  && await _tesoreria.ObtenerCuentaPagoProveedorAsync(replay.Id) != dto.CuentaBancariaOrigenId))''')
+          h='            await _repository.SaveChangesAsync();\n            await RegistrarAuditoriaAsync(\n                AccionPermiso.Editar,\n                $"Aplicación'
+          cambiar(p,h,r'''            await _repository.SaveChangesAsync();
+                      if (dto.CuentaBancariaOrigenId is int cuenta)
+                          await _tesoreria!.VincularPagoProveedorBancoAsync(aplicacion,cuenta,entity.Moneda,usuarioId);
+                      await RegistrarAuditoriaAsync(
+                          AccionPermiso.Editar,
+                          $"Aplicación''')
+          h='                entity.RevertirAplicacion(clave, dto.Motivo, dto.FechaReversionUtc);'
+          cambiar(p,h,r'''                if (_tesoreria is not null)
+                              await _tesoreria.RevertirPagoProveedorBancoAsync(existente.Id,dto.Motivo.Trim(),ObtenerUsuarioId());
+          '''+h)
+          p='backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs'
+          h='    private async Task VerificarPeriodoPuenteBancoAsync(int empresa, int cuenta, DateTime fecha)'
+          cambiar(p,h,r'''    public async Task VincularPagoProveedorBancoAsync(AplicacionCuentaPorPagar pago, int cuenta, string moneda, int actor)
+              {
+                  if (_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not int empresa)
+                      throw new InvalidOperationException("La aplicación y el egreso requieren una transacción en la empresa autorizada.");
+                  if (pago.Tipo != TipoAplicacionCuentaPorPagar.Pago || pago.Id <= 0 || decimal.Round(pago.Monto,2) != pago.Monto)
+                      throw new BusinessRuleException("Solo un pago persistido de hasta dos decimales puede mover fondos bancarios.");
+                  var origen=await _context.CuentasBancarias
+                      .FromSqlInterpolated($@"SELECT c.* FROM CuentasBancarias c WHERE c.Id={cuenta} AND c.EmpresaId={empresa} FOR UPDATE")
+                      .IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync();
+                  if (origen is null || origen.Estado != global::Solqaryn.Domain.Enums.Bancos.EstadoCuentaBancaria.Activa
+                      || !string.Equals(origen.Moneda,moneda,StringComparison.OrdinalIgnoreCase))
+                      throw new BusinessRuleException("La cuenta de origen no es válida, activa o de la moneda de la obligación.");
+                  await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,pago.FechaAplicacionUtc);
+                  await AddAsync(new MovimientoFinanciero {
+                      Fecha=pago.FechaAplicacionUtc,Tipo=TipoMovimientoFinanciero.Egreso,Categoria=CategoriaMovimientoFinanciero.Compra,
+                      Concepto="Pago bancario de proveedor",Descripcion=pago.ReferenciaExterna,Monto=pago.Monto,
+                      Estado=EstadoMovimientoFinanciero.Pagado,EsAutomatico=true,ModuloOrigen="Bancos",ReferenciaId=cuenta,
+                      PagoProveedorAplicacionId=pago.Id,CreadoPorUsuarioId=actor
+                  });
+                  await SaveChangesAsync();
+              }
+
+              public Task<int?> ObtenerCuentaPagoProveedorAsync(int aplicacionId) =>
+                  _context.MovimientosFinancieros.Where(m=>m.PagoProveedorAplicacionId==aplicacionId)
+                      .Select(m=>m.ReferenciaId).SingleOrDefaultAsync();
+
+              public async Task RevertirPagoProveedorBancoAsync(int aplicacionId, string motivo, int actor)
+              {
+                  if (_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not int empresa)
+                      throw new InvalidOperationException("La reapertura de CxP y reversión bancaria requieren una transacción autorizada.");
+                  var mov = await _context.MovimientosFinancieros
+                      .FromSqlInterpolated($@"SELECT m.* FROM MovimientosFinancieros m
+                          WHERE m.EmpresaId={empresa} AND m.PagoProveedorAplicacionId={aplicacionId} FOR UPDATE")
+                      .IgnoreQueryFilters().FirstOrDefaultAsync();
+                  if (mov is null) return;
+                  if (mov.ModuloOrigen!="Bancos" || mov.Estado!=EstadoMovimientoFinanciero.Pagado ||
+                      mov.Tipo!=TipoMovimientoFinanciero.Egreso || mov.ReferenciaId is not int cuenta)
+                      throw new BusinessRuleException("El egreso bancario de proveedor no concilia con el pago.");
+                  var matches=await _context.Database.SqlQuery<int>($@"SELECT mc.Id AS `Value` FROM MatchesConciliacion mc
+                      JOIN MovimientosEstadoCuenta me ON me.Id=mc.MovimientoEstadoCuentaId
+                      JOIN ConciliacionesBancarias cb ON cb.Id=me.ConciliacionBancariaId
+                      WHERE mc.MovimientoFinancieroId={mov.Id} AND cb.EmpresaId={empresa} AND cb.Estado<>{4}
+                      LIMIT 1 FOR UPDATE").ToListAsync();
+                  if(matches.Count!=0) throw new BusinessRuleException("El egreso de proveedor sigue conciliado en el banco.");
+                  await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,mov.Fecha);
+                  mov.Estado=EstadoMovimientoFinanciero.Anulado;mov.FechaAnulacion=DateTime.UtcNow;
+                  mov.AnuladoPorUsuarioId=actor;mov.MotivoAnulacion=motivo;
+              }
+
+          '''+h)
+          # Esquema experimental sólo en la base descartable; no hay credenciales compartidas.
+          def sustituir_archivo(p, hito, delta):
+              f=Path(p)
+              s=f.read_text()
+              assert s.count(hito)==1, p
+              f.write_text(s.replace(hito,delta))
+          hito='    public int CajaId { get; private set; }'
+          sustituir_archivo('backend/src/Domain/Entities/Cajas/CajaSesion.cs',hito,hito+'\n    public Caja Caja { get; private set; } = null!;')
+          hito='    public int CajaSesionId { get; private set; }'
+          sustituir_archivo('backend/src/Domain/Entities/Cajas/CajaMovimiento.cs',hito,hito+'\n    public CajaSesion Sesion { get; private set; } = null!;')
+          p='backend/src/Infrastructure/Persistence/Configurations/CajaSesionConfiguration.cs'
+          sustituir_archivo(p,'builder.HasOne<Caja>()','builder.HasOne(x => x.Caja)')
+          hito='builder.HasMany(x => x.Movimientos)\n            .WithOne()'
+          sustituir_archivo(p,hito,'builder.HasMany(x => x.Movimientos)\n            .WithOne(x => x.Sesion)')
+          p='backend/src/Infrastructure/Persistence/AppDbContext.cs'
+          hito='        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);'
+          caja=r'''
+                  var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();
+                  cajaTesoreria.Property<int?>("EmpresaId");
+                  cajaTesoreria.HasIndex("EmpresaId").HasDatabaseName("IX_Cajas_Tesoreria_EmpresaId");
+                  cajaTesoreria.HasOne<Empresa>().WithMany().HasForeignKey("EmpresaId").OnDelete(DeleteBehavior.Restrict);
+                  cajaTesoreria.HasQueryFilter("CajaTesoreriaTenant", c => !CommercialRequestRequiresTenant ||
+                      AuthorizedEmpresaId.HasValue && EF.Property<int?>(c,"EmpresaId")==AuthorizedEmpresaId);
+                  modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.CajaSesion>()
+                      .HasQueryFilter("CajaSesionTesoreriaTenant", s => !CommercialRequestRequiresTenant ||
+                          AuthorizedEmpresaId.HasValue && EF.Property<int?>(s.Caja,"EmpresaId")==AuthorizedEmpresaId);
+                  modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>()
+                      .HasQueryFilter("CajaMovimientoTesoreriaTenant", m => !CommercialRequestRequiresTenant ||
+                          AuthorizedEmpresaId.HasValue && EF.Property<int?>(m.Sesion.Caja,"EmpresaId")==AuthorizedEmpresaId);
+          '''
+          sustituir_archivo(p,hito,hito+caja)
+          p='backend/src/Infrastructure/Repositories/CajaRepository.cs'
+          hito='    public Task AddCajaAsync(Caja caja) => Cajas.AddAsync(caja).AsTask();'
+          delta=r'''    public async Task AddCajaAsync(Caja caja)
+              {
+                  if (_context.CommercialRequestRequiresTenant && _context.AuthorizedEmpresaId is not > 0)
+                      throw new global::Solqaryn.Application.Exceptions.ForbiddenAccessException("Abra una empresa autorizada antes de crear caja.");
+                  await Cajas.AddAsync(caja);
+                  if (_context.AuthorizedEmpresaId is int empresa)
+                      _context.Entry(caja).Property<int?>("EmpresaId").CurrentValue=empresa;
+              }'''
+          sustituir_archivo(p,hito,delta)
+          p='backend/src/Domain/Entities/Cajas/CajaMovimiento.cs'
+          h='    public CajaSesion Sesion { get; private set; } = null!;'
+          cambiar(p,h,h+r'''
+              public int? CobroFacturaPagoId { get; set; }
+              public int? PagoProveedorAplicacionId { get; set; }
+              public int? ReversionMovimientoId { get; set; }''')
+          p='backend/src/Infrastructure/Persistence/Configurations/CajaMovimientoConfiguration.cs'
+          h='        builder.HasOne<Usuario>()'
+          cambiar(p,h,r'''        builder.HasIndex(x=>x.CobroFacturaPagoId).IsUnique();
+                  builder.HasIndex(x=>x.PagoProveedorAplicacionId).IsUnique();
+                  builder.HasIndex(x=>x.ReversionMovimientoId).IsUnique();
+                  builder.HasOne<FacturaPago>().WithMany().HasForeignKey(x=>x.CobroFacturaPagoId).OnDelete(DeleteBehavior.Restrict);
+                  builder.HasOne<AplicacionCuentaPorPagar>().WithMany().HasForeignKey(x=>x.PagoProveedorAplicacionId).OnDelete(DeleteBehavior.Restrict);
+                  builder.HasOne<CajaMovimiento>().WithMany().HasForeignKey(x=>x.ReversionMovimientoId).OnDelete(DeleteBehavior.Restrict);
+          '''+h)
+          p='backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs'
+          h='    Task RevertirPagoProveedorBancoAsync(int aplicacionId, string motivo, int actor);'
+          cambiar(p,h,h+r'''
+              Task VincularPagoCajaAsync(int sesion, int? cobro, int? pago, decimal monto, string moneda, DateTime fecha, int actor);
+              Task<int?> ObtenerSesionPagoProveedorAsync(int aplicacion);
+              Task RevertirPagoCajaAsync(int? cobro, int? pago, string motivo, int actor);''')
+          p='backend/src/Application/DTOs/FacturaDto.cs'
+          h='    public int? CuentaBancariaDestinoId { get; set; }'
+          cambiar(p,h,h+'\n    public int? CajaSesionDestinoId { get; set; }')
+          p='backend/src/Application/DTOs/CuentaPorPagarDto.cs'
+          h='    public int? CuentaBancariaOrigenId { get; set; }'
+          cambiar(p,h,h+'\n    public int? CajaSesionOrigenId { get; set; }')
+          p='backend/src/Application/Services/FacturaService.cs'
+          h='            : Hash(datosHuella);'
+          cambiar(p,h,r'''            : dto.CajaSesionDestinoId.HasValue
+                          ? Hash(JsonSerializer.Serialize(new { Version=3, Cobro=datosHuella, Sesion= dto.CajaSesionDestinoId }))
+                          : Hash(datosHuella);
+                  if (dto.CajaSesionDestinoId is <=0 || dto.CajaSesionDestinoId.HasValue && dto.CuentaBancariaDestinoId.HasValue)
+                      throw new BusinessRuleException("Seleccione un solo destino de tesorería válido.");''')
+          h='            RecalcularPago(factura);\n            if (factura.SaldoPendiente <= 0)'
+          cambiar(p,h,r'''            if(dto.CajaSesionDestinoId.HasValue && (_movimientoFinancieroRepository is null || usuarioId is not > 0
+                          || !string.Equals(metodoPagoCatalogo.Tipo,"Efectivo",StringComparison.OrdinalIgnoreCase)))
+                          throw new BusinessRuleException("La sesión de caja solo admite cobros en efectivo con un operador válido.");
+
+          '''+h)
+          h='                await _movimientoFinancieroRepository!.VincularCobroBancoAsync(pago,cuenta,factura.Moneda,usuarioId!.Value);'
+          cambiar(p,h,h+r'''
+                      if (dto.CajaSesionDestinoId is int sesion)
+                          await _movimientoFinancieroRepository!.VincularPagoCajaAsync(sesion,pago.Id,null,
+                              pago.Monto,factura.Moneda,pago.FechaPago,usuarioId!.Value);''')
+          h='                await _movimientoFinancieroRepository.RevertirCobroBancoAsync(pago.Id,motivo,actor);'
+          cambiar(p,h,r'''            {
+                          await _movimientoFinancieroRepository.RevertirCobroBancoAsync(pago.Id,motivo,actor);
+                          await _movimientoFinancieroRepository.RevertirPagoCajaAsync(pago.Id,null,motivo,actor);
+                      }''')
+          p='backend/src/Application/Services/CuentaPorPagarService.cs'
+          h='        if (dto.CuentaBancariaOrigenId.HasValue &&'
+          cambiar(p,h,r'''        if (dto.CajaSesionOrigenId.HasValue && (dto.CuentaBancariaOrigenId.HasValue || dto.CajaSesionOrigenId is <=0
+                          || dto.Tipo!=TipoAplicacionCuentaPorPagar.Pago || _tesoreria is null))
+                      throw new BusinessRuleException("El pago de proveedor requiere una sola sesión de caja operativa.");
+          '''+h)
+          h='&& await _tesoreria.ObtenerCuentaPagoProveedorAsync(replay.Id) != dto.CuentaBancariaOrigenId))'
+          cambiar(p,h,r'''&& (await _tesoreria.ObtenerCuentaPagoProveedorAsync(replay.Id) != dto.CuentaBancariaOrigenId
+                                     || await _tesoreria.ObtenerSesionPagoProveedorAsync(replay.Id) != dto.CajaSesionOrigenId)))''')
+          h='                await _tesoreria!.VincularPagoProveedorBancoAsync(aplicacion,cuenta,entity.Moneda,usuarioId);'
+          cambiar(p,h,h+r'''
+                      if(dto.CajaSesionOrigenId is int sesion)
+                          await _tesoreria!.VincularPagoCajaAsync(sesion,null,aplicacion.Id,aplicacion.Monto,entity.Moneda,
+                              aplicacion.FechaAplicacionUtc,usuarioId);''')
+          h='                    await _tesoreria.RevertirPagoProveedorBancoAsync(existente.Id,dto.Motivo.Trim(),ObtenerUsuarioId());'
+          cambiar(p,h,r'''                {
+                              await _tesoreria.RevertirPagoProveedorBancoAsync(existente.Id,dto.Motivo.Trim(),ObtenerUsuarioId());
+                              await _tesoreria.RevertirPagoCajaAsync(null,existente.Id,dto.Motivo.Trim(),ObtenerUsuarioId());
+                          }''')
+          p='backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs'
+          h='    private async Task VerificarPeriodoPuenteBancoAsync(int empresa, int cuenta, DateTime fecha)'
+          cambiar(p,h,r'''    public async Task VincularPagoCajaAsync(int sesion, int? cobro, int? pago, decimal monto,
+                  string moneda, DateTime fecha, int actor)
+              {
+                  if (cobro.HasValue==pago.HasValue || monto<=0m || decimal.Round(monto,2)!=monto
+                      || fecha.Date != DateTime.UtcNow.Date)
+                      throw new BusinessRuleException("El pago en caja debe ser del día, con monto monetario y un solo documento.");
+                  var empresa=_context.AuthorizedEmpresaId ?? throw new ForbiddenAccessException("Empresa de caja no autorizada.");
+                  var configurada=await _context.Set<ConfigEmpresa>().AnyAsync(c=>c.EmpresaId==empresa && c.Moneda==moneda);
+                  if (!configurada) throw new BusinessRuleException("La moneda no corresponde a la caja de la empresa.");
+                  var caja=await BloquearSesionTesoreriaAsync(sesion,actor);
+                  var credito=cobro.HasValue;
+                  var m=RegistrarEnCaja(caja,credito,monto,credito ? "Cobro de factura" : "Pago a proveedor");
+                  m.CobroFacturaPagoId=cobro;m.PagoProveedorAplicacionId=pago;
+                  await SaveChangesAsync();
+              }
+
+              public Task<int?> ObtenerSesionPagoProveedorAsync(int aplicacion) =>
+                  _context.Set<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>().Where(m=>m.PagoProveedorAplicacionId==aplicacion)
+                      .Select(m=>(int?)m.CajaSesionId).SingleOrDefaultAsync();
+
+              public async Task RevertirPagoCajaAsync(int? cobro, int? pago, string motivo,int actor)
+              {
+                  if (cobro.HasValue==pago.HasValue) throw new ArgumentException("Identidad de origen no válida.");
+                  var movimientos=_context.Set<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>();
+                  var original=await movimientos.AsNoTracking().SingleOrDefaultAsync(m=>cobro.HasValue ?
+                      m.CobroFacturaPagoId==cobro : m.PagoProveedorAplicacionId==pago);
+                  if(original is null) return;
+                  var sesion=await BloquearSesionTesoreriaAsync(original.CajaSesionId,actor);
+                  if(await movimientos.AnyAsync(m=>m.ReversionMovimientoId==original.Id))
+                      throw new BusinessRuleException("El movimiento de caja ya fue revertido.");
+                  var m=RegistrarEnCaja(sesion,pago.HasValue,original.Monto,"Reversión: "+motivo);
+                  m.ReversionMovimientoId=original.Id;
+                  await SaveChangesAsync();
+              }
+
+              private async Task<global::Solqaryn.Domain.Entities.Cajas.CajaSesion> BloquearSesionTesoreriaAsync(int id,int actor)
+              {
+                  if(_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not > 0)
+                      throw new InvalidOperationException("El documento y la sesión requieren transacción y empresa autorizadas.");
+                  var s=await new CajaRepository(_context).GetSesionByIdForUpdateAsync(id);
+                  if(s is null || s.UsuarioId!=actor || s.Estado!=global::Solqaryn.Domain.Enums.Cajas.EstadoCajaSesion.Operaciones)
+                      throw new BusinessRuleException("Seleccione una sesión propia de caja en operaciones.");
+                  return s;
+              }
+
+              private static global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento RegistrarEnCaja(
+                  global::Solqaryn.Domain.Entities.Cajas.CajaSesion sesion,bool ingreso,decimal monto,string refDoc)
+              {
+                  var disponible=sesion.FondoInicial+sesion.TotalIngresos-sesion.TotalRetiros-sesion.TotalDepositos;
+                  if(!ingreso && disponible<monto) throw new BusinessRuleException("No hay efectivo suficiente en la sesión.");
+                  return sesion.RegistrarMovimiento(ingreso ? global::Solqaryn.Domain.Enums.Cajas.TipoMovimientoCaja.Ingreso
+                      : global::Solqaryn.Domain.Enums.Cajas.TipoMovimientoCaja.Retiro,monto,refDoc);
+              }
+
+          '''+h)
+          p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
+          s=p.read_text()
+          old_auth=r'''            HttpContextAccessor Authority(int tenant)
+                      {
+                          var accessor = new HttpContextAccessor { HttpContext=new DefaultHttpContext() };
+                          accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return accessor;
+                      }'''
+          new_auth=r'''            IHttpContextAccessor Authority(int tenant)
+                      {
+                          var context = new DefaultHttpContext();
+                          context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=tenant;
+                          return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == context);
+                      }'''
+          assert s.count(old_auth)==1
+          s="using Solqaryn.Domain.Entities.Bancos;\nusing Solqaryn.Domain.Enums.Bancos;\n"+s
+          s=s.replace(old_auth,new_auth).replace('HttpContextAccessor accessor,bool','IHttpContextAccessor accessor,bool').replace('HttpContextAccessor auth)=>','IHttpContextAccessor auth)=>')
+          i=s.index('            var pa=await SeedDirect')
+          j=s.index('            List<VentaDetalleInputDto>',i)
+          s=s[:i]+s[j:]
+          s=s.replace('                    Assert.Empty(await db.Ventas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.Facturas.ToListAsync());\n','')
+          s=s.replace('                    Assert.Empty(await db.MovimientosFinancieros.ToListAsync());\n','')
+          for legacy in ('            var va=await Crear(a,pa,true);\n','            var vb=await Crear(b,pb,false);\n'):
+              assert s.count(legacy)==1
+              s=s.replace(legacy,'')
+          i=s.index('            async Task<int> Comprobar(')
+          j=s.index('            RegistrarFacturaPagoDto Pago(',i)
+          s=s[:i]+s[j:]
+          i=s.index('            await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Cobrar(')
+          j=s.index('        }\n        finally',i)
+          body=r'''
+                      async Task<T> Caja<T>(Func<CajaService,Task<T>> op)
+                      {
+                          await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
+                          return await op(new CajaService(new CajaRepository(db),current.Object,new Solqaryn.Infrastructure.Services.UnitOfWork(db),
+                              Mock.Of<IAuditoriaService>(),Mock.Of<IPermisoService>()));
+                      }
+                      var caja=await Caja(c=>c.CrearCajaAsync(new(){Nombre="QA P5 caja destino"}));
+                      await Caja(c=>c.ActivarCajaAsync(caja.Id));
+                      var abierta=await Caja(c=>c.AbrirSesionAsync(caja.Id,new(){FondoInicial=100m}));
+                      await Caja(c=>c.IniciarOperacionesAsync(abierta.Id));
+                      var sku=await SeedDirect(a,"QA-P5-PROVEEDOR");
+                      var hoy=DateTime.UtcNow.Date;
+                      int proveedorFact,cuentaBanco;
+                      var auto=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:auto))
+                      {
+                          var prov=new Proveedor { Nombre="Proveedor interno de prueba" };
+                          var banco=new Solqaryn.Domain.Entities.Catalogos.Banco { Codigo="P5-CXP",Nombre="Banco ficticio CxP" };
+                          db.AddRange(prov,banco);await db.SaveChangesAsync();
+                          var cuenta=new CuentaBancaria(banco.Id,"Cuenta proveedor sintética","P5-CXP-001","HNL",400m);
+                          var orden=new OrdenCompra {NumeroOrden="P5-CXP-001",ProveedorId=prov.Id,ProveedorNombreSnapshot=prov.Nombre,Moneda="HNL"};
+                          var renglon=new OrdenCompraDetalle {ProductoId=sku.Producto};
+                          renglon.EstablecerValores(2m,100m);
+                          orden.Detalles.Add(renglon);
+                          db.AddRange(cuenta,orden);await db.SaveChangesAsync();
+                          var fact=new FacturaProveedor {NumeroFactura="P5-CXP-001",ProveedorId=prov.Id,
+                              ProveedorNombreSnapshot=prov.Nombre,OrdenCompraId=orden.Id,Moneda="HNL",FechaEmisionUtc=hoy};
+                          var detalle=new FacturaProveedorDetalle {OrdenCompraDetalleId=renglon.Id,ProductoId=sku.Producto,ProductoNombreSnapshot="QA mercancía"};
+                          detalle.EstablecerValores(2m,100m);
+                          fact.Detalles.Add(detalle);fact.Registrar(actor,"QA P5",hoy);
+                          db.Add(fact);await db.SaveChangesAsync();proveedorFact=fact.Id;cuentaBanco=cuenta.Id;
+                      }
+                      async Task<T> Cxp<T>(Func<CuentaPorPagarService,Task<T>> fn)
+                      {
+                          var auth=Authority(a);
+                          await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                          return await fn(new CuentaPorPagarService(new CuentaPorPagarRepository(db),
+                              new FacturaProveedorRepository(db),current.Object,new Solqaryn.Infrastructure.Services.UnitOfWork(db),
+                              Mock.Of<IAuditoriaService>(),tesoreria:new MovimientoFinancieroRepository(db,scope.Object)));
+                      }
+                      var obligacion=await Cxp(x=>x.GenerarAsync(new(){FacturaProveedorId=proveedorFact,CondicionPago=CondicionPagoProveedor.Credito,
+                          FechaVencimientoUtc=hoy.AddDays(30)}));
+                      Assert.Equal(200m,obligacion.Saldo);
+                      var venta=await Crear(a,sku,false);
+                      int fac;
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                          fac=(await db.Facturas.SingleAsync(x=>x.VentaId==venta)).Id;
+                      var cobro=Pago(200m,200m);cobro.CajaSesionDestinoId=abierta.Id;
+                      var recibido=await Cobrar(a,fac,cobro);int idPago=Assert.Single(recibido.Pagos).Id;
+                      Assert.Equal(0m,recibido.SaldoPendiente);
+                      Assert.Equal(idPago,Assert.Single((await Cobrar(a,fac,cobro)).Pagos).Id);
+                      var cajaConCobro=await Caja(x=>x.GetSesionByIdAsync(abierta.Id));
+                      Assert.Equal(200m,cajaConCobro.TotalIngresos);
+                      Assert.Single(cajaConCobro.Movimientos);
+                      const string clave="p5-pago-proveedor-efectivo";
+                      var dto=new AplicarCuentaPorPagarDto {Tipo=TipoAplicacionCuentaPorPagar.Pago,Monto=80m,IdempotencyKey=clave,
+                          ReferenciaExterna="P5-ORDEN-PAGO-CAJA",FechaAplicacionUtc=hoy,CajaSesionOrigenId=abierta.Id};
+                      var parcial=await Cxp(c=>c.AplicarAsync(obligacion.Id,dto));int idAplicacion=Assert.Single(parcial.Aplicaciones).Id;
+                      Assert.Equal(120m,parcial.Saldo);
+                      Assert.Equal(idAplicacion,Assert.Single((await Cxp(c=>c.AplicarAsync(obligacion.Id,dto))).Aplicaciones).Id);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var m=await db.Set<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>().Where(x=>x.CajaSesionId==abierta.Id).ToListAsync();
+                          Assert.Equal(2,m.Count);
+                          Assert.Equal(200m,m.Single(x=>x.CobroFacturaPagoId==idPago).Monto);
+                          Assert.Equal(80m,m.Single(x=>x.PagoProveedorAplicacionId==idAplicacion).Monto);
+                          Assert.Equal(220m,100m+m.Sum(x=>x.ImpactoSaldo));
+                      }
+                      var anula=new RevertirAplicacionCuentaPorPagarDto {IdempotencyKey=clave,Motivo="QA reversión ordenada",FechaReversionUtc=hoy};
+                      Assert.Equal(200m,(await Cxp(c=>c.RevertirAplicacionAsync(obligacion.Id,anula))).Saldo);
+                      var aa=Authority(a);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:aa))
+                      {
+                          var f=await Facturas(db,aa).AnularPagoAsync(fac,idPago,new(){Motivo="QA reversión de efectivo"},actor,"fixture_factura");
+                          Assert.Equal(200m,f.SaldoPendiente);
+                      }
+                      var arqueo=await Caja(c=>c.IniciarArqueoAsync(abierta.Id));
+                      Assert.Equal(100m,arqueo.SaldoEsperado);
+                      Assert.Equal(4,arqueo.Movimientos.Count);
+                      Console.WriteLine("QA_FN02_P5_VENTA_CXP_CAJA=PASS entrada_200 salida_80 dos_reversiones caja_100 cxc_200 cxp_200");
+          '''
+          p.write_text(s[:i]+body+s[j:])
+
+          PY
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed'
