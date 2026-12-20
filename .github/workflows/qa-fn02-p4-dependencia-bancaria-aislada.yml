@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   anulacion-mysql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0f41cdbccaacc21fc140970a750587229e9a9b1d' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '36ff39406da0baedde7508b834aafc982c10c8f4' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -40,7 +40,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          git diff --quiet 0f41cdbccaacc21fc140970a750587229e9a9b1d HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git rev-parse HEAD^)" = '36ff39406da0baedde7508b834aafc982c10c8f4'
           python3 - <<'PY'
           from pathlib import Path
           p=Path('backend/tests/Solqaryn.Tests/QaFn02P1VentaCobroMySqlTests.cs')
@@ -117,7 +118,7 @@ jobs:
                       }
                       Assert.Equal(cr,await Foto(rollback.Venta,rollback.Factura,rollback.Item));
                       Console.WriteLine("QA_FN02_P4_ROLLBACK=PASS sin_delta_en_documentos_inventario_y_finanzas");
-          
+
                       var banco=await Caso("QA-P4-BANCO");
                       int ingresoId;
                       int matchId;
