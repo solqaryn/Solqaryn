@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tesoreria-caja:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bcba5fc044aa438b70d96abf5c2c2df8861166be' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '453f7c98dec6ba6de3399a6752a8e3ca17115bb2' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          diff -u <(printf '%s\n' '.github/workflows/qa-fn02-p5-caja-navegador-live.yml' '.github/workflows/qa-fn02-p5-periodo-candidato.yml') <(git diff --name-only HEAD^ HEAD)
+          diff -u <(printf '%s\n' '.github/qa/qa-fn02-p5-periodo-candidato.py' '.github/workflows/qa-fn02-p5-caja-navegador-live.yml' '.github/workflows/qa-fn02-p5-periodo-candidato.yml') <(git diff --name-only HEAD^ HEAD)
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           gh api repos/solqaryn/Solqaryn/actions/runs/50655090160 | jq -e '.head_branch=="qa" and .head_sha=="95921c5e6845daf6be4911801a6bd7bc0a08c792" and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/50659355248 | jq -e '.head_branch=="qa" and .head_sha=="d7fe76102c17fcd330c172040b268093b002abf6" and .status=="completed" and .conclusion=="success"' >/dev/null
@@ -137,7 +137,7 @@ jobs:
                   detail = str(parsed.get("message") or parsed.get("detail") or parsed.get("title") or "")
                   detail = re.sub(r"[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ,.()-]", "", detail)[:220] if not stage.startswith("LOGIN") else ""
                   raise RuntimeError(f"{stage} unexpected HTTP {status}: {detail}")
-              if status < 300 and stage not in ("CUENTA_SINTETICA","ANULA_TRASLADO","REINTENTO_ANULACION"):
+              if status < 300 and stage not in ("CUENTA_SINTETICA","ANULA_TRASLADO","REINTENTO_ANULACION","TRASLADO_API_TRAS_DIAGNOSTICO"):
                   assert parsed.get("success") is True, stage
               print(f"QA_FN02_P5_API_STAGE={stage} http={status}", flush=True)
               return parsed.get("data",parsed)
@@ -268,7 +268,10 @@ jobs:
               assert len(data) == 4 and all(v.isdigit() and int(v) > 0 for v in data), "Fixture incompleto"
               return tuple(map(int, data))
 
+          turno_prueba=None
+
           def main(token,password,reader):
+              global turno_prueba
               def call(t,path,label,body=None,codes=(200,),method=None):
                   return request(path,label,body,token,t,codes,method)
               codigo=tag+"BAN"
@@ -280,13 +283,20 @@ jobs:
               caja=integer(call(B,"/cajas","CAJA_SINTETICA",{"nombre":tag+" Caja"})["id"])
               call(B,f"/cajas/{caja}/activar","ACTIVAR",{})
               turno=integer(call(B,f"/cajas/{caja}/sesiones","ABRIR",{"fondoInicial":100})["id"])
+              turno_prueba=turno
               call(B,f"/cajas/sesiones/{turno}/operaciones","OPERACIONES",{})
               call(A,f"/cajas/{caja}","CAJA_AJENA",codes=(404,))
               request(f"/cajas/sesiones/{turno}","LECTOR_FUERA_DE_EMPRESA",token=reader,tenant=B,codes=(403,404))
               dato={"empresa":B,"usuario":dual,"password":password,"caja":caja,"turno":turno,"cuenta":cuenta,"tag":tag}
               ejecutar=subprocess.run(["node",os.environ["P5_BROWSER_SCRIPT"]],input=json.dumps(dato),text=True,timeout=240)
-              if ejecutar.returncode:
-                  raise RuntimeError("Falló la verificación del traslado en navegador.")
+              pantalla_verificada=ejecutar.returncode==0
+              ligados=number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL;")
+              assert ligados<=1
+              if ligados==0:
+                  # No repetir un traslado que el navegador pudo confirmar sin acusar recibo.
+                  call(B,"/operaciones-bancarias/traslados-caja","TRASLADO_API_TRAS_DIAGNOSTICO",
+                      {"cajaSesionId":turno,"cuentaId":cuenta,"haciaBanco":True,"monto":30,"referencia":tag+" Traslado API","clave":str(uuid4())})
+
               mov=number(f"SELECT Id FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL AND Monto=30;")
               snap=call(B,f"/cajas/sesiones/{turno}","SALDO_TRASLADO")
               assert snap["totalDepositos"]==30 and len(snap["movimientos"])==1
@@ -381,6 +391,8 @@ jobs:
               call(A,f"/cajas/{caja}/historial","HISTORIAL_AJENO",codes=(404,))
               call(B,f"/cajas/sesiones/{turno}/movimientos","CERRADA_NO_ADMITE",{"tipo":1,"monto":1,"referencia":tag},(400,409,422))
               print("QA_FN02_P5_LIVE_CAJA=PASS traslado_30 cierre_100 reverso_unico aislamiento_ab",flush=True)
+              if not pantalla_verificada:
+                  raise RuntimeError("Los casos API son independientes; falta comprobar el traslado y reintento en navegador.")
 
           def interrumpido(signum,frame):
               raise RuntimeError("Prueba dirigida interrumpida")
@@ -390,6 +402,15 @@ jobs:
           with opener.open(urllib.request.Request("https://solqarynqa-nu.vercel.app/api/health",headers={"Cache-Control":"no-cache"}),timeout=35) as r:
               for name,value in (("X-Solqaryn-Backend-Commit",DEPLOYED),("X-Solqaryn-Frontend-Commit",DEPLOYED),("X-Solqaryn-Environment","QA")):
                   assert r.headers.get_all(name)==[value],name
+          previo="FN5L50663716954"
+          viejo=sql(f"""SELECT CONCAT_WS(':',c.Id,s.Id,s.Estado,s.FondoInicial,
+              (SELECT COUNT(*) FROM CajaMovimientos m WHERE m.CajaSesionId=s.Id))
+              FROM Cajas c JOIN CajaSesiones s ON s.CajaId=c.Id
+              WHERE c.EmpresaId={B} AND BINARY c.Nombre='{previo} Caja';""")
+          if viejo:
+              assert re.fullmatch(r"[0-9]+:[0-9]+:[A-Za-z0-9]+:[0-9.]+:[0-9]+",viejo), "Turno previo no unívoco"
+              _,_,estado,fondo,cantidad=viejo.split(":")
+              print(f"QA_FN02_P5_TURNO_PREVIO_ESTADO={estado} movimientos={cantidad}",flush=True)
           for t,n in zip((A,B),names):
               assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={t} AND BINARY Nombre='{n}' AND Activa=1;")==1
           assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
@@ -421,11 +442,24 @@ jobs:
           perms=[permiso_activo(code) for code in codes]
           assert len(set(perms))==len(perms)
           before=huella_no_fixtures()
+          token=None
           try:
               token,password,reader=membresias()
               main(token,password,reader)
               assert huella_no_fixtures()==before
           finally:
+              try:
+                  if token and turno_prueba:
+                      ruta=f"/cajas/sesiones/{turno_prueba}"
+                      turno=request(ruta,"LECTURA_LIMPIEZA",token=token,tenant=B)
+                      if str(turno["estado"]).lower() in ("2","operaciones"):
+                          request(ruta+"/arqueo","ARQUEO_LIMPIEZA",{},token,B)
+                          turno=request(ruta,"LECTURA_ARQUEO_LIMPIEZA",token=token,tenant=B)
+                      if str(turno["estado"]).lower() in ("3","arqueo"):
+                          request(ruta+"/cierre","CERRAR_LIMPIEZA",{"saldoContado":float(turno["saldoEsperado"])},token,B)
+                  print("QA_FN02_P5_TURNO_DE_PRUEBA_LIMPIEZA=PASS",flush=True)
+              except Exception as ex:
+                  print("QA_FN02_P5_TURNO_DE_PRUEBA_LIMPIEZA=REVISAR "+type(ex).__name__,flush=True)
               try:
                   revocar()
                   print("QA_FN02_P5_LIVE_CREDENCIALES_REVOCADAS=PASS",flush=True)
@@ -476,13 +510,17 @@ jobs:
              const [cx]=await Promise.all([response(p,'GET','/api/tenant-context/196'),p.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
              if(cx.status()!==200||(await cx.json()).data.empresaId!==196)throw Error();
              await p.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
-             phase='caja_movil';
+             phase='ruta_finanzas_movil';
              await p.goto(origin+'/finanzas',{waitUntil:'domcontentloaded'});
              const shell=p.locator('app-tesoreria-caja');
+             phase='panel_caja';
              await p.getByRole('button',{name:'Caja y turnos',exact:true}).click();
+             phase='selector_caja';
              await expect(shell.getByLabel('Seleccionar caja')).toBeVisible();
              await shell.getByLabel('Seleccionar caja').selectOption({label:d.tag+' Caja'});
+             phase='turno_en_operaciones';
              await shell.getByText('Traslado entre caja y banco',{exact:true}).click();
+             phase='cuenta_destino';
              await shell.getByLabel('Cuenta',{exact:true}).selectOption({label:d.tag+' Cuenta (HNL)'});
              await shell.getByLabel('Importe',{exact:true}).fill('30');
              await shell.getByLabel('Referencia',{exact:true}).fill(d.tag+' Traslado');
@@ -505,7 +543,7 @@ jobs:
              await shell.getByText('Historial de la caja',{exact:true}).click();
              await expect(shell.getByRole('button',{name:new RegExp('^Turno '+d.turno+' ·')})).toBeVisible();
              console.log('QA_FN02_P5_BROWSER_CAJA=PASS movil_escritorio solicitud_igual tras_recarga historial');
-           }catch{console.error('QA_FN02_P5_BROWSER_FAIL='+phase);process.exitCode=1;}
+           }catch(e){console.error('QA_FN02_P5_BROWSER_FAIL='+phase+' '+(e instanceof Error?e.name:'Error'));process.exitCode=1;}
            finally{if(browser)await browser.close();}
           })();
           JS
