@@ -118,7 +118,6 @@ cambio(p,h,r'''      <details (toggle)="historialAbierto($event)">
 h='  private accionSesion(ruta:string,datos:object,aviso:string):void {'
 cambio(p,'s=>this.sesion.set(s));','s=>this.mostrarTurno(s));')
 cambio(p,'x=>this.sesion.set(x),aviso);','x=>this.mostrarTurno(x),aviso);')
-cambio(p,'this.caja.set(caja);this.sesion.set(null);','this.caja.set(caja);this.mostrarTurno(null);')
 h="  readonly cajas=signal<CajaVista[]>([]);"
 cambio(p,h,h+r'''
   readonly historial=signal<CajaSesionVista[]>([]);
@@ -134,7 +133,7 @@ cambio(p,h,h+r'''
 h="      this.error.set('');this.aviso.set('');this.nombre='';"
 cambio(p,h,h+"\n      this.historial.set([]);this.hayMas.set(false);this.cuentasBanco.set([]);this.trasladoPendiente.set(null);\n      this.cuentaBanco=null;this.montoTraslado=null;this.refTraslado='';")
 h='    this.caja.set(caja);this.sesion.set(null);'
-cambio(p,h,h+"this.historial.set([]);this.hayMas.set(false);")
+cambio(p,h,"    this.caja.set(caja);this.mostrarTurno(null);this.historial.set([]);this.hayMas.set(false);")
 h='  private accionSesion(ruta:string,datos:object,aviso:string):void {'
 cambio(p,h,r'''  etiquetaSesion(estado:number):string{
     return ['','Apertura','Operaciones','Arqueo','Cerrada'][estado]||'Estado no disponible';
