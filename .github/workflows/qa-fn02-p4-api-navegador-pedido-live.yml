@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   anulacion-comercial:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c4eaa3283a900cfff97cf8aa098f2854fccf3847' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6d30b0b1bc51aed7aa6c6326281eac16c863577c' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -284,7 +284,12 @@ jobs:
               pedido=number(f"SELECT Id FROM PedidosVenta WHERE EmpresaId={B} AND CotizacionId={cot};")
               w3=number(f"SELECT a.Id FROM Almacenes a JOIN Sucursales s ON s.Id=a.SucursalId WHERE s.EmpresaId={B} AND BINARY a.Codigo='{anterior}P';")
               v3=number(f"SELECT Id FROM ProductoVariantes WHERE EmpresaId={B} AND BINARY Sku='{anterior}P';")
-              assert number(f"SELECT COUNT(*) FROM ReservasInventario WHERE EmpresaId={B} AND PedidoVentaId={pedido} AND ProductoVarianteId={v3} AND AlmacenId={w3} AND VentaId IS NULL;")==1
+              assert number(f"""SELECT COUNT(*) FROM ReservasInventario r
+                JOIN ReservaInventarioDetalles d ON d.ReservaInventarioId=r.Id
+                WHERE r.EmpresaId={B} AND r.PedidoVentaId={pedido} AND r.VentaId IS NULL
+                AND LOWER(CAST(r.Estado AS CHAR)) IN ('1','activa')
+                AND d.ProductoVarianteId={v3} AND d.AlmacenId={w3} AND d.CantidadReservada=2
+                AND d.CantidadConsumida=0;""")==1
               path=f"/pedidos-venta/{pedido}"
               prev=call(B,path,"TOTAL_ANTES_DE_FACTURAR")
               assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={B} AND ProductoVarianteId={v3} AND AlmacenId={w3};")=="10\t2"
