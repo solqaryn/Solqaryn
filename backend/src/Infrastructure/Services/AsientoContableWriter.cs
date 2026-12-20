@@ -5,6 +5,8 @@ using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Infrastructure.Repositories;
+using Solqaryn.Domain.Entities.Contabilidad;
 using Microsoft.EntityFrameworkCore;
 
 namespace Solqaryn.Infrastructure.Services;
@@ -57,6 +59,23 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
                     AsientoContableApplicationService.Mapear(replay),
                     Created: false,
                     replay.Id);
+            }
+        }
+
+        // El reintento idéntico de un asiento ya confirmado es una lectura, no una
+        // operación retroactiva. Para altas nuevas el cierre del período y la
+        // escritura comparten el candado transaccional de la misma empresa.
+        if (_db.CommercialRequestRequiresTenant)
+        {
+            var periodo = await new PeriodoContableRepository(_db)
+                .GetByDateAsync(entity.Fecha, cancellationToken: cancellationToken);
+            if (periodo is not null)
+            {
+                if (!Enum.IsDefined(periodo.Estado) ||
+                    (periodo.Estado == EstadoPeriodoContable.Cerrado) != periodo.CerradoEnUtc.HasValue)
+                    throw new ConflictException("El estado del período contable es inconsistente.");
+                if (periodo.Estado == EstadoPeriodoContable.Cerrado)
+                    throw new ConflictException("El período contable está cerrado; no se puede registrar un asiento nuevo.");
             }
         }
 

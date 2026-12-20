@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-20 QA-FN-02 P6: las altas contables respetan el período cerrado de su empresa y mantienen el reintento idéntico de asientos ya registrados. La falta de cuadre devuelve un rechazo de negocio sin guardar líneas. No incorpora asientos automáticos ni requiere migración.
+
 - 2026-12-19 QA-FN-02 P4: bloquear las anulaciones de venta si el ingreso conserva un vínculo con conciliación bancaria. Para el ingreso automático de venta, la conciliación manual y la anulación usan el mismo bloqueo de fila; conciliar exige que el ingreso esté pagado y vigente. No se eliminan vínculos ni se ejecuta reversión bancaria o cambio de período. Sin migración.
 
 - 2026-12-19 QA-FN-02 P4: la anulación histórica exige una factura y un ingreso conciliados sin cobro, restaura stock y Kardex una sola vez y cierra el saldo sin generar egreso. Las facturas anuladas o canceladas muestran saldo exigible cero sin borrar el historial. En venta valorada y pedido facturado, una nota interna con anulación acreditada y sin aplicaciones vigentes ya no bloquea incorrectamente; siguen los bloqueos de pagos, devoluciones y notas no conciliadas. Solo QA; sin migración ni ajuste de históricos.

@@ -41,8 +41,9 @@ public sealed class AsientoContableApplicationServiceTests
             }
         };
 
-        Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<BusinessRuleException>(() =>
             AsientoContableApplicationService.CrearAggregate(dto));
+        Assert.Contains("no está cuadrado", ex.Message);
     }
 
     [Fact]

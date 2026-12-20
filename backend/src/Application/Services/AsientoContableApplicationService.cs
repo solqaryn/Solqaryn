@@ -43,7 +43,14 @@ public static class AsientoContableApplicationService
                 NormalizeOptional(detalle.Referencia)));
         }
 
-        asiento.ValidarCuadre();
+        try
+        {
+            asiento.ValidarCuadre();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new BusinessRuleException(ex.Message);
+        }
         return asiento;
     }
 

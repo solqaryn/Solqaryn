@@ -1,4 +1,4 @@
-name: QA-FN-02 P6 - Diagnostico contable aislado
+name: QA-FN-02 P6 - Controles contables dirigidos
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/qa
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_WORKFLOW" = 'QA-FN-02 P6 - Diagnostico contable aislado'
+          test "$GITHUB_WORKFLOW" = 'QA-FN-02 P6 - Controles contables dirigidos'
           echo QA_LOTE20_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -86,12 +86,12 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'bbf14fa6159ee964da7afdb01b766e5d5527785f'
+          test "$(git rev-parse HEAD^)" = '3e9d03fa27770892c38b364eefee691b708da772'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
-          test "$(git diff --name-only ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD)" = '.github/workflows/qa-fn02-p6-contabilidad-diagnostico.yml'
-          echo QA_FN02_P6_SCOPE_SIN_CAMBIO_APLICATIVO=PASS
+          test "$(git diff --name-only ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn02-p6-contabilidad-diagnostico.yml' 'CHANGELOG_AI.md' 'backend/src/Application/Services/AsientoContableApplicationService.cs' 'backend/src/Infrastructure/Services/AsientoContableWriter.cs' 'backend/tests/Solqaryn.Tests/Application/Contabilidad/AsientoContableApplicationServiceTests.cs')"
+          echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
@@ -148,6 +148,7 @@ jobs:
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           python3 - <<'PY'
           import os, json, re, subprocess, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
           api = 'http://127.0.0.1:5005'
           def req(path,verb='GET',body=None,token=None,tenant=None):
               headers={'Accept':'application/json','X-Empresa-Id':str(A if tenant is None else tenant)}
@@ -220,8 +221,33 @@ jobs:
           lectura=good('/asientos-contables?numero='+nuevo['numero'],token=token)['items']
           print(f'QA_FN02_P6_PERIODO_CERRADO_HTTP={estado} filas={len(lectura)}',flush=True)
           fallos=[]
-          if estado_invalido not in (400,409,422) or filas_invalido: fallos.append('Asiento descuadrado no produjo rechazo de negocio limpio')
-          if estado not in (400,409,422) or lectura: fallos.append('Alta posterior al cierre no bloqueada correctamente')
+          if estado_invalido!=400 or filas_invalido: fallos.append('Asiento descuadrado no produjo rechazo de negocio limpio')
+          if estado!=409 or lectura: fallos.append('Alta posterior al cierre no bloqueada correctamente')
           assert not fallos, '; '.join(fallos)
           print('QA_FN02_P6_PERIODO_CERRADO=PASS',flush=True)
+          for tipo in (3,4,5):
+              informe=good(f'/estados-financieros/{tipo}?periodoContableId='+str(periodo['id']),token=token)
+              totales={x['etiqueta']:x['valor'] for x in informe['totales']}
+              assert totales['Total Debe']==totales['Total Haber']==19.75, (tipo,totales)
+              assert req(f'/estados-financieros/{tipo}?periodoContableId='+str(periodo['id']),token=token,tenant=B)[0]==404
+          print('QA_FN02_P6_INFORMES_PARTIDA_DOBLE_A_B=PASS',flush=True)
+          ids=[good('/cuentas-contables','POST',{'codigo':code,'nombre':code,'tipo':1,'aceptaMovimientos':True,'activa':True},token,B)['id']
+              for code in ('QA-P6-DEBE-B','QA-P6-HABER-B')]
+          assert good('/asientos-contables','POST',body('QA-P6-B-FECHA-PROPIA',fecha),token,B)['totalDebe']==19.75
+          print('QA_FN02_P6_CIERRE_NO_CRUZA_EMPRESAS=PASS',flush=True)
+          ids=[x['cuentaContableId'] for x in data['detalles']]
+          carrera=good('/api/periodos-contables','POST',{'fechaInicio':'2093-02-01T00:00:00Z','fechaFin':'2093-02-28T23:59:59Z'},token)
+          ultimo=body('QA-P6-CARRERA','2093-02-28T23:59:59Z')
+          ruta_cierre='/api/periodos-contables/'+str(carrera['id'])+'/cerrar'
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              alta=pool.submit(req,'/asientos-contables','POST',ultimo,token)
+              cierre=pool.submit(req,ruta_cierre,'POST',None,token)
+              alta_http=alta.result()[0]
+              assert cierre.result()[0] in (200,204)
+          assert alta_http in (201,409)
+          assert len(good('/asientos-contables?numero='+ultimo['numero'],token=token)['items'])==(1 if alta_http==201 else 0)
+          otro=body('QA-P6-FRONTERA-CERRADA','2093-02-28T23:59:59Z')
+          assert req('/asientos-contables','POST',otro,token)[0]==409
+          assert not good('/asientos-contables?numero='+otro['numero'],token=token)['items']
+          print('QA_FN02_P6_CARRERA_CIERRE_Y_LIMITE_UTC=PASS',flush=True)
           PY
