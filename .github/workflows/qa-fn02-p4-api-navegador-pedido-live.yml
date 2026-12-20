@@ -1,0 +1,384 @@
+name: QA-FN-02 P4 - Pedido y navegador en QA desplegado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p4-api-navegador-pedido-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn02-p4-fixtures-live
+  cancel-in-progress: false
+jobs:
+  anulacion-comercial:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c4eaa3283a900cfff97cf8aa098f2854fccf3847' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: cliente-local-fixture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance y evidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p4-api-navegador-pedido-live.yml'
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          for id in 50586315624 50586315508; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_branch=="qa" and .head_sha=="1c78766dd6d051ee94a9997c3652556d418dabd1" and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/runs/50584127332 | jq -e '.head_branch=="qa" and .head_sha=="0f41cdbccaacc21fc140970a750587229e9a9b1d" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/50590742740 | jq -e '.head_branch=="qa" and .head_sha=="c4eaa3283a900cfff97cf8aa098f2854fccf3847" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          command -v htpasswd >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium antes de habilitar credenciales
+        working-directory: frontend
+        run: |
+          npm ci
+          ./node_modules/.bin/playwright install chromium
+      - name: Conciliar documentos, CxC, auditoría y aislamiento en QA
+        working-directory: frontend
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_MYSQL_CLIENT: ${{ job.services.mysql.id }}
+          QA_FN02_P4_LIVE: '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          cat > "$dir/probar.py" <<'PY'
+          """QA-FN-02 P4: aceptación sobre dos empresas sintéticas autorizadas, no producción."""
+          import json, secrets, signal
+          from uuid import uuid4
+          from concurrent.futures import ThreadPoolExecutor
+          from datetime import datetime, timezone
+          import os
+          import re
+          import subprocess
+          import urllib.error
+          import urllib.request
+          from decimal import Decimal, ROUND_HALF_UP
+
+          assert os.environ.get("CI") == "true"
+          assert os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn"
+          assert os.environ.get("GITHUB_REF") == "refs/heads/qa"
+          assert os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+          assert os.environ.get("QA_FN02_P4_LIVE") == "1"
+          API="https://solqaryn.onrender.com"
+          DEPLOYED="1c78766dd6d051ee94a9997c3652556d418dabd1"
+          for key,value in {"DB_HOST":"solqaryn-mysql-solqaryn.h.aivencloud.com","DB_PORT":"14402","DB_NAME":"solqaryn_qa","DB_USER":"solqaryn_qa_user"}.items():
+              assert os.environ.get(key)==value,key
+          assert os.environ.get("DB_PASSWORD")
+          instance=os.environ["QA_MYSQL_CLIENT"]
+          assert re.fullmatch(r"[a-f0-9]{64}",instance)
+          run=os.environ["GITHUB_RUN_ID"]
+          assert re.fullmatch(r"[0-9]{1,15}",run)
+          tag="FN4L"+run
+          names=("qa-fn02-p2-564575fb64-a","qa-fn02-p2-564575fb64-b")
+          dual="qafn2p4ab"+run
+          only="qafn2p4a"+run
+          reader_name="qafn2p4r"+run
+          none_name="qafn2p4n"+run
+          A,B=195,196
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), method=None):
+              assert re.fullmatch(r"/[a-z0-9/_-]+", path) or re.fullmatch(
+                  r"/inventario/movimientos\?productoId=[1-9][0-9]*", path
+              ) or re.fullmatch(
+                  r"/trazabilidad-inventario/partidas\?productoVarianteId=[1-9][0-9]*&almacenId=[1-9][0-9]*", path
+              ) or re.fullmatch(r"/compras/reportes/detalle\?proveedorId=[1-9][0-9]*", path) or re.fullmatch(r"/ordenes-compra\?solicitudCompraId=[1-9][0-9]*",path) or re.fullmatch(r"/recepciones-compra\?ordenCompraId=[1-9][0-9]*",path) or re.fullmatch(r"/recepciones-compra/[0-9]+/detalles/[0-9]+/identificador\?tipo=lote&codigo=[a-zA-Z0-9-]+",path), "Ruta no autorizada para la prueba"
+              headers = {"Accept": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              if tenant:
+                  assert tenant in (A,B), "Empresa fuera del alcance"
+                  headers["X-Empresa-Id"] = str(tenant)
+              if payload is not None and path in {"/ordenes-compra", "/recepciones-compra", "/devoluciones-clientes", "/notas-credito-cliente"}:
+                  assert type(tenant) is int and tenant > 0
+                  run_id = os.environ["GITHUB_RUN_ID"]
+                  assert re.fullmatch(r"[0-9]+", run_id)
+                  label = re.sub(r"[^a-zA-Z0-9_-]", "", stage)
+                  assert label and len(label) < 60
+                  headers["Idempotency-Key"] = f"qa-fn02-{run_id}-{tenant}-{path[1:]}-{label}"
+              raw = None
+              if payload is not None:
+                  headers["Content-Type"] = "application/json"
+                  raw = json.dumps(payload).encode()
+              req = urllib.request.Request(API + path, raw, headers=headers, method=method)
+              try:
+                  with opener.open(req, timeout=45) as reply:
+                      status, body = reply.status, reply.read(1500000)
+              except urllib.error.HTTPError as exc:
+                  status, body = exc.code, exc.read(200000)
+              parsed = json.loads(body, parse_float=Decimal) if body else {}
+              if status not in codes:
+                  detail = str(parsed.get("message") or parsed.get("detail") or parsed.get("title") or "")
+                  detail = re.sub(r"[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ,.()-]", "", detail)[:220] if not stage.startswith("LOGIN") else ""
+                  raise RuntimeError(f"{stage} unexpected HTTP {status}: {detail}")
+              if status < 300:
+                  assert parsed.get("success") is True, stage
+              print(f"QA_FN02_P4_API_STAGE={stage} http={status}", flush=True)
+              return parsed.get("data")
+
+          def sql(statement):
+              passwd=dict(os.environ,MYSQL_PWD=os.environ["DB_PASSWORD"])
+              p=subprocess.run(["docker","exec","-i","--env","MYSQL_PWD",instance,
+                  "mysql","--protocol=TCP","--ssl-mode=REQUIRED","--connect-timeout=12",
+                  "--default-character-set=utf8mb4","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],
+                  "-u",os.environ["DB_USER"],"--batch","--skip-column-names","--raw","solqaryn_qa"],
+                  input=statement,text=True,capture_output=True,timeout=45,env=passwd)
+              if p.returncode:
+                  m=re.search(r"\bERROR ([0-9]{4}) \(([A-Z0-9]{5})\)",p.stderr)
+                  raise RuntimeError("SQL QA: "+(m.group(1) if m else "error de acceso"))
+              return p.stdout.strip()
+
+          def integer(value):
+              assert type(value) is int and value > 0
+              return value
+
+          def number(query):
+              value = sql(query)
+              assert re.fullmatch(r"[0-9]+", value), value
+              return int(value)
+
+
+          def identity():
+              for path in ("/health", "/health/ready"):
+                  with opener.open(urllib.request.Request(API+path,headers={"Cache-Control":"no-cache"}),timeout=35) as r:
+                      assert r.status==200
+                      data=json.load(r)
+                      if path=="/health":
+                          assert r.headers.get_all("X-Solqaryn-Backend-Commit")==[DEPLOYED],"SHA backend"
+                          assert data.get("service")=="Solqaryn API"
+                      else:
+                          assert data.get("status")=="ready" and data.get("database")=="connected"
+              assert sql("SELECT DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1);").split("\t")==["solqaryn_qa","solqaryn_qa_user"]
+
+          def nombres():
+              return ",".join("'"+n+"'" for n in names)
+
+          def huella_no_fixtures():
+              return sql(f"""SELECT SHA2(CONCAT_WS(':',Id,HEX(Nombre),Activa),256) FROM Empresas
+          WHERE BINARY Nombre NOT IN ({nombres()}) ORDER BY Id;
+          SELECT SHA2(CONCAT_WS(':',Id,HEX(COALESCE(NombreComercial,'')),HEX(COALESCE(NombreVisibleSistema,''))),256)
+          FROM EmpresaConfiguraciones WHERE Activa=1 ORDER BY Id;""")
+
+          def clave_en_memoria(usuario, password):
+              r=subprocess.run(["htpasswd","-niBC","12",usuario],input=password+"\n",text=True,capture_output=True,timeout=30,check=True)
+              h=r.stdout.strip().split(":",1)[1]
+              assert re.fullmatch(r"\$2[aby]\$12\$[./A-Za-z0-9]{53}", h)
+              return h
+
+          def revocar():
+              usuarios=",".join("'"+n+"'" for n in (dual,only,reader_name,none_name))
+              roles=",".join("'"+n+"'" for n in (dual+"a",dual+"b",reader_name,none_name))
+              sql(f"""START TRANSACTION;
+          UPDATE UsuarioEmpresas m JOIN Usuarios u ON m.UsuarioId=u.Id JOIN Empresas e ON e.Id=m.EmpresaId
+          SET m.Activa=0 WHERE BINARY u.NombreUsuario IN ({usuarios})
+           AND e.Id IN ({A},{B}) AND BINARY e.Nombre IN ({nombres()});
+          UPDATE Usuarios u JOIN UsuarioEmpresas m ON m.UsuarioId=u.Id JOIN Empresas e ON e.Id=m.EmpresaId
+          SET u.Activo=0,u.Bloqueado=1 WHERE BINARY u.NombreUsuario IN ({usuarios})
+           AND e.Id IN ({A},{B}) AND BINARY e.Nombre IN ({nombres()});
+          UPDATE Roles r JOIN Empresas e ON e.Id=r.EmpresaId SET r.Activo=0
+          WHERE r.EmpresaId IN ({A},{B}) AND BINARY e.Nombre IN ({nombres()}) AND BINARY r.Nombre IN ({roles});
+          COMMIT;""")
+              assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ({usuarios}) AND Activo=1;")==0
+              assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
+
+          def membresias():
+              pa,pb=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
+              ha,hb=clave_en_memoria(dual,pa),clave_en_memoria(only,pb)
+              stmts=["START TRANSACTION;"]
+              for side,empresa in (("a",A),("b",B)):
+                  nm=dual+side
+                  stmts.extend([f"INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion) VALUES ('{nm}','{nm.upper()}','Fixture temporal FN02 QA',0,0,1,{empresa},1,0,UTC_TIMESTAMP(6));",f"SET @r{side}=LAST_INSERT_ID();"])
+                  stmts.extend(f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@r{side},{perm});" for perm in perms)
+              stmts.extend([f"INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion) VALUES ('{reader_name}','{reader_name.upper()}','Fixture lector temporal P4',0,0,1,{A},1,0,UTC_TIMESTAMP(6));",
+                        "SET @rl=LAST_INSERT_ID();",
+                        f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@rl,{perms[0]});"])
+              for usr,h,bind in ((dual,ha,True),(only,hb,False)):
+                  rol="@ra" if bind else "@rl"
+                  stmts.extend([f"INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion) VALUES ('{usr}','{usr}','{h}',{rol},1,0,0,UTC_TIMESTAMP(6));",
+                                "SET @u=LAST_INSERT_ID();",f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@u,{A},{rol},1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"])
+                  if bind:
+                      stmts.append(f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@u,{B},@rb,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+              stmts.append("COMMIT;")
+              sql("\n".join(stmts))
+              aa=request("/auth/login","LOGIN_DOBLE",{"nombreUsuario":dual,"password":pa})["token"]
+              outsider=request("/auth/login","LOGIN_SOLO_A",{"nombreUsuario":only,"password":pb})["token"]
+              assert request(f"/tenant-context/{A}","CUENTA_SOLO_A_AUTORIZADA",token=outsider,tenant=A)["empresaId"]==A
+              request(f"/tenant-context/{B}","CUENTA_SIN_MEMBRESIA_EN_B",token=outsider,tenant=B,codes=(403,404))
+              for k in (A,B):
+                  cargo=request(f"/tenant-context/{k}","ROL_MINIMO_QA",token=aa,tenant=k)
+                  assert cargo["empresaId"]==k and cargo["esAdministrador"] is False
+              return aa,pa,outsider
+
+
+          def main(token,password,reader):
+              def call(t,path,label,body=None,codes=(200,),method=None):
+                  return request(path,label,body,token,t,codes,method)
+              denied=(400,409,422)
+              def factura(t,v):
+                  return number(f"SELECT Id FROM Facturas WHERE EmpresaId={t} AND VentaId={v};")
+              def foto(item):
+                  t,v,f,sku,w=item
+                  return sql(f"""SELECT Estado,EstadoPago,CostoTotal FROM Ventas WHERE EmpresaId={t} AND Id={v};
+                    SELECT Estado,SaldoPendiente,TotalPagado,TotalCreditoAplicado FROM Facturas WHERE EmpresaId={t} AND Id={f};
+                    SELECT Estado,Tipo,Monto FROM MovimientosFinancieros WHERE EmpresaId={t} AND VentaId={v} ORDER BY Id;
+                    SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={sku} AND AlmacenId={w};
+                    SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={t} AND VentaId={v};
+                    SELECT COUNT(*) FROM FacturaPagos WHERE EmpresaId={t} AND FacturaId={f};""")
+              def venta_reversa(item,marca,codes=(200,),tenant=None):
+                  t,v,*_=item
+                  return call(t if tenant is None else tenant,f"/ventas/{v}/anular",marca,{"motivoAnulacion":"QA P4 "+tag},codes)
+              def bloquea(item,marca,codes=denied):
+                  b=foto(item)
+                  venta_reversa(item,marca,codes)
+                  assert foto(item)==b
+              def concilia(item):
+                  t,v,f,sku,w=item
+                  doc=call(t,f"/facturas/{f}","FACTURA_ANULADA_SIN_SALDO")
+                  assert doc["estado"]=="Anulada" and (doc["saldoPendiente"],doc["totalPagado"],doc["totalCreditoAplicado"])==(0,0,0)
+                  assert not any(x["id"]==f for x in call(t,"/cuentas-por-cobrar","NO_REAPARECE_EN_CXC"))
+                  mov=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={t} AND VentaId={v} AND Causa=6 AND Cantidad=2;")
+                  assert Decimal(sql(f"SELECT SUM(Cantidad*CostoUnitario) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId={mov};"))==Decimal(200)
+                  assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={sku} AND AlmacenId={w};")=="10\t0"
+                  assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={t} AND VentaId={v};")==1
+                  ingreso=sql(f"SELECT Estado FROM MovimientosFinancieros WHERE EmpresaId={t} AND VentaId={v};")
+                  assert ingreso.lower() in ("anulado","3"), ingreso
+                  assert number(f"SELECT COUNT(*) FROM MatchesConciliacion m JOIN MovimientosFinancieros i ON i.Id=m.MovimientoFinancieroId WHERE i.EmpresaId={t} AND i.VentaId={v};")==0
+                  assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE EmpresaId={t} AND FacturaId={f};")==0
+                  assert tuple(map(Decimal,sql(f"SELECT SaldoPendiente,TotalPagado,TotalCreditoAplicado FROM Facturas WHERE EmpresaId={t} AND Id={f};").split("\t")))==(0,0,0)
+              def reversa_y_comprueba(item,etiqueta):
+                  venta_reversa(item,"REVERSA_"+etiqueta)
+                  despues=foto(item)
+                  venta_reversa(item,"REINTENTO_"+etiqueta)
+                  assert foto(item)==despues
+                  concilia(item)
+              anterior="FN4L50590742740"
+              b="QA_"+anterior+"B"
+              cot=number(f"SELECT Id FROM Cotizaciones WHERE EmpresaId={B} AND BINARY Observaciones='{anterior}';")
+              pedido=number(f"SELECT Id FROM PedidosVenta WHERE EmpresaId={B} AND CotizacionId={cot};")
+              w3=number(f"SELECT a.Id FROM Almacenes a JOIN Sucursales s ON s.Id=a.SucursalId WHERE s.EmpresaId={B} AND BINARY a.Codigo='{anterior}P';")
+              v3=number(f"SELECT Id FROM ProductoVariantes WHERE EmpresaId={B} AND BINARY Sku='{anterior}P';")
+              assert number(f"SELECT COUNT(*) FROM ReservasInventario WHERE EmpresaId={B} AND PedidoVentaId={pedido} AND ProductoVarianteId={v3} AND AlmacenId={w3} AND VentaId IS NULL;")==1
+              path=f"/pedidos-venta/{pedido}"
+              prev=call(B,path,"TOTAL_ANTES_DE_FACTURAR")
+              assert sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={B} AND ProductoVarianteId={v3} AND AlmacenId={w3};")=="10\t2"
+              vdoc=call(B,path+"/facturar","FACTURAR_PEDIDO",{"metodoPago":b,"totalEsperado":float(prev["total"])})
+              venta=integer(vdoc["id"])
+              v=(B,venta,factura(B,venta),v3,w3)
+              previo=foto(v)
+              call(B,f"/facturas/{v[2]}/estado","FACTURA_PEDIDO_NO_SE_CANCELA_SOLA",{"estado":"Cancelada","motivo":"QA P4"},denied)
+              assert foto(v)==previo
+              reversa_y_comprueba(v,"PEDIDO")
+              assert str(call(B,path,"PEDIDO_ANULADO")["estado"]).lower() in ("anulado","3")
+              assert number(f"SELECT COUNT(*) FROM ReservasInventario WHERE EmpresaId={B} AND VentaId={venta} AND PedidoVentaId={pedido};")==1
+              res=sql(f"SELECT Estado FROM ReservasInventario WHERE EmpresaId={B} AND VentaId={venta};")
+              assert res.lower() in ("consumida","2"), res
+              print("QA_FN02_P4_LIVE_PEDIDO=PASS reserva=1 costo_original=1 cxc=1 reverso_unico=1",flush=True)
+              browser=os.environ["P4_BROWSER_SCRIPT"]
+              req=json.dumps({"empresa":B,"usuario":dual,"password":password,"factura":v[2]})
+              assert subprocess.run(["node",browser],input=req,text=True,timeout=230).returncode==0
+          def interrumpido(signum,frame):
+              raise RuntimeError("Prueba dirigida interrumpida")
+          signal.signal(signal.SIGTERM,interrumpido)
+          signal.signal(signal.SIGINT,interrumpido)
+          identity()
+          with opener.open(urllib.request.Request("https://solqarynqa-nu.vercel.app/api/health",headers={"Cache-Control":"no-cache"}),timeout=35) as r:
+              for name,value in (("X-Solqaryn-Backend-Commit",DEPLOYED),("X-Solqaryn-Frontend-Commit",DEPLOYED),("X-Solqaryn-Environment","QA")):
+                  assert r.headers.get_all(name)==[value],name
+          assert number("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261219213000_QaNotaCreditoClienteCxC';")==1
+          for t,n in zip((A,B),names):
+              assert number(f"SELECT COUNT(*) FROM Empresas WHERE Id={t} AND BINARY Nombre='{n}' AND Activa=1;")==1
+          assert number(f"SELECT COUNT(*) FROM UsuarioEmpresas WHERE EmpresaId IN ({A},{B}) AND Activa=1;")==0
+          assert number(f"SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ('{dual}','{only}');")==0
+          for t in (A,B):
+              assert number(f"SELECT COUNT(*) FROM PoliticasCosteoInventario WHERE EmpresaId={t} AND VigenteHastaUtc IS NULL;")==1
+          codes=("VENTAS.VER","VENTAS.CREAR","VENTAS.EDITAR","VENTAS.CONFIRMAR","VENTAS.APROBAR","VENTAS.ANULAR",
+                 "FACTURACION.VER","FACTURACION.CREAR","FACTURACION.APLICAR","FACTURACION.ANULAR","FACTURACION.CAMBIARESTADO")
+          perms=[number(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;") for code in codes]
+          assert len(set(perms))==len(perms)
+          before=huella_no_fixtures()
+          try:
+              token,password,reader=membresias()
+              main(token,password,reader)
+              assert huella_no_fixtures()==before
+          finally:
+              revocar()
+              print("QA_FN02_P4_LIVE_CREDENCIALES_REVOCADAS=PASS",flush=True)
+          PY
+          cat > "$dir/probar.cjs" <<'JS'
+          const { createRequire }=require('node:module');
+          const { readFileSync }=require('node:fs');
+          const { chromium, expect }=createRequire(process.cwd()+'/package.json')('@playwright/test');
+          const d=JSON.parse(readFileSync(0,'utf8'));
+          const origin='https://solqarynqa-nu.vercel.app';
+          if(d.empresa!==196||!/^qafn2p4ab[0-9]+$/.test(d.usuario)||!d.password||!Number.isSafeInteger(d.factura)||d.factura<1)process.exit(1);
+          const response=(p,m,n)=>p.waitForResponse(r=>new URL(r.url()).origin===origin&&new URL(r.url()).pathname===n&&r.request().method()===m,{timeout:48000});
+          let phase='inicio', browser;
+          (async()=>{
+           try{
+             browser=await chromium.launch({headless:true});
+             const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+             await ctx.route('**/*',route=>{
+               const r=route.request(),u=new URL(r.url()),m=r.method();
+               if(u.origin!==origin)return route.abort();
+               if(['GET','HEAD','OPTIONS'].includes(m)||m==='POST'&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))return route.continue();
+               return route.abort();
+             });
+             const p=await ctx.newPage();
+             phase='login'; await p.goto(origin+'/login',{waitUntil:'domcontentloaded'});
+             const form=p.locator('app-login form[aria-labelledby="login-title"]');
+             await form.locator('input[autocomplete="username"]').fill(d.usuario);
+             await form.locator('input[autocomplete="current-password"]').fill(d.password);
+             const [auth]=await Promise.all([response(p,'POST','/api/auth/login'),form.locator('button[type="submit"]').click()]);
+             if(auth.status()!==200||!(await auth.json()).success)throw Error();
+             phase='empresa'; await p.locator('#empresa-id').fill('196');
+             const [cx]=await Promise.all([response(p,'GET','/api/tenant-context/196'),p.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
+             if(cx.status()!==200||(await cx.json()).data.empresaId!==196)throw Error();
+             await p.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
+             phase='factura_movil';
+             const target='/facturas/'+d.factura;
+             const invoice=response(p,'GET','/api'+target);
+             await p.goto(origin+target,{waitUntil:'domcontentloaded'});
+             const db=(await (await invoice).json()).data;
+             if(db.id!==d.factura||db.estado!=='Anulada'||db.saldoPendiente!==0)throw Error();
+             await expect(p.locator('p.estado')).toHaveText('Anulada');
+             phase='cxc_escritorio';await p.setViewportSize({width:1280,height:900});
+             const cxc=response(p,'GET','/api/cuentas-por-cobrar');
+             await p.goto(origin+'/cuentas-por-cobrar',{waitUntil:'domcontentloaded'});
+             const rows=(await (await cxc).json()).data;
+             if(rows.some(row=>row.id===d.factura))throw Error();
+             await expect(p.getByRole('row').filter({has:p.getByRole('link',{name:db.numeroFactura,exact:true})})).toHaveCount(0);
+             console.log('QA_FN02_P4_BROWSER=PASS factura_anulada_movil=1 sin_cxc_escritorio=1 sin_escrituras=1');
+           }catch{console.error('QA_FN02_P4_BROWSER_FAIL='+phase);process.exitCode=1;}
+           finally{if(browser)await browser.close();}
+          })();
+          JS
+          python3 -m py_compile "$dir/probar.py"
+          node --check "$dir/probar.cjs"
+          P4_BROWSER_SCRIPT="$dir/probar.cjs" python3 "$dir/probar.py"
