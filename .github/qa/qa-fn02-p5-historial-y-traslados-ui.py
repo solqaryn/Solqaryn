@@ -212,3 +212,9 @@ cambio(p,h,h+"\nimport { map } from 'rxjs';")
 p='backend/src/Application/Common/CatalogoPermisosBase.cs'
 h='            AccionPermiso.Desactivar, AccionPermiso.Actualizar, AccionPermiso.Cerrar\n        }),\n        (ModuloSistema.Auditoria'
 cambio(p,h,h.replace('AccionPermiso.Cerrar','AccionPermiso.Cerrar, AccionPermiso.Anular'))
+
+p='backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs'
+permisos='        await ExigirPermisoTesoreriaAsync(ModuloSistema.Caja,AccionPermiso.Anular);\n        await ExigirPermisoTesoreriaAsync(ModuloSistema.Finanzas,AccionPermiso.Anular);\n'
+cambio(p,permisos+'        var sesion=await BloquearSesionTesoreriaAsync(caja.CajaSesionId,actor);','        var sesion=await BloquearSesionTesoreriaAsync(caja.CajaSesionId,actor);')
+h='        var inicial=await GetByIdAsync(movimientoBanco);'
+cambio(p,h,permisos+h)

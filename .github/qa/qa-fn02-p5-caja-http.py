@@ -158,8 +158,10 @@ request(f"/operaciones-bancarias/traslados-caja/{t}/anular","SIN_ANULAR_DENEGADO
 assert c(A,f"/cajas/sesiones/{s}","SALDO_TRAS_DENEGAR")["totalDepositos"]==30
 sql(f"INSERT INTO RolPermisos (RolId,PermisoId) SELECT {rid},Id FROM Permisos WHERE Codigo='CAJA.ANULAR' AND Ambito=1 AND Activo=1 AND Eliminado=0;")
 lk=request("/auth/login","LOGIN",{"nombreUsuario":lector,"password":clave})["token"]
+request(f"/operaciones-bancarias/traslados-caja/{t}/anular","NO_ANULA_TURNO_AJENO",{"motivo":"QA otro responsable"},token=lk,tenant=A,codes=(400,403,404))
+assert c(A,f"/cajas/sesiones/{s}","SALDO_TRAS_TURNO_AJENO")["totalDepositos"]==30
 for label in ("ANULA_TRASLADO","ANULA_TRASLADO_REPLAY"):
-    request(f"/operaciones-bancarias/traslados-caja/{t}/anular",label,{"motivo":"QA reversión HTTP"},token=lk,tenant=A)
+    c(A,f"/operaciones-bancarias/traslados-caja/{t}/anular",label,{"motivo":"QA reversión HTTP"})
 c(A,f"/cajas/sesiones/{s}/arqueo","ARQUEO",{})
 assert c(A,f"/cajas/sesiones/{s}","ARQUEO_SALDO")["saldoEsperado"]==100
 c(A,f"/cajas/sesiones/{s}/cierre","CIERRE_SIN_MOTIVO_DENEGADO",{"saldoContado":99},(400,409,422))
