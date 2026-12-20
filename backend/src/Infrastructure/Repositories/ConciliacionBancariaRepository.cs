@@ -23,6 +23,21 @@ public class ConciliacionBancariaRepository : IConciliacionBancariaRepository
             .Include(c => c.Movimientos)
             .ThenInclude(m => m.Matches);
 
+    public async Task<bool> BloquearCuentaActivaParaAperturaAsync(int cuentaBancariaId, CancellationToken cancellationToken = default)
+    {
+        if (_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not int empresa || empresa <= 0)
+            throw new ForbiddenAccessException("La apertura requiere una empresa autorizada y una transacción.");
+
+        var ids = await _context.Database.SqlQuery<int>($"""
+            SELECT Id AS Value FROM CuentasBancarias
+            WHERE Id={cuentaBancariaId} AND EmpresaId={empresa} FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        if (ids.Count != 1) return false;
+        return await _context.Set<CuentaBancaria>().AsNoTracking()
+            .AnyAsync(c => c.Id==cuentaBancariaId &&
+                c.Estado==EstadoCuentaBancaria.Activa,cancellationToken);
+    }
+
     public async Task<ConciliacionBancaria?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         return await ConMovimientos()

@@ -116,7 +116,7 @@
           @if (puedeDesactivar() && element.estado === 1) {
             <button mat-button type="button" color="warn" [disabled]="ocupado() || mostrarFormulario()" (click)="desactivar(element)" [attr.aria-label]="'Desactivar cuenta ' + element.nombre">Desactivar</button>
           }
-          @if (puedeImportar() || puedeCrear()) {
+          @if (puedeVerConciliacion()) {
             <button mat-button type="button" [disabled]="ocupado() || mostrarFormulario()" (click)="seleccionarCuentaParaConciliacion(element)" [attr.aria-label]="'Conciliar cuenta ' + element.nombre">Conciliar</button>
           }
         </td>
@@ -155,6 +155,38 @@
         <div class="loading-shade" aria-live="polite">
           <mat-spinner diameter="32" aria-label="Procesando conciliación bancaria"></mat-spinner>
         </div>
+      }
+      <button mat-stroked-button type="button" (click)="cargarPeriodos()" [disabled]="ocupado() || reconLoading()">
+        Ver historial de períodos
+      </button>
+      @if (reconHistorialConsultado() && reconPeriodos().length === 0) {
+        <p role="status">No hay períodos registrados para esta cuenta.</p>
+      }
+      @if (reconPeriodos().length > 0) {
+        <ul aria-label="Historial de conciliaciones">
+          @for (periodo of reconPeriodos(); track periodo.id) {
+            <li>
+              <p>{{ periodo.fechaInicio.slice(0,7) }} · {{ periodo.estado }} · Saldo conciliado: {{ periodo.saldoConciliado }} {{ cuenta.moneda }} · Diferencia: {{ periodo.diferencia }} {{ cuenta.moneda }}</p>
+              @if (puedeCerrarPeriodo() && periodo.estado === 'EnProceso') {
+                <button mat-stroked-button type="button" [disabled]="ocupado() || periodo.diferencia !== 0" (click)="cambiarPeriodoConciliacion(periodo,false)">Cerrar período {{ periodo.fechaInicio.slice(0,7) }}</button>
+              }
+              @if (puedeReabrirPeriodo() && periodo.estado === 'Completada') {
+                <form (ngSubmit)="cambiarPeriodoConciliacion(periodo,true,motivoReapertura.value)">
+                  <mat-form-field><mat-label>Motivo de reapertura</mat-label><input matInput #motivoReapertura maxlength="240" required /></mat-form-field>
+                  <button mat-stroked-button type="submit" [disabled]="ocupado()">Reabrir período {{ periodo.fechaInicio.slice(0,7) }}</button>
+                </form>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (puedeCrear()) {
+        <form class="form-grid" aria-label="Abrir período de conciliación" (ngSubmit)="abrirPeriodoConciliacion(periodoMes.value,periodoInicial.valueAsNumber,periodoFinal.valueAsNumber)">
+          <mat-form-field><mat-label>Período</mat-label><input matInput #periodoMes type="month" required /></mat-form-field>
+          <mat-form-field><mat-label>Saldo inicial del extracto</mat-label><input matInput #periodoInicial type="number" min="0" step="0.01" required /></mat-form-field>
+          <mat-form-field><mat-label>Saldo final del extracto</mat-label><input matInput #periodoFinal type="number" min="0" step="0.01" required /></mat-form-field>
+          <button mat-raised-button type="submit" color="primary" [disabled]="ocupado() || reconLoading()">Abrir período</button>
+        </form>
       }
       @if (puedeImportar()) {
         <form class="form-grid" aria-label="Importar estado de cuenta" (ngSubmit)="importarEstadoCuenta(importKey.value, [{ fechaOperacion: importFecha.value, monto: importMonto.valueAsNumber, referenciaExterna: importReferencia.value, descripcion: importDescripcion.value, identificadorExternoTransaccion: importIdentificador.value }])">

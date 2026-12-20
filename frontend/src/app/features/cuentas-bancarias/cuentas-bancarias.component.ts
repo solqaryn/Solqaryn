@@ -59,6 +59,9 @@ interface RegistrarMatchesDto {
   matches: MatchDto[];
 }
 
+type PeriodoConciliacionVista = {id:number; cuentaBancariaId:number; estado:string; fechaInicio:string;
+  saldoInicialBanco:number; saldoFinalBanco:number; saldoConciliado:number; diferencia:number};
+
 @Component({
   selector: 'app-cuentas-bancarias',
   standalone: true,
@@ -102,6 +105,8 @@ export class CuentasBancariasComponent implements OnInit {
   readonly mostrarFormulario = signal(false);
   readonly loading = signal(true);
   readonly submitting = signal(false);
+  readonly puedeCerrarPeriodo = () => this.contextoVigente() && this.permisos.puede('Finanzas','Cerrar');
+  readonly puedeReabrirPeriodo = () => this.contextoVigente() && this.permisos.puede('Finanzas','Reabrir');
   readonly puedeCrear = () => this.contextoVigente() && this.permisos.puede('Finanzas', 'Crear');
   readonly puedeImportar = () => this.contextoVigente() && this.permisos.puede('Finanzas', 'Importar');
   readonly puedeEditar = () => this.contextoVigente() && this.permisos.puede('Finanzas', 'Editar');
@@ -115,11 +120,14 @@ export class CuentasBancariasComponent implements OnInit {
   readonly reconError = signal<string | null>(null);
   readonly reconSuccess = signal(false);
   readonly reconEmpty = signal(false);
+  readonly reconPeriodos = signal<PeriodoConciliacionVista[]>([]);
+  readonly reconHistorialConsultado = signal(false);
+  readonly puedeVerConciliacion = () => this.contextoVigente() && this.permisos.puede('Finanzas','Ver');
   readonly reconSelectedAccount = signal<CuentaBancaria | null>(null);
   readonly reconMovementRows = signal<ImportacionMovimientoDto[]>([]);
   readonly reconMatchRows = signal<MatchDto[]>([]);
 
-  readonly ocupado = () => this.submitting() || this.reconSubmitting();
+  readonly ocupado = () => this.submitting() || this.reconSubmitting() || this.reconLoading();
 
   contextoVigente(): boolean {
     return !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Finanzas', 'Ver');
@@ -369,7 +377,7 @@ export class CuentasBancariasComponent implements OnInit {
   }
 
   seleccionarCuentaParaConciliacion(cuenta: CuentaBancaria): void {
-    if (this.ocupado() || this.mostrarFormulario() || (!this.puedeImportar() && !this.puedeCrear())) return;
+    if (this.ocupado() || this.mostrarFormulario() || !this.puedeVerConciliacion()) return;
     const actual = this.cuentas().find(c => c.id === cuenta.id);
     if (!actual) return;
     this.limpiarConciliacion();
@@ -381,12 +389,97 @@ export class CuentasBancariasComponent implements OnInit {
   }
 
   private limpiarConciliacion(): void {
+    this.reconPeriodos.set([]);
+    this.reconHistorialConsultado.set(false);
     this.reconSelectedAccount.set(null);
     this.reconError.set(null);
     this.reconSuccess.set(false);
     this.reconEmpty.set(false);
     this.reconMovementRows.set([]);
     this.reconMatchRows.set([]);
+  }
+
+  cargarPeriodos(): void {
+    const cuenta=this.reconSelectedAccount();
+    if (!cuenta || !this.http || !this.puedeVerConciliacion() || this.ocupado() || this.reconLoading()) return;
+    this.reconLoading.set(true);
+    this.reconError.set(null);
+    this.conciliacion = this.http.get<{items:PeriodoConciliacionVista[]}>(
+      `${environment.apiUrl}/conciliaciones-bancarias`,
+      {params:{cuentaBancariaId:cuenta.id,pageNumber:1,pageSize:25}})
+      .pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>this.reconLoading.set(false)))
+      .subscribe({
+        next:x=>{
+          if (!this.contextoVigente() || this.reconSelectedAccount()?.id!==cuenta.id) return;
+          if (!Array.isArray(x?.items) || x.items.some(v=>v.cuentaBancariaId!==cuenta.id)) {
+            this.reconError.set('No se pudo verificar el historial de esta cuenta.');
+            return;
+          }
+          this.reconPeriodos.set(x.items);
+          this.reconHistorialConsultado.set(true);
+        },
+        error:err=>{if(this.contextoVigente()&&this.reconSelectedAccount()?.id===cuenta.id)
+          this.reconError.set(this.extractErrorMessage(err,'No se pudo consultar el historial.'));}
+      });
+  }
+
+  abrirPeriodoConciliacion(periodo:string,inicial:number,final:number):void {
+    const cuenta=this.reconSelectedAccount();
+    if (!cuenta || !this.http || !this.puedeCrear() || this.ocupado() || this.reconLoading()) return;
+    const m=/^(\d{4})-(0[1-9]|1[0-2])$/.exec(periodo);
+    if (!m || ![inicial,final].every(v=>Number.isFinite(v)&&v>=0&&v<=99999999999999.99&&Math.abs(Math.round(v*100)-v*100)<1e-8)) {
+      this.reconError.set('Indicá el período y ambos saldos del extracto con dos decimales como máximo.');
+      return;
+    }
+    this.reconError.set(null);
+    this.reconSuccess.set(false);
+    this.reconSubmitting.set(true);
+    this.conciliacion=this.http.post<PeriodoConciliacionVista>(`${environment.apiUrl}/conciliaciones-bancarias/apertura-periodo`,
+      {cuentaBancariaId:cuenta.id,anio:Number(m[1]),mes:Number(m[2]),saldoInicialBanco:inicial,saldoFinalBanco:final})
+      .pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>this.reconSubmitting.set(false)))
+      .subscribe({
+        next:x=>{
+          if(!this.contextoVigente()||this.reconSelectedAccount()?.id!==cuenta.id)return;
+          if(x?.cuentaBancariaId!==cuenta.id||!Number.isSafeInteger(x?.id)){
+            this.reconError.set('No se pudo confirmar la apertura del período.');
+            return;
+          }
+          this.reconPeriodos.update(v=>[x,...v.filter(c=>c.id!==x.id)]);
+          this.reconSuccess.set(true);
+        },
+        error:err=>{if(this.contextoVigente()&&this.reconSelectedAccount()?.id===cuenta.id)
+          this.reconError.set(this.extractErrorMessage(err,'No se pudo abrir el período.'));}
+      });
+  }
+
+  cambiarPeriodoConciliacion(periodo:PeriodoConciliacionVista,reabrir:boolean,motivo=''):void {
+    const cuenta=this.reconSelectedAccount();
+    const motivoLimpio=motivo.trim();
+    if(!cuenta||!this.http||this.ocupado()||periodo.cuentaBancariaId!==cuenta.id||
+      !this.reconPeriodos().some(x=>x.id===periodo.id))return;
+    if(reabrir ? !this.puedeReabrirPeriodo()||periodo.estado!=='Completada'||!motivoLimpio||motivoLimpio.length>240
+               : !this.puedeCerrarPeriodo()||periodo.estado!=='EnProceso')return;
+    const p=/^(\d{4})-(0[1-9]|1[0-2])-/.exec(periodo.fechaInicio);
+    if(!p)return;
+    const accion=reabrir?'reapertura-periodo':'cierre-periodo';
+    const base={cuentaBancariaId:cuenta.id,anio:Number(p[1]),mes:Number(p[2]),
+      idempotencyKey:`${accion}-${periodo.id}`};
+    const dto=reabrir?{...base,motivoReapertura:motivoLimpio}:{...base,saldoFinalEstadoCuenta:periodo.saldoFinalBanco};
+    this.reconError.set(null);this.reconSuccess.set(false);this.reconSubmitting.set(true);
+    this.conciliacion=this.http.post<{exitoso:boolean;mensaje:string;diferenciasPendientes?:string[]}>(
+      `${environment.apiUrl}/conciliaciones-bancarias/${accion}`,dto)
+      .pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>this.reconSubmitting.set(false)))
+      .subscribe({
+        next:x=>{
+          if(!this.contextoVigente()||this.reconSelectedAccount()?.id!==cuenta.id)return;
+          if(x?.exitoso!==true){this.reconError.set(x?.mensaje||'No se confirmó la operación del período.');return;}
+          this.reconSuccess.set(true);
+          this.reconSubmitting.set(false);
+          this.cargarPeriodos();
+        },
+        error:err=>{if(this.contextoVigente()&&this.reconSelectedAccount()?.id===cuenta.id)
+          this.reconError.set(this.extractErrorMessage(err,'No se pudo actualizar el período.'));}
+      });
   }
 
   importarEstadoCuenta(idempotencyKey: string, movimientos: ImportacionMovimientoDto[]): void {
@@ -407,13 +500,26 @@ export class CuentasBancariasComponent implements OnInit {
       movimientos
     };
 
-    this.conciliacion = this.http.post<void>(`${environment.apiUrl}/conciliaciones-bancarias/importaciones-estado-cuenta`, dto)
+    this.conciliacion = this.http.post<{errores:string[];movimientosImportados:number;movimientosDuplicadosIgnorados:number}>(`${environment.apiUrl}/conciliaciones-bancarias/importaciones-estado-cuenta`, dto)
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.reconSubmitting.set(false)))
       .subscribe({
-        next: () => {
+        next: resultado => {
           if (!this.contextoVigente() || this.reconSelectedAccount()?.id !== cuenta.id) return;
+          if (!Array.isArray(resultado?.errores) || !Number.isSafeInteger(resultado?.movimientosImportados)) {
+            this.reconError.set('No se pudo confirmar la importación.');
+            return;
+          }
+          if (resultado.errores.length) {
+            this.reconError.set(resultado.errores[0]);
+            return;
+          }
+          if (!resultado.movimientosImportados) {
+            if (resultado.movimientosDuplicadosIgnorados > 0) this.reconError.set('El movimiento ya estaba importado; no se duplicó.');
+            else this.reconEmpty.set(true);
+            return;
+          }
           this.reconSuccess.set(true);
-          this.reconMovementRows.set(movimientos);
+          if(resultado.movimientosImportados===movimientos.length)this.reconMovementRows.set(movimientos);
           this.reconEmpty.set(movimientos.length === 0);
         },
         error: (err) => { if (this.contextoVigente() && this.reconSelectedAccount()?.id === cuenta.id) this.reconError.set(this.extractErrorMessage(err, 'Error al importar estado de cuenta.')); }
@@ -438,13 +544,19 @@ export class CuentasBancariasComponent implements OnInit {
       matches
     };
 
-    this.conciliacion = this.http.post<void>(`${environment.apiUrl}/conciliaciones-bancarias/matches`, dto)
+    this.conciliacion = this.http.post<{errores:string[];matchesExitosos:number}>(`${environment.apiUrl}/conciliaciones-bancarias/matches`, dto)
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.reconSubmitting.set(false)))
       .subscribe({
-        next: () => {
+        next: resultado => {
           if (!this.contextoVigente() || this.reconSelectedAccount()?.id !== cuenta.id) return;
+          if (!Array.isArray(resultado?.errores) || !Number.isSafeInteger(resultado?.matchesExitosos)) {
+            this.reconError.set('No se pudo confirmar la coincidencia.');
+            return;
+          }
+          if (resultado.errores.length) { this.reconError.set(resultado.errores[0]); return; }
+          if (!resultado.matchesExitosos) { this.reconEmpty.set(true); return; }
           this.reconSuccess.set(true);
-          this.reconMatchRows.set(matches);
+          if (resultado.matchesExitosos===matches.length) this.reconMatchRows.set(matches);
           this.reconEmpty.set(matches.length === 0);
         },
         error: (err) => { if (this.contextoVigente() && this.reconSelectedAccount()?.id === cuenta.id) this.reconError.set(this.extractErrorMessage(err, 'Error al registrar matches.')); }

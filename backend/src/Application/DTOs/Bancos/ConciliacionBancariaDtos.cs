@@ -93,3 +93,12 @@ public sealed record ReabrirPeriodoConciliacionResponseDto
     public bool Exitoso { get; init; }
     public string Mensaje { get; init; } = string.Empty;
 }
+
+public sealed record AbrirPeriodoConciliacionRequestDto
+{
+    public int CuentaBancariaId { get; init; }
+    public int Mes { get; init; }
+    public int Anio { get; init; }
+    public decimal? SaldoInicialBanco { get; init; }
+    public decimal? SaldoFinalBanco { get; init; }
+}

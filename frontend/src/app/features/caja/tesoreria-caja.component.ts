@@ -72,11 +72,12 @@ type SolicitudTraslado = {cajaSesionId:number;cuentaId:number;haciaBanco:boolean
               </select>
             </label>
             <label>Cuenta
-              <select [(ngModel)]="cuentaBanco" [disabled]="busy() || trasladoPendiente() !== null">
+              <select aria-label="Cuenta para traslado" [(ngModel)]="cuentaBanco" [disabled]="busy() || trasladoPendiente() !== null">
                 <option [ngValue]="null">Seleccionar cuenta</option>
                 @for (c of cuentasBanco(); track c.id) { <option [ngValue]="c.id">{{c.nombre}} ({{c.moneda}})</option> }
               </select>
             </label>
+            @if (!busy() && cuentasBanco().length === 0) { <p role="status">No hay cuentas activas para el traslado.</p> }
             <label>Importe <input type="number" min=".01" step=".01" [(ngModel)]="montoTraslado" [disabled]="busy() || trasladoPendiente() !== null"></label>
             <label>Referencia <input maxlength="100" [(ngModel)]="refTraslado" [disabled]="busy() || trasladoPendiente() !== null"></label>
             <button type="button" [disabled]="busy() || !trasladoPendiente() && (!cuentaBanco || !montoTraslado || !refTraslado.trim())"

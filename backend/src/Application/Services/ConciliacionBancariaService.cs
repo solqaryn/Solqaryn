@@ -1,3 +1,4 @@
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.DTOs.Bancos;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities.Bancos;
@@ -26,6 +27,53 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
         _operacionBancariaService = operacionBancariaService;
         _unitOfWork = unitOfWork;
         _auditoriaService = auditoriaService;
+    }
+
+    public async Task<ConciliacionBancariaResumenDto> AbrirPeriodoAsync(
+        AbrirPeriodoConciliacionRequestDto request, int usuarioId, CancellationToken cancellationToken = default)
+    {
+        static bool Valido(decimal m) => m>=0 && m<=9999999999999999.99m && decimal.Round(m,2)==m;
+        if (usuarioId<=0 || request.CuentaBancariaId<=0 || request.Mes is <1 or >12 ||
+            request.Anio is <2000 or >9998 || request.SaldoInicialBanco is not decimal inicial ||
+            request.SaldoFinalBanco is not decimal final || !Valido(inicial) || !Valido(final))
+            throw new BusinessRuleException("Indique una cuenta activa, período y saldos del extracto válidos.");
+        var inicio=new DateTime(request.Anio,request.Mes,1,0,0,0,DateTimeKind.Utc);
+        var fin=inicio.AddMonths(1).AddDays(-1);
+        static ConciliacionBancariaResumenDto Resumen(ConciliacionBancaria c) => new()
+        {
+            Id=c.Id, CuentaBancariaId=c.CuentaBancariaId, Estado=c.Estado.ToString(), FechaInicio=c.FechaInicio,
+            FechaFin=c.FechaFin, SaldoInicialBanco=c.SaldoInicialBanco, SaldoFinalBanco=c.SaldoFinalBanco,
+            SaldoConciliado=c.SaldoConciliado,Diferencia=c.Diferencia
+        };
+        ConciliacionBancariaResumenDto? resultado=null;
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            if (!await _conciliacionRepo.BloquearCuentaActivaParaAperturaAsync(request.CuentaBancariaId,cancellationToken))
+                throw new BusinessRuleException("La cuenta activa no está disponible en la empresa autorizada.");
+            var activa=await _conciliacionRepo.GetActivaByCuentaAsync(request.CuentaBancariaId,cancellationToken);
+            if (activa is not null)
+            {
+                if (activa.FechaInicio==inicio && activa.FechaFin==fin &&
+                    activa.SaldoInicialBanco==inicial && activa.SaldoFinalBanco==final)
+                {
+                    resultado=Resumen(activa);
+                    return;
+                }
+                throw new BusinessRuleException("Ya existe una conciliación activa con otro período o saldos.");
+            }
+            if (await _conciliacionRepo.GetByPeriodoAsync(request.CuentaBancariaId,request.Mes,request.Anio,cancellationToken) is not null)
+                throw new BusinessRuleException("El período ya tiene historial. Use la reapertura autorizada cuando corresponda.");
+            var creada=new ConciliacionBancaria(request.CuentaBancariaId,inicio,fin,inicial,final);
+            await _conciliacionRepo.AddAsync(creada,cancellationToken);
+            await _conciliacionRepo.SaveChangesAsync(cancellationToken);
+            if (_auditoriaService is null)
+                throw new InvalidOperationException("La apertura del período requiere auditoría.");
+            await _auditoriaService.RegistrarEstrictoAsync(ModuloSistema.Finanzas,AccionPermiso.Crear,
+                "Apertura de período de conciliación bancaria.",creada.Id,"ConciliacionBancaria",
+                valoresNuevos:new {request.CuentaBancariaId,request.Mes,request.Anio,UsuarioId=usuarioId});
+            resultado=Resumen(creada);
+        });
+        return resultado ?? throw new InvalidOperationException("No se pudo recuperar el período confirmado.");
     }
 
     public async Task<ImportarEstadoCuentaResponseDto> ImportarEstadoCuentaAsync(ImportarEstadoCuentaRequestDto request, int usuarioId, CancellationToken cancellationToken = default)

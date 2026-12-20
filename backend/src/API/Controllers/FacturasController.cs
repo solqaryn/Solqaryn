@@ -225,8 +225,9 @@ public class FacturasController : ControllerBase
 
     private int? ObtenerUsuarioId()
     {
-        var valor = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return int.TryParse(valor, out var id) ? id : null;
+        // El token de Solqaryn usa sub para el nombre de usuario, no su clave numérica.
+        var valor = User.FindFirstValue("id") ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return int.TryParse(valor, out var id) && id > 0 ? id : null;
     }
 
     private string? ObtenerNombreUsuario() =>

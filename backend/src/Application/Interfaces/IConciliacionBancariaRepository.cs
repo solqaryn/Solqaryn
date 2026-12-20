@@ -2,6 +2,7 @@ using Solqaryn.Domain.Entities.Bancos;
 namespace Solqaryn.Application.Interfaces;
 public interface IConciliacionBancariaRepository
 {
+    Task<bool> BloquearCuentaActivaParaAperturaAsync(int cuentaBancariaId, CancellationToken cancellationToken = default);
     Task<ConciliacionBancaria?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<ConciliacionBancaria?> GetByPeriodoAsync(int cuentaBancariaId, int mes, int anio, CancellationToken cancellationToken = default);
     Task<ConciliacionBancaria?> GetActivaByCuentaAsync(int cuentaBancariaId, CancellationToken cancellationToken = default);

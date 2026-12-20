@@ -24,6 +24,24 @@ public class ConciliacionBancariaController : ControllerBase
         int.TryParse(User.FindFirstValue("id"), out usuarioId) &&
         usuarioId > 0 && User.Identity?.IsAuthenticated == true;
 
+    [HttpGet]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Ver)]
+    public async Task<IActionResult> Listar([FromQuery] ConciliacionBancariaFilterDto filtro,CancellationToken cancellationToken)
+    {
+        if (!TryGetUsuarioId(out _)) return Unauthorized();
+        if (filtro.PageNumber<1 || filtro.PageSize is <1 or >50 || filtro.PageNumber>10000)
+            return BadRequest();
+        return Ok(await _service.GetConciliacionesAsync(filtro,cancellationToken));
+    }
+
+    [HttpPost("apertura-periodo")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Crear)]
+    public async Task<IActionResult> AbrirPeriodo([FromBody] AbrirPeriodoConciliacionRequestDto dto,CancellationToken cancellationToken)
+    {
+        if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+        return Ok(await _service.AbrirPeriodoAsync(dto,usuarioId,cancellationToken));
+    }
+
     [HttpPost("importaciones-estado-cuenta")]
     [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Importar)]
     public async Task<IActionResult> ImportarEstadoCuenta([FromBody] ImportarEstadoCuentaRequestDto dto, CancellationToken cancellationToken)

@@ -4,6 +4,7 @@ namespace Solqaryn.Application.Interfaces;
 
 public interface IConciliacionBancariaService
 {
+    Task<ConciliacionBancariaResumenDto> AbrirPeriodoAsync(AbrirPeriodoConciliacionRequestDto request, int usuarioId, CancellationToken cancellationToken = default);
     Task<ImportarEstadoCuentaResponseDto> ImportarEstadoCuentaAsync(ImportarEstadoCuentaRequestDto request, int usuarioId, CancellationToken cancellationToken = default);
     Task<ConciliarMovimientosResponseDto> ConciliarMovimientosAsync(ConciliarMovimientosRequestDto request, int usuarioId, CancellationToken cancellationToken = default);
     Task<SolicitarAjusteResponseDto> SolicitarAjusteAsync(SolicitarAjusteRequestDto request, int usuarioId, CancellationToken cancellationToken = default);
