@@ -86,12 +86,12 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'f3ada47d11587e25ca5f536013e4f1adcf067a8e'
+          test "$(git rev-parse HEAD^)" = '1cdc9717f3a6c8aa8076b91cedd4b82132902480'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-fn02-p7-despacho-factura.py' '.github/workflows/qa-fn02-p7-despacho-factura.yml')"
-          python3 -m py_compile '.github/qa/qa-fn02-p7-despacho-factura.py'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py' '.github/qa/qa-fn02-p7-despacho-factura.py' '.github/workflows/qa-fn02-p7-despacho-factura.yml')"
+          python3 -m py_compile '.github/qa/qa-fn02-p7-despacho-factura.py' '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py'
           echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -131,6 +131,7 @@ jobs:
           cache: true
           cache-dependency-path: backend/**/*.csproj
       - name: Preparar API y MySQL aislado
+        id: api
         working-directory: backend
         shell: bash
         env:
@@ -176,3 +177,10 @@ jobs:
           SOLQARYN_P3_API_FIXTURE: '1'
           SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
         run: python3 '.github/qa/qa-fn02-p7-despacho-factura.py'
+      - name: Verificar cuarentena sin tocar el expediente principal
+        if: ${{ always() && steps.api.outcome == 'success' }}
+        env:
+          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          SOLQARYN_P3_API_FIXTURE: '1'
+          SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
+        run: python3 '.github/qa/qa-fn02-p7-cuarentena-proyeccion.py'

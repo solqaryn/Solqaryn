@@ -327,6 +327,12 @@ print("QA_FN02_P7_MISMO_EXPEDIENTE_COMPLETO=PASS retorno_nota_aplicacion_reversi
 
 # Contraste independiente: directa, impuestos, descuento, redondeo y devolución total acumulada.
 dc,dp,dv,dw=seed(B,tag+"D")
+# La venta usa el precio publicado del catálogo, no el valor enviado por el cliente.
+sql(f"""START TRANSACTION;
+UPDATE Productos SET Precio=100.05 WHERE Id={dp} AND EmpresaId={B} AND BINARY Nombre='{tag}D';
+UPDATE ProductoVariantes SET Precio=100.05 WHERE Id={dv} AND EmpresaId={B} AND ProductoId={dp} AND BINARY Sku='{tag}D';
+COMMIT;""")
+assert Decimal(sql(f"SELECT Precio FROM ProductoVariantes WHERE Id={dv} AND EmpresaId={B};"))==Decimal("100.05")
 metodo="QA_FISCAL_"+tag
 api(B,"/metodos-pago","MEDIO_DIRECTA",{"codigo":metodo,"nombre":metodo,"tipo":"Efectivo","activo":True,"orden":0,
     "requiereReferencia":False,"requiereBanco":False,"permiteCambio":False},(200,201))
@@ -340,7 +346,7 @@ buy=integer(api(B,"/compras","ENTRADA_DIRECTA_FISCAL",{"proveedorNombre":"QA "+t
 api(B,f"/compras/{buy}/confirmar","STOCK_DIRECTA_FISCAL",{})
 vdoc=api(B,"/ventas","DIRECTA_FISCAL",{"clienteId":dc,"metodoPago":metodo,"estadoPago":"Pendiente",
     "codigoPromocional":promo,"envioExonerado":True,"motivoExoneracionEnvio":"QA retiro",
-    "detalles":[{"productoId":dp,"productoVarianteId":dv,"almacenId":dw,"cantidad":3,"precioUnitario":100.05}]},(200,201))
+    "detalles":[{"productoId":dp,"productoVarianteId":dv,"almacenId":dw,"cantidad":3,"precioUnitario":100.04}]},(200,201))
 vd=integer(vdoc["id"])
 api(B,f"/ventas/{vd}/confirmar","DIRECTA_FISCAL_CONFIRMADA",{})
 fd=number(f"SELECT Id FROM Facturas WHERE EmpresaId={B} AND VentaId={vd};")
@@ -350,6 +356,7 @@ assert (df["moneda"],df["subtotal"],df["descuento"],df["impuesto"],df["total"])=
 expect=Decimal("333.65")
 assert sql(f"SELECT CONCAT_WS(':',Moneda,Subtotal,Descuento,Impuesto,Total) FROM Facturas WHERE Id={fd} AND EmpresaId={B};")=="HNL:300.15:10.02:43.52:333.65"
 assert sum(x["totalLinea"] for x in df["detalles"])==expect
+assert tuple((x["cantidad"],x["precioUnitario"]) for x in df["detalles"])==((3,Decimal("100.05")),)
 stock(B,dv,dw,7,0)
 body={"monto":float(expect),"saldoEsperado":float(expect),"metodoPago":metodo,"claveIdempotencia":str(uuid4()),"referencia":tag+" TOTAL"}
 assert api(B,f"/facturas/{fd}/pagos","COBRO_TOTAL_DIRECTA",body)["saldoPendiente"]==0
