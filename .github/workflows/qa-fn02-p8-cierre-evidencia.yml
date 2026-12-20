@@ -1,0 +1,89 @@
+name: QA-FN-02 P8 - Conciliación final de evidencia
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p8-cierre-evidencia.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e2175e0e2c273dee2a1b97ffdcd7f46f24098a57' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: qa-p8-fixture-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar el candidato exacto con sus pruebas y actas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn02-p8-cierre-evidencia.yml'
+          test "$(git diff --name-only 'e3225076b26cf67364ccebdbdce734164b73315f' HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn02-p7-expediente-live.yml' '.github/workflows/qa-fn02-p8-cierre-evidencia.yml' 'docs/evidencias/QA_FN_02_P7_CIERRE_QA_2026-12-20.md')"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          base='repos/solqaryn/Solqaryn/actions/runs'
+          for run in 50690168713 50690168506 50690168474; do
+            gh api "$base/$run" | jq -e '.head_branch=="qa" and .head_sha=="e3225076b26cf67364ccebdbdce734164b73315f" and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api "$base/50690168713/jobs?per_page=100" | jq -e '
+            ([.jobs[] | select(.name|startswith("sweep / Rutas y tema")) | .conclusion] == ["success","success","success","success"]) and
+            ([.jobs[] | select(.name=="verify-required-closure") | .conclusion] == ["success"]) and
+            ([.jobs[] | select(.name=="ci / Backend Release y pruebas" or .name=="ci / Frontend producción y routing" or .name=="ci / Higiene y scope") | .conclusion] == ["success","success","success"])' >/dev/null
+          gh api "$base/50695410368" | jq -e '.head_branch=="qa" and .head_sha=="7ef9702e08f37a6d3d652c84a8e87813e3b25d9f" and .status=="completed" and .conclusion=="success"' >/dev/null
+          for n in 1 2 3 4 5 6 7; do
+            mapfile -t doc < <(find docs/evidencias -maxdepth 1 -name "QA_FN_02_P${n}_CIERRE_QA_*.md")
+            test "${#doc[@]}" = 1 && test -s "${doc[0]}"
+          done
+          echo QA_FN02_P8_CI_Y_ACTAS_CAUSALES=PASS
+      - name: Verificar despliegue servido sin escrituras
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 35 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/render-identity" -o "$RUNNER_TEMP/render-status" https://solqaryn.onrender.com/health
+          curl -fsS --max-time 35 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-identity" -o "$RUNNER_TEMP/qa-status" https://solqarynqa-nu.vercel.app/api/health
+          curl -fsS --max-time 35 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          sha="e3225076b26cf67364ccebdbdce734164b73315f"
+          def headers(name):
+              return {l.split(":",1)[0].lower():l.split(":",1)[1].strip() for l in Path(os.environ["RUNNER_TEMP"],name).read_text().splitlines() if ":" in l}
+          assert headers("render-identity")["x-solqaryn-backend-commit"]==sha
+          observed=headers("qa-identity")
+          assert observed["x-solqaryn-backend-commit"]==observed["x-solqaryn-frontend-commit"]==sha
+          assert observed["x-solqaryn-environment"]=="QA"
+          print("QA_FN02_P8_DEPLOY_IDENTIDAD_Y_READINESS=PASS")
+          PY
+      - name: Confirmar revocación y esquema en sólo lectura
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          [[ "$MYSQL_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          test -n "$DB_PASSWORD"
+          q(){
+            MYSQL_PWD="$DB_PASSWORD" docker exec -i -e MYSQL_PWD "$MYSQL_CONTAINER" mysql --protocol=TCP --ssl-mode=REQUIRED \
+              --init-command='SET SESSION TRANSACTION READ ONLY' --batch --skip-column-names -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" -e "$1"
+          }
+          test "$(q "SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1),@@session.transaction_read_only);")" = solqaryn_qa:solqaryn_qa_user:1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261220154434_QaTesoreriaP5';")" = 1
+          test "$(q "SELECT COUNT(*) FROM Usuarios WHERE BINARY NombreUsuario IN ('qafn2p7ab50693923312','qafn2p7ab50694305905','qafn2p7ab50694754692','qafn2p7ab50695231517') AND Activo=1;")" = 0
+          test "$(q "SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE BINARY u.NombreUsuario IN ('qafn2p7ab50693923312','qafn2p7ab50694305905','qafn2p7ab50694754692','qafn2p7ab50695231517') AND m.Activa=1;")" = 0
+          echo QA_FN02_P8_REVOCACION_VERIFICADA_SIN_ESCRITURAS=PASS
