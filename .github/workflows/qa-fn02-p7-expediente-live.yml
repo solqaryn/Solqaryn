@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   expediente:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a6c7622bf2a026f2c303c4c82e6ae0df8eae294f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '72fc791131f79442c4c42c70a76b54d34b117136' && github.run_attempt == 1
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -285,8 +285,17 @@ jobs:
               prep=number(f"SELECT Id FROM PreparacionesPedidoVenta WHERE PedidoVentaId={pedido};")
               venta=number(f"SELECT VentaId FROM ReservasInventario WHERE EmpresaId={A} AND PedidoVentaId={pedido};")
               factura=number(f"SELECT Id FROM Facturas WHERE VentaId={venta} AND EmpresaId={A};")
-              ret=number(f"SELECT Id FROM DevolucionesCliente WHERE VentaId={venta} AND FacturaId={factura} AND EmpresaId={A};")
-              nota=number(f"SELECT NotaCreditoClienteId FROM EmisionesNotasCreditoCliente WHERE EmpresaId={A} AND FacturaOrigenId={factura} AND VentaOrigenId={venta} AND DevolucionClienteId={ret} AND AnuladaUtc IS NOT NULL;")
+              # La titularidad del retorno se acredita por su factura, venta y emisión;
+              # DevolucionesCliente no tiene EmpresaId físico.
+              vinculo=sql(f"""SELECT e.NotaCreditoClienteId,e.DevolucionClienteId FROM EmisionesNotasCreditoCliente e
+                JOIN Facturas f ON f.Id=e.FacturaOrigenId AND f.VentaId=e.VentaOrigenId AND f.EmpresaId=e.EmpresaId
+                WHERE e.EmpresaId={A} AND e.FacturaOrigenId={factura} AND e.VentaOrigenId={venta}
+                  AND e.DevolucionClienteId IS NOT NULL AND e.AnuladaUtc IS NOT NULL;""").split("\t")
+              assert len(vinculo)==2 and all(re.fullmatch(r"[1-9][0-9]*",n) for n in vinculo)
+              nota,ret=map(int,vinculo)
+              retorno=request(f"/devoluciones-clientes/{ret}","RELECTURA_RETORNO_PROPIO",token=token,tenant=A)
+              assert retorno["id"]==ret and retorno["ventaId"]==venta and retorno["facturaId"]==factura
+              request(f"/devoluciones-clientes/{ret}","RELECTURA_RETORNO_AJENO",token=token,tenant=B,codes=(403,404))
               directa=number(f"""SELECT f.Id FROM Facturas f JOIN VentaDetalles d ON d.VentaId=f.VentaId
                 JOIN ProductoVariantes v ON v.Id=d.ProductoVarianteId AND v.EmpresaId=f.EmpresaId
                 WHERE f.EmpresaId={A} AND BINARY v.Sku='{contraste}' AND f.Total=333.65 AND f.SaldoPendiente=0;""")
