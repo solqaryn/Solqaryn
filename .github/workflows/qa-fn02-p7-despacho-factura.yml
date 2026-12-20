@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'bad526dc1ba6d32c117354b37e3bf8d5e9b07a67'
+          test "$(git rev-parse HEAD^)" = 'd5158c746db516c3ec9b2b01151e2d09aa418315'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
@@ -98,7 +98,7 @@ jobs:
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
-      - name: Ensayar corrección de rechazo de despacho sin publicarla en aplicación
+      - name: Ensayar dos correcciones sin publicar cambios de aplicación
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -110,8 +110,14 @@ jobs:
              '            catch (InvalidOperationException ex)\n            {\n                throw new BusinessRuleException(ex.Message);\n            }')
           assert s.count(a)==1
           p.write_text(s.replace(a,b))
+          p=Path('backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')
+          s=p.read_text()
+          a='            factura.Estado == EstadoFactura.Emitida);'
+          b='            (factura.Estado is EstadoFactura.Emitida or EstadoFactura.ParcialmentePagada));'
+          assert s.count(a)==1
+          p.write_text(s.replace(a,b))
           PY
-          test "$(git diff --name-only)" = 'backend/src/Application/Services/PreparacionPedidoVentaService.cs'
+          test "$(git diff --name-only | LC_ALL=C sort)" = "$(printf '%s\n' 'backend/src/Application/Services/PreparacionPedidoVentaService.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')"
           git diff --check
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:

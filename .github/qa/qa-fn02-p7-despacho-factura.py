@@ -259,7 +259,8 @@ for etapa in ("COBRO_PARCIAL","COBRO_REINTENTO"):
     assert pagada["saldoPendiente"]==total-40
 assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={fid} AND Monto=40;")==1
 api(B,f"/facturas/{fid}","FACTURA_AJENA",codes=(403,404))
-assert api(A,f"/facturas/{fid}","LECTURA_SALDO_MISMO_EXPEDIENTE")["saldoPendiente"]==total-40
+parcial=api(A,f"/facturas/{fid}","LECTURA_SALDO_MISMO_EXPEDIENTE")
+assert parcial["saldoPendiente"]==total-40 and parcial["estado"] in (4,"ParcialmentePagada"),(parcial["estado"],parcial["saldoPendiente"])
 print("QA_FN02_P7_COTIZACION_PEDIDO_RESERVA_DESPACHO_FACTURA_COBRO=PASS mismo_expediente costo_original pago_unico",flush=True)
 
 # Mismo pedido despachado: retorno de la misma serie y nota vinculada.
