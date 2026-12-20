@@ -127,6 +127,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
     throw new InvalidOperationException("Costeo requires the authorized exact QA migration path; generic adoption is refused.");
 if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTrazabilidadComercialSchema.MigrationId))
     throw new InvalidOperationException("Trazabilidad comercial requiere la migración QA exacta autorizada, no adopción genérica.");
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains("20261220154434_QaTesoreriaP5"))
+    throw new InvalidOperationException("Tesorería P5 requiere migración QA exacta autorizada, no adopción genérica.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 
