@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   migracion-local:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1e23c4419369bff99a3f7095f77bc5b11231ea6c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd8fac8f5e7adf0126268a2ce804c6cf979a276aa'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     services:
@@ -84,3 +84,15 @@ jobs:
           test "$before" = "$after"
           test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='$nombre'")" = 1
           echo "QA_FN02_P5_MIGRACION_LOCAL=PASS $nombre sin_cambios_compartidos"
+          python3 - "${files[0]}" "$nombre" <<'PY'
+          from pathlib import Path
+          import base64,subprocess,sys
+          f=Path(sys.argv[1])
+          print("QA_P5_MIGRATION_FILE="+str(f))
+          print("QA_P5_MIGRATION_NAME="+sys.argv[2])
+          for label,raw in [
+              ("MIGRATION",f.read_bytes()),
+              ("SNAPSHOT",subprocess.check_output(["git","diff","--","src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs"]))]:
+              data=base64.b64encode(raw).decode()
+              for i in range(0,len(data),5000): print("QA_P5_"+label+"_PART "+str(i//5000)+" "+data[i:i+5000])
+          PY
