@@ -278,6 +278,7 @@ stock(A,va,wa,1,0)
 saldo_publico(1,0,"SALDO_RESTITUIDO_DE_LA_MISMA_SERIE")
 reingreso=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND DevolucionClienteId={rid} AND ProductoVarianteId={va} AND AlmacenId={wa} AND Cantidad=1;")
 assert Decimal(sql(f"SELECT SUM(Cantidad*CostoUnitario) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId={reingreso};"))==100
+assert number(f"SELECT COUNT(*) FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} AND Etapa=9 AND MovimientoInventarioId={reingreso};")==1
 assert api(A,f"/facturas/{fid}","RETORNO_NO_ES_REEMBOLSO")["saldoPendiente"]==total-40
 credito=total-40
 nota=api(A,"/notas-credito-cliente","NOTA_DE_LA_MISMA_FACTURA",
@@ -312,6 +313,7 @@ api(A,ruri+"/anular","RETORNO_LIBERADO",{"motivo":"QA P7 conservar historial"})
 api(A,ruri+"/anular","REINTENTO_RETIRAR_REINGRESO",{"motivo":"QA P7 conservar historial"})
 stock(A,va,wa,0,0)
 saldo_publico(0,0,"RETORNO_REVERTIDO_MISMA_SERIE")
+assert number(f"SELECT COUNT(*) FROM TransicionesTrazabilidadComercial WHERE EmpresaId={A} AND PartidaTrazabilidadComercialId={pta} AND Etapa=10;")==1
 assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={A} AND DevolucionClienteId={rid};")==2
 pagoid=number(f"SELECT Id FROM FacturaPagos WHERE FacturaId={fid} AND BINARY Referencia='{tag} PARCIAL';")
 api(A,f"/facturas/{fid}/pagos/{pagoid}/anular","REVERSO_DEL_COBRO",{"motivo":"QA P7 mismo expediente"})

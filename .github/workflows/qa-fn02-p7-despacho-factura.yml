@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'd5158c746db516c3ec9b2b01151e2d09aa418315'
+          test "$(git rev-parse HEAD^)" = 'f3ada47d11587e25ca5f536013e4f1adcf067a8e'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet ee997ec0eaa18ec1fc2113dcd1154a97af62af48 HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
@@ -98,7 +98,7 @@ jobs:
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
-      - name: Ensayar dos correcciones sin publicar cambios de aplicación
+      - name: Ensayar correcciones de despacho, elegibilidad y saldo trazable
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -116,8 +116,14 @@ jobs:
           b='            (factura.Estado is EstadoFactura.Emitida or EstadoFactura.ParcialmentePagada));'
           assert s.count(a)==1
           p.write_text(s.replace(a,b))
+          p=Path('backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs')
+          s=p.read_text()
+          a='WHEN e.Etapa IN (5, 8) THEN e.Cantidad'
+          b='WHEN e.Etapa IN (4, 6, 7) THEN -e.Cantidad'
+          assert s.count(a)==s.count(b)==1
+          p.write_text(s.replace(a,'WHEN e.Etapa IN (5, 8, 9) THEN e.Cantidad').replace(b,'WHEN e.Etapa IN (4, 6, 7, 10) THEN -e.Cantidad'))
           PY
-          test "$(git diff --name-only | LC_ALL=C sort)" = "$(printf '%s\n' 'backend/src/Application/Services/PreparacionPedidoVentaService.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')"
+          test "$(git diff --name-only | LC_ALL=C sort)" = "$(printf '%s\n' 'backend/src/Application/Services/PreparacionPedidoVentaService.cs' 'backend/src/Infrastructure/Services/ConsultaTrazabilidadComercial.cs' 'backend/src/Infrastructure/Services/DevolucionClienteOperacionFisica.cs')"
           git diff --check
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
