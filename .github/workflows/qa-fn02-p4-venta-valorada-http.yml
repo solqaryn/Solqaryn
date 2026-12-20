@@ -1,0 +1,211 @@
+name: QA-FN-02 P4 - Venta valorada y liberación de crédito
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn02-p4-venta-valorada-http.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn02-p4-venta-valorada-http
+  cancel-in-progress: false
+jobs:
+  esquema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c060afcb72c2946daca579d1fced572694c0684'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 21
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y fixture local exacto
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = '1c060afcb72c2946daca579d1fced572694c0684'
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
+          p="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n::add-mask::%s\n' "$p" "$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$p" "$p" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Crear esquema fresco solo en MySQL descartable
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          dotnet build src/API/Solqaryn.API.csproj --configuration Release
+      - name: Iniciar solo la API local con activación de fixture
+        working-directory: backend
+        env:
+          SOLQARYN_P1_API_FIXTURE: '1'
+          SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
+        run: |
+          set -euo pipefail
+          export Database__ApplyMigrationsOnStartup=true
+          export SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa
+          dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/p2-api.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 70); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health >/dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready >/dev/null; then exit 0; fi
+            kill -0 "$pid" || break
+            sleep 2
+          done
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$RUNNER_TEMP/p2-api.log" | grep -Eiv 'password|bearer|authorization|connectionstring|token=' | tail -n 30 || true
+          exit 1
+      - name: Verificar origen, destino, notas y reversión valorada por HTTP
+        env:
+          P3_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          SOLQARYN_P3_API_FIXTURE: '1'
+          SOLQARYN_FN02_P2_LOCAL_FIXTURE: '1'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path('.github/qa/qa-fn02-p2-venta-directa-http.py').read_text()
+          marker='sucursal=number(f"SELECT SucursalId FROM Almacenes WHERE Id={almacen};")'
+          assert source.count(marker)==1
+          source=source.split(marker,1)[0]
+          source=source.replace('"/devoluciones-clientes"}:', '"/devoluciones-clientes", "/notas-credito-cliente"}:')
+          body=r'''
+          from uuid import uuid4
+          denied=(400,409,422)
+          def fotografia(t, venta, factura, variante, almacen):
+              return (
+                  sql(f"SELECT Estado,EstadoPago,CostoTotal FROM Ventas WHERE EmpresaId={t} AND Id={venta};"),
+                  sql(f"SELECT Estado,SaldoPendiente,TotalPagado,TotalCreditoAplicado FROM Facturas WHERE EmpresaId={t} AND Id={factura};"),
+                  sql(f"SELECT Tipo,Estado,Monto FROM MovimientosFinancieros WHERE EmpresaId={t} AND VentaId={venta} ORDER BY Id;"),
+                  sql(f"SELECT Estado FROM ReservasInventario WHERE EmpresaId={t} AND VentaId={venta};"),
+                  sql(f"SELECT StockFisico,StockReservado FROM ExistenciasVariante WHERE EmpresaId={t} AND ProductoVarianteId={variante} AND AlmacenId={almacen};"),
+                  sql(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={t} AND VentaId={venta};")
+              )
+          def anular(t,v,label,codes=(200,)):
+              return api(t,f"/ventas/{v}/anular",label,{"motivoAnulacion":"QA P4 conciliación comercial"},codes)
+          def factura_estado(t,f,label,estado,codes):
+              return api(t,f"/facturas/{f}/estado",label,{"estado":estado,"motivo":"QA P4 revisión"},codes)
+          def saldo(t,f,fisico,cobrado,credito):
+              d=api(t,f"/facturas/{f}","LEER_FACTURA_P4")
+              assert tuple(Decimal(d[k]) for k in ("saldoPendiente","totalPagado","totalCreditoAplicado"))==(fisico,cobrado,credito)
+              cuentas=api(t,"/cuentas-por-cobrar","LEER_CXC_P4")
+              presentes=[x for x in cuentas if x["id"]==f]
+              if fisico: assert len(presentes)==1 and Decimal(presentes[0]["saldoPendiente"])==fisico
+              else: assert not presentes
+          
+          
+          def venta_valorada(sufijo):
+              _,p,v,w=seed(A,tag+sufijo)
+              compra=api(A,"/compras","ENTRADA_"+sufijo,{"proveedorNombre":"QA P4 "+tag,"metodoPago":code,"estadoPago":"Pendiente",
+                  "detalles":[{"productoId":p,"productoVarianteId":v,"almacenId":w,"cantidad":10,"costoUnitario":100}]},(200,201))
+              api(A,f"/compras/{integer(compra['id'])}/confirmar","CONFIRMA_ENTRADA_"+sufijo,{})
+              venta=api(A,"/ventas","CREA_"+sufijo,{"clienteId":cliente,"metodoPago":code,"estadoPago":"Pendiente",
+                  "envioExonerado":True,"motivoExoneracionEnvio":"QA retiro",
+                  "detalles":[{"productoId":p,"productoVarianteId":v,"almacenId":w,"cantidad":2,"precioUnitario":160}]},(200,201))
+              idv=integer(venta["id"])
+              api(A,f"/ventas/{idv}/confirmar","CONFIRMA_"+sufijo,{})
+              idf=number(f"SELECT Id FROM Facturas WHERE EmpresaId={A} AND VentaId={idv};")
+              assert number(f"SELECT COUNT(*) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId IN (SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={idv} AND Causa=2);")>0
+              return idv,idf,p,v,w
+          
+          # La venta de origen y la receptora pertenecen al mismo cliente, no tienen efectivo y usan SKUs distintos.
+          ori=(vid,fid,producto,variante,almacen)
+          dest=venta_valorada("DEST")
+          def foto(s):
+              v,f,_,sku,w=s
+              return fotografia(A,v,f,sku,w)
+          def cxc(f):
+              return Decimal(api(A,f"/facturas/{f}","P4_VALORADA_SALDO")["saldoPendiente"])
+          def bloquear(s,etapa):
+              v,f,*_=s
+              a=foto(s)
+              anular(A,v,etapa+"_VENTA",denied)
+              factura_estado(A,f,etapa+"_FACTURA","Cancelada",denied)
+              assert foto(s)==a
+          def conciliar(s,cant,importe):
+              v,f,_,sku,w=s
+              stock(A,sku,w,cant,0)
+              mov=number(f"SELECT Id FROM MovimientosInventario WHERE EmpresaId={A} AND VentaId={v} AND Causa=6;")
+              assert costo(mov)==Decimal(importe)
+              saldo(A,f,Decimal(0),Decimal(0),Decimal(0))
+              assert number(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={A} AND VentaId={v};")==1
+              assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE EmpresaId={A} AND FacturaId={f};")==0
+          
+          valor=Decimal("25")
+          nota=api(A,"/notas-credito-cliente","BORRADOR_CRUZADO",{"facturaId":fid,"montoCredito":float(valor),"motivo":"QA P4 dos documentos"},(201,))
+          ruta=f"/notas-credito-cliente/{integer(nota['id'])}"
+          api(A,ruta+"/emitir","EMISION_ORIGEN",{})
+          bloquear(ori,"ORIGEN_CON_NOTA")
+          saldo_dest=cxc(dest[1])
+          ap=api(A,ruta+"/aplicaciones","APLICACION_A_OTRA_FACTURA",{"facturaId":dest[1],"importe":float(valor),"claveOperacion":str(uuid4())})
+          apl=integer(ap["aplicaciones"][-1]["id"])
+          assert cxc(dest[1])==saldo_dest-valor
+          bloquear(ori,"ORIGEN_DURANTE_APLICACION")
+          bloquear(dest,"DESTINO_DURANTE_APLICACION")
+          api(A,ruta+f"/aplicaciones/{apl}/revertir","REVERSO_APLICACION",{"motivo":"QA P4 restaurar destino"})
+          assert cxc(dest[1])==saldo_dest
+          assert Decimal(api(A,ruta,"SALDO_NOTA_RESTAURADO")["saldoAFavor"])==valor
+          bloquear(ori,"ORIGEN_AUN_BLOQUEADO")
+          anular(A,dest[0],"DESTINO_LIBERADO")
+          efecto=foto(dest)
+          anular(A,dest[0],"DESTINO_REINTENTO")
+          assert foto(dest)==efecto
+          conciliar(dest,10,200)
+          api(A,ruta+"/anular","ANULACION_NOTA_ORIGEN",{"motivo":"QA P4 liberar origen"})
+          anular(A,ori[0],"ORIGEN_LIBERADO")
+          conciliar(ori,20,1440)
+          print("QA_FN02_P4_CREDITO_ORIGEN_DESTINO=PASS destino_primero=1 origen_despues=1 costos_originales=1 cxc_conciliada=1",flush=True)
+          
+          abonada=venta_valorada("ABONO")
+          vf,ff,*_=abonada
+          antes=cxc(ff)
+          par=api(A,f"/facturas/{ff}/pagos","PAGO_CLIENTE_P4_SINTETICO",{"monto":20,"saldoEsperado":float(antes),"metodoPago":code,"claveIdempotencia":str(uuid4())})
+          pid=integer(par["pagos"][-1]["id"])
+          bloquear(abonada,"DIRECTA_CON_PAGO")
+          api(A,f"/facturas/{ff}/pagos/{pid}/anular","REVERSO_PAGO_DIRECTA",{"motivo":"QA P4"})
+          assert cxc(ff)==antes
+          foto_revertida=foto(abonada)
+          anular(A,vf,"DIRECTA_CON_HISTORIAL_DE_PAGO_REVERTIDO",denied)
+          assert foto(abonada)==foto_revertida
+          assert number(f"SELECT COUNT(*) FROM FacturaPagos WHERE EmpresaId={A} AND FacturaId={ff} AND Anulado=1;")==1
+          print("QA_FN02_P4_VALORADA_COBROS=PASS con_cobro=1 revertido_con_historial=1 sin_delta=1",flush=True)
+          '''
+          Path('qa-p4-venta-valorada.py').write_text(source+body)
+          PY
+          python3 -m py_compile qa-p4-venta-valorada.py
+          if python3 qa-p4-venta-valorada.py; then exit 0; fi
+          grep -Ei 'exception|fail: Solqaryn.API.Middleware' "$RUNNER_TEMP/p2-api.log" |
+            grep -Eiv 'password|bearer|authorization|jwt|connectionstring|token=' | tail -n 25 || true
+          exit 1
