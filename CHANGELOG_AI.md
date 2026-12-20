@@ -1,5 +1,7 @@
 # CHANGELOG_AI
 
+- 2026-12-19 QA-FN-02 P4: la anulación histórica exige una factura y un ingreso conciliados sin cobro, restaura stock y Kardex una sola vez y cierra el saldo sin generar egreso. Las facturas anuladas o canceladas muestran saldo exigible cero sin borrar el historial. En venta valorada y pedido facturado, una nota interna con anulación acreditada y sin aplicaciones vigentes ya no bloquea incorrectamente; siguen los bloqueos de pagos, devoluciones y notas no conciliadas. Solo QA; sin migración ni ajuste de históricos.
+
 - 2026-12-19 QA-FN-02 P1: cierre desplegado en QA de venta/cobro/CxC y navegación (menú y filtros). CI 50494425281 y LIVE 50497143014 verdes; sin escrituras de negocio en QA ni cambios productivos. Evidencia: docs/evidencias/QA_FN_02_P1_CIERRE_QA_2026-12-19.md.
 
 - 2026-12-19 QA-FN-02 P1: el propietario autorizó recuperar el cierre del CI cancelado. Revalidar frontend y backend mediante el coordinador QA, conservando los cuatro barridos del CI anterior y la prueba de navegación ejecutada sobre el mismo código de aplicación. Sin cambios en lógica de CI, aplicación, esquema ni despliegue.

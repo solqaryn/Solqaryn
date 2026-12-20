@@ -433,7 +433,9 @@ public class FacturaService : IFacturaService
             MotivoAnulacion = p.MotivoAnulacion
         }).ToList();
         var totalPagado = pagos.Where(p => !p.Anulado).Sum(p => p.Monto);
-        var saldoPendiente = Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));
+        var cerrado = f.Estado is EstadoFactura.Anulada or EstadoFactura.Cancelada;
+        var saldoPendiente = cerrado ? 0m :
+            Math.Max(0, Math.Round(f.Total - totalPagado - f.TotalCreditoAplicado, 2, MidpointRounding.AwayFromZero));
 
         return new FacturaDto
         {
@@ -479,7 +481,7 @@ public class FacturaService : IFacturaService
             Total = f.Total,
             TotalPagado = totalPagado,
             TotalCreditoAplicado = f.TotalCreditoAplicado,
-            EstadoLiquidacion = saldoPendiente == 0m && f.TotalCreditoAplicado > 0m ? "LiquidadaConCredito" : f.Estado.ToString(),
+            EstadoLiquidacion = !cerrado && saldoPendiente == 0m && f.TotalCreditoAplicado > 0m ? "LiquidadaConCredito" : f.Estado.ToString(),
             SaldoPendiente = saldoPendiente,
             MetodoPago = f.MetodoPagoNombreSnapshot ?? f.Venta?.MetodoPagoCatalogo?.Nombre ?? f.Venta?.MetodoPago.ToString() ?? string.Empty,
             EstadoPago = f.Venta?.EstadoPago.ToString() ?? string.Empty,

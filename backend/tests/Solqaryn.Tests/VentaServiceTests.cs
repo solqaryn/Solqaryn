@@ -189,22 +189,44 @@ public class VentaServiceTests
         Assert.Equal(4, facturaCreada.GeneradaPorUsuarioId);
     }
 
+    private (Factura Factura, MovimientoFinanciero Ingreso) PrepararDocumentosAnulacion(Venta venta)
+    {
+        venta.Estado = EstadoDocumento.Confirmada;
+        venta.EstadoPago = EstadoPago.Pendiente;
+        var factura = new Factura
+        {
+            Id = venta.Id, VentaId = venta.Id, NumeroFactura = "FAC-000001",
+            Estado = EstadoFactura.Emitida, Total = venta.Total, SaldoPendiente = venta.Total
+        };
+        var ingreso = new MovimientoFinanciero
+        {
+            VentaId = venta.Id, Tipo = TipoMovimientoFinanciero.Ingreso, Monto = venta.Total,
+            Categoria = CategoriaMovimientoFinanciero.Venta, Estado = EstadoMovimientoFinanciero.Pendiente,
+            EsAutomatico = true
+        };
+        _facturaRepoMock.Setup(r => r.GetByVentaIdAsync(venta.Id)).ReturnsAsync(factura);
+        _movFinRepoMock.Setup(r => r.GetByVentaIdAsync(venta.Id)).ReturnsAsync(ingreso);
+        return (factura, ingreso);
+    }
+
     [Fact]
     public async Task AnularAsync_Revierte_Stock_Y_Anula_Factura()
     {
         var producto = ProductoDePrueba(cantidad: 7);
         var venta = VentaDePrueba(cantidadDetalle: 3);
-        venta.Estado = EstadoDocumento.Confirmada;
-        var factura = new Factura { Id = 1, VentaId = 1, NumeroFactura = "FAC-000001", Estado = EstadoFactura.Emitida };
+        var (factura, ingreso) = PrepararDocumentosAnulacion(venta);
         PrepararBloqueos(venta, producto);
-        _facturaRepoMock.Setup(r => r.GetByVentaIdAsync(1)).ReturnsAsync(factura);
 
         var resultado = await _service.AnularAsync(1, "Cliente se arrepintió");
+        await _service.AnularAsync(1, "Cliente se arrepintió");
 
         Assert.Equal(10, producto.Cantidad);
         Assert.Equal("Anulada", resultado!.Estado);
         Assert.Equal(EstadoFactura.Anulada, factura.Estado);
         Assert.Equal("Cliente se arrepintió", factura.MotivoAnulacion);
+        Assert.Equal(0m, factura.SaldoPendiente);
+        Assert.Equal(EstadoMovimientoFinanciero.Anulado, ingreso.Estado);
+        _movFinRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Never);
         _movInvRepoMock.Verify(r => r.AddConOrigenTipadoAsync(
             It.Is<MovimientoInventario>(m => m.Causa == CausaMovimientoInventario.AnulacionVenta && m.Tipo == TipoMovimientoInventario.Entrada),
             It.Is<OrigenMovimientoInventario>(o => o.VentaId == venta.Id)), Times.Once);
@@ -216,13 +238,36 @@ public class VentaServiceTests
         var producto = ProductoDePrueba(cantidad: 8);
         var variante = new ProductoVariante { Id = 8, ProductoId = 1, Sku = "M185-BLK", Cantidad = 4, Activo = false };
         var venta = VentaDePrueba(cantidadDetalle: 2, varianteId: 8);
-        venta.Estado = EstadoDocumento.Confirmada;
+        PrepararDocumentosAnulacion(venta);
         PrepararBloqueos(venta, producto, variante);
 
         await _service.AnularAsync(1, "Anulación controlada");
 
         Assert.Equal(6, variante.Cantidad);
         Assert.Equal(10, producto.Cantidad);
+    }
+
+    [Fact]
+    public async Task AnularAsync_Historica_Abono_Activo_No_Muta_Existencias_O_Documentos()
+    {
+        var producto = ProductoDePrueba(cantidad: 7);
+        var venta = VentaDePrueba(cantidadDetalle: 3);
+        var (factura, ingreso) = PrepararDocumentosAnulacion(venta);
+        PrepararBloqueos(venta, producto);
+        venta.EstadoPago = EstadoPago.Parcial;
+        factura.TotalPagado = 10m;
+        factura.SaldoPendiente = 20m;
+        factura.Estado = EstadoFactura.ParcialmentePagada;
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.AnularAsync(venta.Id, "No revertir cobro"));
+        Assert.Equal(7, producto.Cantidad);
+        Assert.Equal(EstadoDocumento.Confirmada, venta.Estado);
+        Assert.Equal(EstadoFactura.ParcialmentePagada, factura.Estado);
+        Assert.Equal(20m, factura.SaldoPendiente);
+        Assert.Equal(EstadoMovimientoFinanciero.Pendiente, ingreso.Estado);
+        _movFinRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Never);
+        _movInvRepoMock.Verify(r => r.AddConOrigenTipadoAsync(
+            It.IsAny<MovimientoInventario>(), It.IsAny<OrigenMovimientoInventario>()), Times.Never);
     }
 
     [Fact]

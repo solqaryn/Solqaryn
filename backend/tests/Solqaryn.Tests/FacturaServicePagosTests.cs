@@ -13,6 +13,29 @@ namespace Solqaryn.Tests;
 
 public class FacturaServicePagosTests
 {
+    [Theory]
+    [InlineData(EstadoFactura.Anulada)]
+    [InlineData(EstadoFactura.Cancelada)]
+    public async Task FacturaCerrada_No_Reaparece_Como_Importe_Exigible(EstadoFactura estado)
+    {
+        var factura = CrearFactura(300m);
+        factura.Estado = estado;
+        factura.SaldoPendiente = 200m; // Dato histórico: la proyección no debe reactivar el saldo.
+        factura.TotalCreditoAplicado = 50m;
+        factura.Pagos.Add(new FacturaPago { Id = 10, Monto = 50m });
+        factura.Pagos.Add(new FacturaPago { Id = 11, Monto = 15m, Anulado = true });
+        var (service, _) = CrearServicio(factura);
+
+        var resultado = Assert.IsType<FacturaDto>(await service.GetByIdAsync(factura.Id));
+
+        Assert.Equal(0m, resultado.SaldoPendiente);
+        Assert.Equal(50m, resultado.TotalPagado);
+        Assert.Equal(50m, resultado.TotalCreditoAplicado);
+        Assert.Equal(estado.ToString(), resultado.EstadoLiquidacion);
+        Assert.Equal(2, resultado.Pagos.Count);
+        Assert.Equal(200m, factura.SaldoPendiente);
+    }
+
     [Fact]
     public async Task RegistrarPagoParcial_ActualizaSaldoYEstado()
     {

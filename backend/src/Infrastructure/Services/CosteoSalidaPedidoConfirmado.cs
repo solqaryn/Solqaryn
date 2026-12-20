@@ -40,9 +40,18 @@ public sealed class CosteoSalidaPedidoConfirmado(AppDbContext db) : ICosteoSalid
     {
         if (db.AuthorizedEmpresaId is not > 0 || db.Database.CurrentTransaction is null)
             throw new ForbiddenAccessException("La reversión requiere empresa autorizada y una transacción.");
-        if (await db.Set<NotaCreditoCliente>().AsNoTracking().AnyAsync(x => x.FacturaId == facturaId)
-            || await db.Set<DevolucionCliente>().AsNoTracking().AnyAsync(x => x.VentaId == ventaId))
-            throw new BusinessRuleException("La venta ya tiene devoluciones o notas de crédito; requiere conciliación.");
+        var empresa = db.AuthorizedEmpresaId!.Value;
+        // Conservar borradores/históricos no conciliados y devoluciones físicas.
+        // Una nota emitida solo deja de bloquear si consta su anulación interna y no hay aplicaciones vigentes.
+        var emisiones = db.Set<EmisionNotaCreditoCliente>().AsNoTracking().Where(x => x.EmpresaId == empresa);
+        var aplicaciones = db.Set<AplicacionNotaCreditoCliente>().AsNoTracking().Where(x => x.EmpresaId == empresa);
+        var notasSinConciliar = await db.Set<NotaCreditoCliente>().AsNoTracking()
+            .AnyAsync(n => n.FacturaId == facturaId &&
+                !emisiones.Any(e => e.NotaCreditoClienteId == n.Id && e.FacturaOrigenId == facturaId &&
+                    e.VentaOrigenId == ventaId && e.AnuladaUtc != null &&
+                    !aplicaciones.Any(ap => ap.EmisionId == e.Id && ap.RevertidaUtc == null)));
+        if (notasSinConciliar || await db.Set<DevolucionCliente>().AsNoTracking().AnyAsync(x => x.VentaId == ventaId))
+            throw new BusinessRuleException("La venta tiene devoluciones o notas de crédito sin conciliar.");
     }
 
     public async Task<ResultadoCosteoInventario> RevertirAsync(MovimientoInventario anulacion)

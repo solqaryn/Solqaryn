@@ -459,7 +459,6 @@ public partial class VentaService : IVentaService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new BusinessRuleException("El motivo de anulación es obligatorio.");
 
-        var anulaPedido = false;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
@@ -474,18 +473,31 @@ public partial class VentaService : IVentaService
             {
                 if (_costeoPedido is null)
                     throw new BusinessRuleException("La venta de un pedido requiere un flujo de reversión fiscal y física integrado.");
-                anulaPedido = true;
                 await AnularPedidoInternoFacturadoAsync(venta, motivo.Trim());
                 return;
             }
             if (_costeoPedido is not null && venta.Detalles.Any(d => d.AlmacenId.HasValue))
             {
-                anulaPedido = true; // La rama física registra auditoría estricta, incluido el replay.
                 await AnularVentaDirectaValoradaAsync(venta, motivo.Trim());
                 return;
             }
-            if (venta.Estado != EstadoDocumento.Confirmada)
-                throw new BusinessRuleException("Solo se pueden anular ventas confirmadas.");
+            if (_currentUser.UsuarioId is not int usuario || usuario <= 0)
+                throw new ForbiddenAccessException("La anulación requiere un usuario autorizado.");
+            var factura = await _facturaRepository.GetByVentaIdAsync(venta.Id)
+                ?? throw new BusinessRuleException("No se encontró la factura original de la venta.");
+            if (venta.Estado == EstadoDocumento.Anulada && factura.Estado == EstadoFactura.Anulada &&
+                venta.MotivoAnulacion == motivo.Trim())
+                return;
+            if (venta.Estado != EstadoDocumento.Confirmada || venta.EstadoPago != EstadoPago.Pendiente ||
+                factura.Estado is not (EstadoFactura.Emitida or EstadoFactura.Vencida) ||
+                factura.TotalPagado != 0m || factura.Pagos.Count != 0 ||
+                factura.SaldoPendiente != factura.Total || factura.Total != venta.Total || venta.CostoEnvio > 0m)
+                throw new BusinessRuleException("La reversión histórica solo admite una factura interna sin cobros, historial de pagos ni envíos.");
+            var ingreso = await _movimientoFinancieroRepository.GetByVentaIdAsync(venta.Id);
+            if (ingreso is null || !ingreso.EsAutomatico || ingreso.Tipo != TipoMovimientoFinanciero.Ingreso ||
+                ingreso.Categoria != CategoriaMovimientoFinanciero.Venta || ingreso.Estado != EstadoMovimientoFinanciero.Pendiente ||
+                ingreso.Monto != venta.Total)
+                throw new BusinessRuleException("No se acreditó el ingreso original pendiente para anular sin reembolso.");
 
             var demanda = venta.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
@@ -543,45 +555,31 @@ public partial class VentaService : IVentaService
                 });
             }
 
-            await _movimientoFinancieroRepository.AddAsync(new MovimientoFinanciero
-            {
-                Tipo = TipoMovimientoFinanciero.Egreso,
-                Categoria = CategoriaMovimientoFinanciero.Reversion,
-                Concepto = $"Reversión de venta anulada {venta.NumeroVenta}",
-                Monto = venta.Total,
-                Estado = EstadoMovimientoFinanciero.Pagado,
-                EsAutomatico = true,
-                ModuloOrigen = "Reversion",
-                ReferenciaId = venta.Id,
-                VentaId = venta.Id,
-                CreadoPorUsuarioId = _currentUser.UsuarioId,
-                CreadoPorNombreUsuario = _currentUser.NombreUsuario
-            });
+            ingreso.Estado = EstadoMovimientoFinanciero.Anulado;
+            _movimientoFinancieroRepository.Update(ingreso);
 
             venta.Estado = EstadoDocumento.Anulada;
             venta.AnuladoPorUsuarioId = _currentUser.UsuarioId;
             venta.AnuladoPorNombreUsuario = _currentUser.NombreUsuario;
             venta.FechaAnulacion = DateTime.UtcNow;
-            venta.MotivoAnulacion = motivo;
+            venta.MotivoAnulacion = motivo.Trim();
             _ventaRepository.Update(venta);
 
-            var factura = await _facturaRepository.GetByVentaIdAsync(venta.Id);
-            if (factura is not null)
-            {
-                factura.Estado = EstadoFactura.Anulada;
-                factura.FechaAnulacion = DateTime.UtcNow;
-                factura.AnuladaPorUsuarioId = _currentUser.UsuarioId;
-                factura.AnuladaPorNombreUsuario = _currentUser.NombreUsuario;
-                factura.MotivoAnulacion = motivo;
-                _facturaRepository.Update(factura);
-            }
+            factura.Estado = EstadoFactura.Anulada;
+            factura.FechaAnulacion = venta.FechaAnulacion;
+            factura.AnuladaPorUsuarioId = usuario;
+            factura.AnuladaPorNombreUsuario = _currentUser.NombreUsuario;
+            factura.MotivoAnulacion = motivo.Trim();
+            factura.SaldoPendiente = 0m;
+            _facturaRepository.Update(factura);
 
             await _ventaRepository.SaveChangesAsync();
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+                "Venta histórica anulada con reposición y sin egreso.", venta.Id, nameof(Venta),
+                valoresNuevos: new { FacturaId = factura.Id, IngresoId = ingreso.Id }, motivo: motivo.Trim());
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
-        if (!anulaPedido) await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
-            $"Venta anulada: {actualizada!.NumeroVenta}.", id, entidad: "Venta", motivo: motivo);
         return ToDto(actualizada);
     }
 
