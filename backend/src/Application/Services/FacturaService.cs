@@ -74,7 +74,7 @@ public class FacturaService : IFacturaService
         if (montoRecibido <= 0)
             throw new BusinessRuleException("El monto del pago debe ser mayor que cero.");
 
-        var huella = Hash(JsonSerializer.Serialize(new
+        var datosHuella = JsonSerializer.Serialize(new
         {
             Version = 1,
             Monto = montoRecibido.ToString("F2", CultureInfo.InvariantCulture),
@@ -83,7 +83,16 @@ public class FacturaService : IFacturaService
             Referencia = Normalizar(dto.Referencia, 120),
             Observaciones = Normalizar(dto.Observaciones, 500),
             Fecha = dto.FechaPago?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
-        }));
+        });
+        if (dto.CuentaBancariaDestinoId is <= 0)
+            throw new BusinessRuleException("La cuenta de destino no es válida.");
+        var huella = dto.CuentaBancariaDestinoId.HasValue
+            ? Hash(JsonSerializer.Serialize(new { Version = 2, Cobro = datosHuella, CuentaDestino = dto.CuentaBancariaDestinoId }))
+            : dto.CajaSesionDestinoId.HasValue
+                ? Hash(JsonSerializer.Serialize(new { Version=3, Cobro=datosHuella, Sesion= dto.CajaSesionDestinoId }))
+                : Hash(datosHuella);
+        if (dto.CajaSesionDestinoId is <=0 || dto.CajaSesionDestinoId.HasValue && dto.CuentaBancariaDestinoId.HasValue)
+            throw new BusinessRuleException("Seleccione un solo destino de tesorería válido.");
 
         return await _repository.EjecutarOperacionAsync(facturaId, async factura =>
         {
@@ -103,6 +112,13 @@ public class FacturaService : IFacturaService
                 throw new BusinessRuleException("Debe indicar la referencia para el método de pago seleccionado.");
 
             var banco = await ResolverBancoAsync(dto.BancoId, metodoPagoCatalogo.RequiereBanco);
+            if (dto.CuentaBancariaDestinoId.HasValue &&
+                (banco is null || !metodoPagoCatalogo.RequiereBanco || _movimientoFinancieroRepository is null || usuarioId is not > 0))
+                throw new BusinessRuleException("El destino bancario exige banco, medio bancario y un operador autorizado.");
+
+            if(dto.CajaSesionDestinoId.HasValue && (_movimientoFinancieroRepository is null || usuarioId is not > 0
+                || !string.Equals(metodoPagoCatalogo.Tipo,"Efectivo",StringComparison.OrdinalIgnoreCase)))
+                throw new BusinessRuleException("La sesión de caja solo admite cobros en efectivo con un operador válido.");
 
             RecalcularPago(factura);
             if (factura.SaldoPendiente <= 0)
@@ -149,6 +165,11 @@ public class FacturaService : IFacturaService
             RecalcularPago(factura);
             await SincronizarMovimientoVentaAsync(factura);
             await _repository.SaveChangesAsync();
+            if (dto.CuentaBancariaDestinoId is int cuenta)
+                await _movimientoFinancieroRepository!.VincularCobroBancoAsync(pago,cuenta,factura.Moneda,usuarioId!.Value);
+            if (dto.CajaSesionDestinoId is int sesion)
+                await _movimientoFinancieroRepository!.VincularPagoCajaAsync(sesion,pago.Id,null,
+                    pago.Monto,factura.Moneda,pago.FechaPago,usuarioId!.Value);
             if (_auditoria is not null)
                 await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Facturacion, AccionPermiso.Aplicar,
                     $"Pago registrado en factura {factura.NumeroFactura}.", factura.Id, entidad: "FacturaPago",
@@ -196,6 +217,14 @@ public class FacturaService : IFacturaService
                 throw new BusinessRuleException("El pago ya se encuentra anulado.");
 
             var anterior = new { factura.Estado, factura.TotalPagado, factura.SaldoPendiente };
+            if (_movimientoFinancieroRepository is not null && usuarioId is int actor)
+            {
+                await _movimientoFinancieroRepository.RevertirCobroBancoAsync(pago.Id,motivo,actor);
+                await _movimientoFinancieroRepository.RevertirPagoCajaAsync(pago.Id,null,motivo,actor);
+            }
+            if (_movimientoFinancieroRepository is not null && factura.VentaId > 0)
+                await _movimientoFinancieroRepository.VerificarReversionCobroSinConciliacionAsync(factura.VentaId);
+
             pago.Anulado = true;
             pago.FechaAnulacion = DateTime.UtcNow;
             pago.AnuladoPorUsuarioId = usuarioId;

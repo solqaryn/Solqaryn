@@ -25,6 +25,17 @@ public class MovimientoFinancieroConfiguration : IEntityTypeConfiguration<Movimi
         builder.HasIndex(m => m.CompraId);
         builder.HasIndex(m => m.VentaId);
         builder.HasIndex(m => m.FacturaId);
+        builder.HasIndex(m => m.CobroFacturaPagoId).IsUnique().HasDatabaseName("UX_MovFin_CobroFacturaPagoId");
+        builder.HasIndex(m => m.PagoProveedorAplicacionId).IsUnique().HasDatabaseName("UX_MovFin_PagoProveedorAplicacionId");
+        builder.Property(m=>m.ClaveTrasladoCajaHash).HasMaxLength(64);
+        builder.HasIndex(m=>m.ClaveTrasladoCajaHash).IsUnique();
+        builder.HasIndex(m=>m.TrasladoCajaMovimientoId).IsUnique();
+        builder.HasOne<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>().WithMany()
+            .HasForeignKey(m=>m.TrasladoCajaMovimientoId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<AplicacionCuentaPorPagar>().WithMany().HasForeignKey(m => m.PagoProveedorAplicacionId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<FacturaPago>().WithMany().HasForeignKey(m => m.CobroFacturaPagoId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(m => m.MetodoPagoId)
             .HasDatabaseName("IX_MovimientosFinancieros_MetodoPagoId");
         builder.HasIndex(m => new { m.ModuloOrigen, m.ReferenciaId });

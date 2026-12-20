@@ -27,6 +27,10 @@ public class MovimientoFinanciero
     public int? CompraId { get; set; }
     public int? VentaId { get; set; }
     public int? FacturaId { get; set; }
+    public int? CobroFacturaPagoId { get; set; }
+    public int? PagoProveedorAplicacionId { get; set; }
+    public int? TrasladoCajaMovimientoId { get; set; }
+    public string? ClaveTrasladoCajaHash { get; set; }
 
     public int? CreadoPorUsuarioId { get; set; }
     public string? CreadoPorNombreUsuario { get; set; }

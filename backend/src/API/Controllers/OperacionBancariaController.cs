@@ -24,6 +24,34 @@ public class OperacionBancariaController : ControllerBase
         int.TryParse(User.FindFirstValue("id"), out usuarioId) &&
         usuarioId > 0 && User.Identity?.IsAuthenticated == true;
 
+    public sealed record AnularOperacionBancariaRequest(string Motivo);
+
+    [HttpPost("traslados-caja")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Crear)]
+    public async Task<IActionResult> TrasladarCaja([FromBody] TrasladoCajaBancoDto dto)
+    {
+        if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+        return Ok(new { movimientoBancarioId=await _service.TrasladarCajaAsync(dto,usuarioId) });
+    }
+
+    [HttpPost("traslados-caja/{id:int}/anular")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Anular)]
+    public async Task<IActionResult> AnularTrasladoCaja(int id,[FromBody] AnularOperacionBancariaRequest dto)
+    {
+        if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+        await _service.RevertirTrasladoCajaAsync(id,dto.Motivo,usuarioId);
+        return Ok();
+    }
+
+    [HttpPost("{id:int}/anular")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Anular)]
+    public async Task<IActionResult> AnularOperacion(int id, [FromBody] AnularOperacionBancariaRequest dto)
+    {
+        if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+        await _service.AnularOperacionAsync(id, dto.Motivo, usuarioId);
+        return Ok();
+    }
+
     [HttpPost("deposito")]
     [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Crear)]
     public async Task<IActionResult> RegistrarDeposito([FromBody] DepositoBancarioDto dto)

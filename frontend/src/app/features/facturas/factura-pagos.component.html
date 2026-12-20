@@ -90,7 +90,7 @@
           @if (metodoSeleccionado()?.requiereBanco) {
             <mat-form-field appearance="outline">
               <mat-label>Banco *</mat-label>
-              <mat-select [disabled]="guardando()" [(ngModel)]="pago.bancoId" required>
+              <mat-select [disabled]="guardando()" [(ngModel)]="pago.bancoId" (selectionChange)="limpiarDestinoTesoreria()" required>
                 @for (banco of bancos(); track banco.id) {
                   <mat-option [value]="banco.id">{{ banco.nombre }} ({{ banco.codigo }})</mat-option>
                 }
@@ -98,13 +98,19 @@
             </mat-form-field>
           }
 
+          @if (permiteCuentaTesoreria() || permiteCajaTesoreria()) {
+            <app-destino-tesoreria [permiteBanco]="permiteCuentaTesoreria()" [permiteCaja]="permiteCajaTesoreria()"
+              [identidad]="item.id" [moneda]="item.moneda" [banco]="pago.bancoId" [inactivo]="guardando() || pagoPendiente()"
+              [cuentaElegida]="pago.cuentaBancariaDestinoId" [sesionElegida]="pago.cajaSesionDestinoId"
+              (seleccion)="seleccionarDestinoTesoreria($event)" />
+          }
           <mat-form-field appearance="outline" class="observaciones">
             <mat-label>Observaciones</mat-label>
             <textarea matInput rows="3" maxlength="500" [disabled]="guardando()" [(ngModel)]="pago.observaciones"></textarea>
           </mat-form-field>
         </div>
 
-        <button mat-flat-button color="primary" [disabled]="!puedeRegistrar()" (click)="registrarPago()">
+        <button mat-flat-button color="primary" [disabled]="!puedeRegistrar() || destinoTesoreriaIncompleto" (click)="registrarPago()">
           @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
           @else {
             <ng-container>

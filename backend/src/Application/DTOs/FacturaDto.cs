@@ -42,6 +42,8 @@ public class FacturaPagoDto
 
 public class RegistrarFacturaPagoDto
 {
+    public int? CuentaBancariaDestinoId { get; set; }
+    public int? CajaSesionDestinoId { get; set; }
     public string? ClaveIdempotencia { get; set; }
     public decimal? SaldoEsperado { get; set; }
     /// <summary>Importe entregado/recibido. Si el método permite cambio puede superar el saldo pendiente.</summary>

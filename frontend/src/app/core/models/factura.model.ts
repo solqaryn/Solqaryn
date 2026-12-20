@@ -56,6 +56,8 @@ export interface FacturaPago {
 }
 
 export interface RegistrarFacturaPago {
+  cuentaBancariaDestinoId?: number;
+  cajaSesionDestinoId?: number;
   claveIdempotencia?: string;
   saldoEsperado?: number;
   fechaPago?: string;

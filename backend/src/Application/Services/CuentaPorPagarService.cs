@@ -11,6 +11,7 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
 {
     private const string EntidadAuditoria = "CuentaPorPagar";
     private readonly IDependenciasAnulacionCompra? _dependencias;
+    private readonly IMovimientoFinancieroRepository? _tesoreria;
     private readonly ICuentaPorPagarRepository _repository;
     private readonly IFacturaProveedorRepository _facturas;
     private readonly ICurrentUserService _currentUser;
@@ -22,9 +23,10 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
         IFacturaProveedorRepository facturas,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null)
+        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null, IMovimientoFinancieroRepository? tesoreria = null)
     {
         _dependencias = dependencias;
+        _tesoreria = tesoreria;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _facturas = facturas ?? throw new ArgumentNullException(nameof(facturas));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
@@ -138,6 +140,12 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
         ArgumentNullException.ThrowIfNull(dto);
         ObtenerUsuarioId();
         ValidarFechaUtc(dto.FechaAplicacionUtc, "La fecha de aplicación");
+        if (dto.CajaSesionOrigenId.HasValue && (dto.CuentaBancariaOrigenId.HasValue || dto.CajaSesionOrigenId is <=0
+                || dto.Tipo!=TipoAplicacionCuentaPorPagar.Pago || _tesoreria is null))
+            throw new BusinessRuleException("El pago de proveedor requiere una sola sesión de caja operativa.");
+        if (dto.CuentaBancariaOrigenId.HasValue &&
+            (dto.CuentaBancariaOrigenId is <= 0 || dto.Tipo != TipoAplicacionCuentaPorPagar.Pago || _tesoreria is null))
+            throw new BusinessRuleException("Solo un pago efectivo de proveedor admite una cuenta bancaria de origen.");
         if (!Enum.IsDefined(typeof(TipoAplicacionCuentaPorPagar), dto.Tipo))
             throw new BusinessRuleException("El tipo de aplicación no es válido.");
         if (dto.Monto <= 0m)
@@ -155,7 +163,10 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
             if (replay is not null)
             {
                 if (replay.Tipo != dto.Tipo || replay.Monto != dto.Monto
-                    || !string.Equals(replay.ReferenciaExterna, referencia, StringComparison.Ordinal))
+                    || !string.Equals(replay.ReferenciaExterna, referencia, StringComparison.Ordinal)
+                    || (_tesoreria is not null
+                        && (await _tesoreria.ObtenerCuentaPagoProveedorAsync(replay.Id) != dto.CuentaBancariaOrigenId
+                           || await _tesoreria.ObtenerSesionPagoProveedorAsync(replay.Id) != dto.CajaSesionOrigenId)))
                     throw new ConflictException("La clave de idempotencia ya fue utilizada con un payload diferente.");
 
                 actualizada = entity;
@@ -189,6 +200,11 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
             entity.ActualizadoPorNombreUsuario = NombreUsuarioAuditoria();
 
             await _repository.SaveChangesAsync();
+            if (dto.CuentaBancariaOrigenId is int cuenta)
+                await _tesoreria!.VincularPagoProveedorBancoAsync(aplicacion,cuenta,entity.Moneda,usuarioId);
+            if(dto.CajaSesionOrigenId is int sesion)
+                await _tesoreria!.VincularPagoCajaAsync(sesion,null,aplicacion.Id,aplicacion.Monto,entity.Moneda,
+                    aplicacion.FechaAplicacionUtc,usuarioId);
             await RegistrarAuditoriaAsync(
                 AccionPermiso.Editar,
                 $"Aplicación {dto.Tipo} sobre cuenta por pagar.",
@@ -228,6 +244,11 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
             var anterior = Snapshot(entity);
             try
             {
+                if (_tesoreria is not null)
+                {
+                    await _tesoreria.RevertirPagoProveedorBancoAsync(existente.Id,dto.Motivo.Trim(),ObtenerUsuarioId());
+                    await _tesoreria.RevertirPagoCajaAsync(null,existente.Id,dto.Motivo.Trim(),ObtenerUsuarioId());
+                }
                 entity.RevertirAplicacion(clave, dto.Motivo, dto.FechaReversionUtc);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)

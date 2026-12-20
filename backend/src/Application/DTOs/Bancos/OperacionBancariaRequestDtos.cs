@@ -18,3 +18,5 @@ public sealed record TransferenciaBancariaDto : OperacionBancariaBaseDto
 {
     public int CuentaDestinoId { get; init; }
 }
+
+public sealed record TrasladoCajaBancoDto(int CajaSesionId,int CuentaId,bool HaciaBanco,decimal Monto,string Referencia,string Clave);

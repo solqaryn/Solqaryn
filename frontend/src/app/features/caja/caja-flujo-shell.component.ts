@@ -135,7 +135,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
               <span matTextPrefix>L&nbsp;</span>
             </mat-form-field>
             <div class="form-actions">
-              <button mat-flat-button type="submit" [disabled]="!puedeOperar || aperturaForm.invalid || !montoNoNegativo(fondoInicial)">Abrir sesión</button>
+              <button mat-flat-button type="submit" [disabled]="!crearHabilitado || aperturaForm.invalid || !montoNoNegativo(fondoInicial)">Abrir sesión</button>
             </div>
           </form>
         }
@@ -154,13 +154,13 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
           </section>
           <div class="actions" aria-label="Acciones disponibles">
             @if (s.estado === 1) {
-              <button mat-stroked-button type="button" [disabled]="!puedeOperar" (click)="accion.emit('INICIAR_OPERACIONES')">Iniciar operaciones</button>
+              <button mat-stroked-button type="button" [disabled]="!actualizarHabilitado" (click)="accion.emit('INICIAR_OPERACIONES')">Iniciar operaciones</button>
             }
             @if (s.estado === 2) {
-              <button mat-stroked-button type="button" [disabled]="!puedeOperar" (click)="accion.emit('INICIAR_ARQUEO')">Iniciar arqueo</button>
+              <button mat-stroked-button type="button" [disabled]="!actualizarHabilitado" (click)="accion.emit('INICIAR_ARQUEO')">Iniciar arqueo</button>
             }
             @if (s.estado === 3) {
-              <button mat-flat-button type="button" [disabled]="!puedeOperar || !montoNoNegativo(saldoContado)" (click)="accion.emit('CERRAR')">Cerrar sesión</button>
+
             }
           </div>
           @if (s.estado === 2) {
@@ -173,7 +173,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                 <mat-form-field appearance="outline">
                   <mat-label>Tipo de movimiento</mat-label>
                   <mat-select name="tipoMovimientoSeleccionado" [(ngModel)]="tipoMovimientoSeleccionado" required>
-                    @for (tipo of tiposMovimiento; track tipo) {
+                    @for (tipo of tiposMovimiento.slice(0, 2); track tipo) {
                       <mat-option [value]="tipo.id">{{ tipo.label }}</mat-option>
                     }
                   </mat-select>
@@ -189,7 +189,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                 </mat-form-field>
               </div>
               <div class="form-actions">
-                <button mat-flat-button type="submit" [disabled]="!puedeOperar || movimientoForm.invalid || !montoPositivo(montoMovimiento)">Registrar movimiento</button>
+                <button mat-flat-button type="submit" [disabled]="!crearHabilitado || movimientoForm.invalid || !montoPositivo(montoMovimiento)">Registrar movimiento</button>
               </div>
             </form>
           }
@@ -197,7 +197,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
             <form class="operation-form" #arqueoForm="ngForm" (ngSubmit)="solicitarArqueo()" aria-labelledby="arqueo-title">
               <div class="form-heading">
                 <div><p class="eyebrow">Arqueo</p><h2 id="arqueo-title">Registrar saldo contado</h2></div>
-                <span>El cierre permanece separado del registro de arqueo.</span>
+                <span>Al cerrar se guarda el saldo contado y no se admiten nuevos movimientos.</span>
               </div>
               <div class="form-grid">
                 <mat-form-field appearance="outline">
@@ -211,7 +211,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                 </mat-form-field>
               </div>
               <div class="form-actions">
-                <button mat-stroked-button type="submit" [disabled]="!puedeOperar || arqueoForm.invalid || !montoNoNegativo(saldoContado)">Registrar arqueo</button>
+                <button mat-stroked-button type="submit" [disabled]="!cerrarHabilitado || arqueoForm.invalid || !montoNoNegativo(saldoContado)">Confirmar cierre de sesión</button>
               </div>
             </form>
           }
@@ -289,6 +289,13 @@ export class CajaFlujoShellComponent {
   @Input() loading = false;
   @Input() error = '';
   @Input() puedeOperar = false;
+  @Input() permisoCrear: boolean | null = null;
+  @Input() permisoActualizar: boolean | null = null;
+  @Input() permisoCerrar: boolean | null = null;
+  get crearHabilitado(): boolean { return this.puedeOperar && (this.permisoCrear ?? true); }
+  get actualizarHabilitado(): boolean { return this.puedeOperar && (this.permisoActualizar ?? true); }
+  get cerrarHabilitado(): boolean { return this.puedeOperar && (this.permisoCerrar ?? true); }
+
   @Output() readonly accion = new EventEmitter<CajaAccionUi>();
   @Output() readonly aperturaSolicitada = new EventEmitter<AperturaCajaUi>();
   @Output() readonly movimientoSolicitado = new EventEmitter<MovimientoCajaUi>();
@@ -317,13 +324,13 @@ export class CajaFlujoShellComponent {
   ];
 
   solicitarApertura(): void {
-    if (!this.puedeOperar || !this.montoNoNegativo(this.fondoInicial)) return;
+    if (!this.crearHabilitado || !this.montoNoNegativo(this.fondoInicial)) return;
     this.aperturaSolicitada.emit({ fondoInicial: this.fondoInicial });
     this.accion.emit('ABRIR');
   }
 
   solicitarMovimiento(): void {
-    if (!this.puedeOperar || this.tipoMovimientoSeleccionado === null || !this.montoPositivo(this.montoMovimiento)) return;
+    if (!this.crearHabilitado || this.tipoMovimientoSeleccionado === null || !this.montoPositivo(this.montoMovimiento)) return;
     this.movimientoSolicitado.emit({
       tipo: this.tipoMovimientoSeleccionado,
       monto: this.montoMovimiento,
@@ -333,7 +340,7 @@ export class CajaFlujoShellComponent {
   }
 
   solicitarArqueo(): void {
-    if (!this.puedeOperar || !this.montoNoNegativo(this.saldoContado)) return;
+    if (!this.cerrarHabilitado || !this.montoNoNegativo(this.saldoContado)) return;
     this.arqueoSolicitado.emit({
       saldoContado: this.saldoContado,
       observacionesArqueo: this.observacionesArqueo.trim()

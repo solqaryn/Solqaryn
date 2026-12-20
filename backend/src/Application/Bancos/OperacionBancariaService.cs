@@ -35,6 +35,43 @@ public class OperacionBancariaService : IOperacionBancariaService
         _auditoria = auditoria;
     }
 
+    public async Task<int> TrasladarCajaAsync(TrasladoCajaBancoDto dto,int usuarioId)
+    {
+        int id=0;
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            var resultado=await _movimientoRepo.TrasladarCajaBancoAsync(dto.CajaSesionId,dto.CuentaId,dto.HaciaBanco,
+                dto.Monto,dto.Referencia,dto.Clave,usuarioId);
+            id=resultado.Id;
+            if(resultado.Creado && _auditoria is not null)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas,AccionPermiso.Crear,
+                    "Traslado de caja y banco completo.",id,entidad:"MovimientoFinanciero");
+        });
+        return id;
+    }
+
+    public Task RevertirTrasladoCajaAsync(int id,string motivo,int usuarioId) =>
+        _unitOfWork.ExecuteInTransactionAsync(async ()=>{
+            if(await _movimientoRepo.RevertirTrasladoCajaBancoAsync(id,motivo,usuarioId) && _auditoria is not null)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas,AccionPermiso.Anular,
+                    "Traslado de caja y banco revertido íntegramente.",id,entidad:"MovimientoFinanciero",motivo:motivo);
+        });
+
+    public Task AnularOperacionAsync(int id, string motivo, int usuarioId)
+    {
+        if (id <= 0 || usuarioId <= 0 || string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > 500)
+            throw new BusinessRuleException("Indique un movimiento, usuario y motivo válidos.");
+        return _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            if (await _movimientoRepo.AnularOperacionBancariaAsync(id, motivo.Trim(), usuarioId)
+                && _auditoria is not null)
+            {
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas, AccionPermiso.Anular,
+                    "Operación bancaria anulada íntegramente.", id, entidad: "MovimientoFinanciero", motivo: motivo.Trim());
+            }
+        });
+    }
+
     public async Task RegistrarDepositoAsync(DepositoBancarioDto dto, int usuarioId)
     {
         await _unitOfWork.ExecuteInTransactionAsync(async () =>

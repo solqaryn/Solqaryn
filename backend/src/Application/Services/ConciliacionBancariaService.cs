@@ -143,6 +143,19 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
                     continue;
                 }
 
+                if (movimientoFinanciero.ModuloOrigen == "Bancos"
+                    && movimientoFinanciero.Tipo is (TipoMovimientoFinanciero.Ingreso or TipoMovimientoFinanciero.Egreso))
+                {
+                    var tipoEsperado = movimientoBancario.Tipo == TipoMovimientoEstadoCuenta.Credito
+                        ? TipoMovimientoFinanciero.Ingreso : TipoMovimientoFinanciero.Egreso;
+                    if (!await _movimientoFinancieroRepo.EsMovimientoBancarioConciliableAsync(
+                            movimientoFinanciero.Id, request.CuentaBancariaId, tipoEsperado))
+                    {
+                        errores.Add($"El movimiento bancario {movimientoFinanciero.Id} no pertenece a la cuenta, no corresponde al tipo o ya fue conciliado.");
+                        continue;
+                    }
+                }
+
                 if (movimientoFinanciero is { EsAutomatico: true, VentaId: > 0, Tipo: TipoMovimientoFinanciero.Ingreso,
                     Categoria: CategoriaMovimientoFinanciero.Venta } &&
                     !await _movimientoFinancieroRepo.EsIngresoVentaConciliableAsync(movimientoFinanciero.Id))

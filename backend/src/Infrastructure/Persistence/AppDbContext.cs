@@ -604,6 +604,19 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();
+        cajaTesoreria.Property<int?>("EmpresaId");
+        cajaTesoreria.HasIndex("EmpresaId").HasDatabaseName("IX_Cajas_Tesoreria_EmpresaId");
+        cajaTesoreria.HasOne<Empresa>().WithMany().HasForeignKey("EmpresaId").OnDelete(DeleteBehavior.Restrict);
+        cajaTesoreria.HasQueryFilter("CajaTesoreriaTenant", c => !CommercialRequestRequiresTenant ||
+            AuthorizedEmpresaId.HasValue && EF.Property<int?>(c,"EmpresaId")==AuthorizedEmpresaId);
+        modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.CajaSesion>()
+            .HasQueryFilter("CajaSesionTesoreriaTenant", s => !CommercialRequestRequiresTenant ||
+                AuthorizedEmpresaId.HasValue && EF.Property<int?>(s.Caja,"EmpresaId")==AuthorizedEmpresaId);
+        modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.CajaMovimiento>()
+            .HasQueryFilter("CajaMovimientoTesoreriaTenant", m => !CommercialRequestRequiresTenant ||
+                AuthorizedEmpresaId.HasValue && EF.Property<int?>(m.Sesion.Caja,"EmpresaId")==AuthorizedEmpresaId);
+
         modelBuilder.Entity<PartidaTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", p =>
             AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId.Value);
         modelBuilder.Entity<TransicionTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", t =>

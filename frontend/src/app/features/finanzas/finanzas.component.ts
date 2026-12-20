@@ -14,6 +14,7 @@ import { configurarModal } from '../../shared/modal-institucional/modal-instituc
 import { debounceTime, Subject, forkJoin, of, switchMap, map, throwError, finalize, defaultIfEmpty } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FinanzasService } from '../../services/finanzas.service';
+import { TesoreriaCajaComponent } from '../caja/tesoreria-caja.component';
 import { FinanzasResumen, MovimientoFinanciero, RevisionFinanciera } from '../../core/models/finanzas.model';
 import { AnularDialogComponent } from '../../shared/anular-dialog.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -30,7 +31,7 @@ type OrdenMovimientoFinanciero = 'fecha' | 'concepto' | 'tipo' | 'monto';
   standalone: true,
   imports: [ConsultaRegistroDirective,
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
-    MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, MetodoPagoSelectComponent
+    MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, MetodoPagoSelectComponent, TesoreriaCajaComponent
   ],
   templateUrl: './finanzas.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -67,6 +68,9 @@ export class FinanzasComponent implements OnInit {
   readonly mostrarFormMovimiento = signal(false);
   readonly mostrarFormRevision = signal(false);
   readonly esAdministrador = this.permisosRuntime.esAdministrador;
+  readonly verCaja = computed(() => this.tenant.contextoVerificado() !== null && this.permisosRuntime.puede('Caja', 'Ver'));
+  readonly abrirPanelCaja = signal(false);
+
   readonly puedeCrearMovimiento = computed(() => this.permisosRuntime.puede('Finanzas', 'Crear'));
   readonly puedeAnularMovimiento = computed(() => this.permisosRuntime.puede('Finanzas', 'Anular'));
   readonly datosVigentes = computed(() => this.contextoDatos() !== null &&

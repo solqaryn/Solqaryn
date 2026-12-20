@@ -47,6 +47,8 @@ public sealed class GenerarCuentaPorPagarDto
 
 public sealed class AplicarCuentaPorPagarDto
 {
+    public int? CuentaBancariaOrigenId { get; set; }
+    public int? CajaSesionOrigenId { get; set; }
     [Required]
     public TipoAplicacionCuentaPorPagar Tipo { get; set; }
 

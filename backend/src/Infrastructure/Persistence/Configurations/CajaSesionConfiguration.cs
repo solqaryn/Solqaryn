@@ -47,7 +47,7 @@ public sealed class CajaSesionConfiguration : IEntityTypeConfiguration<CajaSesio
         builder.HasIndex(x => new { x.CajaId, x.Estado })
             .HasDatabaseName("IX_CajaSesiones_CajaId_Estado");
 
-        builder.HasOne<Caja>()
+        builder.HasOne(x => x.Caja)
             .WithMany()
             .HasForeignKey(x => x.CajaId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -58,7 +58,7 @@ public sealed class CajaSesionConfiguration : IEntityTypeConfiguration<CajaSesio
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Movimientos)
-            .WithOne()
+            .WithOne(x => x.Sesion)
             .HasForeignKey(x => x.CajaSesionId)
             .OnDelete(DeleteBehavior.Cascade);
 

@@ -51,6 +51,9 @@ public class ConciliacionBancaria : AuditableEntity
     {
         if (Estado != EstadoConciliacionBancaria.Borrador && Estado != EstadoConciliacionBancaria.EnProceso) throw new InvalidOperationException("Solo se pueden agregar movimientos en estado Borrador o EnProceso.");
         if (movimiento == null) throw new ArgumentNullException(nameof(movimiento));
+        if (movimiento.FechaMovimiento.Date < FechaInicio.Date || movimiento.FechaMovimiento.Date > FechaFin.Date)
+            throw new InvalidOperationException("La fecha del movimiento está fuera del periodo de conciliación.");
+
         if (_movimientos.Any(m => m.IdempotencyKey == movimiento.IdempotencyKey)) throw new InvalidOperationException("Ya existe un movimiento con la misma llave de idempotencia.");
         _movimientos.Add(movimiento);
         FechaActualizacion = DateTime.UtcNow;

@@ -8,6 +8,8 @@ namespace Solqaryn.Application.Interfaces;
 /// </summary>
 public interface ICajaRepository
 {
+    Task<IReadOnlyList<Caja>> ListarAsync();
+    Task<IReadOnlyList<CajaSesion>> ListarSesionesAsync(int cajaId,int? anterior);
     Task<Caja?> GetCajaByIdAsync(int id, bool tracking = false);
     Task<Caja?> GetCajaByIdForUpdateAsync(int id);
     Task<CajaSesion?> GetSesionByIdAsync(int id, bool tracking = false);

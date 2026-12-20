@@ -34,6 +34,12 @@ public sealed class CajaMovimientoConfiguration : IEntityTypeConfiguration<CajaM
         builder.HasIndex(x => x.Tipo)
             .HasDatabaseName("IX_CajaMovimientos_Tipo");
 
+        builder.HasIndex(x=>x.CobroFacturaPagoId).IsUnique();
+        builder.HasIndex(x=>x.PagoProveedorAplicacionId).IsUnique();
+        builder.HasIndex(x=>x.ReversionMovimientoId).IsUnique();
+        builder.HasOne<FacturaPago>().WithMany().HasForeignKey(x=>x.CobroFacturaPagoId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<AplicacionCuentaPorPagar>().WithMany().HasForeignKey(x=>x.PagoProveedorAplicacionId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<CajaMovimiento>().WithMany().HasForeignKey(x=>x.ReversionMovimientoId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Usuario>()
             .WithMany()
             .HasForeignKey(x => x.UsuarioId)

@@ -1,4 +1,10 @@
 <h1 class="page-title">{{ esAdministrador() ? 'Finanzas' : 'Mis finanzas' }}</h1>
+@if (verCaja()) {
+  <button mat-stroked-button type="button" (click)="abrirPanelCaja.set(!abrirPanelCaja())"
+    [attr.aria-expanded]="abrirPanelCaja()">Caja y turnos</button>
+  @if (abrirPanelCaja()) { <app-tesoreria-caja /> }
+}
+
 
 @if (error(); as mensaje) {
   <div class="card" role="alert">

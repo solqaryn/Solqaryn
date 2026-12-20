@@ -6,6 +6,10 @@ namespace Solqaryn.Domain.Entities.Cajas;
 public class CajaMovimiento : BaseEntity
 {
     public int CajaSesionId { get; private set; }
+    public CajaSesion Sesion { get; private set; } = null!;
+    public int? CobroFacturaPagoId { get; set; }
+    public int? PagoProveedorAplicacionId { get; set; }
+    public int? ReversionMovimientoId { get; set; }
     public int UsuarioId { get; private set; }
     public TipoMovimientoCaja Tipo { get; private set; }
     public decimal Monto { get; private set; }

@@ -26,6 +26,7 @@ import {
 } from '../../../core/models/cuenta-por-pagar.model';
 import { CuentasPorPagarService } from '../../../core/services/cuentas-por-pagar.service';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/tesoreria/destino-tesoreria.component';
 
 @Component({
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
@@ -42,7 +43,7 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
     MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
-    MatTableModule
+    MatTableModule, DestinoTesoreriaComponent
   ],
   template: `
     <section class="cxp-page" aria-labelledby="cxp-title">
@@ -194,12 +195,17 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
                 <h3>Registrar aplicación</h3>
                 <mat-form-field appearance="outline">
                   <mat-label>Tipo</mat-label>
-                  <mat-select [(ngModel)]="aplicacion.tipo">
+                  <mat-select [(ngModel)]="aplicacion.tipo" (selectionChange)="destinoTesoreria={}">
                     <mat-option [value]="1">Pago</mat-option><mat-option [value]="2">Anticipo</mat-option><mat-option [value]="3">Retención</mat-option><mat-option [value]="4">Nota de crédito</mat-option>
                   </mat-select>
                 </mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Monto</mat-label><input matInput type="number" min="0.0001" step="0.01" [(ngModel)]="aplicacion.monto" /></mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Referencia</mat-label><input matInput maxlength="200" [(ngModel)]="aplicacion.referenciaExterna" /></mat-form-field>
+                @if (aplicacion.tipo === 1 && (permiteBancoTesoreria() || permiteCajaTesoreria())) {
+                  <app-destino-tesoreria [permiteBanco]="permiteBancoTesoreria()" [permiteCaja]="permiteCajaTesoreria()"
+                    [moneda]="cuenta.moneda" [identidad]="cuenta.id" [salida]="true" [inactivo]="operando() || aplicacionPendiente(cuenta.id)"
+                    [cuentaElegida]="destinoTesoreria.cuenta" [sesionElegida]="destinoTesoreria.sesion" (seleccion)="destinoTesoreria=$event" />
+                }
                 <button mat-flat-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="operando() || loading() || detalleLoading()">Aplicar</button>
               </div>
             }
@@ -312,6 +318,7 @@ export class CuentasPorPagarComponent implements OnInit {
     this.detalleLoading.set(false);
     this.detalleError.set('');
     this.aplicacion = { tipo: 1, monto: null, referenciaExterna: '' };
+    this.destinoTesoreria={};
   }
 
   cargar(preferida?: number): void {
@@ -459,10 +466,19 @@ export class CuentasPorPagarComponent implements OnInit {
     });
   }
 
+  destinoTesoreria: SeleccionTesoreria = {};
+  permiteBancoTesoreria(): boolean {
+    return this.permisos.puede('Finanzas','Crear') && this.permisos.puede('Finanzas','Ver');
+  }
+  permiteCajaTesoreria(): boolean {
+    return this.permisos.puede('Caja','Crear') && this.permisos.puede('Caja','Ver');
+  }
+
   registrarAplicacion(): void {
     const cuenta = this.seleccionada();
     if (this.operando() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || !cuenta || !this.puedeEditar() || !this.puedeVer()) return;
     const {tipo,monto,referenciaExterna} = this.aplicacion;
+    if(tipo===1 && this.destinoTesoreria.pendiente){this.notificar('Selecciona la cuenta o el turno antes de aplicar.');return;}
     const referencia = referenciaExterna.trim() || null;
     const anterior = this.pendientes.get(cuenta.id);
     if (anterior && (anterior.tipo !== tipo || anterior.monto !== monto || anterior.referenciaExterna !== referencia)) {
@@ -472,7 +488,9 @@ export class CuentasPorPagarComponent implements OnInit {
         || (referencia?.length ?? 0) > 200 || cuenta.estado === 4 || (!anterior && (cuenta.estado === 3 || monto > cuenta.saldo))) {
       this.notificar('Verifica el tipo, monto, saldo y referencia de la aplicación.'); return;
     }
-    const dto: AplicarCuentaPorPagarDto = anterior ?? { tipo,monto,referenciaExterna:referencia,idempotencyKey:this.nuevaIdempotencia(),fechaAplicacionUtc:new Date().toISOString() };
+    const dto: AplicarCuentaPorPagarDto = anterior ?? { tipo,monto,referenciaExterna:referencia,idempotencyKey:this.nuevaIdempotencia(),fechaAplicacionUtc:new Date().toISOString(),
+      cuentaBancariaOrigenId: tipo === 1 && this.permiteBancoTesoreria() ? this.destinoTesoreria.cuenta : undefined,
+      cajaSesionOrigenId: tipo === 1 && this.permiteCajaTesoreria() ? this.destinoTesoreria.sesion : undefined };
     this.pendientes.set(cuenta.id,dto);
     this.applying.set(true);
     const fail = () => {

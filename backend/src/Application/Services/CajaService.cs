@@ -35,6 +35,21 @@ public sealed class CajaService : ICajaService
         _permisos = permisos ?? throw new ArgumentNullException(nameof(permisos));
     }
 
+    public async Task<IReadOnlyList<CajaDto>> ListarAsync()
+    {
+        await AutorizarAsync(AccionPermiso.Ver);
+        return (await _repository.ListarAsync()).Select(Map).ToList();
+    }
+
+    public async Task<IReadOnlyList<CajaSesionDto>> HistorialAsync(int cajaId,int? anterior)
+    {
+        await AutorizarAsync(AccionPermiso.Ver);
+        ValidarId(cajaId, "caja");
+        if(anterior.HasValue) ValidarId(anterior.Value,"cursor");
+        _=await _repository.GetCajaByIdAsync(cajaId) ?? throw new ResourceNotFoundException("Caja no encontrada.");
+        return (await _repository.ListarSesionesAsync(cajaId,anterior)).Select(Map).ToList();
+    }
+
     public async Task<CajaDto> GetCajaByIdAsync(int id)
     {
         await AutorizarAsync(AccionPermiso.Ver);

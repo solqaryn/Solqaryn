@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../shared/tesoreria/destino-tesoreria.component';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, distinctUntilChanged, forkJoin, map, takeUntil } from 'rxjs';
@@ -29,7 +30,7 @@ import {
 @Component({
   selector: 'app-factura-pagos',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [ConsultaRegistroDirective, DestinoTesoreriaComponent,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -189,6 +190,26 @@ export class FacturaPagosComponent implements OnInit {
     });
   }
 
+  destinoTesoreriaIncompleto=false;
+  permiteCuentaTesoreria(): boolean {
+    return this.permisos.puede('Finanzas','Crear') && this.permisos.puede('Finanzas','Ver')
+      && !!this.metodoSeleccionado()?.requiereBanco && !!this.pago.bancoId;
+  }
+  permiteCajaTesoreria(): boolean {
+    return this.permisos.puede('Caja','Crear') && this.permisos.puede('Caja','Ver')
+      && (this.metodoSeleccionado()?.tipo ?? '').toLowerCase() === 'efectivo';
+  }
+  seleccionarDestinoTesoreria(d: SeleccionTesoreria): void {
+    this.destinoTesoreriaIncompleto=!!d.pendiente;
+    this.pago.cuentaBancariaDestinoId = this.permiteCuentaTesoreria() ? d.cuenta : undefined;
+    this.pago.cajaSesionDestinoId = this.permiteCajaTesoreria() ? d.sesion : undefined;
+  }
+  limpiarDestinoTesoreria(): void {
+    this.destinoTesoreriaIncompleto=false;
+    this.pago.cuentaBancariaDestinoId=undefined;
+    this.pago.cajaSesionDestinoId=undefined;
+  }
+
   metodoSeleccionado(): MetodoPago | undefined {
     const valor = this.pago.metodoPago?.trim().toLocaleLowerCase('es');
     return this.metodosPago().find((metodo) =>
@@ -198,6 +219,7 @@ export class FacturaPagosComponent implements OnInit {
   }
 
   onMetodoPagoChange(): void {
+    this.limpiarDestinoTesoreria();
     const metodo = this.metodoSeleccionado();
     if (!metodo?.requiereBanco) this.pago.bancoId = undefined;
   }
@@ -274,7 +296,7 @@ export class FacturaPagosComponent implements OnInit {
   registrarPago(): void {
     const factura = this.factura();
     const empresa = this.tenantContext.empresaIdVerificada();
-    if (!factura || !empresa || !this.puedeRegistrar()) return;
+    if (!factura || !empresa || !this.puedeRegistrar() || this.destinoTesoreriaIncompleto) return;
     const storageKey = this.claveSesion(empresa, factura.id);
     let clave: string;
     try {
@@ -292,6 +314,8 @@ export class FacturaPagosComponent implements OnInit {
       claveIdempotencia: clave,
       saldoEsperado: factura.saldoPendiente,
       bancoId: this.pago.bancoId || undefined,
+      cuentaBancariaDestinoId: this.permiteCuentaTesoreria() ? this.pago.cuentaBancariaDestinoId : undefined,
+      cajaSesionDestinoId: this.permiteCajaTesoreria() ? this.pago.cajaSesionDestinoId : undefined,
       referencia: this.pago.referencia?.trim() || undefined,
       observaciones: this.pago.observaciones?.trim() || undefined
     }).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({

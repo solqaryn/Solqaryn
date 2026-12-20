@@ -155,7 +155,7 @@ public static class CatalogoPermisosBase
         (ModuloSistema.Caja, new[]
         {
             AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Activar,
-            AccionPermiso.Desactivar, AccionPermiso.Actualizar, AccionPermiso.Cerrar
+            AccionPermiso.Desactivar, AccionPermiso.Actualizar, AccionPermiso.Cerrar, AccionPermiso.Anular
         }),
         (ModuloSistema.Auditoria, new[] { AccionPermiso.Ver, AccionPermiso.Exportar }),
         (ModuloSistema.ReportesAdministrativos, new[] { AccionPermiso.Ver, AccionPermiso.Exportar, AccionPermiso.Imprimir }),

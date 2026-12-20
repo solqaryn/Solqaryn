@@ -43,7 +43,9 @@ public class FinanzasService : IFinanzasService
         var alcance = await ObtenerAlcanceObligatorioAsync();
         var esAdministrador = alcance.EsAdministrador;
         var movimientos = await _movimientoRepository.GetFilteredAsync(null, null);
-        var noAnulados = movimientos.Where(m => m.Estado != EstadoMovimientoFinanciero.Anulado).ToList();
+        // Los ingresos siguen proviniendo de la venta en esta vista; la cuenta no representa una segunda venta.
+        var noAnulados = movimientos.Where(m => m.Estado != EstadoMovimientoFinanciero.Anulado
+            && !m.CobroFacturaPagoId.HasValue && !m.TrasladoCajaMovimientoId.HasValue).ToList();
 
         var ingresosTotales = noAnulados.Where(m => m.Tipo == TipoMovimientoFinanciero.Ingreso).Sum(m => m.Monto);
         var egresosTotales = noAnulados.Where(m => m.Tipo == TipoMovimientoFinanciero.Egreso).Sum(m => m.Monto);
@@ -207,6 +209,8 @@ public class FinanzasService : IFinanzasService
         var movimiento = await _movimientoRepository.GetByIdAsync(id);
         if (movimiento is null) return null;
 
+        if (movimiento.ModuloOrigen == "Bancos")
+            throw new BusinessRuleException("Anule la operación completa desde Bancos.");
         if (movimiento.EsAutomatico)
             throw new BusinessRuleException(
                 "Los movimientos automáticos no se pueden anular directamente. Anula la compra o venta que los originó.");

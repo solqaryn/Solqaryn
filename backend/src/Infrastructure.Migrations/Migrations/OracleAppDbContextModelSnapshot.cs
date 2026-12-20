@@ -769,6 +769,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
                     b.Property<int>("Estado")
                         .HasColumnType("int");
 
@@ -787,6 +790,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId")
+                        .HasDatabaseName("IX_Cajas_Tesoreria_EmpresaId");
 
                     b.HasIndex("Estado")
                         .HasDatabaseName("IX_Cajas_Estado");
@@ -812,6 +818,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int>("CajaSesionId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CobroFacturaPagoId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("FechaActualizacion")
                         .HasColumnType("datetime(6)");
 
@@ -824,9 +833,15 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<decimal>("Monto")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<int?>("PagoProveedorAplicacionId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Referencia")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.Property<int?>("ReversionMovimientoId")
+                        .HasColumnType("int");
 
                     b.Property<int>("Tipo")
                         .HasColumnType("int");
@@ -835,6 +850,15 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CobroFacturaPagoId")
+                        .IsUnique();
+
+                    b.HasIndex("PagoProveedorAplicacionId")
+                        .IsUnique();
+
+                    b.HasIndex("ReversionMovimientoId")
+                        .IsUnique();
 
                     b.HasIndex("Tipo")
                         .HasDatabaseName("IX_CajaMovimientos_Tipo");
@@ -6566,6 +6590,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
 
+                    b.Property<string>("ClaveTrasladoCajaHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("CobroFacturaPagoId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("CompraId")
                         .HasColumnType("int");
 
@@ -6583,6 +6614,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<string>("Descripcion")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
 
                     b.Property<bool>("EsAutomatico")
                         .HasColumnType("tinyint(1)");
@@ -6621,6 +6655,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
+                    b.Property<int?>("PagoProveedorAplicacionId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("ReferenciaId")
                         .HasColumnType("int");
 
@@ -6629,26 +6666,20 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
-                    b.Property<int?>("VentaId")
+                    b.Property<int?>("TrasladoCajaMovimientoId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("EmpresaId")
+                    b.Property<int?>("VentaId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "FacturaId")
-                        .HasDatabaseName("IX_QAC2_05");
+                    b.HasIndex("ClaveTrasladoCajaHash")
+                        .IsUnique();
 
-                    b.HasIndex("EmpresaId", "VentaId")
-                        .HasDatabaseName("IX_QAC2_04");
-
-                    b.HasIndex("EmpresaId", "CompraId")
-                        .HasDatabaseName("IX_QAC2_03");
-
-                    b.HasIndex("EmpresaId", "Id")
+                    b.HasIndex("CobroFacturaPagoId")
                         .IsUnique()
-                        .HasDatabaseName("UX_QACT_MovimientosFinancieros_OwnerId");
+                        .HasDatabaseName("UX_MovFin_CobroFacturaPagoId");
 
                     b.HasIndex("CompraId");
 
@@ -6657,14 +6688,34 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasIndex("MetodoPagoId")
                         .HasDatabaseName("IX_MovimientosFinancieros_MetodoPagoId");
 
+                    b.HasIndex("PagoProveedorAplicacionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MovFin_PagoProveedorAplicacionId");
+
+                    b.HasIndex("TrasladoCajaMovimientoId")
+                        .IsUnique();
+
                     b.HasIndex("VentaId");
+
+                    b.HasIndex("EmpresaId", "CompraId")
+                        .HasDatabaseName("IX_QAC2_03");
+
+                    b.HasIndex("EmpresaId", "FacturaId")
+                        .HasDatabaseName("IX_QAC2_05");
+
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_MovimientosFinancieros_OwnerId");
+
+                    b.HasIndex("EmpresaId", "MetodoPagoId")
+                        .HasDatabaseName("IX_QAC3_16");
+
+                    b.HasIndex("EmpresaId", "VentaId")
+                        .HasDatabaseName("IX_QAC2_04");
 
                     b.HasIndex("Estado", "Fecha");
 
                     b.HasIndex("ModuloOrigen", "ReferenciaId");
-
-                    b.HasIndex("EmpresaId", "MetodoPagoId")
-                        .HasDatabaseName("IX_QAC3_16");
 
                     b.ToTable("MovimientosFinancieros", (string)null);
                 });
@@ -11700,6 +11751,11 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.Cajas.Caja", b =>
                 {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Solqaryn.Domain.Entities.Cajas.CajaSesion", null)
                         .WithMany()
                         .HasForeignKey("SesionActivaId")
@@ -11708,22 +11764,39 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.Cajas.CajaMovimiento", b =>
                 {
-                    b.HasOne("Solqaryn.Domain.Entities.Cajas.CajaSesion", null)
+                    b.HasOne("Solqaryn.Domain.Entities.Cajas.CajaSesion", "Sesion")
                         .WithMany("Movimientos")
                         .HasForeignKey("CajaSesionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Solqaryn.Domain.Entities.FacturaPago", null)
+                        .WithMany()
+                        .HasForeignKey("CobroFacturaPagoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solqaryn.Domain.Entities.AplicacionCuentaPorPagar", null)
+                        .WithMany()
+                        .HasForeignKey("PagoProveedorAplicacionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solqaryn.Domain.Entities.Cajas.CajaMovimiento", null)
+                        .WithMany()
+                        .HasForeignKey("ReversionMovimientoId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Solqaryn.Domain.Entities.Usuario", null)
                         .WithMany()
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Sesion");
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.Cajas.CajaSesion", b =>
                 {
-                    b.HasOne("Solqaryn.Domain.Entities.Cajas.Caja", null)
+                    b.HasOne("Solqaryn.Domain.Entities.Cajas.Caja", "Caja")
                         .WithMany()
                         .HasForeignKey("CajaId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -11734,6 +11807,8 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Caja");
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.CapaCostoInventario", b =>
@@ -12766,6 +12841,11 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.MovimientoFinanciero", b =>
                 {
+                    b.HasOne("Solqaryn.Domain.Entities.FacturaPago", null)
+                        .WithMany()
+                        .HasForeignKey("CobroFacturaPagoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Solqaryn.Domain.Entities.Compra", null)
                         .WithMany()
                         .HasForeignKey("CompraId")
@@ -12779,6 +12859,16 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasOne("Solqaryn.Domain.Entities.Catalogos.MetodoPago", "MetodoPagoCatalogo")
                         .WithMany()
                         .HasForeignKey("MetodoPagoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solqaryn.Domain.Entities.AplicacionCuentaPorPagar", null)
+                        .WithMany()
+                        .HasForeignKey("PagoProveedorAplicacionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solqaryn.Domain.Entities.Cajas.CajaMovimiento", null)
+                        .WithMany()
+                        .HasForeignKey("TrasladoCajaMovimientoId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Solqaryn.Domain.Entities.Venta", null)

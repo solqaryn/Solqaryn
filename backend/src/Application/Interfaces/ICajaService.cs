@@ -4,6 +4,8 @@ namespace Solqaryn.Application.Interfaces;
 
 public interface ICajaService
 {
+    Task<IReadOnlyList<CajaDto>> ListarAsync();
+    Task<IReadOnlyList<CajaSesionDto>> HistorialAsync(int cajaId,int? anterior);
     Task<CajaDto> GetCajaByIdAsync(int id);
     Task<CajaSesionDto> GetSesionByIdAsync(int id);
     Task<CajaSesionDto?> GetSesionActivaAsync(int cajaId);

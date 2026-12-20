@@ -51,6 +51,8 @@ export interface GenerarCuentaPorPagarDto {
 }
 
 export interface AplicarCuentaPorPagarDto {
+  cuentaBancariaOrigenId?: number;
+  cajaSesionOrigenId?: number;
   tipo: TipoAplicacionCuentaPorPagar;
   monto: number;
   idempotencyKey: string;

@@ -6,6 +6,7 @@ namespace Solqaryn.Domain.Entities.Cajas;
 public class CajaSesion : BaseEntity
 {
     public int CajaId { get; private set; }
+    public Caja Caja { get; private set; } = null!;
     public int UsuarioId { get; private set; }
     public DateTime FechaApertura { get; private set; }
     public DateTime? FechaCierre { get; private set; }
@@ -102,6 +103,9 @@ public class CajaSesion : BaseEntity
             throw new ArgumentOutOfRangeException(nameof(saldoContado));
         if (Id <= 0)
             throw new InvalidOperationException("La sesión debe estar persistida antes de cerrarse.");
+
+        if (saldoContado != SaldoEsperado.Value && string.IsNullOrWhiteSpace(observaciones))
+            throw new InvalidOperationException("Indique la justificación de la diferencia de arqueo.");
 
         SaldoContado = saldoContado;
         Diferencia = saldoContado - SaldoEsperado.Value;

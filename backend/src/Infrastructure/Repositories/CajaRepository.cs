@@ -21,6 +21,13 @@ public sealed class CajaRepository : ICajaRepository
     private DbSet<Caja> Cajas => _context.Set<Caja>();
     private DbSet<CajaSesion> Sesiones => _context.Set<CajaSesion>();
 
+    public async Task<IReadOnlyList<Caja>> ListarAsync() =>
+        await Cajas.AsNoTracking().OrderBy(x => x.Nombre).ThenBy(x => x.Id).ToListAsync();
+
+    public async Task<IReadOnlyList<CajaSesion>> ListarSesionesAsync(int cajaId,int? anterior) =>
+        await Sesiones.AsNoTracking().Where(s=>s.CajaId==cajaId &&
+            (!anterior.HasValue || s.Id<anterior.Value)).OrderByDescending(s=>s.Id).Take(25).ToListAsync();
+
     public async Task<Caja?> GetCajaByIdAsync(int id, bool tracking = false)
     {
         var query = tracking ? Cajas.AsTracking() : Cajas.AsNoTracking();
@@ -71,7 +78,14 @@ public sealed class CajaRepository : ICajaRepository
             : null;
     }
 
-    public Task AddCajaAsync(Caja caja) => Cajas.AddAsync(caja).AsTask();
+    public async Task AddCajaAsync(Caja caja)
+    {
+        if (_context.CommercialRequestRequiresTenant && _context.AuthorizedEmpresaId is not > 0)
+            throw new global::Solqaryn.Application.Exceptions.ForbiddenAccessException("Abra una empresa autorizada antes de crear caja.");
+        await Cajas.AddAsync(caja);
+        if (_context.AuthorizedEmpresaId is int empresa)
+            _context.Entry(caja).Property<int?>("EmpresaId").CurrentValue=empresa;
+    }
     public Task AddSesionAsync(CajaSesion sesion) => Sesiones.AddAsync(sesion).AsTask();
     public void UpdateCaja(Caja caja) => Cajas.Update(caja);
     public void UpdateSesion(CajaSesion sesion) => Sesiones.Update(sesion);
