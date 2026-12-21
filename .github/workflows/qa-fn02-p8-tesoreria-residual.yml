@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   tesoreria_aislada:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2de2d2ca0c2294a7b705a4d642394aa2ca6eb414'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd89b7d406091cb2c7bca6d62384d338ee973b5db'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -295,7 +295,8 @@ jobs:
                           var cuenta=new CuentaBancaria(bancoP8,"Cuenta cerrada P8","P8-CERRADA","HNL",100m);
                           db.Add(cuenta); await db.SaveChangesAsync(); cuentaP8=cuenta.Id;
                           var cerrado=new ConciliacionBancaria(cuentaP8,hoyBanco,hoyBanco,100m,100m);
-                          cerrado.Completar();
+                          cerrado.MarcarComoEnProceso();
+                cerrado.Completar();
                           db.Add(cerrado);
                           var transferencia=await db.Set<Solqaryn.Domain.Entities.Catalogos.MetodoPago>()
                               .SingleAsync(m=>m.Codigo=="Transferencia");
@@ -349,9 +350,9 @@ jobs:
                       const string clave="p5-pago-proveedor-banco";
                       var dto=new AplicarCuentaPorPagarDto {Tipo=TipoAplicacionCuentaPorPagar.Pago,Monto=80m,IdempotencyKey=clave,
                           ReferenciaExterna="P5-ORDEN-PAGO",FechaAplicacionUtc=hoy,CuentaBancariaOrigenId=cuentaBanco};
-                      var parcial=await Cxp(c=>c.AplicarAsync(obligacion.Id,dto));
-                      var pi=Assert.Single(parcial.Aplicaciones).Id;
-                      Assert.Equal(120m,parcial.Saldo);
+                      var parcialProveedor=await Cxp(c=>c.AplicarAsync(obligacion.Id,dto));
+                      var pi=Assert.Single(parcialProveedor.Aplicaciones).Id;
+                      Assert.Equal(120m,parcialProveedor.Saldo);
                       Assert.Equal(pi,Assert.Single((await Cxp(c=>c.AplicarAsync(obligacion.Id,dto))).Aplicaciones).Id);
                       var pagoSinDestino=new AplicarCuentaPorPagarDto {Tipo=dto.Tipo,Monto=dto.Monto,IdempotencyKey=dto.IdempotencyKey,
                           ReferenciaExterna=dto.ReferenciaExterna,FechaAplicacionUtc=dto.FechaAplicacionUtc};
@@ -412,6 +413,58 @@ jobs:
                           Assert.Single(await db.MovimientosFinancieros.Where(x=>x.PagoProveedorAplicacionId==pi).ToListAsync());
                       }
                       Console.WriteLine("QA_FN02_P8_P06_07=PASS pago_con_match_preserva_cxp_y_egreso");
+
+                      int cuentaTransito, idDeposito;
+                      var tokenDeposito=Guid.NewGuid().ToString("D");
+                      var corte=new DateTime(hoy.Year,hoy.Month,1,0,0,0,DateTimeKind.Utc);
+                      var siguiente=corte.AddMonths(1);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          var cuenta=new CuentaBancaria(bancoP8,"Depósito en tránsito sintético","P8-TRANSITO","HNL",100m);
+                          db.Add(cuenta);await db.SaveChangesAsync();cuentaTransito=cuenta.Id;
+                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object);
+                          var banco=new OperacionBancariaService(new CuentaBancariaRepository(db),movimientos,new UnitOfWork(db));
+                          var entrada=new DepositoBancarioDto {CuentaId=cuentaTransito,Monto=25m,Referencia="QA depósito en tránsito",IdempotencyKey=tokenDeposito};
+                          await banco.RegistrarDepositoAsync(entrada,actor);
+                          await banco.RegistrarDepositoAsync(entrada,actor);
+                          var deposito=Assert.Single(await db.MovimientosFinancieros.Where(x=>x.ModuloOrigen=="Bancos" && x.ReferenciaId==cuentaTransito).ToListAsync());
+                          idDeposito=deposito.Id;
+                          Assert.Equal(25m,deposito.Monto);
+                          var anterior=new ConciliacionBancaria(cuentaTransito,corte,siguiente.AddDays(-1),100m,100m);
+                          anterior.MarcarComoEnProceso();
+                          db.Add(anterior);
+                          await db.SaveChangesAsync();
+                      }
+                      var corteSinExtracto=await Conciliar(c=>c.CerrarPeriodoAsync(new(){
+                          CuentaBancariaId=cuentaTransito, Mes=corte.Month, Anio=corte.Year, SaldoFinalEstadoCuenta=100m,
+                          IdempotencyKey=Guid.NewGuid().ToString("D")},actor));
+                      Assert.True(corteSinExtracto.Exitoso,corteSinExtracto.Mensaje);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          Assert.False(await db.Set<MatchConciliacion>().AnyAsync(x=>x.MovimientoFinancieroId==idDeposito));
+                          db.Add(new ConciliacionBancaria(cuentaTransito,siguiente,siguiente.AddMonths(1).AddDays(-1),100m,125m));
+                          await db.SaveChangesAsync();
+                      }
+                      var lineaDeposito="QA-P8-DEP-PERIODO-SIGUIENTE";
+                      var extractoSiguiente=await Conciliar(c=>c.ImportarEstadoCuentaAsync(new(){
+                          CuentaBancariaId=cuentaTransito, IdempotencyKey=Guid.NewGuid().ToString("D"),
+                          Movimientos=new[]{new MovimientoEstadoCuentaDto {FechaOperacion=siguiente,Monto=25m,ReferenciaExterna=lineaDeposito,
+                              Descripcion="Confirmación posterior del depósito",IdentificadorExternoTransaccion=lineaDeposito}}},actor));
+                      Assert.Equal(1,extractoSiguiente.MovimientosImportados);
+                      var matchDeposito=await Conciliar(c=>c.ConciliarMovimientosAsync(new(){
+                          CuentaBancariaId=cuentaTransito,IdempotencyKey=Guid.NewGuid().ToString("D"),
+                          Matches=new[]{new MatchConciliacionDto {MovimientoInternoId=idDeposito,IdentificadorExternoTransaccion=lineaDeposito}}},actor));
+                      Assert.Equal(1,matchDeposito.MatchesExitosos);
+                      var proximo=await Conciliar(c=>c.CerrarPeriodoAsync(new(){
+                          CuentaBancariaId=cuentaTransito, Mes=siguiente.Month, Anio=siguiente.Year, SaldoFinalEstadoCuenta=125m,
+                          IdempotencyKey=Guid.NewGuid().ToString("D")},actor));
+                      Assert.True(proximo.Exitoso,proximo.Mensaje);
+                      await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                      {
+                          Assert.Single(await db.MovimientosFinancieros.Where(x=>x.ModuloOrigen=="Bancos" && x.ReferenciaId==cuentaTransito).ToListAsync());
+                          Assert.Single(await db.Set<MatchConciliacion>().Where(x=>x.MovimientoFinancieroId==idDeposito).ToListAsync());
+                      }
+                      Console.WriteLine("QA_FN02_P8_P09_07=PASS deposito_existe_antes_del_extracto_y_concilia_en_mes_siguiente_sin_duplicado");
                       Console.WriteLine("QA_FN02_P1_DIRECTA=PASS factura_pago_cxc sentencia=contado_credito_interno moneda=HNL_USD");
                   }
                   finally
@@ -423,6 +476,6 @@ jobs:
           }
           CS_SOURCE
           dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn02P1VentaCobroMySqlTests' --logger 'console;verbosity=detailed' | tee /tmp/qa-fn02-p8-tesoreria.txt
-          for marker in P05_07 P05_09 P06_07 P09_08; do
+          for marker in P05_07 P05_09 P06_07 P09_08 P09_07; do
             grep -q "^QA_FN02_P8_${marker}=PASS " /tmp/qa-fn02-p8-tesoreria.txt
           done
