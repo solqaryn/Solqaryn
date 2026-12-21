@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   tesoreria_aislada:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd89b7d406091cb2c7bca6d62384d338ee973b5db'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5e14e057d95a4f230ebe6db7b39c5da606197c36'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -141,7 +141,7 @@ jobs:
                           return (new PedidoVentaService(or,new CotizacionRepository(db),audit,current.Object,uow,rr,vr,iv,sales),
                               new VentaService(sales,new ClienteRepository(db),pr,vr,new InventarioConcurrencyService(db,pr,vr),
                                   new FacturaRepository(db,scope.Object,accessor),new MovimientoInventarioRepository(db,scope.Object),
-                                  new MovimientoFinancieroRepository(db,scope.Object),Mock.Of<IEmpresaConfiguracionService>(),
+                                  new MovimientoFinancieroRepository(db,scope.Object,Mock.Of<IPermisoService>()),Mock.Of<IEmpresaConfiguracionService>(),
                                   new CalculoService(new DescuentoRepository(db),new ImpuestoRepository(db),new CostoEnvioRepository(db)),
                                   current.Object,uow,audit,Mock.Of<ITipoClientePredeterminadoResolver>(),
                                   empresaDocumentoIdentity:new EmpresaDocumentoIdentity(db),pedidos:or,reservasPedido:rr,
@@ -168,7 +168,7 @@ jobs:
                           ProductoId=p.Producto,ProductoVarianteId=p.Variante,Cantidad=2,PrecioUnitario=100m}};
                       FacturaService Facturas(AppDbContext db,IHttpContextAccessor auth)=>new(
                           new FacturaRepository(db,scope.Object,auth),Mock.Of<IEmpresaConfiguracionService>(),
-                          new MovimientoFinancieroRepository(db,scope.Object),
+                          new MovimientoFinancieroRepository(db,scope.Object,Mock.Of<IPermisoService>()),
                           auditoria:new AuditoriaService(new AuditoriaRepository(db),current.Object,auth,NullLogger<AuditoriaService>.Instance));
                       async Task<int> Crear(int tenant,(int Producto,int Variante) p,bool borradorAnterior)
                       {
@@ -342,7 +342,7 @@ jobs:
                           await using var db=new AppDbContext(options,httpContextAccessor:auth);
                           return await fn(new CuentaPorPagarService(new CuentaPorPagarRepository(db),
                               new FacturaProveedorRepository(db),current.Object,new Solqaryn.Infrastructure.Services.UnitOfWork(db),
-                              Mock.Of<IAuditoriaService>(),tesoreria:new MovimientoFinancieroRepository(db,scope.Object)));
+                              Mock.Of<IAuditoriaService>(),tesoreria:new MovimientoFinancieroRepository(db,scope.Object,Mock.Of<IPermisoService>())));
                       }
                       var obligacion=await Cxp(x=>x.GenerarAsync(new(){FacturaProveedorId=proveedorFact,CondicionPago=CondicionPagoProveedor.Credito,
                           FechaVencimientoUtc=hoy.AddDays(30)}));
@@ -378,7 +378,7 @@ jobs:
                       async Task<T> Conciliar<T>(Func<ConciliacionBancariaService,Task<T>> op)
                       {
                           await using var db=new AppDbContext(options,httpContextAccessor:Authority(a));
-                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object);
+                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object,Mock.Of<IPermisoService>());
                           var trabajo=new UnitOfWork(db);
                           var banco=new OperacionBancariaService(new CuentaBancariaRepository(db),movimientos,trabajo);
                           var service=new ConciliacionBancariaService(new ConciliacionBancariaRepository(db),movimientos,banco,trabajo);
@@ -422,7 +422,7 @@ jobs:
                       {
                           var cuenta=new CuentaBancaria(bancoP8,"Depósito en tránsito sintético","P8-TRANSITO","HNL",100m);
                           db.Add(cuenta);await db.SaveChangesAsync();cuentaTransito=cuenta.Id;
-                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object);
+                          var movimientos=new MovimientoFinancieroRepository(db,scope.Object,Mock.Of<IPermisoService>());
                           var banco=new OperacionBancariaService(new CuentaBancariaRepository(db),movimientos,new UnitOfWork(db));
                           var entrada=new DepositoBancarioDto {CuentaId=cuentaTransito,Monto=25m,Referencia="QA depósito en tránsito",IdempotencyKey=tokenDeposito};
                           await banco.RegistrarDepositoAsync(entrada,actor);
