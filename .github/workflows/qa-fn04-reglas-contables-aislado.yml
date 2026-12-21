@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'ee8634db4f6b804d60d641675d723062eccd6296'
+          test "$(git rev-parse HEAD^)" = '8c187b2aa26c72889a42377e6724a594be11bc28'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn04-reglas-contables-aislado.yml'
@@ -476,15 +476,15 @@ jobs:
               assert count('SELECT COUNT(*) FROM AsientosContables;')==antes
               http,res=req('/contabilizacion/eventos','POST',evento,token,A)
               assert http==201, (tipo,http,res.get('message') or res.get('detail'))
-              asiento=res['data']
-              assert asiento['documentoOrigenId']==venta and asiento['tipoDocumentoOrigen']==('Venta' if tipo==1 else 'CostoVenta')
-              assert asiento['totalDebe']==asiento['totalHaber']==float(Decimal(monto))
-              assert {(x['cuentaContableId'],x['debe'],x['haber']) for x in asiento['detalles']}=={
+              asiento_creado=res['data']
+              assert asiento_creado['documentoOrigenId']==venta and asiento_creado['tipoDocumentoOrigen']==('Venta' if tipo==1 else 'CostoVenta')
+              assert asiento_creado['totalDebe']==asiento_creado['totalHaber']==float(Decimal(monto))
+              assert {(x['cuentaContableId'],x['debe'],x['haber']) for x in asiento_creado['detalles']}=={
                 (cuentas[debe],float(Decimal(monto)),0),(cuentas[haber],0,float(Decimal(monto)))}
               http,repetido=req('/contabilizacion/eventos','POST',evento,token,A)
-              assert http==200 and repetido['data']['id']==asiento['id']
+              assert http==200 and repetido['data']['id']==asiento_creado['id']
               assert req('/contabilizacion/eventos','POST',{**evento,'monto':float(Decimal(monto)+1)},token,A)[0]==409
-              assert req('/asientos-contables/'+str(asiento['id']),token=token,tenant=B)[0]==404
+              assert req('/asientos-contables/'+str(asiento_creado['id']),token=token,tenant=B)[0]==404
               assert req('/contabilizacion/eventos','POST',evento,token,B)[0]==404
               print(f'QA_FN02_P6_ORIGEN_EXPLICITO_{tipo}=PASS mismo_id importe_del_documento replay_una_fila',flush=True)
           assert count(f"SELECT COUNT(*) FROM AsientosContables WHERE DocumentoOrigenId={venta} AND TipoDocumentoOrigen IN ('Venta','CostoVenta');")==2
