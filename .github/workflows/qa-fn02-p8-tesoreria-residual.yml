@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   tesoreria_aislada:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5e14e057d95a4f230ebe6db7b39c5da606197c36'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '01538b55bc6fdddf1359bf6ee86028b8087d4bfc'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
@@ -405,7 +405,10 @@ jobs:
                       Assert.Contains("sigue conciliado",protegido.Message,StringComparison.OrdinalIgnoreCase);
                       await using(var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
                       {
-                          var saldo=await db.Set<CuentaPorPagar>().SingleAsync(x=>x.Id==obligacion.Id);
+                          var saldo=await db.Set<CuentaPorPagar>().Include(x=>x.Aplicaciones).SingleAsync(x=>x.Id==obligacion.Id);
+                          var aplicada=Assert.Single(saldo.Aplicaciones);
+                          Assert.Equal(pi,aplicada.Id);
+                          Assert.False(aplicada.Revertida);
                           Assert.Equal(120m,saldo.Saldo);
                           var mov=await db.MovimientosFinancieros.SingleAsync(x=>x.Id==idMovimiento);
                           Assert.Equal(EstadoMovimientoFinanciero.Pagado,mov.Estado);
