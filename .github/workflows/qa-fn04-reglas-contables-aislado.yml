@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '3346a88f01ed482511bbcfc7605b194fc9c2e4e8'
+          test "$(git rev-parse HEAD^)" = 'ee8634db4f6b804d60d641675d723062eccd6296'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn04-reglas-contables-aislado.yml'
@@ -111,18 +111,18 @@ jobs:
           using Solqaryn.Infrastructure.Repositories;
           using Solqaryn.Domain.Entities.Contabilidad;
           using Microsoft.EntityFrameworkCore;
-          
+
           namespace Solqaryn.Infrastructure.Services;
-          
+
           public sealed class AsientoContableWriter : IAsientoContableWriter
           {
               private readonly AppDbContext _db;
               private readonly IAuditoriaService _auditoria;
               private readonly IContabilidadTransaccional? _transaccional;
-          
+
               public AsientoContableWriter(AppDbContext db, IAuditoriaService auditoria)
                   : this(db, auditoria, null) { }
-          
+
               public AsientoContableWriter(AppDbContext db, IAuditoriaService auditoria,
                   IContabilidadTransaccional? transaccional)
               {
@@ -130,7 +130,7 @@ jobs:
                   _auditoria = auditoria;
                   _transaccional = transaccional;
               }
-          
+
               public Task<AsientoContableWriteResult> CreateAsync(
                   CrearAsientoContableDto dto, CancellationToken cancellationToken = default)
               {
@@ -140,12 +140,12 @@ jobs:
                   return _transaccional.EjecutarAsync(ModuloSistema.Finanzas, AccionPermiso.Crear,
                       () => CrearCoreAsync(dto, cancellationToken));
               }
-          
+
               private async Task<AsientoContableWriteResult> CrearCoreAsync(
                   CrearAsientoContableDto dto, CancellationToken cancellationToken)
               {
                   var entity = AsientoContableApplicationService.CrearAggregate(dto);
-          
+
                   if (!string.IsNullOrWhiteSpace(entity.Numero))
                   {
                       var replay = await _db.AsientosContables
@@ -153,7 +153,7 @@ jobs:
                           .Include(a => a.Detalles)
                               .ThenInclude(d => d.CuentaContable)
                           .SingleOrDefaultAsync(a => a.Numero == entity.Numero, cancellationToken);
-          
+
                       if (replay is not null)
                       {
                           if (!AsientoContableApplicationService.EsReintentoIdentico(replay, entity, dto.Fecha.HasValue))
@@ -164,7 +164,7 @@ jobs:
                               replay.Id);
                       }
                   }
-          
+
                   // El reintento idéntico de un asiento ya confirmado es una lectura, no una
                   // operación retroactiva. Para altas nuevas el cierre del período y la
                   // escritura comparten el candado transaccional de la misma empresa.
@@ -180,14 +180,14 @@ jobs:
                       if (periodo.Estado == EstadoPeriodoContable.Cerrado)
                           throw new ConflictException("El período contable está cerrado; no se puede registrar un asiento nuevo.");
                   }
-          
+
                   if (_db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
                       await ValidarOrigenAsync(entity.TipoDocumentoOrigen!, origen, entity.Detalles.Sum(d => d.Debe), cancellationToken);
                   var cuentaIds = entity.Detalles.Select(d => d.CuentaContableId).Distinct().ToList();
                   var cuentas = await _db.Set<CuentaContable>()
                       .Where(c => cuentaIds.Contains(c.Id))
                       .ToDictionaryAsync(c => c.Id, cancellationToken);
-          
+
                   foreach (var cuentaId in cuentaIds)
                   {
                       if (!cuentas.TryGetValue(cuentaId, out var cuenta))
@@ -197,7 +197,7 @@ jobs:
                       if (!cuenta.AceptaMovimientos)
                           throw new BusinessRuleException($"La cuenta contable {cuenta.Codigo} no acepta movimientos directos.");
                   }
-          
+
                   await using var transaction = _db.Database.CurrentTransaction is null
                       ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
                   _db.AsientosContables.Add(entity);
@@ -220,13 +220,13 @@ jobs:
                           Detalles = entity.Detalles.Count
                       }, motivo: _db.CommercialRequestRequiresTenant ? ContabilidadEvidencia.MotivoTitularidad : null);
                   if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-          
+
                   return new AsientoContableWriteResult(
                       AsientoContableApplicationService.Mapear(entity),
                       Created: true,
                       entity.Id);
               }
-          
+
               private async Task ValidarOrigenAsync(string tipo, int id, decimal importe, CancellationToken ct)
               {
                   if (tipo is "Venta" or "CostoVenta")
@@ -242,7 +242,7 @@ jobs:
                           ValidarImporte(importe, venta.CostoTotal);
                           return;
                       }
-          
+
                       var facturas = await _db.Facturas.Where(f => f.VentaId == id &&
                           (f.Estado == EstadoFactura.Emitida || f.Estado == EstadoFactura.ParcialmentePagada ||
                            f.Estado == EstadoFactura.Pagada || f.Estado == EstadoFactura.Vencida))
@@ -263,7 +263,7 @@ jobs:
                       ValidarImporte(importe, compra.Total);
                       return;
                   }
-          
+
                   // Conservar la validación de origen existente cuando la base contable
                   // de devoluciones, movimientos o ajustes todavía no esté definida.
                   var existe = tipo switch
@@ -278,7 +278,7 @@ jobs:
                   };
                   if (!existe) throw new ResourceNotFoundException("El documento de origen no está disponible.");
               }
-          
+
               private static void ValidarImporte(decimal importe, decimal esperado)
               {
                   if (esperado <= 0m || importe != esperado)
