@@ -10,19 +10,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7998c32a72b9f5cd9f2d42c40332bd2e998d2a6c' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6255240e338791b323e73e81da0a7d8e49e6215a' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: QA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 3
+          fetch-depth: 0
           persist-credentials: false
       - name: Alcance QA y equivalencia del código desplegado
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 7998c32a72b9f5cd9f2d42c40332bd2e998d2a6c
+          test "$(git rev-parse HEAD^)" = 6255240e338791b323e73e81da0a7d8e49e6215a
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p2-escenario-live.yml'
           git diff --quiet 2826eb32136bcf4b88787fb5b92c934961be761f HEAD -- backend frontend scripts render.yaml
           git diff --check HEAD^ HEAD
@@ -69,7 +69,7 @@ jobs:
           const get=path=>call(path,{auth:true});
           const write=(path,body,method='POST')=>call(path,{auth:true,body,method});
           const items=r=>{assert.ok(Array.isArray(r?.items));return r.items;};
-          const readOrder=async id=>{assert.ok(orders.includes(id));const d=good(await get('/pedidos-venta/'+id),'lectura de pedido de esta corrida');assert.equal(d.id,id);assert.equal(d.detalles.length,1);assert.equal(d.detalles[0].productoVarianteId,variant);assert.equal(d.detalles[0].cantidad,2);assert.equal(d.facturado,false);return d;};
+          const readOrder=async id=>{assert.ok(orders.includes(id));const d=good(await get('/pedidos-venta/'+id),'lectura de pedido de esta corrida');assert.equal(d.id,id);assert.equal(d.detalles.length,1);assert.equal(d.detalles[0].productoVarianteId,variant);assert.equal(d.detalles[0].cantidad,2);assert.equal(d.facturado,false);const states={Borrador:1,Confirmado:2,Anulado:3};return {...d,estado:states[d.estado]??d.estado};};
           const readStock=async()=>{const d=good(await get('/existencias-variante/'+stock),'existencia sintética');assert.equal(d.productoVarianteId,variant);assert.equal(d.almacenId,warehouse);return [d.stockFisico,d.stockReservado,d.stockDisponible];};
           async function reservations(){
             const d=good(await get('/reservas-inventario?AlmacenId='+warehouse+'&PageSize=100'),'reservas del almacén');
