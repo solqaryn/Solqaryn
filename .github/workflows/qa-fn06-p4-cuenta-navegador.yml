@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2b3ac8a54c6597e0e3bf3484dee706cfbaa38027' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '024ef5badbd8dc82b7900d7c3a52941d34546a6c' && github.run_attempt == 1
     name: Propietario, recibo, recompra y reingreso en Chromium
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -180,7 +180,7 @@ jobs:
           assert.equal(sql('SELECT DATABASE()'),db);
           const mark=(k,v)=>console.log('QA_FN06_P4_BROWSER_'+k+'='+JSON.stringify(v));
           const path=r=>new URL(r.url()).pathname;
-          async function parse(r,status=200){assert.equal(r.status(),status);const p=await r.json();assert.equal(p.success,true);return p.data;}
+          async function parse(r,status=200){assert.equal(typeof r.status==='function'?r.status():r.status,status);const p=await r.json();assert.equal(p.success,true);return p.data;}
           async function send(path,body,headers={}){return fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});}
           const ctxs=[];
           const b=await chromium.launch({headless:true});
