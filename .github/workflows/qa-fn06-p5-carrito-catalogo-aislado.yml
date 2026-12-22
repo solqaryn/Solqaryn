@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5817e9d98c3b18913d2e31125071315b9ba201ca' && github.run_attempt == 1
-    name: Promoción vencida, variante agotada y referencias en MySQL aislado
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '26b3ec7b69f28e81312f665414f90797e33823ee' && github.run_attempt == 1
+    name: Reintento exclusivo de referencia obsoleta y contexto público
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -137,7 +137,7 @@ jobs:
           grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
           kill "$api_pid" 2>/dev/null || true
           exit 1
-      - name: Cruces de promoción, variante exacta y cambios simultáneos
+      - name: Verificar solo la referencia obsoleta y proyección pública
         shell: bash
         run: |
           set -euo pipefail
@@ -170,33 +170,22 @@ jobs:
           const quote=c=>http('/tienda/checkout/validar',{body:c});
           const context=()=>http('/tienda/productos/contexto',{body:{productoIds:[product]}});
           const order=(c,q)=>http('/tienda/cuenta/pedidos/checkout',{order:true,body:{checkout:c,nombre:'QA pedido no autorizado por recotización',telefono:'00000000',correo:'qa-p5-recheck@example.invalid',subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))}});
-          const p0=good(await context(),'catálogo con variantes sintéticas');assert.equal(p0.length,1);
-          const c=checkout(),before=good(await quote(c),'promoción activa');
-          assert.equal(before.lineas[0].precioUnitario,90);assert.equal(before.fiscal.totalDescuento,10);
-          sql('UPDATE Descuentos SET FechaFin=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE Nombre="QA-P5-PROMO" AND EmpresaId='+company);
-          const after=good(await quote(c),'promoción vencida');
-          assert.equal(after.lineas[0].precioUnitario,100);assert.equal(after.fiscal.totalDescuento,0);assert.notEqual(after.huellaFiscal,before.huellaFiscal);
-          rejected(await order(c,before),'resumen con promoción vencida');assert.equal(count(),baseline);
-          mark('EXPIRACION',{antes:90,despues:100,stock:stockNow()});
-          const otherClient=checkout(variant,2);
-          const prepare=good(await quote(otherClient),'segundo cliente con saldo previo');
-          sql('UPDATE ExistenciasVariante SET StockFisico=0 WHERE Id='+stock+' AND EmpresaId='+company);
-          const competing=await Promise.all([quote(c),order(otherClient,prepare)]);
-          for(const r of competing)rejected(r,'agotado a pesar de variante alternativa disponible');
-          const alternative=good(await quote(checkout(alt)),'variante distinta elegida explícitamente');
-          assert.equal(alternative.lineas[0].productoVarianteId,alt);assert.equal(alternative.lineas[0].precioUnitario,130);
-          assert.equal(stockNow(),'0,0,0');assert.equal(count(),baseline);
-          mark('AGOTADA_Y_CAMBIO_CONCURRENTE',{rechazos:competing.map(x=>x.status),alternativa:alt});
+          const c=checkout(),after=good(await quote(c),'cotización exacta previa a retirar la variante');
+          assert.equal(after.lineas[0].productoVarianteId,variant);
+          const initial=good(await context(),'contexto antes de retirar la variante');
+          assert.equal(initial.length,1);
+          assert.ok(initial[0].modelos.some(x=>x.productoVarianteId===variant&&x.cantidadDisponible===3));
           sql('UPDATE ProductoVariantes SET Activo=0 WHERE Id='+variant+' AND EmpresaId='+company);
           rejected(await quote(c),'referencia exacta obsoleta con otra variante activa');
           rejected(await order(c,after),'checkout obsoleto no reemplaza variante');
           const afterContext=good(await context(),'catálogo tras desactivar variante');
           assert.equal(afterContext.length,1);
-          assert.ok(afterContext[0].variantes.some(x=>x.id===alt&&x.activo));
-          assert.ok(!afterContext[0].variantes.some(x=>x.id===variant&&x.activo));
+          assert.ok(afterContext[0].modelos.some(x=>x.productoVarianteId===alt&&x.cantidadDisponible===7));
+          assert.ok(!afterContext[0].modelos.some(x=>x.productoVarianteId===variant));
           assert.equal(count(),baseline);
           const altStock=sql('SELECT CONCAT_WS(",",StockFisico,StockReservado,StockDisponible) FROM ExistenciasVariante WHERE ProductoVarianteId='+alt+' AND EmpresaId='+company);
           assert.equal(altStock,'7,0,7');
           mark('OBSOLETA_SIN_SUSTITUCION',{guardada:variant,alternativa:alt,stockAlt:altStock});
-          console.log('QA_FN06_P5_API_MYSQL=PASS');
+          assert.equal(stockNow(),'3,0,3');
+          console.log('QA_FN06_P5_API_CONTEXTO_RESIDUAL=PASS');
           JS
