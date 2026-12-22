@@ -7,14 +7,14 @@ index c6ba393..75b3b2e 100644
  {
      private readonly IEmpresaConfiguracionService _service;
 +    private readonly IPublicStoreCache? _cache;
- 
+
 -    public EmpresaConfiguracionController(IEmpresaConfiguracionService service)
 +    public EmpresaConfiguracionController(IEmpresaConfiguracionService service, IPublicStoreCache? cache = null)
      {
          _service = service;
 +        _cache = cache;
      }
- 
+
      [HttpGet("publica")]
 @@ -102,6 +104,8 @@ public class EmpresaConfiguracionController : ControllerBase
          CancellationToken cancellationToken)
@@ -24,7 +24,7 @@ index c6ba393..75b3b2e 100644
 +        _cache?.InvalidateTenant("tenant-resolution", PublicStoreCacheSegments.Identity);
          return Ok(ApiResponse<ConfigEmpresaTenantDto>.Ok(actualizada, "Configuración tenant actualizada."));
      }
- 
+
 diff --git a/backend/src/API/Controllers/TenantContextController.cs b/backend/src/API/Controllers/TenantContextController.cs
 index edbb9c4..0d101a8 100644
 --- a/backend/src/API/Controllers/TenantContextController.cs
@@ -73,7 +73,7 @@ index 203ec5c..a7cd2fb 100644
      public string Nombre { get; set; } = string.Empty;
      public string? Rtn { get; set; }
 @@ -90,6 +91,7 @@ public sealed class ConfigEmpresaTenantDto
- 
+
  public sealed class UpdateConfigEmpresaTenantDto
  {
 +    public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
@@ -117,7 +117,7 @@ index bfe65f9..9dcfa6e 100644
          await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
          ValidarTenant(dto);
 +        var identidadVisual = dto.IdentidadVisual is null ? null : IdentidadVisualEmpresaCodec.Guardar(dto.IdentidadVisual);
- 
+
          var empresa = await GetEmpresaAsync(empresaRepository, empresaId, cancellationToken);
          var config = await GetOrCreateTenantConfigAsync(empresaId, cancellationToken);
 @@ -216,6 +217,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
@@ -127,7 +127,7 @@ index bfe65f9..9dcfa6e 100644
 +        if (identidadVisual is not null)
 +            config.IdentidadVisualJson = identidadVisual;
          config.Version++;
- 
+
          empresaRepository.Update(empresa);
 @@ -437,6 +440,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
          return new ConfigEmpresaTenantDto
@@ -236,7 +236,7 @@ index 5fb18f9..fb4882f 100644
      private readonly IPublicStoreTenantKeyProvider? _tenantKeyProvider;
      private readonly ICategoriaGaleriaService? _galerias;
 +    private readonly IEmpresaConfiguracionRepository? _configuracionesTenant;
- 
+
      public TiendaBootstrapService(
          IEmpresaConfiguracionService empresaConfiguracion,
 @@ -23,7 +24,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
@@ -255,7 +255,7 @@ index 5fb18f9..fb4882f 100644
          _galerias = galerias;
 +        _configuracionesTenant = configuracionesTenant;
      }
- 
+
      public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
 @@ -45,7 +48,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
              PublicStoreCacheSegments.Identity,
@@ -264,7 +264,7 @@ index 5fb18f9..fb4882f 100644
 -            ObtenerIdentidadAsync,
 +            ct => ObtenerIdentidadAsync(tenantKey, ct),
              cancellationToken);
- 
+
          var tema = await CacheAsync(
 @@ -53,7 +56,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
              PublicStoreCacheSegments.Theme,
@@ -274,18 +274,18 @@ index 5fb18f9..fb4882f 100644
 +            async ct => IdentidadVisualEmpresaCodec.CombinarTema(
 +                (await ObtenerIdentidadTenantAsync(tenantKey, ct))?.Tema, await _temaVisual.GetAsync()),
              cancellationToken);
- 
+
          var categorias = await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
 @@ -76,11 +80,12 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
          return await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
      }
- 
+
 -    private async Task<TiendaIdentidadPublicaDto> ObtenerIdentidadAsync(CancellationToken cancellationToken)
 +    private async Task<TiendaIdentidadPublicaDto> ObtenerIdentidadAsync(string? tenantKey, CancellationToken cancellationToken)
      {
          var configuracion = await _empresaConfiguracion.GetActivaAsync();
          cancellationToken.ThrowIfCancellationRequested();
- 
+
 +        var identidadTenant = await ObtenerIdentidadTenantAsync(tenantKey, cancellationToken);
          var whatsApp = string.IsNullOrWhiteSpace(configuracion.WhatsApp)
              ? await _whatsApp.ObtenerAsync(cancellationToken)
@@ -304,7 +304,7 @@ index 5fb18f9..fb4882f 100644
 @@ -104,6 +111,17 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
          };
      }
- 
+
 +    private async Task<IdentidadVisualEmpresaDto?> ObtenerIdentidadTenantAsync(string? tenantKey, CancellationToken cancellationToken)
 +    {
 +        if (_configuracionesTenant is null || tenantKey is null ||
@@ -329,7 +329,7 @@ index 664547d..d097f69 100644
      /// </summary>
 +    public string? IdentidadVisualJson { get; set; }
      public long Version { get; set; } = 1;
- 
+
      public ICollection<PlantillaCorreoEmpresa> PlantillasCorreo { get; private set; } = new List<PlantillaCorreoEmpresa>();
 diff --git a/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs b/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
 index 194c373..4e80bcc 100644
@@ -343,7 +343,7 @@ index 194c373..4e80bcc 100644
          await SeedPaymentMethodsAsync(db, cancellationToken);
          await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
      }
- 
+
 +    private static async Task AdoptFreshIdentidadVisualAsync(AppDbContext db, CancellationToken ct)
 +    {
 +        var exact = await db.Database.SqlQueryRaw<int>("""
@@ -370,7 +370,7 @@ index c26a46d..f5db23d 100644
 @@ -55,6 +55,8 @@ public sealed class ConfigEmpresaConfiguration : IEntityTypeConfiguration<Config
          builder.Property(x => x.CorreoSecretoReferencia)
              .HasMaxLength(500);
- 
+
 +        builder.Property(x => x.IdentidadVisualJson).HasColumnType("longtext");
 +
          builder.Property(x => x.Version)
@@ -406,7 +406,7 @@ index 08eed8e..e97c3c0 100644
 @@ -2126,6 +2126,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                          .HasColumnType("varchar(3)")
                          .HasDefaultValue("HNL");
- 
+
 +                    b.Property<string>("IdentidadVisualJson")
 +                        .HasColumnType("longtext");
 +
@@ -549,7 +549,7 @@ index ec6bf40..05096d2 100644
 +    throw new InvalidOperationException("La identidad visual requiere el flujo autorizado de migración QA; no se aplica por adopción genérica.");
  await db.Database.MigrateAsync();
  await db.Database.OpenConnectionAsync();
- 
+
 diff --git a/frontend/src/app/app.component.ts b/frontend/src/app/app.component.ts
 index b1bc7f6..13b5196 100644
 --- a/frontend/src/app/app.component.ts
@@ -557,7 +557,7 @@ index b1bc7f6..13b5196 100644
 @@ -186,9 +186,14 @@ export class AppComponent implements OnDestroy {
      this.sessionActivity.cerrarManual();
    }
- 
+
 +  private revisionTemaRuta = 0;
 +
    private aplicarContextoRuta(url: string): void {
@@ -571,7 +571,7 @@ index b1bc7f6..13b5196 100644
          this.seo.aplicarRuta(url, this.tiendaIdentidad.config().nombreComercial || 'Tienda');
 @@ -197,7 +202,7 @@ export class AppComponent implements OnDestroy {
      }
- 
+
      if (this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
 -      this.themeApplier.aplicarTemaGuardado();
 +      this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
@@ -586,12 +586,12 @@ index 3931095..fbec19b 100644
 +import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
 +import { ThemeApplierService } from '../../services/theme-applier.service';
  import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
- 
+
  import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 @@ -75,6 +77,21 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
              </div>
            </div>
- 
+
 +          <h3>Redes sociales y WhatsApp</h3>
 +          <p class="hint">Datos públicos de esta empresa. Guardar el número no abre WhatsApp ni envía mensajes.</p>
 +          <div class="grid">
@@ -617,7 +617,7 @@ index 3931095..fbec19b 100644
 +  private readonly tema = inject(ThemeApplierService);
 +  readonly camposTema = CAMPOS_TEMA;
    private readonly destroyRef = inject(DestroyRef);
- 
+
    readonly empresaId = this.tenant.empresaIdVerificada;
 @@ -174,7 +193,27 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
      impuestosJson: ['{}', Validators.required],
@@ -646,7 +646,7 @@ index 3931095..fbec19b 100644
 +      colorInformacion: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
 +    })
    });
- 
+
    private readonly tenantWatcher = effect(() => {
 @@ -258,7 +297,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
        impuestosJson: config.impuestosJson || '{}',
@@ -664,7 +664,7 @@ index 3931095..fbec19b 100644
 @@ -289,6 +332,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
            return;
          }
- 
+
 +        this.tema.aplicarTemaGuardado(contexto.empresaId);
          this.snackBar.open(mensaje, 'Cerrar', { duration: 4000 });
        },
@@ -739,7 +739,7 @@ index 392e3aa..3f664fe 100644
 @@ -25,7 +26,15 @@ export interface PlantillaCorreoEmpresa {
    activa: boolean;
  }
- 
+
 +export interface IdentidadVisualEmpresa {
 +  facebook?: string | null;
 +  instagram?: string | null;
@@ -754,7 +754,7 @@ index 392e3aa..3f664fe 100644
    rtn?: string | null;
 @@ -43,6 +52,7 @@ export interface ConfigEmpresaTenant {
  }
- 
+
  export interface ActualizarConfigEmpresaTenant {
 +  identidadVisual?: IdentidadVisualEmpresa;
    nombre: string;
@@ -767,7 +767,7 @@ index 588aa46..684f068 100644
 @@ -15,6 +15,10 @@ export class TemaVisualService {
      return this.http.get<ApiResponse<TemaVisual>>(this.apiUrl);
    }
- 
+
 +  getEmpresa(empresaId: number): Observable<ApiResponse<TemaVisual>> {
 +    return this.http.get<ApiResponse<TemaVisual>>(`${environment.apiUrl}/tenant-context/${empresaId}/tema`);
 +  }
@@ -814,7 +814,7 @@ index f0ae1a3..b006592 100644
      private temaVisualService: TemaVisualService,
      private colorContrast: ColorContrastService
    ) {}
- 
+
 -  aplicarTemaGuardado(): void {
 +  aplicarTemaGuardado(empresaId?: number): void {
 +    const objetivo = empresaId ?? null;
@@ -827,7 +827,7 @@ index f0ae1a3..b006592 100644
          if (revision === this.revision && res.success && res.data) this.aplicar(res.data);
        },
 @@ -25,6 +29,7 @@ export class ThemeApplierService {
- 
+
    aplicarTemaPlataforma(): void {
      ++this.revision;
 +    this.empresaTema = null;
