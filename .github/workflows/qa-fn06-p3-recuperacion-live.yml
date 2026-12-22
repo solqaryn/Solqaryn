@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'eec07d3096abbf8e3ccd586ae25c329576fe22c2' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '671e8fe52c38b10e4ff5d720ed6a294114a9c874' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: QA
@@ -22,7 +22,7 @@ jobs:
       - name: Alcance QA y equivalencia del código desplegado
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = eec07d3096abbf8e3ccd586ae25c329576fe22c2
+          test "$(git rev-parse HEAD^)" = 671e8fe52c38b10e4ff5d720ed6a294114a9c874
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p3-recuperacion-live.yml'
           git diff --quiet 2826eb32136bcf4b88787fb5b92c934961be761f HEAD -- backend frontend scripts render.yaml
           git diff --check HEAD^ HEAD
@@ -152,14 +152,14 @@ jobs:
             const k=key();
             const send=await fetch(api+'/tienda/cuenta/pedidos/checkout',{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{'Content-Type':'application/json','X-Storefront-Order-Key':k},body:JSON.stringify(body)});
             assert.equal(send.status,201);await send.body.cancel();
-            const d=good(await create(body,k),'reintento idéntico del checkout real',200);
-            assert.ok(positive(d.id)&&d.id>15);orders.push(d.id);assert.equal(d.estado,'Borrador');assert.equal(d.total,q.total);assert.equal(d.moneda,'HNL');
-            const again=good(await create(body,k),'mismo pedido en otro reintento');assert.equal(again.id,d.id);
+            const recovered=good(await create(body,k),'reintento idéntico del checkout real',200);
+            assert.ok(positive(recovered.id)&&recovered.id>15);orders.push(recovered.id);assert.equal(recovered.estado,'Borrador');assert.equal(recovered.total,q.total);assert.equal(recovered.moneda,'HNL');
+            const again=good(await create(body,k),'mismo pedido en otro reintento');assert.equal(again.id,recovered.id);
             assert.equal((await create({...body,notas:'Resumen diferente '+tag},k)).status,409);
-            const receipt=good(await call('/tienda/cuenta/pedidos/checkout/'+d.id,{headers:{'X-Storefront-Order-Key':k}}),'recibo del mismo pedido');
-            assert.equal(receipt.id,d.id);assert.equal(receipt.total,d.total);
-            const erp=await readOrder(d.id);assert.equal(erp.estado,1);assert.equal(erp.total,d.total);
-            assert.deepEqual(await readStock(),[3,0,3]);mark('RECOVERY',{order:d.id,moneda:d.moneda,total:d.total,stock:[3,0,3]});
+            const receipt=good(await call('/tienda/cuenta/pedidos/checkout/'+recovered.id,{headers:{'X-Storefront-Order-Key':k}}),'recibo del mismo pedido');
+            assert.equal(receipt.id,recovered.id);assert.equal(receipt.total,recovered.total);
+            const erp=await readOrder(recovered.id);assert.equal(erp.estado,1);assert.equal(erp.total,recovered.total);
+            assert.deepEqual(await readStock(),[3,0,3]);mark('RECOVERY',{order:recovered.id,moneda:recovered.moneda,total:recovered.total,stock:[3,0,3]});
             success=true;
           } catch(e) {
             console.error('QA_FN06_P3_LIVE_STAGE_FAILED='+stage);
