@@ -2,6 +2,8 @@
 
 **Estado: CERTIFICADO Y CERRADO, alcance funcional autorizado.** Fecha: 2026-11-29. Repositorio solqaryn/Solqaryn, rama qa, modo QA_MANUAL_OWNER. El propietario autorizó la alternativa A del punto 1.2 y posteriormente el cierre documental definitivo (punto 2). Se cierra exclusivamente QA-FN-05; no se declara la certificación integral de todos los módulos de SOLQARYN ni se modifica la cola de los restantes controles.
 
+> **Referencia vigente para la fila 2.** Esta certificación sustituyó el estado «Parcial» y cerró el punto 2 de publicación documental. Los comprobantes 1.1, 1.2 y planes anteriores se conservan como evidencia de su corte, no como fuentes de pendientes vigentes. Las verificaciones posteriores de disponibilidad y conexión se consignan por separado; no equivalen a una nueva prueba de todos los escenarios administrativos. Las exclusiones de la sección 5 permanecen.
+
 ## 1. Dictamen y condiciones de aceptación
 
 | Control | Resultado | Fuente de evidencia |

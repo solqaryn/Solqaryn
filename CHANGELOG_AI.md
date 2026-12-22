@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA-FN-05: estado de cierre y referencias históricas
+- Se enlaza el certificado vigente desde el contexto y el registro de QA, y se distinguen los estados intermedios del cierre definitivo del 29 de noviembre. Se conserva el historial de pruebas y las exclusiones. Cambios exclusivamente documentales; sin cambios aplicativos, de datos, infraestructura, workflows ni producción. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback: revert documental en qa.
+
 ## 2026-12-22 - QA-FN-04 P6: costo real y fecha de rentabilidad
 - Producto y categoría reflejan el costo histórico distribuido sin multiplicar un promedio unitario redondeado. En el calendario de rentabilidad, Hasta incluye el día seleccionado usando el límite API exclusivo siguiente en UTC. Sin cambios de datos, esquema, moneda, impuestos ni definiciones de agrupación.
 

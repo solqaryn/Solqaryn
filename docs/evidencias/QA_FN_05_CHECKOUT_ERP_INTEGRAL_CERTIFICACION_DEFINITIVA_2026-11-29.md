@@ -1,6 +1,6 @@
 # QA-FN-05 — Certificación definitiva del recorrido checkout, pedido, factura y cobro ERP
 
-**Estado: CERTIFICADO Y CERRADO (7/7 etapas).** Fecha 2026-11-29. Alcance manual autorizado por el propietario: exclusivamente solqaryn/Solqaryn, rama qa, empresa pública QA 1, una operación comercial sintética, sin cargos externos. No se certifica QA-FN-05 en su totalidad ni se extiende este cierre a otros pendientes.
+**Estado: CERTIFICADO Y CERRADO (7/7 etapas).** Fecha 2026-11-29. Alcance manual autorizado por el propietario: exclusivamente solqaryn/Solqaryn, rama qa, empresa pública QA 1, una operación comercial sintética, sin cargos externos. Esta acta acredita solo el recorrido checkout–pedido–factura–cobro. El cierre posterior del bloque en su alcance autorizado se documenta en el [certificado definitivo de QA-FN-05 del 29 de noviembre de 2026](./QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md).
 
 ## Evidencia causal
 

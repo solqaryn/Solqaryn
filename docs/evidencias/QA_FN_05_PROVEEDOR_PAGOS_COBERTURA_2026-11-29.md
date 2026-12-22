@@ -1,6 +1,6 @@
 # QA-FN-05 — Punto 1.2: cobertura y límites del proveedor de pagos de prueba
 
-Fecha: 2026-11-29. Rama exclusiva qa, repositorio solqaryn/Solqaryn, modo QA_MANUAL_OWNER autorizado. **Estado vigente: PUNTO 1.2 CERTIFICADO Y CERRADO — alternativa A autorizada expresamente por el propietario.** Cobro interno ERP y cobertura técnica simulada acreditados, tarjeta externa deshabilitada. Sandbox externo auténtico: NO CERTIFICADO, excluido deliberadamente hasta futura implementación autorizada. El dictamen de cierre se registra en la sección 7; las secciones 1–6 conservan la evidencia de la delimitación previa. No se cierra QA-FN-05 general.
+Fecha: 2026-11-29. Rama exclusiva qa, repositorio solqaryn/Solqaryn, modo QA_MANUAL_OWNER autorizado. **Estado vigente: PUNTO 1.2 CERTIFICADO Y CERRADO — alternativa A autorizada expresamente por el propietario.** Cobro interno ERP y cobertura técnica simulada acreditados, tarjeta externa deshabilitada. Sandbox externo auténtico: NO CERTIFICADO, excluido deliberadamente hasta futura implementación autorizada. El dictamen de cierre se registra en la sección 7; las secciones 1–6 conservan la evidencia de la delimitación previa. Este comprobante cerró solo el punto 1.2 en su fecha; el cierre general posterior consta en el [certificado definitivo de QA-FN-05 del 29 de noviembre de 2026](./QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md).
 
 ## 1. Identidad y causalidad
 
@@ -82,6 +82,6 @@ Los resultados corresponden a pruebas anteriores, revalidadas mediante logs y eq
 - Punto 1.1: conserva su certificación causal.
 - Punto 1.2: CERTIFICADO Y CERRADO, alternativa A; sin pendientes internos en este alcance.
 - Pasarela externa: implementación futura expresamente excluida de la certificación actual, permanece deshabilitada. Cualquier activación requiere nuevo alcance autorizado, adaptador real, credenciales sandbox seguras, idempotencia duradera y confirmación/conciliación verificadas.
-- Punto 2: cierre documental definitivo de QA-FN-05, permanece pendiente y fuera de esta intervención. No se retira el registro general ni se reabre otro punto.
+- Punto 2: no formó parte de esta intervención histórica. Posteriormente se publicó y cerró en el [certificado definitivo de QA-FN-05 del 29 de noviembre de 2026](./QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md); no es un pendiente vigente.
 
 Únicamente se actualizan este comprobante y CHANGELOG_AI.md. No se cambia código de aplicación, pruebas, esquema, datos, IAM, secretos, Skills, automatizaciones, workflows, configuración Render/Vercel, DEV o MAIN. La publicación puede provocar un build automático de Vercel por el cambio documental. Rollback por revert ordinario de este changeset exclusivamente en qa. MAPA_ARQUITECTURA: SIN_CAMBIO.

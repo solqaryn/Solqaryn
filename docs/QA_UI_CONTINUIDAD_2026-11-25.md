@@ -1,5 +1,13 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## Estado vigente de QA-FN-05 (fila 2)
+
+**🟢 CERTIFICADO Y CERRADO EN QA para el alcance autorizado.** La fuente de estado es el [certificado definitivo del 29 de noviembre de 2026](./evidencias/QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md), no los planes ni los comprobantes intermedios. La certificación funcional y el cierre documental del punto 2 ya se publicaron. Si una matriz copiada muestra «🟡 Parcial», no usarla como estado vigente.
+
+La disponibilidad y conexión a la base tras el cambio de infraestructura se verificaron en el [cierre posterior de QA](./evidencias/QA_FN_04_ACTA_CIERRE_2026-12-22.md#identidad-y-verificaciones-de-cierre). La operación administrativa autenticada se acredita por las corridas enlazadas en el certificado y sus complementos; no se atribuye a la comprobación de disponibilidad una nueva ejecución integral. El recorrido combinado con las mismas dos empresas, los proveedores externos y QA-PERF-AUTH no son pendientes internos de este cierre.
+
+Para futuras revisiones, localizar el certificado por identificador **QA-FN-05** y cotejar su alcance antes de convertir referencias históricas en pendientes. La ausencia de un archivo con una fecha o un nombre supuesto no invalida un cierre publicado.
+
 ## 2026-12-15 Honduras — Lote 46 CERTIFICADO; cierre integral 01–46
 
 **Dictamen vigente: 117/150 rutas CERTIFICADAS (78 %), 33 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–46: 46/46 CERTIFICADOS.**

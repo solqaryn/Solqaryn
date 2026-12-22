@@ -1,5 +1,7 @@
 # QA-FN-05 — Punto 1.1: consolidación causal de evidencias funcionales
 
+> **Evidencia histórica del punto 1.1.** Los puntos 1.2 y 2 se resolvieron después del corte descrito abajo. El dictamen vigente de todo el bloque en su alcance autorizado está en el [certificado definitivo de QA-FN-05 del 29 de noviembre de 2026](./QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md).
+
 Fecha: 2026-11-29. Dictamen: CERTIFICADA LA CONSOLIDACIÓN CAUSAL DEL ALCANCE YA EJERCITADO (punto 1.1). No constituye una certificación funcional general de QA-FN-05 ni una nueva ejecución de todos los escenarios históricos. Alcance exclusivo: solqaryn/Solqaryn, rama qa, intervención manual autorizada por el propietario. Quedan fuera de esta intervención el proveedor externo de pruebas (1.2) y el cierre documental general (2), incluido el retiro de QA-FN-05 del registro activo.
 
 ## Identidad y base causal

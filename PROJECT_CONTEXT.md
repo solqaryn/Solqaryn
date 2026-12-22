@@ -1,5 +1,9 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA-FN-05 (fila 2): certificado y cerrado en QA
+
+Estado vigente en el alcance funcional autorizado: **certificado y cerrado**, incluido el cierre documental del punto 2. Consultar el [certificado definitivo del 29 de noviembre de 2026](docs/evidencias/QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md) y el [registro de QA](docs/QA_UI_CONTINUIDAD_2026-11-25.md#estado-vigente-de-qa-fn-05-fila-2). Los estados parciales de comprobantes o planes previos son históricos. Las exclusiones y las ampliaciones de cobertura no son bloqueos de esta fila.
+
 ## 2026-12-15 Honduras — Lote 49 CERTIFICADO; cierre integral 01–49
 
 **Dictamen vigente: 122/150 rutas CERTIFICADAS (81,33 %), 28 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–49: 49/49 CERTIFICADOS.**

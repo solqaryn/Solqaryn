@@ -1,5 +1,7 @@
 # QA-FN-05 — Recorrido integral checkout, pedido, factura y cobro ERP
 
+> **Plan histórico ya ejecutado.** Los estados «pendiente» dentro de la cronología describen intentos intermedios. Las siete etapas de este recorrido tienen su [certificado específico](./QA_FN_05_CHECKOUT_ERP_INTEGRAL_CERTIFICACION_DEFINITIVA_2026-11-29.md); el estado vigente de la fila 2 está en el [certificado definitivo de QA-FN-05 del 29 de noviembre de 2026](./QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md).
+
 Estado: CERTIFICADO Y CERRADO (7/7 etapas). [Certificación definitiva](./QA_FN_05_CHECKOUT_ERP_INTEGRAL_CERTIFICACION_DEFINITIVA_2026-11-29.md). Alcance manual exclusivo rama qa; autorización del propietario del 29 de noviembre de 2026. No se reabre ningún punto previamente certificado.
 
 ## Análisis y diseño
