@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — QA-FN-06 P7: cierre documental
+
+- Conciliadas las pruebas aisladas, los escenarios de uso en QA desplegado y los lotes históricos; publicada la [evidencia de cierre](docs/evidencias/QA_FN_06_ACTA_CIERRE_2026-12-22.md) y actualizada la fila 9 en el registro de QA. Sin cambios de aplicación, workflow, infraestructura o datos.
+
 ## 2026-12-22 — Corrección de reserva y reversión para QA-FN-06 P2
 
 - Una asignación incompatible devuelve un rechazo de negocio en lugar de 500. No se anula un pedido mientras su reserva esté activa; la liberación explícita conserva sus permisos y antecede a la anulación. Se preservan factura vinculada, saldos, historial y auditoría.
