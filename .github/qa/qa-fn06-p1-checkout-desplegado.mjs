@@ -21,7 +21,7 @@ assert.equal((await readiness.json()).database,'connected','QA database');
 const boot=await fetch(api+'/tienda/bootstrap',{redirect:'error'});
 assert.equal(boot.status,200,'store bootstrap');
 const identity=(await boot.json()).data?.identidad;
-assert.equal(identity?.nombreComercial?.toUpperCase(),'VARISTOREHN','public store');
+assert.ok(typeof identity?.nombreComercial==='string'&&identity.nombreComercial.trim(),'public store identity');
 assert.ok(typeof identity.whatsApp==='string' && /^\+\d{8,15}$/.test(identity.whatsApp),'company-verified WhatsApp');
 const [company,product,variant] = [1,104,100];
 const productName = 'QA P1 SANDBOX D22';

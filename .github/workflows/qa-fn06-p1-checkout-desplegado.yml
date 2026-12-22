@@ -10,21 +10,21 @@ concurrency:
   cancel-in-progress: false
 jobs:
   public-checkout:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7141606e52d9e0f3439e73487557358d57b5888e' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '26613fb60c5b6fbff161538890fdeb83c68af311' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Scope Lock, candidato y aislamiento
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '7141606e52d9e0f3439e73487557358d57b5888e'
+          test "$(git rev-parse HEAD^)" = '26613fb60c5b6fbff161538890fdeb83c68af311'
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml
+          git diff --exit-code '7141606e52d9e0f3439e73487557358d57b5888e' HEAD -- backend frontend scripts render.yaml
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
