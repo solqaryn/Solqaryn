@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-21 - Reintegración QA-FN-04 P2 en Hostinger
+- Se repone el escritor contable aprobado en MySQL aislado (`ad7a197e`). Un asiento nuevo exige período abierto; Venta, CostoVenta y Compra contrastan el importe con su origen persistido. Sin DDL, cambios al catálogo de centros de costo ni nuevos asientos automáticos. La evidencia desplegada se registra aparte.
+
 ## 2026-12-21 - Regresión y auditoría de dependencias en QA
 - Se alinean las pruebas del contrato Render QA con el túnel de Hostinger y MySQL 8.4.13, sin modificar los guardas ni los contratos de DEV/PROD. Se preservan los rechazos de bases y usuarios cruzados y se prueba explícitamente el rechazo del endpoint histórico de Aiven en QA.
 - Se fija `parse5` en la versión corregida 8.1.1 por GHSA-wp8c-jm64-5g84 y se regenera el lockfile con npm 11.19.0. Sin cambios de esquema ni ajustes en los servicios desplegados.

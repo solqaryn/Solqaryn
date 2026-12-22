@@ -69,18 +69,17 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
         {
             var periodo = await new PeriodoContableRepository(_db)
                 .GetByDateAsync(entity.Fecha, cancellationToken: cancellationToken);
-            if (periodo is not null)
-            {
-                if (!Enum.IsDefined(periodo.Estado) ||
-                    (periodo.Estado == EstadoPeriodoContable.Cerrado) != periodo.CerradoEnUtc.HasValue)
-                    throw new ConflictException("El estado del período contable es inconsistente.");
-                if (periodo.Estado == EstadoPeriodoContable.Cerrado)
-                    throw new ConflictException("El período contable está cerrado; no se puede registrar un asiento nuevo.");
-            }
+            if (periodo is null)
+                throw new ConflictException("No existe un período contable abierto para la fecha del asiento.");
+            if (!Enum.IsDefined(periodo.Estado) ||
+                (periodo.Estado == EstadoPeriodoContable.Cerrado) != periodo.CerradoEnUtc.HasValue)
+                throw new ConflictException("El estado del período contable es inconsistente.");
+            if (periodo.Estado == EstadoPeriodoContable.Cerrado)
+                throw new ConflictException("El período contable está cerrado; no se puede registrar un asiento nuevo.");
         }
 
         if (_db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
-            await ValidarOrigenAsync(entity.TipoDocumentoOrigen!, origen, cancellationToken);
+            await ValidarOrigenAsync(entity.TipoDocumentoOrigen!, origen, entity.Detalles.Sum(d => d.Debe), cancellationToken);
         var cuentaIds = entity.Detalles.Select(d => d.CuentaContableId).Distinct().ToList();
         var cuentas = await _db.Set<CuentaContable>()
             .Where(c => cuentaIds.Contains(c.Id))
@@ -125,12 +124,47 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
             entity.Id);
     }
 
-    private async Task ValidarOrigenAsync(string tipo, int id, CancellationToken ct)
+    private async Task ValidarOrigenAsync(string tipo, int id, decimal importe, CancellationToken ct)
     {
+        if (tipo is "Venta" or "CostoVenta")
+        {
+            var venta = await _db.Ventas.Where(v => v.Id == id && !v.Eliminado)
+                .Select(v => new { v.Estado, v.CostoTotal }).SingleOrDefaultAsync(ct);
+            if (venta is null)
+                throw new ResourceNotFoundException("El documento de origen no está disponible.");
+            if (venta.Estado != EstadoDocumento.Confirmada)
+                throw new ConflictException("La venta de origen debe estar confirmada.");
+            if (tipo == "CostoVenta")
+            {
+                ValidarImporte(importe, venta.CostoTotal);
+                return;
+            }
+
+            var facturas = await _db.Facturas.Where(f => f.VentaId == id &&
+                (f.Estado == EstadoFactura.Emitida || f.Estado == EstadoFactura.ParcialmentePagada ||
+                 f.Estado == EstadoFactura.Pagada || f.Estado == EstadoFactura.Vencida))
+                .Select(f => f.Total).Take(2).ToListAsync(ct);
+            if (facturas.Count != 1)
+                throw new ConflictException("La venta debe tener exactamente una factura vigente para contabilizar.");
+            ValidarImporte(importe, facturas[0]);
+            return;
+        }
+        if (tipo == "Compra")
+        {
+            var compra = await _db.Compras.Where(c => c.Id == id && !c.Eliminado)
+                .Select(c => new { c.Estado, c.Total }).SingleOrDefaultAsync(ct);
+            if (compra is null)
+                throw new ResourceNotFoundException("El documento de origen no está disponible.");
+            if (compra.Estado != EstadoDocumento.Confirmada)
+                throw new ConflictException("La compra de origen debe estar confirmada.");
+            ValidarImporte(importe, compra.Total);
+            return;
+        }
+
+        // Conservar la validación de origen existente cuando la base contable
+        // de devoluciones, movimientos o ajustes todavía no esté definida.
         var existe = tipo switch
         {
-            "Venta" or "CostoVenta" => await _db.Ventas.AnyAsync(v => v.Id == id, ct),
-            "Compra" => await _db.Compras.AnyAsync(c => c.Id == id, ct),
             "MovimientoInventario" => await _db.MovimientosInventario.AnyAsync(m => m.Id == id, ct),
             "AjusteInventario" => await _db.AjustesInventario.AnyAsync(a => a.Id == id, ct),
             "DevolucionCliente" => await _db.Set<DevolucionCliente>().AnyAsync(d => d.Id == id &&
@@ -140,5 +174,11 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
             _ => throw new BusinessRuleException("El tipo de documento de origen no tiene una autoridad empresarial acreditada.")
         };
         if (!existe) throw new ResourceNotFoundException("El documento de origen no está disponible.");
+    }
+
+    private static void ValidarImporte(decimal importe, decimal esperado)
+    {
+        if (esperado <= 0m || importe != esperado)
+            throw new ConflictException("El importe del asiento no coincide con el importe contabilizable del documento de origen.");
     }
 }
