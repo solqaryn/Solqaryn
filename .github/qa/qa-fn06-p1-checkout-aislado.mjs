@@ -18,7 +18,8 @@ const sql = q => execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3
 const money = n => Math.round(Number(n)*100);
 const endpoint = r => new URL(r.url()).pathname;
 async function body(response, stage, statuses=[200]) {
-  assert.ok(statuses.includes(response.status()), stage + ': status '+response.status());
+  const status = typeof response.status === 'function' ? response.status() : response.status;
+  assert.ok(statuses.includes(status), stage + ': status '+status);
   const payload=await response.json(); assert.equal(payload.success,true,stage); assert.ok(payload.data,stage);
   return payload.data;
 }
