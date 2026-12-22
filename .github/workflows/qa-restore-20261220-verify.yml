@@ -1,0 +1,40 @@
+name: QA restore backup 2026-12-20 - verify only
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-restore-20261220-verify.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify QA identity
+        run: node scripts/verify-project-scope.mjs
+      - name: Check original archive and decrypt to hash only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          test -n "$BACKUP_PASSPHRASE"
+          cd "$work"
+          gh api /repos/solqaryn/Solqaryn/actions/artifacts/17379102531/zip > original.zip
+          printf '%s  original.zip\n' 87125d8e8b922ad79b6d4e5e869b9a16275318e3976efb24009712fdf779dad4 | sha256sum -c
+          unzip -p original.zip qa.sql.enc > qa.sql.enc
+          expected="$(unzip -p original.zip qa-plaintext.sha256)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in qa.sql.enc | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          echo 'QA_BACKUP_20261220_DECRYPT_HASH=PASS'
