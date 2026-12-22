@@ -87,7 +87,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '37c51f20e2b93b6a3fe60c77b7cec38fce226291'
+          test "$(git rev-parse HEAD^)" = 'b4e6ed46ddebfa8c5fb398ddece4664a021d64d3'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p6-rentabilidad.yml')"
@@ -376,7 +376,10 @@ jobs:
           tot, tax, disc, cc, profit=map(Decimal,sql(f'SELECT Total,Impuesto,Descuento,CostoTotal,UtilidadBruta FROM Ventas WHERE Id={main} AND EmpresaId={tenant};').split('\t'))
           ss,lp=map(Decimal,sql(f'SELECT SUM(Subtotal),SUM(UtilidadBruta) FROM VentaDetalles WHERE VentaId={main};').split('\t'))
           print(f'QA_FN04_P6_ORIGEN venta={main} total={tot} impuesto={tax} descuento={disc} linea={ss} utilidad={profit} utilidad_linea={lp} costo={cc}',flush=True)
-          assert ss==1920 and tax>=0 and disc==0 and cc==cost and lp==ss-cost and profit==lp-disc and tot==ss-disc+tax
+          # El IVA del fixture base está incluido en el precio (no se suma dos veces).
+          assert ss==tot==1920 and tax==Decimal('250.43') and disc==0 and cc==cost and lp==ss-cost and profit==lp-disc
+          fbase=int(sql(f'SELECT Id FROM Facturas WHERE VentaId={main} AND EmpresaId={tenant};'))
+          assert tuple(map(Decimal,sql(f'SELECT Total,Impuesto,Descuento FROM Facturas WHERE Id={fbase};').split('\t')))==(tot,tax,disc)
           query={'varianteId':variante,'sucursalId':int(sql(f'SELECT SucursalId FROM Almacenes WHERE Id={almacen};'))}
           def amounts(row):
               return tuple(row[k] for k in ('venta','costo','utilidadBruta'))
