@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'd6a143a88a4fe8c9ec11b9dde502853f228d0e66'
+          test "$(git rev-parse HEAD^)" = '42b0146c636effba5f06554fe690ee3f979f8dfb'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p4-fiscal-rollback.yml')"
@@ -293,7 +293,9 @@ jobs:
           """)
           try:
               status,_=req('/asientos-contables','POST',fiscal,token,A)
-              assert status==500, status
+              assert status==503, status
+              from pathlib import Path
+              assert 'QA P4 rollback fixture' in (Path(os.environ['RUNNER_TEMP'])/'qa-route-api.log').read_text(errors='replace'), 'El 503 no acredita el fallo inyectado'
               assert snapshot()==antes
               assert count("SELECT COUNT(*) FROM AsientosContables WHERE Numero='QA-P4-VENTA-FISCAL';")==0
           finally:
