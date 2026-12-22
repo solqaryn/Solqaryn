@@ -1194,7 +1194,45 @@ if p4_rev_backend:
     ):
         raise SystemExit("QA-FN-04 P4 REV missing Hostinger QA evidence")
     print("QA_FN04_P4_REV_CAUSAL=PASS frontend=50968416970 hostinger=50978861873")
+# QA-FN-04 P5 flujo: exact backend-only changeset, verified by a required dedicated job.
+p5_flow_base = "70eebe11a3f7e63205fca4938053c9f698bf0379"
+p5_flow_files = {
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-fn04-p5-auxiliares-aislados.yml",
+    ".github/workflows/qa-fn04-p5-flujo-backend.yml",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+    "CHANGELOG_AI.md",
+    "backend/src/Infrastructure/Services/EstadoFinancieroService.cs",
+}
+p5_flow_backend = before == p5_flow_base and set(changed) == p5_flow_files
+if before == p5_flow_base and ".github/workflows/qa-fn04-p5-flujo-backend.yml" in changed and not p5_flow_backend:
+    raise SystemExit("Unexpected QA-FN-04 P5 flujo changeset")
+if p5_flow_backend:
+    if subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() != p5_flow_base:
+        raise SystemExit("QA-FN-04 P5 flujo unexpected parent")
+    subprocess.check_call(["git", "diff", "--check", before, head])
+    prior = "d6bbe554b27582f018a4329d5c17d0571c7dfa52"
+    unchanged = ["frontend", "scripts", "render.yaml", ".github/workflows/qa-responsive-audit.yml"]
+    subprocess.check_call(["git", "diff", "--exit-code", prior, head, "--", *unchanged])
+    def p5_flow_api(path):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + path], text=True))
+    old = p5_flow_api("actions/runs/50968416970")
+    if (old["head_sha"], old["head_branch"], old["status"]) != (prior, "qa", "completed"):
+        raise SystemExit("QA-FN-04 P5 flujo previous CI identity mismatch")
+    approved = {157349157029, 157349157090, 157349156999, 157349157045, 157349157033}
+    runs = p5_flow_api("actions/runs/50968416970/jobs?per_page=100")
+    if runs["total_count"] != len(runs["jobs"]) or not approved <= {
+        j["id"] for j in runs["jobs"] if j["conclusion"] == "success"
+    }:
+        raise SystemExit("QA-FN-04 P5 flujo missing frontend or sweeps evidence")
+    infra = p5_flow_api("actions/runs/50978861873")
+    if (infra["head_sha"], infra["head_branch"], infra["status"], infra["conclusion"]) != (
+        "70ff65fe06114ae3d34f63048c4a9638b23eb4e9", "qa", "completed", "success"
+    ):
+        raise SystemExit("QA-FN-04 P5 flujo missing Hostinger QA evidence")
+    print("QA_FN04_P5_FLOW_CAUSAL=PASS frontend=50968416970 hostinger=50978861873")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("p5_flow_backend=" + ("true" if p5_flow_backend else "false") + "\n")
     out.write("p4_rev_backend=" + ("true" if p4_rev_backend else "false") + "\n")
     out.write("p4_backend=" + ("true" if p4_backend else "false") + "\n")
     out.write("p3_backend=" + ("true" if p3_backend else "false") + "\n")
@@ -1230,7 +1268,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

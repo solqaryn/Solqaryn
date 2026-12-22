@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA-FN-04 P5: flujo consolidado no cuenta el traslado interno
+- Excluye del flujo consolidado la pata bancaria de movimientos que tienen contrapartida explícita en caja; conserva depósitos, retiros y otros movimientos sin dicho vínculo. No cambia tesorería, Kardex, conciliación, esquema ni frontend.
+
 ## 2026-12-22 - QA-FN-04 P4: reversión contable total explícita
 - La API puede revertir un asiento una única vez usando su ID como referencia estructurada. La reversión respeta el período abierto, el permiso Finanzas.Anular y la transacción por empresa; invierte las cantidades originales sin tocar documentos comerciales ni históricos. La API genérica no puede escribir en el espacio reservado a contraasientos. Las referencias históricas textuales conocidas exigen conciliación y no se convierten por inferencia. Sin DDL ni cambios de frontend.
 

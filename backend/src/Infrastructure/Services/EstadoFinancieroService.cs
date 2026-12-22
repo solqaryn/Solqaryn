@@ -255,8 +255,11 @@ public sealed class EstadoFinancieroService : IEstadoFinancieroService
     private async Task<EstadoFinancieroDto> GenerarFlujoEfectivoAsync(DateTime inicio, DateTime fin)
     {
         var movimientos = (await _movimientosFinancieros.GetFilteredAsync(inicio, fin))
-            .Where(m => m.Estado == EstadoMovimientoFinanciero.Pagado)
+            .Where(m => m.Estado == EstadoMovimientoFinanciero.Pagado &&
+                        !m.TrasladoCajaMovimientoId.HasValue)
             .ToList();
+        // El informe es consolidado. La pata bancaria de un traslado interno
+        // tiene su contrapartida en Caja, no en esta colección financiera.
 
         var ingresos = movimientos.Where(m => m.Tipo == TipoMovimientoFinanciero.Ingreso).Sum(m => m.Monto);
         var egresos = movimientos.Where(m => m.Tipo == TipoMovimientoFinanciero.Egreso).Sum(m => m.Monto);

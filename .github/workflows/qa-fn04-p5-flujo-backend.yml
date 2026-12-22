@@ -1,0 +1,444 @@
+name: QA-FN-04 P5 - Backend y navegador dirigidos
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+jobs:
+  local:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Contabilidad estandar - backend, MySQL y aislamiento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI" = true
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
+          echo QA_LOTE20_INVOCATION=PASS
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '70eebe11a3f7e63205fca4938053c9f698bf0379'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-cierre-plan.py' '.github/workflows/qa-fn04-p5-auxiliares-aislados.yml' '.github/workflows/qa-fn04-p5-flujo-backend.yml' '.github/workflows/qa-ui01-cierre-unico.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/EstadoFinancieroService.cs')"
+          echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration"
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          echo QA_LOTE20_ORACLE_MODEL_PARITY=PASS
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Conciliar expediente, corte UTC y flujo consolidado
+        env:
+          P6_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          python3 - <<'PY'
+          import os, json, re, subprocess, urllib.request, urllib.error
+          from decimal import Decimal
+          api = 'http://127.0.0.1:5005'
+          def req(path,verb='GET',body=None,token=None,tenant=None):
+              headers={'Accept':'application/json','X-Empresa-Id':str(A if tenant is None else tenant)}
+              if token: headers['Authorization']='Bearer '+token
+              if body is not None: headers['Content-Type']='application/json'
+              rq=urllib.request.Request(api+path,None if body is None else json.dumps(body).encode(),headers,method=verb)
+              try:
+                  with urllib.request.urlopen(rq,timeout=30) as r:
+                      raw=r.read()
+                      return r.status,json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raw=e.read()
+                  return e.code,json.loads(raw) if raw else {}
+          def good(path,verb='GET',body=None,token=None,tenant=None):
+              status,j=req(path,verb,body,token,tenant)
+              assert status in (200,201), f'{verb} {path}: HTTP {status} {j.get("message","")[:140]}'
+              assert j.get('success') is True, f'{verb} {path}'
+              return j.get('data')
+          container=os.environ['P6_MYSQL_CONTAINER']
+          assert re.fullmatch(r'[0-9a-f]{64}',container)
+          def sql(statement):
+              return subprocess.check_output(['docker','exec','-i','-e','MYSQL_PWD=qa-local-fixture-only',container,'mysql',
+                  '--protocol=tcp','-h','127.0.0.1','-uroot','--batch','--skip-column-names','solqaryn_qa_route_audit'],
+                  input=statement,text=True,timeout=25).strip()
+          assert sql("SELECT CONCAT(DATABASE(), ':', SUBSTRING_INDEX(CURRENT_USER(), '@', 1));")=='solqaryn_qa_route_audit:root'
+          def empresa(suffix):
+              nombre='QA-FN02-P6-AISLADO-'+suffix
+              sql(f"""START TRANSACTION;
+              INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion)
+              VALUES ('{nombre}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @empresa=LAST_INSERT_ID();
+              INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+              SELECT u.Id,@empresa,u.RolId,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+              FROM Usuarios u WHERE u.NombreUsuario='e2e_admin' AND u.Activo=1;
+              COMMIT;""")
+              return int(sql(f"SELECT Id FROM Empresas WHERE BINARY Nombre='{nombre}';"))
+          A,B=empresa('A'),empresa('B')
+          assert A>0 and B>0 and A!=B
+          token=good('/auth/login','POST',{'nombreUsuario':os.environ['PHASE7_ADMIN_USERNAME'],'password':os.environ['PHASE7_ADMIN_PASSWORD']})['token']
+          for tenant in (A,B):
+              assert good('/tenant-context/'+str(tenant),token=token,tenant=tenant)['empresaId']==tenant
+          print('QA_FN02_P6_MEMBRESIAS_A_B=PASS',flush=True)
+          def seed(tenant, mark):
+              assert tenant in (A,B) and re.fullmatch(r"[A-Z0-9]+",mark)
+              assert int(sql(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre='{('QA-FN02-P6-AISLADO-A' if tenant==A else 'QA-FN02-P6-AISLADO-B')}' AND Activa=1;"))==1
+              data = sql(f"""START TRANSACTION;
+              INSERT INTO TipoClientes (EmpresaId,Codigo,Nombre,NombreNormalizado,ColorHex,EsSistema,Activo,Eliminado,Orden,EsPredeterminado,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},'{mark}','{mark}','{mark}','#FFFFFF',0,1,0,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @tipo=LAST_INSERT_ID();
+              INSERT INTO Clientes (EmpresaId,TipoClienteId,Nombre,Activo,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},@tipo,'{mark}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @cliente=LAST_INSERT_ID();
+              INSERT INTO Categorias (EmpresaId,Nombre,Activa,Eliminada,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},'{mark}',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @cat=LAST_INSERT_ID();
+              INSERT INTO Sucursales (EmpresaId,Codigo,Nombre,Activa,Eliminado,ZonaHoraria,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},'{mark}','{mark}',1,0,'America/Tegucigalpa',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @s=LAST_INSERT_ID();
+              INSERT INTO Almacenes (SucursalId,Codigo,Nombre,Tipo,Activo,Eliminado,FechaCreacion,FechaActualizacion)
+              VALUES (@s,'{mark}','{mark}',1,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @w=LAST_INSERT_ID();
+              INSERT INTO Productos (EmpresaId,CategoriaId,Nombre,Marca,Modelo,TipoInventario,Cantidad,Costo,Precio,UmbralStockBajo,Activo,EsDestacado,Eliminado,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},@cat,'{mark}','','',1,0,100,160,1,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @p=LAST_INSERT_ID();
+              INSERT INTO ProductoVariantes (EmpresaId,ProductoId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},@p,'{mark}',0,1,100,160,1,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @v=LAST_INSERT_ID();
+              INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion)
+              VALUES ({tenant},@v,@w,0,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              COMMIT;
+              SELECT @cliente,@p,@v,@w;""").split("\t")
+              assert len(data) == 4 and all(v.isdigit() and int(v) > 0 for v in data), "Fixture incompleto"
+              return tuple(map(int, data))
+
+          cliente,producto,variante,almacen=seed(A,'P6TEST')
+          def alta(path,payload,tenant=A): return good(path,'POST',payload,token,tenant)
+          def get(path,tenant=A): return good(path,token=token,tenant=tenant)
+          def count(statement): return int(sql(statement))
+          cuentas={}
+          for codigo,clase in [('CXC',1),('ING',4),('COSTO',6),('INVENT',1),('CXP',2)]:
+              cuentas[codigo]=alta('/cuentas-contables',{'codigo':'QA-P6-'+codigo,'nombre':'QA P6 '+codigo,'tipo':clase,'aceptaMovimientos':True,'activa':True})['id']
+          medio='QA_P6_EF'
+          alta('/metodos-pago',{'codigo':medio,'nombre':medio,'tipo':'Efectivo','activo':True,'orden':0,'requiereReferencia':False,'requiereBanco':False,'permiteCambio':False})
+          compra=alta('/compras',{'proveedorNombre':'QA P6 proveedor sintético','metodoPago':medio,'estadoPago':'Pendiente',
+              'detalles':[{'productoId':producto,'productoVarianteId':variante,'almacenId':almacen,'cantidad':10,'costoUnitario':100}]})['id']
+          alta(f'/compras/{compra}/confirmar',{})
+          inicial=count('SELECT COUNT(*) FROM AsientosContables;')
+          doc=alta('/ventas',{'clienteId':cliente,'metodoPago':medio,'estadoPago':'Pendiente','envioExonerado':True,'motivoExoneracionEnvio':'QA retiro',
+             'detalles':[{'productoId':producto,'productoVarianteId':variante,'almacenId':almacen,'cantidad':2,'precioUnitario':160}]})
+          venta=int(doc['id'])
+          alta(f'/ventas/{venta}/confirmar',{})
+          assert count('SELECT COUNT(*) FROM AsientosContables;')==inicial, 'La venta confirmó un asiento no documentado en esta prueba'
+          total,costo,impuesto,fecha=sql(f"SELECT Total,CostoTotal,Impuesto,DATE_FORMAT(Fecha,'%Y-%m-%dT%H:%i:%sZ') FROM Ventas WHERE Id={venta} AND EmpresaId={A};").split('\t')
+          assert Decimal(total)==320 and Decimal(costo)==200 and Decimal(impuesto)==0
+          factura,saldo=sql(f"SELECT Id,SaldoPendiente FROM Facturas WHERE VentaId={venta} AND EmpresaId={A};").split('\t')
+          assert int(factura)>0 and Decimal(saldo)==Decimal(total)
+          def asiento(num, fecha, importe, origen=None, tipo=None):
+              body={'numero':num,'concepto':'QA-FN04 reglas','fecha':fecha,'detalles':[
+                  {'cuentaContableId':cuentas['CXC'],'debe':importe,'haber':0},
+                  {'cuentaContableId':cuentas['ING'],'debe':0,'haber':importe}]}
+              if origen is not None: body.update(documentoOrigenId=origen,tipoDocumentoOrigen=tipo)
+              if tipo=='Compra':
+                  body['detalles'][0]['cuentaContableId']=cuentas['INVENT']
+                  body['detalles'][1]['cuentaContableId']=cuentas['CXP']
+              return body
+          periodo='/api/periodos-contables'
+          sin_periodo=asiento('QA-FN04-SIN-PERIODO',fecha,12)
+          estado, error=req('/asientos-contables','POST',sin_periodo,token,A)
+          assert estado==409 and 'período' in json.dumps(error,ensure_ascii=False), (estado,error)
+          assert count("SELECT COUNT(*) FROM AsientosContables;")==inicial
+          intervalo={'fechaInicio':fecha[:10]+'T00:00:00Z','fechaFin':fecha[:10]+'T23:59:59.999999Z'}
+          pa=alta(periodo,intervalo)['id']
+          alta(periodo,intervalo,B)
+          def ats(num,fecha,partidas,origen=None,tipo=None):
+              b={'numero':num,'concepto':'QA P5 expediente','fecha':fecha,'detalles':[
+                 {'cuentaContableId':cuentas[cuenta],'debe':debe,'haber':haber} for cuenta,debe,haber in partidas]}
+              if origen is not None: b.update(documentoOrigenId=origen,tipoDocumentoOrigen=tipo)
+              return alta('/asientos-contables',b)
+          def tot(data): return {x['etiqueta']:Decimal(str(x['valor'])) for x in data['totales']}
+          def lines(data): return {x['cuentaContableId']:Decimal(str(x['saldo'])) for x in data['lineas']}
+          def report(kind,desde,hasta,e=A): return get(f'/estados-financieros/{kind}?fechaDesde={desde}&fechaHasta={hasta}',e)
+          for key,kind in [('CAJA',1),('PATR',3),('GASTO',5)]:
+              cuentas[key]=alta('/cuentas-contables',{'codigo':'QA-P5-'+key,'nombre':'QA P5 '+key,'tipo':kind,'aceptaMovimientos':True,'activa':True})['id']
+          apertura='2094-01-01T12:00:00Z'; d0='2094-01-02T00:00:00Z'
+          ultimo='2094-01-02T23:59:59.999999Z'; recorte='2094-01-02T23:59:59.999998Z'; siguiente='2094-01-03T00:00:00Z'
+          for a,b in [('2094-01-01T00:00:00Z','2094-01-01T23:59:59.999999Z'),(d0,ultimo),
+                      (siguiente,'2094-01-03T23:59:59.999999Z')]:
+              alta(periodo,{'fechaInicio':a,'fechaFin':b})
+          ats('QAP5-APERTURA',apertura,[('CAJA',1000,0),('PATR',0,1000)])
+          ac=ats('QAP5-COMPRA',d0,[('INVENT',1000,0),('CXP',0,1000)],compra,'Compra')
+          av=ats('QAP5-VENTA',d0,[('CXC',320,0),('ING',0,320)],venta,'Venta')
+          cv=ats('QAP5-COSTO',d0,[('COSTO',200,0),('INVENT',0,200)],venta,'CostoVenta')
+          limite=ats('QAP5-ULTIMO-UTC',ultimo,[('GASTO',20,0),('CAJA',0,20)])
+          ats('QAP5-DIA-SIGUIENTE',siguiente,[('CAJA',9,0),('PATR',0,9)])
+          assert sql(f"SELECT DATE_FORMAT(Fecha,'%Y-%m-%d %H:%i:%s.%f') FROM AsientosContables WHERE EmpresaId={A} AND Id={int(limite['id'])};")=='2094-01-02 23:59:59.999999'
+          for item,id_doc in ((ac,compra),(av,venta),(cv,venta)):
+              assert int(item['documentoOrigenId'])==id_doc
+          origin_ids=','.join(str(int(x['id'])) for x in (ac,av,cv,limite))
+          my=sql(f"""SELECT d.CuentaContableId,SUM(d.Debe),SUM(d.Haber) FROM AsientoDetalles d
+                    JOIN AsientosContables a ON a.Id=d.AsientoContableId AND a.EmpresaId=d.EmpresaId
+                    WHERE a.EmpresaId={A} AND a.Id IN ({origin_ids}) GROUP BY d.CuentaContableId;""")
+          sums={int(i):(Decimal(debe),Decimal(haber)) for i,debe,haber in [row.split('\t') for row in my.splitlines()]}
+          assert sum(x[0] for x in sums.values())==sum(x[1] for x in sums.values())==1540
+          diario=report(4,d0,ultimo); mayor=report(5,d0,ultimo); comprobacion=report(3,d0,ultimo)
+          assert all(tot(i)['Total Debe']==tot(i)['Total Haber']==1540 for i in (diario,mayor,comprobacion))
+          assert tot(comprobacion)['Diferencia']==tot(diario)['Diferencia']==0
+          assert len(diario['lineas'])==8
+          assert all(any(num in x['cuentaNombre'] for x in diario['lineas']) for num in ('QAP5-COMPRA','QAP5-VENTA','QAP5-COSTO','QAP5-ULTIMO-UTC'))
+          nondeudoras={cuentas[k] for k in ('CXP','PATR','ING')}
+          esperados={i:(haber-debe if i in nondeudoras else debe-haber) for i,(debe,haber) in sums.items()}
+          assert lines(mayor)==lines(comprobacion)==esperados
+          assert tot(report(4,d0,recorte))['Total Debe']==1520
+          assert tot(report(4,siguiente,siguiente))['Total Debe']==9
+          assert tot(report(2,d0,ultimo))=={'Total Ingresos':320,'Total Gastos':20,'Total Costos':200,'Utilidad/Pérdida Neta':100}
+          bg=tot(report(1,d0,ultimo))
+          assert bg['Total Activos']==2100 and bg['Total Pasivos']==bg['Total Patrimonio']==1000
+          assert bg['Ecuación contable']==100, 'Antes del cierre, el excedente coincide con el resultado aún no capitalizado'
+          assert tot(report(1,apertura,apertura))['Total Activos']==1000
+          assert not report(4,d0,ultimo,B)['lineas']
+          assert Decimal(sql(f"SELECT SaldoPendiente FROM Facturas WHERE Id={int(factura)} AND EmpresaId={A};"))==Decimal(saldo)==320
+          print('QA_FN04_P5_EXPEDIENTE_MISMO_ORIGEN_LIBROS_CORTE_UTC=PASS',flush=True)
+
+          # Revertir por el ID de origen, en el mismo expediente, sin afectar CxC.
+          av_id=int(av['id'])
+          rv=alta(f'/asientos-contables/{av_id}/revertir',{'fecha':ultimo,'motivo':'QA P5 cruce de libros'})
+          assert rv['documentoOrigenId']==av_id and rv['totalDebe']==rv['totalHaber']==320
+          assert tot(report(4,d0,ultimo))['Total Debe']==1860
+          assert tot(report(2,d0,ultimo))['Utilidad/Pérdida Neta']==-220
+          assert tot(report(1,d0,ultimo))['Total Activos']==1780
+          assert Decimal(sql(f"SELECT SaldoPendiente FROM Facturas WHERE Id={int(factura)} AND EmpresaId={A};"))==320
+          print('QA_FN04_P5_REVERSIÓN_LIBROS_SIN_CAMBIAR_CXC=PASS',flush=True)
+
+          # Ejemplo real de traslado por API, con caja y banco exclusivamente sintéticos.
+          from datetime import datetime, timezone, timedelta
+          from uuid import uuid4
+          sql("INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('QAP5','Banco ficticio P5',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+          sql(f"INSERT INTO ConfigEmpresas (EmpresaId,Moneda,CorreoConfigurado,FechaCreacion,FechaActualizacion) SELECT {B},'HNL',0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId={B});")
+          banco=count("SELECT Id FROM Bancos WHERE Codigo='QAP5';")
+          def objeto(path,d,e):
+              status,r=req(path,'POST',d,token,e)
+              assert status in (200,201),(path,status,r.get('message'))
+              return r.get('data',r)
+          cuenta=int(objeto('/cuentas-bancarias',{'bancoId':banco,'nombre':'Banco sintético P5','numeroCuenta':'QAP5CAJA','moneda':'HNL','saldoInicial':300},B)['id'])
+          caja=int(alta('/cajas',{'nombre':'Caja sintética P5'},B)['id'])
+          alta(f'/cajas/{caja}/activar',{},B)
+          turno=int(alta(f'/cajas/{caja}/sesiones',{'fondoInicial':100},B)['id'])
+          alta(f'/cajas/sesiones/{turno}/operaciones',{},B)
+          desde=(datetime.now(timezone.utc)-timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
+          hasta=(datetime.now(timezone.utc)+timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
+          previo=tot(report(6,desde,hasta,B))
+          movimiento={'cajaSesionId':turno,'cuentaId':cuenta,'haciaBanco':True,'monto':30,'referencia':'QAP5 traslado sin comisión','clave':str(uuid4())}
+          objeto('/operaciones-bancarias/traslados-caja',movimiento,B)
+          ids=sql(f"SELECT Id,TrasladoCajaMovimientoId FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL AND Monto=30;").split('\t')
+          assert len(ids)==2 and all(v.isdigit() for v in ids)
+          mov,mc=map(int,ids)
+          s=get(f'/cajas/sesiones/{turno}',B)
+          assert s['fondoInicial']+s['totalIngresos']-s['totalRetiros']-s['totalDepositos']==70,(s['fondoInicial'],s['totalIngresos'],s['totalRetiros'],s['totalDepositos'])
+          assert Decimal(sql(f"SELECT (SELECT SaldoInicial FROM CuentasBancarias WHERE EmpresaId={B} AND Id={cuenta})+COALESCE(SUM(CASE Tipo WHEN 'Ingreso' THEN Monto WHEN 'Egreso' THEN -Monto ELSE 0 END),0) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ModuloOrigen='Bancos' AND ReferenciaId={cuenta} AND Estado='Pagado';"))==330
+          despues=tot(report(6,desde,hasta,B))
+          delta=despues['Flujo Neto']-previo['Flujo Neto']
+          print(f'QA_FN04_P5_TRASLADO caja=70 banco=330 banco_mov={mov} caja_mov={mc} variacion_flujo_neto={delta}',flush=True)
+          status,j=req(f'/operaciones-bancarias/traslados-caja/{mov}/anular','POST',{'motivo':'QA P5 reversión de traslado'},token,B)
+          assert status in (200,204),(status,j.get('message'))
+          s=get(f'/cajas/sesiones/{turno}',B)
+          assert s['fondoInicial']+s['totalIngresos']-s['totalRetiros']-s['totalDepositos']==100
+          assert Decimal(sql(f"SELECT (SELECT SaldoInicial FROM CuentasBancarias WHERE EmpresaId={B} AND Id={cuenta})+COALESCE(SUM(CASE Tipo WHEN 'Ingreso' THEN Monto WHEN 'Egreso' THEN -Monto ELSE 0 END),0) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ModuloOrigen='Bancos' AND ReferenciaId={cuenta} AND Estado='Pagado';"))==300
+          assert tot(report(6,desde,hasta,B))==previo
+          assert delta==0,'El traslado interno alteró el flujo consolidado'
+          # Un cobro o retiro bancario sin vínculo de traslado sí afecta el neto.
+          for op,monto in [('deposito',7),('retiro',2)]:
+              objeto('/operaciones-bancarias/'+op,{'cuentaId':cuenta,'monto':monto,
+                   'referencia':'QAP5 '+op,'idempotencyKey':'QAP5F-'+op},B)
+          externo=tot(report(6,desde,hasta,B))
+          assert externo['Total Ingresos']-previo['Total Ingresos']==7
+          assert externo['Total Egresos']-previo['Total Egresos']==2
+          assert externo['Flujo Neto']-previo['Flujo Neto']==5
+          print('QA_FN04_P5_FLUJO_CONSOLIDADO=PASS traslado_neutro ingresos_y_egresos_externos_conservados',flush=True)
+          from pathlib import Path
+          (Path(os.environ['RUNNER_TEMP'])/'p5-browser.json').write_text(json.dumps({'empresa':A,'ventaAsiento':int(av_id),'rev':int(rv['id'])}))
+          PY
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Contrastar los mismos asientos y fecha en navegador
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          npm run build -- --configuration development --source-map=false
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-p5-front.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 35); do
+            if curl -fsS -H 'Accept: text/html' http://127.0.0.1:4200/login -o /dev/null; then break; fi
+            kill -0 "$server_pid"
+            sleep 2
+          done
+          curl -fsS -H 'Accept: text/html' http://127.0.0.1:4200/login -o /dev/null
+          node --input-type=module - <<'NODE'
+          import {chromium} from 'playwright';
+          import {expect} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const fx=JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'p5-browser.json'),'utf8'));
+          const p='http://127.0.0.1:4200', api='http://localhost:5005';
+          assert(Number.isInteger(fx.empresa)&&Number.isInteger(fx.rev)&&Number.isInteger(fx.ventaAsiento));
+          const browser=await chromium.launch({headless:true});
+          try {
+            const ctx=await browser.newContext({locale:'es-HN',timezoneId:'America/Tegucigalpa'});
+            await ctx.route('**/*',r=>{
+              const u=new URL(r.request().url());
+              return (u.origin===p||u.origin===api||u.origin==='http://127.0.0.1:5005')?r.continue():r.abort();
+            });
+            const pg=await ctx.newPage();pg.setDefaultTimeout(45000);
+            await pg.goto(p+'/login',{waitUntil:'domcontentloaded'});
+            const form=pg.locator('app-login form[aria-labelledby="login-title"]');
+            await form.locator('[autocomplete="username"]').fill(process.env.PHASE7_ADMIN_USERNAME);
+            await form.locator('[autocomplete="current-password"]').fill(process.env.PHASE7_ADMIN_PASSWORD);
+            await form.locator('button[type=submit]').click();
+            await pg.locator('#empresa-id').fill(String(fx.empresa));
+            const member=pg.waitForResponse(r=>new URL(r.url()).pathname==='/tenant-context/'+fx.empresa&&r.request().method()==='GET');
+            await pg.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+            assert.equal((await member).status(),200);
+            await expect(pg.locator('#empresa-id')).not.toBeVisible();
+            await pg.goto(p+'/estados-financieros',{waitUntil:'domcontentloaded'});
+            const view=pg.locator('app-estados-financieros'),result=view.locator('article.result');
+            await expect(view.locator('#financial-title')).toBeVisible();
+            await view.locator('input[type=radio][value=rango]').check();
+            for(const key of ['fechaDesde','fechaHasta'])
+              await view.locator('input[formControlName="'+key+'"]').fill('2094-01-02');
+            const esperados={1:['Total Activos',1780],2:['Utilidad/Pérdida Neta',-220],3:['Total Debe',1860],4:['Total Debe',1860],5:['Total Debe',1860]};
+            for(const [tipo,[label,num]] of Object.entries(esperados)){
+              await view.locator('select[formControlName=tipo]').selectOption({index:Number(tipo)-1});
+              const P=pg.waitForResponse(r=>new URL(r.url()).pathname==='/estados-financieros/'+tipo&&r.request().method()==='GET');
+              await view.locator('button[type=submit]').click();
+              const r=await P;assert.equal(r.status(),200);
+              const query=new URL(r.url()).searchParams;
+              assert.equal(query.get('fechaHasta'),'2094-01-02T23:59:59.999999Z');
+              assert.equal(query.get('fechaDesde'),'2094-01-02T00:00:00Z');
+              const payload=await r.json(); const data=payload.data;
+              assert.equal(data.totales.find(x=>x.etiqueta===label)?.valor,num);
+              await expect(result.locator('h2')).toHaveText(data.nombre);
+              await expect(result.locator('tbody tr')).toHaveCount(data.lineas.length);
+              await expect(result.getByText(label,{exact:true})).toBeVisible();
+              if(tipo==='4'){
+                await expect(result.getByText(/QAP5-COMPRA/)).toHaveCount(2);
+                await expect(result.getByText(/QAP5-ULTIMO-UTC/)).toHaveCount(2);
+                await expect(result.getByText(new RegExp('REV-ASIENTO-'+fx.ventaAsiento))).toHaveCount(2);
+                assert(!data.lineas.some(x=>x.cuentaNombre.includes('QAP5-DIA-SIGUIENTE')));
+              }
+            }
+            console.log('QA_FN04_P5_NAVEGADOR_MISMO_EXPEDIENTE_CORTE_Y_REVERSIÓN=PASS');
+          } finally { await browser.close(); }
+          NODE
