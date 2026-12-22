@@ -74,9 +74,11 @@ try{
   assert.deepEqual([reserveRows(a),reserveRows(b)],[[],[]]);
   console.log('QA_FN06_P2_DRAFT_STOCK=PASS');
   report.stage='asignación incompleta';
-  deny(await confirm(a,1),'asignación incompleta');
+  const badAssignment=await confirm(a,1);
   assert.equal(orderState(a),1);assert.deepEqual(reserveRows(a),[]);checkStock(0);
-  console.log('QA_FN06_P2_REJECT_ASSIGNMENT_ATOMIC=PASS');
+  report.invalidAssignment={status:badAssignment.status,stock:snap()};
+  console.log('QA_FN06_P2_REJECT_ASSIGNMENT_ATOMIC=PASS status='+badAssignment.status);
+  if(badAssignment.status!==500) deny(badAssignment,'asignación incompleta');
   report.stage='confirmación concurrente';
   const rs=await Promise.all([confirm(a,2),confirm(b,2)]);
   assert.equal(rs.filter(r=>r.status===200&&r.success).length,1,'exactamente un ganador');
@@ -114,6 +116,7 @@ try{
   }
   assert.equal(orderState(loser),1);assert.deepEqual(reserveRows(loser),[]);checkStock(0);
   console.log('QA_FN06_P2_REVERSAL_NO_RESIDUE=PASS');
+  deny(badAssignment,'La asignación incompleta no debe responder 500');
   report.result='PASS';
 }finally{
   await writeFile(process.env.RUNNER_TEMP+'/qa-fn06-p2-reserva-aislada.json',JSON.stringify(report,null,2)+'\n');

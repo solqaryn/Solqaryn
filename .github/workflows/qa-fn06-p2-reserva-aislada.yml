@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9bf265f65af816da3b4306b620a164b78cf5acb1' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5f7b158b2a07d8c5a11cc885b191910d8dae7257' && github.run_attempt == 1
     name: Borrador público, reserva concurrente y reversión
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -141,7 +141,10 @@ jobs:
         run: |
           set -euo pipefail
           export MYSQL_PWD=qa-local-fixture-only
-          node .github/qa/qa-fn06-p2-reserva-aislada.mjs
+          node .github/qa/qa-fn06-p2-reserva-aislada.mjs || {
+            grep -E 'InvalidOperationException:|BusinessRuleException:|MySqlException:|PedidoVentaService' "$RUNNER_TEMP/qa-route-api.log" | tail -n 24 >&2 || true
+            exit 1
+          }
       - name: Guardar diagnóstico sin credenciales
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
