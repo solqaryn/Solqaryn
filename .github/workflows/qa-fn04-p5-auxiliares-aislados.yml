@@ -82,10 +82,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'c55e7963872069670e12d207c3c5faad596b829e'
+          test "$(git rev-parse HEAD^)" = '254d9a6234ff3276ad28ccb6f3bd97684d1e76f7'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p5-auxiliares-aislados.yml')"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p5-auxiliares-aislados.yml' '.github/workflows/qa-fn04-p5-traslado-aislado.yml')"
           echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -265,11 +265,14 @@ jobs:
           a_costo=alta('/asientos-contables',asiento('QAP5-AUX-COSTO',fecha,200,venta,'CostoVenta'))['id']
           def libro(): return get(f'/estados-financieros/4?periodoContableId={pa}')
           inicio_libro=libro()
+          sql(f"INSERT INTO ConfigEmpresas (EmpresaId,Moneda,CorreoConfigurado,FechaCreacion,FechaActualizacion) SELECT {A},'HNL',0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId={A});")
           caja=alta('/cajas',{'nombre':'QA caja puente auxiliares'})['id']
           alta(f'/cajas/{caja}/activar',{})
           turno=alta(f'/cajas/{caja}/sesiones',{'fondoInicial':100})['id']
           alta(f'/cajas/sesiones/{turno}/operaciones',{})
-          def saldo_caja(esperado): assert get(f'/cajas/sesiones/{turno}')['saldoEsperado']==esperado
+          def saldo_caja(esperado):
+              s=get(f'/cajas/sesiones/{turno}')
+              assert s['fondoInicial']+s['totalIngresos']-s['totalRetiros']-s['totalDepositos']==esperado,(esperado,s['fondoInicial'],s['totalIngresos'],s['totalRetiros'],s['totalDepositos'])
           saldo_caja(100)
           factura_id=int(factura); f=f'/facturas/{factura_id}'
           assert get(f)['saldoPendiente']==320

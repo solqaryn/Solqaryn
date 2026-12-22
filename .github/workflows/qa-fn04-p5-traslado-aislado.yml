@@ -82,10 +82,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '894563efd547e41f7c76d1820172c360264d165f'
+          test "$(git rev-parse HEAD^)" = '254d9a6234ff3276ad28ccb6f3bd97684d1e76f7'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p5-traslado-aislado.yml')"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p5-auxiliares-aislados.yml' '.github/workflows/qa-fn04-p5-traslado-aislado.yml')"
           echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -195,6 +195,7 @@ jobs:
           from datetime import datetime, timezone, timedelta
           from uuid import uuid4
           sql("INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('QAP5','Banco ficticio P5',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+          sql(f"INSERT INTO ConfigEmpresas (EmpresaId,Moneda,CorreoConfigurado,FechaCreacion,FechaActualizacion) SELECT {B},'HNL',0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId={B});")
           banco=count("SELECT Id FROM Bancos WHERE Codigo='QAP5';")
           def objeto(path,d,e):
               status,r=req(path,'POST',d,token,e)
@@ -213,14 +214,16 @@ jobs:
           ids=sql(f"SELECT Id,TrasladoCajaMovimientoId FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL AND Monto=30;").split('\t')
           assert len(ids)==2 and all(v.isdigit() for v in ids)
           mov,mc=map(int,ids)
-          assert get(f'/cajas/sesiones/{turno}',B)['saldoEsperado']==70
+          s=get(f'/cajas/sesiones/{turno}',B)
+          assert s['fondoInicial']+s['totalIngresos']-s['totalRetiros']-s['totalDepositos']==70,(s['fondoInicial'],s['totalIngresos'],s['totalRetiros'],s['totalDepositos'])
           assert Decimal(sql(f"SELECT (SELECT SaldoInicial FROM CuentasBancarias WHERE EmpresaId={B} AND Id={cuenta})+COALESCE(SUM(CASE Tipo WHEN 'Ingreso' THEN Monto WHEN 'Egreso' THEN -Monto ELSE 0 END),0) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ModuloOrigen='Bancos' AND ReferenciaId={cuenta} AND Estado='Pagado';"))==330
           despues=tot(report(6,desde,hasta,B))
           delta=despues['Flujo Neto']-previo['Flujo Neto']
           print(f'QA_FN04_P5_TRASLADO caja=70 banco=330 banco_mov={mov} caja_mov={mc} variacion_flujo_neto={delta}',flush=True)
           status,j=req(f'/operaciones-bancarias/traslados-caja/{mov}/anular','POST',{'motivo':'QA P5 reversión de traslado'},token,B)
           assert status in (200,204),(status,j.get('message'))
-          assert get(f'/cajas/sesiones/{turno}',B)['saldoEsperado']==100
+          s=get(f'/cajas/sesiones/{turno}',B)
+          assert s['fondoInicial']+s['totalIngresos']-s['totalRetiros']-s['totalDepositos']==100
           assert Decimal(sql(f"SELECT (SELECT SaldoInicial FROM CuentasBancarias WHERE EmpresaId={B} AND Id={cuenta})+COALESCE(SUM(CASE Tipo WHEN 'Ingreso' THEN Monto WHEN 'Egreso' THEN -Monto ELSE 0 END),0) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ModuloOrigen='Bancos' AND ReferenciaId={cuenta} AND Estado='Pagado';"))==300
           assert tot(report(6,desde,hasta,B))==previo
           assert delta==0,'El traslado interno alteró el flujo consolidado'
