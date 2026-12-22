@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2f95ebccbe49e9e61651fd0cc363c58d4e8063a0' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3319251414f1a9bc666f84677fe171270c28cbb8' && github.run_attempt == 1
     name: Borrador público, reserva concurrente y reversión
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -79,24 +79,18 @@ jobs:
           esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD -- backend)" = 'backend/src/Application/Services/PedidoVentaService.cs'
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const x=JSON.parse(readFileSync('.github/qa/qa-fn06-p2-servicio-overlay.json','utf8'));
+          if (x.path!=='backend/src/Application/Services/PedidoVentaService.cs' || readFileSync(x.path,'utf8')!==x.after) throw new Error('El servicio no coincide con el ensayo aprobado');
+          JS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
-      - name: Aplicar candidato de servicio verificado solo al runner
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          const x=JSON.parse(readFileSync('.github/qa/qa-fn06-p2-servicio-overlay.json','utf8'));
-          const path='backend/src/Application/Services/PedidoVentaService.cs';
-          if (x.path!==path || readFileSync(path,'utf8')!==x.before) throw new Error('Base de servicio inesperada');
-          writeFileSync(path,x.after);
-          JS
-          git diff --check
       - name: Verificar cliente de MySQL local
         run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
       - uses: actions/setup-dotnet@v4
@@ -157,6 +151,9 @@ jobs:
             grep -E 'InvalidOperationException:|BusinessRuleException:|MySqlException:|PedidoVentaService' "$RUNNER_TEMP/qa-route-api.log" | tail -n 24 >&2 || true
             exit 1
           }
+      - name: Regresión de backend en Release
+        working-directory: backend
+        run: dotnet test Solqaryn.sln --configuration Release --no-build --verbosity minimal
       - name: Guardar diagnóstico sin credenciales
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

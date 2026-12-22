@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Corrección de reserva y reversión para QA-FN-06 P2
+
+- Una asignación incompatible devuelve un rechazo de negocio en lugar de 500. No se anula un pedido mientras su reserva esté activa; la liberación explícita conserva sus permisos y antecede a la anulación. Se preservan factura vinculada, saldos, historial y auditoría.
+- El ensayo aislado 51164350689 acreditó los dos borradores sin stock comprometido, un único ganador frente a tres unidades, reintentos sin duplicar, liberación y anulación sin saldo residual. Se integra exactamente el servicio probado con regresión de backend y sin repetir barridos visuales. Verificación desplegada aún pendiente.
+
 ## 2026-12-22 — Corrección candidata de reserva y anulación P2
 
 - El diagnóstico aislado confirmó un rechazo de asignación devuelto como 500 y una anulación que dejaba dos unidades reservadas. Se ensaya traducir el rechazo de dominio a regla de negocio y bloquear la anulación con reserva activa hasta su liberación explícita. Este commit solo prepara el ensayo; no publica el servicio ni cambia QA desplegado.

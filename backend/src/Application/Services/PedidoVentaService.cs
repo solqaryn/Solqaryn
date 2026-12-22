@@ -224,7 +224,20 @@ public sealed class PedidoVentaService : IPedidoVentaService
             if (reservaExistente is not null)
                 throw new BusinessRuleException("El pedido ya tiene una reserva automática persistida y no puede crear otra.");
 
-            var plan = pedido.PrepararReservaAutomatica(asignaciones);
+            ReservaAutomaticaPedido plan;
+            try
+            {
+                plan = pedido.PrepararReservaAutomatica(asignaciones);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // Una asignación incompatible es un rechazo de negocio previo a toda reserva.
+                throw new BusinessRuleException(ex.Message);
+            }
+            catch (OverflowException)
+            {
+                throw new BusinessRuleException("La suma de las cantidades de reserva excede el intervalo permitido.");
+            }
             var varianteIds = plan.Asignaciones.Select(x => x.ProductoVarianteId).Distinct().ToArray();
             var variantesPersistidas = await variantes.GetByIdsForUpdateAsync(varianteIds);
             if (variantesPersistidas.Count != varianteIds.Length)
@@ -371,9 +384,17 @@ public sealed class PedidoVentaService : IPedidoVentaService
         {
             var pedido = await RequerirForUpdateAsync(id);
             var estadoAnterior = pedido.Estado;
-            if (_reservaRepository is not null &&
-                (await _reservaRepository.GetByPedidoVentaIdAsync(id, tracking: true))?.VentaId is not null)
+            if (pedido.Estado != EstadoPedidoVenta.Confirmado)
+                throw new BusinessRuleException("Solo un pedido confirmado puede anularse.");
+
+            var reserva = _reservaRepository is null
+                ? null
+                : await _reservaRepository.GetByPedidoVentaIdAsync(id, tracking: true);
+            if (reserva?.VentaId is not null)
                 throw new BusinessRuleException("El pedido ya fue facturado; no puede anularse independientemente.");
+            if (reserva?.Estado == EstadoReservaInventario.Activa)
+                throw new BusinessRuleException("Libere o cancele primero la reserva de inventario activa de este pedido.");
+
             mutacion(pedido, usuarioId, nombre);
             _repository.Update(pedido);
             await _repository.SaveChangesAsync();
