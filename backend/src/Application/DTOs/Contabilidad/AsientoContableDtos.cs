@@ -10,6 +10,12 @@ public sealed class CrearAsientoContableDto
     public List<CrearAsientoDetalleDto> Detalles { get; set; } = new();
 }
 
+public sealed class RevertirAsientoContableDto
+{
+    public DateTime? Fecha { get; set; }
+    public string Motivo { get; set; } = string.Empty;
+}
+
 public sealed class CrearAsientoDetalleDto
 {
     public int CuentaContableId { get; set; }

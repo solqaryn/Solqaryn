@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA-FN-04 P4: reversión contable total explícita
+- La API puede revertir un asiento una única vez usando su ID como referencia estructurada. La reversión respeta el período abierto, el permiso Finanzas.Anular y la transacción por empresa; invierte las cantidades originales sin tocar documentos comerciales ni históricos. La API genérica no puede escribir en el espacio reservado a contraasientos. Las referencias históricas textuales conocidas exigen conciliación y no se convierten por inferencia. Sin DDL ni cambios de frontend.
+
 ## 2026-12-22 - QA-FN-04 P4: un asiento por origen comprobado
 - Impide contabilizar de nuevo Venta, CostoVenta o Compra con un número distinto, bajo el mismo candado transaccional de la empresa; conserva reintentos, tipos separados e históricos. Sin DDL, automatismos ni cambios de frontend.
 - La regresión aislada añade carreras, reversión explícita, saldo neto y protección de período. Se exigen backend y cierre exactos, conservando la evidencia equivalente de frontend y barridos.

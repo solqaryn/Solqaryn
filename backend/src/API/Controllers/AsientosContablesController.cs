@@ -18,7 +18,7 @@ namespace Solqaryn.API.Controllers;
 public sealed class AsientosContablesController : ControllerBase
 {
     private readonly AppDbContext _db;
-    private readonly IAsientoContableWriter _writer;
+    private readonly AsientoContableWriter _writer;
 
     // MVC activates controllers through ActivatorUtilities.CreateFactory.
     // A single constructor avoids ambiguity while preserving direct test callers.
@@ -88,6 +88,17 @@ public sealed class AsientosContablesController : ControllerBase
                 title: "Asiento contable no encontrado",
                 detail: $"No existe un asiento contable con Id {id}.")
             : Ok(ApiResponse<AsientoContableDto>.Ok(AsientoContableApplicationService.Mapear(entity)));
+    }
+
+    [HttpPost("{id:int}/revertir")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Anular)]
+    public async Task<IActionResult> Revertir(
+        int id, [FromBody] RevertirAsientoContableDto dto, CancellationToken cancellationToken)
+    {
+        var result = await _writer.RevertirAsync(id, dto, cancellationToken);
+        return result.Created
+            ? CreatedAtAction(nameof(GetById), new { id = result.Id }, ApiResponse<AsientoContableDto>.Ok(result.Asiento))
+            : Ok(ApiResponse<AsientoContableDto>.Ok(result.Asiento));
     }
 
     [HttpPost]

@@ -13,6 +13,8 @@ namespace Solqaryn.Infrastructure.Services;
 
 public sealed class AsientoContableWriter : IAsientoContableWriter
 {
+    private const string TipoContraasiento = "Contraasiento";
+    private const string PrefijoReversion = "REV-ASIENTO-";
     private readonly AppDbContext _db;
     private readonly IAuditoriaService _auditoria;
     private readonly IContabilidadTransaccional? _transaccional;
@@ -38,10 +40,71 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
             () => CrearCoreAsync(dto, cancellationToken));
     }
 
+    public Task<AsientoContableWriteResult> RevertirAsync(int originalId,
+        RevertirAsientoContableDto dto, CancellationToken cancellationToken = default)
+    {
+        if (!_db.CommercialRequestRequiresTenant || _transaccional is null)
+            throw new ForbiddenAccessException("La reversión requiere una operación empresarial transaccional.");
+        var motivo = dto.Motivo?.Trim();
+        if (originalId <= 0 || !dto.Fecha.HasValue || string.IsNullOrWhiteSpace(motivo) || motivo.Length > 350)
+            throw new BusinessRuleException("La reversión exige fecha contable y un motivo de hasta 350 caracteres.");
+
+        return _transaccional.EjecutarAsync(ModuloSistema.Finanzas, AccionPermiso.Anular, async () =>
+        {
+            var original = await _db.AsientosContables.AsNoTracking().Include(a => a.Detalles)
+                .SingleOrDefaultAsync(a => a.Id == originalId, cancellationToken)
+                ?? throw new ResourceNotFoundException("El asiento original no está disponible.");
+            if (string.Equals(original.TipoDocumentoOrigen, TipoContraasiento, StringComparison.OrdinalIgnoreCase) ||
+                original.Numero?.StartsWith(PrefijoReversion, StringComparison.OrdinalIgnoreCase) == true)
+                throw new ConflictException("Un contraasiento no puede revertirse mediante esta operación.");
+            if (dto.Fecha.Value.Date < original.Fecha.Date)
+                throw new ConflictException("La fecha de reversión no puede ser anterior al asiento original.");
+
+            // Una referencia textual histórica no acredita una reversión. Si hay
+            // una referencia conocida sin vínculo estructurado, no duplicarla ni
+            // ocultar la ambigüedad: requiere conciliación antes de crear.
+            if (!await _db.AsientosContables.AnyAsync(a => a.TipoDocumentoOrigen == TipoContraasiento &&
+                    a.DocumentoOrigenId == originalId, cancellationToken) &&
+                original.Numero is { Length: > 0 } numero &&
+                await _db.AsientosContables.AnyAsync(a => a.Id != originalId &&
+                    a.TipoDocumentoOrigen == null &&
+                    a.Detalles.Any(detalle => detalle.Referencia == numero), cancellationToken))
+                throw new ConflictException("Existe un asiento manual que referencia al original; concilie esa referencia antes de revertir.");
+
+            var inverso = new CrearAsientoContableDto
+            {
+                Fecha = dto.Fecha,
+                Numero = FormattableString.Invariant($"{PrefijoReversion}{originalId}"),
+                Concepto = FormattableString.Invariant($"Reversión de asiento {originalId}: {motivo}"),
+                DocumentoOrigenId = originalId,
+                TipoDocumentoOrigen = TipoContraasiento,
+                Detalles = original.Detalles.Select(x => new CrearAsientoDetalleDto
+                {
+                    CuentaContableId = x.CuentaContableId,
+                    Debe = x.Haber,
+                    Haber = x.Debe,
+                    Referencia = x.Referencia
+                }).ToList()
+            };
+
+            var resultado = await CrearCoreAsync(inverso, cancellationToken, esReversion: true);
+            if (resultado.Created)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas, AccionPermiso.Anular,
+                    "Registró el contraasiento explícito del asiento original.", originalId,
+                    entidad: "AsientoContable", valoresNuevos: new { ContraasientoId = resultado.Id, dto.Fecha },
+                    motivo: motivo);
+            return resultado;
+        });
+    }
+
     private async Task<AsientoContableWriteResult> CrearCoreAsync(
-        CrearAsientoContableDto dto, CancellationToken cancellationToken)
+        CrearAsientoContableDto dto, CancellationToken cancellationToken, bool esReversion = false)
     {
         var entity = AsientoContableApplicationService.CrearAggregate(dto);
+
+        if (!esReversion && (string.Equals(entity.TipoDocumentoOrigen, TipoContraasiento, StringComparison.OrdinalIgnoreCase) ||
+            entity.Numero?.StartsWith(PrefijoReversion, StringComparison.OrdinalIgnoreCase) == true))
+            throw new BusinessRuleException("Use la operación explícita de reversión contable.");
 
         if (!string.IsNullOrWhiteSpace(entity.Numero))
         {
@@ -78,7 +141,7 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
                 throw new ConflictException("El período contable está cerrado; no se puede registrar un asiento nuevo.");
         }
 
-        if (_db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
+        if (!esReversion && _db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
         {
             var tipo = entity.TipoDocumentoOrigen!;
             await ValidarOrigenAsync(tipo, origen, entity.Detalles.Sum(d => d.Debe), cancellationToken);
