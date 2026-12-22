@@ -26,7 +26,24 @@ async function call(path,{method='GET',data,token,headers={}}={}){
 }
 function ok(r,label,status=200){assert.equal(r.status,status,label);assert.equal(r.success,true,label);return r.data;}
 function deny(r,label){assert.ok([400,409,422].includes(r.status),label+': '+r.status);assert.notEqual(r.success,true,label);}
-const login=ok(await call('/auth/login',{method:'POST',data:{nombreUsuario:process.env.PHASE7_ADMIN_USERNAME,password:process.env.PHASE7_ADMIN_PASSWORD}}),'login QA aislado');
+// Actor estrictamente efímero con los permisos usados por la prueba.
+assert.equal(process.env.PHASE7_ADMIN_USERNAME,'e2e_admin');
+const allowed = '(Modulo=5 AND Accion IN (1,5,6)) OR (Modulo=18 AND Accion IN (1,6))';
+assert.equal(sql(`SELECT COUNT(*) FROM Permisos WHERE Ambito=1 AND Activo=1 AND Eliminado=0 AND (${allowed})`),'5','permisos de QA requeridos');
+assert.equal(sql("SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario='e2e_admin'"),'1','semilla aislada');
+sql(`START TRANSACTION;
+INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
+VALUES ('QA FN06 P2 operador','QA FN06 P2 OPERADOR','Operador de pedidos y reservas aislado',0,0,1,${company},1,0,UTC_TIMESTAMP(6));
+SET @rol=LAST_INSERT_ID();
+INSERT INTO RolPermisos (RolId,PermisoId)
+SELECT @rol,Id FROM Permisos WHERE Ambito=1 AND Activo=1 AND Eliminado=0 AND (${allowed});
+INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+SELECT 'qap2operador','QA P2 operador',PasswordHash,@rol,1,0,0,UTC_TIMESTAMP(6) FROM Usuarios WHERE NombreUsuario='e2e_admin';
+SET @usuario=LAST_INSERT_ID();
+INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+VALUES (@usuario,${company},@rol,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+COMMIT;`);
+const login=ok(await call('/auth/login',{method:'POST',data:{nombreUsuario:'qap2operador',password:process.env.PHASE7_ADMIN_PASSWORD}}),'login QA aislado');
 assert.ok(typeof login.token==='string'&&login.token.length>20);
 const token=login.token;
 assert.equal(ok(await call('/tenant-context/'+company,{token}),'tenant lector y operador').empresaId,company);

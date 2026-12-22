@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1833a460b15e03a542147f8bfc62f151c54c4481' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0fe64aa5296289ad3c74053305aa39840169f920' && github.run_attempt == 1
     name: Borrador público, reserva concurrente y reversión
     runs-on: ubuntu-24.04
     timeout-minutes: 35
