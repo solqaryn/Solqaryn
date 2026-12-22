@@ -84,6 +84,8 @@ public sealed class CuentaContableService : ICuentaContableService
         var duplicate = await _repository.GetByCodigoAsync(codigo);
         if (duplicate is not null && duplicate.Id != id)
             throw new ConflictException($"Ya existe una cuenta con el código {codigo}.");
+        if (cuenta.Tipo != dto.Tipo && await _repository.TieneUsoContableAsync(id))
+            throw new ConflictException("No se puede reclasificar una cuenta con asientos o configuración contable activa.");
         var parent = await ResolveParentAsync(dto.CuentaPadreId, dto.Tipo, id);
         // Validate a detached proposal before changing any tracked entity.
         // Changing a root's type must not invalidate the types of its children.

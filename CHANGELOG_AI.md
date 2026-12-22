@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA-FN-04 P3: proteger la clasificación histórica
+- Bloquea la reclasificación de cuentas con asientos o configuración contable activa; conserva su clasificación en informes históricos y respeta el ámbito de empresa. Sin DDL, cambios de frontend ni nuevos automatismos.
+- Para este lote exacto, el cierre exige regresión de backend y MySQL aislado sobre el candidato integrado, conservando evidencia de frontend y cuatro barridos sin repetirlos. La validación funcional desplegada se registra por separado.
+
 ## 2026-12-21 - Reintegración QA-FN-04 P2 en Hostinger
 - Se repone el escritor contable aprobado en MySQL aislado (`ad7a197e`). Un asiento nuevo exige período abierto; Venta, CostoVenta y Compra contrastan el importe con su origen persistido. Sin DDL, cambios al catálogo de centros de costo ni nuevos asientos automáticos. La evidencia desplegada se registra aparte.
 

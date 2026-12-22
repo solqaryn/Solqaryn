@@ -1,5 +1,6 @@
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Entities.Contabilidad;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,11 @@ public class CuentaContableRepository : ICuentaContableRepository
         return await _context.Set<CuentaContable>()
             .FirstOrDefaultAsync(c => c.Codigo == codigo);
     }
+
+    public async Task<bool> TieneUsoContableAsync(int id) =>
+        await _context.Set<AsientoDetalle>().AnyAsync(d => d.CuentaContableId == id) ||
+        await _context.Set<ConfiguracionContable>().AnyAsync(c =>
+            c.Activo && (c.CuentaDebeId == id || c.CuentaHaberId == id));
 
     public async Task<List<CuentaContable>> GetAllAsync()
     {

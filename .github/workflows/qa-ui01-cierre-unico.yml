@@ -74,6 +74,7 @@ jobs:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-latest
     outputs:
+      p3_backend: ${{ steps.plan.outputs.p3_backend }}
       ci: ${{ steps.plan.outputs.ci }}
       sweep: ${{ steps.plan.outputs.sweep }}
       priority: ${{ steps.plan.outputs.priority }}
@@ -1618,13 +1619,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  p3-backend:
+    needs: plan
+    if: needs.plan.outputs.p3_backend == 'true'
+    uses: ./.github/workflows/qa-fn04-p3-backend.yml
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
+    needs: [plan,p3-backend,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       PLAN: ${{ needs.plan.result }}
+      P3_BACKEND_REQUIRED: ${{ needs.plan.outputs.p3_backend }}
+      P3_BACKEND_RESULT: ${{ needs.p3-backend.result }}
       CI_REQUIRED: ${{ needs.plan.outputs.ci }}
       CI_RESULT: ${{ needs.ci.result }}
       SWEEP_REQUIRED: ${{ needs.plan.outputs.sweep }}
@@ -1739,6 +1747,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$PLAN" = success
+          case "$P3_BACKEND_REQUIRED" in
+            true)
+              test "$P3_BACKEND_RESULT" = success
+              test "$CI_REQUIRED" = false
+              test "$SWEEP_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              echo QA_FN04_P3_BACKEND_CLOSURE=PASS
+              ;;
+            false) test "$P3_BACKEND_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
           require_if_selected() {
             case "$1" in
               true) test "$2" = success ;;
