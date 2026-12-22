@@ -1,0 +1,322 @@
+name: QA - FN-06 P6 avisos de reserva en ERP
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p6-reserva-responsive.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p6-reserva-responsive
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '14b4c5032959be306f9ce0fdd48384318ad9dd5e' && github.run_attempt == 1
+    name: Dos rechazos de reserva en ERP a 390 px
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p6-reserva-responsive.yml'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          grep -Fx '  production: false,' src/environments/environment.ts
+          grep -F 'http://localhost:5005' src/environments/environment.ts >/dev/null
+          cp src/environments/environment.ts "$RUNNER_TEMP/qa-fn06-p1-environment.ts"
+          trap 'cp "$RUNNER_TEMP/qa-fn06-p1-environment.ts" src/environments/environment.ts' EXIT
+          sed -i 's/^  production: false,$/  production: true,/' src/environments/environment.ts
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Comprobar geometría de los dos rechazos reales
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-p6-erp-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f qa-p6-erp.mjs' EXIT
+          cat > qa-p6-erp.mjs <<'JS'
+          import { chromium,expect } from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          import { writeFile } from 'node:fs/promises';
+          
+          const api='http://127.0.0.1:5005';
+          const db='solqaryn_qa_route_audit';
+          assert.equal(process.env.GITHUB_REPOSITORY,'solqaryn/Solqaryn');
+          assert.equal(process.env.GITHUB_REF,'refs/heads/qa');
+          assert.equal(process.env.QA_P1_DB,db);
+          assert.equal(process.env.PHASE7_API_URL,api);
+          const [company,product,variant,stock]=(process.env.QA_P1_FIXTURE||'').split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          const warehouse=Number(sql(`SELECT AlmacenId FROM ExistenciasVariante WHERE Id=${stock} AND EmpresaId=${company} AND ProductoVarianteId=${variant}`));
+          assert.ok(warehouse>0);
+          const snap=()=>sql(`SELECT StockFisico,StockReservado,StockDisponible FROM ExistenciasVariante WHERE Id=${stock}`).split('\t').map(Number);
+          const checkStock=(reserved)=>assert.deepEqual(snap(),[3,reserved,3-reserved],'físico, reservado, disponible');
+          const report={scope:'isolated-mysql',stage:'inicio',result:'FAIL'};
+          async function call(path,{method='GET',data,token,headers={}}={}){
+            const res=await fetch(api+path,{method,redirect:'error',signal:AbortSignal.timeout(25000),
+                 headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token,'X-Empresa-Id':String(company)}:{}),...headers},
+                 ...(data===undefined?{}:{body:JSON.stringify(data)})});
+            let p;try{p=await res.json();}catch{p={};}
+            return {status:res.status,data:p.data,success:p.success,message:typeof p.message==='string'?p.message.slice(0,180):undefined};
+          }
+          function ok(r,label,status=200){assert.equal(r.status,status,label+(r.message?' / '+r.message:''));assert.equal(r.success,true,label);return r.data;}
+          function deny(r,label){assert.ok([400,409,422].includes(r.status),label+': '+r.status);assert.notEqual(r.success,true,label);}
+          // Actor estrictamente efímero con los permisos usados por la prueba.
+          assert.equal(process.env.PHASE7_ADMIN_USERNAME,'e2e_admin');
+          const allowed = '(Modulo=5 AND Accion IN (1,5,6)) OR (Modulo=18 AND Accion IN (1,6))';
+          assert.equal(sql(`SELECT COUNT(*) FROM Permisos WHERE Ambito=1 AND Activo=1 AND Eliminado=0 AND (${allowed})`),'5','permisos de QA requeridos');
+          assert.equal(sql("SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario='e2e_admin'"),'1','semilla aislada');
+          sql(`START TRANSACTION;
+          INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
+          VALUES ('QA FN06 P2 operador','QA FN06 P2 OPERADOR','Operador de pedidos y reservas aislado',0,0,1,${company},1,0,UTC_TIMESTAMP(6));
+          SET @rol=LAST_INSERT_ID();
+          INSERT INTO RolPermisos (RolId,PermisoId)
+          SELECT @rol,Id FROM Permisos WHERE Ambito=1 AND Activo=1 AND Eliminado=0 AND (${allowed});
+          INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+          SELECT 'qap2operador','QA P2 operador',PasswordHash,@rol,1,0,0,UTC_TIMESTAMP(6) FROM Usuarios WHERE NombreUsuario='e2e_admin';
+          SET @usuario=LAST_INSERT_ID();
+          INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+          VALUES (@usuario,${company},@rol,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+          COMMIT;`);
+          const login=ok(await call('/auth/login',{method:'POST',data:{nombreUsuario:'qap2operador',password:process.env.PHASE7_ADMIN_PASSWORD}}),'login QA aislado');
+          assert.ok(typeof login.token==='string'&&login.token.length>20);
+          const token=login.token;
+          assert.equal(ok(await call('/tenant-context/'+company,{token}),'tenant lector y operador').empresaId,company);
+          async function draft(label){
+            const checkout={items:[{productoId:product,productoVarianteId:variant,unidades:2}],
+                envio:{departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}};
+            const quote=ok(await call('/tienda/checkout/validar',{method:'POST',data:checkout}),'cotizar '+label);
+            assert.equal(quote.lineas[0].productoVarianteId,variant);
+            assert.equal(quote.costoEnvio,37.25);
+            assert.ok(quote.huellaFiscal);
+            const data={checkout,nombre:'QA reserva '+label,correo:'qa-reserva-'+label+'@example.invalid',telefono:'00000000',
+              subtotalEsperado:quote.subtotal,envioEsperado:quote.costoEnvio,totalEsperado:quote.total,monedaEsperada:'HNL',huellaFiscalEsperada:quote.huellaFiscal,
+              lineasEsperadas:quote.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))};
+            const r=ok(await call('/tienda/cuenta/pedidos/checkout',{method:'POST',data,headers:{'X-Storefront-Order-Key':randomBytes(32).toString('hex')}}),'borrador '+label,201);
+            assert.equal(r.estado,'Borrador');assert.ok(Number.isSafeInteger(r.id)&&r.id>0);
+            return r.id;
+          }
+          const orderState=id=>Number(sql(`SELECT Estado FROM PedidosVenta WHERE Id=${id} AND EmpresaId=${company}`));
+          const reserveRows=id=>sql(`SELECT Id,Estado FROM ReservasInventario WHERE PedidoVentaId=${id} AND EmpresaId=${company} ORDER BY Id`)
+              .split('\n').filter(Boolean).map(l=>l.split('\t').map(Number));
+          const confirm=(id,qty)=>call('/pedidos-venta/'+id+'/confirmar',{token,method:'POST',
+              data:{asignaciones:[{productoVarianteId:variant,almacenId:warehouse,ubicacionAlmacenId:null,cantidad:qty}]}});
+          
+          const oid=await draft('responsive');assert.equal(orderState(oid),1);
+          const ui='http://127.0.0.1:4200',urlApi='http://localhost:5005';
+          const browser=await chromium.launch({headless:true});
+          const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+          const checks=new Set(['/auth/login','/auth/renovar','/pedidos-venta/'+oid+'/confirmar','/pedidos-venta/'+oid+'/anular']);
+          await ctx.route('**/*', async r=>{
+            const req=r.request(),u=new URL(req.url()),m=req.method();
+            if(![ui,api,urlApi].includes(u.origin))return r.abort('blockedbyclient');
+            if(['GET','HEAD','OPTIONS'].includes(m))return r.continue();
+            if(u.origin!==ui&&m==='POST'&&checks.has(u.pathname.replace(/^\/api(?=\/)/,'')))return r.continue();
+            return r.abort('blockedbyclient');
+          });
+          let stage='login';
+          async function dimensions(p,l,label){
+            await expect(l).toBeVisible({timeout:15000});await l.scrollIntoViewIfNeeded();
+            const m=await l.evaluate(n=>{const b=n.getBoundingClientRect(),w=document.documentElement.clientWidth;return {w,left:b.left,right:b.right,width:b.width,height:b.height,overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)-w};});
+            assert.ok(m.overflow<=2&&m.left>=-2&&m.right<=m.w+2&&m.width>=24&&m.height>=24,label+' '+JSON.stringify(m));
+            await p.screenshot({path:process.env.RUNNER_TEMP+'/qa-p6-erp-'+label+'.png',animations:'disabled'});
+            console.log('QA_FN06_P6_ERP_LAYOUT='+JSON.stringify({label,...m}));
+          }
+          try{
+            const p=await ctx.newPage();
+            const detail=ui+'/pedidos-venta/'+oid;
+            await p.goto(detail);
+            const f=p.locator('app-login form[aria-labelledby="login-title"]');
+            await expect(f).toBeVisible({timeout:20000});
+            await f.locator('input[autocomplete="username"]').fill('qap2operador');
+            await f.locator('input[autocomplete="current-password"]').fill(process.env.PHASE7_ADMIN_PASSWORD);
+            const [auth]=await Promise.all([p.waitForResponse(q=>new URL(q.url()).pathname.endsWith('/auth/login')&&q.request().method()==='POST'),f.locator('button[type="submit"]').click()]);
+            assert.equal(auth.status(),200);await p.waitForURL(u=>u.pathname!=='/login');
+            await p.goto(detail);
+            const host=p.locator('app-pedido-venta-detail');
+            await expect(host.getByRole('heading',{name:'Pedido PED-'+oid,exact:true})).toBeVisible({timeout:20000});
+            stage='asignación incompleta';
+            await host.getByLabel('Almacén ID',{exact:true}).fill(String(warehouse));
+            await host.getByLabel('Cantidad',{exact:true}).fill('1');
+            const btn=host.getByRole('button',{name:'Confirmar y reservar',exact:true});
+            await expect(btn).toBeEnabled();await dimensions(p,btn,'confirmar');
+            await btn.click();
+            const dialog=p.getByRole('dialog');await expect(dialog).toBeVisible();
+            const action=dialog.getByRole('button',{name:'Confirmar y reservar',exact:true});
+            const [bad]=await Promise.all([p.waitForResponse(q=>new URL(q.url()).pathname.endsWith('/pedidos-venta/'+oid+'/confirmar')),action.click()]);
+            assert.equal(bad.status(),400);
+            const snack=p.locator('mat-snack-bar-container');await expect(snack).toContainText(/cantidad|unidades|asignaci[oó]n/i);
+            await dimensions(p,snack,'asignacion-incompleta');checkStock(0);assert.equal(orderState(oid),1);
+            stage='reserva activa';
+            ok(await confirm(oid,2),'preparar reserva sintética');checkStock(2);
+            await p.reload();
+            const annul=host.getByRole('button',{name:'Anular',exact:true});await expect(annul).toBeVisible();await dimensions(p,annul,'anular');
+            await annul.click();await expect(dialog).toBeVisible();
+            await dialog.getByRole('textbox').fill('Prueba sintética de geometría P6');
+            const confirmAnnul=dialog.getByRole('button',{name:'Anular pedido',exact:true});await expect(confirmAnnul).toBeEnabled();
+            const [denied]=await Promise.all([p.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/pedidos-venta/'+oid+'/anular')),confirmAnnul.click()]);
+            assert.equal(denied.status(),400);
+            await expect(snack).toContainText('Libere o cancele primero la reserva');await dimensions(p,snack,'anulacion-bloqueada');
+            assert.equal(orderState(oid),2);checkStock(2);
+            const rows=reserveRows(oid);assert.equal(rows.length,1);
+            ok(await call('/reservas-inventario/'+rows[0][0]+'/liberar',{token,method:'POST',data:{motivo:'Limpieza sintética P6'}}),'liberar fixture');
+            checkStock(0);
+            console.log('QA_FN06_P6_ERP=PASS');
+          }catch(e){console.error('QA_FN06_P6_ERP_STAGE='+stage);throw e;}
+          finally{await ctx.close();await browser.close();}
+          
+          JS
+          node --check qa-p6-erp.mjs
+          for intento in $(seq 1 30); do
+            if curl -fsS --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login >/dev/null; then
+              node qa-p6-erp.mjs
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Guardar capturas sintéticas ERP
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-fn06-p6-erp-reserva
+          path: ${{ runner.temp }}/qa-p6-erp-*.png
+          if-no-files-found: warn
+          retention-days: 14
