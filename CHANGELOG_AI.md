@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Fixtures de tema institucional
+
+- Checkout y detalle: 26/26. En el tramo institucional, 97/99: los dos casos de tema interceptaban el tema global. Este reintento mantiene las aserciones CSS y simula el endpoint de empresa, con comprobación de consulta. No cambia la aplicación.
+
 ## 2026-12-22 — Smoke de Render QA y Hostinger
 
 - El control de disponibilidad valida la revisión viva de Render por el endpoint directo y el proxy QA; exige la misma revisión, el contrato de túnel fijado y TLS, y una conexión lista. Retira del smoke el acceso directo al MySQL de Aiven y la escritura temporal. No acredita una transacción comercial ni sustituye la comprobación autenticada después del despliegue.

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   tienda:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'bf33bca15b50152bf52477206298ec584460cfc5'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f86b33c491d653ade4e889718ce7aba30d558804'
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
@@ -26,7 +26,7 @@ jobs:
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs';
           const entries = JSON.parse(readFileSync('.github/qa/qa-identidad-navegador-overlay.json', 'utf8'));
-          const allowed = new Set(["frontend/e2e/storefront-fase4.spec.ts","frontend/e2e/storefront-fase6.spec.ts"]);
+          const allowed = new Set(["frontend/e2e/superficies-institucionales.spec.ts"]);
           if (entries.length !== allowed.size) throw new Error('Cantidad de archivos inválida');
           for (const x of entries) if (!allowed.delete(x.path) || readFileSync(x.path, 'utf8') !== x.before) throw new Error('Base o ruta inesperada: ' + x.path);
           for (const x of entries) writeFileSync(x.path, x.after);
@@ -50,8 +50,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
-              npx playwright test e2e/storefront-fase4.spec.ts e2e/storefront-fase6.spec.ts --retries=0 --fail-on-flaky-tests
-              npx playwright test e2e/storefront-fase10.spec.ts e2e/modales-institucionales.spec.ts e2e/modales-operativos.spec.ts e2e/modales-inventario.spec.ts e2e/modales-costos-envio.spec.ts e2e/superficies-institucionales.spec.ts e2e/sucursales-galeria.spec.ts e2e/registros-galeria.spec.ts e2e/historial-comercial.spec.ts e2e/galerias-restantes.spec.ts e2e/catalogos-navegacion.spec.ts --grep 'QA visual:' --fail-on-flaky-tests
+              npx playwright test e2e/superficies-institucionales.spec.ts --grep 'tema de empresa en tarjetas y barra superior' --retries=0 --fail-on-flaky-tests
               exit 0
             fi
             sleep 2
