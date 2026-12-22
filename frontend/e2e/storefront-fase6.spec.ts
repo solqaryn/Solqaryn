@@ -1,7 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 
 const empresaBase = {
-  id: 905,
   nombreComercial: 'Storefront Checkout Audit',
   nombreVisibleSistema: 'Storefront Checkout Audit',
   eslogan: 'Compra simple y segura',
@@ -17,7 +16,7 @@ const empresaBase = {
   moneda: 'HNL',
   zonaHoraria: 'America/Tegucigalpa',
   formatoFecha: 'dd/MM/yyyy',
-  whatsApp: '9876-5432'
+  whatsApp: '+50498765432'
 };
 
 const referenciaValidada = '0123456789abcdef0123456789abcdef';
@@ -26,12 +25,12 @@ const modeloClaveReal = JSON.stringify([5010, 'Modelo auditoría', 'Marca real']
 const modeloClaveDemo = JSON.stringify([101, '8 GB / 256 GB', 'Demo']);
 
 async function prepararEmpresa(page: Page, whatsApp: string | null = empresaBase.whatsApp): Promise<void> {
-  await page.route('http://localhost:5005/empresa-configuracion/publica', async route => {
+  await page.route('http://localhost:5005/tienda/bootstrap', async route => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       headers: { 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ success: true, data: { ...empresaBase, whatsApp } })
+      body: JSON.stringify({ success: true, data: { identidad: { ...empresaBase, whatsApp }, tema: {}, categorias: [], destacados: [] } })
     });
   });
 }
@@ -126,7 +125,7 @@ async function mockCheckoutValido(page: Page, total = 4200,
 
 async function sembrarCarrito(page: Page, fuente: 'bd' | 'demo', modeloClave: string, productoId: number, unidades: number): Promise<void> {
   await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
-    key: `storefront:carrito:v2:905:${fuente}`,
+    key: `storefront:carrito:v2:0:${fuente}`,
     value: JSON.stringify([{ productoId, modeloClave, unidades }])
   });
 }
@@ -184,13 +183,12 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
   });
 
   test('variante física con modelo general llega exacta al checkout y habilita WhatsApp', async ({ page }) => {
-    await prepararEmpresa(page, null);
-    await page.route('**/whatsapp/publico', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ numeroTelefonoE164: '+50498765432', disponible: true })
-    }));
+    await prepararEmpresa(page);
+    let consultasContactoGlobal = 0;
+    await page.route('**/whatsapp/publico', route => {
+      consultasContactoGlobal++;
+      return route.abort();
+    });
     const varianteId = 95011;
     const productoId = 509;
     const producto = {
@@ -295,6 +293,7 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     const destino = new URL(href!);
     expect(destino.origin).toBe('https://wa.me');
     expect(destino.pathname).toBe('/50498765432');
+    expect(consultasContactoGlobal).toBe(0);
     const mensaje = destino.searchParams.get('text') || '';
     expect(mensaje).toContain('🛍️ *Nueva solicitud de compra — Storefront Checkout Audit*');
     expect(mensaje).toContain('📦 *Producto 1*');
@@ -531,7 +530,7 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     await expect(page.getByRole('button', { name: 'Preparar pedido por WhatsApp' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Ir al pago seguro' })).toHaveCount(0);
 
-    const carrito = await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:905:bd') || '[]'));
+    const carrito = await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:0:bd') || '[]'));
     expect(carrito).toEqual([{ productoId: 501, modeloClave: `variante:${productoVarianteReal}`, unidades: 2 }]);
   });
 
@@ -548,7 +547,7 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
       productoId: producto.id, modeloClave: 'variante:' + producto.modelos[0].productoVarianteId, unidades: 1
     }));
     await page.addInitScript(referencias => {
-      localStorage.setItem('storefront:carrito:v2:905:bd', JSON.stringify(referencias));
+      localStorage.setItem('storefront:carrito:v2:0:bd', JSON.stringify(referencias));
     }, referencias);
     let validaciones = 0;
     const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -570,7 +569,7 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     await expect(page.getByRole('button', { name: 'Preparar pedido por WhatsApp' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Ir al pago seguro' })).toHaveCount(0);
     expect(validaciones).toBe(0);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:905:bd') || '[]'))).toEqual(referencias);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:0:bd') || '[]'))).toEqual(referencias);
   });
 
   test('demo valida formulario y finaliza en recibo efímero sin datos personales', async ({ page }) => {

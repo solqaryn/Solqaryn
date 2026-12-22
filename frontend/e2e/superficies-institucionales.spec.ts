@@ -246,12 +246,18 @@ for (const width of [390, 1440]) {
       textoPrincipal:'#182c25',textoSecundario:'#354c40',colorExito:'#166534',
       colorAdvertencia:'#a16207',colorError:'#b91c1c',colorInformacion:'#1d4ed8'
     };
-    await page.route(API+'/tema-visual', r=>r.fulfill({json:ok(tema)}));
+    let solicitudesTemaEmpresa = 0;
+    await page.route(API+'/tenant-context/1/tema', r=>{
+      expect(r.request().method()).toBe('GET');
+      solicitudesTemaEmpresa++;
+      return r.fulfill({json:ok(tema)});
+    });
     for (const ruta of ['/ordenes-compra','/inventario/existencias','/periodos-contables','/cuentas-por-cobrar']) {
       await abrirSuperficie(page, ruta);
       const surface = page.locator('.card.app-list-surface');
       await expect(surface.locator('.app-list-empty')).toBeVisible();
       await expect(surface).toHaveCSS('background-color','rgb(231, 240, 232)');
+      expect(solicitudesTemaEmpresa).toBeGreaterThan(0);
       await expect(page.locator('body')).toHaveCSS('background-color','rgb(244, 238, 228)');
       await expect(page.locator('.topbar')).toHaveCSS('background-color','rgb(20, 37, 30)');
       await expect(page.locator('.topbar .user-name')).toHaveCSS('color','rgb(255, 255, 255)');

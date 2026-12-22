@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Integración de fixtures ya aprobados
+
+- Se incorporan exactamente los tres fixtures que pasaron en GitHub Actions 51148337968 (detalle y checkout 26/26; 97 casos institucionales aprobados) y 51151506592 (los dos casos de tema empresarial pendientes). El plan comprueba los resultados y la igualdad exacta del contenido, sin volver a ejecutar el CI completo. No cambia la aplicación.
+
 ## 2026-12-22 — Fixtures de tema institucional
 
 - Checkout y detalle: 26/26. En el tramo institucional, 97/99: los dos casos de tema interceptaban el tema global. Este reintento mantiene las aserciones CSS y simula el endpoint de empresa, con comprobación de consulta. No cambia la aplicación.

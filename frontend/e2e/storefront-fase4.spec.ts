@@ -1,7 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 
 const empresaBase = {
-  id: 901,
   nombreComercial: 'Storefront Audit',
   nombreVisibleSistema: 'Storefront Audit',
   eslogan: 'Compra simple y segura',
@@ -17,7 +16,7 @@ const empresaBase = {
   moneda: 'HNL',
   zonaHoraria: 'America/Tegucigalpa',
   formatoFecha: 'dd/MM/yyyy',
-  whatsApp: '9876-5432'
+  whatsApp: '+50498765432'
 };
 
 const imagenData = (texto: string) => `data:image/svg+xml,${encodeURIComponent(
@@ -76,12 +75,12 @@ function productoReal(
 }
 
 async function prepararEmpresa(page: Page): Promise<void> {
-  await page.route('http://localhost:5005/empresa-configuracion/publica', async route => {
+  await page.route('http://localhost:5005/tienda/bootstrap', async route => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       headers: { 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ success: true, data: empresaBase })
+      body: JSON.stringify({ success: true, data: { identidad: empresaBase, tema: {}, categorias: [], destacados: [] } })
     });
   });
 }
@@ -250,7 +249,7 @@ test.describe('Storefront Fase 4 — detalle público de producto', () => {
     await expect(page.getByRole('button', { name: 'Stock ya agregado', exact: true })).toBeDisabled();
 
     const persistido = await page.evaluate(() => {
-      const valor = localStorage.getItem('storefront:carrito:v2:901:demo');
+      const valor = localStorage.getItem('storefront:carrito:v2:0:demo');
       return valor ? JSON.parse(valor) : null;
     });
     expect(persistido).toHaveLength(1);
@@ -376,7 +375,7 @@ test.describe('Storefront Fase 4 — detalle público de producto', () => {
     await expect(header.locator('.cart-copy small')).toContainText('2,598');
 
     const persistido = await page.evaluate(() => {
-      const valor = localStorage.getItem('storefront:carrito:v2:901:bd');
+      const valor = localStorage.getItem('storefront:carrito:v2:0:bd');
       return valor ? JSON.parse(valor) : null;
     });
     expect(persistido).toHaveLength(1);
