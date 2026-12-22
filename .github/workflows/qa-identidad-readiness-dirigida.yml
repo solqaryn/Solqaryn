@@ -1,0 +1,46 @@
+name: QA - Diagnóstico dirigido de disponibilidad
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-identidad-readiness-dirigida.yml']
+permissions:
+  contents: read
+jobs:
+  readiness:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3d9fa6bcc8164045285ee30c57ce57a218625522' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar identidad y alcance de QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '3d9fa6bcc8164045285ee30c57ce57a218625522'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Distinguir HTTP, disponibilidad de base y versión sin credenciales
+        run: |
+          set -euo pipefail
+          base=https://solqaryn.onrender.com
+          clave() {
+            local route="$1" file="$2" code
+            code="$(curl --silent --show-error --connect-timeout 8 --max-time 15 -o "$file" -w '%{http_code}' "$base/$route" || true)"
+            printf '%s=%s\n' "$route" "$code"
+            if jq -e 'type=="object"' "$file" >/dev/null 2>&1; then
+              jq -c '(.data // .) | {status: .status, database: .database, version: (.gitSha // .commitSha // .commit // .sha // .version)}' "$file"
+            fi
+            [[ "$code" == 200 ]]
+          }
+          for i in {1..12}; do
+            printf 'QA_PROBE_ATTEMPT=%s\n' "$i"
+            if clave health "$RUNNER_TEMP/qa-health.json" && clave health/ready "$RUNNER_TEMP/qa-ready.json"; then
+              jq -e '(.data // .) | .status=="ready" and .database=="connected"' "$RUNNER_TEMP/qa-ready.json" >/dev/null
+              echo QA_HOSTINGER_HTTP_READINESS=PASS
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
