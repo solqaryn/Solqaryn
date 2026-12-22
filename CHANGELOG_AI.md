@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Prueba aislada de pedido y reserva (QA-FN-06 P2)
+
+- Pruebas dirigidas con MySQL descartable: borrador de tienda, asignación inválida, pedidos que compiten por la misma existencia, reintentos y anulación con reserva activa. Se documenta si el rechazo o la reversión conserva el saldo y la consistencia. Sin cambios de aplicación, base de QA ni despliegue.
+
 ## 2026-12-22 — Prueba dirigida del checkout desplegado P1
 
 - Prueba únicamente de QA desplegado con la revisión exacta y un producto sintético: catálogo, variante, carrito, cotización, pedido en borrador y recibo para invitado y cuenta. Bloquea toda red externa y mutaciones ajenas. La conciliación ERP y la desactivación de los datos temporales se hacen por separado. No cambia aplicación ni esquema.
