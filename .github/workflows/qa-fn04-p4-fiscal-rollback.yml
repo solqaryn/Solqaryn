@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'b82198512bd462e6f307d3d3082f244a68626a32'
+          test "$(git rev-parse HEAD^)" = 'd6a143a88a4fe8c9ec11b9dde502853f228d0e66'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p4-fiscal-rollback.yml')"
@@ -232,7 +232,6 @@ jobs:
           medio='QA_P6_EF'
           alta('/metodos-pago',{'codigo':medio,'nombre':medio,'tipo':'Efectivo','activo':True,'orden':0,'requiereReferencia':False,'requiereBanco':False,'permiteCambio':False})
           sql(f"UPDATE Productos SET Precio=100.05 WHERE Id={producto} AND EmpresaId={A}; UPDATE ProductoVariantes SET Precio=100.05 WHERE Id={variante} AND EmpresaId={A};")
-          sql(f"UPDATE Empresas SET Moneda='HNL' WHERE Id={A};")
           alta('/impuestos',{'nombre':'QA tributo P4','codigo':'ISVP4','tipo':'Porcentaje','tasa':15,
               'incluidoEnPrecio':False,'seCalculaAntesDescuento':False,'operaciones':['Venta'],'productoIds':[producto]})
           alta('/descuentos',{'nombre':'QA descuento P4','codigoPromocional':'DESP4','tipo':'MontoFijo','valor':10.02,'productoIds':[producto]})
@@ -333,4 +332,22 @@ jobs:
           assert get('/asientos-contables/'+str(ident))['numero']=='QA-P4-VENTA-FISCAL'
           assert stock()==10 and snapshot()==(cantidad[0]+1,cantidad[1]+3)
           print('QA_FN04_P4_ANULACION_SIN_CASCADA_Y_NETO_CERO=PASS',flush=True)
+
+          # Dos primeros asientos de un documento realmente nuevo y números distintos.
+          from concurrent.futures import ThreadPoolExecutor
+          from threading import Barrier
+          nuevo_doc=int(alta('/compras',{'proveedorNombre':'QA P4 carrera','metodoPago':medio,'estadoPago':'Pendiente',
+              'detalles':[{'productoId':producto,'productoVarianteId':variante,'almacenId':almacen,'cantidad':1,'costoUnitario':100}]})['id'])
+          alta(f'/compras/{nuevo_doc}/confirmar',{})
+          monto=float(Decimal(sql(f"SELECT Total FROM Compras WHERE Id={nuevo_doc} AND EmpresaId={A};")))
+          barrera=Barrier(2,timeout=15)
+          def enviar(n):
+              body=asiento('QA-P4-NUEVO-'+str(n),fecha,monto,nuevo_doc,'Compra')
+              barrera.wait()
+              return req('/asientos-contables','POST',body,token,A)[0]
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              resultados=sorted(pool.map(enviar,(1,2)))
+          assert resultados==[201,409],resultados
+          assert count(f"SELECT COUNT(*) FROM AsientosContables WHERE EmpresaId={A} AND DocumentoOrigenId={nuevo_doc} AND TipoDocumentoOrigen='Compra';")==1
+          print('QA_FN04_P4_DOS_PRIMEROS_ASIENTOS_DISTINTO_NUMERO=PASS',flush=True)
           PY
