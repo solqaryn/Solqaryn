@@ -1,0 +1,171 @@
+name: QA - FN-06 P2 escenario funcional LIVE
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn06-p2-escenario-live.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn06-p2-reserva-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '26802740db31ba64875de4123fde86d73df6105e' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Alcance QA y equivalencia del código desplegado
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 26802740db31ba64875de4123fde86d73df6105e
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p2-escenario-live.yml'
+          git diff --quiet 2826eb32136bcf4b88787fb5b92c934961be761f HEAD -- backend frontend scripts render.yaml
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - name: Pedido público y reserva con datos sintéticos nuevos
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {randomBytes} from 'node:crypto';
+          const api='https://solqarynqa-nu.vercel.app/api';
+          const run=process.env.GITHUB_RUN_ID;
+          const tag='QAFN06P2-'+run;
+          assert.match(run,/^\d+$/);
+          const positive=x=>Number.isSafeInteger(x)&&x>0;
+          const expected='2826eb32136bcf4b88787fb5b92c934961be761f';
+          const health=await fetch(api+'/health',{redirect:'error',signal:AbortSignal.timeout(20000)});
+          assert.equal(health.status,200);
+          assert.equal(health.headers.get('x-solqaryn-environment'),'QA');
+          assert.equal(health.headers.get('x-solqaryn-backend-commit'),expected);
+          assert.equal(health.headers.get('x-solqaryn-frontend-commit'),'7141606e52d9e0f3439e73487557358d57b5888e');
+          const ready=await fetch(api+'/health/ready',{redirect:'error',signal:AbortSignal.timeout(20000)});
+          assert.equal(ready.status,200);
+          const status=await ready.json();assert.equal(status.status,'ready');assert.equal(status.database,'connected');
+          const env=process.env;assert.equal(env.QA_LIVE_TENANT,'1');assert.ok(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD);
+          let token, product, variant, stock, tariff, warehouse, stage='login'; const orders=[];
+          async function call(path,{body,method='GET',auth=false,headers={}}={}){
+            if(auth) assert.ok(token);
+            const form=body instanceof FormData;
+            const response=await fetch(api+path,{method,redirect:'error',signal:AbortSignal.timeout(25000),
+                headers:{...(!form&&body!==undefined?{'Content-Type':'application/json'}:{}),
+                ...(auth?{Authorization:'Bearer '+token,'X-Empresa-Id':'1'}:{}),...headers},
+                ...(body===undefined?{}:{body:form?body:JSON.stringify(body)})});
+            let p;try{p=await response.json();}catch{p={};}
+            return {status:response.status,data:p.data,success:p.success};
+          }
+          function good(r,label,status=200){assert.equal(r.status,status,label);assert.equal(r.success,true,label);return r.data;}
+          function deny(r,label){assert.ok([400,409,422].includes(r.status),label+' / '+r.status);assert.notEqual(r.success,true,label);}
+          const get=path=>call(path,{auth:true});
+          const write=(path,body,method='POST')=>call(path,{auth:true,body,method});
+          const items=r=>{assert.ok(Array.isArray(r?.items));return r.items;};
+          const readOrder=async id=>{assert.ok(orders.includes(id));const d=good(await get('/pedidos-venta/'+id),'lectura de pedido de esta corrida');assert.equal(d.id,id);assert.equal(d.detalles.length,1);assert.equal(d.detalles[0].productoVarianteId,variant);assert.equal(d.detalles[0].cantidad,2);assert.equal(d.facturado,false);return d;};
+          const readStock=async()=>{const d=good(await get('/existencias-variante/'+stock),'existencia sintética');assert.equal(d.productoVarianteId,variant);assert.equal(d.almacenId,warehouse);return [d.stockFisico,d.stockReservado,d.stockDisponible];};
+          async function reservations(){
+            const d=good(await get('/reservas-inventario?AlmacenId='+warehouse+'&PageSize=100'),'reservas del almacén');
+            return items(d).filter(r=>r.detalles?.some(k=>k.productoVarianteId===variant&&k.almacenId===warehouse));
+          }
+          const confirm=(id,qty)=>{assert.ok(orders.includes(id));return write('/pedidos-venta/'+id+'/confirmar',{asignaciones:[{productoVarianteId:variant,almacenId:warehouse,ubicacionAlmacenId:null,cantidad:qty}]});};
+          const annul=id=>{assert.ok(orders.includes(id));return write('/pedidos-venta/'+id+'/anular',{motivo:'Cancelación sintética '+tag});};
+          async function release(r){assert.ok(positive(r.id)&&r.detalles?.length===1&&r.detalles[0].productoVarianteId===variant&&r.detalles[0].almacenId===warehouse&&r.detalles[0].cantidadReservada===2&&r.detalles[0].cantidadConsumida===0&&!r.ventaId,'alcance de la reserva');return write('/reservas-inventario/'+r.id+'/liberar',{motivo:'Liberación sintética '+tag});}
+          const login=good(await call('/auth/login',{method:'POST',body:{nombreUsuario:env.QA_LIVE_USERNAME,password:env.QA_LIVE_PASSWORD}}),'login de operador QA');
+          token=login?.token;assert.ok(typeof token==='string'&&token.length>20,'token QA');
+          assert.equal(good(await get('/tenant-context/1'),'empresa autorizada').empresaId,1);
+          const grants=good(await get('/permisos/mis-permisos/empresa/1'),'privilegios del operador');
+          const has=p=>grants.esAdministrador===true||grants.permisos?.includes(p);
+          assert.ok(['Ventas:Ver','Ventas:Confirmar','Ventas:Anular','Productos:Crear','Productos:Desactivar','Categorias:Ver','Almacenes:Ver','Inventario:Ver','Inventario:Crear','MovimientosInventario:Ver','MovimientosInventario:Anular'].every(has),'permisos de prueba y cierre');
+          const mark=(key,value)=>console.log('QA_FN06_P2_LIVE_'+key+'='+JSON.stringify(value));
+          let success=false;
+          try {
+            stage='referencias';
+            const warehouses=good(await get('/almacenes/activos'),'almacenes activos');
+            const categories=good(await get('/categorias/activas'),'categorías activas');
+            warehouse=warehouses.find(w=>w.activo&&positive(w.id)&&w.id!==102&&['tienda','bodega'].includes(String(w.tipo).toLowerCase()))?.id;
+            const category=categories.find(c=>c.activa&&positive(c.id)&&c.id!==67)?.id;
+            assert.ok(positive(warehouse)&&positive(category),'referencias activas para el dato sintético');
+            stage='variante nueva';
+            const f=new FormData();
+            for(const [key,value] of Object.entries({Nombre:'QA prueba interna '+tag,Descripcion:'Solo prueba de reserva; no despachar',CategoriaId:category,AlmacenInicialId:warehouse,Cantidad:3,Costo:50,Precio:100,'Variantes[0].Sku':tag,'Variantes[0].Cantidad':3,'Variantes[0].Costo':50,'Variantes[0].Precio':100,'Variantes[0].Activo':true})) f.set(key,String(value));
+            const d=good(await write('/productos',f),'crear producto exclusivamente sintético',201);
+            assert.ok(positive(d.id)&&d.id!==104&&d.nombre==='QA prueba interna '+tag);product=d.id;
+            const v=d.variantes?.find(x=>x.sku===tag);
+            assert.ok(positive(v?.id)&&v.id!==100,'variante nueva exacta');variant=v.id;
+            const s=items(good(await get('/existencias-variante?ProductoVarianteId='+variant+'&AlmacenId='+warehouse),'existencia de variante'));
+            assert.equal(s.length,1); stock=s[0].id;assert.ok(positive(stock)&&stock!==89);
+            assert.deepEqual(await readStock(),[3,0,3]); mark('FIXTURE',{product,variant,stock,warehouse});
+            const envio={departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:tag,modalidad:'Entrega'};
+            const checkout={items:[{productoId:product,productoVarianteId:variant,unidades:2}],envio};
+            const quote=()=>call('/tienda/checkout/validar',{method:'POST',body:checkout});
+            stage='cotización';
+            let q=good(await quote(),'cotización pública sintética');
+            if(q.costoEnvio==null){
+              assert.ok(has('Facturacion:Administrar'),'falta tarifa de prueba y permiso de alta limitada');
+              const d=good(await write('/costos-envio',{nombre:tag,...envio,monto:0,prioridad:0,esPredeterminado:false,activo:true,vigenteHasta:new Date(Date.now()+3600000).toISOString()}),'tarifa temporal para zona única',201);
+              assert.ok(positive(d?.id)&&d.nombre===tag&&d.zona===tag&&d.esPredeterminado===false);tariff=d.id;
+              mark('TARIFF',tariff);
+              q=good(await quote(),'cotización pública en zona sintética');
+            }
+            assert.ok(Number.isFinite(q.costoEnvio)&&q.moneda==='HNL'&&typeof q.huellaFiscal==='string'&&q.lineas?.length===1&&q.lineas[0].productoVarianteId===variant,'cotización exacta de variante');
+            stage='borradores';
+            for(const label of ['a','b']){
+              const d=good(await call('/tienda/cuenta/pedidos/checkout',{method:'POST',headers:{'X-Storefront-Order-Key':randomBytes(32).toString('hex')},body:{
+                checkout,nombre:'QA prueba '+tag+' '+label,correo:tag.toLowerCase()+'-'+label+'@example.invalid',telefono:'00000000',
+                subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,
+                lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))
+              }}),'pedido público sintético '+label,201);
+              assert.ok(positive(d.id)&&d.id>13&&!orders.includes(d.id));orders.push(d.id);
+              assert.equal(d.estado,'Borrador');
+            }
+            const [a,b]=orders;
+            assert.equal((await readOrder(a)).estado,1);assert.equal((await readOrder(b)).estado,1);
+            assert.deepEqual(await readStock(),[3,0,3]);assert.equal((await reservations()).length,0);mark('DRAFT',{orders,stock:[3,0,3]});
+            stage='asignación incompleta';
+            const bad=await confirm(a,1);
+            assert.equal(bad.status,400);assert.equal((await readOrder(a)).estado,1);
+            assert.deepEqual(await readStock(),[3,0,3]);mark('BAD_ASSIGNMENT',bad.status);
+            stage='competencia';
+            const rs=await Promise.all([confirm(a,2),confirm(b,2)]);
+            assert.equal(rs.filter(r=>r.status===200&&r.success).length,1,'un solo ganador');
+            const winner=rs[0].status===200?a:b, loser=winner===a?b:a;
+            deny(rs[winner===a?1:0],'competidor');
+            assert.equal((await readOrder(winner)).estado,2);assert.equal((await readOrder(loser)).estado,1);
+            assert.deepEqual(await readStock(),[3,2,1]);
+            const rows=await reservations();assert.equal(rows.length,1);const reservation=rows[0];assert.equal(reservation.estado,'Activa');
+            mark('RACE',{winner,loser,statuses:rs.map(r=>r.status),reservation:reservation.id,stock:[3,2,1]});
+            stage='reintentos y reversión';
+            good(await confirm(winner,2),'reintento idéntico');
+            deny(await confirm(winner,1),'reintento diferente');
+            assert.deepEqual((await reservations()).map(r=>r.id),[reservation.id]);
+            assert.equal((await annul(winner)).status,400,'no anular con reserva activa');
+            assert.equal((await readOrder(winner)).estado,2);assert.deepEqual(await readStock(),[3,2,1]);
+            good(await release(reservation),'liberar el compromiso exacto');good(await release(reservation),'reintento de liberación');
+            assert.deepEqual(await readStock(),[3,0,3]);assert.equal((await reservations())[0].estado,'Liberada');
+            good(await annul(winner),'anular tras liberación');deny(await annul(winner),'anulación duplicada');
+            assert.equal((await readOrder(winner)).estado,3);assert.equal((await readOrder(loser)).estado,1);
+            assert.deepEqual(await readStock(),[3,0,3]);mark('REVERSAL',{winner,loser,stock:[3,0,3],reservation:reservation.id});
+            success=true;
+          } catch(e) {
+            console.error('QA_FN06_P2_LIVE_STAGE_FAILED='+stage);
+            throw e;
+          } finally {
+            const cleanup=[];
+            if(variant&&stock) try {const active=(await reservations()).filter(r=>r.estado==='Activa');for(const r of active) good(await release(r),'liberación de seguridad');}catch{cleanup.push('reserva');}
+            for(const id of orders) try {const d=await readOrder(id);if(d.estado===2) good(await annul(id),'cerrar pedido confirmado de la prueba');}catch{cleanup.push('pedido '+id);}
+            if(product) try {const d=good(await get('/productos/'+product),'verificar antes de desactivar');assert.equal(d.nombre,'QA prueba interna '+tag);good(await write('/productos/'+product+'/desactivar',undefined,'PATCH'), 'desactivar');}catch{cleanup.push('producto '+product);}
+            if(tariff) try {const d=good(await get('/costos-envio/'+tariff),'verificar tarifa antes de desactivar');assert.equal(d.zona,tag);assert.equal(d.esPredeterminado,false);good(await write('/costos-envio/'+tariff+'/estado',{activo:false},'PATCH'),'desactivar tarifa temporal');}catch{cleanup.push('tarifa '+tariff);}
+            mark('CLEANUP',{product,tariff,orders,pending:cleanup});
+            assert.equal(cleanup.length,0,'limpieza exacta de QA');
+          }
+          assert.equal(success,true);
+          console.log('QA_FN06_P2_LIVE=PASS');
+          JS
