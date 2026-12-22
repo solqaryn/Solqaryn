@@ -1,0 +1,60 @@
+name: QA - Recuperación de regresión de tienda
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-identidad-navegador-dirigido.yml']
+permissions:
+  contents: read
+jobs:
+  tienda:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c196cac3f1f92d8cc742dcd83842dcc14d7efb2e'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance y aplicar únicamente los fixtures de navegador
+        env:
+          EXPECTED_PARENT: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const entries = JSON.parse(readFileSync('.github/qa/qa-identidad-navegador-overlay.json', 'utf8'));
+          const allowed = new Set(["frontend/e2e/storefront-fase4.spec.ts","frontend/e2e/storefront-fase6.spec.ts"]);
+          if (entries.length !== allowed.size) throw new Error('Cantidad de archivos inválida');
+          for (const x of entries) if (!allowed.delete(x.path) || readFileSync(x.path, 'utf8') !== x.before) throw new Error('Base o ruta inesperada: ' + x.path);
+          for (const x of entries) writeFileSync(x.path, x.after);
+          JS
+          git diff --check
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Regresión de navegador de la tienda sin servicios externos
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4200
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          npm start -- --host 127.0.0.1 --port 4200 > /tmp/solqaryn-qa-tienda.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
+              npx playwright test e2e/storefront-fase4.spec.ts e2e/storefront-fase6.spec.ts --retries=0 --fail-on-flaky-tests
+              npx playwright test e2e/storefront-fase10.spec.ts e2e/modales-institucionales.spec.ts e2e/modales-operativos.spec.ts e2e/modales-inventario.spec.ts e2e/modales-costos-envio.spec.ts e2e/superficies-institucionales.spec.ts e2e/sucursales-galeria.spec.ts e2e/registros-galeria.spec.ts e2e/historial-comercial.spec.ts e2e/galerias-restantes.spec.ts e2e/catalogos-navegacion.spec.ts --grep 'QA visual:' --fail-on-flaky-tests
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/solqaryn-qa-tienda.log
+          exit 1

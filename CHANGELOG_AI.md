@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Recuperación dirigida del navegador de tienda
+
+- Ensayo aislado: los fixtures de detalle y checkout simulan `tienda/bootstrap` sin identificador de empresa. Se conserva la prueba de contacto ausente y no se cambia la aplicación ni se conecta un proveedor. Resultado pendiente de GitHub Actions.
+
 ## 2026-12-22 — Identidad por empresa: validadores de tienda
 
 - Se alinean los dos validadores estáticos con el contacto de la empresa verificada y con la protección contra respuestas de tema desactualizadas. No cambia el código en ejecución ni el esquema.
