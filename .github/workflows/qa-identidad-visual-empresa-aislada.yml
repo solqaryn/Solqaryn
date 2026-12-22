@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f46467ee8e95b3427ec0058570ccd0a9f655447f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '64506c768f93da63d5a215a05fa3495c1e9da038' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -33,11 +33,13 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Verificar scope y aplicar exclusivamente el parche en el runner
+        env:
+          EXPECTED_PARENT: ${{ github.event.before }}
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = '4ed05cc5f8b86ee2aa18344261f13a88c041b8b1'
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git apply --check '.github/qa/qa-identidad-visual-empresa.patch'
