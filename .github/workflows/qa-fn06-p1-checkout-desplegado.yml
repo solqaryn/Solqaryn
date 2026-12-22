@@ -10,18 +10,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   public-checkout:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e26c4d27833e90a7129ed9c6508761feffc852b1' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4538ab60eaa7b4e00e3236d3de9f6dd115af28d2' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 4
+          fetch-depth: 6
           persist-credentials: false
       - name: Scope Lock, candidato y aislamiento
+        env:
+          QA_EVENT_PARENT: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '26613fb60c5b6fbff161538890fdeb83c68af311'
+          test "$(git rev-parse HEAD^)" = "$QA_EVENT_PARENT"
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code '7141606e52d9e0f3439e73487557358d57b5888e' HEAD -- backend frontend scripts render.yaml
