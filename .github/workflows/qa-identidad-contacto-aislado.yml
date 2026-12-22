@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd6cf120c0d5707192544eb6cd7ee8600626c0edf' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cb2ad7bfb36ae1cdf68cc034c5ef9539217d6659' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
