@@ -17,6 +17,21 @@ if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() != head
 changed = subprocess.check_output(["git","diff","--name-only",before,head],text=True).splitlines()
 if not changed:
     raise SystemExit("Empty QA batch")
+# Recuperación puntual del smoke: no cambia aplicación, pruebas ni barridos.
+identity_hostinger_base = "745ce28987cf71557d7ad7d1328fba564b36f0ac"
+identity_hostinger_files = {
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-live-certification.yml",
+    "CHANGELOG_AI.md",
+}
+identity_hostinger_smoke = before == identity_hostinger_base and set(changed) == identity_hostinger_files
+if identity_hostinger_smoke:
+    if subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() != before:
+        raise SystemExit("QA Hostinger binding predecessor mismatch")
+    subprocess.check_call(["git", "diff", "--check", before, head])
+    subprocess.check_call(["git", "diff", "--exit-code", before, head, "--",
+                           "backend", "frontend", "scripts", "render.yaml"])
+    print("QA_IDENTITY_HOSTINGER_SMOKE_ONLY=PASS")
 patterns = {
   "ci": [
     ".github/qa/qa-commercial-schema.py",
@@ -1346,7 +1361,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

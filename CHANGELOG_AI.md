@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Smoke de Render QA y Hostinger
+
+- El control de disponibilidad valida la revisión viva de Render por el endpoint directo y el proxy QA; exige la misma revisión, el contrato de túnel fijado y TLS, y una conexión lista. Retira del smoke el acceso directo al MySQL de Aiven y la escritura temporal. No acredita una transacción comercial ni sustituye la comprobación autenticada después del despliegue.
+- Verificación operativa independiente en solo lectura: esquema de Hostinger QA, columna de identidad y sesión TLS de Render. No cambia la aplicación, las reglas normales de CI ni el esquema. Sólo este changeset exacto vuelve a ejecutar el smoke.
+
 ## 2026-12-22 — Recuperación dirigida del navegador de tienda
 
 - Ensayo aislado: los fixtures de detalle y checkout simulan `tienda/bootstrap` sin identificador de empresa. Se conserva la prueba de contacto ausente y no se cambia la aplicación ni se conecta un proveedor. El primer ensayo dejó 23/26 en verde. El reintento corrige las dos lecturas del carrito ligadas a un ID que el bootstrap no publica y configura el número de la empresa para el caso de variante física. Este caso exige además que la UI no consulte el destino global.

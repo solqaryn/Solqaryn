@@ -21,15 +21,11 @@ jobs:
     env:
       FRONTEND: https://solqarynqa-nu.vercel.app
       BACKEND: https://solqaryn.onrender.com
-      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
-      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
-      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
-      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
-      DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Contrato QA obligatorio
         shell: bash
@@ -38,11 +34,6 @@ jobs:
           test "${GITHUB_REF_NAME}" = "qa"
           test -n "$FRONTEND"
           test -n "$BACKEND"
-          test "$DB_NAME" = "solqaryn_qa"
-          test "$DB_USER" = "solqaryn_qa_user"
-          test -n "$DB_HOST"
-          test -n "$DB_PORT"
-          test -n "$DB_PASSWORD"
           case "$FRONTEND" in
             https://solqarynqa-nu.vercel.app) ;;
             *) echo "FRONTEND QA no canónico: $FRONTEND" >&2; exit 1 ;;
@@ -51,13 +42,6 @@ jobs:
             https://solqaryn.onrender.com) ;;
             *) echo "BACKEND QA no canónico: $BACKEND" >&2; exit 1 ;;
           esac
-
-      - name: Instalar cliente MySQL
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y mysql-client
 
       - name: Esperar backend QA
         shell: bash
@@ -119,29 +103,50 @@ jobs:
           curl --connect-timeout 10 --max-time 30 --fail --silent --show-error "$FRONTEND/api/tienda/bootstrap" -o /tmp/qa-bootstrap.json
           jq -e '.success == true and ((.data.identidad.nombreComercial | type) == "string") and ((.data.identidad.nombreComercial | length) > 0)' /tmp/qa-bootstrap.json >/dev/null
 
-      - name: Certificar binding DB QA
+      - name: Certificar binding Hostinger por el backend autorizado
         shell: bash
         run: |
           set -euo pipefail
-          export MYSQL_PWD="$DB_PASSWORD"
-          actual="$(mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --ssl-mode=REQUIRED "$DB_NAME" --batch --skip-column-names -e 'SELECT DATABASE();')"
-          test "$actual" = "solqaryn_qa"
+          export LC_ALL=C
+          probe_dir="$(mktemp -d)"
+          trap 'rm -rf "$probe_dir"' EXIT
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+            -D "$probe_dir/direct.headers" "$BACKEND/health" -o "$probe_dir/direct.json"
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 40 \
+            -D "$probe_dir/proxy.headers" "$FRONTEND/api/health" -o "$probe_dir/proxy.json"
+          get_header() {
+            awk -v name="$1" '
+              { sub(/\r$/, ""); i=index($0,":"); if(i && tolower(substr($0,1,i-1))==name) {
+                 v=substr($0,i+1); gsub(/^[ \t]+|[ \t]+$/, "", v); print v
+              }}' "$2"
+          }
+          live="$(get_header x-solqaryn-backend-commit "$probe_dir/direct.headers")"
+          via_proxy="$(get_header x-solqaryn-backend-commit "$probe_dir/proxy.headers")"
+          [[ "$live" =~ ^[0-9a-f]{40}$ && "$live" == "$via_proxy" ]]
+          test "$(get_header x-solqaryn-environment "$probe_dir/proxy.headers")" = QA
+          for body in direct proxy; do
+            jq -e '.status == "ok" and .service == "Solqaryn API"' "$probe_dir/$body.json" >/dev/null
+          done
 
-          marker="qa-cert-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          readback="$(mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --ssl-mode=REQUIRED "$DB_NAME" --batch --skip-column-names <<SQL
-          CREATE TEMPORARY TABLE _solqaryn_qa_probe (id VARCHAR(128) PRIMARY KEY);
-          INSERT INTO _solqaryn_qa_probe(id) VALUES ('$marker');
-          SELECT id FROM _solqaryn_qa_probe WHERE id='$marker';
-          DROP TEMPORARY TABLE _solqaryn_qa_probe;
-          SQL
-          )"
-          test "$readback" = "$marker"
+          # La aplicación solo inicia en Render QA con túnel fijado, base
+          # solqaryn_qa, usuario exclusivo y TLS obligatorio. Verificar la
+          # revisión servida y el código que hace cumplir ese contrato.
+          git merge-base --is-ancestor "$live" "$GITHUB_SHA"
+          git diff --exit-code "$live" "$GITHUB_SHA" -- \
+            backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Program.cs \
+            backend/src/API/Configuration/EnvironmentDatabaseGuard.cs \
+            backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+            "$BACKEND/health/ready" | jq -e '.status == "ready" and .database == "connected"' >/dev/null
+          # No exponer MySQL al runner ni escribir filas de prueba en QA.
+          printf 'QA_HOSTINGER_RUNTIME_BINDING=PASS backend_sha=%s\n' "$live"
+          echo QA_DB_WRITE_PROBE=NOT_RUN
 
       - name: Bloquear referencias DEV/PROD en identidad QA
         shell: bash
         run: |
           set -euo pipefail
           ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' /tmp/qa-proxy.headers
-          echo "QA_AVAILABILITY_AND_DB_PROBE=PASS"
+          echo "QA_AVAILABILITY_AND_HOSTINGER_BINDING=PASS"
           echo "DEPLOYED_SHA_VERIFICATION=REQUIRED_SEPARATELY"
           echo "AUTHENTICATED_FLOWS=NOT_TESTED"
