@@ -1,10 +1,7 @@
 name: QA-FN-04 P6 - Rentabilidad y costo original
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/workflows/qa-fn04-p6-rentabilidad.yml'
+  workflow_call:
 
 permissions:
   contents: read
@@ -74,7 +71,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/qa
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_WORKFLOW" = 'QA-FN-04 P6 - Rentabilidad y costo original'
+          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
           echo QA_LOTE20_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -87,10 +84,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'b4e6ed46ddebfa8c5fb398ddece4664a021d64d3'
+          test "$(git rev-parse HEAD^)" = '4322deb39bd4d7f5936f8a7fd3fa4b830e1e2d5a'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p6-rentabilidad.yml')"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-cierre-plan.py' '.github/workflows/qa-fn04-p6-rentabilidad.yml' '.github/workflows/qa-ui01-cierre-unico.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/RentabilidadVentasService.cs' 'backend/tests/Solqaryn.Tests/Infrastructure/Services/RentabilidadVentasServiceTests.cs' 'frontend/src/app/features/rentabilidad/filtros/rentabilidad-filtros.component.spec.ts' 'frontend/src/app/features/rentabilidad/filtros/rentabilidad-filtros.component.ts')"
           echo QA_FN04_P6_SCOPE=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -141,6 +138,10 @@ jobs:
           exit 1
       - name: Contratos existentes de rentabilidad
         run: dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~RentabilidadVentas'
+      - name: Pruebas backend no integradas
+        if: matrix.metodo == 'fifo'
+        working-directory: backend
+        run: dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration'
       - name: Conciliar importes en API y MySQL
         env:
           P1_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
@@ -429,4 +430,90 @@ jobs:
           if all_rows[0]['costo']!=l_cost: errors.append(f'subtotal: costo esperado {l_cost}, recibido {all_rows[0]["costo"]}')
           assert not errors,'; '.join(errors)
           print('QA_FN04_P6_COSTO_REPORTE_Y_SUBTOTALES=PASS',flush=True)
+          if metodo_nombre=='fifo':
+              from pathlib import Path
+              Path(os.environ['RUNNER_TEMP'],'p6-browser.json').write_text(json.dumps({
+                 'empresa':tenant,'dia':str(day),'exclusive':str(day+timedelta(days=1))+'T00:00:00.000Z',
+                 'producto':mark,'venta':float(l_sub),'costo':float(l_cost),'utilidad':float(l_profit)
+              }))
           PY
+      - uses: actions/setup-node@v4
+        if: matrix.metodo == 'fifo'
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Probar solo rentabilidad en Chromium
+        if: matrix.metodo == 'fifo'
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+          npm run test:unit -- --include='src/app/features/rentabilidad/**/*.spec.ts'
+          npm run build:prod
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          npm run build -- --configuration development --source-map=false
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-p6-front.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 35); do
+            if curl -fsS -H 'Accept: text/html' http://127.0.0.1:4200/login -o /dev/null; then break; fi
+            kill -0 "$server_pid"
+            sleep 2
+          done
+          curl -fsS -H 'Accept: text/html' http://127.0.0.1:4200/login -o /dev/null
+          node --input-type=module - <<'NODE'
+          import {chromium} from 'playwright';
+          import {expect} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const fx=JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'p6-browser.json'),'utf8'));
+          const p='http://127.0.0.1:4200', api='http://localhost:5005';
+          assert(Number.isInteger(fx.empresa)&&/^P1API[0-9]+$/.test(fx.producto)&&/^\d{4}-\d{2}-\d{2}$/.test(fx.dia));
+          const browser=await chromium.launch({headless:true});
+          try {
+            const ctx=await browser.newContext({locale:'es-HN',timezoneId:'America/Tegucigalpa'});
+            await ctx.route('**/*',r=>{
+              const u=new URL(r.request().url());
+              return (u.origin===p||u.origin===api||u.origin==='http://127.0.0.1:5005')?r.continue():r.abort();
+            });
+            const pg=await ctx.newPage();pg.setDefaultTimeout(45000);
+            await pg.goto(p+'/login',{waitUntil:'domcontentloaded'});
+            const form=pg.locator('app-login form[aria-labelledby="login-title"]');
+            await form.locator('[autocomplete="username"]').fill(process.env.PHASE7_ADMIN_USERNAME);
+            await form.locator('[autocomplete="current-password"]').fill(process.env.PHASE7_ADMIN_PASSWORD);
+            await form.locator('button[type=submit]').click();
+            await pg.locator('#empresa-id').fill(String(fx.empresa));
+            const member=pg.waitForResponse(r=>new URL(r.url()).pathname==='/tenant-context/'+fx.empresa&&r.request().method()==='GET');
+            await pg.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+            assert.equal((await member).status(),200);
+            await expect(pg.locator('#empresa-id')).not.toBeVisible();
+            await pg.goto(p+'/centro-reportes/rentabilidad',{waitUntil:'domcontentloaded'});
+            const view=pg.locator('app-rentabilidad');
+            await expect(view.getByRole('heading',{name:'Rentabilidad de ventas'})).toBeVisible();
+            await view.locator('#agrupacion-select').selectOption('producto');
+            await expect(view.getByRole('cell',{name:fx.producto,exact:true})).toBeVisible();
+            for(const campo of ['desde','hasta'])
+              await view.locator('input[formControlName="'+campo+'"]').fill(fx.dia);
+            const response=pg.waitForResponse(r=>new URL(r.url()).pathname==='/ventas/rentabilidad/productos'&&new URL(r.url()).searchParams.has('hasta'));
+            await view.getByRole('button',{name:'Aplicar filtros',exact:true}).click();
+            const reply=await response;
+            assert.equal(reply.status(),200);
+            const q=new URL(reply.url()).searchParams;
+            assert.equal(q.get('desde'),fx.dia);
+            assert.equal(q.get('hasta'),fx.exclusive);
+            const row=(await reply.json()).data.find(x=>x.nombre===fx.producto);
+            assert(row);
+            assert.deepEqual([row.venta,row.costo,row.utilidadBruta],[fx.venta,fx.costo,fx.utilidad]);
+            const shown=view.getByRole('row').filter({has:view.getByRole('cell',{name:fx.producto,exact:true})});
+            for(const [i,value] of [fx.venta,fx.costo,fx.utilidad].entries()){
+              const cell=shown.getByRole('cell').nth(i+2);
+              await expect(cell).toBeVisible();
+              assert.equal(Number((await cell.innerText()).replace(/[^0-9.\-]/g,'')),value);
+            }
+            console.log('QA_FN04_P6_BROWSER_CORTE_MISMO_DIA_Y_COSTO_KARDEX=PASS');
+          } finally { await browser.close(); }
+          NODE

@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA-FN-04 P6: costo real y fecha de rentabilidad
+- Producto y categoría reflejan el costo histórico distribuido sin multiplicar un promedio unitario redondeado. En el calendario de rentabilidad, Hasta incluye el día seleccionado usando el límite API exclusivo siguiente en UTC. Sin cambios de datos, esquema, moneda, impuestos ni definiciones de agrupación.
+
 ## 2026-12-22 - QA-FN-04 P5: flujo consolidado no cuenta el traslado interno
 - Excluye del flujo consolidado la pata bancaria de movimientos que tienen contrapartida explícita en caja; conserva depósitos, retiros y otros movimientos sin dicho vínculo. No cambia tesorería, Kardex, conciliación, esquema ni frontend.
 

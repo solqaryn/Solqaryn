@@ -39,6 +39,16 @@ describe('RentabilidadFiltrosComponent', () => {
     }));
   });
 
+  it.each([
+    ['2024-02-29', '2024-03-01T00:00:00.000Z'],
+    ['2026-12-31', '2027-01-01T00:00:00.000Z'],
+  ])('incluye el día Hasta %s aunque Desde sea igual', (dia, limite) => {
+    const emitSpy = vi.spyOn(component.filterChanged, 'emit');
+    component.form.patchValue({ desde: dia, hasta: dia });
+    component.emitir();
+    expect(emitSpy).toHaveBeenCalledWith(expect.objectContaining({ desde: dia, hasta: limite }));
+  });
+
   it('should not emit while loading', () => {
     const emitSpy = vi.spyOn(component.filterChanged, 'emit');
     component.cargandoSelectores = true;

@@ -106,7 +106,8 @@ public sealed class RentabilidadVentasService : IRentabilidadVentasService
                 Agrupacion = "producto",
                 Nombre = g.Key.Nombre,
                 Venta = g.Sum(d => d.Subtotal),
-                Costo = g.Sum(d => d.Cantidad * d.CostoUnitarioSnapshot),
+                // La utilidad de línea conserva el costo histórico íntegro, no el unitario redondeado.
+                Costo = g.Sum(d => d.Subtotal - d.UtilidadBruta),
                 UtilidadBruta = g.Sum(d => d.UtilidadBruta),
                 IncluyeDescuentoEncabezadoEnUtilidad = false,
                 Semantica = SemanticaLinea
@@ -138,7 +139,8 @@ public sealed class RentabilidadVentasService : IRentabilidadVentasService
                 Agrupacion = "categoria",
                 Nombre = g.Key.Nombre,
                 Venta = g.Sum(d => d.Subtotal),
-                Costo = g.Sum(d => d.Cantidad * d.CostoUnitarioSnapshot),
+                // La utilidad de línea conserva el costo histórico íntegro, no el unitario redondeado.
+                Costo = g.Sum(d => d.Subtotal - d.UtilidadBruta),
                 UtilidadBruta = g.Sum(d => d.UtilidadBruta),
                 IncluyeDescuentoEncabezadoEnUtilidad = false,
                 Semantica = SemanticaLinea

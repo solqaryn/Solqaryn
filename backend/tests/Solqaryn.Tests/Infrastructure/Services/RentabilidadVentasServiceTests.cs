@@ -99,6 +99,40 @@ public sealed class RentabilidadVentasServiceTests
     }
 
     [Fact]
+    public async Task ProductoYCategoria_NoMultiplicanElCostoUnitarioRedondeadoEnUnaSalidaFifo()
+    {
+        await using var context = CreateContext();
+        var categoria = new Categoria { Id = 5, Nombre = "Categoria FIFO" };
+        var producto = new Producto { Id = 9, Nombre = "Producto FIFO", CategoriaId = 5, Categoria = categoria };
+        var venta = Confirmada("FIFO1", 7, 11, "Cliente A", 1920m, 1280m, 640m);
+        context.AddRange(categoria, producto, venta);
+        await context.SaveChangesAsync();
+        context.VentaDetalles.Add(new VentaDetalle
+        {
+            VentaId = venta.Id,
+            ProductoId = producto.Id,
+            Cantidad = 12,
+            PrecioUnitario = 160m,
+            CostoUnitarioSnapshot = 106.67m,
+            Subtotal = 1920m,
+            UtilidadBruta = 640m,
+            ProductoNombreSnapshot = producto.Nombre,
+            ProductoMarcaSnapshot = string.Empty,
+            ProductoModeloSnapshot = string.Empty
+        });
+        await context.SaveChangesAsync();
+
+        var service = CreateService(context, new UsuarioScopeActual(1, 1, "Admin", EsAdministrador: true));
+        foreach (var agrupacion in new[] { RentabilidadAgrupacion.Producto, RentabilidadAgrupacion.Categoria })
+        {
+            var grupo = Assert.Single(await service.ObtenerAsync(new ReporteVentasFiltroDto(), agrupacion));
+            Assert.Equal(1920m, grupo.Venta);
+            Assert.Equal(1280m, grupo.Costo);
+            Assert.Equal(640m, grupo.UtilidadBruta);
+        }
+    }
+
+    [Fact]
     public async Task NoAdministrador_NoPuedeExpandirScopeConVendedorForjado()
     {
         await using var context = CreateContext();

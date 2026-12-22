@@ -131,11 +131,18 @@ export class RentabilidadFiltrosComponent {
   emitir(): void {
     if (this.form.disabled || this.form.invalid || this.rangoInvalido || this.cargandoSelectores) return;
     const value = this.form.getRawValue();
+    // El calendario selecciona días incluidos; la API usa un límite superior exclusivo en UTC.
+    const hasta = value.hasta ? new Date(`${value.hasta}T00:00:00Z`) : null;
+    if (hasta) {
+      if (!Number.isFinite(hasta.getTime())) return;
+      hasta.setUTCDate(hasta.getUTCDate() + 1);
+      if (hasta.getUTCFullYear() > 9999) return;
+    }
     this.filterChanged.emit({
       page: 1,
       pageSize: 20,
       ...(value.desde ? { desde: value.desde } : {}),
-      ...(value.hasta ? { hasta: value.hasta } : {}),
+      ...(hasta ? { hasta: hasta.toISOString() } : {}),
       ...(value.vendedorId ? { vendedorId: value.vendedorId } : {}),
       ...(value.clienteId ? { clienteId: value.clienteId } : {}),
       ...(value.sucursalId ? { sucursalId: value.sucursalId } : {}),
