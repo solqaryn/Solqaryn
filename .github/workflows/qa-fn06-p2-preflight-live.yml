@@ -1,0 +1,77 @@
+name: QA - FN-06 P2 identidad y permisos LIVE
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn06-p2-preflight-live.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2826eb32136bcf4b88787fb5b92c934961be761f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validar alcance y versión QA sin repetir CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 2826eb32136bcf4b88787fb5b92c934961be761f
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p2-preflight-live.yml'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const origin='https://solqarynqa-nu.vercel.app/api';
+          for (let i=0;i<30;i++) {
+            try {
+              const options={redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-store'};
+              const r=await fetch(origin+'/health',options);
+              assert.equal(r.status,200);
+              assert.equal(r.headers.get('x-solqaryn-environment'),'QA');
+              assert.equal(r.headers.get('x-solqaryn-backend-commit'),'2826eb32136bcf4b88787fb5b92c934961be761f');
+              assert.equal(r.headers.get('x-solqaryn-frontend-commit'),'7141606e52d9e0f3439e73487557358d57b5888e');
+              const ready=await fetch(origin+'/health/ready',options);
+              assert.equal(ready.status,200); const data=await ready.json();
+              assert.equal(data.status,'ready');assert.equal(data.database,'connected');
+              console.log('QA_FN06_P2_DEPLOY_IDENTITY_AND_DATABASE=PASS');process.exit(0);
+            } catch {}
+            await new Promise(r=>setTimeout(r,8000));
+          }
+          throw Error('No se verificó la identidad exacta de QA y la conexión con MySQL');
+          JS
+      - name: Verificar usuario de QA y permisos, sin escrituras comerciales
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const api='https://solqarynqa-nu.vercel.app/api';
+          const {QA_LIVE_USERNAME,QA_LIVE_PASSWORD,QA_LIVE_TENANT}=process.env;
+          assert.ok(QA_LIVE_USERNAME&&QA_LIVE_PASSWORD&&/^[1-9][0-9]{0,9}$/.test(QA_LIVE_TENANT||''),'Cuenta dedicada de QA no disponible');
+          const req=(path,opts={})=>fetch(api+path,{...opts,redirect:'error',signal:AbortSignal.timeout(25000)});
+          const login=await req('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nombreUsuario:QA_LIVE_USERNAME,password:QA_LIVE_PASSWORD})});
+          assert.equal(login.status,200,'HTTP de autenticación');
+          const p=await login.json();const token=p.data?.token;
+          assert.ok(typeof token==='string'&&token.length>20,'Autenticación QA');
+          const headers={Authorization:'Bearer '+token,'X-Empresa-Id':QA_LIVE_TENANT};
+          const ctx=await req('/tenant-context/'+QA_LIVE_TENANT,{headers});
+          assert.equal(ctx.status,200,'Contexto autorizado');
+          assert.equal(String((await ctx.json()).data?.empresaId),QA_LIVE_TENANT);
+          const gr=await req('/permisos/mis-permisos/empresa/'+QA_LIVE_TENANT,{headers});
+          assert.equal(gr.status,200,'Permisos de la empresa QA');
+          const g=(await gr.json()).data;assert.ok(g&&Array.isArray(g.permisos));
+          const need=['Ventas:Ver','Ventas:Confirmar','Ventas:Anular','MovimientosInventario:Ver','MovimientosInventario:Anular','Inventario:Ver','Inventario:Crear','Almacenes:Ver','Productos:Ver','Productos:Crear','Productos:Desactivar'];
+          const missing=g.esAdministrador===true?[]:need.filter(x=>!g.permisos.includes(x));
+          console.log('QA_FN06_P2_OPERATOR_TENANT='+QA_LIVE_TENANT);
+          console.log('QA_FN06_P2_OPERATOR_MISSING='+missing.join(','));
+          assert.equal(missing.length,0,'Permisos del operador de QA');
+          JS
