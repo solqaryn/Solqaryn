@@ -1,0 +1,65 @@
+name: QA Hostinger - auditoría dirigida sin barridos
+
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-hostinger-audit-directed.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance del candidato sin ejecutar el CI general
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 'd6bbe554b27582f018a4329d5c17d0571c7dfa52'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-hostinger-audit-directed.yml'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - name: Generar llave efímera del runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/qa-hostinger-audit" -C "qa-audit-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          printf '%s\n' 'Llave pública de esta corrida, no reutilizar:'
+          cat "$RUNNER_TEMP/qa-hostinger-audit.pub"
+          printf '%s\n' '179.236.80.97 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH1rdd2z81LRa7GZMXGEs3fUkJZe5EM2mqi2Rp8ap4A1' > "$RUNNER_TEMP/qa-hostinger-known"
+      - name: Controles dirigidos de compatibilidad de esquema y enlace de QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/qa-hostinger-audit" "$RUNNER_TEMP/qa-hostinger-audit.pub"' EXIT
+          curl -fsS --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 25 'https://solqaryn.onrender.com/health/ready' | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          curl -fsS --connect-timeout 10 --max-time 25 -D "$RUNNER_TEMP/qa-proxy.headers" 'https://solqarynqa-nu.vercel.app/api/health/ready' | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          tr -d '\r' <"$RUNNER_TEMP/qa-proxy.headers" | grep -Eqi '^x-solqaryn-environment:[[:space:]]*QA$'
+          ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' "$RUNNER_TEMP/qa-proxy.headers"
+          curl -fsS --max-time 20 'https://solqarynqa-nu.vercel.app/robots.txt' | grep -Eqi 'Disallow:[[:space:]]*/'
+          curl -fsS --max-time 25 'https://solqarynqa-nu.vercel.app/api/tienda/bootstrap' | jq -e '.success==true and (.data.identidad.nombreComercial|type=="string" and length>0)' >/dev/null
+          for attempt in $(seq 1 35); do
+            if timeout 15 ssh -o BatchMode=yes -o ConnectTimeout=5 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/qa-hostinger-known" -o GlobalKnownHostsFile=/dev/null -T -i "$RUNNER_TEMP/qa-hostinger-audit" solqaryn-github-qa-audit@179.236.80.97 audit </dev/null >"$RUNNER_TEMP/qa-hostinger-evidence" 2>"$RUNNER_TEMP/qa-hostinger-error"; then
+              grep -Fx 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=147 history=127 triggers=35 accounting_fks=5' "$RUNNER_TEMP/qa-hostinger-evidence"
+              grep -Fx 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' "$RUNNER_TEMP/qa-hostinger-evidence"
+              echo TARGETED_QA_HOSTINGER_CHECKS=PASS
+              echo 'No equivale a recertificar Oracle completo ni a probar P2 desplegado.'
+              exit 0
+            fi
+            if ! grep -qi 'permission denied' "$RUNNER_TEMP/qa-hostinger-error"; then
+              cat "$RUNNER_TEMP/qa-hostinger-error" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          echo 'No se autorizó la llave efímera a tiempo.' >&2
+          exit 1
