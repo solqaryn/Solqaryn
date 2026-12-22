@@ -94,6 +94,7 @@ public sealed class RenderEnvironmentContractGuardTests
     [InlineData("Cors__AllowedOrigins__0", "https://solqaryn-qa.vercel.app")]
     [InlineData("Cors__AllowedOrigins__0", "https://solqaryn-prod.vercel.app")]
     [InlineData("Database__ServerVersion", "8.4.8")]
+    [InlineData("Database__ServerVersion", "8.4.11")]
     [InlineData("Database__ServerVersion", "8.4.12")]
     [InlineData("Database__ServerVersion", "8.0.11")]
     [InlineData("Database__ApplyMigrationsOnStartup", "true")]
@@ -149,7 +150,7 @@ public sealed class RenderEnvironmentContractGuardTests
     public void Validate_DEVyPROD_NoAceptanVersionQA()
     {
         var dev = CanonicalDev();
-        dev["Database__ServerVersion"] = "8.4.11";
+        dev["Database__ServerVersion"] = "8.4.13";
         var exDev = Assert.Throws<InvalidOperationException>(() =>
             RenderEnvironmentContractGuard.Validate("Development", dev));
         Assert.Contains("Database__ServerVersion", exDev.Message);
@@ -157,7 +158,7 @@ public sealed class RenderEnvironmentContractGuardTests
         var prod = Canonical("Production", "solqaryn-api-prod.onrender.com", "false",
             "Solqaryn.PROD.API", "Solqaryn.PROD.Frontend", "solqaryn_prod",
             "https://solqaryn-prod.vercel.app", "https://solqaryn-api-prod.onrender.com", "SOLQARYN PROD");
-        prod["Database__ServerVersion"] = "8.4.11";
+        prod["Database__ServerVersion"] = "8.4.13";
         var exProd = Assert.Throws<InvalidOperationException>(() =>
             RenderEnvironmentContractGuard.Validate("Production", prod));
         Assert.Contains("Database__ServerVersion", exProd.Message);
@@ -189,7 +190,7 @@ public sealed class RenderEnvironmentContractGuardTests
         {
             ["ASPNETCORE_ENVIRONMENT"] = environment,
             ["AllowedHosts"] = allowedHost,
-            ["Database__ServerVersion"] = environment == "Staging" ? "8.4.11" : "8.4.8",
+            ["Database__ServerVersion"] = environment == "Staging" ? "8.4.13" : "8.4.8",
             ["Database__ApplyMigrationsOnStartup"] = applyMigrations,
             ["ConnectionStrings__DefaultConnection"] = "Server=db;Port=3306;Database=db;User=u;Password=p;SslMode=Required;",
             ["Jwt__Secret"] = "secret-value",

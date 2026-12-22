@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-21 - Regresión y auditoría de dependencias en QA
+- Se alinean las pruebas del contrato Render QA con el túnel de Hostinger y MySQL 8.4.13, sin modificar los guardas ni los contratos de DEV/PROD. Se preservan los rechazos de bases y usuarios cruzados y se prueba explícitamente el rechazo del endpoint histórico de Aiven en QA.
+- Se fija `parse5` en la versión corregida 8.1.1 por GHSA-wp8c-jm64-5g84 y se regenera el lockfile con npm 11.19.0. Sin cambios de esquema ni ajustes en los servicios desplegados.
+
 ## 2026-12-21 - Conexión QA Render a MySQL en Hostinger
 - Se fija el código funcional del backend en el candidato QA activo e3225076 para no publicar cambios contables al restablecer la conexión. El trabajo de contabilidad se conserva en ad7a197e para una entrega independiente.
 - El arranque de Render Staging usa un túnel SSH con identidad del servidor fijada y una cuenta de aplicación separada. QA no acepta Aiven como alternativa y mantiene desactivadas las migraciones automáticas. DEV y producción conservan su contrato.
