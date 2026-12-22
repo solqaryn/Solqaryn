@@ -1,0 +1,202 @@
+name: QA - FN-06 P5 carrito y catálogo
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p5-carrito-catalogo-aislado.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p5-carrito-catalogo-aislado
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5817e9d98c3b18913d2e31125071315b9ba201ca' && github.run_attempt == 1
+    name: Promoción vencida, variante agotada y referencias en MySQL aislado
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p5-carrito-catalogo-aislado.yml'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Cruces de promoción, variante exacta y cambios simultáneos
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {randomBytes} from 'node:crypto';
+          const api='http://127.0.0.1:5005', db='solqaryn_qa_route_audit';
+          assert.equal(process.env.PHASE7_API_URL,api);assert.equal(process.env.QA_P1_DB,db);
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(i=>Number.isSafeInteger(i)&&i>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          const count=()=>sql('SELECT (SELECT COUNT(*) FROM PedidosVenta),(SELECT COUNT(*) FROM Clientes),(SELECT COUNT(*) FROM ReservasInventario)');
+          const stockNow=()=>sql('SELECT CONCAT_WS(",",StockFisico,StockReservado,StockDisponible) FROM ExistenciasVariante WHERE Id='+stock+' AND EmpresaId='+company);
+          const baseline=count();assert.equal(stockNow(),'3,0,3');
+          const warehouse=Number(sql('SELECT AlmacenId FROM ExistenciasVariante WHERE Id='+stock+' AND EmpresaId='+company));assert.ok(Number.isSafeInteger(warehouse)&&warehouse>0);
+          const alt=Number(sql('START TRANSACTION; INSERT INTO Marcas (EmpresaId,Nombre,Orden,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('+company+',"QA P5 Marca A",0,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SET @ma=LAST_INSERT_ID(); INSERT INTO Marcas (EmpresaId,Nombre,Orden,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('+company+',"QA P5 Marca B",0,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SET @mb=LAST_INSERT_ID(); UPDATE ProductoVariantes SET EsTecnica=0,MarcaId=@ma WHERE Id='+variant+' AND EmpresaId='+company+'; INSERT INTO ProductoVariantes (EmpresaId,ProductoId,MarcaId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion) VALUES ('+company+','+product+',@mb,"QAFN06P5-ALT",7,1,30,130,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SET @alt=LAST_INSERT_ID(); INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion) VALUES ('+company+',@alt,'+warehouse+',7,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,FechaInicio,FechaFin,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES ('+company+',"QA-P5-PROMO",1,10,DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 DAY),DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 1 HOUR),0,0,1,0,1,0,UTC_TIMESTAMP(6)); SET @promo=LAST_INSERT_ID(); INSERT INTO DescuentoProductos (EmpresaId,DescuentoId,ProductoId) VALUES ('+company+',@promo,'+product+'); COMMIT; SELECT @alt;'));
+          assert.ok(Number.isSafeInteger(alt)&&alt>0&&alt!==variant);
+          const mark=(k,p)=>console.log('QA_FN06_P5_'+k+'='+JSON.stringify(p));
+          async function http(path,{body,order=false}={}){
+            const headers={...(body?{'Content-Type':'application/json'}:{}),...(order?{'X-Storefront-Order-Key':randomBytes(32).toString('hex')}:{})};
+            const r=await fetch(api+path,{method:body?'POST':'GET',headers,redirect:'error',signal:AbortSignal.timeout(20000),...(body?{body:JSON.stringify(body)}:{})});
+            return {status:r.status,...await r.json()};
+          }
+          function good(r,label){assert.equal(r.status,200,label);assert.equal(r.success,true,label);return r.data;}
+          function rejected(r,label){assert.equal(r.status,409,label);assert.notEqual(r.success,true,label);}
+          const checkout=(v=variant,n=1)=>({items:[{productoId:product,productoVarianteId:v,unidades:n}],envio:{departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}});
+          const quote=c=>http('/tienda/checkout/validar',{body:c});
+          const context=()=>http('/tienda/productos/contexto',{body:{productoIds:[product]}});
+          const order=(c,q)=>http('/tienda/cuenta/pedidos/checkout',{order:true,body:{checkout:c,nombre:'QA pedido no autorizado por recotización',telefono:'00000000',correo:'qa-p5-recheck@example.invalid',subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))}});
+          const p0=good(await context(),'catálogo con variantes sintéticas');assert.equal(p0.length,1);
+          const c=checkout(),before=good(await quote(c),'promoción activa');
+          assert.equal(before.lineas[0].precioUnitario,90);assert.equal(before.fiscal.totalDescuento,10);
+          sql('UPDATE Descuentos SET FechaFin=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE Nombre="QA-P5-PROMO" AND EmpresaId='+company);
+          const after=good(await quote(c),'promoción vencida');
+          assert.equal(after.lineas[0].precioUnitario,100);assert.equal(after.fiscal.totalDescuento,0);assert.notEqual(after.huellaFiscal,before.huellaFiscal);
+          rejected(await order(c,before),'resumen con promoción vencida');assert.equal(count(),baseline);
+          mark('EXPIRACION',{antes:90,despues:100,stock:stockNow()});
+          const otherClient=checkout(variant,2);
+          const prepare=good(await quote(otherClient),'segundo cliente con saldo previo');
+          sql('UPDATE ExistenciasVariante SET StockFisico=0 WHERE Id='+stock+' AND EmpresaId='+company);
+          const competing=await Promise.all([quote(c),order(otherClient,prepare)]);
+          for(const r of competing)rejected(r,'agotado a pesar de variante alternativa disponible');
+          const alternative=good(await quote(checkout(alt)),'variante distinta elegida explícitamente');
+          assert.equal(alternative.lineas[0].productoVarianteId,alt);assert.equal(alternative.lineas[0].precioUnitario,130);
+          assert.equal(stockNow(),'0,0,0');assert.equal(count(),baseline);
+          mark('AGOTADA_Y_CAMBIO_CONCURRENTE',{rechazos:competing.map(x=>x.status),alternativa:alt});
+          sql('UPDATE ProductoVariantes SET Activo=0 WHERE Id='+variant+' AND EmpresaId='+company);
+          rejected(await quote(c),'referencia exacta obsoleta con otra variante activa');
+          rejected(await order(c,after),'checkout obsoleto no reemplaza variante');
+          const afterContext=good(await context(),'catálogo tras desactivar variante');
+          assert.equal(afterContext.length,1);
+          assert.ok(afterContext[0].variantes.some(x=>x.id===alt&&x.activo));
+          assert.ok(!afterContext[0].variantes.some(x=>x.id===variant&&x.activo));
+          assert.equal(count(),baseline);
+          const altStock=sql('SELECT CONCAT_WS(",",StockFisico,StockReservado,StockDisponible) FROM ExistenciasVariante WHERE ProductoVarianteId='+alt+' AND EmpresaId='+company);
+          assert.equal(altStock,'7,0,7');
+          mark('OBSOLETA_SIN_SUSTITUCION',{guardada:variant,alternativa:alt,stockAlt:altStock});
+          console.log('QA_FN06_P5_API_MYSQL=PASS');
+          JS
