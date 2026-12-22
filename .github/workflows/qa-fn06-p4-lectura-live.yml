@@ -1,0 +1,74 @@
+name: QA - FN-06 P4 acceso y equivalencia LIVE
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn06-p4-lectura-live.yml']
+permissions:
+  contents: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '57dee323257e861f6ed95c426cd47e546e8ebbe1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia causal del Lote 44
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 57dee323257e861f6ed95c426cd47e546e8ebbe1
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p4-lectura-live.yml'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          oldBack=59350a6320f5f216a03cd745cc2c422fc53214d0
+          liveBack=2826eb32136bcf4b88787fb5b92c934961be761f
+          oldFront=2fddc54ff2d733ce0e77cb7e02687e31bb1cc236
+          liveFront=7141606e52d9e0f3439e73487557358d57b5888e
+          git diff --exit-code "$oldBack" "$liveBack" -- backend/src/API/Controllers/TiendaCuentaController.cs backend/src/API/Controllers/TiendaCuentaController.Checkout.cs
+          git diff --exit-code "$oldFront" "$liveFront" -- frontend/src/app/features/storefront/storefront-cuenta.service.ts frontend/src/app/features/storefront/storefront-pedido.component.ts frontend/src/app/features/storefront/storefront-pedido.service.ts
+          export oldFront liveFront
+          python3 - <<'PY'
+          import os,subprocess
+          base='frontend/src/app/features/storefront/storefront-cuenta.component.'
+          def read(sha,p):return subprocess.check_output(['git','show',sha+':'+p],text=True)
+          edits={
+            'ts':[('Sesión iniciada. Tu catálogo y checkout siguen disponibles como siempre.','Iniciaste sesión. Puedes seguir comprando.')],
+            'html':[('La cuenta es opcional. El catálogo, carrito y checkout siguen funcionando sin iniciar sesión.','La cuenta es opcional. Puedes consultar el catálogo y comprar como invitado.'),('Recomprar con stock y precio actuales','Volver a comprar con existencias y precios actuales'),('No hay pedidos ERP asociados a esta cuenta todavía. El checkout invitado sigue disponible.','Todavía no hay pedidos asociados a esta cuenta. Puedes seguir comprando como invitado.')]
+          }
+          for ext,pairs in edits.items():
+            old=read(os.environ['oldFront'],base+ext)
+            for a,b in pairs:
+              assert old.count(a)==1
+              old=old.replace(a,b)
+            assert old==read(os.environ['liveFront'],base+ext)
+          print('QA_FN06_P4_LIVE_CORE_EQUIVALENCE=PASS')
+          PY
+      - name: Identidad del despliegue y denegaciones sin sesión
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const ui='https://solqarynqa-nu.vercel.app';
+          async function get(p,warm=false){
+            for(let i=0;i<(warm?5:1);i++){
+              try {const r=await fetch(ui+p,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)});if(!warm||r.status===200)return r;}
+              catch(e){if(!warm)throw e;}
+              if(warm)await new Promise(r=>setTimeout(r,4000));
+            }
+            throw Error('No se confirmó disponibilidad de QA en '+p);
+          }
+          const health=await get('/api/health',true);
+          assert.equal(health.headers.get('x-solqaryn-environment'),'QA');
+          assert.equal(health.headers.get('x-solqaryn-backend-commit'),'2826eb32136bcf4b88787fb5b92c934961be761f');
+          assert.equal(health.headers.get('x-solqaryn-frontend-commit'),'7141606e52d9e0f3439e73487557358d57b5888e');
+          const db=await (await get('/api/health/ready',true)).json();assert.equal(db.database,'connected');assert.equal(db.status,'ready');
+          assert.equal((await get('/tienda/cuenta')).status,200);
+          for(const route of ['', '/pedidos', '/notificaciones', '/direcciones', '/favoritos']){
+            const r=await get('/api/tienda/cuenta'+route);assert.equal(r.status,401,route);const p=await r.json();assert.notEqual(p.success,true,route);assert.equal(p.data??null,null,route);
+          }
+          console.log('QA_FN06_P4_LIVE_ANONYMOUS=PASS count=5 writes=0');
+          JS
