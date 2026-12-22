@@ -87,7 +87,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '4c070733d0b92579315c21ddc69c050d09ce9ee6'
+          test "$(git rev-parse HEAD^)" = '036e0f58934f0b09ac841d4eb55c87d92c759a45'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p6-rentabilidad.yml')"
@@ -157,7 +157,7 @@ jobs:
           import urllib.request
           from uuid import uuid4
           from decimal import Decimal
-          
+
           assert os.environ.get("CI") == "true"
           assert os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn"
           assert os.environ.get("GITHUB_REF") == "refs/heads/qa"
@@ -167,11 +167,11 @@ jobs:
           assert os.environ.get("ConnectionStrings__DefaultConnection") == "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;"
           container = os.environ["P1_MYSQL_CONTAINER"]
           assert re.fullmatch(r"[a-f0-9]{12,64}", container)
-          
+
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
-          
+
           opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
           def request(path, stage, payload=None, token=None, tenant=None, codes=(200,), idem=None):
               assert re.fullmatch(r"/[a-z0-9/_-]+", path) or re.fullmatch(
@@ -204,7 +204,7 @@ jobs:
                   assert parsed.get("success") is True, stage
               print(f"QA_FN04_P6_STAGE={stage} http={status}", flush=True)
               return parsed.get("data")
-          
+
           def sql(statement):
               process = subprocess.run(["docker", "exec", "-i", "-e", "MYSQL_PWD=qa-local-fixture-only", container,
                   "mysql", "--protocol=tcp", "-h", "127.0.0.1", "-u", "root", "--batch", "--skip-column-names",
@@ -213,16 +213,16 @@ jobs:
                   safe = re.sub(r"[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 .,_()-]", "", process.stderr)[:300]
                   raise RuntimeError("SQL fixture/readback: " + safe)
               return process.stdout.strip()
-          
+
           def integer(value):
               assert type(value) is int and value > 0
               return value
-          
+
           def number(query):
               value = sql(query)
               assert re.fullmatch(r"[0-9]+", value), value
               return int(value)
-          
+
           assert sql("SELECT DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1);") == "solqaryn_qa_route_audit\troot"
           escenarios = {"fifo": (2, 750, 1280), "promedio": (1, 750, 1440), "estandar": (3, 550, 1320)}
           metodo_nombre = os.environ["P1_DIRECT_METHOD"]
@@ -249,7 +249,7 @@ jobs:
           JOIN Empresas e ON e.Id=ue.EmpresaId WHERE u.NombreUsuario='e2e_admin'
           AND ue.EmpresaId=1 AND ue.Activa=1 AND e.Activa=1;""") == 1
           print("QA_P1_FIXTURE_MEMBERSHIP=PASS", flush=True)
-          
+
           token = request("/auth/login", "LOGIN",
               {"nombreUsuario": "e2e_admin", "password": os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
           assert request(f"/tenant-context/{tenant}", "TENANT_VERIFICADO", token=token, tenant=tenant)["empresaId"] == tenant
@@ -271,7 +271,7 @@ jobs:
           token = request("/auth/login", "LOGIN_CON_DOS_MEMBRESIAS",
               {"nombreUsuario": "e2e_admin", "password": os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
           assert request(f"/tenant-context/{tenant_b}", "TENANT_B_VERIFICADO", token=token, tenant=tenant_b)["empresaId"] == tenant_b
-          
+
           code = "QA_" + mark
           paid = request("/metodos-pago", "EFECTIVO_FIXTURE", {
               "codigo": code, "nombre": "Efectivo QA " + mark, "tipo": "Efectivo", "activo": True,
@@ -322,7 +322,7 @@ jobs:
               assert number(f"""SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={tenant}
                 AND ProductoVarianteId={variante} AND AlmacenId={almacen} AND UbicacionAlmacenId IS NULL
                 AND StockFisico={expected} AND StockReservado=0;""") == 1
-          
+
           def check_move(where, qty, before, after, amount):
               movement = number(f"""SELECT Id FROM MovimientosInventario WHERE EmpresaId={tenant} AND {where}
                 AND ProductoVarianteId={variante} AND AlmacenId={almacen} AND UbicacionAlmacenId IS NULL
@@ -333,13 +333,13 @@ jobs:
                 HAVING SUM(Cantidad)={qty} AND SUM(Cantidad*CostoUnitario)={amount}) comprobar;""") == 1
               assert any(m["id"] == movement for m in api(f"/inventario/movimientos?productoId={prod}", "KARDEX"))
               return movement
-          
+
           assert number(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={tenant_b};") == 0
           stock(0)
           def proyeccion(expected):
               assert number(f"SELECT Cantidad FROM ProductoVariantes WHERE Id={variante} AND EmpresaId={tenant};") == expected
               assert number(f"SELECT Cantidad FROM Productos WHERE Id={prod} AND EmpresaId={tenant};") == expected
-          
+
           proyeccion(0)
           for pos, (qty, precio) in enumerate(((10, 100), (10, 140)), 1):
               entrada = api("/compras", f"COMPRA_BASE_{pos}",
@@ -356,7 +356,7 @@ jobs:
           def report(group, params=None, company=tenant):
               return request('/ventas/rentabilidad/'+group+('?' + urlencode(params) if params else ''),
                   'REPORTE_'+group.upper(), token=token, tenant=company)
-          
+
           def venta(qty, price, confirm=True):
               data=api('/ventas','VENTA_BORRADOR',{
                   'clienteId':client,'metodoPago':code,'estadoPago':'Pendiente','envioExonerado':True,
@@ -367,7 +367,7 @@ jobs:
               if confirm:
                   api(f'/ventas/{vid}/confirmar','VENTA_CONFIRMAR',{})
               return vid
-          
+
           errors=[]
           main=venta(12,160)
           mov=check_move(f'VentaId={main} AND Causa=2',12,20,8,costo_venta)
@@ -390,7 +390,7 @@ jobs:
               if g in ('productos','categorias'):
                   assert report(g,query,tenant_b)==[]
           assert report('productos',{'productoId':prod,'search':'NOENCONTRADO'})==[]
-          
+
           # Existing API takes an exclusive upper timestamp. A date-only picker is checked separately.
           from datetime import datetime, timedelta
           day=datetime.fromisoformat(sql(f'SELECT DATE(Fecha) FROM Ventas WHERE Id={main};')).date()
