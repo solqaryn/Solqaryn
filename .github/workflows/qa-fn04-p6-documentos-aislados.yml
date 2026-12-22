@@ -1,10 +1,7 @@
 name: QA-FN-04 P6 - Fiscal y devoluciones en rentabilidad
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/workflows/qa-fn04-p6-documentos-aislados.yml'
+  workflow_call:
 
 permissions:
   contents: read
@@ -71,7 +68,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/qa
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_WORKFLOW" = 'QA-FN-04 P6 - Fiscal y devoluciones en rentabilidad'
+          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
           echo QA_LOTE20_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -84,10 +81,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '56adf296b7a44c84c39b23bc5dd9e8703f67db5d'
+          test "$(git rev-parse HEAD^)" = '08d66ab3af7debd0499c359411ddbba1f395ef19'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p6-documentos-aislados.yml')"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-cierre-plan.py' '.github/workflows/qa-fn04-p6-browser-retry.yml' '.github/workflows/qa-fn04-p6-documentos-aislados.yml' '.github/workflows/qa-ui01-cierre-unico.yml')"
           echo QA_FN04_P6_SCOPE=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -223,50 +220,24 @@ jobs:
           escenarios = {"fifo": (2, 750, 1280), "promedio": (1, 750, 1440), "estandar": (3, 550, 1320)}
           metodo_nombre = os.environ["P1_DIRECT_METHOD"]
           metodo, costo_compra, costo_venta = escenarios[metodo_nombre]
-          tenant = 1
           mark = "P1API" + os.environ["GITHUB_RUN_ID"]
           assert re.fullmatch(r"P1API[0-9]+", mark)
-          assert number("SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario='e2e_admin' AND Activo=1;") == 1
-          # Same local-only bootstrap as frontend/e2e/tenant-bootstrap.ts, before exercise of the real API.
-          sql("""START TRANSACTION;
-          INSERT INTO Empresas (Id,Nombre,Activa,FechaCreacion,FechaActualizacion)
-          SELECT 1,'CI Tenant 1',1,UTC_TIMESTAMP(),UTC_TIMESTAMP()
-          WHERE NOT EXISTS (SELECT 1 FROM Empresas WHERE Id=1);
-          UPDATE Empresas SET Activa=1,FechaActualizacion=UTC_TIMESTAMP() WHERE Id=1;
-          UPDATE UsuarioEmpresas ue INNER JOIN Usuarios u ON u.Id=ue.UsuarioId
-          SET ue.RolId=u.RolId,ue.Activa=1,ue.FechaActualizacion=UTC_TIMESTAMP()
-          WHERE u.NombreUsuario='e2e_admin' AND ue.EmpresaId=1;
-          INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
-          SELECT u.Id,1,u.RolId,1,UTC_TIMESTAMP(),UTC_TIMESTAMP()
-          FROM Usuarios u WHERE u.NombreUsuario='e2e_admin'
-          AND NOT EXISTS (SELECT 1 FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.EmpresaId=1);
-          COMMIT;""")
-          assert number("""SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId
-          JOIN Empresas e ON e.Id=ue.EmpresaId WHERE u.NombreUsuario='e2e_admin'
-          AND ue.EmpresaId=1 AND ue.Activa=1 AND e.Activa=1;""") == 1
-          print("QA_P1_FIXTURE_MEMBERSHIP=PASS", flush=True)
-
-          token = request("/auth/login", "LOGIN",
-              {"nombreUsuario": "e2e_admin", "password": os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
-          assert request(f"/tenant-context/{tenant}", "TENANT_VERIFICADO", token=token, tenant=tenant)["empresaId"] == tenant
-          # Tenant B exists and has an authorized membership, rather than a nonexistent ID.
-          tenant_b = 2
-          sql("""START TRANSACTION;
-          INSERT INTO Empresas (Id,Nombre,Activa,FechaCreacion,FechaActualizacion)
-          SELECT 2,'CI Tenant B',1,UTC_TIMESTAMP(),UTC_TIMESTAMP()
-          WHERE NOT EXISTS (SELECT 1 FROM Empresas WHERE Id=2);
-          UPDATE Empresas SET Activa=1 WHERE Id=2;
-          INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
-          SELECT u.Id,2,u.RolId,1,UTC_TIMESTAMP(),UTC_TIMESTAMP()
-          FROM Usuarios u WHERE u.NombreUsuario='e2e_admin'
-          AND NOT EXISTS (SELECT 1 FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.EmpresaId=2);
-          UPDATE UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId SET ue.Activa=1
-          WHERE ue.EmpresaId=2 AND u.NombreUsuario='e2e_admin';
-          COMMIT;""")
-          # Refresh the session after adding the fixture membership.
-          token = request("/auth/login", "LOGIN_CON_DOS_MEMBRESIAS",
-              {"nombreUsuario": "e2e_admin", "password": os.environ["PHASE7_ADMIN_PASSWORD"]})["token"]
-          assert request(f"/tenant-context/{tenant_b}", "TENANT_B_VERIFICADO", token=token, tenant=tenant_b)["empresaId"] == tenant_b
+          def empresa(suffix):
+              nombre = mark + suffix
+              sql(f"""START TRANSACTION;
+              INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion)
+              VALUES ('{nombre}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @empresa=LAST_INSERT_ID();
+              INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+              SELECT u.Id,@empresa,u.RolId,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+              FROM Usuarios u WHERE u.NombreUsuario='e2e_admin' AND u.Activo=1;
+              COMMIT;""")
+              return number(f"SELECT Id FROM Empresas WHERE BINARY Nombre='{nombre}';")
+          tenant,tenant_b=empresa('F'),empresa('B')
+          assert tenant>0 and tenant_b>0 and tenant!=tenant_b
+          token=request('/auth/login','LOGIN',{'nombreUsuario':'e2e_admin','password':os.environ['PHASE7_ADMIN_PASSWORD']})['token']
+          for empresa_id in (tenant,tenant_b):
+              assert request(f'/tenant-context/{empresa_id}','TENANT_VERIFICADO',token=token,tenant=empresa_id)['empresaId']==empresa_id
 
           code = "QA_" + mark
           paid = request("/metodos-pago", "EFECTIVO_FIXTURE", {
@@ -380,7 +351,8 @@ jobs:
                            'cantidad':3,'precioUnitario':100.04}]},(200,201))['id'])
           api(f'/ventas/{fiscal}/confirmar','VENTA_FISCAL_CONFIRMADA',{})
           fid=number(f'SELECT Id FROM Facturas WHERE VentaId={fiscal} AND EmpresaId={tenant};')
-          assert sql(f'SELECT CONCAT_WS(\':\',Moneda,Subtotal,Descuento,Impuesto,Total) FROM Facturas WHERE Id={fid} AND EmpresaId={tenant};')=='HNL:300.15:10.02:43.52:333.65'
+          origen=sql(f'SELECT CONCAT_WS(\':\',Moneda,Subtotal,Descuento,Impuesto,Total) FROM Facturas WHERE Id={fid} AND EmpresaId={tenant};')
+          assert origen=='HNL:300.15:10.02:43.52:333.65', f'Factura fiscal sintética {origen}'
           sale_no=sql(f'SELECT NumeroVenta FROM Ventas WHERE Id={fiscal} AND EmpresaId={tenant};')
           fsql=dict(query,search=sale_no)
           c=Decimal(sql(f'SELECT CostoTotal FROM Ventas WHERE Id={fiscal} AND EmpresaId={tenant};'))

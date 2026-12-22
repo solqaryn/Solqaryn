@@ -1274,7 +1274,41 @@ if p6_profit:
         "70ff65fe06114ae3d34f63048c4a9638b23eb4e9", "qa", "completed", "success"
     ):
         raise SystemExit("QA-FN-04 P6 missing Hostinger QA evidence")
+# P6 retry: solo las comprobaciones que quedaron pendientes, sobre árbol aplicativo idéntico.
+p6_retry_base = "08d66ab3af7debd0499c359411ddbba1f395ef19"
+p6_retry_files = {
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-fn04-p6-browser-retry.yml",
+    ".github/workflows/qa-fn04-p6-documentos-aislados.yml",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+}
+p6_retry = before == p6_retry_base and set(changed) == p6_retry_files
+if p6_retry:
+    if subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() != p6_retry_base:
+        raise SystemExit("QA-FN-04 P6 retry unexpected parent")
+    subprocess.check_call(["git", "diff", "--check", before, head])
+    app = "56adf296b7a44c84c39b23bc5dd9e8703f67db5d"
+    subprocess.check_call(["git", "diff", "--exit-code", app, head, "--",
+        "backend", "frontend", "scripts", "render.yaml", ".github/workflows/qa-responsive-audit.yml"])
+    def p6_retry_api(path):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + path], text=True))
+    old = p6_retry_api("actions/runs/51090493610")
+    if (old["head_sha"], old["head_branch"], old["status"], old["run_attempt"]) != (app, "qa", "completed", 1):
+        raise SystemExit("QA-FN-04 P6 retry previous CI identity mismatch")
+    jobs = {j["id"]: j for j in p6_retry_api("actions/runs/51090493610/jobs?per_page=100")["jobs"]}
+    for ident in (157758943622, 157759304921, 157759305107):
+        if jobs[ident]["conclusion"] != "success":
+            raise SystemExit("QA-FN-04 P6 retry previous job not approved")
+    fifo = jobs[157759304792]
+    steps = {s["name"]: s["conclusion"] for s in fifo["steps"]}
+    for name in ("Scope y credenciales desechables","Preparar API y MySQL aislado",
+                 "Contratos existentes de rentabilidad","Pruebas backend no integradas","Conciliar importes en API y MySQL"):
+        if steps.get(name) != "success":
+            raise SystemExit("QA-FN-04 P6 retry previous FIFO evidence incomplete")
+    if steps.get("Probar solo rentabilidad en Chromium") != "failure":
+        raise SystemExit("QA-FN-04 P6 retry browser was not the isolated failure")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("p6_retry=" + ("true" if p6_retry else "false") + "\n")
     out.write("p6_profit=" + ("true" if p6_profit else "false") + "\n")
     out.write("p5_flow_backend=" + ("true" if p5_flow_backend else "false") + "\n")
     out.write("p4_rev_backend=" + ("true" if p4_rev_backend else "false") + "\n")
@@ -1312,7 +1346,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

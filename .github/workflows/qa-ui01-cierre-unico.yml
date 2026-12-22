@@ -77,6 +77,7 @@ jobs:
       p3_backend: ${{ steps.plan.outputs.p3_backend }}
       p4_backend: ${{ steps.plan.outputs.p4_backend }}
       p4_rev_backend: ${{ steps.plan.outputs.p4_rev_backend }}
+      p6_retry: ${{ steps.plan.outputs.p6_retry }}
       p6_profit: ${{ steps.plan.outputs.p6_profit }}
       p5_flow_backend: ${{ steps.plan.outputs.p5_flow_backend }}
       ci: ${{ steps.plan.outputs.ci }}
@@ -1648,8 +1649,18 @@ jobs:
     if: needs.plan.outputs.p6_profit == 'true'
     uses: ./.github/workflows/qa-fn04-p6-rentabilidad.yml
 
+  p6-browser-retry:
+    needs: plan
+    if: needs.plan.outputs.p6_retry == 'true'
+    uses: ./.github/workflows/qa-fn04-p6-browser-retry.yml
+
+  p6-documents-retry:
+    needs: plan
+    if: needs.plan.outputs.p6_retry == 'true'
+    uses: ./.github/workflows/qa-fn04-p6-documentos-aislados.yml
+
   verify-required-closure:
-    needs: [plan,p3-backend,p4-backend,p4-rev-backend,p5-flow-backend,p6-profitability,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
+    needs: [plan,p3-backend,p4-backend,p4-rev-backend,p5-flow-backend,p6-profitability,p6-browser-retry,p6-documents-retry,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1658,6 +1669,9 @@ jobs:
       P3_BACKEND_REQUIRED: ${{ needs.plan.outputs.p3_backend }}
       P4_BACKEND_REQUIRED: ${{ needs.plan.outputs.p4_backend }}
       P4_REV_BACKEND_REQUIRED: ${{ needs.plan.outputs.p4_rev_backend }}
+      P6_RETRY_REQUIRED: ${{ needs.plan.outputs.p6_retry }}
+      P6_RETRY_BROWSER: ${{ needs.p6-browser-retry.result }}
+      P6_RETRY_DOCUMENTS: ${{ needs.p6-documents-retry.result }}
       P6_PROFIT_REQUIRED: ${{ needs.plan.outputs.p6_profit }}
       P6_PROFIT_RESULT: ${{ needs.p6-profitability.result }}
       P5_FLOW_BACKEND_REQUIRED: ${{ needs.plan.outputs.p5_flow_backend }}
@@ -1810,6 +1824,18 @@ jobs:
               echo QA_FN04_P4_REV_BACKEND_CLOSURE=PASS
               ;;
             false) test "$P4_REV_BACKEND_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
+          case "$P6_RETRY_REQUIRED" in
+            true)
+              test "$P6_RETRY_BROWSER" = success
+              test "$P6_RETRY_DOCUMENTS" = success
+              test "$CI_REQUIRED" = false
+              test "$SWEEP_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              echo QA_FN04_P6_RETRY_CLOSURE=PASS
+              ;;
+            false) test "$P6_RETRY_BROWSER" = skipped; test "$P6_RETRY_DOCUMENTS" = skipped ;;
             *) exit 1 ;;
           esac
           case "$P6_PROFIT_REQUIRED" in
