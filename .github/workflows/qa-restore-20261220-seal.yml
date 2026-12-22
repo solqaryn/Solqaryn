@@ -1,0 +1,57 @@
+name: QA restore backup 2026-12-20 - sealed transfer to VPS
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-restore-20261220-seal.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify QA identity
+        run: node scripts/verify-project-scope.mjs
+      - name: Verify original and seal for the Hostinger QA recipient
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          test -n "$BACKUP_PASSPHRASE"
+          cd "$work"
+          gh api /repos/solqaryn/Solqaryn/actions/artifacts/17379102531/zip > original.zip
+          printf '%s  original.zip\n' 87125d8e8b922ad79b6d4e5e869b9a16275318e3976efb24009712fdf779dad4 | sha256sum -c
+          unzip -p original.zip qa.sql.enc > qa.sql.enc
+          expected="$(unzip -p original.zip qa-plaintext.sha256)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in qa.sql.enc | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          printf '%s' 'MIIBkTCCATegAwIBAgIUCPVIyN+flwMPARDH8PF4+1GHS4EwCgYIKoZIzj0EAwIwHjEcMBoGA1UEAwwTU29scWFyeW4tUUEtcmVzdG9yZTAeFw0yNjEyMjIwMjE4MDVaFw0yNjEyMjQwMjE4MDVaMB4xHDAaBgNVBAMME1NvbHFhcnluLVFBLXJlc3RvcmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARMwFUOoUWCh6ZFcd6ZZ07twq0jjzcfI3yQEATAJs/jlk0MSBf2RHlzGIsuL6t/cPhgxfzovGVGX5+QVLkcI74Vo1MwUTAdBgNVHQ4EFgQUVoWncxiKK0nuLsC1p/tTTBU/xrYwHwYDVR0jBBgwFoAUVoWncxiKK0nuLsC1p/tTTBU/xrYwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiBPhlcLc1V+oISB+8bid8Xk0pgW3t/lvYVLt7eF39wRtgIhAM8hHTHSvZQVCiNvras7veWujUdGz+vJgGyqT2vhGSMA' | base64 -d > recipient.der
+          printf '%s  recipient.der\n' 9930a923b41dc549524d1d04e38a97b0d3ec02a2ee9534367359f933454b4b4c | sha256sum -c
+          openssl x509 -inform DER -in recipient.der -out recipient.pem
+          openssl x509 -in recipient.pem -checkend 3600 -noout
+          mkdir -p "$RUNNER_TEMP/sealed-solqaryn-qa"
+          bundle="$RUNNER_TEMP/sealed-solqaryn-qa"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in qa.sql.enc \
+            | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out "$bundle/qa.sql.cms" recipient.pem
+          test -s "$bundle/qa.sql.cms"
+          openssl cms -cmsout -inform DER -in "$bundle/qa.sql.cms" -noout
+          (cd "$bundle"; sha256sum qa.sql.cms > SHA256SUMS)
+          echo 'QA_BACKUP_20261220_SEALED=PASS'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-20261220-sealed-for-hostinger
+          path: ${{ runner.temp }}/sealed-solqaryn-qa
+          if-no-files-found: error
+          retention-days: 1
