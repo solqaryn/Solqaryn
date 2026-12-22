@@ -1,0 +1,280 @@
+name: QA - FN-06 P3 recuperación de checkout en navegador
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p3-navegador-aislado.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p3-navegador-aislado
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '97ec9c39b4daf0a45e9a254bf8b2e193b2edc977' && github.run_attempt == 1
+    name: Navegador, conflicto fiscal y respuesta perdida tras commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p3-navegador-aislado.yml'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          grep -Fx '  production: false,' src/environments/environment.ts
+          grep -F 'http://localhost:5005' src/environments/environment.ts >/dev/null
+          cp src/environments/environment.ts "$RUNNER_TEMP/qa-fn06-p1-environment.ts"
+          trap 'cp "$RUNNER_TEMP/qa-fn06-p1-environment.ts" src/environments/environment.ts' EXIT
+          sed -i 's/^  production: false,$/  production: true,/' src/environments/environment.ts
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Navegador local y recuperación después de commit
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-fn06-p3-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f qa-fn06-p3-browser.mjs' EXIT
+          cat > qa-fn06-p3-browser.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {chromium,expect} from '@playwright/test';
+          const ui='http://127.0.0.1:4200',api='http://127.0.0.1:5005';
+          const db='solqaryn_qa_route_audit';
+          assert.equal(process.env.QA_P1_DB,db);assert.equal(process.env.PHASE7_API_URL,api);
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          sql('START TRANSACTION; INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES ('+company+', "QA-P3-DISC",1,10,0,0,1,0,1,0,UTC_TIMESTAMP(6)); SET @disc=LAST_INSERT_ID(); INSERT INTO DescuentoProductos (EmpresaId,DescuentoId,ProductoId) VALUES ('+company+',@disc,'+product+'); INSERT INTO Impuestos (EmpresaId,Nombre,Codigo,Tipo,Tasa,IncluidoEnPrecio,SeCalculaAntesDescuento,Acumulativo,Prioridad,RequiereRetencion,Activo,Eliminado,FechaCreacion) VALUES ('+company+',"QA-P3-TAX","QA-P3-TAX",1,15,0,0,1,1,0,1,0,UTC_TIMESTAMP(6)); SET @tax=LAST_INSERT_ID(); INSERT INTO ImpuestoProductos (EmpresaId,ImpuestoId,ProductoId) VALUES ('+company+',@tax,'+product+'); INSERT INTO ImpuestoOperaciones (EmpresaId,ImpuestoId,Operacion) VALUES ('+company+',@tax,1); COMMIT;');
+          const count=()=>sql('SELECT (SELECT COUNT(*) FROM PedidosVenta),(SELECT COUNT(*) FROM Clientes),(SELECT COUNT(*) FROM ReservasInventario)').split('\t').map(Number);
+          const before=count();
+          const mark=(k,v)=>console.log('QA_FN06_P3_BROWSER_'+k+'='+JSON.stringify(v));
+          const path=r=>new URL(r.url()).pathname.replace(/^\/api(?=\/)/,'');
+          const post=(r,p)=>path(r)===p&&r.request().method()==='POST';
+          const money=n=>Math.round(Number(n)*100);
+          const orderRoute='/tienda/cuenta/pedidos/checkout';
+          const checkoutRoute='/tienda/checkout/validar';
+          async function data(r,label,status=200){assert.equal(r.status(),status,label);const p=await r.json();assert.equal(p.success,true,label);return p.data;}
+          const browser=await chromium.launch({headless:true});
+          const ctx=await browser.newContext({viewport:{width:1280,height:920},serviceWorkers:'block'});
+          let attempt=0,lost,firstKey,routeError;
+          let lossMode=false;let blocked=0;
+          try{
+            await ctx.route('**/*',async route=>{
+              const req=route.request(),u=new URL(req.url()),method=req.method(),endpoint=path(req);
+              if(![ui,api].includes(u.origin)){blocked++;return route.abort('blockedbyclient');}
+              if(['GET','OPTIONS','HEAD'].includes(method)) return route.continue();
+              if(method==='POST'&&['/tienda/productos/contexto',checkoutRoute].includes(endpoint))return route.continue();
+              if(method!=='POST'||endpoint!==orderRoute)return route.abort('blockedbyclient');
+              attempt++;
+              try{
+                if(lossMode&&attempt===2){
+                  firstKey=req.headers()['x-storefront-order-key'];assert.match(firstKey,/^[0-9a-f]{64}$/);
+                  const res=await route.fetch({maxRedirects:0,timeout:25000});
+                  lost=await data(res,'servidor confirmó antes de perder la respuesta',201);
+                  assert.ok(Number.isSafeInteger(lost.id)&&lost.id>0);
+                  assert.deepEqual(count(),[before[0]+1,before[1]+1,before[2]]);
+                  return route.abort('failed');
+                }
+                if(lossMode&&attempt===3)assert.ok(firstKey===req.headers()['x-storefront-order-key'],'el navegador reutiliza la misma clave');
+                if(attempt>3)throw Error('POST inesperado');
+                return await route.continue();
+              }catch(e){routeError=e;return route.abort('failed').catch(()=>{});}
+            });
+            const page=await ctx.newPage();
+            await page.goto(ui+'/tienda/productos');
+            const name='QAFN06P1 Producto';
+            const card=page.locator('article.product-card').filter({hasText:name});
+            await expect(card).toHaveCount(1,{timeout:25000});
+            await card.getByRole('link',{name:'Ver producto',exact:true}).click();
+            await page.waitForURL('**/tienda/producto/*');
+            await expect(page.locator('.add-main')).toBeEnabled({timeout:20000});
+            await page.locator('.add-main').click();
+            await page.goto(ui+'/tienda/carrito');
+            await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+            await page.getByRole('link',{name:/continuar (?:con la compra|al checkout)/i}).click();
+            await page.waitForURL('**/tienda/checkout');
+            for(const [field,value] of Object.entries({nombre:'QA navegador recuperación',correo:'qa-navegador-p3@example.invalid',telefono:'00000000',departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}))
+              await page.locator('[formcontrolname="'+field+'"]').fill(value);
+            async function quote(){const r=page.waitForResponse(rr=>post(rr,checkoutRoute));await page.getByRole('button',{name:'Actualizar costo de envío'}).click();return data(await r,'cotización');}
+            async function ensureRegister(){const start=page.getByRole('button',{name:'Preparar pedido por WhatsApp'});if(await start.isVisible())await start.click();const btn=page.getByRole('button',{name:'Registrar pedido',exact:true});await expect(btn).toBeEnabled();return btn;}
+            function checkQuote(q,tax,total){assert.equal(q.lineas.length,1);assert.equal(q.lineas[0].productoVarianteId,variant);assert.equal(money(q.fiscal.importeProductos),10000);assert.equal(money(q.fiscal.totalDescuento),1000);assert.equal(money(q.subtotal),9000);assert.equal(money(q.fiscal.impuestoAdicional),tax);assert.equal(money(q.costoEnvio),3725);assert.equal(money(q.total),total);}
+            const original=await quote();checkQuote(original,1350,14075);
+            sql('UPDATE Impuestos SET Tasa=16 WHERE Codigo="QA-P3-TAX" AND EmpresaId='+company);
+            const conflict=page.waitForResponse(r=>post(r,orderRoute));
+            await (await ensureRegister()).click();
+            assert.equal((await conflict).status(),409);
+            await expect(page.locator('.inline-error')).toBeVisible();assert.deepEqual(count(),before);
+            mark('CONFLICT_NO_WRITES',true);
+            const updated=await quote();checkQuote(updated,1440,14165);assert.notEqual(updated.huellaFiscal,original.huellaFiscal);
+            lossMode=true;
+            const loss=page.waitForEvent('requestfailed',r=>path(r)===orderRoute&&r.method()==='POST');
+            await (await ensureRegister()).click();await loss;
+            if(routeError)throw routeError;
+            assert.ok(lost);await expect(page.locator('.inline-error')).toBeVisible();
+            await expect(page.locator('[formcontrolname="nombre"]')).toHaveValue('QA navegador recuperación');
+            await expect(page.getByText(name,{exact:false}).first()).toBeVisible();
+            await expect(page.getByRole('button',{name:'Registrar pedido',exact:true})).toBeEnabled();
+            mark('LOST_AFTER_COMMIT',{order:lost.id});
+            const replay=page.waitForResponse(r=>post(r,orderRoute));
+            await (await ensureRegister()).click();const saved=await data(await replay,'reintento recuperado',200);
+            if(routeError)throw routeError;
+            assert.equal(saved.id,lost.id);assert.equal(saved.moneda,'HNL');assert.equal(money(saved.total),14165);
+            assert.equal(money(saved.fiscal.totalDescuento),1000);assert.equal(money(saved.fiscal.impuestoAdicional),1440);
+            const receiptRead=page.waitForResponse(r=>path(r)===orderRoute+'/'+saved.id&&r.request().method()==='GET');
+            await page.getByRole('button',{name:'Ver pedido registrado',exact:true}).click();
+            const receipt=await data(await receiptRead,'recibo del mismo pedido');
+            assert.equal(receipt.id,saved.id);assert.equal(money(receipt.total),14165);
+            await expect(page.getByRole('heading',{name:'Tu pedido quedó registrado'})).toBeVisible();
+            assert.deepEqual(count(),[before[0]+1,before[1]+1,before[2]]);
+            assert.equal(sql('SELECT COUNT(*) FROM PedidosVenta WHERE Id='+saved.id+' AND EmpresaId='+company+' AND Estado=1 AND MonedaCheckout="HNL" AND CostoEnvio=37.25 AND JSON_VALID(EntregaCheckoutJson)=1'),'1');
+            assert.equal(sql('SELECT COUNT(*) FROM PedidoVentaDetalles WHERE PedidoVentaId='+saved.id+' AND ProductoVarianteId='+variant+' AND Cantidad=1 AND PrecioUnitario=90'),'1');
+            assert.equal(sql('SELECT COUNT(*) FROM ExistenciasVariante WHERE Id='+stock+' AND StockFisico=3 AND StockReservado=0 AND StockDisponible=3'),'1');
+            assert.equal(attempt,3);
+            mark('RECOVERY',{order:saved.id,moneda:'HNL',bruto:100,descuento:10,subtotal:90,impuesto:14.4,envio:37.25,total:141.65,externosBloqueados:blocked});
+            console.log('QA_FN06_P3_BROWSER=PASS');
+          } finally {await ctx.close();await browser.close();}
+          JS
+          node --check qa-fn06-p3-browser.mjs
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/tienda/productos > /dev/null; then
+              node qa-fn06-p3-browser.mjs
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Frontend aislado no disponible.' >&2
+          exit 1
