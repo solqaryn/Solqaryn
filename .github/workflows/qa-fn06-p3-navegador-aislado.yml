@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'afe8fc1ce778b394f548ea22fd4fc7b9015d3bfc' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '10a8f39aaab2fbab5a789ec0aabb446976e9e38f' && github.run_attempt == 1
     name: Navegador, conflicto fiscal y respuesta perdida tras commit
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -178,6 +178,13 @@ jobs:
           assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
           const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
           assert.equal(sql('SELECT DATABASE()'),db);
+          // La identidad pública ahora usa ConfigEmpresas del tenant, no el contacto global.
+          // Solo MySQL descartable; el navegador bloquea todas las salidas externas.
+          sql("START TRANSACTION; INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion) SELECT "+company+",'HNL','America/Tegucigalpa','{}','{}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId="+company+"); UPDATE ConfigEmpresas SET IdentidadVisualJson=JSON_OBJECT('WhatsApp','+15005550006') WHERE EmpresaId="+company+"; COMMIT;");
+          const boot=await fetch(api+'/tienda/bootstrap',{redirect:'error',signal:AbortSignal.timeout(10000)});
+          assert.equal(boot.status,200,'bootstrap del tenant descartable');
+          assert.equal((await boot.json()).data?.identidad?.whatsApp,'+15005550006','contacto del tenant aislado');
+          console.log('QA_FN06_P3_BROWSER_CONTACT_FIXTURE=PASS');
           sql('START TRANSACTION; INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES ('+company+', "QA-P3-DISC",1,10,0,0,1,0,1,0,UTC_TIMESTAMP(6)); SET @disc=LAST_INSERT_ID(); INSERT INTO DescuentoProductos (EmpresaId,DescuentoId,ProductoId) VALUES ('+company+',@disc,'+product+'); INSERT INTO Impuestos (EmpresaId,Nombre,Codigo,Tipo,Tasa,IncluidoEnPrecio,SeCalculaAntesDescuento,Acumulativo,Prioridad,RequiereRetencion,Activo,Eliminado,FechaCreacion) VALUES ('+company+',"QA-P3-TAX","QA-P3-TAX",1,15,0,0,1,1,0,1,0,UTC_TIMESTAMP(6)); SET @tax=LAST_INSERT_ID(); INSERT INTO ImpuestoProductos (EmpresaId,ImpuestoId,ProductoId) VALUES ('+company+',@tax,'+product+'); INSERT INTO ImpuestoOperaciones (EmpresaId,ImpuestoId,Operacion) VALUES ('+company+',@tax,1); COMMIT;');
           const count=()=>sql('SELECT (SELECT COUNT(*) FROM PedidosVenta),(SELECT COUNT(*) FROM Clientes),(SELECT COUNT(*) FROM ReservasInventario)').split('\t').map(Number);
           const before=count();
