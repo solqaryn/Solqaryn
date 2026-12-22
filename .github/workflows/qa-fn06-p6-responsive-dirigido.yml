@@ -1,0 +1,541 @@
+name: QA - FN-06 P6 responsive dirigido
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p6-responsive-dirigido.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p6-responsive-dirigido
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '241ace2c0e124e285a705a1030afb31e7b7b5546' && github.run_attempt == 1
+    name: Estados nuevos y controles visibles, tres tamaños dirigidos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p6-responsive-dirigido.yml'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          grep -Fx '  production: false,' src/environments/environment.ts
+          grep -F 'http://localhost:5005' src/environments/environment.ts >/dev/null
+          cp src/environments/environment.ts "$RUNNER_TEMP/qa-fn06-p1-environment.ts"
+          trap 'cp "$RUNNER_TEMP/qa-fn06-p1-environment.ts" src/environments/environment.ts' EXIT
+          sed -i 's/^  production: false,$/  production: true,/' src/environments/environment.ts
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Ejecutar solo estados nuevos en Chromium local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-fn06-p6-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f qa-p6-checkout.mjs qa-p6-cuenta.mjs qa-p6-carrito.mjs' EXIT
+          cat > qa-p6-checkout.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {chromium,expect} from '@playwright/test';
+          const ui='http://127.0.0.1:4200',api='http://localhost:5005';
+          const db='solqaryn_qa_route_audit';
+          assert.equal(process.env.QA_P1_DB,db);assert.equal(process.env.PHASE7_API_URL,'http://127.0.0.1:5005');assert.equal(new URL(api).hostname,'localhost');
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          // La identidad pública ahora usa ConfigEmpresas del tenant, no el contacto global.
+          // Solo MySQL descartable; el navegador bloquea todas las salidas externas.
+          sql("START TRANSACTION; INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion) SELECT "+company+",'HNL','America/Tegucigalpa','{}','{}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId="+company+"); UPDATE ConfigEmpresas SET IdentidadVisualJson=JSON_OBJECT('WhatsApp','+15005550006') WHERE EmpresaId="+company+"; COMMIT;");
+          const boot=await fetch(api+'/tienda/bootstrap',{redirect:'error',signal:AbortSignal.timeout(10000)});
+          assert.equal(boot.status,200,'bootstrap del tenant descartable');
+          assert.equal((await boot.json()).data?.identidad?.whatsApp,'+15005550006','contacto del tenant aislado');
+          console.log('QA_FN06_P3_BROWSER_CONTACT_FIXTURE=PASS');
+          sql('START TRANSACTION; INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES ('+company+', "QA-P3-DISC",1,10,0,0,1,0,1,0,UTC_TIMESTAMP(6)); SET @disc=LAST_INSERT_ID(); INSERT INTO DescuentoProductos (EmpresaId,DescuentoId,ProductoId) VALUES ('+company+',@disc,'+product+'); INSERT INTO Impuestos (EmpresaId,Nombre,Codigo,Tipo,Tasa,IncluidoEnPrecio,SeCalculaAntesDescuento,Acumulativo,Prioridad,RequiereRetencion,Activo,Eliminado,FechaCreacion) VALUES ('+company+',"QA-P3-TAX","QA-P3-TAX",1,15,0,0,1,1,0,1,0,UTC_TIMESTAMP(6)); SET @tax=LAST_INSERT_ID(); INSERT INTO ImpuestoProductos (EmpresaId,ImpuestoId,ProductoId) VALUES ('+company+',@tax,'+product+'); INSERT INTO ImpuestoOperaciones (EmpresaId,ImpuestoId,Operacion) VALUES ('+company+',@tax,1); COMMIT;');
+          const count=()=>sql('SELECT (SELECT COUNT(*) FROM PedidosVenta),(SELECT COUNT(*) FROM Clientes),(SELECT COUNT(*) FROM ReservasInventario)').split('\t').map(Number);
+          const before=count();
+          const mark=(k,v)=>console.log('QA_FN06_P3_BROWSER_'+k+'='+JSON.stringify(v));
+          const path=r=>new URL(r.url()).pathname.replace(/^\/api(?=\/)/,'');
+          const post=(r,p)=>path(r)===p&&r.request().method()==='POST';
+          const money=n=>Math.round(Number(n)*100);
+          const orderRoute='/tienda/cuenta/pedidos/checkout';
+          const checkoutRoute='/tienda/checkout/validar';
+          async function data(r,label,status=200){assert.equal(r.status(),status,label);const p=await r.json();assert.equal(p.success,true,label);return p.data;}
+          const proof=async (page,selector,label)=>{
+            const x=page.locator(selector).first();
+            await expect(x).toBeVisible({timeout:15000});
+            await x.scrollIntoViewIfNeeded();
+            const m=await x.evaluate(e=>{
+              const v=document.documentElement.clientWidth,b=e.getBoundingClientRect();
+              return {viewport:v,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-v,left:b.left,right:b.right,width:b.width};
+            });
+            assert.ok(m.viewport>=300&&m.overflow<=2&&m.width>0&&m.left>=-2&&m.right<=m.viewport+2,label+' '+JSON.stringify(m));
+            await page.screenshot({path:process.env.RUNNER_TEMP+'/qa-p6-'+label+'.png',animations:'disabled'});
+            console.log('QA_FN06_P6_LAYOUT='+JSON.stringify({label,...m}));
+          };
+          const action=async(page,locator,label)=>{
+            await expect(locator).toBeVisible({timeout:15000});await expect(locator).toBeEnabled();
+            await locator.scrollIntoViewIfNeeded();
+            await locator.focus();
+            assert.equal(await locator.evaluate(el=>el===document.activeElement),true,label);
+            const b=await locator.boundingBox();const vw=page.viewportSize().width;
+            assert.ok(b&&b.width>=24&&b.height>=24&&b.x>=-2&&b.x+b.width<=vw+2,label+' fuera del ancho o impracticable');
+            console.log('QA_FN06_P6_CONTROL='+JSON.stringify({label,width:b.width,height:b.height}));
+          };
+          const browser=await chromium.launch({headless:true});
+          const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+          let attempt=0,lost,firstKey,routeError;
+          let lossMode=false;let blocked=0;
+          try{
+            await ctx.route('**/*',async route=>{
+              const req=route.request(),u=new URL(req.url()),method=req.method(),endpoint=path(req);
+              if(![ui,api].includes(u.origin)){blocked++;return route.abort('blockedbyclient');}
+              if(['GET','OPTIONS','HEAD'].includes(method)) return route.continue();
+              if(method==='POST'&&['/tienda/productos/contexto',checkoutRoute].includes(endpoint))return route.continue();
+              if(method!=='POST'||endpoint!==orderRoute)return route.abort('blockedbyclient');
+              attempt++;
+              try{
+                if(lossMode&&attempt===2){
+                  firstKey=req.headers()['x-storefront-order-key'];assert.match(firstKey,/^[0-9a-f]{64}$/);
+                  const res=await route.fetch({maxRedirects:0,timeout:25000});
+                  lost=await data(res,'servidor confirmó antes de perder la respuesta',201);
+                  assert.ok(Number.isSafeInteger(lost.id)&&lost.id>0);
+                  assert.deepEqual(count(),[before[0]+1,before[1]+1,before[2]]);
+                  return route.abort('failed');
+                }
+                if(lossMode&&attempt===3)assert.ok(firstKey===req.headers()['x-storefront-order-key'],'el navegador reutiliza la misma clave');
+                if(attempt>3)throw Error('POST inesperado');
+                return await route.continue();
+              }catch(e){routeError=e;return route.abort('failed').catch(()=>{});}
+            });
+            const page=await ctx.newPage();
+            await page.goto(ui+'/tienda/productos');
+            const name='QAFN06P1 Producto';
+            const card=page.locator('article.product-card').filter({hasText:name});
+            await expect(card).toHaveCount(1,{timeout:25000});
+            await card.getByRole('link',{name:'Ver producto',exact:true}).click();
+            await page.waitForURL('**/tienda/producto/*');
+            await expect(page.locator('.add-main')).toBeEnabled({timeout:20000});
+            await page.locator('.add-main').click();
+            await page.goto(ui+'/tienda/carrito');
+            await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+            await page.getByRole('link',{name:/continuar (?:con la compra|al checkout)/i}).click();
+            await page.waitForURL('**/tienda/checkout');
+            for(const [field,value] of Object.entries({nombre:'QA navegador recuperación',correo:'qa-navegador-p3@example.invalid',telefono:'00000000',departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}))
+              await page.locator('[formcontrolname="'+field+'"]').fill(value);
+            async function quote(){const r=page.waitForResponse(rr=>post(rr,checkoutRoute));await page.getByRole('button',{name:'Actualizar costo de envío'}).click();return data(await r,'cotización');}
+            async function ensureRegister(){const start=page.getByRole('button',{name:'Preparar pedido por WhatsApp'});const btn=page.getByRole('button',{name:'Registrar pedido',exact:true});await expect(start.or(btn)).toBeVisible({timeout:15000});if(await start.isVisible())await start.click();await expect(btn).toBeEnabled({timeout:15000});return btn;}
+            function checkQuote(q,tax,total){assert.equal(q.lineas.length,1);assert.equal(q.lineas[0].productoVarianteId,variant);assert.equal(money(q.fiscal.importeProductos),10000);assert.equal(money(q.fiscal.totalDescuento),1000);assert.equal(money(q.subtotal),9000);assert.equal(money(q.fiscal.impuestoAdicional),tax);assert.equal(money(q.costoEnvio),3725);assert.equal(money(q.total),total);}
+            const original=await quote();checkQuote(original,1350,14075); await proof(page,'.envio-quote, .checkout-page','checkout-inicial-390');
+            sql('UPDATE Impuestos SET Tasa=16 WHERE Codigo="QA-P3-TAX" AND EmpresaId='+company);
+            const conflictButton=await ensureRegister(); await action(page,conflictButton,'registrar-390');
+            const [conflict]=await Promise.all([page.waitForResponse(r=>post(r,orderRoute)),conflictButton.click()]);
+            assert.equal(conflict.status(),409);
+            await expect(page.locator('.inline-error')).toBeVisible();assert.deepEqual(count(),before);
+            await proof(page,'.inline-error','checkout-conflicto-390'); mark('CONFLICT_NO_WRITES',true);
+            const updated=await quote();checkQuote(updated,1440,14165);assert.notEqual(updated.huellaFiscal,original.huellaFiscal);
+            lossMode=true;
+            const lossButton=await ensureRegister();
+            await Promise.all([page.waitForEvent('requestfailed',r=>path(r)===orderRoute&&r.method()==='POST'),lossButton.click()]);
+            if(routeError)throw routeError;
+            assert.ok(lost);await expect(page.locator('.inline-error')).toBeVisible();
+            await expect(page.locator('[formcontrolname="nombre"]')).toHaveValue('QA navegador recuperación');
+            await expect(page.getByText(name,{exact:false}).first()).toBeVisible();
+            await expect(page.getByRole('button',{name:'Registrar pedido',exact:true})).toBeEnabled();
+            await proof(page,'.inline-error','checkout-respuesta-perdida-390'); await action(page,page.getByRole('button',{name:'Registrar pedido',exact:true}),'reintentar-390'); mark('LOST_AFTER_COMMIT',{order:lost.id});
+            const replayButton=await ensureRegister();
+            const [replay]=await Promise.all([page.waitForResponse(r=>post(r,orderRoute)),replayButton.click()]);const saved=await data(replay,'reintento recuperado',200);
+            if(routeError)throw routeError;
+            assert.equal(saved.id,lost.id);assert.equal(saved.moneda,'HNL');assert.equal(money(saved.total),14165);
+            assert.equal(money(saved.fiscal.totalDescuento),1000);assert.equal(money(saved.fiscal.impuestoAdicional),1440);
+            const receiptRead=page.waitForResponse(r=>path(r)===orderRoute+'/'+saved.id&&r.request().method()==='GET');
+            await page.getByRole('button',{name:'Ver pedido registrado',exact:true}).click();
+            const receipt=await data(await receiptRead,'recibo del mismo pedido');
+            assert.equal(receipt.id,saved.id);assert.equal(money(receipt.total),14165);
+            await expect(page.getByRole('heading',{name:'Tu pedido quedó registrado'})).toBeVisible(); await proof(page,'main h1','checkout-recibo-recuperado-390');
+            assert.deepEqual(count(),[before[0]+1,before[1]+1,before[2]]);
+            assert.equal(sql('SELECT COUNT(*) FROM PedidosVenta WHERE Id='+saved.id+' AND EmpresaId='+company+' AND Estado=1 AND MonedaCheckout="HNL" AND CostoEnvio=37.25 AND JSON_VALID(EntregaCheckoutJson)=1'),'1');
+            assert.equal(sql('SELECT COUNT(*) FROM PedidoVentaDetalles WHERE PedidoVentaId='+saved.id+' AND ProductoVarianteId='+variant+' AND Cantidad=1 AND PrecioUnitario=90'),'1');
+            assert.equal(sql('SELECT COUNT(*) FROM ExistenciasVariante WHERE Id='+stock+' AND StockFisico=3 AND StockReservado=0 AND StockDisponible=3'),'1');
+            assert.equal(attempt,3);
+            mark('RECOVERY',{order:saved.id,moneda:'HNL',bruto:100,descuento:10,subtotal:90,impuesto:14.4,envio:37.25,total:141.65,externosBloqueados:blocked});
+            sql('UPDATE Descuentos SET Activo=0 WHERE Nombre="QA-P3-DISC" AND EmpresaId='+company+'; UPDATE Impuestos SET Activo=0 WHERE Codigo="QA-P3-TAX" AND EmpresaId='+company); console.log('QA_FN06_P6_CHECKOUT=PASS');
+          } catch(e) { console.error('QA_FN06_P3_BROWSER_FAILURE='+String(e.message).slice(0,600)); throw e; }
+          finally {await ctx.close();await browser.close();}
+          JS
+          node --check qa-p6-checkout.mjs
+          cat > qa-p6-cuenta.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {randomBytes} from 'node:crypto';
+          import {chromium,expect} from '@playwright/test';
+          const ui='http://127.0.0.1:4200',api='http://localhost:5005',db='solqaryn_qa_route_audit';
+          assert.equal(process.env.QA_P1_DB,db);assert.equal(process.env.PHASE7_API_URL,'http://127.0.0.1:5005');
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          const mark=(k,v)=>console.log('QA_FN06_P4_BROWSER_'+k+'='+JSON.stringify(v));
+          const path=r=>new URL(r.url()).pathname;
+          async function parse(r,status=200){assert.equal(typeof r.status==='function'?r.status():r.status,status);const p=await r.json();assert.equal(p.success,true);return p.data;}
+          async function send(path,body,headers={}){return fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});}
+          const proof=async (page,selector,label)=>{
+            const x=page.locator(selector).first();
+            await expect(x).toBeVisible({timeout:15000});
+            await x.scrollIntoViewIfNeeded();
+            const m=await x.evaluate(e=>{
+              const v=document.documentElement.clientWidth,b=e.getBoundingClientRect();
+              return {viewport:v,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-v,left:b.left,right:b.right,width:b.width};
+            });
+            assert.ok(m.viewport>=300&&m.overflow<=2&&m.width>0&&m.left>=-2&&m.right<=m.viewport+2,label+' '+JSON.stringify(m));
+            await page.screenshot({path:process.env.RUNNER_TEMP+'/qa-p6-'+label+'.png',animations:'disabled'});
+            console.log('QA_FN06_P6_LAYOUT='+JSON.stringify({label,...m}));
+          };
+          const action=async(page,locator,label)=>{
+            await expect(locator).toBeVisible({timeout:15000});await expect(locator).toBeEnabled();
+            await locator.scrollIntoViewIfNeeded();
+            await locator.focus();
+            assert.equal(await locator.evaluate(el=>el===document.activeElement),true,label);
+            const b=await locator.boundingBox();const vw=page.viewportSize().width;
+            assert.ok(b&&b.width>=24&&b.height>=24&&b.x>=-2&&b.x+b.width<=vw+2,label+' fuera del ancho o impracticable');
+            console.log('QA_FN06_P6_CONTROL='+JSON.stringify({label,width:b.width,height:b.height}));
+          };
+          const initialOrders=Number(sql('SELECT COUNT(*) FROM PedidosVenta WHERE EmpresaId='+company));
+          const ctxs=[];
+          const b=await chromium.launch({headless:true});
+          async function browser(){
+            const ctx=await b.newContext({viewport:{width:320,height:844},serviceWorkers:'block'});ctxs.push(ctx);
+            await ctx.route('**/*',async r=>{
+              const req=r.request(),u=new URL(req.url()),m=req.method();
+              if(![ui,api].includes(u.origin))return r.abort('blockedbyclient');
+              if(['GET','HEAD','OPTIONS'].includes(m))return r.continue();
+              if(u.origin===api&&m==='POST'&&['/tienda/cuenta/registrar','/tienda/cuenta/login','/tienda/cuenta/logout','/tienda/productos/contexto'].includes(u.pathname))return r.continue();
+              return r.abort('blockedbyclient');
+            });
+            return ctx.newPage();
+          }
+          const creds=x=>({nombre:'QA panel '+x,correo:'qa-panel-'+x.toLowerCase()+'@example.invalid',clave:'Qa!'+randomBytes(24).toString('hex')});
+          const panel=(p,dat)=>expect(p.locator('.account-summary h2')).toHaveText(dat.nombre,{timeout:20000});
+          async function register(p,dat){
+            await p.goto(ui+'/tienda/cuenta');
+            await p.getByRole('tab',{name:'Crear cuenta'}).click();
+            const f=p.locator('form').filter({has:p.locator('[formcontrolname="nombre"]')});
+            for(const [name,v] of Object.entries(dat))await f.locator('[formcontrolname="'+name+'"]').fill(v);
+            const [r]=await Promise.all([p.waitForResponse(x=>path(x)==='/tienda/cuenta/registrar'&&x.request().method()==='POST'),f.getByRole('button',{name:'Crear cuenta',exact:true}).click()]);
+            const s=await parse(r);await panel(p,dat);return s;
+          }
+          async function reLogin(p,dat){
+            const tab=p.getByRole('tab',{name:'Iniciar sesión'});await expect(tab).toBeVisible({timeout:20000});await tab.click();
+            const f=p.locator('form').filter({has:p.getByRole('button',{name:'Iniciar sesión',exact:true})});
+            await f.locator('[formcontrolname="correo"]').fill(dat.correo);await f.locator('[formcontrolname="clave"]').fill(dat.clave);
+            const [r]=await Promise.all([p.waitForResponse(x=>path(x)==='/tienda/cuenta/login'&&x.request().method()==='POST'),f.getByRole('button',{name:'Iniciar sesión',exact:true}).click()]);
+            const s=await parse(r);await panel(p,dat);return s;
+          }
+          async function logout(p){
+            const [r]=await Promise.all([p.waitForResponse(x=>path(x)==='/tienda/cuenta/logout'&&x.request().method()==='POST'),p.getByRole('button',{name:'Cerrar sesión'}).click()]);
+            assert.equal(r.status(),200);await expect(p.locator('.account-summary')).toHaveCount(0);
+          }
+          let stage='cuentas';
+          try{
+            const a=creds('A'),bb=creds('B'),p=await browser(),other=await browser();
+            const A=await register(p,a),B=await register(other,bb);
+            assert.ok(Number.isSafeInteger(A.perfil.id)&&A.perfil.id>0&&A.perfil.id!==B.perfil.id);
+            const c={items:[{productoId:product,productoVarianteId:variant,unidades:1}],envio:{departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}};
+            const q=await parse(await send('/tienda/checkout/validar',c));
+            const draft=(s,dat)=>send('/tienda/cuenta/pedidos/checkout',{checkout:c,nombre:dat.nombre,correo:dat.correo,telefono:'00000000',subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))},{'X-Storefront-Session':s.token,'X-Storefront-Order-Key':randomBytes(32).toString('hex')});
+            const x=await parse(await draft(A,a),201),y=await parse(await draft(B,bb),201);
+            assert.ok(Number.isSafeInteger(x.id)&&Number.isSafeInteger(y.id)&&x.id!==y.id);
+            stage='historial';
+            await p.reload(); await panel(p,a);
+            const op=p.locator('.orders-list details summary').filter({hasText:'Pedido #'+x.id});
+            await expect(op).toBeVisible({timeout:20000});
+            await other.reload();await panel(other,bb);
+            await expect(other.locator('.orders-list details summary').filter({hasText:'Pedido #'+y.id})).toBeVisible({timeout:20000});
+            await expect(other.locator('.orders-list details summary').filter({hasText:'Pedido #'+x.id})).toHaveCount(0);
+            mark('HISTORY',{a:x.id,b:y.id});
+            stage='recibo del dueño y negativa de B';
+            const receiptPath='/tienda/pedido/erp-'+x.id,apiReceipt='/tienda/cuenta/pedidos/checkout/'+x.id;
+            const [yes]=await Promise.all([p.waitForResponse(r=>path(r)===apiReceipt),p.goto(ui+receiptPath)]);
+            assert.equal((await parse(yes)).id,x.id);await expect(p.getByRole('heading',{name:'Tu pedido quedó registrado'})).toBeVisible();
+            const [no]=await Promise.all([other.waitForResponse(r=>path(r)===apiReceipt),other.goto(ui+receiptPath)]);
+            assert.equal(no.status(),404);await expect(other.getByRole('heading',{name:'Tu pedido quedó registrado'})).toHaveCount(0);
+            await proof(other,'main','cuenta-recibo-ajeno-320'); mark('OWNER_AND_DENIED',true);
+            stage='sesión expirada y reingreso';
+            sql('UPDATE TiendaSesionesCliente SET ExpiraUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 MINUTE) WHERE CuentaClienteId='+A.perfil.id+' AND RevocadaUtc IS NULL');
+            await p.goto(ui+'/tienda/cuenta');
+            await expect(p.getByRole('tab',{name:'Iniciar sesión'})).toBeVisible({timeout:20000}); await proof(p,'main','cuenta-sesion-vencida-320'); await action(p,p.getByRole('tab',{name:'Iniciar sesión'}),'ingreso-320');
+            await expect(p.locator('.account-summary')).toHaveCount(0);
+            const anew=await reLogin(p,a);assert.ok(anew.token!==A.token);
+            await expect(op).toBeVisible({timeout:20000});
+            await op.click();
+            const rec=p.getByRole('button',{name:'Volver a comprar con existencias y precios actuales'}); await action(p,rec,'recompra-320');
+            await Promise.all([p.waitForURL('**/tienda/carrito'),rec.click()]);
+            await expect(p.getByRole('heading',{name:'QAFN06P1 Producto',exact:true})).toBeVisible();
+            assert.equal(Number(sql('SELECT COUNT(*) FROM PedidosVenta WHERE EmpresaId='+company)),initialOrders+2,'recompra no registró nuevo pedido');
+            assert.equal(sql('SELECT CONCAT_WS(",",StockFisico,StockReservado,StockDisponible) FROM ExistenciasVariante WHERE Id='+stock),'3,0,3');
+            await p.goto(ui+'/tienda/cuenta');await panel(p,a);await logout(p);
+            await other.goto(ui+'/tienda/cuenta');await panel(other,bb);await logout(other);
+            mark('RELOGIN_REORDER_LOGOUT',true); console.log('QA_FN06_P6_CUENTA=PASS');
+            console.log('QA_FN06_P4_BROWSER=PASS');
+          } catch(e){console.error('QA_FN06_P4_BROWSER_STAGE='+stage);throw e;}
+          finally{for(const ctx of ctxs)await ctx.close();await b.close();}
+          JS
+          node --check qa-p6-cuenta.mjs
+          cat > qa-p6-carrito.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {chromium,expect} from '@playwright/test';
+          const ui='http://127.0.0.1:4200',api='http://localhost:5005',db='solqaryn_qa_route_audit';
+          assert.equal(process.env.PHASE7_API_URL,'http://127.0.0.1:5005');assert.equal(process.env.QA_P1_DB,db);
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(i=>Number.isSafeInteger(i)&&i>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          const count=()=>sql('SELECT (SELECT COUNT(*) FROM PedidosVenta),(SELECT COUNT(*) FROM Clientes),(SELECT COUNT(*) FROM ReservasInventario)');
+          const baseline=count();
+          const warehouse=Number(sql('SELECT AlmacenId FROM ExistenciasVariante WHERE Id='+stock+' AND EmpresaId='+company));assert.ok(Number.isSafeInteger(warehouse)&&warehouse>0);
+          const alt=Number(sql('START TRANSACTION; INSERT INTO Marcas (EmpresaId,Nombre,Orden,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('+company+',"QA P5 Marca A",0,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SET @ma=LAST_INSERT_ID(); INSERT INTO Marcas (EmpresaId,Nombre,Orden,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('+company+',"QA P5 Marca B",0,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SET @mb=LAST_INSERT_ID(); UPDATE ProductoVariantes SET EsTecnica=0,MarcaId=@ma WHERE Id='+variant+' AND EmpresaId='+company+'; INSERT INTO ProductoVariantes (EmpresaId,ProductoId,MarcaId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion) VALUES ('+company+','+product+',@mb,"QAFN06P5-ALT",7,1,30,130,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SET @alt=LAST_INSERT_ID(); INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion) VALUES ('+company+',@alt,'+warehouse+',7,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,FechaInicio,FechaFin,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES ('+company+',"QA-P5-PROMO",1,10,DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 DAY),DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 1 HOUR),0,0,1,0,1,0,UTC_TIMESTAMP(6)); SET @promo=LAST_INSERT_ID(); INSERT INTO DescuentoProductos (EmpresaId,DescuentoId,ProductoId) VALUES ('+company+',@promo,'+product+'); COMMIT; SELECT @alt;'));
+          assert.ok(alt>0&&alt!==variant);
+          let productLink;
+          const mark=(k,x)=>console.log('QA_FN06_P5_BROWSER_'+k+'='+JSON.stringify(x));
+          const proof=async (page,selector,label)=>{
+            const x=page.locator(selector).first();
+            await expect(x).toBeVisible({timeout:15000});
+            await x.scrollIntoViewIfNeeded();
+            const m=await x.evaluate(e=>{
+              const v=document.documentElement.clientWidth,b=e.getBoundingClientRect();
+              return {viewport:v,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-v,left:b.left,right:b.right,width:b.width};
+            });
+            assert.ok(m.viewport>=300&&m.overflow<=2&&m.width>0&&m.left>=-2&&m.right<=m.viewport+2,label+' '+JSON.stringify(m));
+            await page.screenshot({path:process.env.RUNNER_TEMP+'/qa-p6-'+label+'.png',animations:'disabled'});
+            console.log('QA_FN06_P6_LAYOUT='+JSON.stringify({label,...m}));
+          };
+          const action=async(page,locator,label)=>{
+            await expect(locator).toBeVisible({timeout:15000});await expect(locator).toBeEnabled();
+            await locator.scrollIntoViewIfNeeded();
+            await locator.focus();
+            assert.equal(await locator.evaluate(el=>el===document.activeElement),true,label);
+            const b=await locator.boundingBox();const vw=page.viewportSize().width;
+            assert.ok(b&&b.width>=24&&b.height>=24&&b.x>=-2&&b.x+b.width<=vw+2,label+' fuera del ancho o impracticable');
+            console.log('QA_FN06_P6_CONTROL='+JSON.stringify({label,width:b.width,height:b.height}));
+          };
+          const browser=await chromium.launch({headless:true});
+          const ctxs=[];
+          let stage='open',writes=0;
+          async function page(){
+            const ctx=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:'block'});ctxs.push(ctx);
+            await ctx.route('**/*',async route=>{
+              const r=route.request(),u=new URL(r.url()),m=r.method();
+              if(![ui,api].includes(u.origin))return route.abort('blockedbyclient');
+              if(['GET','HEAD','OPTIONS'].includes(m))return route.continue();
+              if(m==='POST'&&u.origin===api&&u.pathname==='/tienda/productos/contexto')return route.continue();
+              writes++;return route.abort('blockedbyclient');
+            });
+            return ctx.newPage();
+          }
+          const name='QAFN06P1 Producto';
+          async function add(p,id){
+            if(!productLink){
+              await p.goto(ui+'/tienda/productos');
+              const card=p.locator('article.product-card').filter({hasText:name});
+              await expect(card).toHaveCount(1,{timeout:25000});
+              const link=card.getByRole('link',{name:'Ver producto',exact:true});
+              productLink=await link.getAttribute('href');
+              assert.ok(productLink?.startsWith('/tienda/producto/'));
+            }
+            await p.goto(ui+productLink);
+            await expect(p.getByRole('heading',{name,exact:true})).toBeVisible();
+            const choice=p.locator('#modelo-detalle');
+            await expect(choice).toBeVisible();
+            await choice.selectOption('variante:'+id);
+            await expect(p.locator('.add-main')).toBeEnabled({timeout:20000});
+            await p.locator('.add-main').click();
+            await p.goto(ui+'/tienda/carrito');
+            await expect(p.locator('.cart-item')).toHaveCount(1,{timeout:20000});
+          }
+          const total=(p,amount)=>expect(p.locator('.summary-total dd')).toHaveText(new RegExp(String(amount)+'[,.]00'));
+          const empty=p=>expect(p.locator('.empty-cart')).toBeVisible({timeout:20000});
+          const row=p=>p.locator('.cart-item');
+          try{
+            const a=await page(), bb=await page();
+            stage='promoción en dos carritos';
+            await add(a,variant);await add(bb,alt);
+            await total(a,90);await total(bb,117);
+            sql('UPDATE Descuentos SET FechaFin=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE Nombre="QA-P5-PROMO" AND EmpresaId='+company);
+            await Promise.all([a.reload(),bb.reload()]);await total(a,100);await total(bb,130);
+            await expect(row(a)).toHaveCount(1);await expect(row(bb)).toHaveCount(1);await proof(a,'.summary-total','carrito-promocion-vencida-412'); mark('PROMOCION',{a:[90,100],b:[117,130]});
+            stage='agotada con alternativa sana';
+            sql('UPDATE ExistenciasVariante SET StockFisico=0 WHERE Id='+stock+' AND EmpresaId='+company);
+            await Promise.all([a.reload(),bb.reload()]);await empty(a);await total(bb,130);
+            await expect(a.locator('.cart-item')).toHaveCount(0);
+            await a.goto(ui+productLink);
+            await a.locator('#modelo-detalle').selectOption('variante:'+variant);
+            await expect(a.locator('.add-main')).toBeDisabled();await expect(a.locator('.add-main')).toContainText('agotado');
+            await proof(a,'.add-main','catalogo-agotado-412'); mark('AGOTADO',{carritoA:'sin sustitución',carritoB:130});
+            stage='referencia que deja de existir en catálogo';
+            sql('UPDATE ExistenciasVariante SET StockFisico=3 WHERE Id='+stock+' AND EmpresaId='+company);
+            await add(a,variant);await total(a,100);
+            sql('UPDATE ProductoVariantes SET Activo=0 WHERE Id='+variant+' AND EmpresaId='+company);
+            await Promise.all([a.reload(),bb.reload()]);await empty(a);await total(bb,130);
+            await expect(row(bb)).toHaveCount(1);await expect(row(a)).toHaveCount(0);
+            assert.equal(count(),baseline);assert.equal(writes,0);
+            assert.equal(sql('SELECT CONCAT_WS(",",StockFisico,StockReservado,StockDisponible) FROM ExistenciasVariante WHERE ProductoVarianteId='+alt+' AND EmpresaId='+company),'7,0,7');
+            await proof(a,'.empty-cart','carrito-referencia-obsoleta-412'); await proof(bb,'.summary-total','carrito-alternativa-intacta-412'); mark('OBSOLETA',{sinSustitucion:true,sinEscrituras:true}); console.log('QA_FN06_P6_CARRITO=PASS');
+            console.log('QA_FN06_P5_BROWSER=PASS');
+          }catch(e){console.error('QA_FN06_P5_BROWSER_STAGE='+stage);throw e;}
+          finally{for(const c of ctxs)await c.close();await browser.close();}
+          JS
+          node --check qa-p6-carrito.mjs
+          for intento in $(seq 1 30); do
+            if curl -fsS --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/tienda/carrito >/dev/null; then
+              node qa-p6-checkout.mjs
+              node qa-p6-cuenta.mjs
+              node qa-p6-carrito.mjs
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Frontend aislado no disponible.' >&2
+          exit 1
+      - name: Guardar evidencia visual sintética
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-fn06-p6-responsive-dirigido
+          path: ${{ runner.temp }}/qa-p6-*.png
+          if-no-files-found: warn
+          retention-days: 14
