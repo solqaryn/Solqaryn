@@ -1,0 +1,233 @@
+name: QA - FN-06 P3 validaciones y recuperación de checkout
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p3-checkout-aislado.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p3-checkout-aislado
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '17ef16c421193bc86ea893b695bf146840cbea4f' && github.run_attempt == 1
+    name: Importes, límites, cambios y reintentos en MySQL aislado
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p3-checkout-aislado.yml'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Probar importes, límites, cambios y recuperación en API local
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {randomBytes} from 'node:crypto';
+          const api='http://127.0.0.1:5005',db='solqaryn_qa_route_audit';
+          assert.equal(process.env.PHASE7_API_URL,api);assert.equal(process.env.QA_P1_DB,db);
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          const count=()=>sql('SELECT (SELECT COUNT(*) FROM PedidosVenta),(SELECT COUNT(*) FROM Clientes),(SELECT COUNT(*) FROM ReservasInventario)').split('\t').map(Number);
+          const snap=()=>sql('SELECT StockFisico,StockReservado,StockDisponible FROM ExistenciasVariante WHERE Id='+stock+' AND EmpresaId='+company).split('\t').map(Number);
+          const mark=(k,v)=>console.log('QA_FN06_P3_'+k+'='+JSON.stringify(v));
+          const key=()=>randomBytes(32).toString('hex');
+          async function http(path,{k,body,method=body?'POST':'GET'}={}){
+            const r=await fetch(api+path,{method,redirect:'error',signal:AbortSignal.timeout(25000),headers:{...(k?{'X-Storefront-Order-Key':k}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+            return {status:r.status,...await r.json()};
+          }
+          const quote=b=>http('/tienda/checkout/validar',{body:b});
+          const create=(b,k=key())=>http('/tienda/cuenta/pedidos/checkout',{body:b,k});
+          function good(r,label,status=200){assert.equal(r.status,status,label);assert.equal(r.success,true,label);return r.data;}
+          const checkout={items:[{productoId:product,productoVarianteId:variant,unidades:2}],envio:{departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}};
+          const make=(q,c=checkout)=>({checkout:c,nombre:'QA recuperación P3',correo:'qa-recuperacion-p3@example.invalid',telefono:'00000000',subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))});
+          const before=count();assert.deepEqual(snap(),[3,0,3]);
+          const original=good(await quote(checkout),'cotización HNL inicial');
+          assert.equal(original.subtotal,200);assert.equal(original.costoEnvio,37.25);
+          assert.equal(original.total,original.subtotal+original.costoEnvio+original.fiscal.impuestoAdicional);
+          assert.ok(original.huellaFiscal);
+          mark('BASE',{subtotal:original.subtotal,envio:original.costoEnvio,total:original.total});
+          const body=make(original);
+          for (const [label,tweak] of Object.entries({
+            subtotal:{subtotalEsperado:199},envio:{envioEsperado:37.24},moneda:{monedaEsperada:'USD'},
+            total:{totalEsperado:original.total+.01},fiscal:{huellaFiscalEsperada:'0'.repeat(64)},
+            precio:{lineasEsperadas:[{...body.lineasEsperadas[0],precioUnitario:99}]},
+            cantidad:{lineasEsperadas:[{...body.lineasEsperadas[0],unidades:1}]}
+          })){
+            assert.equal((await create({...body,...tweak})).status,409,label);assert.deepEqual(count(),before,label);
+          }
+          mark('CONFLICTOS_IMPORTES_Y_MONEDA','PASS');
+          const row=checkout.items[0];
+          const invalid=[
+            ['vacío',{...checkout,items:[]}],
+            ['51 líneas',{...checkout,items:Array(51).fill({...row,unidades:1})}],
+            ['1000 unidades',{...checkout,items:[{...row,unidades:1000}]}],
+            ['cero unidades',{...checkout,items:[{...row,unidades:0}]}],
+            ['1000 unidades agrupadas',{...checkout,items:[{...row,unidades:500},{...row,unidades:500}]}],
+            ['zona 151',{...checkout,envio:{...checkout.envio,zona:'x'.repeat(151)}}]
+          ];
+          for(const [label,c] of invalid)assert.equal((await quote(c)).status,400,label);
+          assert.equal((await create(body,'invalida')).status,400);
+          assert.equal((await create({...body,notas:'x'.repeat(601)})).status,400);
+          assert.deepEqual(count(),before);assert.deepEqual(snap(),[3,0,3]);mark('LIMITES','PASS');
+          sql('UPDATE ProductoVariantes SET Precio=110 WHERE Id='+variant+' AND EmpresaId='+company);
+          assert.equal((await create(body)).status,409,'precio cambió; resumen viejo');
+          assert.deepEqual(count(),before);
+          const updated=good(await quote(checkout),'recotización después de cambiar precio');
+          assert.equal(updated.subtotal,220);assert.notEqual(updated.huellaFiscal,original.huellaFiscal);
+          sql('UPDATE CostosEnvio SET Monto=40 WHERE EmpresaId='+company+" AND Zona='Zona QA' AND Nombre='QA FN06 tarifa'");
+          const changedShipping=good(await quote(checkout),'recotización después de cambiar envío');
+          assert.notEqual(changedShipping.costoEnvio,updated.costoEnvio,'fixture de envío cambió');
+          assert.equal(changedShipping.costoEnvio,40);
+          assert.equal((await create(make(updated))).status,409,'tarifa cambió; resumen viejo');
+          sql('UPDATE ExistenciasVariante SET StockFisico=1 WHERE Id='+stock+' AND EmpresaId='+company);
+          assert.deepEqual(snap(),[1,0,1]);assert.equal((await create(make(changedShipping))).status,409,'stock cayó');
+          assert.deepEqual(count(),before);assert.deepEqual(snap(),[1,0,1]);
+          sql('UPDATE ExistenciasVariante SET StockFisico=3 WHERE Id='+stock+' AND EmpresaId='+company);
+          mark('CAMBIOS_PRECIO_ENVIO_STOCK','PASS');
+          const recovered=make(good(await quote(checkout),'recotización válida'));
+          const retry=key();
+          // El servidor confirma la primera escritura; se descarta su respuesta a nivel HTTP.
+          // El cliente sólo conserva la misma clave y los mismos datos.
+          const discarded=await fetch(api+'/tienda/cuenta/pedidos/checkout',{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{'Content-Type':'application/json','X-Storefront-Order-Key':retry},body:JSON.stringify(recovered)});
+          assert.equal(discarded.status,201);await discarded.body.cancel();
+          const verified=good(await create(recovered,retry),'respuesta recuperada sin duplicar');
+          assert.equal(verified.estado,'Borrador');assert.equal(verified.total,recovered.totalEsperado);
+          const receipt=good(await http('/tienda/cuenta/pedidos/checkout/'+verified.id,{k:retry}),'mismo recibo');
+          assert.equal(receipt.id,verified.id);assert.equal(receipt.moneda,'HNL');
+          assert.equal((await create({...recovered,notas:'datos distintos'},retry)).status,409);
+          assert.deepEqual(count(),[before[0]+1,before[1]+1,before[2]]);assert.deepEqual(snap(),[3,0,3]);mark('RECUPERACION',{id:receipt.id,pedidosNuevos:1,clientesNuevos:1});
+          const simultaneous=key();
+          const pairs=await Promise.all([create(recovered,simultaneous),create(recovered,simultaneous)]);
+          assert.deepEqual(pairs.map(x=>x.status).sort(),[200,201]);assert.equal(pairs[0].data.id,pairs[1].data.id);
+          assert.deepEqual(count(),[before[0]+2,before[1]+2,before[2]]);assert.deepEqual(snap(),[3,0,3]);
+          mark('REINTENTO_CONCURRENTE',{id:pairs[0].data.id,status:pairs.map(x=>x.status)});
+          console.log('QA_FN06_P3_HTTP_MYSQL=PASS');
+          JS
+      - name: Revalidar cálculo fiscal y descuentos vigentes
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCheckoutPublicFiscalTests|FullyQualifiedName~QaCheckoutFiscalCalculationTests'
