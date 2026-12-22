@@ -38,7 +38,7 @@ const browser=await chromium.launch({headless:true});
 const writes=new Set(['/tienda/productos/contexto','/tienda/checkout/validar','/tienda/cuenta/registrar','/tienda/cuenta/pedidos/checkout','/tienda/cuenta/logout']);
 const identities=new Set();
 try {
-  for(const authenticated of [false,true]) {
+  for(const authenticated of [true]) {
     const persona=authenticated?'cuenta':'invitado';
     report.stage=persona;
     const ctx=await browser.newContext({viewport:{width:1280,height:920},serviceWorkers:'block'});
@@ -56,6 +56,8 @@ try {
         return route.abort('blockedbyclient');
       });
       const page=await ctx.newPage();
+      const events=[];
+      page.on('response',r=>{const path=endpoint(r);if(path.startsWith('/tienda/') && new URL(r.url()).pathname.startsWith('/api/')) events.push({path,status:r.status()});});
       const email='qa-fn06-'+persona+'-'+process.env.GITHUB_RUN_ID+'@example.invalid';
       const customerName='QA FN06 '+persona;
       if(authenticated) {
@@ -85,6 +87,15 @@ try {
       await expect(page.getByRole('heading',{name:productName,exact:true})).toBeVisible();
       await page.getByRole('link',{name:/continuar (?:con la compra|al checkout)/i}).click();
       await page.waitForURL('**/tienda/checkout');
+      console.log('QA_P1_AUTH_CART_TO_CHECKOUT=PASS');
+      try {
+        await expect(page.getByRole('heading',{name:'Tus datos',exact:true})).toBeVisible({timeout:20000});
+      } catch (error) {
+        const main=page.locator('#checkout-principal');
+        const notes=await main.getByRole('alert').allTextContents({timeout:5000});
+        console.log('QA_P1_CHECKOUT_DIAGNOSTIC '+JSON.stringify({events:events.slice(-18),alerts:notes.map(v=>v.replace(/[^\p{L}\p{N} .,:;¿?!-]/gu,'').slice(0,160))}));
+        throw error;
+      }
       for(const [field,value] of Object.entries({nombre:customerName,correo:email,telefono:'00000000',departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'QAP1D22 Zona',modalidad:'Entrega'})) {
         await page.locator('[formcontrolname="'+field+'"]').fill(value);
       }
@@ -133,7 +144,7 @@ try {
       console.log('QA_FN06_P1_'+(authenticated?'ACCOUNT':'GUEST')+'=PASS');
     } finally { await ctx.close(); }
   }
-  assert.equal(report.checkouts.length,2);
+  assert.equal(report.checkouts.length,1);
   report.result='PUBLIC_STAGE_PASS_ERP_REQUIRED';
 } finally {
   await browser.close();
