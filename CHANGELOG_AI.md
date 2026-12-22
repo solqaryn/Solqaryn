@@ -2,7 +2,7 @@
 
 ## 2026-12-22 — Recuperación dirigida del navegador de tienda
 
-- Ensayo aislado: los fixtures de detalle y checkout simulan `tienda/bootstrap` sin identificador de empresa. Se conserva la prueba de contacto ausente y no se cambia la aplicación ni se conecta un proveedor. Resultado pendiente de GitHub Actions.
+- Ensayo aislado: los fixtures de detalle y checkout simulan `tienda/bootstrap` sin identificador de empresa. Se conserva la prueba de contacto ausente y no se cambia la aplicación ni se conecta un proveedor. El primer ensayo dejó 23/26 en verde. El reintento corrige las dos lecturas del carrito ligadas a un ID que el bootstrap no publica y configura el número de la empresa para el caso de variante física. Este caso exige además que la UI no consulte el destino global.
 
 ## 2026-12-22 — Identidad por empresa: validadores de tienda
 
