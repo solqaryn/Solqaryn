@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 
 const api='http://127.0.0.1:5005';
@@ -22,9 +23,9 @@ async function call(path,{method='GET',data,token,headers={}}={}){
        headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token,'X-Empresa-Id':String(company)}:{}),...headers},
        ...(data===undefined?{}:{body:JSON.stringify(data)})});
   let p;try{p=await res.json();}catch{p={};}
-  return {status:res.status,data:p.data,success:p.success};
+  return {status:res.status,data:p.data,success:p.success,message:typeof p.message==='string'?p.message.slice(0,180):undefined};
 }
-function ok(r,label,status=200){assert.equal(r.status,status,label);assert.equal(r.success,true,label);return r.data;}
+function ok(r,label,status=200){assert.equal(r.status,status,label+(r.message?' / '+r.message:''));assert.equal(r.success,true,label);return r.data;}
 function deny(r,label){assert.ok([400,409,422].includes(r.status),label+': '+r.status);assert.notEqual(r.success,true,label);}
 // Actor estrictamente efímero con los permisos usados por la prueba.
 assert.equal(process.env.PHASE7_ADMIN_USERNAME,'e2e_admin');
@@ -57,7 +58,7 @@ async function draft(label){
   const data={checkout,nombre:'QA reserva '+label,correo:'qa-reserva-'+label+'@example.invalid',telefono:'00000000',
     subtotalEsperado:quote.subtotal,envioEsperado:quote.costoEnvio,totalEsperado:quote.total,monedaEsperada:'HNL',huellaFiscalEsperada:quote.huellaFiscal,
     lineasEsperadas:quote.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))};
-  const r=ok(await call('/tienda/cuenta/pedidos/checkout',{method:'POST',data,headers:{'X-Storefront-Order-Key':'qa-fn06-p2-'+label+'-isolated-only'}}),'borrador '+label,201);
+  const r=ok(await call('/tienda/cuenta/pedidos/checkout',{method:'POST',data,headers:{'X-Storefront-Order-Key':randomBytes(32).toString('hex')}}),'borrador '+label,201);
   assert.equal(r.estado,'Borrador');assert.ok(Number.isSafeInteger(r.id)&&r.id>0);
   return r.id;
 }
