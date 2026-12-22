@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a6d388d2f4b420fd29cdac9f785b62d982d7d06f' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b7b502b1d1ef4d45f54b741841feb8fd159d130e' && github.run_attempt == 1
     name: Dos rechazos de reserva en ERP a 390 px
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -268,7 +268,20 @@ jobs:
             await f.locator('input[autocomplete="username"]').fill('qap2operador');
             await f.locator('input[autocomplete="current-password"]').fill(process.env.PHASE7_ADMIN_PASSWORD);
             const [auth]=await Promise.all([p.waitForResponse(q=>new URL(q.url()).pathname.endsWith('/auth/login')&&q.request().method()==='POST'),f.locator('button[type="submit"]').click()]);
-            assert.equal(auth.status(),200);await p.waitForURL(u=>u.pathname!=='/login');
+            assert.equal(auth.status(),200);
+            stage='selección de empresa';
+            const companyInput=p.locator('#empresa-id');
+            await expect(companyInput).toBeVisible({timeout:15000});
+            await companyInput.fill(String(company));
+            const [membership,grants]=await Promise.all([
+              p.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/tenant-context/'+company)),
+              p.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/permisos/mis-permisos/empresa/'+company)),
+              p.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()
+            ]);
+            assert.equal(membership.status(),200);assert.equal(grants.status(),200);
+            const membershipPayload=await membership.json();
+            assert.equal(membershipPayload.data?.empresaId,company);
+            await p.waitForURL(u=>u.pathname!=='/login');
             await p.goto(detail);
             const host=p.locator('app-pedido-venta-detail');
             await expect(host.getByRole('heading',{name:'Pedido PED-'+oid,exact:true})).toBeVisible({timeout:20000});
