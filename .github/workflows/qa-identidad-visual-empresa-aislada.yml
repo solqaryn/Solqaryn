@@ -1,0 +1,87 @@
+name: QA - Identidad visual por empresa aislada
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-identidad-visual-empresa-aislada.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-identidad-visual-empresa-aislada
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4ed05cc5f8b86ee2aa18344261f13a88c041b8b1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar scope y aplicar exclusivamente el parche en el runner
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = '4ed05cc5f8b86ee2aa18344261f13a88c041b8b1'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git apply --check '.github/qa/qa-identidad-visual-empresa.patch'
+          git apply '.github/qa/qa-identidad-visual-empresa.patch'
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Migración aislada, persistencia A/B y permisos
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaIdentidadVisualEmpresaTests|FullyQualifiedName~EmpresaConfiguracionTenantServiceTests|FullyQualifiedName~TiendaBootstrapServiceTests' --logger 'trx;LogFileName=qa-identidad-visual.trx' --logger 'console;verbosity=normal'
+      - name: Verificar snapshot y generar SQL sin aplicar fuera del runner
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_identidad_diseno_only;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261220154434_QaTesoreriaP5 20261222170500_QaIdentidadVisualEmpresa --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-identidad-visual.sql"
+          test -s "$RUNNER_TEMP/qa-identidad-visual.sql"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar Angular y probar cambio de colores entre empresas
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build -- --configuration production --source-map=false
+          npm run test:unit -- --include=src/app/services/theme-applier.service.spec.ts
+          echo QA_IDENTIDAD_VISUAL_CANDIDATO_AISLADO=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-identidad-visual-${{ github.run_id }}
+          path: |
+            backend/tests/Solqaryn.Tests/TestResults/qa-identidad-visual.trx
+            ${{ runner.temp }}/qa-identidad-visual.sql
+          if-no-files-found: warn
+          retention-days: 14

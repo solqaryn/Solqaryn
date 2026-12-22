@@ -1,0 +1,836 @@
+diff --git a/backend/src/API/Controllers/EmpresaConfiguracionController.cs b/backend/src/API/Controllers/EmpresaConfiguracionController.cs
+index c6ba393..75b3b2e 100644
+--- a/backend/src/API/Controllers/EmpresaConfiguracionController.cs
++++ b/backend/src/API/Controllers/EmpresaConfiguracionController.cs
+@@ -13,10 +13,12 @@ namespace Solqaryn.API.Controllers;
+ public class EmpresaConfiguracionController : ControllerBase
+ {
+     private readonly IEmpresaConfiguracionService _service;
++    private readonly IPublicStoreCache? _cache;
+ 
+-    public EmpresaConfiguracionController(IEmpresaConfiguracionService service)
++    public EmpresaConfiguracionController(IEmpresaConfiguracionService service, IPublicStoreCache? cache = null)
+     {
+         _service = service;
++        _cache = cache;
+     }
+ 
+     [HttpGet("publica")]
+@@ -102,6 +104,8 @@ public class EmpresaConfiguracionController : ControllerBase
+         CancellationToken cancellationToken)
+     {
+         var actualizada = await _service.UpdateTenantAsync(empresaId, dto, cancellationToken);
++        _cache?.InvalidateTenant($"empresa:{empresaId}", PublicStoreCacheSegments.Identity, PublicStoreCacheSegments.Theme);
++        _cache?.InvalidateTenant("tenant-resolution", PublicStoreCacheSegments.Identity);
+         return Ok(ApiResponse<ConfigEmpresaTenantDto>.Ok(actualizada, "Configuración tenant actualizada."));
+     }
+ 
+diff --git a/backend/src/API/Controllers/TenantContextController.cs b/backend/src/API/Controllers/TenantContextController.cs
+index edbb9c4..0d101a8 100644
+--- a/backend/src/API/Controllers/TenantContextController.cs
++++ b/backend/src/API/Controllers/TenantContextController.cs
+@@ -1,3 +1,5 @@
++using Solqaryn.Application.Services;
++using Solqaryn.Application.DTOs;
+ using Solqaryn.Application.Common;
+ using Solqaryn.Application.Interfaces;
+ using Microsoft.AspNetCore.Authorization;
+@@ -48,4 +50,24 @@ public sealed class TenantContextController : ControllerBase
+             contexto,
+             "Contexto tenant verificado."));
+     }
++
++    [HttpGet("{empresaId:int}/tema")]
++    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
++    public async Task<IActionResult> ObtenerTema(
++        int empresaId,
++        [FromServices] IEmpresaConfiguracionRepository configuraciones,
++        [FromServices] ITemaVisualService temaPlataforma,
++        CancellationToken cancellationToken)
++    {
++        var contexto = empresaId > 0
++            ? await _usuarioScopeService.ObtenerActualAsync(empresaId, cancellationToken)
++            : null;
++        if (contexto is null || contexto.EmpresaId != empresaId)
++            return Forbid();
++
++        var config = await configuraciones.GetTenantAsync(contexto.EmpresaId, cancellationToken);
++        var tema = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson)?.Tema;
++        return Ok(ApiResponse<TemaVisualDto>.Ok(
++            IdentidadVisualEmpresaCodec.CombinarTema(tema, await temaPlataforma.GetAsync())));
++    }
+ }
+diff --git a/backend/src/Application/DTOs/EmpresaConfiguracionDto.cs b/backend/src/Application/DTOs/EmpresaConfiguracionDto.cs
+index 203ec5c..a7cd2fb 100644
+--- a/backend/src/Application/DTOs/EmpresaConfiguracionDto.cs
++++ b/backend/src/Application/DTOs/EmpresaConfiguracionDto.cs
+@@ -72,6 +72,7 @@ public class UpdateEmpresaConfiguracionDto
+ /// </summary>
+ public sealed class ConfigEmpresaTenantDto
+ {
++    public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
+     public int EmpresaId { get; set; }
+     public string Nombre { get; set; } = string.Empty;
+     public string? Rtn { get; set; }
+@@ -90,6 +91,7 @@ public sealed class ConfigEmpresaTenantDto
+ 
+ public sealed class UpdateConfigEmpresaTenantDto
+ {
++    public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
+     public string Nombre { get; set; } = string.Empty;
+     public string? Rtn { get; set; }
+     public string? Direccion { get; set; }
+@@ -116,4 +118,12 @@ public sealed class UpdatePlantillaCorreoEmpresaDto
+     public string Cuerpo { get; set; } = string.Empty;
+     public bool Activa { get; set; } = true;
+     public long Version { get; set; }
+-}
+\ No newline at end of file
++}
++
++public sealed class IdentidadVisualEmpresaDto
++{
++    public string? Facebook { get; set; }
++    public string? Instagram { get; set; }
++    public string? WhatsApp { get; set; }
++    public TemaVisualDto? Tema { get; set; }
++}
+diff --git a/backend/src/Application/DTOs/TiendaBootstrapDto.cs b/backend/src/Application/DTOs/TiendaBootstrapDto.cs
+index 6be1911..f123ffe 100644
+--- a/backend/src/Application/DTOs/TiendaBootstrapDto.cs
++++ b/backend/src/Application/DTOs/TiendaBootstrapDto.cs
+@@ -15,6 +15,8 @@ public sealed class TiendaIdentidadPublicaDto
+     public string? Telefono { get; init; }
+     public string? Correo { get; init; }
+     public string? WhatsApp { get; init; }
++    public string? Facebook { get; init; }
++    public string? Instagram { get; init; }
+     public string? LogoUrl { get; init; }
+     public string Moneda { get; init; } = "HNL";
+     public bool EncabezadoActivo { get; init; }
+diff --git a/backend/src/Application/Services/EmpresaConfiguracionService.cs b/backend/src/Application/Services/EmpresaConfiguracionService.cs
+index bfe65f9..9dcfa6e 100644
+--- a/backend/src/Application/Services/EmpresaConfiguracionService.cs
++++ b/backend/src/Application/Services/EmpresaConfiguracionService.cs
+@@ -200,6 +200,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
+         var (empresaRepository, scopeService) = TenantDependencies();
+         await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
+         ValidarTenant(dto);
++        var identidadVisual = dto.IdentidadVisual is null ? null : IdentidadVisualEmpresaCodec.Guardar(dto.IdentidadVisual);
+ 
+         var empresa = await GetEmpresaAsync(empresaRepository, empresaId, cancellationToken);
+         var config = await GetOrCreateTenantConfigAsync(empresaId, cancellationToken);
+@@ -216,6 +217,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
+         config.EmisionJson = dto.EmisionJson.Trim();
+         config.CorreoRemitente = Limpiar(dto.CorreoRemitente);
+         config.CorreoNombreRemitente = Limpiar(dto.CorreoNombreRemitente);
++        if (identidadVisual is not null)
++            config.IdentidadVisualJson = identidadVisual;
+         config.Version++;
+ 
+         empresaRepository.Update(empresa);
+@@ -437,6 +440,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
+         return new ConfigEmpresaTenantDto
+         {
+             EmpresaId = empresaId,
++            IdentidadVisual = IdentidadVisualEmpresaCodec.Leer(config.IdentidadVisualJson),
+             Nombre = empresa.Nombre,
+             Rtn = empresa.Rtn,
+             Direccion = empresa.Direccion,
+diff --git a/backend/src/Application/Services/IdentidadVisualEmpresaCodec.cs b/backend/src/Application/Services/IdentidadVisualEmpresaCodec.cs
+new file mode 100644
+index 0000000..140b4dd
+--- /dev/null
++++ b/backend/src/Application/Services/IdentidadVisualEmpresaCodec.cs
+@@ -0,0 +1,84 @@
++using System.Text.Json;
++using System.Text.RegularExpressions;
++using Solqaryn.Application.DTOs;
++using Solqaryn.Application.Exceptions;
++
++namespace Solqaryn.Application.Services;
++
++// Datos públicos de identidad exclusivamente; no almacena configuración de proveedores.
++public static class IdentidadVisualEmpresaCodec
++{
++    public static IdentidadVisualEmpresaDto? Leer(string? json) =>
++        string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<IdentidadVisualEmpresaDto>(json);
++
++    public static string Guardar(IdentidadVisualEmpresaDto dto)
++    {
++        var whatsapp = Regex.Replace(dto.WhatsApp?.Trim() ?? string.Empty, @"[\s()-]", "");
++        if (whatsapp.Length > 0 && !Regex.IsMatch(whatsapp, @"\A\+[1-9][0-9]{7,14}\z"))
++            throw new BusinessRuleException("WhatsApp debe ser un número internacional válido, con código de país.");
++        return JsonSerializer.Serialize(new IdentidadVisualEmpresaDto
++        {
++            Facebook = Red(dto.Facebook, "facebook.com"),
++            Instagram = Red(dto.Instagram, "instagram.com"),
++            WhatsApp = whatsapp.Length == 0 ? null : whatsapp,
++            Tema = dto.Tema is { } tema ? new TemaVisualDto
++            {
++                ColorPrimario = Color(tema.ColorPrimario),
++                ColorSecundario = Color(tema.ColorSecundario),
++                ColorAcento = Color(tema.ColorAcento),
++                FondoPrincipal = Color(tema.FondoPrincipal),
++                FondoTarjetas = Color(tema.FondoTarjetas),
++                MenuLateral = Color(tema.MenuLateral),
++                BarraSuperior = Color(tema.BarraSuperior),
++                Encabezados = Color(tema.Encabezados),
++                BotonesPrincipales = Color(tema.BotonesPrincipales),
++                TextoPrincipal = Color(tema.TextoPrincipal),
++                TextoSecundario = Color(tema.TextoSecundario),
++                ColorExito = Color(tema.ColorExito),
++                ColorAdvertencia = Color(tema.ColorAdvertencia),
++                ColorError = Color(tema.ColorError),
++                ColorInformacion = Color(tema.ColorInformacion),
++            } : null
++        });
++    }
++
++    public static TemaVisualDto CombinarTema(TemaVisualDto? tenant, TemaVisualDto plataforma) => new()
++    {
++        ColorPrimario = string.IsNullOrWhiteSpace(tenant?.ColorPrimario) ? plataforma.ColorPrimario : tenant!.ColorPrimario,
++        ColorSecundario = string.IsNullOrWhiteSpace(tenant?.ColorSecundario) ? plataforma.ColorSecundario : tenant!.ColorSecundario,
++        ColorAcento = string.IsNullOrWhiteSpace(tenant?.ColorAcento) ? plataforma.ColorAcento : tenant!.ColorAcento,
++        FondoPrincipal = string.IsNullOrWhiteSpace(tenant?.FondoPrincipal) ? plataforma.FondoPrincipal : tenant!.FondoPrincipal,
++        FondoTarjetas = string.IsNullOrWhiteSpace(tenant?.FondoTarjetas) ? plataforma.FondoTarjetas : tenant!.FondoTarjetas,
++        MenuLateral = string.IsNullOrWhiteSpace(tenant?.MenuLateral) ? plataforma.MenuLateral : tenant!.MenuLateral,
++        BarraSuperior = string.IsNullOrWhiteSpace(tenant?.BarraSuperior) ? plataforma.BarraSuperior : tenant!.BarraSuperior,
++        Encabezados = string.IsNullOrWhiteSpace(tenant?.Encabezados) ? plataforma.Encabezados : tenant!.Encabezados,
++        BotonesPrincipales = string.IsNullOrWhiteSpace(tenant?.BotonesPrincipales) ? plataforma.BotonesPrincipales : tenant!.BotonesPrincipales,
++        TextoPrincipal = string.IsNullOrWhiteSpace(tenant?.TextoPrincipal) ? plataforma.TextoPrincipal : tenant!.TextoPrincipal,
++        TextoSecundario = string.IsNullOrWhiteSpace(tenant?.TextoSecundario) ? plataforma.TextoSecundario : tenant!.TextoSecundario,
++        ColorExito = string.IsNullOrWhiteSpace(tenant?.ColorExito) ? plataforma.ColorExito : tenant!.ColorExito,
++        ColorAdvertencia = string.IsNullOrWhiteSpace(tenant?.ColorAdvertencia) ? plataforma.ColorAdvertencia : tenant!.ColorAdvertencia,
++        ColorError = string.IsNullOrWhiteSpace(tenant?.ColorError) ? plataforma.ColorError : tenant!.ColorError,
++        ColorInformacion = string.IsNullOrWhiteSpace(tenant?.ColorInformacion) ? plataforma.ColorInformacion : tenant!.ColorInformacion,
++        FechaActualizacion = plataforma.FechaActualizacion
++    };
++
++    private static string Color(string? input)
++    {
++        var value = input?.Trim() ?? string.Empty;
++        if (value.Length > 0 && !Regex.IsMatch(value, @"\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z"))
++            throw new BusinessRuleException("Los colores deben ser hexadecimales, por ejemplo #0369a1.");
++        return value;
++    }
++
++    private static string? Red(string? input, string dominio)
++    {
++        var value = input?.Trim();
++        if (string.IsNullOrEmpty(value)) return null;
++        if (value.Length > 500 || !Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
++            uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length != 0 ||
++            !(uri.IdnHost.Equals(dominio, StringComparison.OrdinalIgnoreCase) ||
++              uri.IdnHost.EndsWith("." + dominio, StringComparison.OrdinalIgnoreCase)))
++            throw new BusinessRuleException($"Introduce un enlace HTTPS de {dominio}.");
++        return uri.AbsoluteUri;
++    }
++}
+diff --git a/backend/src/Application/Services/TiendaBootstrapService.cs b/backend/src/Application/Services/TiendaBootstrapService.cs
+index 5fb18f9..fb4882f 100644
+--- a/backend/src/Application/Services/TiendaBootstrapService.cs
++++ b/backend/src/Application/Services/TiendaBootstrapService.cs
+@@ -14,6 +14,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+     private readonly IPublicStoreCache? _cache;
+     private readonly IPublicStoreTenantKeyProvider? _tenantKeyProvider;
+     private readonly ICategoriaGaleriaService? _galerias;
++    private readonly IEmpresaConfiguracionRepository? _configuracionesTenant;
+ 
+     public TiendaBootstrapService(
+         IEmpresaConfiguracionService empresaConfiguracion,
+@@ -23,7 +24,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+         IWhatsAppPublicoService whatsApp,
+         IPublicStoreCache? cache = null,
+         IPublicStoreTenantKeyProvider? tenantKeyProvider = null,
+-        ICategoriaGaleriaService? galerias = null)
++        ICategoriaGaleriaService? galerias = null,
++        IEmpresaConfiguracionRepository? configuracionesTenant = null)
+     {
+         _empresaConfiguracion = empresaConfiguracion;
+         _temaVisual = temaVisual;
+@@ -33,6 +35,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+         _cache = cache;
+         _tenantKeyProvider = tenantKeyProvider;
+         _galerias = galerias;
++        _configuracionesTenant = configuracionesTenant;
+     }
+ 
+     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
+@@ -45,7 +48,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+             PublicStoreCacheSegments.Identity,
+             "bootstrap-identity:v1",
+             PublicStoreCacheDurations.Identity,
+-            ObtenerIdentidadAsync,
++            ct => ObtenerIdentidadAsync(tenantKey, ct),
+             cancellationToken);
+ 
+         var tema = await CacheAsync(
+@@ -53,7 +56,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+             PublicStoreCacheSegments.Theme,
+             "bootstrap-theme:v1",
+             PublicStoreCacheDurations.Theme,
+-            _ => _temaVisual.GetAsync(),
++            async ct => IdentidadVisualEmpresaCodec.CombinarTema(
++                (await ObtenerIdentidadTenantAsync(tenantKey, ct))?.Tema, await _temaVisual.GetAsync()),
+             cancellationToken);
+ 
+         var categorias = await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
+@@ -76,11 +80,12 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+         return await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
+     }
+ 
+-    private async Task<TiendaIdentidadPublicaDto> ObtenerIdentidadAsync(CancellationToken cancellationToken)
++    private async Task<TiendaIdentidadPublicaDto> ObtenerIdentidadAsync(string? tenantKey, CancellationToken cancellationToken)
+     {
+         var configuracion = await _empresaConfiguracion.GetActivaAsync();
+         cancellationToken.ThrowIfCancellationRequested();
+ 
++        var identidadTenant = await ObtenerIdentidadTenantAsync(tenantKey, cancellationToken);
+         var whatsApp = string.IsNullOrWhiteSpace(configuracion.WhatsApp)
+             ? await _whatsApp.ObtenerAsync(cancellationToken)
+             : new WhatsAppPublicoDto(configuracion.WhatsApp.Trim(), true);
+@@ -91,7 +96,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+             Eslogan = configuracion.Eslogan,
+             Telefono = configuracion.Telefono,
+             Correo = configuracion.Correo,
+-            WhatsApp = whatsApp.Disponible ? whatsApp.NumeroTelefonoE164 : null,
++            WhatsApp = identidadTenant?.WhatsApp ?? (whatsApp.Disponible ? whatsApp.NumeroTelefonoE164 : null),
++            Facebook = identidadTenant?.Facebook,
++            Instagram = identidadTenant?.Instagram,
+             LogoUrl = configuracion.LogoUrl,
+             Moneda = configuracion.Moneda,
+             EncabezadoActivo = configuracion.EncabezadoActivo,
+@@ -104,6 +111,17 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
+         };
+     }
+ 
++    private async Task<IdentidadVisualEmpresaDto?> ObtenerIdentidadTenantAsync(string? tenantKey, CancellationToken cancellationToken)
++    {
++        if (_configuracionesTenant is null || tenantKey is null ||
++            !tenantKey.StartsWith("empresa:", StringComparison.Ordinal) ||
++            !int.TryParse(tenantKey["empresa:".Length..], out var empresaId) || empresaId <= 0)
++            return null;
++
++        var config = await _configuracionesTenant.GetTenantAsync(empresaId, cancellationToken);
++        return config?.EmpresaId == empresaId ? IdentidadVisualEmpresaCodec.Leer(config.IdentidadVisualJson) : null;
++    }
++
+     private async Task<List<CategoriaCatalogoPublicoDto>> ObtenerCategoriasCoreAsync(
+         string? tenantKey,
+         CancellationToken cancellationToken)
+diff --git a/backend/src/Domain/Entities/ConfigEmpresa.cs b/backend/src/Domain/Entities/ConfigEmpresa.cs
+index 664547d..d097f69 100644
+--- a/backend/src/Domain/Entities/ConfigEmpresa.cs
++++ b/backend/src/Domain/Entities/ConfigEmpresa.cs
+@@ -53,6 +53,7 @@ public sealed class ConfigEmpresa : AuditableEntity
+     /// <summary>
+     /// Token monotónico de concurrencia de aplicación.
+     /// </summary>
++    public string? IdentidadVisualJson { get; set; }
+     public long Version { get; set; } = 1;
+ 
+     public ICollection<PlantillaCorreoEmpresa> PlantillasCorreo { get; private set; } = new List<PlantillaCorreoEmpresa>();
+diff --git a/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs b/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
+index 194c373..4e80bcc 100644
+--- a/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
++++ b/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
+@@ -32,10 +32,27 @@ public static class CanonicalMySqlPhysicalContract
+         await QaDevolucionClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
+         await QaNotaCreditoClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
+         await QaTesoreriaP5PhysicalContract.AdoptFreshAsync(db, cancellationToken);
++        await AdoptFreshIdentidadVisualAsync(db, cancellationToken);
+         await SeedPaymentMethodsAsync(db, cancellationToken);
+         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
+     }
+ 
++    private static async Task AdoptFreshIdentidadVisualAsync(AppDbContext db, CancellationToken ct)
++    {
++        var exact = await db.Database.SqlQueryRaw<int>("""
++            SELECT CAST(COUNT(*) AS SIGNED) AS Value FROM INFORMATION_SCHEMA.COLUMNS
++            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ConfigEmpresas'
++              AND COLUMN_NAME='IdentidadVisualJson' AND COLUMN_TYPE='longtext'
++              AND IS_NULLABLE='YES' AND COLUMN_DEFAULT IS NULL
++            """).SingleAsync(ct);
++        var filas = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ConfigEmpresas").SingleAsync(ct);
++        if (exact != 1 || filas != 0)
++            throw new InvalidOperationException("No se reconoce identidad visual como parte de un esquema inicial no vacío o incompatible.");
++        await db.Database.ExecuteSqlRawAsync(
++            "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
++            new object[] { "20261222170500_QaIdentidadVisualEmpresa", "10.0.12" }, ct);
++    }
++
+     public static async Task VerifyAsync(
+         AppDbContext db,
+         CancellationToken cancellationToken = default)
+diff --git a/backend/src/Infrastructure/Persistence/Configurations/ConfigEmpresaConfiguration.cs b/backend/src/Infrastructure/Persistence/Configurations/ConfigEmpresaConfiguration.cs
+index c26a46d..f5db23d 100644
+--- a/backend/src/Infrastructure/Persistence/Configurations/ConfigEmpresaConfiguration.cs
++++ b/backend/src/Infrastructure/Persistence/Configurations/ConfigEmpresaConfiguration.cs
+@@ -55,6 +55,8 @@ public sealed class ConfigEmpresaConfiguration : IEntityTypeConfiguration<Config
+         builder.Property(x => x.CorreoSecretoReferencia)
+             .HasMaxLength(500);
+ 
++        builder.Property(x => x.IdentidadVisualJson).HasColumnType("longtext");
++
+         builder.Property(x => x.Version)
+             .HasDefaultValue(1L)
+             .IsConcurrencyToken();
+diff --git a/backend/src/Infrastructure.Migrations/Migrations/20261222170500_QaIdentidadVisualEmpresa.cs b/backend/src/Infrastructure.Migrations/Migrations/20261222170500_QaIdentidadVisualEmpresa.cs
+new file mode 100644
+index 0000000..9d8c15e
+--- /dev/null
++++ b/backend/src/Infrastructure.Migrations/Migrations/20261222170500_QaIdentidadVisualEmpresa.cs
+@@ -0,0 +1,17 @@
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Solqaryn.Infrastructure.Persistence;
++
++namespace Solqaryn.Infrastructure.Migrations.Oracle;
++
++[DbContext(typeof(AppDbContext))]
++[Migration("20261222170500_QaIdentidadVisualEmpresa")]
++public sealed class QaIdentidadVisualEmpresa : Migration
++{
++    protected override void Up(MigrationBuilder migrationBuilder) =>
++        migrationBuilder.AddColumn<string>(
++            name: "IdentidadVisualJson", table: "ConfigEmpresas", type: "longtext", nullable: true);
++
++    protected override void Down(MigrationBuilder migrationBuilder) =>
++        migrationBuilder.DropColumn(name: "IdentidadVisualJson", table: "ConfigEmpresas");
++}
+diff --git a/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs b/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+index 08eed8e..e97c3c0 100644
+--- a/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
++++ b/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+@@ -2126,6 +2126,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
+                         .HasColumnType("varchar(3)")
+                         .HasDefaultValue("HNL");
+ 
++                    b.Property<string>("IdentidadVisualJson")
++                        .HasColumnType("longtext");
++
+                     b.Property<long>("Version")
+                         .IsConcurrencyToken()
+                         .ValueGeneratedOnAdd()
+diff --git a/backend/tests/Solqaryn.Tests/QaIdentidadVisualEmpresaTests.cs b/backend/tests/Solqaryn.Tests/QaIdentidadVisualEmpresaTests.cs
+new file mode 100644
+index 0000000..c062136
+--- /dev/null
++++ b/backend/tests/Solqaryn.Tests/QaIdentidadVisualEmpresaTests.cs
+@@ -0,0 +1,118 @@
++using Microsoft.AspNetCore.Mvc;
++using Moq;
++using Solqaryn.API.Controllers;
++using Solqaryn.Application.Interfaces;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using MySql.EntityFrameworkCore.Extensions;
++using Solqaryn.Application.DTOs;
++using Solqaryn.Application.Exceptions;
++using Solqaryn.Application.Services;
++using Solqaryn.Domain.Entities;
++using Solqaryn.Infrastructure.Persistence;
++using Solqaryn.Infrastructure.Repositories;
++using Xunit;
++
++namespace Solqaryn.Tests;
++
++public sealed class QaIdentidadVisualEmpresaTests
++{
++    [Fact]
++    public void Normaliza_redes_y_colores_cuando_son_publicos_y_validos()
++    {
++        var identidad = IdentidadVisualEmpresaCodec.Leer(IdentidadVisualEmpresaCodec.Guardar(new()
++        {
++            Facebook = "https://www.facebook.com/qa-empresa",
++            Instagram = "https://www.instagram.com/qa-empresa/",
++            WhatsApp = "+504 0000-0000",
++            Tema = new TemaVisualDto { ColorPrimario = "#112233" }
++        }))!;
++        Assert.Equal("+50400000000", identidad.WhatsApp);
++        var basePlataforma = new TemaVisualDto { ColorPrimario = "#FFFFFF", BarraSuperior = "#123456" };
++        var tema = IdentidadVisualEmpresaCodec.CombinarTema(identidad.Tema, basePlataforma);
++        Assert.Equal("#112233", tema.ColorPrimario);
++        Assert.Equal("#123456", tema.BarraSuperior);
++        Assert.Equal("#FFFFFF", basePlataforma.ColorPrimario);
++    }
++
++    [Fact]
++    public void Rechaza_datos_no_validos_sin_convertirlos_en_configuracion()
++    {
++        Assert.Throws<BusinessRuleException>(() => IdentidadVisualEmpresaCodec.Guardar(new() { Facebook = "https://otro.invalid/qa" }));
++        Assert.Throws<BusinessRuleException>(() => IdentidadVisualEmpresaCodec.Guardar(new() { WhatsApp = "97227403" }));
++        Assert.Throws<BusinessRuleException>(() => IdentidadVisualEmpresaCodec.Guardar(new() { Tema = new TemaVisualDto { BarraSuperior = "rojo" } }));
++    }
++
++    [Fact]
++    public async Task Tema_de_otra_empresa_se_rechaza_antes_de_leer_configuracion()
++    {
++        var alcance = new Mock<IUsuarioScopeService>();
++        alcance.Setup(x => x.ObtenerActualAsync(2, It.IsAny<CancellationToken>()))
++            .ReturnsAsync((UsuarioTenantScopeActual?)null);
++        var config = new Mock<IEmpresaConfiguracionRepository>(MockBehavior.Strict);
++        var tema = new Mock<ITemaVisualService>(MockBehavior.Strict);
++        var endpoint = new TenantContextController(alcance.Object);
++        Assert.IsType<ForbidResult>(await endpoint.ObtenerTema(2, config.Object, tema.Object, default));
++        config.Verify(x => x.GetTenantAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
++    }
++
++    [Fact, Trait("Category","Integration")]
++    public async Task Migracion_aditiva_preserva_empresas_y_sus_paletas_separadas()
++    {
++        var options = new DbContextOptionsBuilder<AppDbContext>()
++            .UseMySQL($"Server=localhost;Port=3306;Database=test_qa_identidad_{Guid.NewGuid():N};User=root;Password=root;",
++                mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
++        try
++        {
++            await using var db = new AppDbContext(options);
++            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
++            const string anterior = "20261220154434_QaTesoreriaP5";
++            const string actual = "20261222170500_QaIdentidadVisualEmpresa";
++            var a = new Empresa("Empresa A QA identidad");
++            var b = new Empresa("Empresa B QA identidad");
++            db.AddRange(a, b);
++            await db.SaveChangesAsync();
++            db.AddRange(new ConfigEmpresa(a.Id) { Moneda = "HNL", Version = 2 },
++                new ConfigEmpresa(b.Id) { Moneda = "USD", Version = 3 });
++            await db.SaveChangesAsync();
++            var migrator = db.GetService<IMigrator>();
++            await migrator.MigrateAsync(anterior);
++            await migrator.MigrateAsync(actual);
++            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
++            db.ChangeTracker.Clear();
++            var repository = new EmpresaConfiguracionRepository(db);
++            var configA = (await repository.GetTenantAsync(a.Id))!;
++            var configB = (await repository.GetTenantAsync(b.Id))!;
++            Assert.Equal("HNL", configA.Moneda);
++            Assert.Equal("USD", configB.Moneda);
++            Assert.Equal(2L, configA.Version);
++            Assert.Equal(3L, configB.Version);
++            Assert.Null(configA.IdentidadVisualJson);
++            Assert.Null(configB.IdentidadVisualJson);
++            configA.IdentidadVisualJson = IdentidadVisualEmpresaCodec.Guardar(new() {
++                Facebook = "https://www.facebook.com/qa-a",
++                Tema = new TemaVisualDto { ColorPrimario = "#112233" }
++            });
++            configB.IdentidadVisualJson = IdentidadVisualEmpresaCodec.Guardar(new() {
++                Instagram = "https://www.instagram.com/qa-b/",
++                Tema = new TemaVisualDto { ColorPrimario = "#445566" }
++            });
++            configA.Version++;
++            configB.Version++;
++            await db.SaveChangesAsync();
++            db.ChangeTracker.Clear();
++            var marcaA = IdentidadVisualEmpresaCodec.Leer((await repository.GetTenantAsync(a.Id))!.IdentidadVisualJson)!;
++            var marcaB = IdentidadVisualEmpresaCodec.Leer((await repository.GetTenantAsync(b.Id))!.IdentidadVisualJson)!;
++            Assert.Equal("#112233", marcaA.Tema!.ColorPrimario);
++            Assert.Equal("#445566", marcaB.Tema!.ColorPrimario);
++            Assert.Null(marcaA.Instagram);
++            Assert.Null(marcaB.Facebook);
++        }
++        finally
++        {
++            await using var cleanup = new AppDbContext(options);
++            await cleanup.Database.EnsureDeletedAsync();
++        }
++    }
++}
+diff --git a/backend/tools/Solqaryn.DatabaseBootstrap/Program.cs b/backend/tools/Solqaryn.DatabaseBootstrap/Program.cs
+index ec6bf40..05096d2 100644
+--- a/backend/tools/Solqaryn.DatabaseBootstrap/Program.cs
++++ b/backend/tools/Solqaryn.DatabaseBootstrap/Program.cs
+@@ -129,6 +129,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
+     throw new InvalidOperationException("Trazabilidad comercial requiere la migración QA exacta autorizada, no adopción genérica.");
+ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains("20261220154434_QaTesoreriaP5"))
+     throw new InvalidOperationException("Tesorería P5 requiere migración QA exacta autorizada, no adopción genérica.");
++if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains("20261222170500_QaIdentidadVisualEmpresa"))
++    throw new InvalidOperationException("La identidad visual requiere el flujo autorizado de migración QA; no se aplica por adopción genérica.");
+ await db.Database.MigrateAsync();
+ await db.Database.OpenConnectionAsync();
+ 
+diff --git a/frontend/src/app/app.component.ts b/frontend/src/app/app.component.ts
+index b1bc7f6..13b5196 100644
+--- a/frontend/src/app/app.component.ts
++++ b/frontend/src/app/app.component.ts
+@@ -186,9 +186,14 @@ export class AppComponent implements OnDestroy {
+     this.sessionActivity.cerrarManual();
+   }
+ 
++  private revisionTemaRuta = 0;
++
+   private aplicarContextoRuta(url: string): void {
++    const revision = ++this.revisionTemaRuta;
+     if (this.esRutaTienda(url)) {
++      this.themeApplier.aplicarTemaPlataforma();
+       this.tiendaIdentidad.cargar().subscribe((bootstrap) => {
++        if (revision !== this.revisionTemaRuta) return;
+         if (bootstrap) this.themeApplier.aplicar(bootstrap.tema);
+         else this.themeApplier.aplicarTemaGuardado();
+         this.seo.aplicarRuta(url, this.tiendaIdentidad.config().nombreComercial || 'Tienda');
+@@ -197,7 +202,7 @@ export class AppComponent implements OnDestroy {
+     }
+ 
+     if (this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
+-      this.themeApplier.aplicarTemaGuardado();
++      this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
+       this.identidad.cargar().subscribe();
+     } else {
+       this.themeApplier.aplicarTemaPlataforma();
+diff --git a/frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts b/frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts
+index 3931095..fbec19b 100644
+--- a/frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts
++++ b/frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts
+@@ -1,3 +1,5 @@
++import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
++import { ThemeApplierService } from '../../services/theme-applier.service';
+ import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
+ 
+ import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
+@@ -75,6 +77,21 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
+             </div>
+           </div>
+ 
++          <h3>Redes sociales y WhatsApp</h3>
++          <p class="hint">Datos públicos de esta empresa. Guardar el número no abre WhatsApp ni envía mensajes.</p>
++          <div class="grid">
++            <mat-form-field appearance="outline"><mat-label>Facebook</mat-label><input matInput type="url" formControlName="facebook" maxlength="500" placeholder="https://www.facebook.com/…"></mat-form-field>
++            <mat-form-field appearance="outline"><mat-label>Instagram</mat-label><input matInput type="url" formControlName="instagram" maxlength="500" placeholder="https://www.instagram.com/…"></mat-form-field>
++            <mat-form-field appearance="outline"><mat-label>WhatsApp de la empresa</mat-label><input matInput type="tel" formControlName="whatsApp" maxlength="25" placeholder="+504…"></mat-form-field>
++          </div>
++          <h3>Colores del sistema para esta empresa</h3>
++          <p class="hint">Usa un color hexadecimal (por ejemplo, #0369a1). Deja en blanco los que deben seguir usando el tema predeterminado.</p>
++          <div class="grid" formGroupName="tema">
++            @for (campo of camposTema; track campo.clave) {
++              <mat-form-field appearance="outline"><mat-label>{{ campo.etiqueta }}</mat-label><input matInput [formControlName]="campo.clave" maxlength="7" placeholder="#0369a1"><mat-error>Introduce un color hexadecimal válido.</mat-error></mat-form-field>
++            }
++          </div>
++
+           <h3>Localización y moneda</h3>
+           <div class="grid">
+             <mat-form-field appearance="outline"><mat-label>Moneda ISO</mat-label><input matInput formControlName="moneda" maxlength="3"><mat-error>Usa un código ISO de 3 letras.</mat-error></mat-form-field>
+@@ -142,6 +159,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+   private readonly permisos = inject(PermisosRuntimeService);
+   private readonly empresaService = inject(EmpresaConfiguracionService);
+   private readonly snackBar = inject(MatSnackBar);
++  private readonly tema = inject(ThemeApplierService);
++  readonly camposTema = CAMPOS_TEMA;
+   private readonly destroyRef = inject(DestroyRef);
+ 
+   readonly empresaId = this.tenant.empresaIdVerificada;
+@@ -174,7 +193,27 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+     impuestosJson: ['{}', Validators.required],
+     emisionJson: ['{}', Validators.required],
+     correoRemitente: ['', Validators.email],
+-    correoNombreRemitente: ['', Validators.maxLength(200)]
++    correoNombreRemitente: ['', Validators.maxLength(200)],
++    facebook: ['', Validators.maxLength(500)],
++    instagram: ['', Validators.maxLength(500)],
++    whatsApp: ['', Validators.maxLength(25)],
++    tema: this.fb.nonNullable.group({
++      colorPrimario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      colorSecundario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      colorAcento: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      fondoPrincipal: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      fondoTarjetas: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      menuLateral: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      barraSuperior: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      encabezados: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      botonesPrincipales: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      textoPrincipal: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      textoSecundario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      colorExito: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      colorAdvertencia: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      colorError: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++      colorInformacion: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
++    })
+   });
+ 
+   private readonly tenantWatcher = effect(() => {
+@@ -258,7 +297,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+       impuestosJson: config.impuestosJson || '{}',
+       emisionJson: config.emisionJson || '{}',
+       correoRemitente: config.correoRemitente ?? '',
+-      correoNombreRemitente: config.correoNombreRemitente ?? ''
++      correoNombreRemitente: config.correoNombreRemitente ?? '',
++      facebook: config.identidadVisual?.facebook ?? '',
++      instagram: config.identidadVisual?.instagram ?? '',
++      whatsApp: config.identidadVisual?.whatsApp ?? '',
++      tema: config.identidadVisual?.tema ?? {}
+     });
+     this.contextoAplicado.set(contexto);
+     this.conflict.set(false);
+@@ -289,6 +332,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+           return;
+         }
+ 
++        this.tema.aplicarTemaGuardado(contexto.empresaId);
+         this.snackBar.open(mensaje, 'Cerrar', { duration: 4000 });
+       },
+       error: err => {
+@@ -308,7 +352,15 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+     if (!this.jsonValido('impuestosJson') || !this.jsonValido('emisionJson')) return;
+     const value = this.form.getRawValue();
+     if (!value.nombre?.trim() || !value.zonaHoraria?.trim()) return;
++    const visualModificado = this.form.controls.facebook.dirty || this.form.controls.instagram.dirty ||
++      this.form.controls.whatsApp.dirty || this.form.controls.tema.dirty;
+     this.mutar(contexto, this.empresaService.updateTenant(contexto.empresaId, {
++      ...(visualModificado ? { identidadVisual: {
++        facebook: value.facebook?.trim() || null,
++        instagram: value.instagram?.trim() || null,
++        whatsApp: value.whatsApp?.trim() || null,
++        tema: value.tema
++      } } : {}),
+       nombre: value.nombre.trim(),
+       rtn: value.rtn?.trim() || null,
+       direccion: value.direccion?.trim() || null,
+diff --git a/frontend/src/app/features/storefront/storefront-identidad.service.ts b/frontend/src/app/features/storefront/storefront-identidad.service.ts
+index 8bf6c18..d5bce11 100644
+--- a/frontend/src/app/features/storefront/storefront-identidad.service.ts
++++ b/frontend/src/app/features/storefront/storefront-identidad.service.ts
+@@ -81,6 +81,8 @@ export class StorefrontIdentidadService {
+       ...STORE_DEFAULT_CONFIG,
+       ...bootstrap.identidad,
+       whatsApp: bootstrap.identidad.whatsApp || undefined,
++      facebook: bootstrap.identidad.facebook || undefined,
++      instagram: bootstrap.identidad.instagram || undefined,
+       logoUrl: bootstrap.identidad.logoUrl || undefined,
+       telefono: bootstrap.identidad.telefono || undefined,
+       correo: bootstrap.identidad.correo || undefined,
+diff --git a/frontend/src/app/features/storefront/storefront.component.html b/frontend/src/app/features/storefront/storefront.component.html
+index 73c6a6f..b320858 100644
+--- a/frontend/src/app/features/storefront/storefront.component.html
++++ b/frontend/src/app/features/storefront/storefront.component.html
+@@ -214,7 +214,10 @@
+     <footer class="store-footer">
+       <div class="container footer-grid">
+         <div><strong>{{ (identidad.config().nombreComercial || 'Tienda') }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
+-        <div><b>Tienda</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a href="#contacto">Contacto</a></div>
++        <div><b>Tienda</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a href="#contacto">Contacto</a>
++          @if (identidad.config().facebook; as facebook) { <a [href]="facebook" target="_blank" rel="noopener noreferrer">Facebook</a> }
++          @if (identidad.config().instagram; as instagram) { <a [href]="instagram" target="_blank" rel="noopener noreferrer">Instagram</a> }
++        </div>
+         <div><b>Compra</b><a [href]="enlaces.carrito">Carrito</a>@if (permiteWhatsapp()) { <span>WhatsApp habilitado como canal de contacto</span> } @if (permiteTarjeta()) { <span>Tarjeta sujeta a configuración segura</span> }</div>
+       </div>
+       <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>
+diff --git a/frontend/src/app/features/storefront/storefront.models.ts b/frontend/src/app/features/storefront/storefront.models.ts
+index 6c8d004..cf569a7 100644
+--- a/frontend/src/app/features/storefront/storefront.models.ts
++++ b/frontend/src/app/features/storefront/storefront.models.ts
+@@ -108,6 +108,8 @@ export interface TiendaIdentidadPublica {
+   eslogan: string;
+   telefono?: string | null;
+   correo?: string | null;
++  facebook?: string | null;
++  instagram?: string | null;
+   whatsApp?: string | null;
+   logoUrl?: string | null;
+   moneda: string;
+diff --git a/frontend/src/app/services/empresa-configuracion.service.ts b/frontend/src/app/services/empresa-configuracion.service.ts
+index 392e3aa..3f664fe 100644
+--- a/frontend/src/app/services/empresa-configuracion.service.ts
++++ b/frontend/src/app/services/empresa-configuracion.service.ts
+@@ -1,3 +1,4 @@
++import { TemaVisual } from '../core/models/tema-visual.model';
+ import { Injectable } from '@angular/core';
+ import { HttpClient } from '@angular/common/http';
+ import { Observable } from 'rxjs';
+@@ -25,7 +26,15 @@ export interface PlantillaCorreoEmpresa {
+   activa: boolean;
+ }
+ 
++export interface IdentidadVisualEmpresa {
++  facebook?: string | null;
++  instagram?: string | null;
++  whatsApp?: string | null;
++  tema?: Partial<TemaVisual> | null;
++}
++
+ export interface ConfigEmpresaTenant {
++  identidadVisual?: IdentidadVisualEmpresa | null;
+   empresaId: number;
+   nombre: string;
+   rtn?: string | null;
+@@ -43,6 +52,7 @@ export interface ConfigEmpresaTenant {
+ }
+ 
+ export interface ActualizarConfigEmpresaTenant {
++  identidadVisual?: IdentidadVisualEmpresa;
+   nombre: string;
+   rtn?: string | null;
+   direccion?: string | null;
+diff --git a/frontend/src/app/services/tema-visual.service.ts b/frontend/src/app/services/tema-visual.service.ts
+index 588aa46..684f068 100644
+--- a/frontend/src/app/services/tema-visual.service.ts
++++ b/frontend/src/app/services/tema-visual.service.ts
+@@ -15,6 +15,10 @@ export class TemaVisualService {
+     return this.http.get<ApiResponse<TemaVisual>>(this.apiUrl);
+   }
+ 
++  getEmpresa(empresaId: number): Observable<ApiResponse<TemaVisual>> {
++    return this.http.get<ApiResponse<TemaVisual>>(`${environment.apiUrl}/tenant-context/${empresaId}/tema`);
++  }
++
+   update(tema: TemaVisual): Observable<ApiResponse<TemaVisual>> {
+     return this.http.put<ApiResponse<TemaVisual>>(this.apiUrl, tema);
+   }
+diff --git a/frontend/src/app/services/theme-applier.service.spec.ts b/frontend/src/app/services/theme-applier.service.spec.ts
+index 2ecf37a..ac147ec 100644
+--- a/frontend/src/app/services/theme-applier.service.spec.ts
++++ b/frontend/src/app/services/theme-applier.service.spec.ts
+@@ -100,4 +100,21 @@ describe('QA — contrato visual empresarial', () => {
+     solicitudes[0].next({ ...respuesta({ ...tema, fondoTarjetas: '#eeeeee' }), success: false });
+     expect(token('--color-surface')).toBe(tema.fondoTarjetas);
+   });
++  it('limpia el tema al cambiar de empresa e ignora una respuesta anterior tardía', () => {
++    const a = new Subject<ApiResponse<TemaVisual>>();
++    const b = new Subject<ApiResponse<TemaVisual>>();
++    const request = { getEmpresa: (id: number) => id === 1 ? a : b };
++    applier = new ThemeApplierService(request as unknown as TemaVisualService, contraste);
++    applier.aplicarTemaGuardado(1);
++    a.next(respuesta(tema));
++    expect(token('--color-primary')).toBe(tema.colorPrimario);
++    applier.aplicarTemaGuardado(2);
++    expect(token('--color-primary')).toBe('');
++    b.next(respuesta({ ...tema, colorPrimario: '#224466' }));
++    a.next(respuesta({ ...tema, colorPrimario: '#993311' }));
++    expect(token('--color-primary')).toBe('#224466');
++    applier.aplicarTemaPlataforma();
++    expect(token('--color-primary')).toBe('');
++  });
++
+ });
+diff --git a/frontend/src/app/services/theme-applier.service.ts b/frontend/src/app/services/theme-applier.service.ts
+index f0ae1a3..b006592 100644
+--- a/frontend/src/app/services/theme-applier.service.ts
++++ b/frontend/src/app/services/theme-applier.service.ts
+@@ -6,14 +6,18 @@ import { ColorContrastService } from './color-contrast.service';
+ @Injectable({ providedIn: 'root' })
+ export class ThemeApplierService {
+   private revision = 0;
++  private empresaTema: number | null = null;
+   constructor(
+     private temaVisualService: TemaVisualService,
+     private colorContrast: ColorContrastService
+   ) {}
+ 
+-  aplicarTemaGuardado(): void {
++  aplicarTemaGuardado(empresaId?: number): void {
++    const objetivo = empresaId ?? null;
++    if (this.empresaTema !== objetivo) this.aplicarTemaPlataforma();
++    this.empresaTema = objetivo;
+     const revision = ++this.revision;
+-    this.temaVisualService.get().subscribe({
++    (empresaId ? this.temaVisualService.getEmpresa(empresaId) : this.temaVisualService.get()).subscribe({
+       next: (res) => {
+         if (revision === this.revision && res.success && res.data) this.aplicar(res.data);
+       },
+@@ -25,6 +29,7 @@ export class ThemeApplierService {
+ 
+   aplicarTemaPlataforma(): void {
+     ++this.revision;
++    this.empresaTema = null;
+     const root = document.documentElement;
+     for (const campo of CAMPOS_TEMA) root.style.removeProperty(campo.variableCss);
+     for (const variable of [
