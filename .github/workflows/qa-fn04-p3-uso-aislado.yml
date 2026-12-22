@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'c8aa6cb3e49aa79b80350875868e8968f9e2cad4'
+          test "$(git rev-parse HEAD^)" = '9120146a712a980151dc6dfa5d36c24b8ea17667'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p3-uso-aislado.yml')"
@@ -190,7 +190,7 @@ jobs:
           for tenant in (A,B):
               assert good('/tenant-context/'+str(tenant),token=token,tenant=tenant)['empresaId']==tenant
           print('QA_FN02_P6_MEMBRESIAS_A_B=PASS',flush=True)
-          
+
           def seed(tenant, mark):
               assert tenant in (A,B) and re.fullmatch(r"[A-Z0-9]+",mark)
               assert int(sql(f"SELECT COUNT(*) FROM Empresas WHERE Id={tenant} AND BINARY Nombre='{('QA-FN02-P6-AISLADO-A' if tenant==A else 'QA-FN02-P6-AISLADO-B')}' AND Activa=1;"))==1
@@ -222,25 +222,25 @@ jobs:
               SELECT @cliente,@p,@v,@w;""").split("\t")
               assert len(data) == 4 and all(v.isdigit() and int(v) > 0 for v in data), "Fixture incompleto"
               return tuple(map(int, data))
-          
-          
+
+
           from concurrent.futures import ThreadPoolExecutor
           from threading import Barrier
           import time
-          
+
           def call(path, verb='GET', body=None, tenant=A):
               return req(path,verb,body,token,tenant)
-          
+
           def ok(path,verb='GET',body=None,tenant=A):
               return good(path,verb,body,token,tenant)
-          
+
           def post(path,body,tenant=A):
               return ok(path,'POST',body,tenant)
-          
+
           def acct(code,t,tenant=A,enabled=True,moves=True,parent=None):
               body={'codigo':code,'nombre':code,'tipo':t,'activa':enabled,'aceptaMovimientos':moves,'cuentaPadreId':parent}
               return post('/cuentas-contables',body,tenant)['id'],body
-          
+
           def check(name,f):
               try:
                   f()
@@ -249,7 +249,7 @@ jobs:
               except Exception as e:
                   print('P3 '+name+' FAIL '+str(e)[:220],flush=True)
                   return False
-          
+
           root,_=acct('P3ROOT',1,moves=False)
           cash,body=acct('P3CASH',1,parent=root)
           income,expense_body=acct('P3INCOME',4)
