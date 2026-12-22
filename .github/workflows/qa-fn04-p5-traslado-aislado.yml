@@ -1,0 +1,228 @@
+name: QA-FN-04 P5 - Traslado interno aislado
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn04-p5-traslado-aislado.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+jobs:
+  local:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Contabilidad estandar - backend, MySQL y aislamiento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI" = true
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW" = 'QA-FN-04 P5 - Traslado interno aislado'
+          echo QA_LOTE20_INVOCATION=PASS
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '894563efd547e41f7c76d1820172c360264d165f'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p5-traslado-aislado.yml')"
+          echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          echo QA_LOTE20_ORACLE_MODEL_PARITY=PASS
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Comprobar traslado neto y reversión
+        env:
+          P6_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          python3 - <<'PY'
+          import os, json, re, subprocess, urllib.request, urllib.error
+          from decimal import Decimal
+          api = 'http://127.0.0.1:5005'
+          def req(path,verb='GET',body=None,token=None,tenant=None):
+              headers={'Accept':'application/json','X-Empresa-Id':str(A if tenant is None else tenant)}
+              if token: headers['Authorization']='Bearer '+token
+              if body is not None: headers['Content-Type']='application/json'
+              rq=urllib.request.Request(api+path,None if body is None else json.dumps(body).encode(),headers,method=verb)
+              try:
+                  with urllib.request.urlopen(rq,timeout=30) as r:
+                      raw=r.read()
+                      return r.status,json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raw=e.read()
+                  return e.code,json.loads(raw) if raw else {}
+          def good(path,verb='GET',body=None,token=None,tenant=None):
+              status,j=req(path,verb,body,token,tenant)
+              assert status in (200,201), f'{verb} {path}: HTTP {status} {j.get("message","")[:140]}'
+              assert j.get('success') is True, f'{verb} {path}'
+              return j.get('data')
+          container=os.environ['P6_MYSQL_CONTAINER']
+          assert re.fullmatch(r'[0-9a-f]{64}',container)
+          def sql(statement):
+              return subprocess.check_output(['docker','exec','-i','-e','MYSQL_PWD=qa-local-fixture-only',container,'mysql',
+                  '--protocol=tcp','-h','127.0.0.1','-uroot','--batch','--skip-column-names','solqaryn_qa_route_audit'],
+                  input=statement,text=True,timeout=25).strip()
+          assert sql("SELECT CONCAT(DATABASE(), ':', SUBSTRING_INDEX(CURRENT_USER(), '@', 1));")=='solqaryn_qa_route_audit:root'
+          def empresa(suffix):
+              nombre='QA-FN02-P6-AISLADO-'+suffix
+              sql(f"""START TRANSACTION;
+              INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion)
+              VALUES ('{nombre}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+              SET @empresa=LAST_INSERT_ID();
+              INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+              SELECT u.Id,@empresa,u.RolId,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+              FROM Usuarios u WHERE u.NombreUsuario='e2e_admin' AND u.Activo=1;
+              COMMIT;""")
+              return int(sql(f"SELECT Id FROM Empresas WHERE BINARY Nombre='{nombre}';"))
+          A,B=empresa('A'),empresa('B')
+          assert A>0 and B>0 and A!=B
+          token=good('/auth/login','POST',{'nombreUsuario':os.environ['PHASE7_ADMIN_USERNAME'],'password':os.environ['PHASE7_ADMIN_PASSWORD']})['token']
+          for tenant in (A,B):
+              assert good('/tenant-context/'+str(tenant),token=token,tenant=tenant)['empresaId']==tenant
+          print('QA_FN02_P6_MEMBRESIAS_A_B=PASS',flush=True)
+          def alta(path,payload,tenant=A): return good(path,'POST',payload,token,tenant)
+          def get(path,tenant=A): return good(path,token=token,tenant=tenant)
+          def count(statement): return int(sql(statement))
+          def tot(data): return {x['etiqueta']:Decimal(str(x['valor'])) for x in data['totales']}
+          def report(kind,desde,hasta,e=A): return get(f'/estados-financieros/{kind}?fechaDesde={desde}&fechaHasta={hasta}',e)
+          # Ejemplo real de traslado por API, con caja y banco exclusivamente sintéticos.
+          from datetime import datetime, timezone, timedelta
+          from uuid import uuid4
+          sql("INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('QAP5','Banco ficticio P5',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
+          banco=count("SELECT Id FROM Bancos WHERE Codigo='QAP5';")
+          def objeto(path,d,e):
+              status,r=req(path,'POST',d,token,e)
+              assert status in (200,201),(path,status,r.get('message'))
+              return r.get('data',r)
+          cuenta=int(objeto('/cuentas-bancarias',{'bancoId':banco,'nombre':'Banco sintético P5','numeroCuenta':'QAP5CAJA','moneda':'HNL','saldoInicial':300},B)['id'])
+          caja=int(alta('/cajas',{'nombre':'Caja sintética P5'},B)['id'])
+          alta(f'/cajas/{caja}/activar',{},B)
+          turno=int(alta(f'/cajas/{caja}/sesiones',{'fondoInicial':100},B)['id'])
+          alta(f'/cajas/sesiones/{turno}/operaciones',{},B)
+          desde=(datetime.now(timezone.utc)-timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
+          hasta=(datetime.now(timezone.utc)+timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
+          previo=tot(report(6,desde,hasta,B))
+          movimiento={'cajaSesionId':turno,'cuentaId':cuenta,'haciaBanco':True,'monto':30,'referencia':'QAP5 traslado sin comisión','clave':str(uuid4())}
+          objeto('/operaciones-bancarias/traslados-caja',movimiento,B)
+          ids=sql(f"SELECT Id,TrasladoCajaMovimientoId FROM MovimientosFinancieros WHERE EmpresaId={B} AND ReferenciaId={cuenta} AND TrasladoCajaMovimientoId IS NOT NULL AND Monto=30;").split('\t')
+          assert len(ids)==2 and all(v.isdigit() for v in ids)
+          mov,mc=map(int,ids)
+          assert get(f'/cajas/sesiones/{turno}',B)['saldoEsperado']==70
+          assert Decimal(sql(f"SELECT (SELECT SaldoInicial FROM CuentasBancarias WHERE EmpresaId={B} AND Id={cuenta})+COALESCE(SUM(CASE Tipo WHEN 'Ingreso' THEN Monto WHEN 'Egreso' THEN -Monto ELSE 0 END),0) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ModuloOrigen='Bancos' AND ReferenciaId={cuenta} AND Estado='Pagado';"))==330
+          despues=tot(report(6,desde,hasta,B))
+          delta=despues['Flujo Neto']-previo['Flujo Neto']
+          print(f'QA_FN04_P5_TRASLADO caja=70 banco=330 banco_mov={mov} caja_mov={mc} variacion_flujo_neto={delta}',flush=True)
+          status,j=req(f'/operaciones-bancarias/traslados-caja/{mov}/anular','POST',{'motivo':'QA P5 reversión de traslado'},token,B)
+          assert status in (200,204),(status,j.get('message'))
+          assert get(f'/cajas/sesiones/{turno}',B)['saldoEsperado']==100
+          assert Decimal(sql(f"SELECT (SELECT SaldoInicial FROM CuentasBancarias WHERE EmpresaId={B} AND Id={cuenta})+COALESCE(SUM(CASE Tipo WHEN 'Ingreso' THEN Monto WHEN 'Egreso' THEN -Monto ELSE 0 END),0) FROM MovimientosFinancieros WHERE EmpresaId={B} AND ModuloOrigen='Bancos' AND ReferenciaId={cuenta} AND Estado='Pagado';"))==300
+          assert tot(report(6,desde,hasta,B))==previo
+          assert delta==0,'El traslado interno alteró el flujo consolidado'
+          print('QA_FN04_P5_FLUJO_CONSOLIDADO=PASS',flush=True)
+          PY
