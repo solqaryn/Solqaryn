@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b732da1c465ccefebc995620a92a8e7cdce11a3e' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'afe8fc1ce778b394f548ea22fd4fc7b9015d3bfc' && github.run_attempt == 1
     name: Navegador, conflicto fiscal y respuesta perdida tras commit
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -230,27 +230,27 @@ jobs:
             for(const [field,value] of Object.entries({nombre:'QA navegador recuperación',correo:'qa-navegador-p3@example.invalid',telefono:'00000000',departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}))
               await page.locator('[formcontrolname="'+field+'"]').fill(value);
             async function quote(){const r=page.waitForResponse(rr=>post(rr,checkoutRoute));await page.getByRole('button',{name:'Actualizar costo de envío'}).click();return data(await r,'cotización');}
-            async function ensureRegister(){const start=page.getByRole('button',{name:'Preparar pedido por WhatsApp'});if(await start.isVisible())await start.click();const btn=page.getByRole('button',{name:'Registrar pedido',exact:true});await expect(btn).toBeEnabled();return btn;}
+            async function ensureRegister(){const start=page.getByRole('button',{name:'Preparar pedido por WhatsApp'});const btn=page.getByRole('button',{name:'Registrar pedido',exact:true});await expect(start.or(btn)).toBeVisible({timeout:15000});if(await start.isVisible())await start.click();await expect(btn).toBeEnabled({timeout:15000});return btn;}
             function checkQuote(q,tax,total){assert.equal(q.lineas.length,1);assert.equal(q.lineas[0].productoVarianteId,variant);assert.equal(money(q.fiscal.importeProductos),10000);assert.equal(money(q.fiscal.totalDescuento),1000);assert.equal(money(q.subtotal),9000);assert.equal(money(q.fiscal.impuestoAdicional),tax);assert.equal(money(q.costoEnvio),3725);assert.equal(money(q.total),total);}
             const original=await quote();checkQuote(original,1350,14075);
             sql('UPDATE Impuestos SET Tasa=16 WHERE Codigo="QA-P3-TAX" AND EmpresaId='+company);
-            const conflict=page.waitForResponse(r=>post(r,orderRoute));
-            await (await ensureRegister()).click();
-            assert.equal((await conflict).status(),409);
+            const conflictButton=await ensureRegister();
+            const [conflict]=await Promise.all([page.waitForResponse(r=>post(r,orderRoute)),conflictButton.click()]);
+            assert.equal(conflict.status(),409);
             await expect(page.locator('.inline-error')).toBeVisible();assert.deepEqual(count(),before);
             mark('CONFLICT_NO_WRITES',true);
             const updated=await quote();checkQuote(updated,1440,14165);assert.notEqual(updated.huellaFiscal,original.huellaFiscal);
             lossMode=true;
-            const loss=page.waitForEvent('requestfailed',r=>path(r)===orderRoute&&r.method()==='POST');
-            await (await ensureRegister()).click();await loss;
+            const lossButton=await ensureRegister();
+            await Promise.all([page.waitForEvent('requestfailed',r=>path(r)===orderRoute&&r.method()==='POST'),lossButton.click()]);
             if(routeError)throw routeError;
             assert.ok(lost);await expect(page.locator('.inline-error')).toBeVisible();
             await expect(page.locator('[formcontrolname="nombre"]')).toHaveValue('QA navegador recuperación');
             await expect(page.getByText(name,{exact:false}).first()).toBeVisible();
             await expect(page.getByRole('button',{name:'Registrar pedido',exact:true})).toBeEnabled();
             mark('LOST_AFTER_COMMIT',{order:lost.id});
-            const replay=page.waitForResponse(r=>post(r,orderRoute));
-            await (await ensureRegister()).click();const saved=await data(await replay,'reintento recuperado',200);
+            const replayButton=await ensureRegister();
+            const [replay]=await Promise.all([page.waitForResponse(r=>post(r,orderRoute)),replayButton.click()]);const saved=await data(replay,'reintento recuperado',200);
             if(routeError)throw routeError;
             assert.equal(saved.id,lost.id);assert.equal(saved.moneda,'HNL');assert.equal(money(saved.total),14165);
             assert.equal(money(saved.fiscal.totalDescuento),1000);assert.equal(money(saved.fiscal.impuestoAdicional),1440);
@@ -266,7 +266,8 @@ jobs:
             assert.equal(attempt,3);
             mark('RECOVERY',{order:saved.id,moneda:'HNL',bruto:100,descuento:10,subtotal:90,impuesto:14.4,envio:37.25,total:141.65,externosBloqueados:blocked});
             console.log('QA_FN06_P3_BROWSER=PASS');
-          } finally {await ctx.close();await browser.close();}
+          } catch(e) { console.error('QA_FN06_P3_BROWSER_FAILURE='+String(e.message).slice(0,600)); throw e; }
+          finally {await ctx.close();await browser.close();}
           JS
           node --check qa-fn06-p3-browser.mjs
           for attempt in $(seq 1 30); do
