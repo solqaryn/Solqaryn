@@ -1,0 +1,28 @@
+# QA-FN-04 P5 — Conciliación de expediente con libros y estados
+
+**Punto 5 certificado en QA en el alcance acordado, 22 de diciembre de 2026.** No cierra el bloque QA-FN-04 completo ni inicia el punto siguiente.
+
+## Causa y corrección
+
+En [MySQL descartable](https://github.com/solqaryn/Solqaryn/actions/runs/51081201163/job/157726500380), un traslado interno de L30 dejó caja en L70 y banco en L330, pero el flujo consolidado aumentó L30. Se había sumado el ingreso bancario mientras la contrapartida estaba en el registro de caja. El [cambio](https://github.com/solqaryn/Solqaryn/commit/a7e902fff989ce1cbca008a58f44e6b5f93527bf) excluye del reporte consolidado las patas bancarias identificadas por el vínculo directo con caja. No elimina movimientos ni cambia los saldos, la conciliación, el diario, el esquema o los endpoints. La corrección se limita al traslado Caja→Banco acreditado y conserva operaciones sin ese vínculo; no se declara un hallazgo nuevo ni una certificación de Banco→Banco.
+
+## MySQL aislado, API y navegador
+
+| Prueba | Resultado |
+| --- | --- |
+| Mismo expediente y partidas | Compra L1,000, venta L320 y costo L200 conservan el documento de origen; gasto L20 incluido al corte. Diario, mayor y balance de comprobación concilian L1,540 de Debe y Haber, con saldos por cuenta verificados en MySQL. |
+| Límite UTC | Incluido el asiento de 23:59:59.999999 UTC, excluido al recortar un microsegundo y separado del asiento del día siguiente. El navegador envió el límite completo y mostró las partidas del mismo expediente. |
+| Balance General y Estado de Resultados | El Balance General acumula la apertura previa: activo L2,100, pasivo L1,000 y patrimonio L1,000. La diferencia de L100 cuadra con el resultado del ejercicio aún no capitalizado: ingresos L320, costo L200 y gastos L20. Los libros del rango no agregan la apertura del día anterior. No se fabricó un cierre de resultados. |
+| Reversión | La reversión del asiento de ingresos por L320 conserva el original y eleva Debe/Haber del diario del rango a L1,860 por lado. La utilidad del escenario pasa a −L220 y el activo acumulado a L1,780. No se inventan cascadas al costo, al documento comercial ni a CxC: la factura sigue en L320. |
+| Auxiliares y caja | Sobre la misma factura no se duplicó el cobro: saldo L320→L270→L320. Orden/recepción/factura de proveedor y obligación vinculada: L200→L160→L200 con la misma aplicación. En la misma sesión de caja el saldo calculado fue L100→L150→L110→L150→L100. Se verificaron los IDs de cobro, pago, sesión y contramovimientos en MySQL; el diario de los asientos explícitos no cambió por esas operaciones. |
+| Flujo consolidado | Traslado de L30: caja L100→L70, banco L300→L330 y variación del flujo neto **L0**; la anulación restituyó ambos saldos. Un depósito bancario de L7 y un retiro de L2 sin vínculo de traslado conservaron ingresos y egresos, con variación neta L5. No se los presenta como cobro o pago comercial. |
+
+[CI dirigido y navegador](https://github.com/solqaryn/Solqaryn/actions/runs/51082219462/job/157730453191): 2,929 pruebas de backend, Scope Lock y paridad EF; cinco informes en navegador para el expediente alojado en el mismo MySQL descartable. [Auxiliares y caja](https://github.com/solqaryn/Solqaryn/actions/runs/51083338977/job/157733925493): verde, compra 1/asiento 1, venta 1/asientos 2 y 3; factura 1, cobro 1, obligación 1, aplicación 1 y caja 1 dentro de ese escenario independiente. Se preservó la evidencia de los intentos previos: los que se detuvieron por preparación de sesión, moneda o encabezados no se cuentan como corridas verdes. El [cierre coordinado](https://github.com/solqaryn/Solqaryn/actions/runs/51082219462) conservó frontend/barridos anteriores; el [Oracle histórico](https://github.com/solqaryn/Solqaryn/actions/runs/51082218569) no se cuenta como aprobado.
+
+## QA desplegado, alcance y evidencia reutilizada
+
+[Render QA](https://dashboard.render.com/web/srv-dc3390c0916s73fi7q30/deploys/dep-dcl8k77lk1mc73fjmrr0), activo desde 14:36:20 UTC, SHA `d7d8c0818c6f359d0ff3baa114d1e6f7dc846219`. La diferencia contra el candidato del backend es solo el workflow de auxiliares. SHA verificado por Render y el proxy de QA; base Hostinger conectada, 147 tablas, 127 migraciones, 35 triggers. Sin migración, cambios en Vercel ni producción.
+
+Se leyeron los mismos asientos de prueba ya existentes **8 y 9**, original y contraasiento, de la empresa sintética 195. Diario, Mayor y Balance de comprobación concordaron con MySQL: L39.50 de Debe y L39.50 de Haber, neto cero; Balance General acumulado sin variación de ese par, resultado del rango cero y exclusión antes de la hora del asiento. La empresa 196 no vio el original (404); su flujo se concilió con SQL en lectura. Se revocaron los accesos transitorios. Marcadores `QA_FN04_P5_LIVE_LECTURA_LIBROS_FLUJO_A_B=PASS`, `QA_FN04_P5_LIVE_REVOCACION_PASS` y `EXIT=0`. No se crearon nuevos asientos, cobros, pagos ni traslados en LIVE. La prueba activa del traslado y el navegador poblado de este expediente nuevo pertenecen al entorno aislado.
+
+Se conserva [lote 47](QA_LOTE47_ESTADOS_FINANCIEROS_2026-12-15.md) para rutas y rangos en navegador; [QA-FN-01](QA_FN_01_ACTA_CIERRE_2026-12-19.md), [QA-FN-02](QA_FN_02_ACTA_CIERRE_2026-12-20.md) y [QA-FN-03](QA_FN_03_ACTA_CIERRE_2026-12-18.md) para documentos comerciales, devoluciones, tesorería y Kardex ya probados, y [P4](QA_FN_04_P4_CIERRE_QA_2026-12-22.md) para reversión explícita única. No se atribuyen a las devoluciones, notas, pagos o movimientos de caja asientos automáticos no exigidos ni se usa el auxiliar como mayor. No se certifica conversión entre monedas ni se repiten módulos anteriores.
