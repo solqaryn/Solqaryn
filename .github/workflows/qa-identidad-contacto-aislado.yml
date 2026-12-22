@@ -1,0 +1,71 @@
+name: QA - Contacto de tienda por empresa
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-identidad-contacto-aislado.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd6cf120c0d5707192544eb6cd7ee8600626c0edf' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar el alcance y preparar el candidato únicamente en el runner
+        env:
+          EXPECTED_PARENT: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git apply --check .github/qa/qa-identidad-visual-empresa.patch
+          git apply .github/qa/qa-identidad-visual-empresa.patch
+          node --input-type=module <<'JS'
+          import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+          const entries = JSON.parse(readFileSync('.github/qa/qa-identidad-plataforma-overlay.json', 'utf8'));
+          const allowed = new Set(["frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/services/theme-applier.service.ts","backend/src/Application/Services/TemaVisualService.cs","frontend/src/app/services/theme-applier.service.spec.ts","backend/tests/Solqaryn.Tests/QaIdentidadVisualEmpresaTests.cs"]);
+          if (entries.length !== allowed.size) throw new Error('Cambios fuera de alcance');
+          for (const entry of entries) {
+            if (!allowed.delete(entry.path)) throw new Error('Ruta fuera de alcance');
+            if (readFileSync(entry.path, 'utf8') !== entry.before) throw new Error('Base inesperada: ' + entry.path);
+          }
+          for (const entry of entries) writeFileSync(entry.path, entry.after);
+          const contacto = JSON.parse(readFileSync('.github/qa/qa-identidad-contacto-overlay.json', 'utf8'));
+          const rutas = new Set(["backend/src/Application/Services/TiendaBootstrapService.cs","frontend/src/app/features/storefront/storefront-identidad.service.ts","backend/tests/Solqaryn.Tests/TiendaBootstrapServiceTests.cs","frontend/src/app/features/storefront/storefront-identidad-contacto.spec.ts"]);
+          if (contacto.length !== rutas.size) throw new Error('Cantidad de cambios inesperada');
+          for (const entry of contacto) {
+            if (!rutas.delete(entry.path)) throw new Error('Ruta fuera de alcance');
+            const old = existsSync(entry.path) ? readFileSync(entry.path, 'utf8') : null;
+            if (old !== entry.before) throw new Error('Base inesperada: ' + entry.path);
+          }
+          for (const entry of contacto) writeFileSync(entry.path, entry.after);
+          JS
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Verificar contacto por tenant y borrado
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~TiendaBootstrapServiceTests'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Validar degradación sin contactos y respuestas desfasadas
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build -- --configuration production --source-map=false
+          npm run test:unit -- --include=src/app/features/storefront/storefront-identidad-contacto.spec.ts
+          echo QA_IDENTIDAD_CONTACTO_AISLADO=PASS
