@@ -1,0 +1,273 @@
+name: QA - FN-06 P4 cuenta e historial en navegador
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p4-cuenta-navegador.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p4-cuenta-navegador
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2b3ac8a54c6597e0e3bf3484dee706cfbaa38027' && github.run_attempt == 1
+    name: Propietario, recibo, recompra y reingreso en Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p4-cuenta-navegador.yml'
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          grep -Fx '  production: false,' src/environments/environment.ts
+          grep -F 'http://localhost:5005' src/environments/environment.ts >/dev/null
+          cp src/environments/environment.ts "$RUNNER_TEMP/qa-fn06-p1-environment.ts"
+          trap 'cp "$RUNNER_TEMP/qa-fn06-p1-environment.ts" src/environments/environment.ts' EXIT
+          sed -i 's/^  production: false,$/  production: true,/' src/environments/environment.ts
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Prueba de propietario y recuperación en Chromium local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-fn06-p4-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f qa-fn06-p4-browser.mjs' EXIT
+          cat > qa-fn06-p4-browser.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {randomBytes} from 'node:crypto';
+          import {chromium,expect} from '@playwright/test';
+          const ui='http://127.0.0.1:4200',api='http://localhost:5005',db='solqaryn_qa_route_audit';
+          assert.equal(process.env.QA_P1_DB,db);assert.equal(process.env.PHASE7_API_URL,'http://127.0.0.1:5005');
+          const [company,product,variant,stock]=process.env.QA_P1_FIXTURE.split(',').map(Number);
+          assert.ok([company,product,variant,stock].every(x=>Number.isSafeInteger(x)&&x>0));
+          const sql=q=>execFileSync('mysql',['--protocol=TCP','-h','127.0.0.1','-P','3306','-u','root','--ssl-mode=REQUIRED','-N','-B',db,'-e',q],{encoding:'utf8'}).trim();
+          assert.equal(sql('SELECT DATABASE()'),db);
+          const mark=(k,v)=>console.log('QA_FN06_P4_BROWSER_'+k+'='+JSON.stringify(v));
+          const path=r=>new URL(r.url()).pathname;
+          async function parse(r,status=200){assert.equal(r.status(),status);const p=await r.json();assert.equal(p.success,true);return p.data;}
+          async function send(path,body,headers={}){return fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});}
+          const ctxs=[];
+          const b=await chromium.launch({headless:true});
+          async function browser(){
+            const ctx=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});ctxs.push(ctx);
+            await ctx.route('**/*',async r=>{
+              const req=r.request(),u=new URL(req.url()),m=req.method();
+              if(![ui,api].includes(u.origin))return r.abort('blockedbyclient');
+              if(['GET','HEAD','OPTIONS'].includes(m))return r.continue();
+              if(u.origin===api&&m==='POST'&&['/tienda/cuenta/registrar','/tienda/cuenta/login','/tienda/cuenta/logout','/tienda/productos/contexto'].includes(u.pathname))return r.continue();
+              return r.abort('blockedbyclient');
+            });
+            return ctx.newPage();
+          }
+          const creds=x=>({nombre:'QA panel '+x,correo:'qa-panel-'+x.toLowerCase()+'@example.invalid',clave:'Qa!'+randomBytes(24).toString('hex')});
+          const panel=(p,dat)=>expect(p.locator('.account-summary h2')).toHaveText(dat.nombre,{timeout:20000});
+          async function register(p,dat){
+            await p.goto(ui+'/tienda/cuenta');
+            await p.getByRole('tab',{name:'Crear cuenta'}).click();
+            const f=p.locator('form').filter({has:p.locator('[formcontrolname="nombre"]')});
+            for(const [name,v] of Object.entries(dat))await f.locator('[formcontrolname="'+name+'"]').fill(v);
+            const [r]=await Promise.all([p.waitForResponse(x=>path(x)==='/tienda/cuenta/registrar'&&x.request().method()==='POST'),f.getByRole('button',{name:'Crear cuenta',exact:true}).click()]);
+            const s=await parse(r);await panel(p,dat);return s;
+          }
+          async function reLogin(p,dat){
+            const tab=p.getByRole('tab',{name:'Iniciar sesión'});await expect(tab).toBeVisible({timeout:20000});await tab.click();
+            const f=p.locator('form').filter({has:p.getByRole('button',{name:'Iniciar sesión',exact:true})});
+            await f.locator('[formcontrolname="correo"]').fill(dat.correo);await f.locator('[formcontrolname="clave"]').fill(dat.clave);
+            const [r]=await Promise.all([p.waitForResponse(x=>path(x)==='/tienda/cuenta/login'&&x.request().method()==='POST'),f.getByRole('button',{name:'Iniciar sesión',exact:true}).click()]);
+            const s=await parse(r);await panel(p,dat);return s;
+          }
+          async function logout(p){
+            const [r]=await Promise.all([p.waitForResponse(x=>path(x)==='/tienda/cuenta/logout'&&x.request().method()==='POST'),p.getByRole('button',{name:'Cerrar sesión'}).click()]);
+            assert.equal(r.status(),200);await expect(p.locator('.account-summary')).toHaveCount(0);
+          }
+          let stage='cuentas';
+          try{
+            const a=creds('A'),bb=creds('B'),p=await browser(),other=await browser();
+            const A=await register(p,a),B=await register(other,bb);
+            assert.ok(Number.isSafeInteger(A.perfil.id)&&A.perfil.id>0&&A.perfil.id!==B.perfil.id);
+            const c={items:[{productoId:product,productoVarianteId:variant,unidades:1}],envio:{departamento:'Francisco Morazan',ciudad:'Tegucigalpa',zona:'Zona QA',modalidad:'Entrega'}};
+            const q=await parse(await send('/tienda/checkout/validar',c));
+            const draft=(s,dat)=>send('/tienda/cuenta/pedidos/checkout',{checkout:c,nombre:dat.nombre,correo:dat.correo,telefono:'00000000',subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))},{'X-Storefront-Session':s.token,'X-Storefront-Order-Key':randomBytes(32).toString('hex')});
+            const x=await parse(await draft(A,a),201),y=await parse(await draft(B,bb),201);
+            assert.ok(Number.isSafeInteger(x.id)&&Number.isSafeInteger(y.id)&&x.id!==y.id);
+            stage='historial';
+            await p.reload(); await panel(p,a);
+            const op=p.locator('.orders-list details summary').filter({hasText:'Pedido #'+x.id});
+            await expect(op).toBeVisible({timeout:20000});
+            await other.reload();await panel(other,bb);
+            await expect(other.locator('.orders-list details summary').filter({hasText:'Pedido #'+y.id})).toBeVisible({timeout:20000});
+            await expect(other.locator('.orders-list details summary').filter({hasText:'Pedido #'+x.id})).toHaveCount(0);
+            mark('HISTORY',{a:x.id,b:y.id});
+            stage='recibo del dueño y negativa de B';
+            const receiptPath='/tienda/pedido/erp-'+x.id,apiReceipt='/tienda/cuenta/pedidos/checkout/'+x.id;
+            const [yes]=await Promise.all([p.waitForResponse(r=>path(r)===apiReceipt),p.goto(ui+receiptPath)]);
+            assert.equal((await parse(yes)).id,x.id);await expect(p.getByRole('heading',{name:'Tu pedido quedó registrado'})).toBeVisible();
+            const [no]=await Promise.all([other.waitForResponse(r=>path(r)===apiReceipt),other.goto(ui+receiptPath)]);
+            assert.equal(no.status(),404);await expect(other.getByRole('heading',{name:'Tu pedido quedó registrado'})).toHaveCount(0);
+            mark('OWNER_AND_DENIED',true);
+            stage='sesión expirada y reingreso';
+            sql('UPDATE TiendaSesionesCliente SET ExpiraUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 MINUTE) WHERE CuentaClienteId='+A.perfil.id+' AND RevocadaUtc IS NULL');
+            await p.goto(ui+'/tienda/cuenta');
+            await expect(p.getByRole('tab',{name:'Iniciar sesión'})).toBeVisible({timeout:20000});
+            await expect(p.locator('.account-summary')).toHaveCount(0);
+            const anew=await reLogin(p,a);assert.ok(anew.token!==A.token);
+            await expect(op).toBeVisible({timeout:20000});
+            await op.click();
+            const rec=p.getByRole('button',{name:'Volver a comprar con existencias y precios actuales'});
+            await Promise.all([p.waitForURL('**/tienda/carrito'),rec.click()]);
+            await expect(p.getByRole('heading',{name:'QAFN06P1 Producto',exact:true})).toBeVisible();
+            assert.equal(sql('SELECT COUNT(*) FROM PedidosVenta WHERE EmpresaId='+company),'2','recompra no registró nuevo pedido');
+            assert.equal(sql('SELECT CONCAT_WS(",",StockFisico,StockReservado,StockDisponible) FROM ExistenciasVariante WHERE Id='+stock),'3,0,3');
+            await p.goto(ui+'/tienda/cuenta');await panel(p,a);await logout(p);
+            await other.goto(ui+'/tienda/cuenta');await panel(other,bb);await logout(other);
+            mark('RELOGIN_REORDER_LOGOUT',true);
+            console.log('QA_FN06_P4_BROWSER=PASS');
+          } catch(e){console.error('QA_FN06_P4_BROWSER_STAGE='+stage);throw e;}
+          finally{for(const ctx of ctxs)await ctx.close();await b.close();}
+          JS
+          node --check qa-fn06-p4-browser.mjs
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/tienda/cuenta > /dev/null; then
+              node qa-fn06-p4-browser.mjs
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Frontend aislado no disponible.' >&2
+          exit 1
