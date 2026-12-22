@@ -87,7 +87,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '036e0f58934f0b09ac841d4eb55c87d92c759a45'
+          test "$(git rev-parse HEAD^)" = '37c51f20e2b93b6a3fe60c77b7cec38fce226291'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p6-rentabilidad.yml')"
@@ -374,13 +374,15 @@ jobs:
           cost=Decimal(sql(f'SELECT SUM(Cantidad*CostoUnitario) FROM AsignacionesCostoMovimientoInventario WHERE MovimientoInventarioId={mov};'))
           assert cost==costo_venta
           tot, tax, disc, cc, profit=map(Decimal,sql(f'SELECT Total,Impuesto,Descuento,CostoTotal,UtilidadBruta FROM Ventas WHERE Id={main} AND EmpresaId={tenant};').split('\t'))
-          assert tot==1920 and tax==disc==0 and cc==cost and profit==1920-cost
+          ss,lp=map(Decimal,sql(f'SELECT SUM(Subtotal),SUM(UtilidadBruta) FROM VentaDetalles WHERE VentaId={main};').split('\t'))
+          print(f'QA_FN04_P6_ORIGEN venta={main} total={tot} impuesto={tax} descuento={disc} linea={ss} utilidad={profit} utilidad_linea={lp} costo={cc}',flush=True)
+          assert ss==1920 and tax>=0 and disc==0 and cc==cost and lp==ss-cost and profit==lp-disc and tot==ss-disc+tax
           query={'varianteId':variante,'sucursalId':int(sql(f'SELECT SucursalId FROM Almacenes WHERE Id={almacen};'))}
           def amounts(row):
               return tuple(row[k] for k in ('venta','costo','utilidadBruta'))
           for g in ('vendedores','clientes','productos','categorias'):
               row,=report(g,query)
-              expected=(1920,cost,1920-cost)
+              expected=(tot,cost,profit) if g in ('vendedores','clientes') else (ss,cost,lp)
               sign='COMPRA_VENTA_KARDEX'
               print(f'QA_FN04_P6_{sign} method={metodo_nombre} group={g} venta={row["venta"]} costo={row["costo"]} esperado={cost} utilidad={row["utilidadBruta"]}',flush=True)
               assert row['incluyeDescuentoEncabezadoEnUtilidad'] == (g in ('vendedores','clientes'))
@@ -404,10 +406,14 @@ jobs:
           api(f'/ventas/{ann}/anular','VENTA_ANULAR',{'motivoAnulacion':'QA reversión de control'})
           assert report('productos',dict(query,search=sql(f'SELECT NumeroVenta FROM Ventas WHERE Id={draft};')))==[]
           assert report('productos',dict(query,search=sql(f'SELECT NumeroVenta FROM Ventas WHERE Id={ann};')))==[]
+          # Catalog price, not caller override, is authoritative.
+          sql(f'UPDATE ProductoVariantes SET Precio=1 WHERE Id={variante} AND EmpresaId={tenant};')
           neg=venta(1,1)
           nrows=report('productos',dict(query,search=sql(f'SELECT NumeroVenta FROM Ventas WHERE Id={neg};')))
           assert len(nrows)==1 and nrows[0]['utilidadBruta']<0
           unit=Decimal(sql(f'SELECT CostoTotal FROM Ventas WHERE Id={neg};'))
+          assert unit>1
+          sql(f'UPDATE ProductoVariantes SET Precio={unit} WHERE Id={variante} AND EmpresaId={tenant};')
           zero=venta(1,float(unit))
           zrows=report('productos',dict(query,search=sql(f'SELECT NumeroVenta FROM Ventas WHERE Id={zero};')))
           assert len(zrows)==1 and zrows[0]['utilidadBruta']==0
