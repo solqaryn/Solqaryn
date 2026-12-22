@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '671e8fe52c38b10e4ff5d720ed6a294114a9c874' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'eb50e17b6f44eb4131847c80f3500fd55ecd6f1e' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: QA
@@ -22,7 +22,7 @@ jobs:
       - name: Alcance QA y equivalencia del código desplegado
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 671e8fe52c38b10e4ff5d720ed6a294114a9c874
+          test "$(git rev-parse HEAD^)" = eb50e17b6f44eb4131847c80f3500fd55ecd6f1e
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p3-recuperacion-live.yml'
           git diff --quiet 2826eb32136bcf4b88787fb5b92c934961be761f HEAD -- backend frontend scripts render.yaml
           git diff --check HEAD^ HEAD
@@ -44,12 +44,23 @@ jobs:
           assert.match(run,/^\d+$/);
           const positive=x=>Number.isSafeInteger(x)&&x>0;
           const expected='2826eb32136bcf4b88787fb5b92c934961be761f';
-          const health=await fetch(api+'/health',{redirect:'error',signal:AbortSignal.timeout(20000)});
+          async function readyRead(path) {
+            for(let i=0;i<5;i++){
+              try {
+                const r=await fetch(api+path,{redirect:'error',signal:AbortSignal.timeout(25000),cache:'no-store'});
+                if(r.status===200)return r;
+                console.log('QA_FN06_P3_WARMUP_HTTP='+r.status);
+              } catch(e) { console.log('QA_FN06_P3_WARMUP_RETRY='+e.name); }
+              if(i<4)await new Promise(r=>setTimeout(r,4000));
+            }
+            throw Error('QA no respondió a la comprobación pública '+path);
+          }
+          const health=await readyRead('/health');
           assert.equal(health.status,200);
           assert.equal(health.headers.get('x-solqaryn-environment'),'QA');
           assert.equal(health.headers.get('x-solqaryn-backend-commit'),expected);
           assert.equal(health.headers.get('x-solqaryn-frontend-commit'),'7141606e52d9e0f3439e73487557358d57b5888e');
-          const ready=await fetch(api+'/health/ready',{redirect:'error',signal:AbortSignal.timeout(20000)});
+          const ready=await readyRead('/health/ready');
           assert.equal(ready.status,200);
           const status=await ready.json();assert.equal(status.status,'ready');assert.equal(status.database,'connected');
           const env=process.env;assert.equal(env.QA_LIVE_TENANT,'1');assert.ok(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD);
