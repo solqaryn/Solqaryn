@@ -23,9 +23,29 @@ async function body(response, stage, statuses=[200]) {
   const payload=await response.json(); assert.equal(payload.success,true,stage); assert.ok(payload.data,stage);
   return payload.data;
 }
-const login=await fetch(api+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nombreUsuario:process.env.PHASE7_ADMIN_USERNAME,password:process.env.PHASE7_ADMIN_PASSWORD})});
+// El actor se crea únicamente en el MySQL efímero y solo puede leer Ventas.
+const source=process.env.PHASE7_ADMIN_USERNAME;
+assert.equal(source,'e2e_admin');
+const grants=sql('SELECT COUNT(*) FROM Permisos WHERE Modulo=5 AND Accion=1 AND Ambito=1 AND Activo=1 AND Eliminado=0;');
+assert.equal(grants,'1','un permiso Ventas.Ver de empresa');
+assert.equal(sql("SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario='e2e_admin';"),'1','identidad semilla local');
+sql(`START TRANSACTION;
+INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
+VALUES ('QA FN06 lector','QA FN06 LECTOR','Lectura ERP aislada',0,0,1,${company},1,0,UTC_TIMESTAMP(6));
+SET @rol=LAST_INSERT_ID();
+INSERT INTO RolPermisos (RolId,PermisoId)
+SELECT @rol,Id FROM Permisos WHERE Modulo=5 AND Accion=1 AND Ambito=1 AND Activo=1 AND Eliminado=0;
+INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+SELECT 'qafn06lector','QA FN06 lector',PasswordHash,@rol,1,0,0,UTC_TIMESTAMP(6) FROM Usuarios WHERE NombreUsuario='e2e_admin';
+SET @usuario=LAST_INSERT_ID();
+INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+VALUES (@usuario,${company},@rol,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+COMMIT;`);
+const login=await fetch(api+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nombreUsuario:'qafn06lector',password:process.env.PHASE7_ADMIN_PASSWORD})});
 const jwt=(await body(login,'ERP synthetic session')).token;
 assert.ok(typeof jwt==='string'&&jwt.length>20);
+const tenant=await body(await fetch(api+'/tenant-context/'+company,{headers:{Authorization:'Bearer '+jwt,'X-Empresa-Id':String(company)}}),'membresia lector ERP');
+assert.equal(tenant.empresaId,company);
 const browser=await chromium.launch({headless:true});
 const writes=new Set(['/tienda/productos/contexto','/tienda/checkout/validar','/tienda/cuenta/registrar','/tienda/cuenta/pedidos/checkout','/tienda/cuenta/logout']);
 const identities=new Set();

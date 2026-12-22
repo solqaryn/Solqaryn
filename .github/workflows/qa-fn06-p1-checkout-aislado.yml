@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   browser:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b9a4ac3282e1c640059dad420291b1370d87c470' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ed0d47d430d1ded6b211f553f3243afd63996155' && github.run_attempt == 1
     name: Checkout invitado y cliente, recibo y el mismo pedido ERP
     runs-on: ubuntu-24.04
     timeout-minutes: 35
