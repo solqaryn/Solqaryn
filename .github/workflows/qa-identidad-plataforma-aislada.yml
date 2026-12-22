@@ -1,0 +1,62 @@
+name: QA - Separación de identidad global y empresarial
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-identidad-plataforma-aislada.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'eebbfc920edb69c5e5b04fcbb68a778ec04d32d6' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar el alcance y preparar el candidato únicamente en el runner
+        env:
+          EXPECTED_PARENT: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git apply --check .github/qa/qa-identidad-visual-empresa.patch
+          git apply .github/qa/qa-identidad-visual-empresa.patch
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const entries = JSON.parse(readFileSync('.github/qa/qa-identidad-plataforma-overlay.json', 'utf8'));
+          const allowed = new Set(["frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/services/theme-applier.service.ts","backend/src/Application/Services/TemaVisualService.cs","frontend/src/app/services/theme-applier.service.spec.ts","backend/tests/Solqaryn.Tests/QaIdentidadVisualEmpresaTests.cs"]);
+          if (entries.length !== allowed.size) throw new Error('Cambios fuera de alcance');
+          for (const entry of entries) {
+            if (!allowed.delete(entry.path)) throw new Error('Ruta fuera de alcance');
+            if (readFileSync(entry.path, 'utf8') !== entry.before) throw new Error('Base inesperada: ' + entry.path);
+          }
+          for (const entry of entries) writeFileSync(entry.path, entry.after);
+          JS
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Probar permisos globales y lectura sin escritura
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~Lectura_global_sin_fila_devuelve_predeterminados_sin_persistir'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar y verificar que la vista previa global no cambia el tema de la empresa
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build -- --configuration production --source-map=false
+          npm run test:unit -- --include=src/app/services/theme-applier.service.spec.ts
+          echo QA_IDENTIDAD_PLATAFORMA_AISLADA=PASS
