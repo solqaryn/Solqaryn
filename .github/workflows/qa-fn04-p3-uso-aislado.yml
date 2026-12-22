@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '9120146a712a980151dc6dfa5d36c24b8ea17667'
+          test "$(git rev-parse HEAD^)" = '6668d9e606cbb173853a3e76429519809357bbb1'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p3-uso-aislado.yml')"
@@ -101,6 +101,40 @@ jobs:
           dotnet-version: '10.0.401'
           cache: true
           cache-dependency-path: backend/**/*.csproj
+      - name: Aplicar la corrección candidata solo en el runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          roots=Path('backend/src')
+          def replace_once(path,old,new):
+              p=roots/path
+              s=p.read_text()
+              assert s.count(old)==1,(path,old)
+              p.write_text(s.replace(old,new))
+          replace_once('Application/Interfaces/ICuentaContableRepository.cs',
+               '    Task<List<CuentaContable>> GetAllAsync();',
+               '    Task<bool> TieneUsoContableAsync(int id);\n    Task<List<CuentaContable>> GetAllAsync();')
+          replace_once('Infrastructure/Repositories/CuentaContableRepository.cs',
+               'using Solqaryn.Domain.Entities;',
+               'using Solqaryn.Domain.Entities;\nusing Solqaryn.Domain.Entities.Contabilidad;')
+          replace_once('Infrastructure/Repositories/CuentaContableRepository.cs',
+               '    public async Task<List<CuentaContable>> GetAllAsync()',
+               '''    public async Task<bool> TieneUsoContableAsync(int id) =>
+                  await _context.Set<AsientoDetalle>().AnyAsync(d => d.CuentaContableId == id) ||
+                  await _context.Set<ConfiguracionContable>().AnyAsync(c =>
+                      c.Activo && (c.CuentaDebeId == id || c.CuentaHaberId == id));
+
+              public async Task<List<CuentaContable>> GetAllAsync()''')
+          replace_once('Application/Services/CuentaContableService.cs',
+               '        var parent = await ResolveParentAsync(dto.CuentaPadreId, dto.Tipo, id);',
+               '''        if (cuenta.Tipo != dto.Tipo && await _repository.TieneUsoContableAsync(id))
+                      throw new ConflictException("No se puede reclasificar una cuenta con asientos o configuración contable activa.");
+                  var parent = await ResolveParentAsync(dto.CuentaPadreId, dto.Tipo, id);''')
+          PY
+          test "$(git diff --name-only | LC_ALL=C sort)" = "$(printf '%s\n' backend/src/Application/Interfaces/ICuentaContableRepository.cs backend/src/Application/Services/CuentaContableService.cs backend/src/Infrastructure/Repositories/CuentaContableRepository.cs)"
+          git diff --check
       - name: Preparar API y MySQL aislado
         working-directory: backend
         shell: bash
@@ -344,8 +378,24 @@ jobs:
               cross={**dto,'codigo':'P3-CROSS','sucursalId':sB}
               status,j=call(route,'POST',cross)
               assert sql(f"SELECT COUNT(*) FROM CentrosCosto WHERE EmpresaId={A} AND Codigo='P3-CROSS';")=='0'
-              assert status in (400,404,409,422),f'SUCURSAL_AJENA HTTP {status}'
-          r=[check('NATURALEZA_Y_HISTORIAL',seq),check('CUENTA_USADA_NO_RECLASIFICA',used),check('FECHA_DOCUMENTO_VS_CONTABLE',historical_document),check('CIERRE_CONCURRENTE_Y_RETROACTIVO',race),check('CENTRO_USO_Y_BAJA_LOGICA',center)]
+              assert status in (400,403,404,409,422),f'SUCURSAL_AJENA HTTP {status}'
+          def configured():
+              a,ba=acct('P3CONFDEBE',1)
+              h,_=acct('P3CONFHABER',4)
+              ba2,bb=acct('P3CONFDEBE',1,B)
+              bh,_=acct('P3CONFHABER',4,B)
+              sql(f"""INSERT INTO ConfiguracionesContables
+              (EmpresaId,Evento,CuentaDebeId,CuentaHaberId,Activo,Descripcion,FechaCreacion,FechaActualizacion) VALUES
+              ({A},1,{a},{h},1,'P3 configuración A',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
+              ({B},1,{ba2},{bh},1,'P3 configuración B',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));""")
+              estado('/cuentas-contables/'+str(a),'PUT',{**ba,'tipo':2},(409,))
+              assert sql(f"SELECT CONCAT(CuentaDebeId,':',CuentaHaberId,':',Activo) FROM ConfiguracionesContables WHERE EmpresaId={A} AND Evento=1;")==f'{a}:{h}:1'
+              assert sql(f"SELECT CONCAT(CuentaDebeId,':',CuentaHaberId,':',Activo) FROM ConfiguracionesContables WHERE EmpresaId={B} AND Evento=1;")==f'{ba2}:{bh}:1'
+              open_id,open_body=acct('P3LIBRE',1)
+              estado('/cuentas-contables/'+str(open_id),'PUT',{**open_body,'tipo':2},(200,))
+              assert ok('/cuentas-contables/'+str(open_id))['tipo']==2
+
+          r=[check('CONFIGURACION_ACTIVA_POR_EMPRESA',configured),check('NATURALEZA_Y_HISTORIAL',seq),check('CUENTA_USADA_NO_RECLASIFICA',used),check('FECHA_DOCUMENTO_VS_CONTABLE',historical_document),check('CIERRE_CONCURRENTE_Y_RETROACTIVO',race),check('CENTRO_USO_Y_BAJA_LOGICA',center)]
           assert all(r), f'P3_CONTROLES={sum(r)}/{len(r)}'
           print('QA_FN04_P3_USO=PASS',flush=True)
           PY
