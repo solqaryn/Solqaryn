@@ -82,10 +82,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '70eebe11a3f7e63205fca4938053c9f698bf0379'
+          test "$(git rev-parse HEAD^)" = 'a7e902fff989ce1cbca008a58f44e6b5f93527bf'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-cierre-plan.py' '.github/workflows/qa-fn04-p5-auxiliares-aislados.yml' '.github/workflows/qa-fn04-p5-flujo-backend.yml' '.github/workflows/qa-ui01-cierre-unico.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/EstadoFinancieroService.cs')"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p5-auxiliares-aislados.yml')"
           echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -148,7 +148,8 @@ jobs:
           def req(path,verb='GET',body=None,token=None,tenant=None):
               headers={'Accept':'application/json','X-Empresa-Id':str(A if tenant is None else tenant)}
               if token: headers['Authorization']='Bearer '+token
-              if verb=='POST' and path=='/ordenes-compra': headers['Idempotency-Key']='QA-P5-AUX-ORDEN-1'
+              if verb=='POST' and path in ('/ordenes-compra','/recepciones-compra'):
+                  headers['Idempotency-Key']='QA-P5-AUX-'+path[1:]+'-1'
               if body is not None: headers['Content-Type']='application/json'
               rq=urllib.request.Request(api+path,None if body is None else json.dumps(body).encode(),headers,method=verb)
               try:
