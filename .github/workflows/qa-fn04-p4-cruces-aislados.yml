@@ -1,19 +1,12 @@
 name: QA-FN-04 P4 - Cruces contables en MySQL aislado
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/workflows/qa-fn04-p4-cruces-aislados.yml'
+  workflow_call:
 
 permissions:
   contents: read
   actions: read
   statuses: read
-
-concurrency:
-  group: qa-fn04-p4-cruces-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   local:
@@ -73,7 +66,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/qa
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_WORKFLOW" = 'QA-FN-04 P4 - Cruces contables en MySQL aislado'
+          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
           echo QA_LOTE20_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -86,10 +79,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '3842cc981b8527fb3e6725e3e004b855a374af85'
+          test "$(git rev-parse HEAD^)" = '3704a3d9bf1026386d0cc43cf18c8a711c408491'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/qa-fn04-p4-cruces-aislados.yml')"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-cierre-plan.py' '.github/workflows/qa-fn04-p4-cruces-aislados.yml' '.github/workflows/qa-ui01-cierre-unico.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/AsientoContableWriter.cs')"
           echo QA_FN02_P6_SCOPE_SOLO_CONTABILIDAD=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
@@ -111,6 +104,7 @@ jobs:
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore
 
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration"
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
           echo QA_LOTE20_ORACLE_MODEL_PARITY=PASS
@@ -334,15 +328,18 @@ jobs:
           # Dos números distintos no dejan de representar el mismo hecho económico.
           previo=asientos()
           alterno={**compra_body,'numero':'QA-P4-COMPRA-OTRO-NUMERO'}
-          http,_=req('/asientos-contables','POST',alterno,token,A)
-          delta=asientos()-previo
-          print(f'QA_FN04_P4_ORIGEN_DUPLICADO_OTRO_NUMERO http={http} nuevos={delta}',flush=True)
+          rr=carrera('/asientos-contables',[alterno,{**alterno,'numero':'QA-P4-COMPRA-TERCER-NUMERO'}])
+          assert [x[0] for x in rr]==[409,409] and asientos()==previo
+          for original in originales[1:]:
+              duplicate=asiento('QA-P4-OTRO-'+original['tipoDocumentoOrigen'],fecha,original['totalDebe'],
+                                original['documentoOrigenId'],original['tipoDocumentoOrigen'])
+              assert req('/asientos-contables','POST',duplicate,token,A)[0]==409 and asientos()==previo
+          print('QA_FN04_P4_ORIGEN_DUPLICADO_OTRO_NUMERO=PASS compra_concurrente venta_y_costo_separados',flush=True)
           assert req(periodo+'/'+str(pa)+'/cerrar','POST',None,token,A)[0] in (200,204)
           previo=asientos()
           assert req('/asientos-contables','POST',{**contra,'numero':'QA-P4-REV-CERRADO'},token,A)[0]==409
           assert asientos()==previo
           assert req('/asientos-contables','POST',contra,token,A)[0]==200
           print('QA_FN04_P4_CERRADO_SIN_NUEVAS_FILAS=PASS',flush=True)
-          assert http==409 and delta==0, 'Un nuevo número permite duplicar un asiento del mismo documento'
           print('QA_FN04_P4_CRUCES_AISLADOS=PASS',flush=True)
           PY

@@ -79,7 +79,17 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
         }
 
         if (_db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
-            await ValidarOrigenAsync(entity.TipoDocumentoOrigen!, origen, entity.Detalles.Sum(d => d.Debe), cancellationToken);
+        {
+            var tipo = entity.TipoDocumentoOrigen!;
+            await ValidarOrigenAsync(tipo, origen, entity.Detalles.Sum(d => d.Debe), cancellationToken);
+            // La identidad del hecho no depende del número de asiento. Venta y
+            // CostoVenta siguen siendo dos hechos distintos del mismo documento.
+            // El candado empresarial del escritor serializa la consulta y el alta.
+            if ((tipo is "Venta" or "CostoVenta" or "Compra") &&
+                await _db.AsientosContables.AnyAsync(a =>
+                    a.DocumentoOrigenId == origen && a.TipoDocumentoOrigen == tipo, cancellationToken))
+                throw new ConflictException("El documento ya tiene un asiento para este tipo de origen.");
+        }
         var cuentaIds = entity.Detalles.Select(d => d.CuentaContableId).Distinct().ToList();
         var cuentas = await _db.Set<CuentaContable>()
             .Where(c => cuentaIds.Contains(c.Id))

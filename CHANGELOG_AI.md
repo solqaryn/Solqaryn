@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA-FN-04 P4: un asiento por origen comprobado
+- Impide contabilizar de nuevo Venta, CostoVenta o Compra con un número distinto, bajo el mismo candado transaccional de la empresa; conserva reintentos, tipos separados e históricos. Sin DDL, automatismos ni cambios de frontend.
+- La regresión aislada añade carreras, reversión explícita, saldo neto y protección de período. Se exigen backend y cierre exactos, conservando la evidencia equivalente de frontend y barridos.
+
 ## 2026-12-22 - QA-FN-04 P3: proteger la clasificación histórica
 - Bloquea la reclasificación de cuentas con asientos o configuración contable activa; conserva su clasificación en informes históricos y respeta el ámbito de empresa. Sin DDL, cambios de frontend ni nuevos automatismos.
 - Para este lote exacto, el cierre exige regresión de backend y MySQL aislado sobre el candidato integrado, conservando evidencia de frontend y cuatro barridos sin repetirlos. La validación funcional desplegada se registra por separado.
