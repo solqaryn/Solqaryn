@@ -78,7 +78,7 @@ try{
   assert.equal(orderState(a),1);assert.deepEqual(reserveRows(a),[]);checkStock(0);
   report.invalidAssignment={status:badAssignment.status,stock:snap()};
   console.log('QA_FN06_P2_REJECT_ASSIGNMENT_ATOMIC=PASS status='+badAssignment.status);
-  if(badAssignment.status!==500) deny(badAssignment,'asignación incompleta');
+  deny(badAssignment,'asignación incompleta');
   report.stage='confirmación concurrente';
   const rs=await Promise.all([confirm(a,2),confirm(b,2)]);
   assert.equal(rs.filter(r=>r.status===200&&r.success).length,1,'exactamente un ganador');
@@ -114,7 +114,8 @@ try{
     ok(await release(),'reintento liberación');checkStock(0);
     ok(await annul(winner),'anulación después de liberar');assert.equal(orderState(winner),3);checkStock(0);
   }
-  assert.equal(orderState(loser),1);assert.deepEqual(reserveRows(loser),[]);checkStock(0);
+  deny(await annul(winner),'segundo intento de anular pedido terminado');
+  assert.equal(orderState(winner),3);assert.equal(orderState(loser),1);assert.deepEqual(reserveRows(loser),[]);checkStock(0);
   console.log('QA_FN06_P2_REVERSAL_NO_RESIDUE=PASS');
   deny(badAssignment,'La asignación incompleta no debe responder 500');
   report.result='PASS';

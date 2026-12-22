@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Corrección candidata de reserva y anulación P2
+
+- El diagnóstico aislado confirmó un rechazo de asignación devuelto como 500 y una anulación que dejaba dos unidades reservadas. Se ensaya traducir el rechazo de dominio a regla de negocio y bloquear la anulación con reserva activa hasta su liberación explícita. Este commit solo prepara el ensayo; no publica el servicio ni cambia QA desplegado.
+
 ## 2026-12-22 — Prueba aislada de pedido y reserva (QA-FN-06 P2)
 
 - Pruebas dirigidas con MySQL descartable: borrador de tienda, asignación inválida, pedidos que compiten por la misma existencia, reintentos y anulación con reserva activa. Se documenta si el rechazo o la reversión conserva el saldo y la consistencia. Se corrige el primer ensayo (403 antes del checkout) mediante membresía y permisos explícitos de un operador descartable. El arnés usa la clave de pedido de 64 dígitos hexadecimales exigida por la API pública. Sin cambios de aplicación, base de QA ni despliegue.

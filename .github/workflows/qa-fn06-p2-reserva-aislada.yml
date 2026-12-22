@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5f7b158b2a07d8c5a11cc885b191910d8dae7257' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2f95ebccbe49e9e61651fd0cc363c58d4e8063a0' && github.run_attempt == 1
     name: Borrador público, reserva concurrente y reversión
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -85,6 +85,18 @@ jobs:
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Aplicar candidato de servicio verificado solo al runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const x=JSON.parse(readFileSync('.github/qa/qa-fn06-p2-servicio-overlay.json','utf8'));
+          const path='backend/src/Application/Services/PedidoVentaService.cs';
+          if (x.path!==path || readFileSync(path,'utf8')!==x.before) throw new Error('Base de servicio inesperada');
+          writeFileSync(path,x.after);
+          JS
+          git diff --check
       - name: Verificar cliente de MySQL local
         run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
       - uses: actions/setup-dotnet@v4
