@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b7b502b1d1ef4d45f54b741841feb8fd159d130e' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '668e14e440426990541415fb291e96f6ac3a8323' && github.run_attempt == 1
     name: Dos rechazos de reserva en ERP a 390 px
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -290,13 +290,22 @@ jobs:
             await host.getByLabel('Cantidad',{exact:true}).fill('1');
             const btn=host.getByRole('button',{name:'Confirmar y reservar',exact:true});
             await expect(btn).toBeEnabled();await dimensions(p,btn,'confirmar');
+            const confirmRequests=[];
+            p.on('request',q=>{
+              if(q.method()==='POST'&&new URL(q.url()).pathname.endsWith('/pedidos-venta/'+oid+'/confirmar'))confirmRequests.push(q.url());
+            });
             await btn.click();
-            const dialog=p.getByRole('dialog');await expect(dialog).toBeVisible();
-            const action=dialog.getByRole('button',{name:'Confirmar y reservar',exact:true});
-            const [bad]=await Promise.all([p.waitForResponse(q=>new URL(q.url()).pathname.endsWith('/pedidos-venta/'+oid+'/confirmar')),action.click()]);
-            assert.equal(bad.status(),400);
-            const snack=p.locator('mat-snack-bar-container');await expect(snack).toContainText(/cantidad|unidades|asignaci[oó]n/i);
-            await dimensions(p,snack,'asignacion-incompleta');checkStock(0);assert.equal(orderState(oid),1);
+            const snack=p.locator('mat-snack-bar-container');
+            await expect(snack).toContainText('La cantidad asignada debe cubrir exactamente la cantidad requerida del detalle.');
+            await dimensions(p,snack,'asignacion-incompleta');
+            const dialog=p.getByRole('dialog');
+            await expect(dialog).toHaveCount(0);
+            assert.equal(confirmRequests.length,0,'la pantalla no envía una asignación incompleta');
+            checkStock(0);assert.equal(orderState(oid),1);
+            const bad=await confirm(oid,1);
+            assert.equal(bad.status,400,'la API también rechaza una asignación incompleta');
+            assert.notEqual(bad.success,true);
+            checkStock(0);assert.equal(orderState(oid),1);
             stage='reserva activa';
             ok(await confirm(oid,2),'preparar reserva sintética');checkStock(2);
             await p.reload();
