@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6255240e338791b323e73e81da0a7d8e49e6215a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3f1aeeb964a950fbebd2c185f4764a7705a55e40' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: QA
@@ -22,7 +22,7 @@ jobs:
       - name: Alcance QA y equivalencia del código desplegado
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 6255240e338791b323e73e81da0a7d8e49e6215a
+          test "$(git rev-parse HEAD^)" = 3f1aeeb964a950fbebd2c185f4764a7705a55e40
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-fn06-p2-escenario-live.yml'
           git diff --quiet 2826eb32136bcf4b88787fb5b92c934961be761f HEAD -- backend frontend scripts render.yaml
           git diff --check HEAD^ HEAD
@@ -53,7 +53,7 @@ jobs:
           assert.equal(ready.status,200);
           const status=await ready.json();assert.equal(status.status,'ready');assert.equal(status.database,'connected');
           const env=process.env;assert.equal(env.QA_LIVE_TENANT,'1');assert.ok(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD);
-          let token, product, variant, stock, tariff, warehouse, stage='login'; const orders=[]; let createdCategory,createdWarehouse,createdBranch;
+          let token, product, variant, stock, tariff, warehouse, stage='login'; const orders=[]; let createdCategory,createdWarehouse,createdBranch,createdBrand;
           async function call(path,{body,method='GET',auth=false,headers={}}={}){
             if(auth) assert.ok(token);
             const form=body instanceof FormData;
@@ -112,9 +112,18 @@ jobs:
               assert.ok(positive(d.id)&&d.id!==67&&d.nombre===tag);createdCategory=category=d.id;
               mark('CATEGORY',category);
             }
+            stage='dimensión comercial';
+            assert.ok(has('Marcas:Ver'),'lectura de marcas para variante de QA');
+            const brands=good(await get('/marcas/activas'),'marcas activas');
+            let brand=brands.find(x=>positive(x.id))?.id;
+            if(!positive(brand)){
+              assert.ok(['Marcas:Crear','Marcas:Desactivar'].every(has),'permisos para marca sintética');
+              const d=good(await write('/marcas',{nombre:tag,descripcion:'Solo prueba QA de inventario'}),'marca sintética',201);
+              assert.ok(positive(d.id)&&d.nombre===tag);createdBrand=brand=d.id;mark('BRAND',brand);
+            }
             stage='variante nueva';
             const f=new FormData();
-            for(const [key,value] of Object.entries({Nombre:'QA prueba interna '+tag,Descripcion:'Solo prueba de reserva; no despachar',CategoriaId:category,AlmacenInicialId:warehouse,Cantidad:3,Costo:50,Precio:100,'Variantes[0].Sku':tag,'Variantes[0].Cantidad':3,'Variantes[0].Costo':50,'Variantes[0].Precio':100,'Variantes[0].Activo':true})) f.set(key,String(value));
+            for(const [key,value] of Object.entries({Nombre:'QA prueba interna '+tag,Descripcion:'Solo prueba de reserva; no despachar',CategoriaId:category,AlmacenInicialId:warehouse,Cantidad:3,Costo:50,Precio:100,'Variantes[0].Sku':tag,'Variantes[0].MarcaId':brand,'Variantes[0].Cantidad':3,'Variantes[0].Costo':50,'Variantes[0].Precio':100,'Variantes[0].Activo':true})) f.set(key,String(value));
             const d=good(await write('/productos',f),'crear producto exclusivamente sintético',201);
             assert.ok(positive(d.id)&&d.id!==104&&d.nombre==='QA prueba interna '+tag);product=d.id;
             const v=d.variantes?.find(x=>x.sku===tag);
@@ -138,7 +147,7 @@ jobs:
             stage='borradores';
             for(const label of ['a','b']){
               const d=good(await call('/tienda/cuenta/pedidos/checkout',{method:'POST',headers:{'X-Storefront-Order-Key':randomBytes(32).toString('hex')},body:{
-                checkout,nombre:'QA prueba '+tag+' '+label,correo:tag.toLowerCase()+'-'+label+'@example.invalid',telefono:'00000000',
+                checkout,notas:'Solo prueba QA; no despachar '+tag,nombre:'QA prueba '+tag+' '+label,correo:tag.toLowerCase()+'-'+label+'@example.invalid',telefono:'00000000',
                 subtotalEsperado:q.subtotal,envioEsperado:q.costoEnvio,totalEsperado:q.total,monedaEsperada:'HNL',huellaFiscalEsperada:q.huellaFiscal,
                 lineasEsperadas:q.lineas.map(x=>({productoId:x.productoId,productoVarianteId:x.productoVarianteId,unidades:x.unidades,precioUnitario:x.precioUnitario}))
               }}),'pedido público sintético '+label,201);
@@ -182,12 +191,12 @@ jobs:
             for(const id of orders) try {const d=await readOrder(id);if(d.estado===2) good(await annul(id),'cerrar pedido confirmado de la prueba');}catch{cleanup.push('pedido '+id);}
             if(product) try {const d=good(await get('/productos/'+product),'verificar antes de desactivar');assert.equal(d.nombre,'QA prueba interna '+tag);good(await write('/productos/'+product+'/desactivar',undefined,'PATCH'), 'desactivar');}catch{cleanup.push('producto '+product);}
             if(tariff) try {const d=good(await get('/costos-envio/'+tariff),'verificar tarifa antes de desactivar');assert.equal(d.zona,tag);assert.equal(d.esPredeterminado,false);good(await write('/costos-envio/'+tariff+'/estado',{activo:false},'PATCH'),'desactivar tarifa temporal');}catch{cleanup.push('tarifa '+tariff);}
-            for(const [path,id] of [['categorias',createdCategory],['almacenes',createdWarehouse],['sucursales',createdBranch]]) {
+            for(const [path,id] of [['marcas',createdBrand],['categorias',createdCategory],['almacenes',createdWarehouse],['sucursales',createdBranch]]) {
               if(!id) continue;
               try {const d=good(await get('/'+path+'/'+id),'identidad antes de retirar');assert.equal(d.nombre,tag);const x=good(await write('/'+path+'/'+id+'/desactivar',undefined,'PATCH'),'desactivar fixture exacto');assert.equal(x.activo??x.activa,false);}
               catch{cleanup.push(path+' '+id);}
             }
-            mark('CLEANUP',{product,tariff,orders,createdCategory,createdWarehouse,createdBranch,pending:cleanup});
+            mark('CLEANUP',{product,tariff,orders,createdCategory,createdWarehouse,createdBranch,createdBrand,pending:cleanup});
             assert.equal(cleanup.length,0,'limpieza exacta de QA');
           }
           assert.equal(success,true);
