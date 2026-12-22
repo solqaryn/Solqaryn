@@ -1,0 +1,189 @@
+name: QA - FN-06 P1 checkout desde navegador aislado
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn06-p1-checkout-aislado.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn06-p1-checkout-aislado
+  cancel-in-progress: false
+
+jobs:
+  browser:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2a4af28d73165d99811b03e38fa538cf31683b27' && github.run_attempt == 1
+    name: Checkout invitado y cliente, recibo y el mismo pedido ERP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          fixture=$("${db_cmd[@]}" < ../.github/qa/qa-fn06-p1-checkout-aislado.sql | tr '\t' ',')
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" = 1
+          [[ "$fixture" =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_P1_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          grep -Fx '  production: false,' src/environments/environment.ts
+          grep -F 'http://localhost:5005' src/environments/environment.ts >/dev/null
+          cp src/environments/environment.ts "$RUNNER_TEMP/qa-fn06-p1-environment.ts"
+          trap 'cp "$RUNNER_TEMP/qa-fn06-p1-environment.ts" src/environments/environment.ts' EXIT
+          sed -i 's/^  production: false,$/  production: true,/' src/environments/environment.ts
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Probar ambos pedidos desde interfaz con red externa bloqueada
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_PWD=qa-local-fixture-only
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-fn06-p1-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f ./qa-fn06-p1-checkout-aislado.mjs' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/tienda/productos > /dev/null; then
+              cp ../.github/qa/qa-fn06-p1-checkout-aislado.mjs ./qa-fn06-p1-checkout-aislado.mjs
+              node --check ./qa-fn06-p1-checkout-aislado.mjs
+              node ./qa-fn06-p1-checkout-aislado.mjs
+              jq -e '.result=="PASS" and (.checkouts|length)==2' "$RUNNER_TEMP/qa-fn06-p1-evidence.json" >/dev/null
+              echo QA_FN06_P1_CHECKOUT_ISOLATED=PASS
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Frontend aislado no disponible.' >&2
+          exit 1
+      - name: Publicar informe sin credenciales
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-fn06-p1-checkout-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-fn06-p1-evidence.json
+          if-no-files-found: warn
+          retention-days: 14
