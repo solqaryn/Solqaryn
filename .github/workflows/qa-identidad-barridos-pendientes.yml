@@ -1,0 +1,51 @@
+name: QA - Recuperar cuatro barridos de identidad
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-identidad-barridos-pendientes.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '790fff239813beaea15d435f2540491d5c6a4835' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Comprobar mismo código y resultados reutilizados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '790fff239813beaea15d435f2540491d5c6a4835'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code '1d64f37e4bbd5b2b59fcccb714b69c66dedaf8e2' HEAD -- backend frontend scripts render.yaml '.github/workflows/qa-responsive-audit.yml'
+          original="$(gh api repos/solqaryn/Solqaryn/actions/runs/51134266486)"
+          jq -e '.head_sha=="1d64f37e4bbd5b2b59fcccb714b69c66dedaf8e2" and .head_branch=="qa" and .conclusion=="cancelled"' <<< "$original" >/dev/null
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/51134266486/jobs?per_page=100' | jq -e '[.jobs[] | select(.conclusion=="cancelled" and (.name | startswith("sweep / Rutas y tema - "))) ] | length==4'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/157913195207 | jq -e '.conclusion=="success" and .run_id==51134266486' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/51135217227 | jq -e '.conclusion=="success" and .head_sha=="3d9fa6bcc8164045285ee30c57ce57a218625522"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/51137113181 | jq -e '.conclusion=="success" and .head_sha=="790fff239813beaea15d435f2540491d5c6a4835"' >/dev/null
+          echo QA_REUTILIZA_BACKEND_FRONTEND_DIRIGIDO_Y_READINESS=PASS
+  barridos:
+    needs: evidencia
+    uses: ./.github/workflows/qa-responsive-audit.yml
+  cierre-pruebas-aisladas:
+    if: ${{ always() && !cancelled() }}
+    needs: [evidencia, barridos]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Exigir evidencia y los cuatro barridos
+        env:
+          EVIDENCIA: ${{ needs.evidencia.result }}
+          BARRIDOS: ${{ needs.barridos.result }}
+        run: |
+          set -euo pipefail
+          test "$EVIDENCIA" = success
+          test "$BARRIDOS" = success
+          echo QA_RECUPERACION_AISLADA=PASS
+          echo 'El despliegue y la prueba autenticada no se certifican en esta corrida.'
