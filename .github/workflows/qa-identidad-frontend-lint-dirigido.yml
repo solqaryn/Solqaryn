@@ -1,0 +1,48 @@
+name: QA - Lint dirigido de identidad pública
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-identidad-frontend-lint-dirigido.yml']
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1d64f37e4bbd5b2b59fcccb714b69c66dedaf8e2' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y código de validación aislado
+        env:
+          EXPECTED_PARENT: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const entries = JSON.parse(readFileSync('.github/qa/qa-identidad-frontend-lint-overlay.json', 'utf8'));
+          const allowed = new Set(["frontend/scripts/validate-storefront-fase6.mjs","frontend/scripts/validate-storefront-transversal.mjs"]);
+          if (entries.length !== allowed.size) throw new Error('Cambios inesperados');
+          for (const x of entries) if (!allowed.delete(x.path) || readFileSync(x.path, 'utf8') !== x.before) throw new Error('Base o ruta inesperada: ' + x.path);
+          for (const x of entries) writeFileSync(x.path, x.after);
+          JS
+          git diff --check
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Lint, frontend y rutas de producción
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+          npm run test:unit -- --include=src/app/features/storefront/storefront-identidad-contacto.spec.ts --include=src/app/features/configuracion/configuracion-tenant-contexto.spec.ts
+          npm run build:prod
+          echo QA_IDENTIDAD_FRONTEND_DIRIGIDO=PASS
