@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Prueba dirigida del checkout desplegado P1
+
+- Prueba únicamente de QA desplegado con la revisión exacta y un producto sintético: catálogo, variante, carrito, cotización, pedido en borrador y recibo para invitado y cuenta. Bloquea toda red externa y mutaciones ajenas. La conciliación ERP y la desactivación de los datos temporales se hacen por separado. No cambia aplicación ni esquema.
+
 ## 2026-12-22 — Integración de fixtures ya aprobados
 
 - Se incorporan exactamente los tres fixtures que pasaron en GitHub Actions 51148337968 (detalle y checkout 26/26; 97 casos institucionales aprobados) y 51151506592 (los dos casos de tema empresarial pendientes). El plan comprueba los resultados y la igualdad exacta del contenido, sin volver a ejecutar el CI completo. No cambia la aplicación.

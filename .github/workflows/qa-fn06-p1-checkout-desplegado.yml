@@ -1,0 +1,49 @@
+name: QA - Checkout desplegado P1
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fn06-p1-checkout-desplegado.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-fn06-p1-live
+  cancel-in-progress: false
+jobs:
+  public-checkout:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7141606e52d9e0f3439e73487557358d57b5888e' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock, candidato y aislamiento
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '7141606e52d9e0f3439e73487557358d57b5888e'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Catálogo a recibo, invitado y cuenta sintética
+        timeout-minutes: 7
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          cp ../.github/qa/qa-fn06-p1-checkout-desplegado.mjs ./qa-fn06-p1-checkout-desplegado.mjs
+          node qa-fn06-p1-checkout-desplegado.mjs
+      - name: Guardar resultado sin datos de acceso
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-fn06-p1-live-public
+          path: ${{ runner.temp }}/qa-fn06-p1-live-public.json
+          if-no-files-found: ignore
+          retention-days: 14
