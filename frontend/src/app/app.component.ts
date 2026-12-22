@@ -186,9 +186,14 @@ export class AppComponent implements OnDestroy {
     this.sessionActivity.cerrarManual();
   }
 
+  private revisionTemaRuta = 0;
+
   private aplicarContextoRuta(url: string): void {
+    const revision = ++this.revisionTemaRuta;
     if (this.esRutaTienda(url)) {
+      this.themeApplier.aplicarTemaPlataforma();
       this.tiendaIdentidad.cargar().subscribe((bootstrap) => {
+        if (revision !== this.revisionTemaRuta) return;
         if (bootstrap) this.themeApplier.aplicar(bootstrap.tema);
         else this.themeApplier.aplicarTemaGuardado();
         this.seo.aplicarRuta(url, this.tiendaIdentidad.config().nombreComercial || 'Tienda');
@@ -197,7 +202,7 @@ export class AppComponent implements OnDestroy {
     }
 
     if (this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
-      this.themeApplier.aplicarTemaGuardado();
+      this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
       this.identidad.cargar().subscribe();
     } else {
       this.themeApplier.aplicarTemaPlataforma();

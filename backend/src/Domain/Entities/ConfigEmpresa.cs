@@ -53,6 +53,7 @@ public sealed class ConfigEmpresa : AuditableEntity
     /// <summary>
     /// Token monotónico de concurrencia de aplicación.
     /// </summary>
+    public string? IdentidadVisualJson { get; set; }
     public long Version { get; set; } = 1;
 
     public ICollection<PlantillaCorreoEmpresa> PlantillasCorreo { get; private set; } = new List<PlantillaCorreoEmpresa>();

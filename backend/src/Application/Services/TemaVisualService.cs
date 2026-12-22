@@ -24,8 +24,8 @@ public class TemaVisualService : ITemaVisualService
 
     public async Task<TemaVisualDto> GetAsync()
     {
-        var tema = await ObtenerOCrearAsync();
-        return ToDto(tema);
+        // La lectura pública y el tema heredado no crean registros.
+        return ToDto(await _repository.GetAsync() ?? new TemaVisual());
     }
 
     private async Task<TemaVisual> ObtenerOCrearAsync()

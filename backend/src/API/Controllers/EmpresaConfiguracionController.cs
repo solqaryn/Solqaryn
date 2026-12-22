@@ -13,10 +13,12 @@ namespace Solqaryn.API.Controllers;
 public class EmpresaConfiguracionController : ControllerBase
 {
     private readonly IEmpresaConfiguracionService _service;
+    private readonly IPublicStoreCache? _cache;
 
-    public EmpresaConfiguracionController(IEmpresaConfiguracionService service)
+    public EmpresaConfiguracionController(IEmpresaConfiguracionService service, IPublicStoreCache? cache = null)
     {
         _service = service;
+        _cache = cache;
     }
 
     [HttpGet("publica")]
@@ -102,6 +104,8 @@ public class EmpresaConfiguracionController : ControllerBase
         CancellationToken cancellationToken)
     {
         var actualizada = await _service.UpdateTenantAsync(empresaId, dto, cancellationToken);
+        _cache?.InvalidateTenant($"empresa:{empresaId}", PublicStoreCacheSegments.Identity, PublicStoreCacheSegments.Theme);
+        _cache?.InvalidateTenant("tenant-resolution", PublicStoreCacheSegments.Identity);
         return Ok(ApiResponse<ConfigEmpresaTenantDto>.Ok(actualizada, "Configuración tenant actualizada."));
     }
 

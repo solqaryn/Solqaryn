@@ -15,6 +15,10 @@ export class TemaVisualService {
     return this.http.get<ApiResponse<TemaVisual>>(this.apiUrl);
   }
 
+  getEmpresa(empresaId: number): Observable<ApiResponse<TemaVisual>> {
+    return this.http.get<ApiResponse<TemaVisual>>(`${environment.apiUrl}/tenant-context/${empresaId}/tema`);
+  }
+
   update(tema: TemaVisual): Observable<ApiResponse<TemaVisual>> {
     return this.http.put<ApiResponse<TemaVisual>>(this.apiUrl, tema);
   }

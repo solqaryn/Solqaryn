@@ -10,29 +10,29 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly ITemaVisualService _temaVisual;
     private readonly ICategoriaService _categorias;
     private readonly ICatalogoPublicoService _catalogo;
-    private readonly IWhatsAppPublicoService _whatsApp;
     private readonly IPublicStoreCache? _cache;
     private readonly IPublicStoreTenantKeyProvider? _tenantKeyProvider;
     private readonly ICategoriaGaleriaService? _galerias;
+    private readonly IEmpresaConfiguracionRepository? _configuracionesTenant;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
         ITemaVisualService temaVisual,
         ICategoriaService categorias,
         ICatalogoPublicoService catalogo,
-        IWhatsAppPublicoService whatsApp,
         IPublicStoreCache? cache = null,
         IPublicStoreTenantKeyProvider? tenantKeyProvider = null,
-        ICategoriaGaleriaService? galerias = null)
+        ICategoriaGaleriaService? galerias = null,
+        IEmpresaConfiguracionRepository? configuracionesTenant = null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
         _categorias = categorias;
         _catalogo = catalogo;
-        _whatsApp = whatsApp;
         _cache = cache;
         _tenantKeyProvider = tenantKeyProvider;
         _galerias = galerias;
+        _configuracionesTenant = configuracionesTenant;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -45,7 +45,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             PublicStoreCacheSegments.Identity,
             "bootstrap-identity:v1",
             PublicStoreCacheDurations.Identity,
-            ObtenerIdentidadAsync,
+            ct => ObtenerIdentidadAsync(tenantKey, ct),
             cancellationToken);
 
         var tema = await CacheAsync(
@@ -53,7 +53,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             PublicStoreCacheSegments.Theme,
             "bootstrap-theme:v1",
             PublicStoreCacheDurations.Theme,
-            _ => _temaVisual.GetAsync(),
+            async ct => IdentidadVisualEmpresaCodec.CombinarTema(
+                (await ObtenerIdentidadTenantAsync(tenantKey, ct))?.Tema, await _temaVisual.GetAsync()),
             cancellationToken);
 
         var categorias = await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
@@ -76,14 +77,12 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         return await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
     }
 
-    private async Task<TiendaIdentidadPublicaDto> ObtenerIdentidadAsync(CancellationToken cancellationToken)
+    private async Task<TiendaIdentidadPublicaDto> ObtenerIdentidadAsync(string? tenantKey, CancellationToken cancellationToken)
     {
         var configuracion = await _empresaConfiguracion.GetActivaAsync();
         cancellationToken.ThrowIfCancellationRequested();
 
-        var whatsApp = string.IsNullOrWhiteSpace(configuracion.WhatsApp)
-            ? await _whatsApp.ObtenerAsync(cancellationToken)
-            : new WhatsAppPublicoDto(configuracion.WhatsApp.Trim(), true);
+        var identidadTenant = await ObtenerIdentidadTenantAsync(tenantKey, cancellationToken);
 
         return new TiendaIdentidadPublicaDto
         {
@@ -91,7 +90,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             Eslogan = configuracion.Eslogan,
             Telefono = configuracion.Telefono,
             Correo = configuracion.Correo,
-            WhatsApp = whatsApp.Disponible ? whatsApp.NumeroTelefonoE164 : null,
+            WhatsApp = identidadTenant?.WhatsApp,
+            Facebook = identidadTenant?.Facebook,
+            Instagram = identidadTenant?.Instagram,
             LogoUrl = configuracion.LogoUrl,
             Moneda = configuracion.Moneda,
             EncabezadoActivo = configuracion.EncabezadoActivo,
@@ -102,6 +103,17 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             MostrarCopyright = configuracion.MostrarCopyright,
             UsarAnioAutomaticoCopyright = configuracion.UsarAnioAutomaticoCopyright
         };
+    }
+
+    private async Task<IdentidadVisualEmpresaDto?> ObtenerIdentidadTenantAsync(string? tenantKey, CancellationToken cancellationToken)
+    {
+        if (_configuracionesTenant is null || tenantKey is null ||
+            !tenantKey.StartsWith("empresa:", StringComparison.Ordinal) ||
+            !int.TryParse(tenantKey["empresa:".Length..], out var empresaId) || empresaId <= 0)
+            return null;
+
+        var config = await _configuracionesTenant.GetTenantAsync(empresaId, cancellationToken);
+        return config?.EmpresaId == empresaId ? IdentidadVisualEmpresaCodec.Leer(config.IdentidadVisualJson) : null;
     }
 
     private async Task<List<CategoriaCatalogoPublicoDto>> ObtenerCategoriasCoreAsync(

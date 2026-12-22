@@ -103,11 +103,16 @@
 
   @if (capacidadesPlataforma().ver) {
   <div class="card tema-card">
-    <h2 class="section-title">Colores del sistema</h2>
-    <p class="subtitle">Personaliza los colores globales de la plataforma.</p>
+    <h2 class="section-title">Colores predeterminados de la plataforma</h2>
+    <p class="subtitle">Se usan en el acceso al sistema y donde la empresa no haya definido sus propios colores.</p>
     @if (loadingTema()) { <div class="loading"><mat-spinner></mat-spinner></div> }
     @else if (!puedeEditar()) { <p class="hint readonly-hint"><mat-icon>info</mat-icon> Necesitas autorización de plataforma para modificar los colores.</p> }
     @else {
+      <section #muestraTema class="muestra-tema" aria-label="Vista previa de los colores de plataforma">
+        <span class="muestra-tema-titulo">Vista previa local</span>
+        <span class="muestra-tema-boton">Acción principal</span>
+        <span>La vista previa no cambia el tema de la empresa activa.</span>
+      </section>
       <div class="colores-grid">
         @for (campo of campos; track campo.clave) {
           <div class="color-field">

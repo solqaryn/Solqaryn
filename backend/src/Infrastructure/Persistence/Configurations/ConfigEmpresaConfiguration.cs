@@ -55,6 +55,8 @@ public sealed class ConfigEmpresaConfiguration : IEntityTypeConfiguration<Config
         builder.Property(x => x.CorreoSecretoReferencia)
             .HasMaxLength(500);
 
+        builder.Property(x => x.IdentidadVisualJson).HasColumnType("longtext");
+
         builder.Property(x => x.Version)
             .HasDefaultValue(1L)
             .IsConcurrencyToken();

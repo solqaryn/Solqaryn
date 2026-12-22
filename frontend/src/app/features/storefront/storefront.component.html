@@ -214,7 +214,10 @@
     <footer class="store-footer">
       <div class="container footer-grid">
         <div><strong>{{ (identidad.config().nombreComercial || 'Tienda') }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
-        <div><b>Tienda</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a href="#contacto">Contacto</a></div>
+        <div><b>Tienda</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a href="#contacto">Contacto</a>
+          @if (identidad.config().facebook; as facebook) { <a [href]="facebook" target="_blank" rel="noopener noreferrer">Facebook</a> }
+          @if (identidad.config().instagram; as instagram) { <a [href]="instagram" target="_blank" rel="noopener noreferrer">Instagram</a> }
+        </div>
         <div><b>Compra</b><a [href]="enlaces.carrito">Carrito</a>@if (permiteWhatsapp()) { <span>WhatsApp habilitado como canal de contacto</span> } @if (permiteTarjeta()) { <span>Tarjeta sujeta a configuración segura</span> }</div>
       </div>
       <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>

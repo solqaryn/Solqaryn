@@ -129,6 +129,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
     throw new InvalidOperationException("Trazabilidad comercial requiere la migración QA exacta autorizada, no adopción genérica.");
 if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains("20261220154434_QaTesoreriaP5"))
     throw new InvalidOperationException("Tesorería P5 requiere migración QA exacta autorizada, no adopción genérica.");
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains("20261222170500_QaIdentidadVisualEmpresa"))
+    throw new InvalidOperationException("La identidad visual requiere el flujo autorizado de migración QA; no se aplica por adopción genérica.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 

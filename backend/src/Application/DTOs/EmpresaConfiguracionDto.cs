@@ -72,6 +72,7 @@ public class UpdateEmpresaConfiguracionDto
 /// </summary>
 public sealed class ConfigEmpresaTenantDto
 {
+    public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
     public int EmpresaId { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string? Rtn { get; set; }
@@ -90,6 +91,7 @@ public sealed class ConfigEmpresaTenantDto
 
 public sealed class UpdateConfigEmpresaTenantDto
 {
+    public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
@@ -116,4 +118,12 @@ public sealed class UpdatePlantillaCorreoEmpresaDto
     public string Cuerpo { get; set; } = string.Empty;
     public bool Activa { get; set; } = true;
     public long Version { get; set; }
+}
+
+public sealed class IdentidadVisualEmpresaDto
+{
+    public string? Facebook { get; set; }
+    public string? Instagram { get; set; }
+    public string? WhatsApp { get; set; }
+    public TemaVisualDto? Tema { get; set; }
 }

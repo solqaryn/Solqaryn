@@ -2126,6 +2126,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasColumnType("varchar(3)")
                         .HasDefaultValue("HNL");
 
+                    b.Property<string>("IdentidadVisualJson")
+                        .HasColumnType("longtext");
+
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()

@@ -32,8 +32,25 @@ public static class CanonicalMySqlPhysicalContract
         await QaDevolucionClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await QaNotaCreditoClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await QaTesoreriaP5PhysicalContract.AdoptFreshAsync(db, cancellationToken);
+        await AdoptFreshIdentidadVisualAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
+    }
+
+    private static async Task AdoptFreshIdentidadVisualAsync(AppDbContext db, CancellationToken ct)
+    {
+        var exact = await db.Database.SqlQueryRaw<int>("""
+            SELECT CAST(COUNT(*) AS SIGNED) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ConfigEmpresas'
+              AND COLUMN_NAME='IdentidadVisualJson' AND COLUMN_TYPE='longtext'
+              AND IS_NULLABLE='YES' AND COLUMN_DEFAULT IS NULL
+            """).SingleAsync(ct);
+        var filas = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ConfigEmpresas").SingleAsync(ct);
+        if (exact != 1 || filas != 0)
+            throw new InvalidOperationException("No se reconoce identidad visual como parte de un esquema inicial no vacío o incompatible.");
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[] { "20261222170500_QaIdentidadVisualEmpresa", "10.0.12" }, ct);
     }
 
     public static async Task VerifyAsync(

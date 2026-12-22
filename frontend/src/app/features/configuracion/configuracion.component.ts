@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -12,6 +12,7 @@ import { TemaVisualService } from '../../services/tema-visual.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { EmpresaConfiguracion } from '../../core/models/empresa-configuracion.model';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { AutomatizacionConfiguracionCardComponent } from './automatizacion-configuracion-card.component';
@@ -49,6 +50,8 @@ import { WhatsappBusinessCardComponent } from './whatsapp-business-card.componen
 })
 export class ConfiguracionComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly tenantContext = inject(TenantContextService);
+  private readonly muestraTema = viewChild<ElementRef<HTMLElement>>('muestraTema');
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly uploadingLogo = signal(false);
@@ -249,26 +252,34 @@ export class ConfiguracionComponent implements OnInit {
     });
   }
 
-  previsualizar(): void { if (this.puedeEditar()) this.themeApplier.aplicar(this.tema); }
+  previsualizar(): void {
+    const muestra = this.muestraTema();
+    if (this.puedeEditar() && muestra) this.themeApplier.previsualizarEn(muestra.nativeElement, this.tema);
+  }
+
+  private refrescarTemaEfectivo(): void {
+    this.previsualizar();
+    this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
+  }
 
   async guardarTema(): Promise<void> {
     if (!this.puedeEditar()) return;
-    if (!await this.alerts.confirmar({ titulo: 'Aplicar tema visual', mensaje: 'Los nuevos colores se aplicarán a todo el sistema y a todos los usuarios.', tipo: 'advertencia', confirmarTexto: 'Aplicar colores' })) return;
+    if (!await this.alerts.confirmar({ titulo: 'Aplicar tema visual', mensaje: 'Cambiarás los colores predeterminados de la plataforma. Los colores propios de cada empresa se conservarán.', tipo: 'advertencia', confirmarTexto: 'Aplicar colores' })) return;
     this.guardandoTema.set(true); this.errorTema.set(null);
     this.temaVisualService.update(this.tema).subscribe({
-      next: (res) => { this.guardandoTema.set(false); this.tema = { ...res.data }; this.temaOriginal = { ...res.data }; this.themeApplier.aplicar(res.data); this.snackBar.open('Tema visual actualizado para todo el sistema.', 'Cerrar', { duration: 4000 }); },
+      next: (res) => { this.guardandoTema.set(false); this.tema = { ...res.data }; this.temaOriginal = { ...res.data }; this.refrescarTemaEfectivo(); this.snackBar.open('Colores predeterminados de la plataforma actualizados.', 'Cerrar', { duration: 4000 }); },
       error: (err) => { this.guardandoTema.set(false); this.errorTema.set(err.error?.message ?? 'No se pudo guardar el tema.'); }
     });
   }
 
-  cancelarTema(): void { this.tema = { ...this.temaOriginal }; this.themeApplier.aplicar(this.tema); }
+  cancelarTema(): void { this.tema = { ...this.temaOriginal }; this.previsualizar(); }
 
   async restaurarTema(): Promise<void> {
     if (!this.puedeEditar()) return;
-    if (!await this.alerts.confirmar({ titulo: 'Restaurar tema', mensaje: 'Se restaurarán los colores predeterminados del sistema para todos los usuarios.', tipo: 'advertencia', confirmarTexto: 'Restaurar colores' })) return;
+    if (!await this.alerts.confirmar({ titulo: 'Restaurar tema', mensaje: 'Se restaurarán los colores predeterminados de la plataforma sin borrar los colores propios de las empresas.', tipo: 'advertencia', confirmarTexto: 'Restaurar colores' })) return;
     this.restaurandoTema.set(true);
     this.temaVisualService.restaurar().subscribe({
-      next: (res) => { this.restaurandoTema.set(false); this.tema = { ...res.data }; this.temaOriginal = { ...res.data }; this.themeApplier.aplicar(res.data); this.snackBar.open('Tema visual restaurado a los valores predeterminados.', 'Cerrar', { duration: 4000 }); },
+      next: (res) => { this.restaurandoTema.set(false); this.tema = { ...res.data }; this.temaOriginal = { ...res.data }; this.refrescarTemaEfectivo(); this.snackBar.open('Tema visual restaurado a los valores predeterminados.', 'Cerrar', { duration: 4000 }); },
       error: (err) => { this.restaurandoTema.set(false); this.errorTema.set(err.error?.message ?? 'No se pudo restaurar el tema.'); }
     });
   }

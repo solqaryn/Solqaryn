@@ -200,6 +200,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         var (empresaRepository, scopeService) = TenantDependencies();
         await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
         ValidarTenant(dto);
+        var identidadVisual = dto.IdentidadVisual is null ? null : IdentidadVisualEmpresaCodec.Guardar(dto.IdentidadVisual);
 
         var empresa = await GetEmpresaAsync(empresaRepository, empresaId, cancellationToken);
         var config = await GetOrCreateTenantConfigAsync(empresaId, cancellationToken);
@@ -216,6 +217,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         config.EmisionJson = dto.EmisionJson.Trim();
         config.CorreoRemitente = Limpiar(dto.CorreoRemitente);
         config.CorreoNombreRemitente = Limpiar(dto.CorreoNombreRemitente);
+        if (identidadVisual is not null)
+            config.IdentidadVisualJson = identidadVisual;
         config.Version++;
 
         empresaRepository.Update(empresa);
@@ -437,6 +440,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         return new ConfigEmpresaTenantDto
         {
             EmpresaId = empresaId,
+            IdentidadVisual = IdentidadVisualEmpresaCodec.Leer(config.IdentidadVisualJson),
             Nombre = empresa.Nombre,
             Rtn = empresa.Rtn,
             Direccion = empresa.Direccion,

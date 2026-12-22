@@ -6,14 +6,18 @@ import { ColorContrastService } from './color-contrast.service';
 @Injectable({ providedIn: 'root' })
 export class ThemeApplierService {
   private revision = 0;
+  private empresaTema: number | null = null;
   constructor(
     private temaVisualService: TemaVisualService,
     private colorContrast: ColorContrastService
   ) {}
 
-  aplicarTemaGuardado(): void {
+  aplicarTemaGuardado(empresaId?: number): void {
+    const objetivo = empresaId ?? null;
+    if (this.empresaTema !== objetivo) this.aplicarTemaPlataforma();
+    this.empresaTema = objetivo;
     const revision = ++this.revision;
-    this.temaVisualService.get().subscribe({
+    (empresaId ? this.temaVisualService.getEmpresa(empresaId) : this.temaVisualService.get()).subscribe({
       next: (res) => {
         if (revision === this.revision && res.success && res.data) this.aplicar(res.data);
       },
@@ -25,6 +29,7 @@ export class ThemeApplierService {
 
   aplicarTemaPlataforma(): void {
     ++this.revision;
+    this.empresaTema = null;
     const root = document.documentElement;
     for (const campo of CAMPOS_TEMA) root.style.removeProperty(campo.variableCss);
     for (const variable of [
@@ -37,7 +42,10 @@ export class ThemeApplierService {
 
   aplicar(tema: TemaVisual): void {
     ++this.revision;
-    const root = document.documentElement;
+    this.previsualizarEn(document.documentElement, tema);
+  }
+
+  previsualizarEn(root: HTMLElement, tema: TemaVisual): void {
     const surface = tema.fondoTarjetas?.trim() || '#ffffff';
     const page = tema.fondoPrincipal?.trim() || '#f3f7fb';
 

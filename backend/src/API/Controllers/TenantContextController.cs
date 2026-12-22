@@ -1,3 +1,5 @@
+using Solqaryn.Application.Services;
+using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -47,5 +49,25 @@ public sealed class TenantContextController : ControllerBase
         return Ok(ApiResponse<UsuarioTenantScopeActual>.Ok(
             contexto,
             "Contexto tenant verificado."));
+    }
+
+    [HttpGet("{empresaId:int}/tema")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ObtenerTema(
+        int empresaId,
+        [FromServices] IEmpresaConfiguracionRepository configuraciones,
+        [FromServices] ITemaVisualService temaPlataforma,
+        CancellationToken cancellationToken)
+    {
+        var contexto = empresaId > 0
+            ? await _usuarioScopeService.ObtenerActualAsync(empresaId, cancellationToken)
+            : null;
+        if (contexto is null || contexto.EmpresaId != empresaId)
+            return Forbid();
+
+        var config = await configuraciones.GetTenantAsync(contexto.EmpresaId, cancellationToken);
+        var tema = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson)?.Tema;
+        return Ok(ApiResponse<TemaVisualDto>.Ok(
+            IdentidadVisualEmpresaCodec.CombinarTema(tema, await temaPlataforma.GetAsync())));
     }
 }

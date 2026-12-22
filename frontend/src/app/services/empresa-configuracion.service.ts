@@ -1,3 +1,4 @@
+import { TemaVisual } from '../core/models/tema-visual.model';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -25,7 +26,15 @@ export interface PlantillaCorreoEmpresa {
   activa: boolean;
 }
 
+export interface IdentidadVisualEmpresa {
+  facebook?: string | null;
+  instagram?: string | null;
+  whatsApp?: string | null;
+  tema?: Partial<TemaVisual> | null;
+}
+
 export interface ConfigEmpresaTenant {
+  identidadVisual?: IdentidadVisualEmpresa | null;
   empresaId: number;
   nombre: string;
   rtn?: string | null;
@@ -43,6 +52,7 @@ export interface ConfigEmpresaTenant {
 }
 
 export interface ActualizarConfigEmpresaTenant {
+  identidadVisual?: IdentidadVisualEmpresa;
   nombre: string;
   rtn?: string | null;
   direccion?: string | null;

@@ -1,5 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of, shareReplay, switchMap, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 import { EmpresaConfiguracion } from '../../core/models/empresa-configuracion.model';
 import { EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
 import { TiendaBootstrapPublico } from './storefront.models';
@@ -35,6 +35,7 @@ export class StorefrontIdentidadService {
   private readonly _config = signal<EmpresaConfiguracion>(STORE_DEFAULT_CONFIG);
   private readonly _bootstrap = signal<TiendaBootstrapPublico | null>(null);
   private cargada = false;
+  private revision = 0;
   private cargaEnVuelo$?: Observable<TiendaBootstrapPublico | null>;
 
   readonly config = this._config.asReadonly();
@@ -61,10 +62,11 @@ export class StorefrontIdentidadService {
     if (!force && this.cargada) return of(this._bootstrap());
     if (!force && this.cargaEnVuelo$) return this.cargaEnVuelo$;
 
+    const revision = ++this.revision;
     let request$: Observable<TiendaBootstrapPublico | null>;
     request$ = this.tiendaService.obtenerBootstrap(force).pipe(
-      tap((bootstrap) => this.aplicarBootstrap(bootstrap)),
-      catchError(() => this.cargarLegacy()),
+      tap((bootstrap) => { if (this.revision === revision) this.aplicarBootstrap(bootstrap); }),
+      catchError(() => this.cargarLegacy(revision)),
       finalize(() => {
         if (this.cargaEnVuelo$ === request$) this.cargaEnVuelo$ = undefined;
       }),
@@ -81,6 +83,8 @@ export class StorefrontIdentidadService {
       ...STORE_DEFAULT_CONFIG,
       ...bootstrap.identidad,
       whatsApp: bootstrap.identidad.whatsApp || undefined,
+      facebook: bootstrap.identidad.facebook || undefined,
+      instagram: bootstrap.identidad.instagram || undefined,
       logoUrl: bootstrap.identidad.logoUrl || undefined,
       telefono: bootstrap.identidad.telefono || undefined,
       correo: bootstrap.identidad.correo || undefined,
@@ -90,34 +94,21 @@ export class StorefrontIdentidadService {
     this.cargada = true;
   }
 
-  private cargarLegacy() {
+  private cargarLegacy(revision: number): Observable<null> {
+    // Solo el bootstrap acredita de qué tienda proviene el destino de contacto.
+    if (revision === this.revision) {
+      this._bootstrap.set(null);
+      this._config.set({ ...this._config(), whatsApp: undefined, facebook: undefined, instagram: undefined });
+      this.cargada = false;
+    }
     return this.empresaService.getPublica().pipe(
-      switchMap((res) => {
-        const config = { ...STORE_DEFAULT_CONFIG, ...res.data };
-        if (config.whatsApp?.trim()) return of(config);
-
-        return this.empresaService.getWhatsAppPublico().pipe(
-          map(contacto => ({
-            ...config,
-            whatsApp: contacto.disponible && contacto.numeroTelefonoE164
-              ? contacto.numeroTelefonoE164
-              : undefined
-          })),
-          catchError(() => of(config))
-        );
-      }),
-      tap((config) => {
-        this._bootstrap.set(null);
-        this._config.set(config);
-        this.cargada = true;
-      }),
-      map(() => null),
-      catchError(() => {
-        this._bootstrap.set(null);
-        this._config.set(STORE_DEFAULT_CONFIG);
-        this.cargada = true;
-        return of(null);
-      })
+      map((res) => ({
+        ...STORE_DEFAULT_CONFIG, ...(res.success ? res.data : {}),
+        whatsApp: undefined, facebook: undefined, instagram: undefined
+      })),
+      catchError(() => of(STORE_DEFAULT_CONFIG)),
+      tap((config) => { if (revision === this.revision) this._config.set(config); }),
+      map(() => null)
     );
   }
 }

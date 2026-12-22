@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-22 - QA: identidad visual empresarial y contacto público
+- La empresa activa administra sus colores y redes con sus permisos de Configuración. El tema de plataforma sigue siendo el valor predeterminado y su vista previa no reemplaza el tema activo.
+- La tienda muestra únicamente el WhatsApp de la identidad empresarial resuelta. Si el número está vacío o si falla el bootstrap, no usa contactos de plataforma o de un proveedor como sustituto.
+- La migración aditiva de QA introduce una columna nullable, sin reasignar datos históricos. Revertir la aplicación si es necesario no requiere eliminar la columna ni sus posibles datos.
+
 ## 2026-12-22 - QA-FN-05: estado de cierre y referencias históricas
 - Se enlaza el certificado vigente desde el contexto y el registro de QA, y se distinguen los estados intermedios del cierre definitivo del 29 de noviembre. Se conserva el historial de pruebas y las exclusiones. Cambios exclusivamente documentales; sin cambios aplicativos, de datos, infraestructura, workflows ni producción. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback: revert documental en qa.
 

@@ -1,3 +1,5 @@
+import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
+import { ThemeApplierService } from '../../services/theme-applier.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 
 import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -75,6 +77,21 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             </div>
           </div>
 
+          <h3>Redes sociales y WhatsApp</h3>
+          <p class="hint">Datos públicos de esta empresa. Guardar el número no abre WhatsApp ni envía mensajes.</p>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Facebook</mat-label><input matInput type="url" formControlName="facebook" maxlength="500" placeholder="https://www.facebook.com/…"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Instagram</mat-label><input matInput type="url" formControlName="instagram" maxlength="500" placeholder="https://www.instagram.com/…"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>WhatsApp de la empresa</mat-label><input matInput type="tel" formControlName="whatsApp" maxlength="25" placeholder="+504…"></mat-form-field>
+          </div>
+          <h3>Colores del sistema para esta empresa</h3>
+          <p class="hint">Usa un color hexadecimal (por ejemplo, #0369a1). Deja en blanco los que deben seguir usando el tema predeterminado.</p>
+          <div class="grid" formGroupName="tema">
+            @for (campo of camposTema; track campo.clave) {
+              <mat-form-field appearance="outline"><mat-label>{{ campo.etiqueta }}</mat-label><input matInput [formControlName]="campo.clave" maxlength="7" placeholder="#0369a1"><mat-error>Introduce un color hexadecimal válido.</mat-error></mat-form-field>
+            }
+          </div>
+
           <h3>Localización y moneda</h3>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Moneda ISO</mat-label><input matInput formControlName="moneda" maxlength="3"><mat-error>Usa un código ISO de 3 letras.</mat-error></mat-form-field>
@@ -142,6 +159,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly empresaService = inject(EmpresaConfiguracionService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly tema = inject(ThemeApplierService);
+  readonly camposTema = CAMPOS_TEMA;
   private readonly destroyRef = inject(DestroyRef);
 
   readonly empresaId = this.tenant.empresaIdVerificada;
@@ -174,7 +193,27 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     impuestosJson: ['{}', Validators.required],
     emisionJson: ['{}', Validators.required],
     correoRemitente: ['', Validators.email],
-    correoNombreRemitente: ['', Validators.maxLength(200)]
+    correoNombreRemitente: ['', Validators.maxLength(200)],
+    facebook: ['', Validators.maxLength(500)],
+    instagram: ['', Validators.maxLength(500)],
+    whatsApp: ['', Validators.maxLength(25)],
+    tema: this.fb.nonNullable.group({
+      colorPrimario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      colorSecundario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      colorAcento: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      fondoPrincipal: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      fondoTarjetas: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      menuLateral: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      barraSuperior: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      encabezados: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      botonesPrincipales: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      textoPrincipal: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      textoSecundario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      colorExito: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      colorAdvertencia: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      colorError: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+      colorInformacion: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
+    })
   });
 
   private readonly tenantWatcher = effect(() => {
@@ -258,7 +297,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       impuestosJson: config.impuestosJson || '{}',
       emisionJson: config.emisionJson || '{}',
       correoRemitente: config.correoRemitente ?? '',
-      correoNombreRemitente: config.correoNombreRemitente ?? ''
+      correoNombreRemitente: config.correoNombreRemitente ?? '',
+      facebook: config.identidadVisual?.facebook ?? '',
+      instagram: config.identidadVisual?.instagram ?? '',
+      whatsApp: config.identidadVisual?.whatsApp ?? '',
+      tema: config.identidadVisual?.tema ?? {}
     });
     this.contextoAplicado.set(contexto);
     this.conflict.set(false);
@@ -289,6 +332,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
           return;
         }
 
+        this.tema.aplicarTemaGuardado(contexto.empresaId);
         this.snackBar.open(mensaje, 'Cerrar', { duration: 4000 });
       },
       error: err => {
@@ -308,7 +352,15 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     if (!this.jsonValido('impuestosJson') || !this.jsonValido('emisionJson')) return;
     const value = this.form.getRawValue();
     if (!value.nombre?.trim() || !value.zonaHoraria?.trim()) return;
+    const visualModificado = this.form.controls.facebook.dirty || this.form.controls.instagram.dirty ||
+      this.form.controls.whatsApp.dirty || this.form.controls.tema.dirty;
     this.mutar(contexto, this.empresaService.updateTenant(contexto.empresaId, {
+      ...(visualModificado ? { identidadVisual: {
+        facebook: value.facebook?.trim() || null,
+        instagram: value.instagram?.trim() || null,
+        whatsApp: value.whatsApp?.trim() || null,
+        tema: value.tema
+      } } : {}),
       nombre: value.nombre.trim(),
       rtn: value.rtn?.trim() || null,
       direccion: value.direccion?.trim() || null,

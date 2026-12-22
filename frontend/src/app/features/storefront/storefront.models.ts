@@ -108,6 +108,8 @@ export interface TiendaIdentidadPublica {
   eslogan: string;
   telefono?: string | null;
   correo?: string | null;
+  facebook?: string | null;
+  instagram?: string | null;
   whatsApp?: string | null;
   logoUrl?: string | null;
   moneda: string;

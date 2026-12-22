@@ -2,6 +2,7 @@ using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
 using Moq;
+using Solqaryn.Domain.Entities;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -70,21 +71,16 @@ public sealed class TiendaBootstrapServiceTests
                 new() { Id = 7, Slug = "laptop-7", Nombre = "Laptop", EsDestacado = true, Precio = 100m }
             });
 
-        var whatsApp = new Mock<IWhatsAppPublicoService>(MockBehavior.Strict);
-        whatsApp.Setup(x => x.ObtenerAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WhatsAppPublicoDto("+50499999999", true));
-
         var sut = new TiendaBootstrapService(
             empresa.Object,
             tema.Object,
             categorias.Object,
-            catalogo.Object,
-            whatsApp.Object);
+            catalogo.Object);
 
         var resultado = await sut.ObtenerAsync();
 
         Assert.Equal("Storefront", resultado.Identidad.NombreComercial);
-        Assert.Equal("+50499999999", resultado.Identidad.WhatsApp);
+        Assert.Null(resultado.Identidad.WhatsApp);
         Assert.Equal("#111111", resultado.Tema.ColorPrimario);
         Assert.Equal(6, resultado.Categorias.Count);
         Assert.Equal("Accesorios", resultado.Categorias[0].Nombre);
@@ -95,6 +91,48 @@ public sealed class TiendaBootstrapServiceTests
         tema.VerifyAll();
         categorias.VerifyAll();
         catalogo.VerifyAll();
-        whatsApp.VerifyAll();
+    }
+
+    [Fact]
+    public async Task Contacto_exige_propietario_y_respeta_borrado_en_la_misma_empresa()
+    {
+        var empresa = new Mock<IEmpresaConfiguracionService>(MockBehavior.Strict);
+        empresa.Setup(x => x.GetActivaAsync()).ReturnsAsync(new EmpresaConfiguracionDto
+        {
+            NombreComercial = "QA",
+            WhatsApp = "+50400000090"
+        });
+        var tema = new Mock<ITemaVisualService>();
+        tema.Setup(x => x.GetAsync()).ReturnsAsync(new TemaVisualDto());
+        var categorias = new Mock<ICategoriaService>();
+        categorias.Setup(x => x.GetActivasAsync()).ReturnsAsync(new List<CategoriaDto>());
+        var catalogo = new Mock<ICatalogoPublicoService>();
+        catalogo.Setup(x => x.ObtenerDestacadosAsync(4, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<TiendaProductoResumenDto>());
+        var key = "empresa:11";
+        var resolver = new Mock<IPublicStoreTenantKeyProvider>();
+        resolver.Setup(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => key);
+        var fila = new ConfigEmpresa(11) { IdentidadVisualJson = IdentidadVisualEmpresaCodec.Guardar(new IdentidadVisualEmpresaDto
+        {
+            WhatsApp = "+50400000011", Instagram = "https://www.instagram.com/qa-a"
+        }) };
+        var configs = new Mock<IEmpresaConfiguracionRepository>();
+        configs.Setup(x => x.GetTenantAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(fila);
+        var sut = new TiendaBootstrapService(empresa.Object, tema.Object, categorias.Object, catalogo.Object,
+            tenantKeyProvider: resolver.Object, configuracionesTenant: configs.Object);
+        var a = (await sut.ObtenerAsync()).Identidad;
+        Assert.Equal("+50400000011", a.WhatsApp);
+        Assert.NotNull(a.Instagram);
+        key = "empresa:12";
+        var b = (await sut.ObtenerAsync()).Identidad;
+        Assert.Null(b.WhatsApp);
+        Assert.Null(b.Instagram);
+        key = "empresa:11";
+        fila.IdentidadVisualJson = null;
+        Assert.Null((await sut.ObtenerAsync()).Identidad.WhatsApp);
+        key = "public-config:1";
+        Assert.Null((await sut.ObtenerAsync()).Identidad.WhatsApp);
+        configs.Verify(x => x.GetTenantAsync(11, It.IsAny<CancellationToken>()), Times.Exactly(4));
+        configs.Verify(x => x.GetTenantAsync(12, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 }

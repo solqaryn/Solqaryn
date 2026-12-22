@@ -94,10 +94,39 @@ describe('QA — contrato visual empresarial', () => {
     expect(token('--color-surface')).toBe('');
   });
 
+  it('limita la vista previa de plataforma a su panel y no cancela la carga del tema activo', () => {
+    const panel = document.createElement('section');
+    applier.aplicar(tema);
+    applier.aplicarTemaGuardado();
+    applier.previsualizarEn(panel, { ...tema, colorPrimario: '#993311' });
+    expect(panel.style.getPropertyValue('--color-primary')).toBe('#993311');
+    expect(token('--color-primary')).toBe(tema.colorPrimario);
+    solicitudes[0].next(respuesta({ ...tema, colorPrimario: '#224466' }));
+    expect(token('--color-primary')).toBe('#224466');
+    expect(panel.style.getPropertyValue('--color-primary')).toBe('#993311');
+  });
+
   it('no aplica una respuesta rechazada por la API', () => {
     applier.aplicar(tema);
     applier.aplicarTemaGuardado();
     solicitudes[0].next({ ...respuesta({ ...tema, fondoTarjetas: '#eeeeee' }), success: false });
     expect(token('--color-surface')).toBe(tema.fondoTarjetas);
   });
+  it('limpia el tema al cambiar de empresa e ignora una respuesta anterior tardía', () => {
+    const a = new Subject<ApiResponse<TemaVisual>>();
+    const b = new Subject<ApiResponse<TemaVisual>>();
+    const request = { getEmpresa: (id: number) => id === 1 ? a : b };
+    applier = new ThemeApplierService(request as unknown as TemaVisualService, contraste);
+    applier.aplicarTemaGuardado(1);
+    a.next(respuesta(tema));
+    expect(token('--color-primary')).toBe(tema.colorPrimario);
+    applier.aplicarTemaGuardado(2);
+    expect(token('--color-primary')).toBe('');
+    b.next(respuesta({ ...tema, colorPrimario: '#224466' }));
+    a.next(respuesta({ ...tema, colorPrimario: '#993311' }));
+    expect(token('--color-primary')).toBe('#224466');
+    applier.aplicarTemaPlataforma();
+    expect(token('--color-primary')).toBe('');
+  });
+
 });
