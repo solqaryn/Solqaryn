@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-21 - Conexión QA Render a MySQL en Hostinger
+- Se fija el código funcional del backend en el candidato QA activo e3225076 para no publicar cambios contables al restablecer la conexión. El trabajo de contabilidad se conserva en ad7a197e para una entrega independiente.
+- El arranque de Render Staging usa un túnel SSH con identidad del servidor fijada y una cuenta de aplicación separada. QA no acepta Aiven como alternativa y mantiene desactivadas las migraciones automáticas. DEV y producción conservan su contrato.
+
 - 2026-12-21 QA-FN-04: los asientos nuevos de empresa requieren período abierto. El reintento idéntico conserva el asiento anterior. Venta, CostoVenta y Compra validan el importe persistido en el escritor, incluso si el asiento se intenta registrar manualmente con origen. Sin automatismos ni cambios de esquema.
 
 - 2026-12-20 QA-FN-02 P7: el despacho fuera de orden devuelve rechazo de negocio sin alterar la preparación; una factura propia parcialmente pagada admite devolución física sin generar un reembolso; el saldo de partida incluye reingresos aptos y resta su reversión, sin contar cuarentena. No cambia el esquema ni la autorización de la operación.

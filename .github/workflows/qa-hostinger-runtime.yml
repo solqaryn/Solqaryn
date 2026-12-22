@@ -1,0 +1,40 @@
+name: QA Hostinger - backend connectivity candidate
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-hostinger-runtime.yml', 'backend/ops/qa-hostinger-start.sh']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify QA scope and business source equivalence
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          base=e3225076b26cf67364ccebdbdce734164b73315f
+          git diff --exit-code "$base" HEAD -- backend/src \
+            ':!backend/src/API/Configuration/EnvironmentDatabaseGuard.cs' \
+            ':!backend/src/API/Configuration/RenderEnvironmentContractGuard.cs'
+          bash -n backend/ops/qa-hostinger-start.sh
+      - name: Test the binding without live credentials
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0.401 \
+            dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj \
+            --filter FullyQualifiedName~QaHostingerBindingTests --configuration Release
+      - name: Build and verify the image starts fail-closed without credentials
+        run: |
+          set -euo pipefail
+          docker build --file backend/Dockerfile --tag solqaryn-qa-hostinger:test .
+          if docker run --rm --network none -e RENDER=true -e ASPNETCORE_ENVIRONMENT=Staging -e Database__ApplyMigrationsOnStartup=false solqaryn-qa-hostinger:test > startup.log 2>&1; then
+            echo 'The QA image unexpectedly started without a tunnel key.'
+            exit 1
+          fi
+          grep -Fq 'falta la clave del túnel' startup.log

@@ -14,9 +14,15 @@ WORKDIR /app
 ENV ASPNETCORE_URLS=http://0.0.0.0:10000
 ENV DOTNET_EnableDiagnostics=0
 
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssh-client \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/publish .
 
+COPY --chmod=0755 backend/ops/qa-hostinger-start.sh /app/qa-hostinger-start.sh
 USER $APP_UID
 
 EXPOSE 10000
-ENTRYPOINT ["dotnet", "Solqaryn.API.dll"]
+ENTRYPOINT ["/app/qa-hostinger-start.sh"]

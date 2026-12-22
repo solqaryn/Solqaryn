@@ -198,7 +198,7 @@ public static class RenderEnvironmentContractGuard
             "Staging" => new ExpectedEnvironment(
                 "Staging",
                 "solqaryn.onrender.com",
-                "8.4.11",
+                "8.4.13",
                 "false",
                 "Solqaryn.QA.API",
                 "Solqaryn.QA.Frontend",
