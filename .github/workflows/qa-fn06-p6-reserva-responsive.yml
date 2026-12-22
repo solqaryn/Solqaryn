@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '14b4c5032959be306f9ce0fdd48384318ad9dd5e' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a6d388d2f4b420fd29cdac9f785b62d982d7d06f' && github.run_attempt == 1
     name: Dos rechazos de reserva en ERP a 390 px
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -173,7 +173,7 @@ jobs:
           import { execFileSync } from 'node:child_process';
           import { randomBytes } from 'node:crypto';
           import { writeFile } from 'node:fs/promises';
-          
+
           const api='http://127.0.0.1:5005';
           const db='solqaryn_qa_route_audit';
           assert.equal(process.env.GITHUB_REPOSITORY,'solqaryn/Solqaryn');
@@ -238,7 +238,7 @@ jobs:
               .split('\n').filter(Boolean).map(l=>l.split('\t').map(Number));
           const confirm=(id,qty)=>call('/pedidos-venta/'+id+'/confirmar',{token,method:'POST',
               data:{asignaciones:[{productoVarianteId:variant,almacenId:warehouse,ubicacionAlmacenId:null,cantidad:qty}]}});
-          
+
           const oid=await draft('responsive');assert.equal(orderState(oid),1);
           const ui='http://127.0.0.1:4200',urlApi='http://localhost:5005';
           const browser=await chromium.launch({headless:true});
@@ -301,7 +301,7 @@ jobs:
             console.log('QA_FN06_P6_ERP=PASS');
           }catch(e){console.error('QA_FN06_P6_ERP_STAGE='+stage);throw e;}
           finally{await ctx.close();await browser.close();}
-          
+
           JS
           node --check qa-p6-erp.mjs
           for intento in $(seq 1 30); do
