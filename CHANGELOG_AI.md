@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Identidad por empresa: validadores de tienda
+
+- Se alinean los dos validadores estáticos con el contacto de la empresa verificada y con la protección contra respuestas de tema desactualizadas. No cambia el código en ejecución ni el esquema.
+- Evidencia dirigida: GitHub Actions 51135217227 (lint, pruebas y compilación). Los cuatro barridos recuperados sobre la misma aplicación pasaron en 51138288683. La comprobación autenticada de QA desplegado sigue pendiente.
+
 ## 2026-12-22 - QA: identidad visual empresarial y contacto público
 - La empresa activa administra sus colores y redes con sus permisos de Configuración. El tema de plataforma sigue siendo el valor predeterminado y su vista previa no reemplaza el tema activo.
 - La tienda muestra únicamente el WhatsApp de la identidad empresarial resuelta. Si el número está vacío o si falla el bootstrap, no usa contactos de plataforma o de un proveedor como sustituto.

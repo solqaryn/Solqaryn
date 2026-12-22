@@ -28,6 +28,7 @@ const [
   empresaConfigService,
   backendController,
   whatsappController,
+  bootstrapIdentidad,
   backendDto
 ] = await Promise.all([
   readFile(path.join(frontendDir, 'src/app/app.routes.ts'), 'utf8'),
@@ -49,6 +50,7 @@ const [
   readFile(path.join(frontendDir, 'src/app/services/empresa-configuracion.service.ts'), 'utf8'),
   readFile(path.join(repoDir, 'backend/src/API/Controllers/TiendaController.cs'), 'utf8'),
   readFile(path.join(repoDir, 'backend/src/API/Controllers/WhatsAppController.cs'), 'utf8'),
+  readFile(path.join(repoDir, 'backend/src/Application/Services/TiendaBootstrapService.cs'), 'utf8'),
   readFile(path.join(repoDir, 'backend/src/Application/DTOs/TiendaCheckoutDto.cs'), 'utf8')
 ]);
 
@@ -72,10 +74,20 @@ expect(checkoutTs.includes('!environment.production && this.config.mostrarContro
 expect(config.includes("export type ModoCarrito = 'whatsapp' | 'tarjeta' | 'ambos'"), 'La configuración debe conservar los tres modos comerciales.');
 expect(config.includes('endpointCheckoutTarjeta: null'), 'Tarjeta debe permanecer fail-closed por defecto.');
 expect(config.includes('origenesCheckoutPermitidos: []'), 'La allowlist de pago debe estar vacía por defecto.');
-expect(empresaConfigService.includes('getWhatsAppPublico()'), 'La identidad pública debe poder consultar el número operativo de WhatsApp sin secretos.');
-expect(empresaConfigService.includes('/whatsapp/publico'), 'El fallback público de WhatsApp debe usar un endpoint dedicado no administrativo.');
-expect(empresaIdentity.includes('this.empresaService.getWhatsAppPublico()'), 'La identidad debe resolver WhatsApp Business cuando el contacto legacy esté vacío.');
-expect(empresaIdentity.includes('if (config.whatsApp?.trim()) return of(config);'), 'Un WhatsApp público explícito debe conservar prioridad sin consultas innecesarias.');
+expect(empresaConfigService.includes('getWhatsAppPublico()'), 'El endpoint público de compatibilidad no requiere acceso administrativo.');
+expect(empresaConfigService.includes('/whatsapp/publico'), 'El cliente de compatibilidad usa un endpoint público dedicado.');
+expect(!empresaIdentity.includes('this.empresaService.getWhatsAppPublico()'),
+  'La tienda no debe usar un proveedor sin contexto de empresa para completar un contacto vacío.');
+expect(empresaIdentity.includes('whatsApp: bootstrap.identidad.whatsApp || undefined'),
+  'La tienda debe mantener el contacto explícito del bootstrap.');
+const recuperacionIdentidad = empresaIdentity.split('private cargarLegacy(revision: number)')[1] || '';
+expect(recuperacionIdentidad.includes('whatsApp: undefined')
+  && recuperacionIdentidad.includes('facebook: undefined') && recuperacionIdentidad.includes('instagram: undefined'),
+  'Si falla el bootstrap, la tienda debe ocultar el contacto y las redes en recuperación.');
+expect(bootstrapIdentidad.includes('WhatsApp = identidadTenant?.WhatsApp,')
+  && bootstrapIdentidad.includes('config?.EmpresaId == empresaId')
+  && !bootstrapIdentidad.includes('_whatsApp.ObtenerAsync'),
+  'El bootstrap solo puede publicar el contacto de la empresa resuelta por el servidor.');
 expect(whatsappController.includes('[HttpGet("publico")]') && whatsappController.includes('[AllowAnonymous]'), 'WhatsApp debe exponer únicamente un contacto público explícito para el storefront.');
 expect(
   whatsappController.includes('WhatsAppPublicoResponse')
