@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P1–P6 cierre transversal conciliado
+
+- Cuatro expectativas E2E antiguas corregidas sin modificar aplicación. Cierre coordinado 51447529434 SUCCESS: 171/171 Chromium, 2980/2980 backend, CI y smokes aprobados. [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
+
 ## 2026-12-23 Honduras — QA P6 certificado
 
 - Directorio público limitado, dirección principal efectiva, enlaces y canonical en QA, noindex/robots/sitemap, sin DDL. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).

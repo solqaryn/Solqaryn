@@ -28,3 +28,15 @@ El primer ensayo LIVE detectó que el sistema de archivos servía el índice est
 - Render QA dep-dcm3pn2vcj2c73c111ng, revisión 26a1e63ce0f86ba210756ff21c32fb9bc742e3ed (backend equivalente exacto al probado). Vercel público QA dpl_4s8uuEXLvRd1wLBsKHa4Qo5RjNcq. Paquete CI 17707849072 SHA-256 7c594c5e99c9075e405a205e0d362f93fa0640697319d455b2a5783fcccfda45; mismos archivos compilados, actualización dirigida del enrutamiento y robots certificada por corrida 51443807140.
 - Evidencia HTTPS P6_LIVE_PASS y P6_FIXTURES_RESTORED; evidencia visual P6_UI_FIXTURES_RESTORED. Consulta final: publicaciones activas 0, sintéticas 0, usuarios 263, membresías 287, cuentas de clientes históricas 2, migraciones 130. Sin datos de ensayo persistentes ni secretos nuevos. Sin DDL, ningún cambio DNS, Aiven, pago, modificación del ERP administrativo o producción.
 - La evidencia se circunscribe a los controles dirigidos y LIVE citados; no se declara aprobado un barrido coordinado todavía en curso o cancelado. La certificación no equivale a garantía absoluta de ausencia de defectos.
+
+## Conciliación transversal P1–P6: cierre del barrido integral
+
+La revisión posterior del barrido coordinado 51444258384 (frontend 158971119995) identificó cuatro expectativas E2E obsoletas de nomenclatura pública tras P4: categorías y catálogo esperaban «Datos de la tienda», el destacado «Destacado de la tienda» y checkout «La tienda confirmará…». El comportamiento de la aplicación ya era el correcto. El commit de pruebas `a5f5b2f227e880a4d720695b8991504ff8b287d2` ajustó exclusivamente cuatro archivos E2E a «Catálogo actualizado», «Producto destacado» y «La empresa confirmará…», conservó las demás aserciones y añadió rechazos explícitos de los textos anteriores.
+
+**Resultado del nuevo [cierre coordinado integral 51447529434](https://github.com/solqaryn/Solqaryn/actions/runs/51447529434): SUCCESS.**
+- [Frontend 158980570045](https://github.com/solqaryn/Solqaryn/actions/runs/51447529434/job/158980570045): cuatro casos corregidos PASS; 72/72 recorridos Storefront y 99/99 pruebas visuales adicionales (171/171 Chromium), más lint, compilación y regresiones dirigidas aprobados.
+- [Backend 158980570168](https://github.com/solqaryn/Solqaryn/actions/runs/51447529434/job/158980570168): 2980/2980 pruebas, cero fallos, NuGet sin vulnerabilidades reportadas.
+- [QA LIVE 158980569941](https://github.com/solqaryn/Solqaryn/actions/runs/51447529434/job/158980569941): disponibilidad, aislamiento y conexión QA aprobados. Higiene y Scope Lock aprobados.
+- Comparación de la revisión: cambios únicamente en `frontend/e2e/storefront-fase2.spec.ts`, `storefront-fase3.spec.ts`, `storefront-fase6.spec.ts`, `storefront-fase7.spec.ts`. Sin modificación de código aplicativo, bases, DNS, secretos, despliegues o producción. Las evidencias LIVE P1–P6 se conservan por equivalencia exacta del aplicativo.
+
+Dictamen conciliado: **P1–P6 certificados y cerrados en QA sin deuda de pruebas conocida en su alcance.** No se ejecutó el punto 7. La afirmación se limita a los controles acreditados, sin garantía absoluta de ausencia de defectos.
