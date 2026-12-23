@@ -49,7 +49,11 @@ async function handle(req,res,{env=process.env,fetchImpl=fetch}={}) {
     if((await call('preparar',{codigo:data.codigo,origen:origin},fetchImpl)).status!==204)return deny();
     const value=Buffer.from(JSON.stringify({codigo:data.codigo,origen:origin})).toString('base64url');
     res.setHeader('Set-Cookie',`${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=120`);
-    res.setHeader('Location','/login?acceso=empresa');return res.status(303).end();
+    // Establish the administrator as the top-level document before navigating.
+    // A cross-site POST redirect chain can suppress the handoff cookie in browsers.
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    return res.status(200).end('<!doctype html><html lang="es"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/login?acceso=empresa"><title>Validando acceso</title><p>Validando acceso seguro… <a href="/login?acceso=empresa">Continuar</a></p></html>');
   } catch{return deny();}
 }
 module.exports=handle;
