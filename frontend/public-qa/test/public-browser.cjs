@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {readFile,stat}=require('node:fs/promises');
+const {resolve,extname}=require('node:path');
+const {chromium}=require('playwright');
+const {dispatch}=require('../../server/public-edge');
+const dist=resolve(__dirname,'../../dist/solqaryn-public-qa/browser');
+const root='solqarynqa.cloud';
+const fixture={empresaa:{identidad:{nombreComercial:'Empresa A',moneda:'HNL',copyright:''},tema:{},categorias:[],destacados:[]},empresab:{identidad:{nombreComercial:'Empresa B',moneda:'HNL',copyright:''},tema:{},categorias:[],destacados:[]}};
+const allowed=['empresa-a.test','empresa-b.test'];
+async function fetchImpl(url){const mode=url.searchParams.get('modalidad');const key=url.searchParams.get('direccion');const slug=key==='empresa-a.test'?'empresaa':key==='empresa-b.test'?'empresab':key;return fixture[slug]?{ok:true,status:200,json:async()=>({data:{modalidad:mode,slug,portada:fixture[slug]}})}:{ok:false,status:404}}
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
+ const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];const privateRequests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))privateRequests.push(r.url())});
+ await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.protocol!=='https:'||!(u.hostname===root||u.hostname.endsWith('.'+root)||allowed.includes(u.hostname)||u.hostname==='unknown.test'))return route.abort();const req={method:route.request().method(),headers:{host:u.hostname},path:u.pathname,query:{ruta:u.searchParams.get('ruta')}};const found=await dispatch(req,{customHosts:allowed,fetchImpl});if(u.pathname==='/servicio-publicacion-direccion')return route.fulfill({status:found.status,contentType:'application/json',body:found.status===200?JSON.stringify(found):''});const f=resolve(dist,'.'+u.pathname);if(!f.startsWith(dist+'/')&&f!==dist)return route.fulfill({status:404});const exists=await stat(f).then(s=>s.isFile(),()=>false);if(exists){const types={'.js':'application/javascript','.css':'text/css','.html':'text/html'};return route.fulfill({status:200,contentType:types[extname(f)]||'application/octet-stream',body:await readFile(f)});}return route.fulfill({status:found.status===200?200:404,contentType:'text/html',body:await readFile(resolve(dist,'index.html'))});});
+ for(const [slug,host,brand] of [['empresaa','empresa-a.test','Empresa A'],['empresab','empresa-b.test','Empresa B']]){for(const url of [`https://${root}/${slug}`,`https://${slug}.${root}/`,`https://${host}/`]){await page.goto(url);await page.getByRole('link',{name:brand+', inicio',exact:true}).waitFor({timeout:10000});assert.equal(await page.locator('app-storefront').count(),1);assert.equal(await page.locator('a[href^="/tienda"]').count(),0);await page.reload();await page.getByRole('link',{name:brand+', inicio',exact:true}).waitFor({timeout:10000});}}
+ for(const url of [`https://${root}/no-existe`,`https://${root}/admin`,`https://${root}/login`,`https://${root}/tienda`,`https://empresa-a.test/usuarios`,`https://unknown.test/`]){await page.goto(url);await page.locator('h1').filter({hasText:/Dirección no disponible|Tienda no disponible/}).waitFor({timeout:10000});assert.equal(await page.locator('app-storefront').count(),0)}
+ assert.deepEqual(privateRequests,[]);assert.deepEqual(errors,[]);console.log('QA_PUBLIC_CHROMIUM=PASS');
+ }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

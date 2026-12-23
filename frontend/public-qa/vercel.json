@@ -1,0 +1,40 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "functions": {
+    "api/publicacion.js": {
+      "maxDuration": 30
+    }
+  },
+  "routes": [
+    {
+      "src": "/.*",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY"
+      },
+      "continue": true
+    },
+    {
+      "src": "/servicio-publicacion-direccion",
+      "dest": "/api/publicacion"
+    },
+    {
+      "src": "/(?:api|admin|login|dashboard|tienda|tiendas|configuracion|usuarios|roles|health)(?:/.*)?",
+      "status": 404
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(?:[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?/?)?",
+      "dest": "/index.html"
+    },
+    {
+      "src": "/.*",
+      "status": 404
+    }
+  ]
+}

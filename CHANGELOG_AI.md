@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P2: frontera pública independiente
+
+Candidato P2: separación de portada pública y ERP, compilación Angular y pruebas de aislamiento dirigidas. Proyecto QA público vacío creado en Hobby por autorización del propietario; sin transferir dominios ni certificar LIVE por la preparación. Verificación de dominio propio pendiente. Rollback por revert y restauración de asociaciones de dominio si se llega a promover.
+
 ## 2026-12-22 — Resolución pública de tienda por dirección, P2
 
 - Candidato QA sin migraciones. Resolución de portada por registro activo y aislamiento de identidad, catálogo y temas. Ver [contrato P2](docs/adr/QA_TIENDA_DIRECCION_P2.md).

@@ -55,6 +55,38 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "publicQa": {
+              "browser": "src/main.public-qa.ts",
+              "tsConfig": "tsconfig.public-qa.json",
+              "outputPath": "dist/solqaryn-public-qa",
+              "index": {
+                "input": "src/index.public-qa.html",
+                "output": "index.html"
+              },
+              "assets": [],
+              "styles": [
+                "src/styles.scss"
+              ],
+              "sourceMap": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
+                },
+                {
+                  "replace": "src/app/services/empresa-configuracion.service.ts",
+                  "with": "src/app/services/empresa-configuracion.public-qa.service.ts"
+                },
+                {
+                  "replace": "src/app/services/tema-visual.service.ts",
+                  "with": "src/app/services/tema-visual.public-qa.service.ts"
+                },
+                {
+                  "replace": "src/app/features/storefront/storefront.service.ts",
+                  "with": "src/app/features/storefront/storefront.public-qa.service.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

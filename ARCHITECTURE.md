@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## 2026-12-23 Honduras — QA P2: frontera pública independiente
+
+La portada P2 dispone de la configuración Angular `publicQa` y una entrada standalone separada. Sólo incorpora el componente de publicación por dirección y no el shell, las rutas o los servicios privados. El proyecto personal QA público (`solqaryn_qa_publica`) recibe exclusivamente el paquete verificado de `frontend/public-qa/package-build.mjs`; el administrativo conserva su proyecto y protección. El único resolvedor GET público consulta el API canónico QA sin credenciales ni fallback. El dominio propio requiere la comprobación vigente del registro backend; el paquete no la sustituye. Sin cambio de esquema, permisos ni entornos.
+
 ## 2026-12-14 Honduras — Lote 41 CERTIFICADO; cierre integral 01–41
 
 **Dictamen vigente: 109/150 rutas CERTIFICADAS (72,67 %), 41 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–41: 41/41 CERTIFICADOS.**
