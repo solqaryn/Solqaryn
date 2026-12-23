@@ -1,8 +1,8 @@
 # CHANGELOG_AI
 
-## 2026-12-23 Honduras — QA P4 candidato conexión ERP
+## 2026-12-23 Honduras — QA P4 certificado conexión ERP
 
-- Partición estable por empresa para sesión, carrito y recibos; comparación del ámbito en peticiones públicas, clave de caché de filtros completa, invalidaciones ERP ampliadas, alias comercial inequívoco por empresa, carga secuencial de promociones y textos públicos sin etiqueta de módulo. Candidato sin DDL ni despliegue; ver [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md).
+- Partición estable por empresa para sesión, carrito y recibos; comparación del ámbito en peticiones públicas, clave de caché de filtros completa, invalidaciones ERP ampliadas, alias comercial inequívoco por empresa, carga secuencial de promociones y textos públicos sin etiqueta de módulo. Desplegado y verificado en QA sin DDL; ver [acta P4](docs/evidencias/QA_TIENDA_DIRECCION_P4_CIERRE_2026-12-23.md) y [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md).
 
 ## 2026-12-23 Honduras — auditoría QA de Hostinger
 

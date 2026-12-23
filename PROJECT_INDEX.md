@@ -1,6 +1,6 @@
 # PROJECT_INDEX — Solqaryn
 
-- [QA P4: conexión pública con el ERP](docs/adr/QA_TIENDA_DIRECCION_P4.md), candidato pendiente de certificación.
+- [QA P4: conexión pública con el ERP](docs/adr/QA_TIENDA_DIRECCION_P4.md), certificado en QA; [acta P4](docs/evidencias/QA_TIENDA_DIRECCION_P4_CIERRE_2026-12-23.md).
 
 ## 2026-12-23 Honduras — QA P3 recorrido público
 

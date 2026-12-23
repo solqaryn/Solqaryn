@@ -1,8 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
-## 2026-12-23 Honduras — QA P4 candidato
+## 2026-12-23 Honduras — QA P4 certificado
 
-Contexto de publicación estable por empresa, no por slug mutable. El borde público compara el ámbito verificado con la resolución canónica de cada solicitud; catálogo y checkout consultan ERP único, caché tipada y particionada. Ver [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). No certificado hasta CI y prueba LIVE.
+Contexto de publicación estable por empresa, no por slug mutable. El borde público compara el ámbito verificado con la resolución canónica de cada solicitud; catálogo y checkout consultan ERP único, caché tipada y particionada. Ver [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). CI dirigida y prueba LIVE aprobadas. Ver [acta P4](docs/evidencias/QA_TIENDA_DIRECCION_P4_CIERRE_2026-12-23.md).
 
 ## 2026-12-23 Honduras — QA P3 recorrido público
 
