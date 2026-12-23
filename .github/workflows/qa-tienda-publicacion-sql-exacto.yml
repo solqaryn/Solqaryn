@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   sql:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7a12aa56a499246ac2ea8e42e6850923a4f2bda3' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c3ca403d618ac4d9350926a53f4aaad1d5efa94a' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -35,9 +35,11 @@ jobs:
           ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_sql_design_only;User=root;Password=not-used;SslMode=Required;'
         run: |
           set -euo pipefail
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet build src/API/Solqaryn.API.csproj --configuration Release --no-restore
           dotnet tool restore
           sql="$RUNNER_TEMP/qa-tienda-p1.sql"
-          dotnet ef migrations script 20261222170500_QaIdentidadVisualEmpresa 20261223001500_QaTiendaPublicacion --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --output "$sql"
+          dotnet ef migrations script 20261222170500_QaIdentidadVisualEmpresa 20261223001500_QaTiendaPublicacion --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --no-build --output "$sql"
           grep -F 'CREATE TABLE `TiendasPublicadas`' "$sql"
           grep -F '20261223001500_QaTiendaPublicacion' "$sql"
           ! grep -Eiq '(^|;)[[:space:]]*(DROP|TRUNCATE|DELETE|UPDATE|ALTER|GRANT|REVOKE|USE|SET[[:space:]]+GLOBAL)[[:space:]]' "$sql"
