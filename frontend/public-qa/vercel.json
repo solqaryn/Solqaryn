@@ -58,6 +58,14 @@
       "status": 404
     },
     {
+      "src": "/",
+      "dest": "/api/public-page?ruta=/"
+    },
+    {
+      "src": "/index\\.html",
+      "status": 404
+    },
+    {
       "handle": "filesystem"
     },
     {

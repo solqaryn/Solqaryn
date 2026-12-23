@@ -26,3 +26,12 @@ test('same primary canonical across three modes, URL remains requested, QA noind
  const absent=await dispatchPage({method:'GET',headers:{host:'solqarynqa.cloud'},query:{ruta:'/inexistente'}},html,{customHosts:hosts,fetchImpl});assert.equal(absent.status,404);assert.ok(!absent.html.includes('rel="canonical"'));
  const fake=await dispatchPage({method:'GET',headers:{host:'solqarynqa.cloud'},query:{ruta:'/empresa-b'}},html,{customHosts:hosts,fetchImpl:async()=>ok(a)});assert.equal(fake.status,503);
 });
+
+test('root tenant document resolves before filesystem and index cannot bypass metadata',()=>{
+ const routes=require('../vercel.json').routes;
+ const fs=routes.findIndex(r=>r.handle==='filesystem');
+ const root=routes.findIndex(r=>r.src==='/'&&r.dest==='/api/public-page?ruta=/');
+ const index=routes.findIndex(r=>r.src==='/index\\.html'&&r.status===404);
+ assert.ok(root>=0&&root<fs);assert.ok(index>=0&&index<fs);
+ assert.ok(routes[0].headers['X-Robots-Tag'].includes('noindex'));
+});

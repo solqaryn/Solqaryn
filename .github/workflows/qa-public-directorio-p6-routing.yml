@@ -1,0 +1,22 @@
+name: QA - P6 raíz canónica antes de archivos estáticos
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-directorio-p6-routing.yml']
+permissions:
+  contents: read
+jobs:
+  routing:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '26a1e63ce0f86ba210756ff21c32fb9bc742e3ed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: node --test public-qa/test/*.test.js
