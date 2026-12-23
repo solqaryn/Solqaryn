@@ -4,6 +4,9 @@
   "functions": {
     "api/publicacion.js": {
       "maxDuration": 30
+    },
+    "api/domain-proof.js": {
+      "maxDuration": 10
     }
   },
   "routes": [
@@ -16,6 +19,10 @@
         "X-Frame-Options": "DENY"
       },
       "continue": true
+    },
+    {
+      "src": "/\\.well-known/solqaryn-verificacion",
+      "dest": "/api/domain-proof"
     },
     {
       "src": "/servicio-publicacion-direccion",

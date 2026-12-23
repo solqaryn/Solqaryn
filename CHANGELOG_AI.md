@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P2 prueba de dominio propio
+
+- Candidato dirigido: TXT, DNS, TLS y firma del ingreso público QA sin token con escritura. Clave sólo en configuración de servicios QA, no en Git. Pruebas causales de navegador previas preservadas; nueva compilación y prueba LIVE requeridas. Sin migración, IAM ni cambios en Dev/Main.
+
 ## 2026-12-23 Honduras — QA P2: frontera pública independiente
 
 Candidato P2: separación de portada pública y ERP, compilación Angular y pruebas de aislamiento dirigidas. Proyecto QA público vacío creado en Hobby por autorización del propietario; sin transferir dominios ni certificar LIVE por la preparación. Verificación de dominio propio pendiente. Rollback por revert y restauración de asociaciones de dominio si se llega a promover.

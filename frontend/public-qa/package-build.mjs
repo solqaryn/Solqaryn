@@ -16,6 +16,6 @@ if(existsSync(dest))rmSync(dest,{recursive:true,force:true});
 for(const dir of ['api','server','public'])mkdirSync(resolve(dest,dir),{recursive:true});
 for(const name of files)cpSync(resolve(browser,name),resolve(dest,'public',name));
 for(const name of ['storefront-address.js','storefront-publication.js','environment-binding.js','public-edge.js'])cpSync(resolve('server',name),resolve(dest,'server',name));
-cpSync('public-qa/api/publicacion.js',resolve(dest,'api/publicacion.js'));cpSync('public-qa/vercel.json',resolve(dest,'vercel.json'));
+for(const name of ['publicacion.js','domain-proof.js'])cpSync(resolve('public-qa/api',name),resolve(dest,'api',name));cpSync('public-qa/vercel.json',resolve(dest,'vercel.json'));
 writeFileSync(resolve(dest,'package.json'),JSON.stringify({name:'solqaryn-qa-publica',private:true,engines:{node:'24.x'}},null,2));
 console.log('QA_PUBLIC_PACKAGE=PASS');
