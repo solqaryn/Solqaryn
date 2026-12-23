@@ -265,7 +265,8 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await expect(page.getByRole('button', { name: 'Explorar Oficina real' })).toBeVisible();
     await expect(page.locator('.featured-card')).toHaveCount(1);
     await expect(page.locator('.featured-card')).toContainText('Laptop Real Destacada');
-    await expect(page.getByText('Destacado de la tienda', { exact: true })).toBeVisible();
+    await expect(page.getByText('Producto destacado', { exact: true })).toBeVisible();
+    await expect(page.getByText('Destacado de la tienda', { exact: true })).toHaveCount(0);
     await expect.poll(() => solicitudesCatalogoCompleto).toBe(0);
     await expect.poll(() => solicitudesDestacados).toBe(1);
   });

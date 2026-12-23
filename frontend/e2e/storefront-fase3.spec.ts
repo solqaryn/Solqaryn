@@ -255,7 +255,8 @@ test.describe('Storefront Fase 3 — catálogo público independiente', () => {
     await expect(page.locator('article.product-card')).toHaveCount(1);
     await expect(page.locator('article.product-card')).toContainText('Hallazgo Página Dos');
     expect(solicitudes.some(item => item.search === 'Hallazgo Página Dos' && item.pagina === 1 && item.pageSize === 12)).toBeTruthy();
-    await expect(page.getByText('Datos de la tienda', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('Catálogo actualizado', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('Datos de la tienda', { exact: true })).toHaveCount(0);
   });
 
   test('catálogo real vacío muestra empty y nunca fabrica los catorce fixtures demo', async ({ page }) => {

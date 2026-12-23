@@ -144,7 +144,8 @@ test.describe('Storefront Fase 2 — categorías públicas', () => {
     await expect(cards.nth(1)).toContainText('2 productos');
     await expect(page.getByRole('link', { name: 'Explorar categoría Audio y Vídeo', exact: true }))
       .toHaveAttribute('href', '/tienda/categoria/audio-y-video-21');
-    await expect(page.getByText('Datos de la tienda', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('Catálogo actualizado', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('Datos de la tienda', { exact: true })).toHaveCount(0);
   });
 
   test('entrar a una categoría muestra sus productos relacionados directamente', async ({ page }) => {

@@ -404,7 +404,8 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     expect(mensaje).toContain('Costo de envío:');
     expect(mensaje).toContain('📝 *Nota del cliente*');
     expect(mensaje).toContain('Entregar por la tarde.');
-    expect(mensaje).toContain('La tienda confirmará disponibilidad, entrega y condiciones antes de finalizar la compra.');
+    expect(mensaje).toContain('La empresa confirmará disponibilidad, entrega y condiciones antes de finalizar la compra.');
+    expect(mensaje).not.toContain('La tienda confirmará');
 
     const piiAntes = await page.evaluate(() => ({
       local: Object.entries(localStorage).filter(([key]) => key.startsWith('storefront:')).map(([, value]) => value).join('\n'),
