@@ -1,8 +1,8 @@
 # CHANGELOG_AI
 
-## 2026-12-23 Honduras — QA P6 candidato
+## 2026-12-23 Honduras — QA P6 certificado
 
-- Directorio público limitado, dirección principal efectiva, enlaces y canonical en QA, noindex/robots/sitemap, sin DDL. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md).
+- Directorio público limitado, dirección principal efectiva, enlaces y canonical en QA, noindex/robots/sitemap, sin DDL. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
 
 ## 2026-12-23 Honduras — QA P5 acceso único
 

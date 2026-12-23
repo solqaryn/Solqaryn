@@ -2,7 +2,7 @@
 
 ## QA P6 — 2026-12-23 Honduras
 
-Candidato directorio y canónica pública por empresa resuelta; QA noindex. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md).
+Certificado directorio y canónica pública por empresa resuelta; QA noindex. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
 
 ## QA P5 — 2026-12-23 Honduras
 

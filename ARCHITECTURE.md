@@ -1,8 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
-## 2026-12-23 Honduras — QA P6 candidato
+## 2026-12-23 Honduras — QA P6 certificado
 
-Directorio público read-only, principal verificada por registro, canónica compartible y noindex QA. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). Sin DDL.
+Directorio público read-only, principal verificada por registro, canónica compartible y noindex QA. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). Sin DDL. [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
 
 ## 2026-12-23 Honduras — QA P5 certificado funcionalmente
 
