@@ -1,0 +1,50 @@
+name: QA - SQL exacto registro de tiendas P1
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-tienda-publicacion-sql-exacto.yml']
+permissions:
+  contents: read
+jobs:
+  sql:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7a12aa56a499246ac2ea8e42e6850923a4f2bda3' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance y overlay ya aprobado
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-tienda-publicacion-sql-exacto.yml'
+          git apply --check .github/qa/qa-tienda-publicacion-p1.patch
+          git apply .github/qa/qa-tienda-publicacion-p1.patch
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Generar DDL exacto sin conexión a QA
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_sql_design_only;User=root;Password=not-used;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          sql="$RUNNER_TEMP/qa-tienda-p1.sql"
+          dotnet ef migrations script 20261222170500_QaIdentidadVisualEmpresa 20261223001500_QaTiendaPublicacion --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --output "$sql"
+          grep -F 'CREATE TABLE `TiendasPublicadas`' "$sql"
+          grep -F '20261223001500_QaTiendaPublicacion' "$sql"
+          ! grep -Eiq '(^|;)[[:space:]]*(DROP|TRUNCATE|DELETE|UPDATE|ALTER|GRANT|REVOKE|USE|SET[[:space:]]+GLOBAL)[[:space:]]' "$sql"
+          printf 'QA_TIENDA_SQL_SHA=%s\n' "$(sha256sum "$sql" | cut -d' ' -f1)"
+          printf 'QA_TIENDA_SQL_BASE64=%s\n' "$(base64 -w0 "$sql")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-tienda-p1-sql
+          path: ${{ runner.temp }}/qa-tienda-p1.sql
+          retention-days: 14
