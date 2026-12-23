@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f26c14f3aa205063d61c48274f4336b04cda5948'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6aff05afd28b79094ecbbd0bd2e1b89ff02df931'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -39,4 +39,3 @@ jobs:
       - working-directory: backend
         run: |
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~PublicStoreAddressBindingTests|FullyQualifiedName~QaStorefrontTenantAccountsMySqlTests|FullyQualifiedName~TiendaCuentaClienteTests|FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~TiendaDireccion|FullyQualifiedName~QaEdgeDomainVerifierTests|FullyQualifiedName~TiendaPublicacionTests|FullyQualifiedName~TiendaPublicaTests|FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests'
-
