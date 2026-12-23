@@ -16,6 +16,8 @@ public sealed class Priority3AuthorizationSurfaceTests
         // the issuer consumes the ticket and revalidates current membership.
         "Solqaryn.API.Controllers.AuthController.Preparar",
         "Solqaryn.API.Controllers.AuthController.Canjear",
+        // P2: only the verified public address resolver, not its controller wholesale.
+        "Solqaryn.API.Controllers.TiendaDireccionController.Resolver",
         "Solqaryn.API.Controllers.EmpresaConfiguracionController.GetPublica",
         "Solqaryn.API.Controllers.FacturasController.DescargarPdfPublico",
         "Solqaryn.API.Controllers.TemaVisualController.Get",
@@ -98,6 +100,17 @@ public sealed class Priority3AuthorizationSurfaceTests
             Assert.Equal("AuthLogin",method.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
             Assert.True(method.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
         }
+    }
+
+    [Fact]
+    public void PublicAddressResolver_IsReadOnlyRateLimitedAndNeverCacheable()
+    {
+        var controller=typeof(Solqaryn.API.Controllers.TiendaDireccionController);
+        var method=controller.GetMethod("Resolver")!;
+        Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
+        Assert.True(HasAttribute<AllowAnonymousAttribute>(controller,method));
+        Assert.NotNull(controller.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>());
+        Assert.True(method.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
     }
 
     private static bool IsHttpEndpoint(MethodInfo method) =>
