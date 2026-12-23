@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   public:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cef9ebd3e130d8c52fb293e5c568a0c42ecdfc3e'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'dd25000bb16324b28a1ad6309a957bae4692a764'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -44,7 +44,7 @@ jobs:
           path: frontend/test-results/brand-home-p1
           retention-days: 14
   legacy:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cef9ebd3e130d8c52fb293e5c568a0c42ecdfc3e'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'dd25000bb16324b28a1ad6309a957bae4692a764'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

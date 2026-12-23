@@ -4,7 +4,7 @@ Estado: candidato en validación. Exclusivamente rama QA. El cierre P1–P7 de c
 
 ## Contrato
 
-- El encabezado certificado se reutiliza: marca, buscador, carrito y acceso a cuenta/ERP según dirección resuelta. Sin depender del nombre de VariStore HN.
+- El encabezado certificado se reutiliza: marca, buscador, carrito y acceso a cuenta/ERP según dirección resuelta. Sin depender del nombre de una empresa de ejemplo.
 - El primer producto activo, marcado como destacado y con slug público en el bootstrap es el único destacado que muestra la portada. El reintento consulta 1, sin descargar catálogo completo. Foto, nombre y precio efectivo se derivan del producto y modelo real; se omite ilustración genérica cuando falta foto. CTA «Ver producto» navega a la URL del ámbito actual.
 - Si no existe un destacado publicado, no se reserva sección hero, ilustra caja, ni se fabrican productos. Categorías se renderizan inmediatamente tras encabezado. Estado vacío accesible sin bloque de relleno; error muestra reintento. Contacto sólo muestra canales publicados.
 - Se retiran texto genérico, beneficios repetidos, pasos de compra y cuadrícula duplicada de destacados. No se alteran catálogo, filtros, carrito, checkout, login, RBAC, resolución de empresa, API, datos, DNS ni producción.
