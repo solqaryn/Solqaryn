@@ -20,7 +20,7 @@ public sealed class TiendaCuentaClienteTests
     [Fact]
     public async Task Registrar_HasheaPasswordYToken_SinReusarCredencialAdministrativa()
     {
-        await using var db = CrearDb();
+        await using var db = await CrearDb();
         var resolver = new Mock<ITipoClientePredeterminadoResolver>();
         resolver.Setup(x => x.ResolverIdPredeterminadoAsync()).ReturnsAsync(1);
         var controller = CrearController(db, resolver.Object);
@@ -52,7 +52,7 @@ public sealed class TiendaCuentaClienteTests
     [Fact]
     public async Task Registrar_CorreoMayorAlLimiteErp_RetornaBadRequestSinCrearCliente()
     {
-        await using var db = CrearDb();
+        await using var db = await CrearDb();
         var resolver = new Mock<ITipoClientePredeterminadoResolver>();
         resolver.Setup(x => x.ResolverIdPredeterminadoAsync()).ReturnsAsync(1);
         var controller = CrearController(db, resolver.Object);
@@ -74,7 +74,7 @@ public sealed class TiendaCuentaClienteTests
     [Fact]
     public async Task Pedido_DeOtroCliente_NoSePuedeConsultarPorId()
     {
-        await using var db = CrearDb();
+        await using var db = await CrearDb();
 
         var clienteA = new Cliente { Nombre = "Cliente A", Correo = "a@example.com", Activo = true, TipoClienteId = 1 };
         var clienteB = new Cliente { Nombre = "Cliente B", Correo = "b@example.com", Activo = true, TipoClienteId = 1 };
@@ -127,7 +127,7 @@ public sealed class TiendaCuentaClienteTests
     [Fact]
     public async Task AgregarFavorito_ProductoEliminado_RetornaNotFound()
     {
-        await using var db = CrearDb();
+        await using var db = await CrearDb();
 
         var cliente = new Cliente { Nombre = "Cliente A", Correo = "a@example.com", Activo = true, TipoClienteId = 1 };
         db.Clientes.Add(cliente);
@@ -179,7 +179,7 @@ public sealed class TiendaCuentaClienteTests
     [Fact]
     public async Task EndpointsPrivados_SinSesionCliente_Retornan401()
     {
-        await using var db = CrearDb();
+        await using var db = await CrearDb();
         var resolver = new Mock<ITipoClientePredeterminadoResolver>();
         var controller = CrearController(db, resolver.Object);
 
@@ -193,7 +193,7 @@ public sealed class TiendaCuentaClienteTests
     private sealed class FixedAccessor : IHttpContextAccessor { public HttpContext? HttpContext { get; set; } }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AppDbContext,FixedAccessor> Accessors = new();
 
-    private static AppDbContext CrearDb()
+    private static async Task<AppDbContext> CrearDb()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"fase12-{Guid.NewGuid():N}")
@@ -203,6 +203,11 @@ public sealed class TiendaCuentaClienteTests
         acceso.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = 1;
         var db=new AppDbContext(options,httpContextAccessor:acceso);
         Accessors.Add(db,acceso);
+        // The historical tests used an unseeded TipoClienteId=1. A real
+        // tenant-owned fixture must satisfy the same commercial FK guard.
+        db.TipoClientes.Add(new TipoCliente { Id=1, Codigo="QA_DEFAULT", Nombre="QA cliente",
+            NombreNormalizado="QA CLIENTE", EsPredeterminado=true, Activo=true });
+        await db.SaveChangesAsync();
         return db;
     }
 
