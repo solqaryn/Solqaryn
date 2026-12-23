@@ -1,0 +1,42 @@
+name: QA - P3 moneda de checkout por empresa
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-journey-currency.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-public-journey-currency
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f26c14f3aa205063d61c48274f4336b04cda5948'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_sql_design_only;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - working-directory: backend
+        run: |
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~PublicStoreAddressBindingTests|FullyQualifiedName~QaStorefrontTenantAccountsMySqlTests|FullyQualifiedName~TiendaCuentaClienteTests|FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~TiendaDireccion|FullyQualifiedName~QaEdgeDomainVerifierTests|FullyQualifiedName~TiendaPublicacionTests|FullyQualifiedName~TiendaPublicaTests|FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests'
+

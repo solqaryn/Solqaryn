@@ -38,6 +38,8 @@ public sealed class QaCheckoutPedidoMySqlTests
                     setup.Add(new EmpresaConfiguracion { Moneda = "HNL" });
                 await setup.SaveChangesAsync();
                 a = ea.Id; b = eb.Id;
+                setup.Set<ConfigEmpresa>().AddRange(new ConfigEmpresa(a){Moneda="USD"},new ConfigEmpresa(b){Moneda="EUR"});
+                await setup.SaveChangesAsync();
                 await using var tx = await setup.Database.BeginTransactionAsync();
                 await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup, a);
                 await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup, b);
@@ -117,7 +119,7 @@ public sealed class QaCheckoutPedidoMySqlTests
             {
                 Nombre = "Invitado QA", Telefono = "99991111", Correo = "pedido@example.invalid",
                 Checkout = new() { Items = new() { new() { ProductoId = producto, Unidades = 2 } } },
-                SubtotalEsperado = 50m, EnvioEsperado = 7m, MonedaEsperada = "HNL", HuellaFiscalEsperada = quote.HuellaFiscal, TotalEsperado = quote.Total,
+                SubtotalEsperado = 50m, EnvioEsperado = 7m, MonedaEsperada = "USD", HuellaFiscalEsperada = quote.HuellaFiscal, TotalEsperado = quote.Total,
                 LineasEsperadas = new() { new() { ProductoId = producto, Unidades = 2, PrecioUnitario = 25m } }
             };
             var key = new string('a', 64);
@@ -125,6 +127,7 @@ public sealed class QaCheckoutPedidoMySqlTests
             {
                 var ctx = new DefaultHttpContext();
                 ctx.Items[AppDbContext.PublicStoreTenantItemKey] = tenant;
+                ctx.Items[AppDbContext.PublicStoreRegistryTenantItemKey] = tenant;
                 ctx.Request.Path = id.HasValue ? "/tienda/cuenta/pedidos/checkout/" + id.Value : "/tienda/cuenta/pedidos/checkout";
                 ctx.Request.Method = id.HasValue ? "GET" : "POST";
                 if (token is not null) ctx.Request.Headers["X-Storefront-Order-Key"] = token;
@@ -136,9 +139,15 @@ public sealed class QaCheckoutPedidoMySqlTests
                 return id.HasValue ? await controller.PedidoCheckout(id.Value, default) :
                     await controller.CrearPedidoCheckout(dto, ServicioCheckout(db,tenant), default);
             }
+            dto.MonedaEsperada = "HNL";
+            Assert.IsType<ConflictObjectResult>(await Call(a, new string('1',64)));
+            dto.MonedaEsperada = "EUR";
+            Assert.IsType<ConflictObjectResult>(await Call(a, new string('2',64)));
+            dto.MonedaEsperada = "USD";
             var primera = Assert.IsType<ObjectResult>(await Call(a, key));
             Assert.Equal(201, primera.StatusCode);
             var pedido = Assert.IsType<ApiResponse<TiendaPedidoCuentaDto>>(primera.Value).Data!;
+            Assert.Equal("USD", pedido.Moneda);
             Assert.Equal(64.50m, pedido.Total);
             Assert.Equal(50m, pedido.Fiscal!.TotalDescuento);
             Assert.Equal(7.50m, pedido.Fiscal.ImpuestoAdicional);
