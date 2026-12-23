@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — auditoría QA de Hostinger
+
+- Se sustituye el gate de esquema legado por la auditoría física de Hostinger QA, con SSH restringido a una salida agregada de solo lectura, huella completa de tablas, índices, claves, CHECK, triggers e historial, verificación TLS y restricciones P1–P3. Se mantiene fail-closed ante deriva y no se usan credenciales MySQL en el runner. Sin cambios de aplicación, esquema, datos ni producción.
+
 ## 2026-12-23 Honduras — QA P3 certificado
 
 - Cierre del recorrido público sin /tienda: CI dirigida 72/72 y 60/60, migración 130 aplicada y comprobación LIVE de tres modalidades, aislamiento, moneda, borrador, retorno y limpieza. Ver [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md). No promoción a producción.
