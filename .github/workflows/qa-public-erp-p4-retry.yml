@@ -1,0 +1,39 @@
+name: QA - P4 revalidación dirigida ERP MySQL
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-erp-p4-retry.yml']
+permissions:
+  contents: read
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '69d3a1197a32c9dc14085da204247db4ab252a01'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_p4_design_only;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '69d3a1197a32c9dc14085da204247db4ab252a01'
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = "$(printf '%s\n' '.github/workflows/qa-public-erp-p4-retry.yml' 'backend/tests/Solqaryn.Tests/QaPublicErpIntegrationMySqlTests.cs')"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter FullyQualifiedName~QaPublicErpIntegrationMySqlTests

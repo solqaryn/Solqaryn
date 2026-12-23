@@ -55,12 +55,12 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 await using var db=new AppDbContext(options,cache,Authority(tenant,true));
                 var category=new Categoria{Nombre="Bolsos",Activa=true};
                 var marca=new Marca{Nombre="Marca "+letter,Activo=true};
-                var branch=new Sucursal{EmpresaId=tenant,Codigo="P4-S",Nombre="QA P4",Activa=true};
+                var branch=new Sucursal{EmpresaId=tenant,Codigo="P4-S-"+letter,Nombre="QA P4",Activa=true};
                 db.AddRange(category,marca,branch);
                 await db.SaveChangesAsync();
                 var p=new Producto{Nombre="Bolso negro",CategoriaId=category.Id,MarcaId=marca.Id,
                     Precio=i==0?100m:230m,Costo=10m,Cantidad=50,Activo=true,EsDestacado=true};
-                var w=new Almacen{SucursalId=branch.Id,Codigo="P4-W",Nombre="Bodega QA P4",Tipo=TipoAlmacen.Bodega,Activo=true};
+                var w=new Almacen{SucursalId=branch.Id,Codigo="P4-W-"+letter,Nombre="Bodega QA P4",Tipo=TipoAlmacen.Bodega,Activo=true};
                 db.AddRange(p,w);await db.SaveChangesAsync();
                 var v=new ProductoVariante{ProductoId=p.Id,MarcaId=marca.Id,Precio=p.Precio,Costo=10m,
                     Sku="P4-SKU-"+letter,Cantidad=50,EsTecnica=true,Activo=true};
