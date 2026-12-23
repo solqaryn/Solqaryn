@@ -34,11 +34,11 @@
     <section class="container categories-page" aria-labelledby="categorias-title" [attr.aria-busy]="estado() === 'loading'">
       <header class="page-heading">
         <div>
-          <p class="eyebrow">EXPLORA LA TIENDA</p>
+          <p class="eyebrow">EXPLORA EL CATÁLOGO</p>
           <h1 id="categorias-title">Categorías</h1>
-          <p>Encuentra más rápido lo que necesitas usando la organización pública configurada por la tienda.</p>
+          <p>Encuentra más rápido lo que necesitas usando la organización pública configurada por la empresa.</p>
         </div>
-        <span class="source-indicator"><i aria-hidden="true"></i>{{ utilizarDatosBaseDatos() ? 'Datos de la tienda' : 'Datos de ejemplo' }}</span>
+        <span class="source-indicator"><i aria-hidden="true"></i>{{ utilizarDatosBaseDatos() ? 'Catálogo actualizado' : 'Datos de ejemplo' }}</span>
       </header>
 
       @if (estado() === 'loading') {
@@ -58,7 +58,7 @@
         <div class="state-card">
           <app-store-icon nombre="rejilla" />
           <h2>Aún no hay categorías públicas disponibles</h2>
-          <p>Cuando la tienda publique categorías activas aparecerán aquí.</p>
+          <p>Cuando se publiquen categorías activas aparecerán aquí.</p>
           <a class="button ghost" [href]="enlaces.productos">Explorar productos</a>
         </div>
       } @else {
@@ -94,8 +94,8 @@
   @if (identidad.config().piePaginaActivo) {
     <footer class="store-footer">
       <div class="container footer-grid">
-        <div><strong>{{ (identidad.config().nombreComercial || 'Tienda') }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
-        <div><b>Tienda</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a [href]="enlaces.contacto">Contacto</a></div>
+        <div><strong>{{ (identidad.config().nombreComercial || 'Empresa') }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
+        <div><b>Catálogo</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a [href]="enlaces.contacto">Contacto</a></div>
         <div><b>Compra</b><span>Explora categorías y continúa al catálogo para agregar productos.</span></div>
       </div>
       <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>

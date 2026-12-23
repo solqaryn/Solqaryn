@@ -8,6 +8,7 @@ import { throwError } from 'rxjs';
 import { StorefrontJourneyComponent } from './app/features/storefront/storefront-journey.public-qa.component';
 import { StorefrontVerifiedScope } from './app/features/storefront/storefront-verified-scope';
 import { storefrontPublicTransport } from './app/features/storefront/storefront-transport.public-qa';
+import { STOREFRONT_CONFIG } from './app/features/storefront/storefront.config';
 
 registerLocaleData(localeEsHn, 'es-HN');
 const plataforma='solqarynqa.cloud';
@@ -53,7 +54,8 @@ class PublicQaRoot {}
 @Component({standalone:true,template:'<main><h1>Dirección no disponible</h1></main>'})
 class NotFound {constructor(){ document.title='Dirección no disponible'; }}
 bootstrapApplication(PublicQaRoot, {
- providers:[provideZoneChangeDetection({eventCoalescing:true}),{provide:RouteReuseStrategy,useClass:ScopedReuse},
+ providers:[provideZoneChangeDetection({eventCoalescing:true}),
+  {provide:STOREFRONT_CONFIG,useValue:Object.freeze({utilizarDatosBaseDatos:true,modoCarrito:"ambos",mostrarControlesVistaPrevia:false,endpointCheckoutTarjeta:null,origenesCheckoutPermitidos:Object.freeze([])})},{provide:RouteReuseStrategy,useClass:ScopedReuse},
   provideRouter([...pages.map(page=>({
     matcher:matcher(page),data:{journeyPage:page,tiendaPublicada:true,soloOfertas:page==='ofertas'},
     component:StorefrontJourneyComponent,providers:[StorefrontVerifiedScope,provideHttpClient(withInterceptors([storefrontPublicTransport]))]

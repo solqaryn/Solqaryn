@@ -203,7 +203,7 @@ export class StorefrontCategoriaComponent implements OnInit {
     this.estado.set('loading');
     const slug = this.slugSolicitado();
     if (!slug) {
-      this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+      this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
       this.estado.set('not-found');
       return;
     }
@@ -212,11 +212,11 @@ export class StorefrontCategoriaComponent implements OnInit {
       const categoria = crearCategoriasTiendaEjemplo().find(item => item.slug === slug) || null;
       this.categoria.set(categoria);
       if (categoria) {
-        this.seo.aplicarCategoria(categoria, this.identidad.config().nombreComercial || 'Tienda');
+        this.seo.aplicarCategoria(categoria, this.identidad.config().nombreComercial || 'Empresa');
         this.estado.set('success');
         this.cargarProductosCategoria(categoria);
       } else {
-        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
         this.estado.set('not-found');
       }
       return;
@@ -228,18 +228,18 @@ export class StorefrontCategoriaComponent implements OnInit {
     ).subscribe({
       next: categoria => {
         this.categoria.set(categoria);
-        this.seo.aplicarCategoria(categoria, this.identidad.config().nombreComercial || 'Tienda');
+        this.seo.aplicarCategoria(categoria, this.identidad.config().nombreComercial || 'Empresa');
         this.estado.set('success');
         this.cargarProductosCategoria(categoria);
         if (categoria.slug !== slug) void this.router.navigateByUrl(this.paths.categoria(categoria.slug), { replaceUrl: true });
       },
       error: error => {
         if (this.esNoEncontrada(error)) {
-          this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+          this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
           this.estado.set('not-found');
           return;
         }
-        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
         this.error.set('No pudimos cargar esta categoría. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
         this.estado.set('error');
       }

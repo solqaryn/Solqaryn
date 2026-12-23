@@ -9,8 +9,8 @@ import { StorefrontNavigationPaths } from './storefront.paths';
   host: { '[class.catalogo]': "variante() === 'catalogo'" },
   template: `
     <div class="container footer-grid">
-      <div><strong>{{ identidad.config().nombreComercial || 'Tienda' }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
-      <div><b>Tienda</b><a [href]="enlaces.inicio">Inicio</a><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.ofertas">Ofertas</a><a [href]="enlaces.categorias">Categorías</a></div>
+      <div><strong>{{ identidad.config().nombreComercial || 'Empresa' }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
+      <div><b>Catálogo</b><a [href]="enlaces.inicio">Inicio</a><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.ofertas">Ofertas</a><a [href]="enlaces.categorias">Categorías</a></div>
       <div><b>Ayuda</b><a [href]="enlaces.contacto">Contacto</a>@if (permiteWhatsapp()) { <span>{{ variante() === 'catalogo' ? 'Pedidos por WhatsApp' : 'Compra alternativa por WhatsApp' }}</span> }</div>
     </div>
     <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>

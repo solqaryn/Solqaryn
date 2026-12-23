@@ -24,7 +24,7 @@ import {StorefrontVerifiedScope} from './storefront-verified-scope';
 import {StorefrontSeoService} from './storefront-seo.service';
 import {TiendaBootstrapPublico} from './storefront.models';
 
-interface Publication {slug:string;basePath:string;portada:TiendaBootstrapPublico;}
+interface Publication {slug:string;ambito:string;basePath:string;portada:TiendaBootstrapPublico;}
 @Component({
  selector:'app-storefront-journey',standalone:true,
  imports:[StorefrontComponent,StorefrontProductosComponent,StorefrontProductoComponent,StorefrontCategoriasComponent,
@@ -68,16 +68,17 @@ export class StorefrontJourneyComponent {
  readonly estado=signal<'cargando'|'lista'|'no-encontrada'|'error'>('cargando');
  constructor(){
    this.scope.clear();
+   this.theme.aplicarTemaPlataforma();
    this.doc.title='Cargando…';
    const ruta=this.doc.location.pathname;
-   this.destroy.onDestroy(()=>{this.scope.clear();this.doc.title='Dirección no disponible';});
+   this.destroy.onDestroy(()=>{this.scope.clear();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
    this.http.get<Publication>('/servicio-publicacion-direccion',{params:{ruta}}).pipe(
      catchError((err:HttpErrorResponse)=>{this.estado.set(err.status===404?'no-encontrada':'error');this.doc.title='Dirección no disponible';return of(null);}),
      takeUntilDestroyed(this.destroy)
    ).subscribe(publicacion=>{
       if(!publicacion)return;
       try {
-        this.scope.bind(publicacion.slug,publicacion.basePath,ruta);
+        this.scope.bind(publicacion.slug,publicacion.ambito,publicacion.basePath,ruta);
         this.identity.usarPublicacion(publicacion.portada);
         this.theme.aplicar(publicacion.portada.tema);
         this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';

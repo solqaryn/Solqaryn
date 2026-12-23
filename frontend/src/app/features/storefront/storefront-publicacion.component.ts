@@ -28,9 +28,9 @@ interface PortadaPublicada {
     } @else {
       <main id="contenido-principal" aria-live="polite">
         @switch (estado()) {
-          @case ('cargando') { <h1>Cargando tienda…</h1> }
-          @case ('no-encontrada') { <h1>Tienda no disponible</h1> }
-          @case ('error') { <h1>No pudimos cargar la tienda</h1> }
+          @case ('cargando') { <h1>Cargando…</h1> }
+          @case ('no-encontrada') { <h1>Dirección no disponible</h1> }
+          @case ('error') { <h1>No pudimos cargar esta dirección</h1> }
         }
       </main>
     }

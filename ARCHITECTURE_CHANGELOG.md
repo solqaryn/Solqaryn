@@ -1,5 +1,9 @@
 ## 2026-12-23 Honduras — QA P3 certificado
 
+## QA P4 — 2026-12-23 Honduras
+
+Candidato de partición por identidad empresarial estable, caché con filtros completos y ERP único; [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). Sin migración.
+
 Separación pública mantiene ERP privado; se añaden navegación por empresa, BFF cerrado, autoridad de publicación en API y FK física de cuenta por tenant. [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Consulta el [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md) con las salvedades de entorno.
 
 ## QA punto 14 — Historial comercial por registro (2026-11-29)

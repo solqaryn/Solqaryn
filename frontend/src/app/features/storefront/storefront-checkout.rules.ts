@@ -52,7 +52,7 @@ export function mensajeWhatsappCompraDirecta(
   producto: ProductoMensajeWhatsApp
 ): string {
   const formato = new Intl.NumberFormat('es-HN', { style: 'currency', currency: moneda || 'HNL' });
-  const marca = limpiarTextoWhatsapp(comercio || 'Tienda');
+  const marca = limpiarTextoWhatsapp(comercio || 'Empresa');
   const nombre = limpiarTextoWhatsapp(producto.nombre);
   const modelo = producto.modelo ? limpiarTextoWhatsapp(producto.modelo) : '';
   const sku = producto.sku ? limpiarTextoWhatsapp(producto.sku) : '';
@@ -71,7 +71,7 @@ export function mensajeWhatsappCompraDirecta(
     `💰 *TOTAL: ${formato.format(producto.subtotal)}*`,
     '',
     `✅ Solicitud generada desde *${marca}*.`,
-    'La tienda confirmará disponibilidad, entrega y condiciones.'
+    'La empresa confirmará disponibilidad, entrega y condiciones.'
   ].filter((linea, indice, lineas) => linea !== '' || (indice > 0 && lineas[indice - 1] !== '')).join('\n').trim();
 }
 
@@ -87,7 +87,7 @@ export function mensajeWhatsappCheckout(
   fiscal?: FiscalCheckout | null
 ): string {
   const formato = new Intl.NumberFormat('es-HN', { style: 'currency', currency: moneda || 'HNL' });
-  const marca = limpiarTextoWhatsapp(comercio || 'Tienda');
+  const marca = limpiarTextoWhatsapp(comercio || 'Empresa');
   const nombreCliente = limpiarTextoWhatsapp(comprador.nombre);
   const referenciaLimpia = limpiarTextoWhatsapp(referencia);
   const bloquesProductos = lineas.map((linea, indice) => {
@@ -148,7 +148,7 @@ export function mensajeWhatsappCheckout(
     notas,
     '',
     `✅ Solicitud generada desde *${marca}*.`,
-    'La tienda confirmará disponibilidad, entrega y condiciones antes de finalizar la compra.'
+    'La empresa confirmará disponibilidad, entrega y condiciones antes de finalizar la compra.'
   ].filter(linea => linea !== '').join('\n');
 }
 

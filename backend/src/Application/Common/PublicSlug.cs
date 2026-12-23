@@ -13,6 +13,11 @@ public static class PublicSlug
     {
         if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
 
+        return $"{NombreSlug(nombre)}-{id.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    public static string NombreSlug(string? nombre)
+    {
         var normalizado = (nombre ?? string.Empty).Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(normalizado.Length);
         var separadorPendiente = false;
@@ -32,8 +37,7 @@ public static class PublicSlug
             }
         }
 
-        var baseSlug = builder.Length > 0 ? builder.ToString() : "item";
-        return $"{baseSlug}-{id.ToString(CultureInfo.InvariantCulture)}";
+        return builder.Length > 0 ? builder.ToString() : "item";
     }
 
     public static bool TryGetId(string? slug, out int id)

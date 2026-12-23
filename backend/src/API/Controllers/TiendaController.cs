@@ -80,10 +80,13 @@ public sealed class TiendaController : ControllerBase
     [PublicHttpCache(PublicHttpCacheProfile.Products)]
     public async Task<IActionResult> GetProducto(string slug)
     {
-        if (!PublicSlug.TryGetId(slug, out var id))
-            return NotFound(ApiResponse<ProductoCatalogoPublicoDto>.Fail("Producto no encontrado."));
-
-        var detalle = await _catalogoPublicoService.ObtenerDetalleAsync(id, HttpContext?.RequestAborted ?? CancellationToken.None);
+        var ct = HttpContext?.RequestAborted ?? CancellationToken.None;
+        ProductoCatalogoPublicoDto? detalle;
+        if (PublicSlug.TryGetId(slug, out var id))
+            detalle = await _catalogoPublicoService.ObtenerDetalleAsync(id, ct);
+        else if (HttpContext?.Items.ContainsKey(Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey) == true)
+            detalle = await _catalogoPublicoService.ObtenerDetallePorAliasAsync(slug, ct);
+        else detalle = null;
         return detalle is null
             ? NotFound(ApiResponse<ProductoCatalogoPublicoDto>.Fail("Producto no encontrado."))
             : Ok(ApiResponse<ProductoCatalogoPublicoDto>.Ok(detalle));

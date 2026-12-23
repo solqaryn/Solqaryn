@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+QA P4 candidato: conexión ERP y aislamiento por empresa estable, alias de producto por nombre inequívoco, caché con todos sus filtros. Ver [contrato P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). Sin cambios de esquema.
+
 ## 2026-12-23 Honduras — QA P3 certificado
 
 Trabajo exclusivamente QA: recorrido público dinámico en los tres modos, preservando P1/P2 y frontera privada; migración de cuenta por empresa ensayada y aplicada en QA; pruebas LIVE aprobadas. [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Consulta el [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md) con las salvedades de entorno.

@@ -18,6 +18,6 @@ async function dispatch(req, options = {}) {
   const path = req.query?.ruta;
   if (!allowed(req,path,customHosts)) return no;
   const result = await resolvePublication(req,path,{binding:BINDING,subdomainRoot:ROOT,fetchImpl:options.fetchImpl});
-  return result.status === 200 ? {status:200,kind:'publication',slug:result.slug,basePath:result.basePath,portada:result.portada} : {status:result.status};
+  return result.status === 200 ? {status:200,kind:'publication',slug:result.slug,ambito:result.ambito,basePath:result.basePath,portada:result.portada} : {status:result.status};
 }
 module.exports = {dispatch};

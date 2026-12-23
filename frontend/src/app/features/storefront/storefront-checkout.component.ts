@@ -146,7 +146,7 @@ export class StorefrontCheckoutComponent implements OnInit {
     const comprador = this.datosComprador();
     const moneda = this.identidad.config().moneda || 'HNL';
     const mensaje = mensajeWhatsappCheckout(
-      this.identidad.config().nombreComercial || 'Tienda',
+      this.identidad.config().nombreComercial || 'Empresa',
       comprador,
       validado.validacionId,
       moneda,
@@ -231,7 +231,7 @@ export class StorefrontCheckoutComponent implements OnInit {
           return;
         }
         const mensaje = mensajeWhatsappCheckout(
-          this.identidad.config().nombreComercial || 'Tienda', comprador, `ERP-${pedido.id}`,
+          this.identidad.config().nombreComercial || 'Empresa', comprador, `ERP-${pedido.id}`,
           pedido.moneda || moneda, validado.lineas, pedido.total, this.enlacesProductos(validado),
           { monto: pedido.costoEnvio ?? 0, nombre: pedido.tarifaEnvio || '', cobertura: envio }, pedido.fiscal
         );

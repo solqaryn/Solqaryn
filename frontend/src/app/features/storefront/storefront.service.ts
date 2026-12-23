@@ -55,7 +55,7 @@ export class StorefrontService {
         const data = res.data;
         if (!res.success || !data || !data.identidad || !data.tema
             || !Array.isArray(data.categorias) || !Array.isArray(data.destacados)) {
-          throw new Error('Respuesta de bootstrap de tienda no válida.');
+          throw new Error('Respuesta del catálogo no válida.');
         }
         return data;
       }),

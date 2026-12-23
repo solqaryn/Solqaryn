@@ -9,9 +9,10 @@ public static partial class PublicStoreAddressBinding
 {
     public const string ModeHeader = "X-Solqaryn-Public-Mode";
     public const string AddressHeader = "X-Solqaryn-Public-Address";
+    public const string ScopeHeader = "X-Storefront-Scope";
 
     public static bool Requested(HttpRequest request) =>
-        request.Headers.ContainsKey(ModeHeader) || request.Headers.ContainsKey(AddressHeader);
+        request.Headers.ContainsKey(ModeHeader) || request.Headers.ContainsKey(AddressHeader) || request.Headers.ContainsKey(ScopeHeader);
 
     public static async Task<DireccionTiendaResuelta?> ResolveAsync(
         HttpContext context, TiendaDireccionResolver resolver, CancellationToken ct)
@@ -33,7 +34,15 @@ public static partial class PublicStoreAddressBinding
             "dominio" => ModalidadDireccionTienda.Dominio,
             _ => (ModalidadDireccionTienda?)null
         };
-        return mode.HasValue ? await resolver.ResolverAsync(mode.Value, addresses[0], ct) : null;
+        if (!mode.HasValue) return null;
+        var resolved = await resolver.ResolverAsync(mode.Value, addresses[0], ct);
+        // Compatibility for server-side P3 clients. New public edge always
+        // sends the scope; it is compared *after* current registry resolution.
+        // It cannot establish a tenant or confer privileges.
+        if (request.Headers.TryGetValue(ScopeHeader, out var scope) &&
+            (scope.Count != 1 || resolved is null || !string.Equals(scope[0], resolved.Ambito, StringComparison.Ordinal)))
+            return null;
+        return resolved;
     }
 
     // The checkout/account controllers remain responsible for account ownership,

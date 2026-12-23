@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## 2026-12-23 Honduras — QA P4 candidato
+
+Contexto de publicación estable por empresa, no por slug mutable. El borde público compara el ámbito verificado con la resolución canónica de cada solicitud; catálogo y checkout consultan ERP único, caché tipada y particionada. Ver [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). No certificado hasta CI y prueba LIVE.
+
 ## 2026-12-23 Honduras — QA P3 recorrido público
 
 Entrada Angular pública amplía P2 con páginas del recorrido y BFF de operaciones permitidas; API resuelve tenant por registro de publicación en cada solicitud. Cuenta con propietario físico y correo único por empresa. Ver [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Aprobado en QA. Consulta el [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md) con las salvedades de entorno.

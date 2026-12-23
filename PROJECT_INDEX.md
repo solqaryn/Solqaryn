@@ -1,5 +1,7 @@
 # PROJECT_INDEX — Solqaryn
 
+- [QA P4: conexión pública con el ERP](docs/adr/QA_TIENDA_DIRECCION_P4.md), candidato pendiente de certificación.
+
 ## 2026-12-23 Honduras — QA P3 recorrido público
 
 [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md): frontend/server/public-journey*, frontend/public-qa/api, StorefrontVerifiedScope, PublicStoreAddressBinding y QaStorefrontCuentaTenant. CI dirigida y prueba LIVE aprobadas. Consulta el [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md) con las salvedades de entorno.

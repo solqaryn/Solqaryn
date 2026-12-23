@@ -63,6 +63,25 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
         return (items.OrderBy(item => orden.GetValueOrDefault(item.Id, int.MaxValue)).ToList(), totalCount);
     }
 
+    public async Task<IReadOnlyList<int>> GetPublicNameAliasIdsAsync(
+        string slug, CancellationToken cancellationToken = default)
+    {
+        // This alternative public URL is allowed only inside an explicitly
+        // resolved company. The existing ERP name index supplies candidates.
+        if (_context.CommercialReadEmpresaId is not > 0 ||
+            string.IsNullOrWhiteSpace(slug) || slug.Length > 150 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(slug, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
+            return Array.Empty<int>();
+        var nombre = slug.Replace('-', ' ');
+        var candidates = await BaseQuery().Where(p => p.Activo &&
+            (p.Nombre == nombre || p.Nombre == slug))
+            .OrderBy(p => p.Id).Select(p => new { p.Id, p.Nombre }).Take(3)
+            .ToListAsync(cancellationToken);
+        // A larger candidate set is ambiguous, never choose the first row.
+        if (candidates.Count >= 3) return candidates.Take(2).Select(p=>p.Id).ToArray();
+        return candidates.Where(p => PublicSlug.NombreSlug(p.Nombre) == slug).Select(p => p.Id).ToArray();
+    }
+
     public async Task<ProductoCatalogoReadModel?> GetByIdAsync(
         int id,
         bool includeGalleries,

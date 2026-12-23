@@ -102,7 +102,7 @@ expect(cartHtml.includes('Continuar con la compra'), 'Carrito MVP debe conectar 
 expect(checkoutHtml.includes('Confirma tus datos y tu forma de compra'), 'MVP debe conservar checkout público.');
 expect(checkoutTs.includes('prepararWhatsapp()') && checkoutTs.includes('confirmarSalidaWhatsapp'),
   'MVP debe permitir cierre por WhatsApp.');
-expect(checkoutTs.includes("this.identidad.config().nombreComercial || 'Tienda'"),
+expect(checkoutTs.includes("this.identidad.config().nombreComercial || 'Empresa'"),
   'WhatsApp MVP debe usar marca comercial pública.');
 expect(!checkoutTs.includes('AuthService') && !checkoutTs.includes('authGuard') && !checkoutTs.includes('permisoGuard') &&
   checkoutTs.includes('crearPedidoCheckout(datos, clave)') &&

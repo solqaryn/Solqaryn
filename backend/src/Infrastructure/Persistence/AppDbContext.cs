@@ -239,6 +239,7 @@ public class AppDbContext : DbContext
             {
                 case Empresa:
                 case EmpresaConfiguracion:
+                case ConfigEmpresa:
                 case ConfiguracionWhatsAppEmpresa:
                     segments.Add(PublicStoreCacheSegments.Identity);
                     break;
@@ -261,11 +262,21 @@ public class AppDbContext : DbContext
                 case ProductoVariante:
                 case ProductoImagen:
                 case ExistenciaVariante:
+                case Almacen:
+                case UbicacionAlmacen:
+                case Sucursal:
+                case ReservaInventario:
+                case ReservaInventarioDetalle:
+                case Color:
+                case Talla:
                 case Marca:
                 case Modelo:
                 case Descuento:
                 case DescuentoProducto:
                 case DescuentoCategoria:
+                case DescuentoCliente:
+                case DescuentoRol:
+                case HistorialUsoDescuento:
                     segments.Add(PublicStoreCacheSegments.Products);
                     segments.Add(PublicStoreCacheSegments.Featured);
                     break;

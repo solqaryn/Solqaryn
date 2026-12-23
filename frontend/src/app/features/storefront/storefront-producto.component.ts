@@ -325,7 +325,7 @@ export class StorefrontProductoComponent implements OnInit {
     if (!producto || !modelo || !telefono || !this.permiteWhatsapp() || !modelo.disponible || modelo.stock <= 0) return;
     const unidades = Math.max(1, Math.min(this.cantidad() || 1, modelo.stock));
     const subtotal = this.precioActual() * unidades;
-    const marca = this.identidad.config().nombreComercial || 'Tienda';
+    const marca = this.identidad.config().nombreComercial || 'Empresa';
     const sku = this.skuVisible();
     const enlaceProducto = this.enlaceProductoActual();
     const mensaje = mensajeWhatsappCompraDirecta(marca, 'HNL', {
@@ -450,14 +450,14 @@ export class StorefrontProductoComponent implements OnInit {
     this.modeloClave.set(''); this.cantidad.set(0); this.imagenActiva.set(0); this.cerrarLightbox(false);
     const slug = this.slugSolicitado();
     if (!slug) {
-      this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+      this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
       this.estado.set('not-found');
       return;
     }
     if (!this.utilizarDatosBaseDatos()) {
       const producto = crearCatalogoEjemplo().find(item => item.slug === slug && item.activo) || null;
       if (!producto) {
-        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
         this.estado.set('not-found');
         return;
       }
@@ -467,11 +467,11 @@ export class StorefrontProductoComponent implements OnInit {
       next: producto => this.establecerProducto(producto, slug),
       error: error => {
         if (this.esNoEncontrado(error)) {
-          this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+          this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
           this.estado.set('not-found');
           return;
         }
-        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+        this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
         this.error.set('No pudimos cargar este producto. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
         this.estado.set('error');
       }
@@ -479,7 +479,7 @@ export class StorefrontProductoComponent implements OnInit {
   }
   private establecerProducto(producto: ProductoTienda, slugSolicitado: string): void {
     if (!producto.activo) {
-      this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Tienda');
+      this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
       this.estado.set('not-found');
       return;
     }
@@ -492,7 +492,7 @@ export class StorefrontProductoComponent implements OnInit {
     this.reiniciarCantidad();
     this.seo.aplicarProducto(
       producto,
-      this.identidad.config().nombreComercial || 'Tienda',
+      this.identidad.config().nombreComercial || 'Empresa',
       this.imagenes()[0],
       this.precioActual(),
       this.modeloSeleccionado()?.disponible,

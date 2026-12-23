@@ -11,7 +11,7 @@
         <span class="brand-copy"><strong>{{ identidad.nombreSistema() }}</strong></span>
       </a>
     </div>
-    <nav class="container store-nav" aria-label="Navegación de tienda">
+    <nav class="container store-nav" aria-label="Navegación del catálogo">
       <a href="#catalogo">Productos</a><a href="#categorias">Categorías</a><a href="#contacto">Contacto</a>
     </nav>
   </header>
@@ -35,15 +35,15 @@
 
 <header class="store-header">
   <div class="container header-main">
-    <a class="brand" [routerLink]="enlaces.inicio" [attr.aria-label]="(identidad.config().nombreComercial || 'Tienda') + ', inicio'">
+    <a class="brand" [routerLink]="enlaces.inicio" [attr.aria-label]="(identidad.config().nombreComercial || 'Empresa') + ', inicio'">
       @if (mostrarLogo()) {
         <img [src]="identidad.logoUrl()" alt="" width="46" height="46" (error)="reportarErrorLogo(identidad.logoUrl())">
       } @else {
-        <span class="brand-mark" aria-hidden="true">{{ (identidad.config().nombreComercial || 'Tienda').charAt(0) }}</span>
+        <span class="brand-mark" aria-hidden="true">{{ (identidad.config().nombreComercial || 'Empresa').charAt(0) }}</span>
       }
       <span class="brand-copy">
-        <strong>{{ (identidad.config().nombreComercial || 'Tienda') }}</strong>
-        <small>{{ identidad.config().eslogan || 'Tu tienda en línea' }}</small>
+        <strong>{{ (identidad.config().nombreComercial || 'Empresa') }}</strong>
+        <small>{{ identidad.config().eslogan || 'Catálogo en línea' }}</small>
       </span>
     </a>
 
@@ -89,7 +89,7 @@
     </button>
   </div>
 
-  <nav class="container store-nav" aria-label="Navegación de tienda">
+  <nav class="container store-nav" aria-label="Navegación del catálogo">
     <a [routerLink]="enlaces.inicio">Inicio</a>
     <a [routerLink]="enlaces.productos">Productos</a>
     <a [routerLink]="enlaces.ofertas">Ofertas</a>
@@ -113,7 +113,7 @@
     <header>
       <div>
         <small>NAVEGACIÓN</small>
-        <h2 id="menu-movil-title">{{ (identidad.config().nombreComercial || 'Tienda') }}</h2>
+        <h2 id="menu-movil-title">{{ (identidad.config().nombreComercial || 'Empresa') }}</h2>
       </div>
       <button type="button" class="mobile-close" aria-label="Cerrar navegación" (click)="cerrarMenuMovil(true)">
         <app-store-icon nombre="cerrar" />

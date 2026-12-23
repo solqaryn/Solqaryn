@@ -28,10 +28,10 @@
         <p class="eyebrow">{{ soloOfertasPagina() ? 'PROMOCIONES VIGENTES' : 'CATÁLOGO PÚBLICO' }}</p>
         <h1>{{ soloOfertasPagina() ? 'Ofertas' : 'Productos' }}</h1>
         <p>{{ soloOfertasPagina()
-          ? 'Promociones vigentes calculadas por la tienda. Cuando vence una oferta, el precio vuelve automáticamente a su valor normal.'
+          ? 'Promociones vigentes calculadas por la empresa. Cuando vence una oferta, el precio vuelve automáticamente a su valor normal.'
           : 'Busca, filtra y compara el catálogo disponible de ' + identidad.config().nombreComercial + '.' }}</p>
       </div>
-      <span class="source-indicator"><i></i>{{ utilizarDatosBaseDatos() ? 'Datos de la tienda' : 'Datos de ejemplo' }}</span>
+      <span class="source-indicator"><i></i>{{ utilizarDatosBaseDatos() ? 'Catálogo actualizado' : 'Datos de ejemplo' }}</span>
     </header>
 
     @if (categoriaFiltroInvalida()) {
@@ -139,7 +139,7 @@
           <div class="state-card">
             <app-store-icon nombre="bolsa" />
             <h2>Aún no hay productos públicos disponibles</h2>
-            <p>Cuando la tienda publique productos activos aparecerán en este catálogo.</p>
+            <p>Cuando se publiquen productos activos aparecerán en este catálogo.</p>
           </div>
         } @else if (!totalResultadosMostrados()) {
           <div class="state-card">
@@ -170,7 +170,7 @@
                 <div class="product-body">
                   <p class="product-category">{{ producto.categoria }}</p>
                   <h2>{{ producto.nombre }}</h2>
-                  <p class="description">{{ producto.descripcion || 'Información comercial disponible en la tienda.' }}</p>
+                  <p class="description">{{ producto.descripcion || 'Información comercial disponible.' }}</p>
 
                   @if (producto.modelos.length > 1) {
                     <label class="model-field">Modelo

@@ -173,8 +173,8 @@ export class StorefrontComponent implements OnInit {
     this.cargandoCategorias.set(false);
     this.cargandoDestacados.set(false);
   } catch {
-    this.errorCategorias.set('La tienda devolvió categorías con un formato no válido.');
-    this.errorDestacados.set('La tienda devolvió destacados con un formato no válido.');
+    this.errorCategorias.set('El catálogo devolvió categorías con un formato no válido.');
+    this.errorDestacados.set('El catálogo devolvió destacados con un formato no válido.');
     this.cargandoCategorias.set(false);
     this.cargandoDestacados.set(false);
   }

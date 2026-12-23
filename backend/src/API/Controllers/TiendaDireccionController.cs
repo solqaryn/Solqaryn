@@ -45,7 +45,7 @@ public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, 
         {
             var portada = await bootstrap.ObtenerPublicacionAsync(tienda.EmpresaId, ct);
             return portada is null ? NotFound() :
-                Ok(ApiResponse<TiendaDireccionPublica>.Ok(new(tienda.Slug, modalidad!, portada)));
+                Ok(ApiResponse<TiendaDireccionPublica>.Ok(new(tienda.Slug, modalidad!, tienda.Ambito, portada)));
         }
         finally
         {
@@ -53,5 +53,5 @@ public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, 
         }
     }
 
-    public sealed record TiendaDireccionPublica(string Slug, string Modalidad, TiendaBootstrapDto Portada);
+    public sealed record TiendaDireccionPublica(string Slug, string Modalidad, string Ambito, TiendaBootstrapDto Portada);
 }

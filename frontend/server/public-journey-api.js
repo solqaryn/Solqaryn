@@ -4,7 +4,7 @@ const MODES = Object.freeze({slug:'slug',subdomain:'subdominio',custom:'dominio'
 const UPSTREAM = 'https://solqaryn.onrender.com';
 const SLUG = '[A-Za-z0-9-]{1,180}';
 const ID = '[1-9][0-9]{0,9}';
-const productQuery = new Set(['page','pageSize','search','categoriaId','agotado','esDestacado','sortBy','sortDirection','soloDisponibles','soloOfertas','precioMinimo','precioMaximo']);
+const productQuery = new Set(['page','pageSize','search','categoriaId','colorId','tallaId','marcaId','modeloId','agotado','esDestacado','sortBy','sortDirection','soloDisponibles','soloOfertas','precioMinimo','precioMaximo']);
 const endpoints = [
   ['GET', /^catalogo\/bootstrap$/, '/tienda/bootstrap'],
   ['GET', /^catalogo\/productos$/, '/tienda/productos',productQuery],
@@ -51,6 +51,9 @@ async function dispatchJourneyApi(req,{customHosts=[],fetchImpl=fetch}={}) {
   }
   const headers={accept:'application/json','x-solqaryn-public-mode':MODES[route.mode],
     'x-solqaryn-public-address':route.slug||route.host};
+  const scope=textHeader(req.headers,'x-storefront-scope');
+  if(!scope||!/^[0-9a-f]{64}$/.test(scope))return bad(403);
+  headers['x-storefront-scope']=scope;
   const session=textHeader(req.headers,'x-storefront-session');
   if(req.headers?.['x-storefront-session']!==undefined&&(!session||!/^[A-Za-z0-9_-]{32,128}$/.test(session)))return bad(400);
   if(session)headers['x-storefront-session']=session;
@@ -76,7 +79,19 @@ async function dispatchJourneyApi(req,{customHosts=[],fetchImpl=fetch}={}) {
     if(!/^application\/(?:json|problem\+json)/i.test(contentType))return bad(response.status>=400?response.status:503);
     const result=await response.text();
     if(Buffer.byteLength(result)>2*1024*1024)return bad(503);
-    return {status:response.status,body:JSON.parse(result)};
+    const payload=JSON.parse(result);
+    if(payload&&typeof payload==='object'&&!Array.isArray(payload)){
+      const clean=text=>typeof text==='string'?text.replace(/\btiendas?\b/gi,word=>{
+        const plural=word.toLowerCase().endsWith('s');
+        if(word===word.toUpperCase())return plural?'EMPRESAS':'EMPRESA';
+        return /^[A-Z]/.test(word)?(plural?'Empresas':'Empresa'):(plural?'empresas':'empresa');
+      }):text;
+      for(const field of ['message','mensaje','title','detail'])if(typeof payload[field]==='string')payload[field]=clean(payload[field]);
+      if(response.status>=400&&payload.errors&&typeof payload.errors==='object')
+        for(const errors of Object.values(payload.errors))if(Array.isArray(errors))
+          for(let index=0;index<errors.length;index++)errors[index]=clean(errors[index]);
+    }
+    return {status:response.status,body:payload};
   }catch{return bad(503);}
 }
 module.exports={dispatchJourneyApi,matchOperation};

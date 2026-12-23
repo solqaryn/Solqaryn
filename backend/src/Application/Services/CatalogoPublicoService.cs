@@ -140,6 +140,13 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
         return await MapearResumenLoteAsync(items.Where(item => item.EsDestacado).ToList(), cancellationToken);
     }
 
+    public async Task<ProductoCatalogoPublicoDto?> ObtenerDetallePorAliasAsync(
+        string slug, CancellationToken cancellationToken = default)
+    {
+        var ids = await _repository.GetPublicNameAliasIdsAsync(slug, cancellationToken);
+        return ids.Count == 1 ? await ObtenerDetalleAsync(ids[0], cancellationToken) : null;
+    }
+
     public async Task<ProductoCatalogoPublicoDto?> ObtenerDetalleAsync(
         int id,
         CancellationToken cancellationToken = default)
@@ -182,8 +189,10 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
 
         var inventario = await _inventario.ObtenerPorVariantesAsync(variantesIds);
         var ahoraUtc = DateTime.UtcNow;
-        var tareas = productos.Select(producto => MapearResumenProductoAsync(producto, ahoraUtc, inventario));
-        return (await Task.WhenAll(tareas)).ToList();
+        var resultado = new List<TiendaProductoResumenDto>(productos.Count);
+        foreach (var producto in productos)
+            resultado.Add(await MapearResumenProductoAsync(producto, ahoraUtc, inventario));
+        return resultado;
     }
 
     private async Task<TiendaProductoResumenDto> MapearResumenProductoAsync(
@@ -287,8 +296,10 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
 
         var inventario = await _inventario.ObtenerPorVariantesAsync(variantesIds);
         var ahoraUtc = DateTime.UtcNow;
-        var tareas = productos.Select(producto => MapearProductoAsync(producto, ahoraUtc, inventario));
-        return (await Task.WhenAll(tareas)).ToList();
+        var resultado = new List<ProductoCatalogoPublicoDto>(productos.Count);
+        foreach (var producto in productos)
+            resultado.Add(await MapearProductoAsync(producto, ahoraUtc, inventario));
+        return resultado;
     }
 
     private async Task<ProductoCatalogoPublicoDto> MapearProductoAsync(
@@ -403,19 +414,16 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
     }
 
     private static string BuildListParameters(ProductoPagedRequest request) =>
-        string.Join('|',
-            $"page={request.Page}",
-            $"pageSize={request.PageSize}",
-            $"search={request.Search?.Trim().ToLowerInvariant() ?? string.Empty}",
-            $"categoriaId={request.CategoriaId?.ToString() ?? string.Empty}",
-            $"agotado={request.Agotado?.ToString() ?? string.Empty}",
-            $"destacado={request.EsDestacado?.ToString() ?? string.Empty}",
-            $"disponibles={request.SoloDisponibles?.ToString() ?? string.Empty}",
-            $"ofertas={request.SoloOfertas?.ToString() ?? string.Empty}",
-            $"precioMin={request.PrecioMinimo?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty}",
-            $"precioMax={request.PrecioMaximo?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty}",
-            $"sortBy={request.SortBy?.Trim().ToLowerInvariant() ?? string.Empty}",
-            $"sortDirection={request.SortDirection?.Trim().ToLowerInvariant() ?? string.Empty}");
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            request.Page, request.PageSize,
+            Search = request.Search?.Trim().ToLowerInvariant(),
+            request.CategoriaId, request.ColorId, request.TallaId, request.MarcaId, request.ModeloId,
+            request.Agotado, request.EsDestacado, request.SoloDisponibles, request.SoloOfertas,
+            request.PrecioMinimo, request.PrecioMaximo,
+            SortBy = request.SortBy?.Trim().ToLowerInvariant(),
+            SortDirection = request.SortDirection?.Trim().ToLowerInvariant()
+        });
 
     private static bool NoVacio(string? valor) => !string.IsNullOrWhiteSpace(valor);
 

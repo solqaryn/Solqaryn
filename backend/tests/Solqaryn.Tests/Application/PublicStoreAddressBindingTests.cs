@@ -52,4 +52,21 @@ public sealed class PublicStoreAddressBindingTests
         http.Request.Headers[PublicStoreAddressBinding.ModeHeader]="slug";http.Request.Headers[PublicStoreAddressBinding.AddressHeader]="desconocido";
         var registry=new Registry();Assert.Null(await PublicStoreAddressBinding.ResolveAsync(http,new(registry,TimeProvider.System),default));Assert.Equal(1,registry.Calls);
     }
+
+    [Fact]
+    public async Task ScopeBindsToImmutableTenantAndRejectsReassignedAddress()
+    {
+        var a=new DireccionTiendaResuelta(1,"empresa-uno",ModalidadDireccionTienda.Slug);
+        var renamed=new DireccionTiendaResuelta(1,"empresa-nueva",ModalidadDireccionTienda.Dominio);
+        var b=new DireccionTiendaResuelta(2,"empresa-uno",ModalidadDireccionTienda.Slug);
+        Assert.Equal(a.Ambito,renamed.Ambito);Assert.NotEqual(a.Ambito,b.Ambito);
+        var http=new DefaultHttpContext();http.Request.Method="GET";http.Request.Path="/tienda/productos";
+        http.Request.Headers[PublicStoreAddressBinding.ModeHeader]="slug";
+        http.Request.Headers[PublicStoreAddressBinding.AddressHeader]="empresa-dos";
+        http.Request.Headers[PublicStoreAddressBinding.ScopeHeader]=a.Ambito;
+        var registry=new Registry();
+        Assert.Null(await PublicStoreAddressBinding.ResolveAsync(http,new(registry,TimeProvider.System),default));
+        http.Request.Headers[PublicStoreAddressBinding.ScopeHeader]=b.Ambito;
+        Assert.Equal(2,(await PublicStoreAddressBinding.ResolveAsync(http,new(registry,TimeProvider.System),default))!.EmpresaId);
+    }
 }

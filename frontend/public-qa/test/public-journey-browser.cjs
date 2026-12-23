@@ -12,22 +12,24 @@ const dist=resolve(__dirname,'../../dist/solqaryn-public-qa/browser');
 const root='solqarynqa.cloud',customHosts=['empresa-a.test','empresa-b.test'];
 const entities=[{slug:'empresaa',host:customHosts[0],brand:'Empresa A',id:11,cat:1,letter:'A'},{slug:'empresab',host:customHosts[1],brand:'Empresa B',id:22,cat:2,letter:'B'}];
 for(const e of entities){
+ e.price=e.letter==='A'?100:230; e.stock=e.letter==='A'?5:8;
  e.category={id:e.cat,slug:'bolsos-'+e.cat,nombre:'Categoría '+e.letter,totalProductos:1,imagenes:[]};
- e.product={id:e.id,slug:'bolso-negro',nombre:'Bolso '+e.letter,descripcion:'Producto '+e.letter,categoriaId:e.cat,categoriaNombre:e.category.nombre,precio:100,cantidadDisponible:5,estaAgotado:false,activo:true,esDestacado:true,imagenes:[],modelos:[{productoVarianteId:e.id*10,modeloId:1,modeloNombre:'Negro',precio:100,cantidadDisponible:5,estaAgotado:false,imagenes:[]}]};
+ e.product={id:e.id,slug:'bolso-negro',nombre:'Bolso '+e.letter,descripcion:'Producto '+e.letter,categoriaId:e.cat,categoriaNombre:e.category.nombre,precio:e.price,cantidadDisponible:e.stock,estaAgotado:false,activo:true,esDestacado:true,imagenes:[],modelos:[{productoVarianteId:e.id*10,modeloId:1,modeloNombre:'Negro',precio:e.price,cantidadDisponible:e.stock,estaAgotado:false,imagenes:[]}]};
  e.portada={identidad:{nombreComercial:e.brand,eslogan:'',moneda:'HNL',copyright:'',whatsApp:'50499999999'},tema:{},categorias:[e.category],destacados:[e.product]};
- e.token=e.letter.toLowerCase().repeat(43);
+ e.token=e.letter.toLowerCase().repeat(43); e.ambito=e.letter.toLowerCase().repeat(64);
 }
-const byAddress=key=>entities.find(e=>e.slug===key||e.host===key);
+let reassigned=false;
+const byAddress=key=>reassigned&&key==='empresaa'?{...entities[1],slug:'empresaa'}:entities.find(e=>e.slug===key||e.host===key);
 const json=(data,status=200)=>new Response(JSON.stringify({success:status<400,data,message:status<400?'':'No autorizado'}),{status,headers:{'content-type':'application/json'}});
 const authEvents=[],requests=[],orders=new Map();
 async function backend(url,opts){
  const path=url.pathname;
  if(path==='/tiendas-publicadas/resolver'){
    const mode=url.searchParams.get('modalidad'),e=byAddress(url.searchParams.get('direccion'));
-   return e?json({slug:e.slug,modalidad:mode,portada:e.portada}):json(null,404);
+   return e?json({slug:e.slug,modalidad:mode,ambito:e.ambito,portada:e.portada}):json(null,404);
  }
  const e=byAddress(opts.headers['x-solqaryn-public-address']);
- assert.ok(e,'No tenant from transport');requests.push({slug:e.slug,path,method:opts.method});
+ assert.ok(e,'No tenant from transport'); if(opts.headers['x-storefront-scope']!==e.ambito)return json(null,404);requests.push({slug:e.slug,path,method:opts.method});
  const payload=opts.body?JSON.parse(opts.body):{};
  if(path==='/tienda/bootstrap')return json(e.portada);
  if(path==='/tienda/productos')return json({items:[e.product],totalCount:1,page:1,pageSize:48,totalPages:1});
@@ -40,7 +42,7 @@ async function backend(url,opts){
  if(path.startsWith('/tienda/categorias/'))return json(null,404);
  if(path==='/tienda/checkout/validar'){
    if(!Array.isArray(payload.items)||payload.items.some(i=>i.productoId!==e.id))return json(null,400);
-   const lineas=payload.items.map(i=>({productoId:e.id,productoVarianteId:e.id*10,modeloId:1,nombre:e.product.nombre,modelo:'Negro',unidades:i.unidades,stockDisponible:5,precioUnitario:100,total:100*i.unidades}));
+   const lineas=payload.items.map(i=>({productoId:e.id,productoVarianteId:e.id*10,modeloId:1,nombre:e.product.nombre,modelo:'Negro',unidades:i.unidades,stockDisponible:e.stock,precioUnitario:e.price,total:e.price*i.unidades}));
    const subtotal=lineas.reduce((a,i)=>a+i.total,0);
    return json({validacionId:'1'.repeat(32),expiraUtc:new Date(Date.now()+600000).toISOString(),subtotal,total:subtotal+20,costoEnvio:20,tarifaEnvio:'Prueba',lineas});
  }
@@ -52,7 +54,7 @@ async function backend(url,opts){
    const key=opts.headers['x-storefront-order-key'];
    if(path==='/tienda/cuenta/pedidos/checkout'&&opts.method==='POST'){
      assert.ok(key);assert.ok(payload.checkout.items.every(i=>i.productoId===e.id));
-     const created={id:43,estado:'Borrador',total:payload.subtotalEsperado+payload.envioEsperado,subtotal:payload.subtotalEsperado,costoEnvio:payload.envioEsperado,moneda:'HNL',tarifaEnvio:'Prueba',fechaUtc:new Date().toISOString(),lineas:payload.checkout.items.map(i=>({productoId:e.id,nombre:e.product.nombre,cantidad:i.unidades,precioUnitario:100,total:100*i.unidades}))};
+     const created={id:43,estado:'Borrador',total:payload.subtotalEsperado+payload.envioEsperado,subtotal:payload.subtotalEsperado,costoEnvio:payload.envioEsperado,moneda:'HNL',tarifaEnvio:'Prueba',fechaUtc:new Date().toISOString(),lineas:payload.checkout.items.map(i=>({productoId:e.id,nombre:e.product.nombre,cantidad:i.unidades,precioUnitario:e.price,total:e.price*i.unidades}))};
      orders.set(e.slug+':'+key,created);return json(created);
    }
    if(path==='/tienda/cuenta/pedidos/checkout/43')return orders.has(e.slug+':'+key)?json(orders.get(e.slug+':'+key)):json(null,404);
@@ -96,6 +98,8 @@ async function verifyPage(page,origin,base,suffix,e,selector){
  const path=base+suffix||'/',link=origin+path;
  await page.goto(link); await page.locator(selector).waitFor({timeout:12000});
  assert.equal(new URL(page.url()).pathname,path);assert.equal(await page.title(),e.brand);assert.equal(await page.locator('app-storefront-header').count(),1);
+ assert.doesNotMatch(await page.locator('body').innerText(),/\btiendas?\b/i);
+ for(const aria of await page.locator('[aria-label]').evaluateAll(els=>els.map(x=>x.getAttribute('aria-label'))))assert.doesNotMatch(aria||'',/\btiendas?\b/i);
  for(const href of await page.locator('a[href]').evaluateAll(els=>els.map(x=>x.getAttribute('href')))){
     if(!href||!href.startsWith('/')||href.startsWith('//'))continue;
     assert.ok(!href.split(/[/?#]/).includes('tienda'),href);
@@ -156,10 +160,10 @@ async function verifyPage(page,origin,base,suffix,e,selector){
   await page.goto('https://'+root+'/empresab/cuenta?retorno='+encodeURIComponent('/empresaa/pedido/erp-42'));
   await page.getByRole('heading',{name:'Compra como invitado o guarda tus preferencias'}).waitFor();
   const state=await page.evaluate(()=>Object.keys(sessionStorage));
-  assert.ok(state.includes('tenant:empresaa:storefront:cuenta:session:v1'));
-  assert.ok(state.includes('tenant:empresab:storefront:cuenta:session:v1'));
+  assert.ok(state.includes('tenant:v4:'+entities[0].ambito+':storefront:cuenta:session:v1'));
+  assert.ok(state.includes('tenant:v4:'+entities[1].ambito+':storefront:cuenta:session:v1'));
   assert.ok(!state.includes('storefront:cuenta:session:v1'));
-  await page.evaluate(()=>sessionStorage.removeItem('tenant:empresab:storefront:cuenta:session:v1'));
+  await page.evaluate(key=>sessionStorage.removeItem(key),'tenant:v4:'+entities[1].ambito+':storefront:cuenta:session:v1');
   await page.reload();
   await page.locator('form.auth-form input[formcontrolname=correo]').fill('cliente@example.test');
   await page.locator('form.auth-form input[formcontrolname=clave]').fill('ClaveSegura123!');
@@ -167,6 +171,16 @@ async function verifyPage(page,origin,base,suffix,e,selector){
   await page.getByRole('heading',{name:'Cliente B',exact:true}).waitFor({timeout:12000});
   assert.equal(new URL(page.url()).pathname,'/empresab/cuenta');
   assert.equal(await page.title(),'Empresa B');
+  // The same address can be reassigned: stale A scope cannot perform operations
+  // for B, and after a fresh resolution A's old browser data is never loaded.
+  reassigned=true;
+  const stale=await dispatchJourneyApi({method:'GET',headers:{host:root,'x-storefront-scope':entities[0].ambito},query:{ruta:'/empresaa/producto/bolso-negro',operacion:'catalogo/productos/bolso-negro'}},{customHosts,fetchImpl:backend});
+  assert.equal(stale.status,404);
+  await page.goto('https://'+root+'/empresaa/producto/bolso-negro');
+  await page.getByRole('heading',{name:entities[1].product.nombre,exact:true}).waitFor();
+  assert.equal(await page.title(),'Empresa B');
+  assert.equal(await page.getByRole('heading',{name:entities[0].product.nombre,exact:true}).count(),0);
+  reassigned=false;
   const cartKeys=await page.evaluate(()=>Object.keys(localStorage));
   assert.ok(!cartKeys.includes('storefront:carrito:v3:bd'));
   assert.equal(orders.size,6);

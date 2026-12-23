@@ -198,7 +198,7 @@
                 <app-store-icon nombre="chat" /> {{ utilizarDatosBaseDatos() ? 'Comprar por WhatsApp' : 'Ver mensaje de WhatsApp' }}
               </button>
             } @else if (config.modoCarrito !== 'tarjeta') {
-              <p class="purchase-note">WhatsApp todavía no está configurado con un número válido para esta tienda.</p>
+              <p class="purchase-note">WhatsApp todavía no está configurado con un número válido para esta empresa.</p>
             }
 
             <p class="purchase-note">Comprobamos las existencias de la variante seleccionada. Agregarla al carrito no la reserva.</p>
@@ -218,7 +218,7 @@
         <article>
           <p class="eyebrow">INFORMACIÓN DEL PRODUCTO</p>
           <h2 id="descripcion-title">Descripción</h2>
-          <p class="description">{{ detalle.descripcion || 'La tienda aún no ha publicado una descripción adicional para este producto.' }}</p>
+          <p class="description">{{ detalle.descripcion || 'La empresa aún no ha publicado una descripción adicional para este producto.' }}</p>
         </article>
         <article>
           <p class="eyebrow">DATOS PUBLICADOS</p>

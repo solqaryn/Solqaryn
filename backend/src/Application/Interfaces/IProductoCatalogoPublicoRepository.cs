@@ -21,6 +21,10 @@ public interface IProductoCatalogoPublicoRepository
         ProductoPagedRequest request,
         CancellationToken cancellationToken = default);
 
+    // Alias derived from the source ERP name; no copy or persistent alias table.
+    // Return at most two canonical matches to distinguish unique from ambiguous.
+    Task<IReadOnlyList<int>> GetPublicNameAliasIdsAsync(string slug, CancellationToken cancellationToken = default);
+
     Task<ProductoCatalogoReadModel?> GetByIdAsync(
         int id,
         bool includeGalleries,

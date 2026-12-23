@@ -7,9 +7,9 @@ import { StorefrontService } from './storefront.service';
 
 const STORE_DEFAULT_CONFIG: EmpresaConfiguracion = {
   id: 0,
-  nombreComercial: 'Tienda',
+  nombreComercial: 'Empresa',
   eslogan: '',
-  nombreVisibleSistema: 'Tienda',
+  nombreVisibleSistema: 'Empresa',
   descripcionSistema: '',
   mensajeLogin: '',
   copyright: '',
@@ -40,7 +40,7 @@ export class StorefrontIdentidadService {
 
   readonly config = this._config.asReadonly();
   readonly bootstrap = this._bootstrap.asReadonly();
-  readonly nombreSistema = computed(() => this._config().nombreComercial || 'Tienda');
+  readonly nombreSistema = computed(() => this._config().nombreComercial || 'Empresa');
   readonly descripcionSistema = computed(() =>
     (this._config().encabezadoTexto || this._config().descripcionSistema || '').trim()
   );

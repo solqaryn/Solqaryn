@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P4 candidato conexión ERP
+
+- Partición estable por empresa para sesión, carrito y recibos; comparación del ámbito en peticiones públicas, clave de caché de filtros completa, invalidaciones ERP ampliadas, alias comercial inequívoco por empresa, carga secuencial de promociones y textos públicos sin etiqueta de módulo. Candidato sin DDL ni despliegue; ver [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md).
+
 ## 2026-12-23 Honduras — auditoría QA de Hostinger
 
 - Se sustituye el gate de esquema legado por la auditoría física de Hostinger QA, con SSH restringido a una salida agregada de solo lectura, huella completa de tablas, índices, claves, CHECK, triggers e historial, verificación TLS y restricciones P1–P3. Se mantiene fail-closed ante deriva y no se usan credenciales MySQL en el runner. Sin cambios de aplicación, esquema, datos ni producción.

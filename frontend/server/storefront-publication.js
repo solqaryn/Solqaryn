@@ -32,6 +32,7 @@ async function resolvePublication(req, pathname, options = {}) {
     if (!res.ok) return { status: 503 };
     const data = (await res.json())?.data;
     if (data?.modalidad !== modality || typeof data.slug !== 'string' ||
+        typeof data.ambito !== 'string' || !/^[0-9a-f]{64}$/.test(data.ambito) ||
         !/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/.test(data.slug) ||
         (address.slug && address.slug !== data.slug)) return { status: 503 };
     const portada = data.portada;
@@ -39,7 +40,7 @@ async function resolvePublication(req, pathname, options = {}) {
         !portada.identidad.nombreComercial.trim() || !portada.tema ||
         !Array.isArray(portada.categorias) || !Array.isArray(portada.destacados))
       return { status: 503 };
-    return { status: 200, slug: data.slug, basePath: address.basePath, portada };
+    return { status: 200, slug: data.slug, ambito: data.ambito, basePath: address.basePath, portada };
   } catch {
     return { status: 503 };
   }

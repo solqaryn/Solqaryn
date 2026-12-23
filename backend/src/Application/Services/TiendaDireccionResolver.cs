@@ -1,10 +1,19 @@
 using Solqaryn.Application.Exceptions;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Solqaryn.Application.Services;
 
 public enum ModalidadDireccionTienda { Slug, Subdominio, Dominio }
 
-public sealed record DireccionTiendaResuelta(int EmpresaId, string Slug, ModalidadDireccionTienda Modalidad);
+public sealed record DireccionTiendaResuelta(int EmpresaId, string Slug, ModalidadDireccionTienda Modalidad)
+{
+    // Partition identifier, not an access token. A mutable address cannot serve
+    // as browser storage identity; the server always resolves the actual tenant.
+    public string Ambito => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        "solqaryn-public-scope-v1:" + EmpresaId.ToString(CultureInfo.InvariantCulture)))).ToLowerInvariant();
+}
 
 public interface ITiendaDireccionLectura
 {
