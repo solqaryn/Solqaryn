@@ -60,7 +60,7 @@ try{
   await expect(c.getByLabel('Identificador de la tienda')).toHaveValue('tienda-registro-ui');
   await expect(c.getByLabel('Publicar tienda')).toBeChecked();
   await expect(c.getByLabel('Dirección principal')).toHaveValue('subdominio');
-  await expect(c.getByRole('option',{name:'Dominio propio',exact:true})).toBeDisabled();
+  await expect(c.getByRole('option',{name:'Dominio propio',exact:true})).toHaveJSProperty('disabled',true);
   await expect(c.getByText('Pendiente de verificar titularidad, DNS y HTTPS',{exact:false})).toBeVisible();
   const bounds=await c.locator('section').evaluate(n=>{const b=n.getBoundingClientRect();return {left:b.left,right:b.right,w:document.documentElement.clientWidth,overflow:n.scrollWidth-n.clientWidth};});
   assert.ok(bounds.left>=-2&&bounds.right<=bounds.w+2&&bounds.overflow<=2,JSON.stringify(bounds));

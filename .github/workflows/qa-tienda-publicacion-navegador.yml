@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'dd359109293e9a5540da7ffe70a5b5b3d33135b0' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c9a925895b1c6035640bf03acab9729d96801be5' && github.run_attempt == 1
     name: Ficha de publicación A/B en navegador a 390 px
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 10
+          fetch-depth: 12
           persist-credentials: false
       - name: Scope y credenciales desechables
         id: scope
