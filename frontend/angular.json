@@ -57,6 +57,7 @@
               "sourceMap": true
             },
             "publicQa": {
+              "optimization": {"scripts": true, "styles": true, "fonts": false},
               "browser": "src/main.public-qa.ts",
               "tsConfig": "tsconfig.public-qa.json",
               "outputPath": "dist/solqaryn-public-qa",

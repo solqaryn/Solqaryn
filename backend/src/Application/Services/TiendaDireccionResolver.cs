@@ -7,12 +7,20 @@ namespace Solqaryn.Application.Services;
 
 public enum ModalidadDireccionTienda { Slug, Subdominio, Dominio }
 
-public sealed record DireccionTiendaResuelta(int EmpresaId, string Slug, ModalidadDireccionTienda Modalidad)
+public sealed record DireccionTiendaResuelta(int EmpresaId, string Slug, ModalidadDireccionTienda Modalidad,
+    string NombreComercial = "", string Principal = "slug", string? DominioPrincipal = null)
 {
     // Partition identifier, not an access token. A mutable address cannot serve
     // as browser storage identity; the server always resolves the actual tenant.
     public string Ambito => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         "solqaryn-public-scope-v1:" + EmpresaId.ToString(CultureInfo.InvariantCulture)))).ToLowerInvariant();
+}
+
+public sealed record EmpresaDirectorioPublica(string Slug, string NombreComercial, string Principal, string? DominioPrincipal);
+public sealed record DirectorioPublicoPagina(IReadOnlyList<EmpresaDirectorioPublica> Empresas, bool HayMas);
+public interface ITiendaDirectorioLectura
+{
+    Task<DirectorioPublicoPagina> BuscarAsync(string? consulta, int pagina, DateTime ahoraUtc, CancellationToken ct);
 }
 
 public interface ITiendaDireccionLectura

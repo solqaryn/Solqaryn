@@ -149,3 +149,5 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .header-access { font-size: .72rem; line-height: 1.2; font-weight: 700; min-height: 44px; max-width: 70px; display: grid; place-items: center; text-align: center; padding: 4px; border-radius: var(--radius); color: var(--color-heading); }
 .header-access:hover { background: var(--store-soft); }
 @media (min-width: 1181px) and (hover: hover) and (pointer: fine) { .header-access { max-width: none; white-space: nowrap; padding-inline: 8px; } }
+
+.mobile-share{min-height:44px;background:none;border:0;text-align:left;padding:4px;color:var(--color-heading);font-weight:800}.share-message{margin:4px 14px;font-size:.78rem;overflow-wrap:anywhere;color:var(--color-text)}

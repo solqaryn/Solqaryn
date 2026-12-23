@@ -34,7 +34,7 @@ test('sin cache, sin redirecciones y sin contenido no JSON',async()=>{
 });
 const {dispatchLegacy}=require('../../server/public-legacy');
 test('legacy only redirects after actual resolver returns matching published tenant',async()=>{
- const success=async(url)=>({ok:true,status:200,json:async()=>({data:{modalidad:url.searchParams.get('modalidad'),slug:'empresaa',ambito:key,portada:{identidad:{nombreComercial:'Empresa A'},tema:{},categorias:[],destacados:[]}}})});
+ const success=async(url)=>({ok:true,status:200,json:async()=>({data:{modalidad:url.searchParams.get('modalidad'),slug:'empresaa',principal:'slug',ambito:key,portada:{identidad:{nombreComercial:'Empresa A'},tema:{},categorias:[],destacados:[]}}})});
  for(const [host,path,want] of [[root,'/empresaa/tienda/producto/bolso','/empresaa/producto/bolso'],['empresaa.'+root,'/tienda/cuenta','/cuenta'],[customHosts[0],'/tienda/pedido/erp-42','/pedido/erp-42']]){
     const req={method:'GET',headers:{host},query:{ruta:path}};
     assert.deepEqual(await dispatchLegacy(req,{customHosts,fetchImpl:success}),{status:302,location:want});

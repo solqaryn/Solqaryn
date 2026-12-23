@@ -38,6 +38,7 @@ export class StorefrontNavigationPaths {
   producto(slug:string){return this.base+'/producto/'+encodeURIComponent(slug);}
   pedido(id:string|number){return this.base+'/pedido/'+encodeURIComponent(String(id));}
   key(clave:string):string {return this.scope?this.scope.storageKey(clave):clave;}
+  compartible(ruta:string):string|null {return this.scope?.canonical(ruta)??null;}
   pertenece(ruta:string):boolean {
     if(!ruta.startsWith('/')||ruta.startsWith('//')||ruta.includes('\\'))return false;
     const pathname=ruta.split(/[?#]/,1)[0];

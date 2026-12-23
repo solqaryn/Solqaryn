@@ -27,7 +27,7 @@ async function backend(url,opts){
  const path=url.pathname;
  if(path==='/tiendas-publicadas/resolver'){
    const mode=url.searchParams.get('modalidad'),e=byAddress(url.searchParams.get('direccion'));
-   return e?json({slug:e.slug,modalidad:mode,ambito:e.ambito,portada:e.portada}):json(null,404);
+   return e?json({slug:e.slug,modalidad:mode,principal:'slug',ambito:e.ambito,portada:e.portada}):json(null,404);
  }
  const e=byAddress(opts.headers['x-solqaryn-public-address']);
  assert.ok(e,'No tenant from transport'); if(opts.headers['x-storefront-scope']!==e.ambito)return json(null,404);requests.push({slug:e.slug,path,method:opts.method});

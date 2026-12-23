@@ -19,7 +19,7 @@ public sealed class TiendaPublicacionService(
 {
     private static readonly HashSet<string> Reservados = new(StringComparer.Ordinal)
     {
-        "api", "servicio-publicacion-direccion", "admin", "www", "app", "erp", "solqaryn", "tienda", "login", "logout", "salir",
+        "api", "servicio-publico", "servicio-publicacion-direccion", "admin", "www", "app", "erp", "solqaryn", "tienda", "login", "logout", "salir",
         "cuenta", "carrito", "checkout", "producto", "productos", "categoria", "categorias",
         "pedido", "pedidos", "ofertas", "dashboard", "configuracion", "usuarios", "roles",
         "permisos", "clientes", "proveedores", "compras", "ventas", "inventario", "contabilidad",

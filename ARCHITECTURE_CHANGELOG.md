@@ -1,5 +1,9 @@
 ## 2026-12-23 Honduras — QA P3 certificado
 
+## QA P6 — 2026-12-23 Honduras
+
+Candidato directorio y canónica pública por empresa resuelta; QA noindex. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md).
+
 ## QA P5 — 2026-12-23 Honduras
 
 Acceso único y frontera de sesión personal por empresa aprobados en LIVE QA (4 recorridos); cierre administrativo confirmado: secretos efímeros retirados. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md).

@@ -14,7 +14,7 @@ async function fetchImpl(url,opts) {
   const mode=url.searchParams.get('modalidad'), raw=url.searchParams.get('direccion');
   const slug=raw==='empresa-a.test'?'empresaa':raw==='empresa-b.test'?'empresab':raw;
   const portada=fixtures[slug];
-  return portada ? {ok:true,status:200,json:async()=>({data:{modalidad:mode,slug,ambito:(slug==="empresaa"?"a":"b").repeat(64),portada}})}:{ok:false,status:404};
+  return portada ? {ok:true,status:200,json:async()=>({data:{modalidad:mode,slug,principal:'slug',ambito:(slug==="empresaa"?"a":"b").repeat(64),portada}})}:{ok:false,status:404};
 }
 const request=(host,path,ruta,method='GET')=>({headers:{host,'x-forwarded-host':'empresa-a.test'},method,path,query:{ruta}});
 test('same A/B portada under slug, subdomain, custom; canonical upstream only',async()=>{

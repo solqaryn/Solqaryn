@@ -343,6 +343,7 @@ builder.Services.AddScoped<IEmpresaConfiguracionService, EmpresaConfiguracionSer
 builder.Services.AddScoped<ITiendaPublicacionStore, TiendaPublicacionStore>();
 builder.Services.AddScoped<TiendaPublicacionService>();
 builder.Services.AddScoped<ITiendaDireccionLectura, TiendaDireccionLectura>();
+builder.Services.AddScoped<ITiendaDirectorioLectura, TiendaDireccionLectura>();
 builder.Services.AddScoped<TiendaDireccionResolver>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddHttpClient<ITiendaDominioVerifier, VercelTiendaDominioVerifier>(client =>

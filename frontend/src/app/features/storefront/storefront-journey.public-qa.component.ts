@@ -24,7 +24,7 @@ import {StorefrontVerifiedScope} from './storefront-verified-scope';
 import {StorefrontSeoService} from './storefront-seo.service';
 import {TiendaBootstrapPublico} from './storefront.models';
 
-interface Publication {slug:string;ambito:string;basePath:string;portada:TiendaBootstrapPublico;}
+interface Publication {slug:string;ambito:string;basePath:string;principal:string;portada:TiendaBootstrapPublico;}
 @Component({
  selector:'app-storefront-journey',standalone:true,
  imports:[StorefrontComponent,StorefrontProductosComponent,StorefrontProductoComponent,StorefrontCategoriasComponent,
@@ -63,6 +63,7 @@ export class StorefrontJourneyComponent {
  private readonly route=inject(ActivatedRoute);
  private readonly identity=inject(StorefrontIdentidadService);
  private readonly theme=inject(ThemeApplierService);
+ private readonly seo=inject(StorefrontSeoService);
  private readonly http=new HttpClient(inject(HttpBackend));
  readonly pagina=this.route.snapshot.data['journeyPage'];
  readonly estado=signal<'cargando'|'lista'|'no-encontrada'|'error'>('cargando');
@@ -70,18 +71,21 @@ export class StorefrontJourneyComponent {
    this.scope.clear();
    this.theme.aplicarTemaPlataforma();
    this.doc.title='Cargando…';
+   this.seo.limpiarEntradaPublica();
    const ruta=this.doc.location.pathname;
-   this.destroy.onDestroy(()=>{this.scope.clear();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
+   this.destroy.onDestroy(()=>{this.scope.clear();this.seo.limpiarEntradaPublica();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
    this.http.get<Publication>('/servicio-publicacion-direccion',{params:{ruta}}).pipe(
      catchError((err:HttpErrorResponse)=>{this.estado.set(err.status===404?'no-encontrada':'error');this.doc.title='Dirección no disponible';return of(null);}),
      takeUntilDestroyed(this.destroy)
    ).subscribe(publicacion=>{
       if(!publicacion)return;
       try {
-        this.scope.bind(publicacion.slug,publicacion.ambito,publicacion.basePath,ruta);
+        if(typeof publicacion.principal!=='string')throw new Error('Principal ausente');
+        this.scope.bind(publicacion.slug,publicacion.ambito,publicacion.basePath,ruta,publicacion.principal);
         this.identity.usarPublicacion(publicacion.portada);
         this.theme.aplicar(publicacion.portada.tema);
         this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';
+        this.seo.aplicarEntradaPublica(ruta);
         this.estado.set('lista');
       }catch{this.scope.clear();this.doc.title='Dirección no disponible';this.estado.set('error');}
    });

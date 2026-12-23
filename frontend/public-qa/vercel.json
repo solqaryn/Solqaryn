@@ -13,6 +13,13 @@
     },
     "api/public-legacy.js": {
       "maxDuration": 15
+    },
+    "api/directorio.js": {
+      "maxDuration": 30
+    },
+    "api/public-page.js": {
+      "maxDuration": 30,
+      "includeFiles": "public/index.html"
     }
   },
   "routes": [
@@ -35,6 +42,10 @@
       "dest": "/api/publicacion"
     },
     {
+      "src": "/servicio-publico/directorio",
+      "dest": "/api/directorio"
+    },
+    {
       "src": "/servicio-publico/([A-Za-z0-9/-]{1,250})",
       "dest": "/api/public-journey?operacion=$1"
     },
@@ -50,8 +61,8 @@
       "handle": "filesystem"
     },
     {
-      "src": "/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:/[A-Za-z0-9_-]+){0,2}/?)?",
-      "dest": "/index.html"
+      "src": "(/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:/[A-Za-z0-9_-]+){0,2}/?)?)",
+      "dest": "/api/public-page?ruta=$1"
     },
     {
       "src": "/.*",

@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+QA P6 candidato: búsqueda empresarial publicada, principal canónica y enlaces compartibles; [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md).
+
 QA P5 certificado funcionalmente: acceso por dirección sin selector, identificación inequívoca y rol vigente. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md), [acta](docs/evidencias/QA_TIENDA_DIRECCION_P5_CIERRE_2026-12-23.md).
 
 QA P4 certificado: conexión ERP y aislamiento por empresa estable, alias de producto por nombre inequívoco, caché con todos sus filtros. Ver [contrato P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). Sin cambios de esquema. [Acta P4](docs/evidencias/QA_TIENDA_DIRECCION_P4_CIERRE_2026-12-23.md).

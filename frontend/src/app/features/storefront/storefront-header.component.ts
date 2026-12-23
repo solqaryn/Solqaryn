@@ -29,6 +29,10 @@ export class StorefrontHeaderComponent {
   readonly paths = inject(StorefrontNavigationPaths);
   private readonly router = inject(Router);
   get retornoCuenta(){return this.paths.retornoSeguro(this.router.url);}
+  readonly avisoCompartir=signal('');
+  get enlaceCompartir():string|null {return this.paths.compartible(this.router.url)||this.paths.compartible(this.paths.inicio);}
+  async copiarEnlace():Promise<void>{const url=this.enlaceCompartir;if(!url)return;try{await navigator.clipboard.writeText(url);this.avisoCompartir.set('Enlace copiado.');}catch{this.avisoCompartir.set('Enlace: '+url);}}
+
   readonly identidad = inject(StorefrontIdentidadService);
 
   @Input() soloPortada = false;

@@ -17,7 +17,7 @@ namespace Solqaryn.API.Controllers;
 [AllowAnonymous]
 [EnableRateLimiting("AuthLogin")]
 [Route("tiendas-publicadas")]
-public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, ITiendaBootstrapService bootstrap, AppDbContext db) : ControllerBase
+public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, ITiendaBootstrapService bootstrap, AppDbContext db, ITiendaDirectorioLectura directorio, TimeProvider reloj) : ControllerBase
 {
     [HttpGet("resolver")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -45,7 +45,7 @@ public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, 
         {
             var portada = await bootstrap.ObtenerPublicacionAsync(tienda.EmpresaId, ct);
             return portada is null ? NotFound() :
-                Ok(ApiResponse<TiendaDireccionPublica>.Ok(new(tienda.Slug, modalidad!, tienda.Ambito, portada)));
+                Ok(ApiResponse<TiendaDireccionPublica>.Ok(new(tienda.Slug, modalidad!, tienda.Ambito, portada, tienda.Principal, tienda.DominioPrincipal)));
         }
         finally
         {
@@ -53,5 +53,25 @@ public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, 
         }
     }
 
-    public sealed record TiendaDireccionPublica(string Slug, string Modalidad, string Ambito, TiendaBootstrapDto Portada);
+    [HttpGet("directorio")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Directorio([FromQuery] string? q, [FromQuery] int pagina=1, CancellationToken ct=default)
+    {
+        if(Request.Query.Keys.Any(k=>k!="q"&&k!="pagina") || Request.Query["q"].Count>1 || Request.Query["pagina"].Count>1 ||
+            (q?.Length??0)>80 || q?.Any(char.IsControl)==true || pagina is <1 or >50 || db.CommercialReadEmpresaId.HasValue)
+            return BadRequest();
+        return Ok(ApiResponse<DirectorioPublicoPagina>.Ok(await directorio.BuscarAsync(q,pagina,reloj.GetUtcNow().UtcDateTime,ct)));
+    }
+
+    [HttpGet("direccion")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Direccion([FromQuery]string? modalidad,[FromQuery]string? direccion,CancellationToken ct)
+    {
+        var tipo=modalidad switch {"slug"=>ModalidadDireccionTienda.Slug,"subdominio"=>ModalidadDireccionTienda.Subdominio,"dominio"=>ModalidadDireccionTienda.Dominio,_=>(ModalidadDireccionTienda?)null};
+        if(!tipo.HasValue || Request.Query.Keys.Any(k=>k!="modalidad"&&k!="direccion") || Request.Query["modalidad"].Count!=1 || Request.Query["direccion"].Count!=1 || db.CommercialReadEmpresaId.HasValue)return NotFound();
+        var t=await resolver.ResolverAsync(tipo.Value,direccion,ct);
+        return t is null?NotFound():Ok(ApiResponse<EmpresaDirectorioPublica>.Ok(new(t.Slug,t.NombreComercial,t.Principal,t.DominioPrincipal)));
+    }
+
+    public sealed record TiendaDireccionPublica(string Slug, string Modalidad, string Ambito, TiendaBootstrapDto Portada, string Principal, string? DominioPrincipal);
 }

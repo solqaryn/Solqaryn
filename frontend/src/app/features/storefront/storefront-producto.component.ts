@@ -430,7 +430,7 @@ export class StorefrontProductoComponent implements OnInit {
     const view = this.document.defaultView;
     const producto = this.producto();
     if (!view || !producto?.slug) return '';
-    try { return new URL(this.paths.producto(producto.slug), view.location.origin).toString(); }
+    try { const ruta=this.paths.producto(producto.slug);return this.paths.compartible(ruta) || new URL(ruta, view.location.origin).toString(); }
     catch { return ''; }
   }
 

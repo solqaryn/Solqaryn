@@ -96,12 +96,14 @@
     <a [routerLink]="enlaces.productos">Productos</a>
     <a [routerLink]="enlaces.ofertas">Ofertas</a>
     <a [routerLink]="enlaces.categorias">Categorías</a>
+    @if (enlaceCompartir) { <button type="button" (click)="copiarEnlace()">Compartir enlace</button> }
     <span class="nav-divider" aria-hidden="true"></span>
     <button type="button" class="nav-all" [attr.aria-pressed]="!categoriaActiva" (click)="seleccionarCategoria('')"><app-store-icon nombre="rejilla" /> Todas</button>
     @for (categoria of categorias.slice(0, 5); track categoria) {
       <button type="button" [class.active]="categoriaActiva === categoria" [attr.aria-pressed]="categoriaActiva === categoria" (click)="seleccionarCategoria(categoria)">{{ categoria }}</button>
     }
   </nav>
+  @if(avisoCompartir()){<p class="share-message" role="status">{{avisoCompartir()}}</p>}
 </header>
 
 <dialog
@@ -129,8 +131,10 @@
       <a [routerLink]="enlaces.categorias" (click)="cerrarMenuMovil(false)">Categorías</a>
       <a [routerLink]="paths.cuenta" [queryParams]="retornoCuenta ? {retorno: retornoCuenta} : null" (click)="cerrarMenuMovil(false)">Mi cuenta</a>
       <a [href]="enlaces.contacto" (click)="cerrarMenuMovil(false)">Contacto</a>
+      @if(enlaceCompartir){<button type="button" class="mobile-share" (click)="copiarEnlace()">Compartir enlace</button>}
     </nav>
 
+    @if(avisoCompartir()){<p class="share-message" role="status">{{avisoCompartir()}}</p>}
     @if (categorias.length) {
       <section class="mobile-categories" aria-labelledby="menu-categorias-title">
         <h3 id="menu-categorias-title">Explorar categorías</h3>

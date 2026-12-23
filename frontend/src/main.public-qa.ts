@@ -5,6 +5,7 @@ import { Component, provideZoneChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, BaseRouteReuseStrategy, RouteReuseStrategy, provideRouter, RouterOutlet, UrlMatcher } from '@angular/router';
 import { throwError } from 'rxjs';
+import { StorefrontDirectorioPublicoComponent } from './app/features/storefront/storefront-directorio.public-qa.component';
 import { StorefrontJourneyComponent } from './app/features/storefront/storefront-journey.public-qa.component';
 import { StorefrontVerifiedScope } from './app/features/storefront/storefront-verified-scope';
 import { storefrontPublicTransport } from './app/features/storefront/storefront-transport.public-qa';
@@ -56,7 +57,7 @@ class NotFound {constructor(){ document.title='Dirección no disponible'; }}
 bootstrapApplication(PublicQaRoot, {
  providers:[provideZoneChangeDetection({eventCoalescing:true}),
   {provide:STOREFRONT_CONFIG,useValue:Object.freeze({utilizarDatosBaseDatos:true,modoCarrito:"ambos",mostrarControlesVistaPrevia:false,endpointCheckoutTarjeta:null,origenesCheckoutPermitidos:Object.freeze([])})},{provide:RouteReuseStrategy,useClass:ScopedReuse},
-  provideRouter([...pages.map(page=>({
+  provideRouter([{matcher:segments=>globalThis.location.hostname===plataforma&&segments.length===0?{consumed:[]}:null,component:StorefrontDirectorioPublicoComponent},...pages.map(page=>({
     matcher:matcher(page),data:{journeyPage:page,tiendaPublicada:true,soloOfertas:page==='ofertas'},
     component:StorefrontJourneyComponent,providers:[StorefrontVerifiedScope,provideHttpClient(withInterceptors([storefrontPublicTransport]))]
   })),{path:'**',component:NotFound}]),

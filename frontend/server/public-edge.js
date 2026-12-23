@@ -17,7 +17,7 @@ async function dispatch(req, options = {}) {
   if (req.path !== ENDPOINT) return allowed(req,req.path,customHosts) ? {status:200,kind:'public-shell'} : no;
   const path = req.query?.ruta;
   if (!allowed(req,path,customHosts)) return no;
-  const result = await resolvePublication(req,path,{binding:BINDING,subdomainRoot:ROOT,fetchImpl:options.fetchImpl});
-  return result.status === 200 ? {status:200,kind:'publication',slug:result.slug,ambito:result.ambito,basePath:result.basePath,portada:result.portada} : {status:result.status};
+  const result = await resolvePublication(req,path,{binding:BINDING,subdomainRoot:ROOT,fetchImpl:options.fetchImpl,customHosts:[...customHosts]});
+  return result.status === 200 ? {status:200,kind:'publication',slug:result.slug,ambito:result.ambito,basePath:result.basePath,portada:result.portada,principal:result.principal} : {status:result.status};
 }
 module.exports = {dispatch};
