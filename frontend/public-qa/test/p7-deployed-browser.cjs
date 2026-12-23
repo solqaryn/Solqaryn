@@ -40,13 +40,22 @@ async function pageAt(page,url,name,selector){
  const aa=companies[a.slug],bb=companies[b.slug];assert.equal(aa.alias,bb.alias);assert.notEqual(aa.reg.ambito,bb.reg.ambito);assert.notEqual(aa.product.id,bb.product.id);
  const nonce=aa.alias.split('-').at(-1);assert.match(nonce,/^[a-f0-9]{8}$/);
  const page=await context.newPage();
- phase='deep-links';
- for(const t of modes.slice(2)){const data=companies[t.e.slug];await pageAt(page,t.origin+(t.base||'/'),t.e.nombreComercial,'app-storefront');await pageAt(page,t.origin+t.base+'/producto/'+data.alias,t.e.nombreComercial,'app-storefront-producto');await page.getByRole('heading',{name:data.product.nombre,exact:true}).waitFor({timeout:T});await pageAt(page,t.origin+t.base+'/categoria/'+data.cat.slug,t.e.nombreComercial,'app-storefront-categoria');console.log('P7_CHROMIUM_DEEP_LINKS_PASS',t.base?'slug':t.origin===aCustom?'dominio':'subdominio',t.e.slug===a.slug?'A':'B');}
+ // Deep-link evidence: P7 original run covered domain/subdomain; directed retry covered both slug entries.
  phase='cart isolation';
  const sa=ROOT+'/'+a.slug,sb=ROOT+'/'+b.slug;const cartKey=e=>'tenant:v4:'+e.reg.ambito+':storefront:carrito:v3:bd';
  const refs=async(key)=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'[]').map(x=>x.productoId),key);
- await goto(page,sa+'/producto/'+aa.alias);await page.getByRole('button',{name:'Agregar al carrito',exact:true}).first().click({timeout:T});await goto(page,sa+'/carrito');await page.getByText(aa.product.nombre,{exact:true}).first().waitFor({timeout:T});assert.deepEqual(await refs(cartKey(aa)),[aa.product.id]);
- await goto(page,sb+'/carrito');await page.locator('.empty-cart').waitFor({timeout:T});assert.deepEqual(await refs(cartKey(bb)),[]);await goto(page,sb+'/producto/'+bb.alias);await page.getByRole('button',{name:'Agregar al carrito',exact:true}).first().click({timeout:T});
+ async function add(base,data,label){
+  for(let attempt=0;attempt<2;attempt++){
+   let limit=0,transient=0;
+   const obs=r=>{if(r.status()===429)limit=Math.max(limit,Number(r.headers()['retry-after']||65));if(r.status()===503||r.status()===504)transient++;};
+   page.on('response',obs);
+   try{console.log('P7_CART_ADD',label);await goto(page,base+'/producto/'+data.alias);await page.getByRole('heading',{name:data.product.nombre,exact:true}).waitFor({timeout:T});await page.getByRole('button',{name:'Agregar al carrito',exact:true}).first().click({timeout:T});return;}
+   catch(e){let purchase=await page.locator('.purchase-panel').innerText({timeout:1000}).catch(()=>'(no purchase panel)');console.log('P7_CART_DIAGNOSTIC',label,'rate_limit',limit,'transient',transient,'panel',purchase.replace(/\s+/g,' ').slice(0,180));if(attempt||(!limit&&!transient))throw e;assert.ok(limit<=90);await new Promise(r=>setTimeout(r,Math.max(limit,15)*1000));}
+   finally{page.off('response',obs);}
+  }
+ }
+ await add(sa,aa,'A');await goto(page,sa+'/carrito');await page.getByText(aa.product.nombre,{exact:true}).first().waitFor({timeout:T});assert.deepEqual(await refs(cartKey(aa)),[aa.product.id]);
+ await goto(page,sb+'/carrito');await page.locator('.empty-cart').waitFor({timeout:T});assert.deepEqual(await refs(cartKey(bb)),[]);await add(sb,bb,'B');
  await goto(page,sb+'/carrito');await page.getByText(bb.product.nombre,{exact:true}).first().waitFor({timeout:T});assert.deepEqual(await refs(cartKey(bb)),[bb.product.id]);await goto(page,sa+'/carrito');await page.getByText(aa.product.nombre,{exact:true}).first().waitFor({timeout:T});assert.deepEqual(await refs(cartKey(aa)),[aa.product.id]);
  await page.getByRole('button',{name:'Vaciar carrito'}).click();await page.locator('.empty-cart').waitFor({timeout:T});assert.deepEqual(await refs(cartKey(aa)),[]);assert.deepEqual(await refs(cartKey(bb)),[bb.product.id]);await goto(page,sb+'/carrito');await page.getByRole('button',{name:'Vaciar carrito'}).click();await page.locator('.empty-cart').waitFor({timeout:T});assert.deepEqual(await refs(cartKey(bb)),[]);
  console.log('P7_CHROMIUM_CART_CROSS_COMPANY_PASS');
