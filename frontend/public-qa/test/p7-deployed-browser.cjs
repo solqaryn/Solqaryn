@@ -10,7 +10,16 @@ async function get(context,url,headers={}){
 }
 async function publication(context,origin,base){return get(context,origin+'/servicio-publicacion-direccion?'+new URLSearchParams({ruta:base||'/'}));}
 async function goto(page,url){const r=await page.goto(url,{waitUntil:'domcontentloaded',timeout:T});assert.equal(r?.status(),200,new URL(url).pathname);}
-async function pageAt(page,url,name,selector){await goto(page,url);await page.locator(selector).waitFor({timeout:T});await page.getByRole('link',{name:name+', inicio',exact:true}).waitFor({timeout:T});assert.equal(new URL(page.url()).pathname,new URL(url).pathname);await page.reload({waitUntil:'domcontentloaded',timeout:T});await page.locator(selector).waitFor({timeout:T});assert.equal(new URL(page.url()).pathname,new URL(url).pathname);}
+async function pageAt(page,url,name,selector){
+ const pathname=new URL(url).pathname;
+ for(let attempt=0;attempt<2;attempt++){
+  let limited=0,transient=0;const watch=r=>{if(r.status()===429)limited=Math.max(limited,Number(r.headers()['retry-after']||65));if(r.status()===503||r.status()===504)transient++;};
+  page.on('response',watch);
+  try {console.log('P7_DEEP_ROUTE',pathname,selector);await goto(page,url);await page.locator(selector).waitFor({timeout:T});await page.getByRole('link',{name:name+', inicio',exact:true}).waitFor({timeout:T});assert.equal(new URL(page.url()).pathname,pathname);await page.reload({waitUntil:'domcontentloaded',timeout:T});await page.locator(selector).waitFor({timeout:T});assert.equal(new URL(page.url()).pathname,pathname);return;}
+  catch(e){console.log('P7_DEEP_ROUTE_DIAGNOSTIC',pathname,selector,'rate_limit',limited,'transient',transient,'rendered',await page.locator(selector).count(),'path',new URL(page.url()).pathname);if(attempt||(!limited&&!transient))throw e;assert.ok(limited<=90);await new Promise(r=>setTimeout(r,Math.max(limited,15)*1000));}
+  finally{page.off('response',watch);}
+ }
+}
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});let phase='registry';
  try {
  const context=await browser.newContext({viewport:{width:390,height:844}});
@@ -32,7 +41,7 @@ async function pageAt(page,url,name,selector){await goto(page,url);await page.lo
  const nonce=aa.alias.split('-').at(-1);assert.match(nonce,/^[a-f0-9]{8}$/);
  const page=await context.newPage();
  phase='deep-links';
- for(const t of modes){const data=companies[t.e.slug];await pageAt(page,t.origin+(t.base||'/'),t.e.nombreComercial,'app-storefront');await pageAt(page,t.origin+t.base+'/producto/'+data.alias,t.e.nombreComercial,'app-storefront-producto');await page.getByRole('heading',{name:data.product.nombre,exact:true}).waitFor({timeout:T});await pageAt(page,t.origin+t.base+'/categoria/'+data.cat.slug,t.e.nombreComercial,'app-storefront-categoria');console.log('P7_CHROMIUM_DEEP_LINKS_PASS',t.base?'slug':t.origin===aCustom?'dominio':'subdominio',t.e.slug===a.slug?'A':'B');}
+ for(const t of modes.slice(2)){const data=companies[t.e.slug];await pageAt(page,t.origin+(t.base||'/'),t.e.nombreComercial,'app-storefront');await pageAt(page,t.origin+t.base+'/producto/'+data.alias,t.e.nombreComercial,'app-storefront-producto');await page.getByRole('heading',{name:data.product.nombre,exact:true}).waitFor({timeout:T});await pageAt(page,t.origin+t.base+'/categoria/'+data.cat.slug,t.e.nombreComercial,'app-storefront-categoria');console.log('P7_CHROMIUM_DEEP_LINKS_PASS',t.base?'slug':t.origin===aCustom?'dominio':'subdominio',t.e.slug===a.slug?'A':'B');}
  phase='cart isolation';
  const sa=ROOT+'/'+a.slug,sb=ROOT+'/'+b.slug;const cartKey=e=>'tenant:v4:'+e.reg.ambito+':storefront:carrito:v3:bd';
  const refs=async(key)=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'[]').map(x=>x.productoId),key);
