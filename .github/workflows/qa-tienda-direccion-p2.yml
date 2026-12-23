@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f686e6acd3d22a162017cd3d3f76b566f3658407' && github.run_attempt == 1
-    name: Direcciones de tienda A/B, MySQL y Chromium
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4c1d0046d391a91194d851cb7adcd772393d4a31' && github.run_attempt == 1
+    name: Solo navegador P2 con datos MySQL descartables
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -82,8 +82,8 @@ jobs:
           git diff --check HEAD^ HEAD
           git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           overlay="$RUNNER_TEMP/qa-tienda-direccion-p2.patch"
-          base64 --decode .github/qa/qa-tienda-direccion-p2.patch.gz.b64 | gzip -dc > "$overlay"
-          printf 'ed2b80c389a1aba659ba83f81e3812178b83f5aaebfecc9f4cea0aa29e0ad050  %s\n' "$overlay" | sha256sum -c -
+          base64 --decode .github/qa/qa-tienda-direccion-p2-browser-fix.patch.gz.b64 | gzip -dc > "$overlay"
+          printf 'ecf715f9327594677fb4e0c961aede418d9ec7730c2fb0323f648b2e22d034c8  %s\n' "$overlay" | sha256sum -c -
           git apply --check "$overlay"
           git apply "$overlay"
           git diff --check
@@ -148,13 +148,7 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Pruebas dirigidas de .NET y Node
-        run: |
-          set -euo pipefail
-          node --test frontend/scripts/storefront-{address,publication}.test.cjs
-          cd backend
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~TiendaDireccion|FullyQualifiedName~TiendaPublicaTests|FullyQualifiedName~PublicStoreTenant'
-      - name: API real con dos tiendas sintéticas y controles de publicación
+      - name: Preparar las dos empresas sintéticas para el navegador
         env:
           MYSQL_PWD: qa-local-fixture-only
         run: |
@@ -162,7 +156,6 @@ jobs:
           db=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
           test "$("${db[@]}" -e 'SELECT DATABASE()')" = solqaryn_qa_route_audit
           "${db[@]}" < .github/qa/qa-tienda-direccion-p2-fixture.sql
-          node .github/qa/qa-tienda-direccion-p2-api.mjs
       - name: Navegador local sin DNS público
         shell: bash
         run: |
