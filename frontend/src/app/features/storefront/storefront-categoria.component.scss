@@ -1,3 +1,4 @@
+@use './storefront-brand-circle' as brand;
 :host {
   display: block;
 }
@@ -187,15 +188,9 @@ h2 {
   min-height: 210px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-lg, 20px);
-  background: linear-gradient(145deg,
-    color-mix(in srgb, var(--color-primary) 10%, var(--color-surface)),
-    color-mix(in srgb, var(--color-primary) 4%, var(--color-bg)));
 }
 
-.category-art app-store-art {
-  width: min(86%, 300px);
-}
+.category-circle { @include brand.circle(220px); }
 
 .button {
   display: inline-flex;
@@ -496,7 +491,7 @@ h2 {
 
 /* Galería de categoría: conservar la imagen completa dentro del marco. */
 .category-art { min-width: 0; padding: 12px; gap: 8px; align-content: center; box-sizing: border-box; }
-.category-cover { display: block; width: 100%; max-width: 320px; height: clamp(145px, 32vw, 220px); object-fit: contain; }
+
 .category-thumbnails { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .category-thumbnails button { width: 44px; height: 44px; padding: 3px; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 6px; cursor: pointer; }
 .category-thumbnails button[aria-pressed="true"] { border: 2px solid var(--color-primary); }

@@ -1,3 +1,4 @@
+@use './storefront-brand-circle' as brand;
 /* Fase 7: portada comercial. Toda la identidad visual proviene del tema configurado por el sistema/BD. */
 :host {
   display: block;
@@ -83,9 +84,8 @@ h1, h2, h3 { color: var(--color-heading); }
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
-.hero-visual { min-width: 0; display: grid; place-items: center; background: var(--home-soft); border-radius: var(--radius); overflow: hidden; padding: 8px; }
-.hero-visual img { display: block; width: 100%; height: auto; max-height: 170px; aspect-ratio: 4 / 3; object-fit: contain; }
-.hero-image-unavailable { display: block; padding: 20px 8px; text-align: center; color: var(--color-text-muted); font-size: .72rem; overflow-wrap: anywhere; }
+.hero-visual { @include brand.circle(170px); }
+.hero-image-unavailable { display: block; inline-size: 68%; max-block-size: 68%; text-align: center; color: var(--color-on-secondary); font-size: .68rem; line-height: 1.2; overflow-wrap: anywhere; }
 .hero-copy { min-width: 0; }
 .hero-copy h1 { margin: 5px 0 0; font-size: clamp(1.13rem, 4.3vw, 1.85rem); line-height: 1.2; overflow-wrap: anywhere; }
 .hero-price { margin-top: 9px; font-size: clamp(1rem, 3.7vw, 1.4rem); color: var(--color-heading); font-weight: 800; overflow-wrap: anywhere; }
@@ -114,9 +114,8 @@ h1, h2, h3 { color: var(--color-heading); }
   transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .category-card:hover { transform: translateY(-3px); border-color: var(--color-primary); box-shadow: var(--shadow-card); }
-.category-art { height: 105px; display: block; }
-.category-art app-store-art, .category-art img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
-.category-copy { margin-top: auto; min-width: 0; }
+.category-art { @include brand.circle(105px); flex: 0 0 auto; }
+.category-copy { margin-top: auto; min-width: 0; text-align: center; padding-top: 6px; }
 .category-copy strong, .category-copy small { display: block; }
 .category-copy strong { font-size: .73rem; line-height: 1.35; overflow-wrap: anywhere; }
 .category-copy small { margin-top: 5px; color: var(--color-text-muted); font-size: .59rem; }
@@ -137,7 +136,7 @@ h1, h2, h3 { color: var(--color-heading); }
 
 .category-skeleton { overflow: hidden; border: 1px solid var(--home-line); border-radius: var(--radius); background: var(--color-surface); }
 .category-skeleton { min-height: 190px; padding: 12px 14px 15px; }
-.category-skeleton span { height: 105px; border-radius: calc(var(--radius) * .6); }
+.category-skeleton span { inline-size: min(100%, 105px); aspect-ratio: 1 / 1; margin-inline: auto; border-radius: 50%; }
 
 .store-footer { border-top: 1px solid var(--home-line); background: var(--color-surface); }
 .footer-grid { padding-block: 31px 25px; display: grid; grid-template-columns: 1.5fr .8fr 1fr; gap: 35px; }

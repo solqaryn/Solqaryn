@@ -18,7 +18,7 @@
 .category-grid { grid-template-columns: repeat(2, minmax(0, calc(37.5% - 3.375px))); gap: 9px; }
 .category-card, .category-skeleton { min-height: 112px; }
 .category-card { padding: 6px 7px 9px; }
-.category-art, .category-skeleton span { height: 58px; }
+.category-art, .category-skeleton span { inline-size: min(100%, 58px); }
 .category-copy strong { font-size: .64rem; }
 .category-copy small { font-size: .54rem; }
 .category-card > app-store-icon { display: none; }
@@ -36,7 +36,7 @@
 @media (min-width: 381px) {
   .container { width: calc(100% - 28px); }
   .category-card, .category-skeleton { min-height: 124px; }
-  .category-art, .category-skeleton span { height: 66px; }
+  .category-art, .category-skeleton span { inline-size: min(100%, 66px); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .footer-grid > div:first-child { grid-column: 1 / -1; }
 }
@@ -57,7 +57,7 @@
   .category-grid { grid-template-columns: repeat(3, minmax(0, calc(25% - 7px))); gap: 14px; }
   .category-card, .category-skeleton { min-height: 142px; }
   .category-card { padding: 9px 10px 10px; }
-  .category-art, .category-skeleton span { height: 79px; }
+  .category-art, .category-skeleton span { inline-size: min(100%, 79px); }
   .category-copy strong { font-size: .73rem; }
   .category-copy small { font-size: .59rem; }
   .category-card > app-store-icon { display: initial; }
@@ -87,11 +87,11 @@
 .categories-section { padding-top: 20px; }
 @media (min-width: 601px) {
   .hero { max-width: 900px; margin-top: 20px; gap: 24px; padding: 18px 22px; }
-  .hero-visual img { max-height: 245px; }
+  .hero-visual { inline-size: min(100%, 245px); }
   .hero-copy h1 { font-size: clamp(1.5rem, 3vw, 2.1rem); }
   .hero-copy .button { padding: 10px 16px; }
 }
 @media (min-width: 1121px) {
   .hero { max-width: 960px; padding: 20px 32px; }
-  .hero-visual img { max-height: 280px; }
+  .hero-visual { inline-size: min(100%, 280px); }
 }

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA vitrina visual P2, candidata
+
+- Círculos reales con color secundario empresarial y marco interior proporcional: destacado, categorías de portada, listado y foto de detalle. Pruebas de esquinas, dos marcas, tres modalidades, 16 anchos. Sin carruseles ni cambios de API, DDL o producción. [Contrato P2](docs/adr/QA_VITRINA_VISUAL_P2.md). Validación causal y LIVE pendientes.
+
 ## 2026-12-23 Honduras — QA vitrina visual P1, candidata
 
 - Portada de marca con un único destacado real y precio efectivo; categorías primero si no hay destacado. Retiro de bloques redundantes, CTA canónico, logo/buscador/carrito conservados. Pruebas responsive, 2 empresas × 3 direcciones, validación de fuente real y fixture de WhatsApp verificado. Sin DDL ni API ni producción. [Contrato P1](docs/adr/QA_VITRINA_VISUAL_P1.md). Certificación y despliegue pendientes de controles causales.

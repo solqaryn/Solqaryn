@@ -66,13 +66,13 @@
           @for (categoria of categorias(); track categoria.id) {
             <article class="category-card">
               <a [href]="rutaExplorar(categoria)" [attr.aria-label]="'Explorar categoría ' + categoria.nombre">
-                <span class="category-art" aria-hidden="true">
+                <span class="category-art" aria-hidden="true"><span class="category-circle">
                   @if (imagenValida(categoria)) {
-                    <img [src]="imagenCloudinary(categoria.imagenUrl, 640)" [attr.srcset]="srcsetCloudinary(categoria.imagenUrl)" sizes="(max-width: 720px) 92vw, 360px" alt="" width="800" height="600" loading="lazy" decoding="async" (error)="errorPortadaCategoria(categoria.imagenUrl)">
+                    <img [src]="imagenCloudinary(categoria.imagenUrl, 640)" [attr.srcset]="srcsetCloudinary(categoria.imagenUrl)" sizes="(max-width: 760px) 70px, 120px" alt="" width="800" height="600" loading="lazy" decoding="async" (error)="errorPortadaCategoria(categoria.imagenUrl)">
                   } @else {
                     <app-store-art tipo="paquete" />
                   }
-                </span>
+                </span></span>
                 <span class="category-copy">
                   <span class="category-meta">{{ textoCantidad(categoria) }}</span>
                   <strong>{{ categoria.nombre }}</strong>

@@ -1,0 +1,30 @@
+// Marco redondo de la marca, no máscara que recorte la fotografía.
+// Un cuadrado de 68% deja sus cuatro vértices dentro del radio (68% × √2 < 100%).
+@mixin circle($diameter) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: min(100%, #{$diameter});
+  block-size: auto;
+  aspect-ratio: 1 / 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin-inline: auto;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--color-primary-dark);
+  color: var(--color-on-secondary);
+  > img, > app-store-art {
+    display: block;
+    inline-size: 68%;
+    block-size: 68%;
+    max-inline-size: 68%;
+    max-block-size: 68%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    object-fit: contain;
+    object-position: center;
+    border-radius: 0;
+  }
+}
