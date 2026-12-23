@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   navegador:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '152f109019255983d5d85ffc37d8d05a09155424'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3a814ad01d1af904325c438ac744a64562e862c9'
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -29,4 +29,5 @@ jobs:
       - working-directory: frontend
         env:
           P5_EPHEMERAL_FIXTURE: ${{ secrets.SOLQARYN_QA_P5_EPHEMERAL_FIXTURE }}
+          P5_EPHEMERAL_CASES: ${{ secrets.SOLQARYN_QA_P5_EPHEMERAL_CASES }}
         run: node public-qa/test/p5-live-browser.cjs
