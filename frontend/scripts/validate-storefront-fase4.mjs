@@ -52,7 +52,7 @@ expect(service.includes('obtenerProductoPorSlug(slug: string)'), 'El detalle deb
 for (const required of [
   'this.servicio.obtenerProductoPorSlug(slug)',
   'mapearProducto',
-  'STOREFRONT_PATHS.producto(producto.slug)',
+  'this.paths.producto(producto.slug)',
   'replaceUrl: true',
   'precioVenta',
   'StorefrontCarritoService',
@@ -110,11 +110,11 @@ expect(productHtml.includes('<dialog #lightbox'), 'La única ampliación modal p
 expect(productHtml.indexOf('class="product-layout"') < productHtml.indexOf('<dialog #lightbox'), 'El contenido comercial debe vivir en la página antes del lightbox, no dentro del diálogo.');
 expect(!productHtml.includes('class="detail-dialog"'), 'El detalle independiente no puede reutilizar el modal legado del home.');
 expect(productsHtml.includes('Ver producto'), 'Las tarjetas del catálogo deben ofrecer Ver producto.');
-expect(productsHtml.includes("'/tienda/producto/' + producto.slug"), 'Ver producto debe navegar por slug a la página independiente.');
+expect(productsHtml.includes('[href]="paths.producto(producto.slug)"'), 'Ver producto debe navegar por slug a la página independiente.');
 expect(productsHtml.includes('tieneOferta(modelo)') && productsHtml.includes('precioActual(producto, modelo)'), 'El catálogo debe mostrar la misma oferta vigente por variante que el detalle.');
 expect(
   homeTs.includes('abrirDetalle(producto: ProductoTienda)')
-    && homeTs.includes('STOREFRONT_PATHS.producto(producto.slug)'),
+    && homeTs.includes('this.paths.producto(producto.slug)'),
   'Si el home expone un producto destacado, debe navegar al detalle canónico por slug.'
 );
 expect(!homeTs.includes('detalleDialog?.nativeElement.showModal'), 'El home no debe abrir un modal como experiencia principal de detalle de producto.');

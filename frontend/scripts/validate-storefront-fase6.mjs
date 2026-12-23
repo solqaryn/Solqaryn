@@ -67,7 +67,7 @@ expect(!pedidoRoute.includes('authGuard') && !pedidoRoute.includes('permisoGuard
 expect(paths.includes("checkout: '/tienda/checkout'"), 'Las rutas canónicas deben declarar checkout.');
 expect(paths.includes("pedido: (id: string | number)"), 'Las rutas canónicas deben construir la referencia de pedido.');
 expect(cartHtml.includes('[href]="enlaceCheckout()"') && cartHtml.includes('Continuar con la compra'), 'El carrito no vacío debe conectar con checkout.');
-expect(cartTs.includes("`${STOREFRONT_PATHS.checkout}?fuente=bd`"), 'La vista previa de base de datos debe conservar la fuente al pasar del carrito al checkout.');
+expect(cartTs.includes("`${this.paths.checkout}?fuente=bd`"), 'La vista previa de base de datos debe conservar la fuente al pasar del carrito al checkout.');
 expect(checkoutTs.includes("this.route.snapshot.queryParamMap.get('fuente') === 'bd'"), 'Checkout debe recuperar la fuente de vista previa solo de forma explícita.');
 expect(checkoutTs.includes('!environment.production && this.config.mostrarControlesVistaPrevia'), 'La selección por query debe quedar limitada al modo de dev.');
 

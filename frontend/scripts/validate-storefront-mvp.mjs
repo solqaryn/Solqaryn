@@ -74,7 +74,7 @@ for (const token of [
   expect(paths.includes(token), `Rutas canónicas MVP deben conservar: ${token}.`);
 }
 
-expect(headerHtml.includes('Navegación de tienda'), 'MVP debe conservar navegación pública en el header.');
+expect(headerHtml.includes('Navegación del catálogo'), 'MVP debe conservar navegación pública en el header.');
 expect(headerHtml.includes('Productos') && headerHtml.includes('Categorías') && headerHtml.includes('Mi carrito'),
   'Header MVP debe exponer catálogo, categorías y carrito.');
 expect(!headerHtml.includes('\\n'), 'Header MVP no debe renderizar escapes literales \\n.');
@@ -83,7 +83,7 @@ expect(categoriesHtml.includes('categories-grid') && categoriesHtml.includes('ca
   'MVP debe conservar listado público de categorías.');
 expect(productsHtml.includes('CATÁLOGO PÚBLICO') && productsHtml.includes('product-grid'),
   'MVP debe conservar catálogo público.');
-expect(productsHtml.includes('rutaProducto') || productsHtml.includes('/tienda/producto'),
+expect(productsHtml.includes('paths.producto(producto.slug)'),
   'Catálogo debe enlazar al detalle de producto.');
 
 expect(productHtml.includes('price-block') && productHtml.includes('precioActual()'),

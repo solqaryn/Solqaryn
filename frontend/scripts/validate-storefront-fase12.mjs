@@ -66,7 +66,7 @@ expect(!accountService.includes('localStorage'), 'La sesión de cliente no debe 
 expect(accountService.includes("'X-Storefront-Session'"), 'La cuenta debe usar un encabezado de sesión separado.');
 expect(!accountService.includes('Authorization'), 'La cuenta cliente no debe reutilizar el Bearer/JWT administrativo.');
 expect(!accountComponent.includes('AuthService'), 'La UI de cuenta no debe depender del servicio de autenticación administrativo.');
-expect(headerHtml.includes('/tienda/cuenta'), 'El header debe exponer acceso opcional a Mi cuenta.');
+expect(headerHtml.includes('[routerLink]="paths.cuenta"') && headerHtml.includes('Iniciar sesión'), 'El header debe exponer acceso opcional a Mi cuenta.');
 
 expect(backendAccount.includes('[AllowAnonymous]'), 'El controlador de cuenta pública debe permanecer separado de [Authorize] administrativo.');
 expect(backendAccount.includes('[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]'), 'Perfil, direcciones e historial de cuenta deben responder no-store para proteger datos personales.');
@@ -85,7 +85,7 @@ expect(backendAccount.includes('CuentaClienteId == cuenta.Id'), 'Direcciones/fav
 expect(backendEntities.includes('TiendaCuentaCliente') && backendEntities.includes('TiendaSesionCliente')
   && backendEntities.includes('TiendaDireccionCliente') && backendEntities.includes('TiendaFavoritoCliente'),
   'La persistencia debe separar cuenta, sesión, direcciones y favoritos.');
-expect(backendConfig.includes('UX_TiendaCuentasCliente_Correo'), 'El correo de cuenta debe ser único.');
+expect(backendConfig.includes('HasIndex(x => new { x.EmpresaId, x.CorreoNormalizado }).IsUnique()') && backendConfig.includes('UX_TiendaCuentasCliente_Empresa_Correo') && !backendConfig.includes('UX_TiendaCuentasCliente_Correo'), 'El correo de cuenta debe ser único por empresa, no globalmente.');
 expect(backendConfig.includes('UX_TiendaSesionesCliente_TokenHash'), 'El hash de sesión debe ser único.');
 expect(backendConfig.includes('UX_TiendaFavoritosCliente_Cuenta_Producto'), 'Favoritos no deben duplicarse por cuenta/producto.');
 expect(migration.includes('TiendaCuentasCliente') && migration.includes('TiendaSesionesCliente')

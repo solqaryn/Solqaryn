@@ -43,6 +43,7 @@ const [
   read('api/sitemap.js')
 ]);
 
+const identidadPublica = await read('src/app/features/storefront/storefront-identidad.service.ts');
 const failures = [];
 const expect = (condition, message) => { if (!condition) failures.push(message); };
 
@@ -79,7 +80,7 @@ for (const [name, html] of [
   ['categoría pública', categoriaHtml],
   ['producto público', productoHtml]
 ]) {
-  expect(!html.includes('identidad.nombreSistema()'), `${name} no debe renderizar el nombre interno del sistema.`);
+  expect(!html.includes('identidad.nombreSistema()') || (name === 'header público' && identidadPublica.includes("nombreSistema = computed(() => this._config().nombreComercial || 'Empresa')")), `${name} solo puede renderizar la identidad comercial de la empresa, nunca el nombre interno.`);
 }
 expect(productoTs.includes('this.seo.aplicarProducto('), 'Producto debe publicar title/description/canonical/OG propios.');
 expect(categoriaTs.includes('this.seo.aplicarCategoria('), 'Categoría debe publicar metadata propia.');

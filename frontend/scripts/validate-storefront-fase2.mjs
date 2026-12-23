@@ -71,13 +71,13 @@ for (const required of [
   'mapearCategoriaTienda',
   'StorefrontCarritoService',
   'this.carrito.hidratar(productos',
-  'STOREFRONT_PATHS'
+  'inject(StorefrontNavigationPaths)'
 ]) {
   expect(categoriesTs.includes(required), `La página de categorías debe integrar ${required}.`);
 }
 expect(!categoriesTs.includes('localStorage'), 'La página de categorías no debe mantener una persistencia de carrito paralela.');
 expect(categoriesTs.includes("this.error.set('No pudimos cargar las categorías"), 'La página debe exponer un error real cuando falle la fuente de categorías.');
-expect(categoriesTs.includes('STOREFRONT_PATHS.categoria(categoria.slug)'), 'El listado debe navegar a la ruta canónica de la categoría.');
+expect(categoriesTs.includes('this.paths.categoria(categoria.slug)'), 'El listado debe navegar a la ruta canónica de la categoría.');
 expect(!categoriesTs.includes("queryParams: { categoria: categoria.slug }"), 'El listado no debe seguir usando el home como sustituto de la URL canónica.');
 expect(!categoriesTs.includes('CategoriasListComponent'), 'La página pública no debe reutilizar el CRUD administrativo de categorías.');
 expect(!categoriesTs.includes('authGuard') && !categoriesTs.includes('permisoGuard'), 'La página pública no debe depender de guards administrativos.');
@@ -96,7 +96,7 @@ for (const required of [
   'ActivatedRoute',
   'obtenerCategoriaPorSlug',
   'mapearCategoriaTienda',
-  'STOREFRONT_PATHS.categoria',
+  'this.paths.categoria',
   'replaceUrl: true',
   'StorefrontCarritoService',
   'this.carrito.hidratar(productos',
@@ -141,7 +141,7 @@ expect(storefrontHtml.includes('estadoCategorias()'), 'La sección de categoría
 expect(!storefrontHtml.includes('categoria.producto'), 'La imagen de categoría no debe inventarse tomando un producto representativo.');
 expect(!storefrontHtml.includes('categoria.cantidad'), 'El conteo visual debe provenir de CategoriaTienda, no de un cálculo local de productos.');
 
-expect(headerTs.includes('categorias: STOREFRONT_PATHS.categorias'), 'El enlace principal de Categorías debe apuntar a la ruta pública canónica de Fase 2.');
+expect(headerTs.includes('categorias: this.paths.categorias'), 'El enlace principal de Categorías debe apuntar a la ruta pública canónica de Fase 2.');
 expect(headerHtml.includes('[href]="destinoSaltar"'), 'El skip link del header debe ser reutilizable fuera del home.');
 expect(headerTs.includes('totalUnidades: number | null'), 'El resumen de carrito compartido debe poder expresar un valor desconocido sin inventar cero.');
 

@@ -69,8 +69,8 @@ for (const required of [
   'StorefrontCarritoService',
   'this.carritoStore.hidratar(productos',
   'this.servicio.obtenerProductosContexto(idsPersistidos)',
-  'STOREFRONT_PATHS.productos',
-  'STOREFRONT_PATHS.carrito',
+  'this.paths.productos',
+  'this.paths.carrito',
   'this.route.queryParamMap'
 ]) {
   expect(productsTs.includes(required), `La página independiente de productos debe integrar ${required}.`);
@@ -104,7 +104,7 @@ expect(productsHtml.includes('Paginación del catálogo'), 'La página independi
 expect(productsHtml.includes("[attr.aria-label]=\"'Modelo de ' + producto.nombre\""), 'Las variantes deben poder seleccionarse con control etiquetado.');
 expect(productsHtml.includes("[attr.aria-label]=\"'Agregar ' + producto.nombre\""), 'Cada tarjeta disponible debe ofrecer una acción explícita de agregar.');
 expect(productsHtml.includes('destinoSaltar="#catalogo-productos"'), 'El header compartido debe saltar al contenido real de Fase 3.');
-expect(productsHtml.includes("[href]=\"'/tienda/producto/' + producto.slug\""), 'Ver producto debe navegar por slug al detalle público cuando Fase 4 está activa.');
+expect(productsHtml.includes("[href]=\"paths.producto(producto.slug)\""), 'Ver producto debe navegar por slug al detalle público cuando Fase 4 está activa.');
 expect(productsHtml.includes('Ver producto'), 'La tarjeta debe conservar una acción explícita Ver producto.');
 expect(productsHtml.includes('tieneOferta(modelo)') && productsHtml.includes('precioActual(producto, modelo)'), 'La tarjeta debe diferenciar el precio promocional autoritativo por variante cuando aplique.');
 
@@ -117,12 +117,12 @@ expect(productsScss.includes('min-height: 44px'), 'Los controles principales deb
 expect(!productsScss.includes('--color-background') && !productsScss.includes('--color-text-secondary'), 'Fase 3 no debe reintroducir aliases de tema inexistentes.');
 
 expect(cartStore.includes('restaurarCarrito') && cartStore.includes('referenciasCarrito'), 'La persistencia/revalidación de catálogo debe vivir en el carrito central.');
-expect(headerTs.includes('productos: STOREFRONT_PATHS.productos'), 'El enlace Productos del header debe usar la ruta canónica independiente.');
-expect(categoriesTs.includes("this.router.navigate(['/tienda/productos']"), 'La búsqueda desde el listado de categorías debe continuar al catálogo independiente.');
-expect(categoriesTs.includes('productos: STOREFRONT_PATHS.productos'), 'El footer/listado de categorías debe enlazar el catálogo independiente.');
-expect(categoryTs.includes('`${STOREFRONT_PATHS.productos}?categoria=${encodeURIComponent(slug)}`'), 'La categoría individual debe continuar al catálogo con su slug público.');
-expect(categoryTs.includes("this.router.navigate(['/tienda/productos']"), 'La búsqueda desde categoría individual debe continuar al catálogo independiente.');
-expect(categoryTs.includes('productos: STOREFRONT_PATHS.productos'), 'La categoría individual debe exponer Productos como ruta canónica.');
+expect(headerTs.includes('productos: this.paths.productos'), 'El enlace Productos del header debe usar la ruta canónica independiente.');
+expect(categoriesTs.includes("this.router.navigate([this.paths.productos]"), 'La búsqueda desde el listado de categorías debe continuar al catálogo independiente.');
+expect(categoriesTs.includes('productos: this.paths.productos'), 'El footer/listado de categorías debe enlazar el catálogo independiente.');
+expect(categoryTs.includes('`${this.paths.productos}?categoria=${encodeURIComponent(slug)}`'), 'La categoría individual debe continuar al catálogo con su slug público.');
+expect(categoryTs.includes("this.router.navigate([this.paths.productos]"), 'La búsqueda desde categoría individual debe continuar al catálogo independiente.');
+expect(categoryTs.includes('productos: this.paths.productos'), 'La categoría individual debe exponer Productos como ruta canónica.');
 
 if (failures.length) {
   console.error('Fase 3 — validación de catálogo público FALLÓ:');

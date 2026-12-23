@@ -30,7 +30,7 @@ const [
 const failures = [];
 const expect = (condition, message) => { if (!condition) failures.push(message); };
 
-expect(headerTs.includes('STOREFRONT_PATHS'), 'El header debe construir navegación desde STOREFRONT_PATHS.');
+expect(headerTs.includes('inject(StorefrontNavigationPaths)') && headerTs.includes('productos: this.paths.productos'), 'El header debe construir navegación desde las rutas de la empresa.');
 expect(headerTs.includes('StorefrontIdentidadService'), 'El header debe consumir la identidad comercial pública separada del shell.');
 expect(headerTs.includes('showModal()'), 'El menú móvil debe usar un diálogo modal nativo para contener el foco.');
 expect(headerTs.includes('telefonoWhatsapp'), 'WhatsApp debe normalizarse con la regla compartida del escaparate.');
@@ -59,9 +59,9 @@ expect(storefrontHtml.includes('<app-storefront-header'), 'El escaparate debe de
 expect(!storefrontHtml.includes('<header class="store-header">'), 'La cabecera monolítica anterior debe dejar de vivir en el escaparate.');
 expect(storefrontHtml.includes('(busquedaActualizada)="actualizarBusqueda($event)"'), 'El home debe recibir la búsqueda desde el header compartido.');
 expect(storefrontHtml.includes('(buscarSolicitado)="buscarCatalogo()"'), 'El home comercial debe enviar la búsqueda al catálogo independiente.');
-expect(storefrontTs.includes('STOREFRONT_PATHS.productos'), 'La búsqueda del home debe usar la ruta canónica del catálogo.');
+expect(storefrontTs.includes('this.router.navigate([this.paths.productos]'), 'La búsqueda del home debe usar la ruta canónica del catálogo.');
 expect(storefrontHtml.includes('(carritoSolicitado)="abrirCarrito()"'), 'El evento de carrito del header debe conservar un manejador explícito.');
-expect(storefrontTs.includes('navigateByUrl(STOREFRONT_PATHS.carrito'), 'El manejador de carrito del home debe navegar a la ruta canónica global.');
+expect(storefrontTs.includes('navigateByUrl(this.paths.carrito'), 'El manejador de carrito del home debe navegar a la ruta canónica de la empresa.');
 expect(!storefrontHtml.includes('#carritoDialog') && !storefrontHtml.includes('class="cart-dialog"'), 'El home no debe reintroducir un drawer de carrito paralelo.');
 
 const staleHeaderSelectors = [

@@ -29,10 +29,10 @@ expect(homeTs.includes('StorefrontHeaderComponent'), 'El home debe reutilizar el
 expect(homeHtml.includes('<app-storefront-header'), 'La portada debe renderizar el header compartido.');
 expect(homeHtml.includes('destinoSaltar="#contenido-principal"'), 'El skip link del home debe apuntar al contenido principal.');
 expect(homeHtml.includes('(buscarSolicitado)="buscarCatalogo()"'), 'La búsqueda del home debe delegar en el catálogo canónico.');
-expect(homeTs.includes('this.router.navigate([STOREFRONT_PATHS.productos]'), 'La búsqueda debe navegar a /tienda/productos.');
-expect(homeTs.includes('STOREFRONT_PATHS.categoria(categoria.slug)'), 'Las categorías del home deben abrir su URL pública canónica.');
-expect(homeTs.includes('STOREFRONT_PATHS.producto(producto.slug)'), 'Los destacados deben abrir su URL pública canónica.');
-expect(homeTs.includes('navigateByUrl(STOREFRONT_PATHS.carrito'), 'El home debe conservar el carrito global canónico.');
+expect(homeTs.includes('this.router.navigate([this.paths.productos]'), 'La búsqueda debe navegar al catálogo de la empresa.');
+expect(homeTs.includes('this.paths.categoria(categoria.slug)'), 'Las categorías del home deben abrir su URL pública canónica.');
+expect(homeTs.includes('this.paths.producto(producto.slug)'), 'Los destacados deben abrir su URL pública canónica.');
+expect(homeTs.includes('navigateByUrl(this.paths.carrito'), 'El home debe conservar el carrito canónico de la empresa.');
 
 for (const debt of [
   'filtrarProductos', 'OrdenCatalogo', 'precioMaximo', 'soloDisponibles', 'tamanoPagina',
@@ -45,10 +45,11 @@ expect(!homeTs.includes('this.carritoStore.hidratar('), 'El home no debe hidrata
 expect(!homeTs.includes('this.carritoStore.reiniciarContexto()'), 'Cambiar la vista previa del home no debe borrar el estado global del carrito.');
 expect(homeTs.includes('this.carritoStore.listo() ? this.carritoStore.totalUnidades() : null'), 'El header debe mostrar el carrito solo cuando el store ya está hidratado.');
 
-for (const debt of ['class="catalog-layout"', 'class="filters"', 'class="catalog-toolbar"', 'class="pagination"', 'id="catalogo"', '(click)="agregar(']) {
+for (const debt of ['class="catalog-layout"', 'class="filters"', 'class="catalog-toolbar"', 'class="pagination"', '(click)="agregar(']) {
   expect(!homeHtml.includes(debt), `La portada no debe duplicar UI del catálogo: ${debt}.`);
 }
 expect(homeHtml.includes('categories-section'), 'La portada debe incluir acceso comercial a categorías.');
+expect(homeHtml.includes('id="catalogo" class="container featured-section"'), 'El ancla del catálogo de la portada solo debe identificar destacados, no duplicar el listado.');
 expect(homeHtml.includes('featured-section'), 'La portada debe reservar una sección de destacados.');
 expect(homeHtml.includes('purchase-path'), 'La portada debe explicar el recorrido de compra sin duplicar sus páginas.');
 expect(homeHtml.includes('id="contacto"'), 'La portada debe conservar un punto de contacto público.');
