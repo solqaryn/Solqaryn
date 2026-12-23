@@ -26,7 +26,7 @@ import { StorefrontFeedbackComponent } from './storefront-feedback.component';
 import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { StorefrontPreviewComponent } from './storefront-preview.component';
 import { STOREFRONT_CONFIG } from './storefront.config';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontService } from './storefront.service';
 import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.visual';
 
@@ -49,6 +49,7 @@ const RETORNO_CATALOGO_STORAGE = 'storefront:retorno-catalogo:v1';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontProductosComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   private readonly servicio = inject(StorefrontService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
@@ -135,11 +136,11 @@ export class StorefrontProductosComponent implements OnInit {
   }
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    ofertas: STOREFRONT_PATHS.ofertas,
-    categorias: STOREFRONT_PATHS.categorias,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    ofertas: this.paths.ofertas,
+    categorias: this.paths.categorias,
+    contacto: `${this.paths.inicio}#contacto`
   } as const;
 
   private cargaCatalogo?: Subscription;
@@ -254,7 +255,7 @@ export class StorefrontProductosComponent implements OnInit {
     this.irInicioCatalogo();
   }
 
-  abrirCarrito(): void { void this.router.navigateByUrl(STOREFRONT_PATHS.carrito); }
+  abrirCarrito(): void { void this.router.navigateByUrl(this.paths.carrito); }
 
   abrirProducto(evento: MouseEvent, producto: ProductoTienda): void {
     if (!producto.slug || evento.defaultPrevented || evento.button !== 0
@@ -275,7 +276,7 @@ export class StorefrontProductosComponent implements OnInit {
       : {};
     view.history.replaceState({ ...estadoActual, storefrontCatalogState: contexto }, '', url);
     try {
-      view.sessionStorage.setItem(RETORNO_CATALOGO_STORAGE, JSON.stringify(contexto));
+      view.sessionStorage.setItem(this.paths.key(RETORNO_CATALOGO_STORAGE), JSON.stringify(contexto));
     } catch {
       // History state remains the primary mechanism when storage is unavailable.
     }
@@ -501,7 +502,7 @@ export class StorefrontProductosComponent implements OnInit {
     if (desdeHistory?.url === urlActual) return desdeHistory.modelosActivos;
 
     try {
-      const persistido = view.sessionStorage.getItem(RETORNO_CATALOGO_STORAGE);
+      const persistido = view.sessionStorage.getItem(this.paths.key(RETORNO_CATALOGO_STORAGE));
       const contexto = persistido ? this.leerContextoRetorno(JSON.parse(persistido) as unknown) : null;
       return contexto?.url === urlActual ? contexto.modelosActivos : {};
     } catch {
@@ -518,7 +519,7 @@ export class StorefrontProductosComponent implements OnInit {
     let contexto = this.leerContextoRetorno(estadoNavegacion?.['storefrontCatalogState']);
     if (!contexto) {
       try {
-        const persistido = view.sessionStorage.getItem(RETORNO_CATALOGO_STORAGE);
+        const persistido = view.sessionStorage.getItem(this.paths.key(RETORNO_CATALOGO_STORAGE));
         contexto = persistido ? this.leerContextoRetorno(JSON.parse(persistido) as unknown) : null;
       } catch {
         contexto = null;
@@ -532,7 +533,7 @@ export class StorefrontProductosComponent implements OnInit {
     this.modelosActivos.set(contexto.modelosActivos);
     this.filtrosAbiertos.set(contexto.filtrosAbiertos);
     this.scrollRetorno = contexto.scrollY;
-    try { view.sessionStorage.removeItem(RETORNO_CATALOGO_STORAGE); } catch { /* no-op */ }
+    try { view.sessionStorage.removeItem(this.paths.key(RETORNO_CATALOGO_STORAGE)); } catch { /* no-op */ }
   }
 
   private leerContextoRetorno(valor: unknown): ContextoRetornoCatalogo | null {
@@ -542,7 +543,7 @@ export class StorefrontProductosComponent implements OnInit {
     const scrollY = typeof estado['scrollY'] === 'number' && Number.isFinite(estado['scrollY']) ? estado['scrollY'] : 0;
     const productoId = typeof estado['productoId'] === 'number' && Number.isSafeInteger(estado['productoId'])
       ? estado['productoId'] : 0;
-    if (!url.startsWith('/tienda') || url.startsWith('//') || productoId <= 0) return null;
+    if (!this.paths.pertenece(url) || url.startsWith('//') || productoId <= 0) return null;
 
     const modelosActivos: Record<number, string> = {};
     const modelos = estado['modelosActivos'];

@@ -13,7 +13,7 @@ import { crearCategoriasTiendaEjemplo, mapearCategoriaTienda } from './storefron
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { EstadoConsultaPublica, EstadoRecursoPublico } from './storefront.models';
 import { STOREFRONT_CONFIG } from './storefront.config';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontSeoService } from './storefront-seo.service';
 import { StorefrontService } from './storefront.service';
 import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.visual';
@@ -27,6 +27,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontCategoriaComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   imagenCloudinary(url: string | null | undefined, width = 800): string {
     return cloudinaryResponsiveUrl(url, width);
   }
@@ -84,14 +85,14 @@ export class StorefrontCategoriaComponent implements OnInit {
 
   readonly rutaCatalogoCategoria = computed(() => {
     const slug = this.categoria()?.slug;
-    return slug ? `${STOREFRONT_PATHS.productos}?categoria=${encodeURIComponent(slug)}` : STOREFRONT_PATHS.productos;
+    return slug ? `${this.paths.productos}?categoria=${encodeURIComponent(slug)}` : this.paths.productos;
   });
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    categorias: STOREFRONT_PATHS.categorias,
-    productos: STOREFRONT_PATHS.productos,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    inicio: this.paths.inicio,
+    categorias: this.paths.categorias,
+    productos: this.paths.productos,
+    contacto: `${this.paths.inicio}#contacto`
   } as const;
 
   private cargaCategoria?: Subscription;
@@ -123,14 +124,14 @@ export class StorefrontCategoriaComponent implements OnInit {
 
   buscar(): void {
     const q = this.busqueda().trim();
-    void this.router.navigate(['/tienda/productos'], { queryParams: q ? { q } : {} });
+    void this.router.navigate([this.paths.productos], { queryParams: q ? { q } : {} });
   }
 
   seleccionarCategoria(nombre: string): void {
-    if (!nombre) void this.router.navigate(['/tienda/productos']);
+    if (!nombre) void this.router.navigate([this.paths.productos]);
   }
 
-  abrirCarrito(): void { void this.router.navigateByUrl(STOREFRONT_PATHS.carrito); }
+  abrirCarrito(): void { void this.router.navigateByUrl(this.paths.carrito); }
 
   textoCantidad(): string {
     const cantidad = this.categoria()?.cantidadProductos;
@@ -169,7 +170,7 @@ export class StorefrontCategoriaComponent implements OnInit {
   }
 
   rutaProducto(producto: ProductoTienda): string {
-    return producto.slug ? STOREFRONT_PATHS.producto(producto.slug) : STOREFRONT_PATHS.productos;
+    return producto.slug ? this.paths.producto(producto.slug) : this.paths.productos;
   }
 
   moneda(valor: number): string {
@@ -230,7 +231,7 @@ export class StorefrontCategoriaComponent implements OnInit {
         this.seo.aplicarCategoria(categoria, this.identidad.config().nombreComercial || 'Tienda');
         this.estado.set('success');
         this.cargarProductosCategoria(categoria);
-        if (categoria.slug !== slug) void this.router.navigateByUrl(STOREFRONT_PATHS.categoria(categoria.slug), { replaceUrl: true });
+        if (categoria.slug !== slug) void this.router.navigateByUrl(this.paths.categoria(categoria.slug), { replaceUrl: true });
       },
       error: error => {
         if (this.esNoEncontrada(error)) {

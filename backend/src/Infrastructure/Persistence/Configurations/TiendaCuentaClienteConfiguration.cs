@@ -13,7 +13,10 @@ public sealed class TiendaCuentaClienteConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.Correo).IsRequired().HasMaxLength(160);
         builder.Property(x => x.CorreoNormalizado).IsRequired().HasMaxLength(160);
         builder.Property(x => x.PasswordHash).IsRequired().HasMaxLength(100);
-        builder.HasIndex(x => x.CorreoNormalizado).IsUnique().HasDatabaseName("UX_TiendaCuentasCliente_Correo");
+        builder.HasIndex(x => new { x.EmpresaId, x.CorreoNormalizado }).IsUnique().HasDatabaseName("UX_TiendaCuentasCliente_Empresa_Correo");
+        builder.HasIndex(x => new { x.EmpresaId, x.ClienteId }).HasDatabaseName("IX_TiendaCuentasCliente_Empresa_Cliente");
+        builder.HasOne<Empresa>().WithMany().HasForeignKey(x => x.EmpresaId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_TiendaCuentasCliente_Empresas_EmpresaId");
         builder.HasIndex(x => x.ClienteId).IsUnique().HasDatabaseName("UX_TiendaCuentasCliente_Cliente");
         builder.HasOne(x => x.Cliente).WithMany().HasForeignKey(x => x.ClienteId).OnDelete(DeleteBehavior.Restrict);
     }

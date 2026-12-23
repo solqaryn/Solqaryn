@@ -4,6 +4,7 @@ namespace Solqaryn.Domain.Entities;
 
 public sealed class TiendaCuentaCliente : BaseEntity
 {
+    public int EmpresaId { get; set; }
     public int ClienteId { get; set; }
     public Cliente Cliente { get; set; } = null!;
     public string Nombre { get; set; } = string.Empty;

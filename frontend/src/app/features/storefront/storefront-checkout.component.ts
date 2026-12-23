@@ -14,7 +14,7 @@ import { mensajeWhatsappCheckout, normalizarDatosComprador, urlCheckoutPermitida
 import { STOREFRONT_CONFIG } from './storefront.config';
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { CheckoutEnvioRequest, CheckoutItemRequest, CheckoutValidado, CrearPedidoCheckoutRequest, DatosCompradorCheckout, EstadoConsultaPublica, ReciboPedidoPublico, TiendaPedidoCuenta } from './storefront.models';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontPedidoService } from './storefront-pedido.service';
 import { StorefrontCuentaService } from './storefront-cuenta.service';
 import { StorefrontService } from './storefront.service';
@@ -31,6 +31,7 @@ type IdentidadAgrupacion = { modeloNombre: string | null; marcaNombre: string | 
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontCheckoutComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   private readonly servicio = inject(StorefrontService);
   private readonly pedidos = inject(StorefrontPedidoService);
   private readonly cuenta = inject(StorefrontCuentaService);
@@ -75,9 +76,9 @@ export class StorefrontCheckoutComponent implements OnInit {
   });
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    carrito: STOREFRONT_PATHS.carrito
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    carrito: this.paths.carrito
   } as const;
 
   ngOnInit(): void {
@@ -107,7 +108,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   abrirCarrito(): void {
-    void this.router.navigateByUrl(STOREFRONT_PATHS.carrito);
+    void this.router.navigateByUrl(this.paths.carrito);
   }
 
   revalidar(): void {
@@ -190,7 +191,7 @@ export class StorefrontCheckoutComponent implements OnInit {
       return;
     }
     this.guardarRecibo(validado, 'demo');
-    queueMicrotask(() => void this.router.navigateByUrl(STOREFRONT_PATHS.pedido(validado.validacionId)));
+    queueMicrotask(() => void this.router.navigateByUrl(this.paths.pedido(validado.validacionId)));
   }
 
   private registrarPedidoWhatsapp(validado: CheckoutValidado): void {
@@ -253,7 +254,7 @@ export class StorefrontCheckoutComponent implements OnInit {
     if (!pedido) return;
     this.carrito.vaciar();
     if (this.registroSolicitud) this.pedidos.finalizarSolicitud(this.registroSolicitud);
-    queueMicrotask(() => void this.router.navigateByUrl(STOREFRONT_PATHS.pedido(`erp-${pedido.id}`)));
+    queueMicrotask(() => void this.router.navigateByUrl(this.paths.pedido(`erp-${pedido.id}`)));
   }
 
   continuarTarjeta(): void {
@@ -266,7 +267,7 @@ export class StorefrontCheckoutComponent implements OnInit {
 
     if (!this.utilizarDatosBaseDatos()) {
       this.guardarRecibo(validado, 'demo');
-      void this.router.navigateByUrl(STOREFRONT_PATHS.pedido(validado.validacionId));
+      void this.router.navigateByUrl(this.paths.pedido(validado.validacionId));
       return;
     }
 
@@ -364,7 +365,7 @@ export class StorefrontCheckoutComponent implements OnInit {
       const slug = this.slugsProducto.get(linea.productoId);
       if (!slug || enlaces[linea.productoId]) continue;
       try {
-        enlaces[linea.productoId] = new URL(STOREFRONT_PATHS.producto(slug), origen).toString();
+        enlaces[linea.productoId] = new URL(this.paths.producto(slug), origen).toString();
       } catch {
         // Si el navegador no puede construir una URL absoluta, omitimos el enlace sin bloquear la compra.
       }

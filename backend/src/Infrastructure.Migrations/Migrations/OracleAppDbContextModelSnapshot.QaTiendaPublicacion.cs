@@ -26,5 +26,6 @@ partial class OracleAppDbContextModelSnapshot
                 .HasForeignKey("Solqaryn.Domain.Entities.TiendaPublicacion", "EmpresaId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
+        QaStorefrontCuentaTenant(modelBuilder);
     }
 }

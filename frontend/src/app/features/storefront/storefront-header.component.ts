@@ -11,10 +11,10 @@ import {
   inject,
   signal
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { telefonoWhatsapp } from './storefront.catalog';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { IconoTiendaComponent } from './storefront.visual';
 
 @Component({
@@ -26,6 +26,9 @@ import { IconoTiendaComponent } from './storefront.visual';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontHeaderComponent {
+  readonly paths = inject(StorefrontNavigationPaths);
+  private readonly router = inject(Router);
+  get retornoCuenta(){return this.paths.retornoSeguro(this.router.url);}
   readonly identidad = inject(StorefrontIdentidadService);
 
   @Input() soloPortada = false;
@@ -58,11 +61,11 @@ export class StorefrontHeaderComponent {
   readonly enlaceWhatsapp = computed(() => this.telefono() ? `https://wa.me/${this.telefono()}` : '');
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    ofertas: STOREFRONT_PATHS.ofertas,
-    categorias: STOREFRONT_PATHS.categorias,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    ofertas: this.paths.ofertas,
+    categorias: this.paths.categorias,
+    contacto: `${this.paths.inicio}#contacto`
   } as const;
 
   actualizarBusqueda(texto: string): void {

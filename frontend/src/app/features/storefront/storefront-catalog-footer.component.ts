@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 
 @Component({
   selector: 'footer[app-storefront-catalog-footer]',
@@ -18,11 +18,12 @@ import { STOREFRONT_PATHS } from './storefront.paths';
   styleUrl: './storefront-catalog-footer.component.scss'
 })
 export class StorefrontCatalogFooterComponent {
+  readonly paths = inject(StorefrontNavigationPaths);
   readonly variante = input.required<'catalogo' | 'detalle'>();
   readonly permiteWhatsapp = input.required<boolean>();
   readonly identidad = inject(StorefrontIdentidadService);
   readonly enlaces = {
-    ...STOREFRONT_PATHS,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    inicio:this.paths.inicio, productos:this.paths.productos, ofertas:this.paths.ofertas, categorias:this.paths.categorias,
+    contacto: `${this.paths.inicio}#contacto`
   } as const;
 }

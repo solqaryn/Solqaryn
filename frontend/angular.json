@@ -83,8 +83,8 @@
                   "with": "src/app/services/tema-visual.public-qa.service.ts"
                 },
                 {
-                  "replace": "src/app/features/storefront/storefront.service.ts",
-                  "with": "src/app/features/storefront/storefront.public-qa.service.ts"
+                  "replace": "src/app/features/storefront/storefront-seo.service.ts",
+                  "with": "src/app/features/storefront/storefront-seo.public-qa.service.ts"
                 }
               ]
             }

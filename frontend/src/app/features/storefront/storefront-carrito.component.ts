@@ -12,7 +12,7 @@ import { crearCategoriasTiendaEjemplo, mapearCategoriaTienda } from './storefron
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { STOREFRONT_CONFIG } from './storefront.config';
 import { EstadoConsultaPublica } from './storefront.models';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontService } from './storefront.service';
 import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.visual';
 
@@ -25,6 +25,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontCarritoComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   imagenCloudinary(url: string | null | undefined, width = 800): string {
     return cloudinaryResponsiveUrl(url, width);
   }
@@ -53,15 +54,15 @@ export class StorefrontCarritoComponent implements OnInit {
   readonly subtotal = computed<number | null>(() => this.carrito.listo() ? this.carrito.subtotal() : null);
   /** Solo en vista previa de dev propagamos explícitamente la fuente elegida entre rutas. */
   readonly enlaceCheckout = computed(() => this.controlesVistaPrevia && this.utilizarDatosBaseDatos()
-    ? `${STOREFRONT_PATHS.checkout}?fuente=bd`
-    : STOREFRONT_PATHS.checkout);
+    ? `${this.paths.checkout}?fuente=bd`
+    : this.paths.checkout);
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    ofertas: STOREFRONT_PATHS.ofertas,
-    categorias: STOREFRONT_PATHS.categorias,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    ofertas: this.paths.ofertas,
+    categorias: this.paths.categorias,
+    contacto: `${this.paths.inicio}#contacto`
   } as const;
 
   private cargaCatalogo?: Subscription;
@@ -89,17 +90,17 @@ export class StorefrontCarritoComponent implements OnInit {
 
   buscar(): void {
     const q = this.busqueda().trim();
-    void this.router.navigate(['/tienda/productos'], { queryParams: q ? { q } : {} });
+    void this.router.navigate([this.paths.productos], { queryParams: q ? { q } : {} });
   }
 
   seleccionarCategoria(nombre: string): void {
     if (!nombre) {
-      void this.router.navigateByUrl(STOREFRONT_PATHS.productos);
+      void this.router.navigateByUrl(this.paths.productos);
       return;
     }
     const categoria = this.categorias().find(item => item.nombre === nombre);
     if (!categoria) return;
-    void this.router.navigateByUrl(STOREFRONT_PATHS.categoria(categoria.slug));
+    void this.router.navigateByUrl(this.paths.categoria(categoria.slug));
   }
 
   abrirCarrito(): void {

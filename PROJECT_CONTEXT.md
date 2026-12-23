@@ -1,5 +1,9 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## 2026-12-23 Honduras — QA P3 candidato
+
+Trabajo exclusivamente QA: recorrido público dinámico en los tres modos, preservando P1/P2 y frontera privada; migración de cuenta por empresa ensayada en copia, no aplicada. [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md).
+
 ## QA-FN-05 (fila 2): certificado y cerrado en QA
 
 Estado vigente en el alcance funcional autorizado: **certificado y cerrado**, incluido el cierre documental del punto 2. Consultar el [certificado definitivo del 29 de noviembre de 2026](docs/evidencias/QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md) y el [registro de QA](docs/QA_UI_CONTINUIDAD_2026-11-25.md#estado-vigente-de-qa-fn-05-fila-2). Los estados parciales de comprobantes o planes previos son históricos. Las exclusiones y las ampliaciones de cobertura no son bloqueos de esta fila.

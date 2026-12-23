@@ -28,8 +28,8 @@ test('same A/B portada under slug, subdomain, custom; canonical upstream only',a
   }
   assert.equal(calls.length,6); for(const c of calls) assert.equal(new URL(c.url).origin,'https://solqaryn.onrender.com');
 });
-test('no admin, private API, deep or legacy paths and invalid methods',async()=>{
-  for (const path of ['/api','/api/usuarios','/admin','/dashboard','/login','/tienda','/empresaa/producto/a','//empresaa','/%76aristorehn','/usuarios','/mx-qa','/www']) {
+test('no admin, private API, invalid deep or legacy paths and invalid methods',async()=>{
+  for (const path of ['/api','/api/usuarios','/admin','/dashboard','/login','/tienda','/empresaa/producto/a/extra','//empresaa','/%76aristorehn','/usuarios','/mx-qa','/www']) {
     const before=calls.length; assert.equal((await dispatch(request('solqarynqa.cloud',path),options)).status,404);
     assert.equal((await dispatch(request('empresaa.solqarynqa.cloud',endpoint,path),{...options,fetchImpl})).status,404);
     assert.equal(calls.length,before);
@@ -43,4 +43,10 @@ test('unknown/unregistered custom, unknown slug, published backend refusal fail 
   const absent=await dispatch(request('solqarynqa.cloud',endpoint,'/desconocida'),{...options,fetchImpl});assert.deepEqual(absent,{status:404});
   const denied=await dispatch(request('empresa-a.test',endpoint,'/'),{...options,fetchImpl:async()=>({ok:false,status:404})});assert.deepEqual(denied,{status:404});
   const forged=await dispatch(request('empresaa.solqarynqa.cloud',endpoint,'/'),{...options,fetchImpl:async()=>({ok:true,status:200,json:async()=>({data:{modalidad:'subdominio',slug:'empresab',portada:fixtures.empresab}})})});assert.deepEqual(forged,{status:503});
+});
+test('P3 deep product category cart checkout account and orders re-resolve same tenant',async()=>{
+ for(const suffix of ['/producto/bolso-negro','/categoria/bolsos','/productos','/categorias','/ofertas','/carrito','/checkout','/cuenta','/pedido/erp-4']){
+   const found=await dispatch(request('solqarynqa.cloud',endpoint,'/empresaa'+suffix),{...options,fetchImpl});
+   assert.equal(found.status,200);assert.equal(found.slug,'empresaa');assert.equal(found.basePath,'/empresaa');
+ }
 });

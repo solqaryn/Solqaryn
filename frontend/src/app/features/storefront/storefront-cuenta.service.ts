@@ -14,10 +14,14 @@ import {
   TiendaPedidoCuenta
 } from './storefront.models';
 
+import { StorefrontVerifiedScope } from './storefront-verified-scope';
+
 const SESSION_KEY = 'storefront:cuenta:session:v1';
 
 @Injectable({ providedIn: 'root' })
 export class StorefrontCuentaService {
+  private readonly scope = inject(StorefrontVerifiedScope,{optional:true});
+  private sessionKey() { return this.scope ? this.scope.storageKey(SESSION_KEY) : SESSION_KEY; }
   private readonly http = inject(HttpClient);
   private readonly document = inject(DOCUMENT);
   private readonly baseUrl = `${environment.apiUrl}/tienda/cuenta`;
@@ -209,7 +213,7 @@ export class StorefrontCuentaService {
 
   private aplicarSesion(sesion: TiendaCuentaSesion): void {
     try {
-      this.document.defaultView?.sessionStorage.setItem(SESSION_KEY, sesion.token);
+      this.document.defaultView?.sessionStorage.setItem(this.sessionKey(), sesion.token);
     } catch {
       throw new Error('El navegador no permitió guardar la sesión de cliente.');
     }
@@ -219,7 +223,7 @@ export class StorefrontCuentaService {
   private limpiarSesion(): void {
     ++this.revisionSesion;
     try {
-      this.document.defaultView?.sessionStorage.removeItem(SESSION_KEY);
+      this.document.defaultView?.sessionStorage.removeItem(this.sessionKey());
     } catch {
       // La sesión también queda invalidada en memoria.
     }
@@ -228,7 +232,7 @@ export class StorefrontCuentaService {
 
   private token(): string {
     try {
-      return this.document.defaultView?.sessionStorage.getItem(SESSION_KEY)?.trim() || '';
+      return this.document.defaultView?.sessionStorage.getItem(this.sessionKey())?.trim() || '';
     } catch {
       return '';
     }

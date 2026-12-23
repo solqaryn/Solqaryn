@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## 2026-12-23 Honduras — QA P3 recorrido público
+
+Entrada Angular pública amplía P2 con páginas del recorrido y BFF de operaciones permitidas; API resuelve tenant por registro de publicación en cada solicitud. Cuenta con propietario físico y correo único por empresa. Ver [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Candidato no certificado.
+
 ## 2026-12-23 Honduras — QA P2: frontera pública independiente
 
 La portada P2 dispone de la configuración Angular `publicQa` y una entrada standalone separada. Sólo incorpora el componente de publicación por dirección y no el shell, las rutas o los servicios privados. El proyecto personal QA público (`solqaryn_qa_publica`) recibe exclusivamente el paquete verificado de `frontend/public-qa/package-build.mjs`; el administrativo conserva su proyecto y protección. El único resolvedor GET público consulta el API canónico QA sin credenciales ni fallback. El dominio propio requiere la comprobación vigente del registro backend; el paquete no la sustituye. Sin cambio de esquema, permisos ni entornos.

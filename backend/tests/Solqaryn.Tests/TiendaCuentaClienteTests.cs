@@ -83,6 +83,7 @@ public sealed class TiendaCuentaClienteTests
 
         var cuentaA = new TiendaCuentaCliente
         {
+            EmpresaId = 1,
             ClienteId = clienteA.Id,
             Cliente = clienteA,
             Nombre = "Cliente A",
@@ -134,6 +135,7 @@ public sealed class TiendaCuentaClienteTests
 
         var cuenta = new TiendaCuentaCliente
         {
+            EmpresaId = 1,
             ClienteId = cliente.Id,
             Cliente = cliente,
             Nombre = "Cliente A",
@@ -188,19 +190,26 @@ public sealed class TiendaCuentaClienteTests
         Assert.IsType<UnauthorizedObjectResult>(await controller.Notificaciones());
     }
 
+    private sealed class FixedAccessor : IHttpContextAccessor { public HttpContext? HttpContext { get; set; } }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AppDbContext,FixedAccessor> Accessors = new();
+
     private static AppDbContext CrearDb()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"fase12-{Guid.NewGuid():N}")
             .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options;
-        return new AppDbContext(options);
+        var acceso=new FixedAccessor { HttpContext=new DefaultHttpContext() };
+        acceso.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = 1;
+        var db=new AppDbContext(options,httpContextAccessor:acceso);
+        Accessors.Add(db,acceso);
+        return db;
     }
 
     private static TiendaCuentaController CrearController(
         AppDbContext db,
         ITipoClientePredeterminadoResolver resolver,
-        string? token = null)
+        string? token = null, int empresa = 1)
     {
         var controller = new TiendaCuentaController(db, resolver)
         {
@@ -209,6 +218,10 @@ public sealed class TiendaCuentaClienteTests
                 HttpContext = new DefaultHttpContext()
             }
         };
+        var ctx=controller.HttpContext;
+        ctx.Items[AppDbContext.PublicStoreTenantItemKey]=empresa;
+        ctx.Request.Path="/tienda/cuenta/registrar";ctx.Request.Method="POST";
+        Accessors.GetValue(db,_=>throw new InvalidOperationException()).HttpContext=ctx;
         if (!string.IsNullOrWhiteSpace(token))
             controller.Request.Headers["X-Storefront-Session"] = token;
         return controller;

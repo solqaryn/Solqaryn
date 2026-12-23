@@ -8,7 +8,7 @@ import { StorefrontCarritoService } from './storefront-carrito.service';
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { EstadoRecursoPublico, ReciboPedidoPublico, TiendaPedidoCuenta } from './storefront.models';
 import { StorefrontCuentaService } from './storefront-cuenta.service';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontPedidoService } from './storefront-pedido.service';
 import { IconoTiendaComponent } from './storefront.visual';
 
@@ -28,6 +28,7 @@ type ReciboPedidoVista = ReciboPedidoPublico | {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontPedidoComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly pedidos = inject(StorefrontPedidoService);
@@ -45,9 +46,9 @@ export class StorefrontPedidoComponent implements OnInit {
   readonly subtotal = computed<number | null>(() => this.carrito.listo() ? this.carrito.subtotal() : null);
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    carrito: STOREFRONT_PATHS.carrito
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    carrito: this.paths.carrito
   } as const;
 
   ngOnInit(): void {
@@ -59,7 +60,7 @@ export class StorefrontPedidoComponent implements OnInit {
         const referencia = params.get('id') || '';
         return this.identidad.cargar().pipe(
           switchMap(() => {
-            const real = /^erp-([1-9][0-9]{0,9})$/.exec(referencia);
+            const real = /^(?:erp-)?([1-9][0-9]{0,9})$/.exec(referencia);
             if (!real) return of(this.pedidos.obtener(referencia));
             const id = Number(real[1]);
             if (id > 2147483647) return of(null);
@@ -81,12 +82,16 @@ export class StorefrontPedidoComponent implements OnInit {
     });
   }
 
+  irAAcceso():void {
+    void this.router.navigate([this.paths.cuenta],{queryParams:{retorno:this.paths.retornoSeguro(this.router.url)}});
+  }
+
   reintentar(): void {
     if (this.estado() === 'error') this.recarga$.next();
   }
 
   abrirCarrito(): void {
-    void this.router.navigateByUrl(STOREFRONT_PATHS.carrito);
+    void this.router.navigateByUrl(this.paths.carrito);
   }
 
   private mapPedido(pedido: TiendaPedidoCuenta): ReciboPedidoVista {

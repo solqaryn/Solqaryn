@@ -1,3 +1,7 @@
+## 2026-12-23 Honduras — QA P3 candidato
+
+Separación pública mantiene ERP privado; se añaden navegación por empresa, BFF cerrado, autoridad de publicación en API y FK física de cuenta por tenant. [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md).
+
 ## QA punto 14 — Historial comercial por registro (2026-11-29)
 
 Read model en Application/Infrastructure y endpoints GET autenticados con empresa explícita y autorización por maestro y fuente. DTO sin nuevas tablas; UI de consulta institucional. Se mantiene modelo de propiedad comercial y se deriva pertenencia únicamente desde FKs acreditadas. Ver PROJECT_INDEX y evidencia de punto 14. Certificación integral QA cerrada: CI causal, 238 consultas autenticadas, 16/16 escenarios acumulados y verificación final de integridad y limpieza (46358509130 SUCCESS). Sin cambios adicionales de arquitectura.

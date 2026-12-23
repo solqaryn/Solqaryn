@@ -7,6 +7,12 @@
     },
     "api/domain-proof.js": {
       "maxDuration": 10
+    },
+    "api/public-journey.js": {
+      "maxDuration": 30
+    },
+    "api/public-legacy.js": {
+      "maxDuration": 15
     }
   },
   "routes": [
@@ -29,6 +35,14 @@
       "dest": "/api/publicacion"
     },
     {
+      "src": "/servicio-publico/([A-Za-z0-9/-]{1,250})",
+      "dest": "/api/public-journey?operacion=$1"
+    },
+    {
+      "src": "(/(?:(?:[a-z0-9][a-z0-9-]{0,61})/)?tienda(?:/[A-Za-z0-9_-]+){0,2}/?)",
+      "dest": "/api/public-legacy?ruta=$1"
+    },
+    {
       "src": "/(?:api|admin|login|dashboard|tienda|tiendas|configuracion|usuarios|roles|health)(?:/.*)?",
       "status": 404
     },
@@ -36,7 +50,7 @@
       "handle": "filesystem"
     },
     {
-      "src": "/(?:[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?/?)?",
+      "src": "/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:/[A-Za-z0-9_-]+){0,2}/?)?",
       "dest": "/index.html"
     },
     {

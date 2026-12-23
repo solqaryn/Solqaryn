@@ -40,7 +40,9 @@ public sealed class PublicHttpCacheAttribute : Attribute, IAsyncResultFilter
         }
 
         if (context.HttpContext.User.Identity?.IsAuthenticated == true
-            || request.Headers.ContainsKey(HeaderNames.Authorization))
+            || request.Headers.ContainsKey(HeaderNames.Authorization)
+            || context.HttpContext.Items.ContainsKey(
+                Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey))
         {
             SetNoStore(response);
             await next();

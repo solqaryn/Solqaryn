@@ -11,6 +11,8 @@ import {
   totalCarrito
 } from './storefront.catalog';
 
+import { StorefrontVerifiedScope } from './storefront-verified-scope';
+
 export interface ResultadoHidratacionCarrito {
   ajustado: boolean;
   referenciasOriginales: unknown;
@@ -25,6 +27,7 @@ export interface ResultadoHidratacionCarrito {
  */
 @Injectable({ providedIn: 'root' })
 export class StorefrontCarritoService {
+  private readonly scope = inject(StorefrontVerifiedScope,{optional:true});
   private readonly document = inject(DOCUMENT);
 
   private readonly _items = signal<ItemCarrito[]>([]);
@@ -145,7 +148,8 @@ export class StorefrontCarritoService {
   }
 
   private clave(empresaId: number, utilizarDatosBaseDatos: boolean): string {
-    return `storefront:carrito:v2:${empresaId}:${utilizarDatosBaseDatos ? 'bd' : 'demo'}`;
+    const legacy=`storefront:carrito:v2:${empresaId}:${utilizarDatosBaseDatos ? 'bd' : 'demo'}`;
+    return this.scope ? this.scope.storageKey(`storefront:carrito:v3:${utilizarDatosBaseDatos ? 'bd' : 'demo'}`) : legacy;
   }
 
   private leer(clave: string): unknown {

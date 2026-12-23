@@ -473,8 +473,44 @@ app.UseAuthentication(); app.UseAuthorization();
 // never from a request's company selector. Ambiguous resolution fails closed.
 app.Use(async (context, next) =>
 {
+    if (PublicStoreAddressBinding.Requested(context.Request))
+    {
+        var db = context.RequestServices.GetRequiredService<AppDbContext>();
+        var direccion = db.CommercialReadEmpresaId.HasValue
+            ? null
+            : await PublicStoreAddressBinding.ResolveAsync(context,
+                context.RequestServices.GetRequiredService<TiendaDireccionResolver>(), context.RequestAborted);
+        if (direccion is null)
+        {
+            context.Response.Headers["Cache-Control"] = "private, no-store, max-age=0";
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        // Resolver revalidates published status and custom-domain verification
+        // every request. The two markers provide tenant cache/read and narrow
+        // public checkout/account authority; neither grants ERP authorization.
+        context.Items[AppDbContext.PublicStoreRegistryTenantItemKey] = direccion.EmpresaId;
+        context.Items[AppDbContext.PublicStoreTenantItemKey] = direccion.EmpresaId;
+        context.Response.Headers["Cache-Control"] = "private, no-store, max-age=0";
+        try { await next(); }
+        finally
+        {
+            context.Items.Remove(AppDbContext.PublicStoreRegistryTenantItemKey);
+            context.Items.Remove(AppDbContext.PublicStoreTenantItemKey);
+        }
+        return;
+    }
     if (context.Request.Path.StartsWithSegments("/tienda"))
     {
+        // Deployed QA must never fall back to the historical global storefront.
+        // Legacy HTTP redirects are attributed at the public edge; direct API
+        // requests without verified address authority fail closed.
+        if (isRender && app.Environment.IsStaging())
+        {
+            context.Response.Headers["Cache-Control"] = "private, no-store, max-age=0";
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
         var resolver = context.RequestServices.GetRequiredService<IPublicStoreTenantKeyProvider>();
         var key = await resolver.GetTenantKeyAsync(context.RequestAborted);
         if (key.StartsWith("empresa:", StringComparison.Ordinal) &&
@@ -502,6 +538,9 @@ if (isRender && app.Environment.IsStaging())
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var applied = await db.Database.GetAppliedMigrationsAsync();
+    if (!applied.Contains(CanonicalMySqlPhysicalContract.StorefrontAccountMigrationId))
+        throw new InvalidOperationException("QA requires the authorized storefront account tenant migration.");
+    await CanonicalMySqlPhysicalContract.VerifyStorefrontAccountsAsync(db);
     if (!applied.Contains(QaAccountingOwnershipV11.MigrationId))
         throw new InvalidOperationException("V11 requires the authorized QA schema application before deployment.");
     await QaAccountingOwnershipV11.VerifyPhysicalAsync(db);

@@ -40,7 +40,7 @@ import { StorefrontFeedbackComponent } from './storefront-feedback.component';
 import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { StorefrontPreviewComponent } from './storefront-preview.component';
 import { STOREFRONT_CONFIG } from './storefront.config';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontSeoService } from './storefront-seo.service';
 import { StorefrontService } from './storefront.service';
 import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.visual';
@@ -65,6 +65,7 @@ const RETORNO_CATALOGO_STORAGE = 'storefront:retorno-catalogo:v1';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontProductoComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   private readonly servicio = inject(StorefrontService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -179,11 +180,11 @@ export class StorefrontProductoComponent implements OnInit {
   });
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    ofertas: STOREFRONT_PATHS.ofertas,
-    categorias: STOREFRONT_PATHS.categorias,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    ofertas: this.paths.ofertas,
+    categorias: this.paths.categorias,
+    contacto: `${this.paths.inicio}#contacto`
   } as const;
 
   private cargaProducto?: Subscription;
@@ -223,21 +224,21 @@ export class StorefrontProductoComponent implements OnInit {
   actualizarBusqueda(texto: string): void { this.busqueda.set(texto.slice(0, 180)); }
   buscar(): void {
     const q = this.busqueda().trim();
-    void this.router.navigate(['/tienda/productos'], { queryParams: q ? { q } : {} });
+    void this.router.navigate([this.paths.productos], { queryParams: q ? { q } : {} });
   }
   seleccionarCategoria(nombre: string): void {
-    if (!nombre) { void this.router.navigate(['/tienda/productos']); return; }
+    if (!nombre) { void this.router.navigate([this.paths.productos]); return; }
     const categoria = this.categorias().find(item => item.nombre === nombre);
-    void this.router.navigate(['/tienda/productos'], { queryParams: categoria ? { categoria: categoria.slug } : {} });
+    void this.router.navigate([this.paths.productos], { queryParams: categoria ? { categoria: categoria.slug } : {} });
   }
-  abrirCarrito(): void { void this.router.navigateByUrl(STOREFRONT_PATHS.carrito); }
+  abrirCarrito(): void { void this.router.navigateByUrl(this.paths.carrito); }
   volverAlOrigen(): void {
     const view = this.document.defaultView;
     const retorno = this.retornoCatalogo;
 
     if (retorno) {
       try {
-        view?.sessionStorage.setItem(RETORNO_CATALOGO_STORAGE, JSON.stringify(retorno));
+        view?.sessionStorage.setItem(this.paths.key(RETORNO_CATALOGO_STORAGE), JSON.stringify(retorno));
       } catch {
         // El state del Router conserva el contexto si sessionStorage no esta disponible.
       }
@@ -251,7 +252,7 @@ export class StorefrontProductoComponent implements OnInit {
       view.history.back();
       return;
     }
-    void this.router.navigateByUrl(STOREFRONT_PATHS.productos);
+    void this.router.navigateByUrl(this.paths.productos);
   }
   alternarFavorito(): void {
     const producto = this.producto();
@@ -262,7 +263,7 @@ export class StorefrontProductoComponent implements OnInit {
     }
     if (!this.cuentaCliente.autenticado()) {
       this.aviso.set('Inicia sesión en Mi cuenta para guardar favoritos.');
-      void this.router.navigateByUrl(STOREFRONT_PATHS.cuenta);
+      void this.router.navigate([this.paths.cuenta], {queryParams:{retorno:this.paths.retornoSeguro(this.router.url)}});
       return;
     }
 
@@ -412,10 +413,10 @@ export class StorefrontProductoComponent implements OnInit {
     const producto = this.producto();
     return producto ? precioVenta(producto, modelo) : modelo.precio;
   }
-  rutaProducto(producto: ProductoTienda): string { return producto.slug ? STOREFRONT_PATHS.producto(producto.slug) : STOREFRONT_PATHS.productos; }
+  rutaProducto(producto: ProductoTienda): string { return producto.slug ? this.paths.producto(producto.slug) : this.paths.productos; }
   rutaCategoria(): string {
     const categoria = this.categoriaProducto();
-    return categoria ? STOREFRONT_PATHS.categoria(categoria.slug) : STOREFRONT_PATHS.categorias;
+    return categoria ? this.paths.categoria(categoria.slug) : this.paths.categorias;
   }
   imagenRelacionado(producto: ProductoTienda): string {
     const modelo = producto.modelos.find(item => item.disponible) || producto.modelos[0];
@@ -429,7 +430,7 @@ export class StorefrontProductoComponent implements OnInit {
     const view = this.document.defaultView;
     const producto = this.producto();
     if (!view || !producto?.slug) return '';
-    try { return new URL(STOREFRONT_PATHS.producto(producto.slug), view.location.origin).toString(); }
+    try { return new URL(this.paths.producto(producto.slug), view.location.origin).toString(); }
     catch { return ''; }
   }
 
@@ -501,7 +502,7 @@ export class StorefrontProductoComponent implements OnInit {
       const extras = this.retornoCatalogo
         ? { replaceUrl: true, state: { storefrontReturn: this.retornoCatalogo } }
         : { replaceUrl: true };
-      void this.router.navigateByUrl(STOREFRONT_PATHS.producto(producto.slug), extras);
+      void this.router.navigateByUrl(this.paths.producto(producto.slug), extras);
     }
   }
   private sincronizarFavorito(): void {
@@ -599,7 +600,7 @@ export class StorefrontProductoComponent implements OnInit {
     let valor = estadoNavegacion?.['storefrontReturn'];
     if (!valor || typeof valor !== 'object') {
       try {
-        const persistido = view?.sessionStorage.getItem(RETORNO_CATALOGO_STORAGE);
+        const persistido = view?.sessionStorage.getItem(this.paths.key(RETORNO_CATALOGO_STORAGE));
         valor = persistido ? JSON.parse(persistido) as unknown : null;
       } catch {
         valor = null;
@@ -611,7 +612,7 @@ export class StorefrontProductoComponent implements OnInit {
     const scrollY = typeof estado['scrollY'] === 'number' && Number.isFinite(estado['scrollY']) ? estado['scrollY'] : 0;
     const productoId = typeof estado['productoId'] === 'number' && Number.isSafeInteger(estado['productoId'])
       ? estado['productoId'] : 0;
-    if (!url.startsWith('/tienda') || url.startsWith('//') || productoId <= 0) return null;
+    if (!this.paths.pertenece(url) || url.startsWith('//') || productoId <= 0) return null;
 
     const modelosActivos: Record<number, string> = {};
     const modelos = estado['modelosActivos'];
@@ -637,7 +638,7 @@ export class StorefrontProductoComponent implements OnInit {
     if (!this.document.referrer) return false;
     try {
       const referente = new URL(this.document.referrer);
-      return referente.origin === view.location.origin && referente.pathname.startsWith('/tienda');
+      return referente.origin === view.location.origin && this.paths.pertenece(referente.pathname);
     } catch {
       return false;
     }

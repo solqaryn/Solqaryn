@@ -125,7 +125,7 @@
               <article>
                 <div><strong>{{ producto.nombre }}</strong><p>{{ producto.categoria }}</p></div>
                 <div class="favorite-actions">
-                  <a [routerLink]="['/tienda/producto', producto.slug]">Ver producto</a>
+                  <a [routerLink]="paths.producto(producto.slug)">Ver producto</a>
                   <button type="button" [disabled]="procesando()" (click)="quitarFavorito(producto.id)">Quitar</button>
                 </div>
               </article>

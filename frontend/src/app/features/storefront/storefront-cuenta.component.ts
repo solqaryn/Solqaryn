@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, concatMap, forkJoin, from, map, switchMap, takeUntil, toArray } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
@@ -10,7 +10,7 @@ import { StorefrontCarritoService } from './storefront-carrito.service';
 import { StorefrontCuentaService } from './storefront-cuenta.service';
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { EstadoConsultaPublica, TiendaDireccionCliente, TiendaNotificacionPedido, TiendaPedidoCuenta, ProductoTienda } from './storefront.models';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontService } from './storefront.service';
 
 @Component({
@@ -22,8 +22,16 @@ import { StorefrontService } from './storefront.service';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontCuentaComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private regresarTrasAcceso(): boolean {
+    const retorno=this.paths.retornoSeguro(this.route.snapshot.queryParamMap.get('retorno'));
+    if (!retorno) return false;
+    void this.router.navigateByUrl(retorno,{replaceUrl:true});
+    return true;
+  }
   private readonly tienda = inject(StorefrontService);
   private readonly carrito = inject(StorefrontCarritoService);
   private readonly finSesion$ = new Subject<void>();
@@ -72,9 +80,9 @@ export class StorefrontCuentaComponent implements OnInit {
   });
 
   readonly enlaces = {
-    inicio: STOREFRONT_PATHS.inicio,
-    productos: STOREFRONT_PATHS.productos,
-    carrito: STOREFRONT_PATHS.carrito
+    inicio: this.paths.inicio,
+    productos: this.paths.productos,
+    carrito: this.paths.carrito
   } as const;
 
   ngOnInit(): void {
@@ -103,7 +111,7 @@ export class StorefrontCuentaComponent implements OnInit {
         this.procesando.set(false);
         this.loginForm.controls.clave.reset();
         this.aviso.set('Iniciaste sesión. Puedes seguir comprando.');
-        this.cargarPanel();
+        if (!this.regresarTrasAcceso()) this.cargarPanel();
       },
       error: error => this.fallar(error)
     });
@@ -120,7 +128,7 @@ export class StorefrontCuentaComponent implements OnInit {
         this.procesando.set(false);
         this.registroForm.controls.clave.reset();
         this.aviso.set('Cuenta creada. Puedes seguir comprando como invitado si lo prefieres.');
-        this.cargarPanel();
+        if (!this.regresarTrasAcceso()) this.cargarPanel();
       },
       error: error => this.fallar(error)
     });
@@ -270,7 +278,7 @@ export class StorefrontCuentaComponent implements OnInit {
     this.aviso.set(omitidas > 0
       ? 'Agregamos lo disponible al carrito. Algunos productos o cantidades cambiaron.'
       : 'Pedido agregado al carrito con precios y existencias vigentes.');
-    void this.router.navigateByUrl(STOREFRONT_PATHS.carrito);
+    void this.router.navigateByUrl(this.paths.carrito);
   }
 
   moneda(valor: number): string {

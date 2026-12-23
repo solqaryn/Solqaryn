@@ -26,7 +26,7 @@
         {{ identidad.config().encabezadoTexto || identidad.config().eslogan }}
       </span>
       <div class="utility-actions">
-        <a [routerLink]="'/tienda/cuenta'">Mi cuenta</a>
+        <a [routerLink]="paths.cuenta" [queryParams]="retornoCuenta ? {retorno: retornoCuenta} : null">Mi cuenta</a>
         <a [href]="enlaces.contacto">Atención y contacto</a>
       </div>
     </div>
@@ -125,7 +125,7 @@
       <a [routerLink]="enlaces.productos" (click)="cerrarMenuMovil(false)">Productos</a>
       <a [routerLink]="enlaces.ofertas" (click)="cerrarMenuMovil(false)">Ofertas</a>
       <a [routerLink]="enlaces.categorias" (click)="cerrarMenuMovil(false)">Categorías</a>
-      <a [routerLink]="'/tienda/cuenta'" (click)="cerrarMenuMovil(false)">Mi cuenta</a>
+      <a [routerLink]="paths.cuenta" [queryParams]="retornoCuenta ? {retorno: retornoCuenta} : null" (click)="cerrarMenuMovil(false)">Mi cuenta</a>
       <a [href]="enlaces.contacto" (click)="cerrarMenuMovil(false)">Contacto</a>
     </nav>
 

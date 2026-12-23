@@ -1,0 +1,88 @@
+import {DOCUMENT} from '@angular/common';
+import {HttpBackend,HttpClient,HttpErrorResponse} from '@angular/common/http';
+import {ChangeDetectionStrategy,Component,DestroyRef,inject,signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {ActivatedRoute} from '@angular/router';
+import {catchError,of} from 'rxjs';
+import {ThemeApplierService} from '../../services/theme-applier.service';
+import {StorefrontComponent} from './storefront.component';
+import {StorefrontProductosComponent} from './storefront-productos.component';
+import {StorefrontProductoComponent} from './storefront-producto.component';
+import {StorefrontCategoriasComponent} from './storefront-categorias.component';
+import {StorefrontCategoriaComponent} from './storefront-categoria.component';
+import {StorefrontCarritoComponent} from './storefront-carrito.component';
+import {StorefrontCheckoutComponent} from './storefront-checkout.component';
+import {StorefrontCuentaComponent} from './storefront-cuenta.component';
+import {StorefrontPedidoComponent} from './storefront-pedido.component';
+import {StorefrontIdentidadService} from './storefront-identidad.service';
+import {StorefrontCarritoService} from './storefront-carrito.service';
+import {StorefrontCuentaService} from './storefront-cuenta.service';
+import {StorefrontPedidoService} from './storefront-pedido.service';
+import {StorefrontService} from './storefront.service';
+import {StorefrontNavigationPaths} from './storefront.paths';
+import {StorefrontVerifiedScope} from './storefront-verified-scope';
+import {StorefrontSeoService} from './storefront-seo.service';
+import {TiendaBootstrapPublico} from './storefront.models';
+
+interface Publication {slug:string;basePath:string;portada:TiendaBootstrapPublico;}
+@Component({
+ selector:'app-storefront-journey',standalone:true,
+ imports:[StorefrontComponent,StorefrontProductosComponent,StorefrontProductoComponent,StorefrontCategoriasComponent,
+   StorefrontCategoriaComponent,StorefrontCarritoComponent,StorefrontCheckoutComponent,StorefrontCuentaComponent,StorefrontPedidoComponent],
+ providers:[StorefrontIdentidadService,StorefrontCarritoService,StorefrontCuentaService,StorefrontPedidoService,
+   StorefrontService,StorefrontNavigationPaths,StorefrontSeoService],
+ changeDetection:ChangeDetectionStrategy.OnPush,
+ template:`
+ @if (estado()==='lista') {
+   @switch (pagina) {
+    @case ('inicio') { <app-storefront /> }
+    @case ('productos') { <app-storefront-productos /> }
+    @case ('ofertas') { <app-storefront-productos /> }
+    @case ('producto') { <app-storefront-producto /> }
+    @case ('categorias') { <app-storefront-categorias /> }
+    @case ('categoria') { <app-storefront-categoria /> }
+    @case ('carrito') { <app-storefront-carrito /> }
+    @case ('checkout') { <app-storefront-checkout /> }
+    @case ('cuenta') { <app-storefront-cuenta /> }
+    @case ('pedido') { <app-storefront-pedido /> }
+   }
+ } @else {
+  <main id="contenido-principal" aria-live="polite">
+    @switch (estado()) {
+      @case ('cargando') { <h1>Cargando…</h1> }
+      @case ('no-encontrada') { <h1>Dirección no disponible</h1> }
+      @case ('error') { <h1>No pudimos cargar esta dirección</h1> }
+    }
+  </main>
+ }`
+})
+export class StorefrontJourneyComponent {
+ private readonly doc=inject(DOCUMENT);
+ private readonly destroy=inject(DestroyRef);
+ private readonly scope=inject(StorefrontVerifiedScope);
+ private readonly route=inject(ActivatedRoute);
+ private readonly identity=inject(StorefrontIdentidadService);
+ private readonly theme=inject(ThemeApplierService);
+ private readonly http=new HttpClient(inject(HttpBackend));
+ readonly pagina=this.route.snapshot.data['journeyPage'];
+ readonly estado=signal<'cargando'|'lista'|'no-encontrada'|'error'>('cargando');
+ constructor(){
+   this.scope.clear();
+   this.doc.title='Cargando…';
+   const ruta=this.doc.location.pathname;
+   this.destroy.onDestroy(()=>{this.scope.clear();this.doc.title='Dirección no disponible';});
+   this.http.get<Publication>('/servicio-publicacion-direccion',{params:{ruta}}).pipe(
+     catchError((err:HttpErrorResponse)=>{this.estado.set(err.status===404?'no-encontrada':'error');this.doc.title='Dirección no disponible';return of(null);}),
+     takeUntilDestroyed(this.destroy)
+   ).subscribe(publicacion=>{
+      if(!publicacion)return;
+      try {
+        this.scope.bind(publicacion.slug,publicacion.basePath,ruta);
+        this.identity.usarPublicacion(publicacion.portada);
+        this.theme.aplicar(publicacion.portada.tema);
+        this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';
+        this.estado.set('lista');
+      }catch{this.scope.clear();this.doc.title='Dirección no disponible';this.estado.set('error');}
+   });
+ }
+}

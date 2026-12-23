@@ -33,6 +33,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaNotaCreditoClientePhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await QaTesoreriaP5PhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await AdoptFreshIdentidadVisualAsync(db, cancellationToken);
+        await AdoptFreshPublicStoreAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -51,6 +52,61 @@ public static class CanonicalMySqlPhysicalContract
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
             new object[] { "20261222170500_QaIdentidadVisualEmpresa", "10.0.12" }, ct);
+    }
+
+    public const string StorefrontAccountMigrationId = "20261223133000_QaStorefrontCuentaTenant";
+
+    // EnsureCreated already creates P1/P3 tables from the current EF model.
+    // Adopt only an empty, exact fresh schema and add the supplementary physical FK.
+    private static async Task AdoptFreshPublicStoreAsync(AppDbContext db, CancellationToken ct)
+    {
+        var publications = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM TiendasPublicadas").SingleAsync(ct);
+        var accounts = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM TiendaCuentasCliente").SingleAsync(ct);
+        var publicationColumns = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='TiendasPublicadas'
+              AND COLUMN_NAME IN ('EmpresaId','Slug','Publicada','SubdominioHabilitado','DominioPropio','DesafioDns','DominioVerificadoUtc','DominioValidoHastaUtc','Principal','Version')
+            """).SingleAsync(ct);
+        if (publications != 0 || accounts != 0 || publicationColumns != 10)
+            throw new InvalidOperationException("QA storefront fresh bootstrap incompatible or nonempty.");
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE TiendaCuentasCliente ADD CONSTRAINT FK_TiendaCuentasCliente_Cliente_Empresa
+            FOREIGN KEY (EmpresaId,ClienteId) REFERENCES Clientes(EmpresaId,Id) ON DELETE RESTRICT
+            """,ct);
+        await VerifyStorefrontAccountsAsync(db, ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1}),({2},{1})",
+            new object[] {"20261223001500_QaTiendaPublicacion","10.0.12",StorefrontAccountMigrationId},ct);
+    }
+
+    public static async Task VerifyStorefrontAccountsAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        var column = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+             AND TABLE_NAME='TiendaCuentasCliente' AND COLUMN_NAME='EmpresaId' AND COLUMN_TYPE='int' AND IS_NULLABLE='NO'
+            """).SingleAsync(ct);
+        var keys = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+             AND TABLE_NAME='TiendaCuentasCliente' AND INDEX_NAME='UX_TiendaCuentasCliente_Empresa_Correo' AND NON_UNIQUE=0
+             AND ((SEQ_IN_INDEX=1 AND COLUMN_NAME='EmpresaId') OR (SEQ_IN_INDEX=2 AND COLUMN_NAME='CorreoNormalizado'))
+            """).SingleAsync(ct);
+        var legacy = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+             AND TABLE_NAME='TiendaCuentasCliente' AND INDEX_NAME='UX_TiendaCuentasCliente_Correo'
+            """).SingleAsync(ct);
+        var edge = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE()
+             AND TABLE_NAME='TiendaCuentasCliente' AND CONSTRAINT_NAME='FK_TiendaCuentasCliente_Cliente_Empresa'
+             AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Clientes'
+             AND ((ORDINAL_POSITION=1 AND COLUMN_NAME='EmpresaId' AND REFERENCED_COLUMN_NAME='EmpresaId')
+               OR (ORDINAL_POSITION=2 AND COLUMN_NAME='ClienteId' AND REFERENCED_COLUMN_NAME='Id'))
+            """).SingleAsync(ct);
+        var mismatch = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM TiendaCuentasCliente a LEFT JOIN Clientes c ON c.Id=a.ClienteId
+             WHERE c.Id IS NULL OR c.EmpresaId IS NULL OR c.EmpresaId<>a.EmpresaId
+            """).SingleAsync(ct);
+        if(column!=1||keys!=2||legacy!=0||edge!=2||mismatch!=0)
+            throw new InvalidOperationException("QA storefront tenant account physical contract failed.");
     }
 
     public static async Task VerifyAsync(

@@ -1,5 +1,9 @@
 # PROJECT_INDEX — Solqaryn
 
+## 2026-12-23 Honduras — QA P3 recorrido público
+
+[ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md): frontend/server/public-journey*, frontend/public-qa/api, StorefrontVerifiedScope, PublicStoreAddressBinding y QaStorefrontCuentaTenant. Pendientes CI y prueba LIVE.
+
 ## 2026-12-15 Honduras — Lote 49 CERTIFICADO; cierre integral 01–49
 
 **Dictamen vigente: 122/150 rutas CERTIFICADAS (81,33 %), 28 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–49: 49/49 CERTIFICADOS.**

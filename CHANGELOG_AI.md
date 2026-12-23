@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P3 candidato recorrido público
+
+Rutas sin /tienda, transporte público de operaciones cerradas, aislamiento de cuenta/carrito/recibos y migración de correo por empresa. Ensayo de copia QA aprobado; CI y verificación LIVE pendientes. Ver [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md).
+
 ## 2026-12-23 Honduras — QA P2 identidad de la pestaña
 
 - La portada pública toma el título de la empresa resuelta por el servidor en dominio, subdominio y slug. El estado de carga, rechazo y salida limpia la identidad anterior. Pruebas Chromium de dos empresas y rutas denegadas, sin modificar la API, DNS, permisos ni esquema.

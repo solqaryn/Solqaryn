@@ -22,7 +22,7 @@ import { crearCategoriasTiendaEjemplo, mapearCategoriaTienda } from './storefron
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { StorefrontFeedbackComponent } from './storefront-feedback.component';
 import { TiendaBootstrapPublico } from './storefront.models';
-import { STOREFRONT_PATHS } from './storefront.paths';
+import { StorefrontNavigationPaths } from './storefront.paths';
 import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.visual';
 
 @Component({
@@ -34,6 +34,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontComponent implements OnInit {
+  readonly paths = inject(StorefrontNavigationPaths);
   imagenCloudinary(url: string | null | undefined, width = 800): string {
     return cloudinaryResponsiveUrl(url, width);
   }
@@ -97,10 +98,10 @@ export class StorefrontComponent implements OnInit {
     return this.portadaPublicada() ? {
       productos: '#catalogo', categorias: '#categorias', carrito: '#catalogo', contacto: '#contacto'
     } : {
-    productos: STOREFRONT_PATHS.productos,
-    categorias: STOREFRONT_PATHS.categorias,
-    carrito: STOREFRONT_PATHS.carrito,
-    contacto: `${STOREFRONT_PATHS.inicio}#contacto`
+    productos: this.paths.productos,
+    categorias: this.paths.categorias,
+    carrito: this.paths.carrito,
+    contacto: `${this.paths.inicio}#contacto`
     };
   }
 
@@ -117,14 +118,14 @@ export class StorefrontComponent implements OnInit {
     }
     const query = this.route.snapshot.queryParamMap;
     if (query.get('carrito') === '1') {
-      void this.router.navigateByUrl(STOREFRONT_PATHS.carrito, { replaceUrl: true });
+      void this.router.navigateByUrl(this.paths.carrito, { replaceUrl: true });
       return;
     }
 
     const busquedaLegada = (query.get('q') || '').trim().slice(0, 180);
     const categoriaLegada = (query.get('categoria') || '').trim().slice(0, 180);
     if (busquedaLegada || categoriaLegada) {
-      void this.router.navigate([STOREFRONT_PATHS.productos], {
+      void this.router.navigate([this.paths.productos], {
         queryParams: {
           ...(busquedaLegada ? { q: busquedaLegada } : {}),
           ...(categoriaLegada ? { categoria: categoriaLegada } : {})
@@ -251,7 +252,7 @@ export class StorefrontComponent implements OnInit {
   buscarCatalogo(): void {
     if (this.portadaPublicada()) return;
     const texto = this.busqueda().trim();
-    void this.router.navigate([STOREFRONT_PATHS.productos], {
+    void this.router.navigate([this.paths.productos], {
       queryParams: texto ? { q: texto } : undefined
     });
   }
@@ -263,13 +264,13 @@ export class StorefrontComponent implements OnInit {
       this.aviso.set('La categoría seleccionada ya no está disponible.');
       return;
     }
-    void this.router.navigateByUrl(STOREFRONT_PATHS.categoria(categoria.slug));
+    void this.router.navigateByUrl(this.paths.categoria(categoria.slug));
   }
 
   abrirCategoria(categoria: CategoriaTienda): void {
     if (this.portadaPublicada()) return;
     if (!categoria.slug) return;
-    void this.router.navigateByUrl(STOREFRONT_PATHS.categoria(categoria.slug));
+    void this.router.navigateByUrl(this.paths.categoria(categoria.slug));
   }
 
   abrirDetalle(producto: ProductoTienda): void {
@@ -278,17 +279,17 @@ export class StorefrontComponent implements OnInit {
       this.aviso.set('Este producto todavía no tiene una URL pública disponible.');
       return;
     }
-    void this.router.navigateByUrl(STOREFRONT_PATHS.producto(producto.slug));
+    void this.router.navigateByUrl(this.paths.producto(producto.slug));
   }
 
   abrirProductos(): void {
     if (this.portadaPublicada()) return;
-    void this.router.navigateByUrl(STOREFRONT_PATHS.productos);
+    void this.router.navigateByUrl(this.paths.productos);
   }
 
   abrirCarrito(): void {
     if (this.portadaPublicada()) return;
-    void this.router.navigateByUrl(STOREFRONT_PATHS.carrito);
+    void this.router.navigateByUrl(this.paths.carrito);
   }
 
   textoCantidadCategoria(categoria: CategoriaTienda): string {

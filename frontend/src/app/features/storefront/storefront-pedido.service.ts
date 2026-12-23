@@ -2,11 +2,15 @@ import { DOCUMENT } from '@angular/common';
 import { Injectable, inject } from '@angular/core';
 import { ReciboPedidoPublico } from './storefront.models';
 
+import { StorefrontVerifiedScope } from './storefront-verified-scope';
+
 const PREFIJO = 'storefront:pedido:v1:';
 const MAX_VIGENCIA_MS = 2 * 60 * 60 * 1000;
 
 @Injectable({ providedIn: 'root' })
 export class StorefrontPedidoService {
+  private readonly scope = inject(StorefrontVerifiedScope,{optional:true});
+  private key(clave:string) { return this.scope ? this.scope.storageKey(clave) : clave; }
   private readonly document = inject(DOCUMENT);
 
   guardar(recibo: ReciboPedidoPublico): void {
@@ -28,7 +32,7 @@ export class StorefrontPedidoService {
     };
 
     try {
-      this.document.defaultView?.sessionStorage.setItem(`${PREFIJO}${referencia}`, JSON.stringify(seguro));
+      this.document.defaultView?.sessionStorage.setItem(this.key(`${PREFIJO}${referencia}`), JSON.stringify(seguro));
     } catch {
       // El recibo es una comodidad de UX; nunca bloquea el canal de compra.
     }
@@ -39,7 +43,7 @@ export class StorefrontPedidoService {
     if (!segura) return null;
     try {
       const storage = this.document.defaultView?.sessionStorage;
-      const clave = `${PREFIJO}${segura}`;
+      const clave = this.key(`${PREFIJO}${segura}`);
       const raw = storage?.getItem(clave);
       if (!raw) return null;
       const recibo = JSON.parse(raw) as ReciboPedidoPublico;
@@ -70,9 +74,10 @@ export class StorefrontPedidoService {
   async claveParaSolicitud(solicitud: unknown): Promise<{ clave: string; registro: string }> {
     const ventana = this.document.defaultView;
     if (!ventana?.crypto?.subtle) throw new Error('No se pudo preparar una solicitud segura.');
+    const prefijo = this.key('storefront:checkout:solicitud:v1:');
     const bytes = await ventana.crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(solicitud)));
     const hash = Array.from(new Uint8Array(bytes), v => v.toString(16).padStart(2, '0')).join('');
-    const registro = `storefront:checkout:solicitud:v1:${hash}`;
+    const registro = prefijo+hash;
     const storage = ventana.sessionStorage;
     let clave = storage.getItem(registro);
     if (!clave || !/^[a-f0-9]{64}$/.test(clave)) {
@@ -87,12 +92,12 @@ export class StorefrontPedidoService {
       throw new Error('Acceso al pedido inválido.');
     const storage = this.document.defaultView?.sessionStorage;
     if (!storage) throw new Error('No se pudo conservar el acceso al pedido.');
-    storage.setItem(`storefront:checkout:acceso:v1:${id}`, clave);
+    storage.setItem(this.key(`storefront:checkout:acceso:v1:${id}`), clave);
   }
 
   accesoPedido(id: number): string | undefined {
     try {
-      const clave = this.document.defaultView?.sessionStorage.getItem(`storefront:checkout:acceso:v1:${id}`);
+      const clave = this.document.defaultView?.sessionStorage.getItem(this.key(`storefront:checkout:acceso:v1:${id}`));
       return clave && /^[a-f0-9]{64}$/.test(clave) ? clave : undefined;
     } catch { return undefined; }
   }

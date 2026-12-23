@@ -47,6 +47,13 @@ public sealed class TiendaController : ControllerBase
     [PublicHttpCache(PublicHttpCacheProfile.Bootstrap)]
     public async Task<IActionResult> GetBootstrap()
     {
+        if (HttpContext is { } contexto && contexto.Items.TryGetValue(
+            Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey, out var registrado) &&
+            registrado is int empresaId)
+        {
+            var portada = await _bootstrapService.ObtenerPublicacionAsync(empresaId, contexto.RequestAborted);
+            return portada is null ? NotFound() : Ok(ApiResponse<TiendaBootstrapDto>.Ok(portada));
+        }
         var bootstrap = await _bootstrapService.ObtenerAsync(HttpContext?.RequestAborted ?? CancellationToken.None);
         return Ok(ApiResponse<TiendaBootstrapDto>.Ok(bootstrap));
     }

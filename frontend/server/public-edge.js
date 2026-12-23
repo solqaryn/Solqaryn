@@ -5,17 +5,10 @@ const { resolvePublication } = require('./storefront-publication');
 const ROOT = 'solqarynqa.cloud';
 const BINDING = Object.freeze({environment:'QA',publicOrigin:`https://${ROOT}`,apiUpstream:'https://solqaryn.onrender.com',seoIndexingEnabled:false});
 const ENDPOINT = '/servicio-publicacion-direccion';
-const RESERVED = new Set(['api','admin','login','dashboard','tienda','tiendas','assets','robots.txt','sitemap.xml','configuracion','usuarios','roles','health','www','mx-qa']);
-function allowed(req, path, customHosts) {
-  const host = req.headers?.host;
-  if (typeof host !== 'string' || host !== host.toLowerCase() || typeof path !== 'string' || !/^\/(?:[a-z0-9-]{0,63}\/?$)/.test(path)) return null;
-  const part = path.slice(1).replace(/\/$/,'');
-  if (RESERVED.has(part)) return null;
-  const match = classifyStorefrontAddress({host,pathname:path},{platformHost:ROOT,subdomainRoot:ROOT});
-  if (!match || (match.slug && RESERVED.has(match.slug))) return null;
-  if (match.mode !== 'slug' && path !== '/') return null;
-  if (match.mode === 'custom' && !customHosts.has(match.host)) return null;
-  return match;
+const {classifyJourney} = require('./public-journey');
+function allowed(req,path,customHosts) {
+  const match=classifyJourney({host:req.headers?.host,pathname:path},{customHosts:[...customHosts]});
+  return match&&!match.legacy?match:null;
 }
 async function dispatch(req, options = {}) {
   const customHosts = new Set(options.customHosts || []);
