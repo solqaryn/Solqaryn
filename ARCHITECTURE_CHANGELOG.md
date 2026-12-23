@@ -2,7 +2,7 @@
 
 ## QA P5 — 2026-12-23 Honduras
 
-Candidato acceso único y frontera de sesión personal por empresa. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md).
+Acceso único y frontera de sesión personal por empresa aprobados en LIVE QA (4 recorridos); cierre administrativo pendiente de confirmar retiro de secretos de ensayo. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md).
 
 ## QA P4 — 2026-12-23 Honduras
 

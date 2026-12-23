@@ -1,8 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
-## 2026-12-23 Honduras — QA P5 candidato
+## 2026-12-23 Honduras — QA P5 certificado funcionalmente
 
-Entrada de empresa unificada; ticket opaco de un uso entre proyecto público y administrativo, JWT vinculado a empresa y RBAC vigente. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md). Sin migración.
+Entrada de empresa unificada; ticket opaco de un uso entre proyecto público y administrativo, JWT vinculado a empresa y RBAC vigente. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md). Sin migración. [Acta P5](docs/evidencias/QA_TIENDA_DIRECCION_P5_CIERRE_2026-12-23.md).
 
 ## 2026-12-23 Honduras — QA P4 certificado
 

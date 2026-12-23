@@ -2,7 +2,7 @@
 
 ## 2026-12-23 Honduras — QA P5 acceso único
 
-- Candidato portal público y ERP con entrega opaca de un uso, identidad inequívoca, pertenencia por dirección y rol vigente. Sin DDL; [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md).
+- Certificación funcional LIVE QA: portal público y ERP con entrega opaca de un uso, identidad inequívoca, pertenencia por dirección y rol vigente. Sin DDL; [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md).
 
 ## 2026-12-23 Honduras — QA P4 certificado conexión ERP
 

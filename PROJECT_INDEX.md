@@ -1,6 +1,6 @@
 # PROJECT_INDEX — Solqaryn
 
-- [QA P5: acceso por dirección y rol efectivo](docs/adr/QA_TIENDA_DIRECCION_P5.md), candidato pendiente de validación.
+- [QA P5: acceso por dirección y rol efectivo](docs/adr/QA_TIENDA_DIRECCION_P5.md), certificado funcionalmente en QA; [acta P5](docs/evidencias/QA_TIENDA_DIRECCION_P5_CIERRE_2026-12-23.md).
 
 - [QA P4: conexión pública con el ERP](docs/adr/QA_TIENDA_DIRECCION_P4.md), certificado en QA; [acta P4](docs/evidencias/QA_TIENDA_DIRECCION_P4_CIERRE_2026-12-23.md).
 
