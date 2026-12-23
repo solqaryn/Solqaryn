@@ -1,0 +1,42 @@
+name: QA - P6 revalidación navegador y paquete
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-directorio-p6-frontend.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-public-directorio-p6
+  cancel-in-progress: false
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4f5466c311a703255628fb9211741bff9279a804'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm audit --audit-level=moderate
+          node --test public-qa/test/*.test.js
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/p6-directory-browser.cjs
+          node public-qa/test/public-browser.cjs
+          node public-qa/test/public-journey-browser.cjs
+          npm run test:unit -- --include=src/app/features/storefront/storefront-catalog-chrome.spec.ts --include=src/app/features/storefront/storefront-categorias.catalog.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/core/auth/login-concurrency.spec.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-p6-public-package
+          path: frontend/dist/public-qa-deployment
+          retention-days: 14
