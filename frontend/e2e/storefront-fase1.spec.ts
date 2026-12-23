@@ -19,7 +19,14 @@ const empresaBase = {
   formatoFecha: 'dd/MM/yyyy'
 };
 
-async function prepararTienda(page: Page, whatsApp = '9876-5432'): Promise<void> {
+async function prepararTienda(page: Page, whatsApp = '9876-5432', bootstrapVerificado = true): Promise<void> {
+  // P4: un contacto público sólo se acredita mediante el bootstrap de la empresa.
+  await page.route('http://localhost:5005/tienda/bootstrap', route => route.fulfill({
+    status: bootstrapVerificado ? 200 : 503,
+    contentType: 'application/json',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify(bootstrapVerificado ? { success: true, data: { identidad: { ...empresaBase, whatsApp }, tema: {}, categorias: [], destacados: [] } } : { success: false })
+  }));
   await page.route('http://localhost:5005/empresa-configuracion/publica', async route => {
     await route.fulfill({
       status: 200,
@@ -265,7 +272,7 @@ test.describe('Storefront Fase 1 — navegación y header', () => {
 
     // El selector de modo pertenece al home comercial, no al catálogo independiente.
     await page.goto('/tienda');
-    await expect(page.getByRole('heading', { name: /Todo lo que buscas/i })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Laptop Pro 14', exact: true })).toBeVisible();
     await page.locator('.preview-panel select').selectOption('tarjeta');
     header = page.locator('app-storefront-header');
     toggle = header.getByRole('button', { name: 'Abrir navegación' });
@@ -300,4 +307,11 @@ test.describe('Storefront Fase 1 — navegación y header', () => {
     const header = page.locator('app-storefront-header');
     await expect(header.getByRole('link', { name: 'Contactar por WhatsApp' })).toHaveCount(0);
   });
+  test('sin bootstrap verificado el contacto legacy no autoriza WhatsApp', async ({ page }) => {
+    await prepararTienda(page, '9876-5432', false);
+    const header = page.locator('app-storefront-header');
+    await expect(header.getByText('Storefront Audit', { exact: true }).first()).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Contactar por WhatsApp' })).toHaveCount(0);
+  });
+
 });

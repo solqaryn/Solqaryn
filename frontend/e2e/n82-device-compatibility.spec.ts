@@ -51,7 +51,7 @@ test.describe('N8.2 — compatibilidad explícita por perfil de dispositivo', ()
         await page.goto('/tienda');
 
         await expect(page.locator('.storefront')).toBeVisible();
-        await expect(page.getByRole('heading', { name: /Todo lo que buscas/i })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: 'Laptop Pro 14', exact: true })).toBeVisible();
 
         const layout = await page.evaluate(() => ({
           viewportWidth: window.innerWidth,

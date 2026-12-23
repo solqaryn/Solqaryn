@@ -127,7 +127,7 @@ test.describe('Storefront Fase 5 — carrito global y persistente', () => {
     await limpiarCarritos(page);
     await page.reload();
 
-    await expect(page.getByRole('heading', { name: /Todo lo que buscas/i })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Laptop Pro 14', exact: true })).toBeVisible();
     await expect(page.locator('dialog.cart-dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Pedir por WhatsApp' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Continuar con tarjeta' })).toHaveCount(0);

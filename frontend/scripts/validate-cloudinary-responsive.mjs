@@ -35,7 +35,7 @@ expect(detalle.includes('fetchpriority="high"'), 'imagen LCP de detalle debe con
 expect(detalle.includes('[attr.srcset]="srcsetCloudinary(imagenActual())"'), 'imagen principal de detalle debe usar srcset');
 expect(detalle.includes('sizes="96px"'), 'miniaturas deben declarar sizes');
 expect(detalle.includes('loading="lazy"') && detalle.includes('decoding="async"'), 'contenido no crítico debe conservar lazy + async');
-expect(home.includes('[attr.srcset]="srcsetCloudinary(fotos(destacado)[0])"'), 'home LCP debe usar srcset');
+expect(home.includes('[attr.srcset]="srcsetCloudinary(foto)"'), 'home LCP debe usar srcset');
 expect(home.includes('fetchpriority="high"'), 'home debe conservar prioridad alta sólo en su LCP');
 expect(categoria.includes('[attr.srcset]="srcsetCloudinary(imagen)"'), 'categoría debe usar srcset');
 expect(carrito.includes('[attr.srcset]="srcsetCloudinary(item.imagen)"'), 'carrito debe usar srcset');

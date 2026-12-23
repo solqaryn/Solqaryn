@@ -42,70 +42,29 @@
       <p class="container demo-note"><strong>Modo demostración:</strong> categorías, productos, precios e ilustraciones son ejemplos. No se envían pedidos ni se realizan cobros.</p>
     }
 
-    <section class="container hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">{{ identidad.config().eslogan || 'MÁS CERCA DE TI' }}</p>
-        <h1 id="hero-title">Todo lo que buscas,<br><span>sin complicar la compra.</span></h1>
-        <p>Entra al catálogo, explora categorías y continúa tu compra desde un carrito único. Cada producto conserva su propia página pública y su disponibilidad vigente.</p>
-        <div class="hero-actions">
-          <a class="button primary" [href]="enlaces.productos">Explorar productos <app-store-icon nombre="flecha" /></a>
-          <a class="button ghost" [href]="enlaces.categorias">Ver categorías</a>
+    @if (destacadoPrincipal(); as destacado) {
+      <section id="catalogo" class="container hero" aria-labelledby="hero-title">
+        <div class="hero-visual">
+          @if (fotoDestacada(); as foto) {
+            <img [src]="imagenCloudinary(foto, 640)" [attr.srcset]="srcsetCloudinary(foto)" sizes="(max-width: 600px) 46vw, 300px" [alt]="destacado.nombre" width="640" height="480" decoding="async" fetchpriority="high" (error)="errorImagen(foto)">
+          } @else {
+            <span class="hero-image-unavailable" role="img" [attr.aria-label]="'Imagen no disponible: ' + destacado.nombre">Sin imagen disponible</span>
+          }
         </div>
-        <div class="hero-points" aria-label="Características comerciales">
-          <span><app-store-icon nombre="check" /> Catálogo independiente</span>
-          <span><app-store-icon nombre="check" /> Carrito único</span>
-          <span><app-store-icon nombre="check" /> Compra configurable</span>
+        <div class="hero-copy">
+          <p class="eyebrow">Producto destacado</p>
+          <h1 id="hero-title">{{ destacado.nombre }}</h1>
+          <p class="hero-price">{{ moneda(precioDestacado(destacado)) }}</p>
+          <button type="button" class="button primary" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)">Ver producto <app-store-icon nombre="flecha" /></button>
         </div>
-      </div>
+      </section>
+    } @else {
+      <h1 class="sr-only">{{ identidad.config().nombreComercial || 'Empresa' }}</h1>
+    }
 
-      <div class="hero-visual" aria-label="Selección de productos">
-        @if (destacadoPrincipal(); as destacado) {
-          <button type="button" class="hero-product" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)" [attr.aria-label]="'Ver ' + destacado.nombre">
-            @if (imagenValida(fotos(destacado)[0])) {
-              <img [src]="imagenCloudinary(fotos(destacado)[0], 800)" [attr.srcset]="srcsetCloudinary(fotos(destacado)[0])" sizes="(max-width: 900px) 92vw, 560px" [alt]="destacado.nombre" width="800" height="600" decoding="async" fetchpriority="high" (error)="errorImagen(fotos(destacado)[0])">
-            } @else {
-              <app-store-art [tipo]="destacado.ilustracion || 'paquete'" />
-            }
-          </button>
-          <div class="hero-card">
-            <small>{{ utilizarDatosBaseDatos() ? 'Producto destacado' : 'Destacado en demostración' }}</small>
-            <strong>{{ destacado.nombre }}</strong>
-            <span>Desde {{ moneda(destacado.precio) }}</span>
-          </div>
-        } @else {
-          <div class="hero-placeholder" aria-hidden="true"><app-store-art tipo="paquete" /></div>
-          <div class="hero-card">
-            <small>Catálogo público</small>
-            <strong>Explora productos disponibles</strong>
-            <a [href]="enlaces.productos">Abrir catálogo</a>
-          </div>
-        }
-      </div>
-
-      <aside class="hero-checkout" aria-label="Opciones de compra">
-        <span class="eyebrow">COMPRA A TU MANERA</span>
-        <h2>Un solo carrito.<br>Un flujo claro.</h2>
-        <p>Revisa tu selección en el carrito y continúa únicamente por los canales habilitados por la empresa.</p>
-        @if (permiteWhatsapp()) {
-          <div class="method"><app-store-icon nombre="chat" /><span><strong>WhatsApp</strong><small>Canal disponible cuando existe un número válido</small></span></div>
-        }
-        @if (permiteTarjeta()) {
-          <div class="method"><app-store-icon nombre="tarjeta" /><span><strong>Pago con tarjeta</strong><small>{{ tarjetaConfigurada ? 'Integración segura configurada' : 'No disponible hasta configurar el endpoint seguro' }}</small></span></div>
-        }
-        @if (!portadaPublicada()) { <button type="button" class="text-link" (click)="abrirCarrito()">Abrir carrito <app-store-icon nombre="flecha" /></button> }
-      </aside>
-    </section>
-
-    <section class="container benefits" aria-label="Cómo comprar">
-      <div><app-store-icon nombre="buscar" /><span><strong>Busca en el catálogo</strong><small>La búsqueda abre la página completa de productos</small></span></div>
-      <div><app-store-icon nombre="rejilla" /><span><strong>Explora categorías</strong><small>Cada categoría conserva una URL pública propia</small></span></div>
-      <div><app-store-icon nombre="bolsa" /><span><strong>Continúa en tu carrito</strong><small>La selección se valida antes de cerrar la compra</small></span></div>
-    </section>
-
-    @defer (on idle) {
     <section id="categorias" class="container categories-section" aria-labelledby="categories-title" [attr.aria-busy]="estadoCategorias() === 'loading'">
       <div class="section-head">
-        <div><p class="eyebrow">EXPLORA POR CATEGORÍA</p><h2 id="categories-title">Encuentra una ruta rápida a lo que necesitas</h2></div>
+        <div><h2 id="categories-title">Categorías</h2></div>
         <a class="text-link" [href]="enlaces.categorias">Ver todas <app-store-icon nombre="flecha" /></a>
       </div>
 
@@ -138,68 +97,23 @@
       }
     </section>
 
-    <section id="catalogo" class="container featured-section" aria-labelledby="featured-title" [attr.aria-busy]="estadoDestacados() === 'loading'">
-      <div class="section-head">
-        <div><p class="eyebrow">SELECCIÓN DE PRODUCTOS</p><h2 id="featured-title">Productos destacados</h2></div>
-        <a class="text-link" [href]="enlaces.productos">Ver catálogo completo <app-store-icon nombre="flecha" /></a>
-      </div>
-
-      @if (estadoDestacados() === 'loading') {
-        <div class="featured-grid" aria-hidden="true">
-          @for (n of [1,2,3,4]; track n) { <div class="product-skeleton"><span></span><i></i><i></i><i></i></div> }
-        </div>
-        <p class="sr-only" role="status" aria-live="polite">Cargando productos destacados…</p>
-      } @else if (estadoDestacados() === 'error') {
-        <div class="empty" role="alert"><app-store-icon nombre="envio" /><h3>No pudimos cargar los destacados</h3><p>{{ errorDestacados() }}</p><button type="button" class="button primary" (click)="cargarDestacados()">Intentar de nuevo</button></div>
-      } @else if (estadoDestacados() === 'empty') {
-        <div class="featured-empty">
-          <div><app-store-icon nombre="sol" /><span><strong>Aún no hay productos marcados como destacados</strong><small>El home no elige productos arbitrarios ni convierte datos reales en ejemplos.</small></span></div>
-          <a class="button primary" [href]="enlaces.productos">Explorar todos los productos</a>
-        </div>
-      } @else {
-        <div class="featured-grid">
-          @for (producto of destacados(); track producto.id) {
-            @let modelo = modeloSeleccionado(producto);
-            <article class="featured-card">
-              <button type="button" class="featured-media" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(producto)" [attr.aria-label]="'Ver ' + producto.nombre">
-                <span class="featured-badge">Destacado</span>
-                @if (imagenValida(modelo.imagenes[0])) {
-                  <img [src]="imagenCloudinary(modelo.imagenes[0], 640)" [attr.srcset]="srcsetCloudinary(modelo.imagenes[0])" sizes="(max-width: 720px) 92vw, (max-width: 1180px) 44vw, 280px" [alt]="producto.nombre" width="800" height="600" loading="lazy" decoding="async" (error)="errorImagen(modelo.imagenes[0])">
-                } @else {
-                  <app-store-art [tipo]="producto.ilustracion || 'paquete'" />
-                }
-              </button>
-              <div class="featured-body">
-                <p>{{ producto.categoria }}</p>
-                <h3><button type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(producto)">{{ producto.nombre }}</button></h3>
-                <span>{{ producto.descripcion || modelo.nombre }}</span>
-                <div><small>{{ producto.modelos.length > 1 ? 'Desde' : 'Precio' }}</small><strong>{{ moneda(modelo.precio) }}</strong></div>
-              </div>
-            </article>
+    @if (!destacadoPrincipal()) {
+      <section id="catalogo" class="container featured-status" aria-label="Producto destacado" [attr.aria-busy]="estadoDestacados() === 'loading'">
+        @switch (estadoDestacados()) {
+          @case ('loading') { <p class="sr-only" role="status">Cargando producto destacado…</p> }
+          @case ('error') {
+            <div class="empty" role="alert"><h3>No pudimos cargar el destacado</h3><p>{{ errorDestacados() }}</p><button type="button" class="button primary" (click)="cargarDestacados()">Reintentar</button></div>
           }
-        </div>
-      }
-    </section>
+          @case ('empty') { <p class="sr-only" role="status">Aún no hay productos marcados como destacados</p> }
+        }
+      </section>
+    }
 
-    <section class="container purchase-path" aria-labelledby="purchase-path-title">
-      <div class="purchase-copy">
-        <p class="eyebrow">DE LA PORTADA AL PEDIDO</p>
-        <h2 id="purchase-path-title">Compra con pasos visibles y sin pantallas duplicadas.</h2>
-        <p>Explora el catálogo, revisa los detalles y agrega tus productos al carrito. Antes de continuar, comprobamos precios y existencias.</p>
-      </div>
-      <ol>
-        <li><span>01</span><strong>Explora</strong><small>Catálogo y categorías</small></li>
-        <li><span>02</span><strong>Elige</strong><small>Página real de producto</small></li>
-        <li><span>03</span><strong>Revisa</strong><small>Carrito global</small></li>
-        <li><span>04</span><strong>Continúa</strong><small>Verifica tu compra</small></li>
-      </ol>
-    </section>
-
+    @defer (on idle) {
+    @if (telefono() || identidad.config().correo || identidad.config().telefono) {
     <section class="container contact" id="contacto" aria-labelledby="contact-title">
       <div>
-        <p class="eyebrow">CONTACTO</p>
-        <h2 id="contact-title">¿Necesitas confirmar un detalle antes de comprar?</h2>
-        <p>Usa únicamente los canales públicos configurados por {{ identidad.config().nombreComercial }}.</p>
+        <h2 id="contact-title">Contacto</h2>
       </div>
       <div class="contact-actions">
         @if (telefono()) { <a class="button primary" [href]="enlaceWhatsapp()" target="_blank" rel="noopener noreferrer"><app-store-icon nombre="chat" /> WhatsApp</a> }
@@ -207,6 +121,9 @@
         @if (identidad.config().telefono) { <span>{{ identidad.config().telefono }}</span> }
       </div>
     </section>
+    } @else {
+      <p id="contacto" class="sr-only" role="status">Sin canales de contacto publicados</p>
+    }
     }
 
   </main>

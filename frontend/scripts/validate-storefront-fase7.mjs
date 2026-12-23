@@ -49,9 +49,9 @@ for (const debt of ['class="catalog-layout"', 'class="filters"', 'class="catalog
   expect(!homeHtml.includes(debt), `La portada no debe duplicar UI del catálogo: ${debt}.`);
 }
 expect(homeHtml.includes('categories-section'), 'La portada debe incluir acceso comercial a categorías.');
-expect(homeHtml.includes('id="catalogo" class="container featured-section"'), 'El ancla del catálogo de la portada solo debe identificar destacados, no duplicar el listado.');
-expect(homeHtml.includes('featured-section'), 'La portada debe reservar una sección de destacados.');
-expect(homeHtml.includes('purchase-path'), 'La portada debe explicar el recorrido de compra sin duplicar sus páginas.');
+expect(homeHtml.includes('id="catalogo" class="container hero"') && homeHtml.includes('@if (destacadoPrincipal(); as destacado)'), 'La portada debe mostrar un solo destacado real, sólo si existe.');
+expect(homeHtml.includes('fotoDestacada()') && homeHtml.includes('precioDestacado(destacado)') && homeHtml.includes('Ver producto'), 'El destacado real debe mostrar imagen, nombre, precio y una acción.');
+for (const removed of ['Todo lo que buscas','hero-placeholder','hero-checkout','purchase-path','class="container benefits"','featured-grid']) expect(!homeHtml.includes(removed), 'La portada compacta no debe mostrar bloques genéricos, duplicados ni un destacado ficticio: ' + removed);
 expect(homeHtml.includes('id="contacto"'), 'La portada debe conservar un punto de contacto público.');
 expect(homeHtml.includes('@for (categoria of categoriasPortada()'), 'La portada debe limitar la muestra de categorías.');
 expect(homeTs.includes('.filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))'), 'Los destacados deben respetar explícitamente la marca destacado.');
@@ -70,7 +70,8 @@ expect(adminProductModel.includes('esDestacado?: boolean'), 'El modelo administr
 expect(adminProductService.includes("formData.append('EsDestacado'"), 'El CRUD de productos debe enviar EsDestacado al backend.');
 expect(adminFormTs.includes('esDestacado: [false]') && adminFormTs.includes('p.esDestacado === true'), 'El formulario administrativo debe permitir editar la bandera de destacado.');
 expect(homeHtml.includes('Aún no hay productos marcados como destacados'), 'La fuente real sin destacados debe tener un estado comercial honesto.');
-expect(homeHtml.includes('El home no elige productos arbitrarios'), 'La UI debe dejar explícito que no fabrica destacados reales.');
+expect(homeHtml.indexOf('categories-section') < homeHtml.indexOf('featured-status') && homeHtml.includes('@if (!destacadoPrincipal())'), 'Sin destacado, las categorías aparecen directamente, antes del estado de destacados.');
+expect(homeTs.includes('.slice(0, 1)') && homeTs.includes('obtenerDestacados(1)'), 'La portada debe limitar la selección al primer producto marcado y no fabricar destacados.');
 
 expect(productTs.includes('filtrarProductos'), 'Los filtros deben permanecer en la página independiente de productos.');
 expect(productTs.includes('tamanoPagina = 12'), 'La paginación debe permanecer en el catálogo independiente.');

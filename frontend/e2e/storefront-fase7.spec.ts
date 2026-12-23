@@ -34,7 +34,7 @@ async function prepararEmpresa(page: Page): Promise<void> {
 async function abrirHome(page: Page): Promise<void> {
   await page.goto('/tienda');
   await expect(page.locator('.storefront')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Todo lo que buscas/i })).toBeVisible();
+  await expect(page.locator('main#contenido-principal h1')).toBeAttached();
 }
 
 async function activarBaseDatos(page: Page): Promise<void> {
@@ -45,38 +45,29 @@ async function activarBaseDatos(page: Page): Promise<void> {
 test.describe('Storefront Fase 7 — home comercial', () => {
   test.describe.configure({ retries: 0 });
 
-  test('QA visual: destacados verticales con ancho al 75 por ciento', async ({ page }) => {
+  test('QA visual: una portada compacta real sin duplicación, 16 anchos', async ({ page }) => {
     await prepararEmpresa(page);
     await abrirHome(page);
-    const card = page.locator('.featured-card').first();
-    await expect(card).toBeVisible();
-    for (const width of [320, 390, 768, 1366]) {
+    const hero = page.locator('.hero');
+    await expect(hero).toHaveCount(1);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Laptop Pro 14');
+    await expect(hero.locator('.hero-price')).toBeVisible();
+    await expect(hero.getByRole('button', { name: 'Ver producto' })).toBeVisible();
+    for (const width of [320,360,375,390,412,414,430,480,768,1024,1280,1366,1920,2048,2400,2560]) {
       await page.setViewportSize({ width, height: 900 });
-      const gridWidth = (await page.locator('.featured-grid').last().boundingBox())!.width;
-      const size = (await card.boundingBox())!;
-      const columns = width <= 380 ? 1 : width <= 1120 ? 2 : 4;
-      const gap = columns === 4 ? 18 : 10;
-      expect(Math.abs(size.width - (gridWidth - (columns - 1) * gap) / columns * .75)).toBeLessThanOrEqual(2);
-      expect(size.height).toBeGreaterThan(size.width);
-      const title = card.locator('h3 button');
-      const description = card.locator('.featured-body > span');
-      const price = card.locator('.featured-body > div strong');
-      for (const part of [title, description, price]) {
-        await expect(part).toBeVisible();
+      const frame = (await hero.boundingBox())!;
+      expect(frame.height, 'hero a ' + width).toBeLessThan(420);
+      for (const part of [hero.locator('h1'), hero.locator('.hero-price'), hero.getByRole('button', { name: 'Ver producto' }), hero.locator('.hero-visual')]) {
         const bounds = (await part.boundingBox())!;
-        expect(bounds.y + bounds.height).toBeLessThanOrEqual(size.y + size.height + 1);
-        expect(bounds.x + bounds.width).toBeLessThanOrEqual(size.x + size.width + 1);
+        expect(bounds.x).toBeGreaterThanOrEqual(frame.x - 1);
+        expect(bounds.x+bounds.width).toBeLessThanOrEqual(frame.x+frame.width+1);
+        expect(bounds.y+bounds.height).toBeLessThanOrEqual(frame.y+frame.height+1);
       }
-      const media = card.locator('.featured-media');
-      const art = media.locator('img, app-store-art').first();
-      const frame = (await media.boundingBox())!;
-      const image = (await art.boundingBox())!;
-      expect(image.width).toBeLessThanOrEqual(frame.width + 1);
-      expect(image.height).toBeLessThanOrEqual(frame.height + 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
     }
+    await expect(page.locator('.hero-placeholder,.hero-checkout,.benefits,.purchase-path,.featured-grid')).toHaveCount(0);
+    await expect(page.getByText('Todo lo que buscas', { exact: false })).toHaveCount(0);
   });
-
 
   test('bootstrap inicial consolida identidad, tema, categorías y destacados en una sola llamada', async ({ page }) => {
     const requests = {
@@ -149,13 +140,13 @@ test.describe('Storefront Fase 7 — home comercial', () => {
 
     await expect(page.locator('app-storefront-header .skip-link')).toHaveAttribute('href', '#contenido-principal');
     await expect(page.locator('.category-card')).toHaveCount(6);
-    await expect(page.locator('.featured-card')).toHaveCount(3);
+    await expect(page.locator('.hero')).toHaveCount(1);
     await expect(page.locator('.filters')).toHaveCount(0);
     await expect(page.locator('.catalog-toolbar')).toHaveCount(0);
     await expect(page.locator('.pagination')).toHaveCount(0);
     await expect(page.locator('article.product-card')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Explorar productos/i })).toHaveAttribute('href', '/tienda/productos');
-    await expect(page.getByRole('link', { name: 'Ver categorías', exact: true })).toHaveAttribute('href', '/tienda/categorias');
+    await expect(page.locator('app-storefront-header').getByRole('link', { name: 'Productos', exact: true })).toHaveAttribute('href', '/tienda/productos');
+    await expect(page.locator('#categorias').getByRole('link', { name: 'Ver todas', exact: false })).toHaveAttribute('href', '/tienda/categorias');
   });
 
   test('búsqueda del home navega al catálogo canónico y conserva el término', async ({ page }) => {
@@ -185,16 +176,18 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await prepararEmpresa(page);
     await abrirHome(page);
 
-    const destacados = page.locator('.featured-card');
-    await expect(destacados).toHaveCount(3);
-    await expect(destacados.nth(0)).toContainText('Laptop Pro 14');
-    await destacados.nth(0).getByRole('button', { name: 'Ver Laptop Pro 14' }).click();
+    const destacado = page.locator('.hero');
+    await expect(destacado).toHaveCount(1);
+    await expect(destacado).toContainText('Laptop Pro 14');
+    await destacado.getByRole('button', { name: 'Ver producto' }).click();
     await expect(page).toHaveURL(/\/tienda\/producto\/demo-producto-1$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Laptop Pro 14', exact: true })).toBeVisible();
   });
 
   test('fuente real consulta destacados limitados sin descargar el catálogo completo', async ({ page }) => {
     await prepararEmpresa(page);
+    const foto = 'https://qa-images.example.test/producto.png';
+    await page.route(foto, route => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nxQAAAAASUVORK5CYII=', 'base64') }));
     let solicitudesCatalogoCompleto = 0;
     let solicitudesDestacados = 0;
     page.on('request', request => {
@@ -239,8 +232,8 @@ test.describe('Storefront Fase 7 — home comercial', () => {
             activo: true,
             esDestacado: true,
             fechaCreacion: '2026-09-18T12:00:00Z',
-            imagenPrincipalUrl: null,
-            imagenes: [],
+            imagenPrincipalUrl: foto,
+            imagenes: [{ url: foto, orden: 0 }],
             modelos: [{
               productoVarianteId: 9001,
               modeloId: 77,
@@ -263,8 +256,11 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await expect(page.locator('.category-card')).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Explorar Hogar real' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Explorar Oficina real' })).toBeVisible();
-    await expect(page.locator('.featured-card')).toHaveCount(1);
-    await expect(page.locator('.featured-card')).toContainText('Laptop Real Destacada');
+    await expect(page.locator('.hero')).toHaveCount(1);
+    await expect(page.locator('.hero')).toContainText('Laptop Real Destacada');
+    await expect(page.locator('.hero-price')).toContainText(/12[,.]345/);
+    await expect(page.locator('.hero-visual img')).toHaveAttribute('src', foto);
+    await expect.poll(() => page.locator('.hero-visual img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(page.getByText('Producto destacado', { exact: true })).toBeVisible();
     await expect(page.getByText('Destacado de la tienda', { exact: true })).toHaveCount(0);
     await expect.poll(() => solicitudesCatalogoCompleto).toBe(0);
@@ -293,9 +289,10 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await abrirHome(page);
     await activarBaseDatos(page);
 
-    await expect(page.locator('.featured-card')).toHaveCount(0);
+    await expect(page.locator('.hero')).toHaveCount(0);
     await expect(page.getByText('Aún no hay productos marcados como destacados', { exact: true })).toBeVisible();
-    await expect(page.getByText('El home no elige productos arbitrarios', { exact: false })).toBeVisible();
+    await expect(page.locator('.hero-placeholder,.hero-checkout,.benefits,.purchase-path,.featured-grid')).toHaveCount(0);
+    await expect(page.locator('main > section').first()).not.toHaveClass(/hero/);
   });
   test('error de categorías reales permanece visible y nunca cae silenciosamente a demo', async ({ page }) => {
     await prepararEmpresa(page);
@@ -371,7 +368,7 @@ test.describe('Storefront Fase 7 — home comercial', () => {
       await expect(page.locator('app-storefront-header .brand strong')).toContainText('Storefront Home Audit');
       await expect(page.getByRole('button', { name: 'Explorar Categoría vigente' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Explorar Categoría anterior' })).toHaveCount(0);
-      await expect(page.locator('.featured-card')).toHaveCount(0);
+      await expect(page.locator('.hero')).toHaveCount(0);
     } finally {
       liberar();
     }
@@ -404,7 +401,7 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     }
 
     await page.setViewportSize({ width: 320, height: 844 });
-    const ctas = await page.locator('.hero-actions .button').evaluateAll(elements =>
+    const ctas = await page.locator('.hero .button').evaluateAll(elements =>
       elements.map(element => Math.round(element.getBoundingClientRect().height))
     );
     expect(ctas.length).toBeGreaterThan(0);

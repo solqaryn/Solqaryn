@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA vitrina visual P1, candidata
+
+- Portada de marca con un único destacado real y precio efectivo; categorías primero si no hay destacado. Retiro de bloques redundantes, CTA canónico, logo/buscador/carrito conservados. Pruebas responsive, 2 empresas × 3 direcciones, validación de fuente real y fixture de WhatsApp verificado. Sin DDL ni API ni producción. [Contrato P1](docs/adr/QA_VITRINA_VISUAL_P1.md). Certificación y despliegue pendientes de controles causales.
+
 ## 2026-12-23 Honduras — QA P1–P6 cierre transversal conciliado
 
 - Cuatro expectativas E2E antiguas corregidas sin modificar aplicación. Cierre coordinado 51447529434 SUCCESS: 171/171 Chromium, 2980/2980 backend, CI y smokes aprobados. [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).

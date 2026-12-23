@@ -42,7 +42,7 @@ test.describe('N8.3 — compatibilidad causal entre motores soportados', () => {
     await page.goto('/tienda');
 
     await expect(page.locator('.storefront'), `${browserName}: storefront`).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Todo lo que buscas/i }), `${browserName}: hero`).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Laptop Pro 14', exact: true }), `${browserName}: encabezado principal`).toBeVisible();
 
     const header = page.locator('app-storefront-header');
     await expect(header, `${browserName}: header`).toBeVisible();

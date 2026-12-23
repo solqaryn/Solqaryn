@@ -16,6 +16,7 @@ import {
   ProductoTienda,
   crearCatalogoEjemplo,
   mapearProductoResumen,
+  precioVenta,
   telefonoWhatsapp
 } from './storefront.catalog';
 import { crearCategoriasTiendaEjemplo, mapearCategoriaTienda } from './storefront-categorias.catalog';
@@ -86,6 +87,10 @@ export class StorefrontComponent implements OnInit {
     return this.destacados().length ? 'success' : 'empty';
   });
   readonly destacadoPrincipal = computed(() => this.destacados()[0] || null);
+  readonly fotoDestacada = computed(() => {
+    const producto = this.destacadoPrincipal();
+    return producto ? this.fotos(producto).find(url => this.imagenValida(url)) || '' : '';
+  });
 
   readonly totalUnidades = computed<number | null>(() =>
     !this.portadaPublicada() && this.carritoStore.listo() ? this.carritoStore.totalUnidades() : null
@@ -144,7 +149,7 @@ export class StorefrontComponent implements OnInit {
         this.destacados.set(
           crearCatalogoEjemplo()
             .filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))
-            .slice(0, 4)
+            .slice(0, 1)
         );
         this.cargandoCategorias.set(false);
         this.cargandoDestacados.set(false);
@@ -168,7 +173,7 @@ export class StorefrontComponent implements OnInit {
       bootstrap.destacados
         .map(mapearProductoResumen)
         .filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))
-        .slice(0, 4)
+        .slice(0, 1)
     );
     this.cargandoCategorias.set(false);
     this.cargandoDestacados.set(false);
@@ -211,20 +216,20 @@ export class StorefrontComponent implements OnInit {
     this.destacados.set([]);
 
     const fuente: Observable<ProductoTienda[]> = this.utilizarDatosBaseDatos()
-      ? this.servicio.obtenerDestacados(4).pipe(map(productos => productos.map(mapearProductoResumen)))
+      ? this.servicio.obtenerDestacados(1).pipe(map(productos => productos.map(mapearProductoResumen)))
       : of(
           crearCatalogoEjemplo()
             .filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))
-            .slice(0, 4)
+            .slice(0, 1)
         );
 
     this.cargaDestacadosActual = fuente.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: productos => {
-        this.destacados.set(productos.filter(producto => producto.activo && producto.destacado && Boolean(producto.slug)).slice(0, 4));
+        this.destacados.set(productos.filter(producto => producto.activo && producto.destacado && Boolean(producto.slug)).slice(0, 1));
         this.cargandoDestacados.set(false);
       },
       error: () => {
-        this.errorDestacados.set('No pudimos cargar los productos destacados. Revisa la conexión e intenta de nuevo; no se sustituyeron datos reales por ejemplos.');
+        this.errorDestacados.set('Revisa la conexión e intenta de nuevo.');
         this.cargandoDestacados.set(false);
       }
     });
@@ -303,7 +308,12 @@ export class StorefrontComponent implements OnInit {
   }
 
   fotos(producto: ProductoTienda): string[] {
-    return this.modeloSeleccionado(producto)?.imagenes || producto.imagenes;
+    return [...new Set([...(this.modeloSeleccionado(producto)?.imagenes || []), ...producto.imagenes])];
+  }
+
+  precioDestacado(producto: ProductoTienda): number {
+    const modelo = this.modeloSeleccionado(producto);
+    return modelo ? precioVenta(producto, modelo) : producto.precio;
   }
 
   imagenValida(url?: string): boolean {
