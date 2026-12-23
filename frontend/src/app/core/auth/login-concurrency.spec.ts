@@ -47,7 +47,7 @@ describe('QA login: una redirección por membresía verificada', () => {
     auth = TestBed.inject(AuthService);
     runtime = TestBed.inject(PermisosRuntimeService);
   });
-  afterEach(() => { http.verify(); localStorage.clear(); vi.restoreAllMocks(); });
+  afterEach(() => { http.verify(); sessionStorage.clear(); localStorage.clear(); vi.restoreAllMocks(); });
   function verificar(id = 7): void {
     tenant.seleccionarEmpresa(id).subscribe();
     http.expectOne(base + '/tenant-context/' + id).flush(contexto(id));
@@ -58,10 +58,12 @@ describe('QA login: una redirección por membresía verificada', () => {
 
   it('P5 canjea la entrada de empresa y nunca usa la preferencia anterior', () => {
     window.history.replaceState({},'', '/login?acceso=empresa');
+    sessionStorage.setItem('solqaryn_entrada_empresa_pendiente','prueba_sintetica');
     try {
       const login = componente();
       const ticket = http.expectOne('/entrada-empresa');
-      expect(ticket.request.body).toEqual({canjear:true});
+      expect(ticket.request.body).toEqual({canjear:true,prueba:'prueba_sintetica'});
+      expect(sessionStorage.getItem('solqaryn_entrada_empresa_pendiente')).toBeNull();
       const token = 'e30.' + btoa(JSON.stringify({empresaEntrada:'9'})) + '.fixture';
       ticket.flush(respuesta({token,nombreUsuario:'empleado',nombreCompleto:'QA',rol:'Operador',empresaEntradaId:9,expiraEn:new Date(Date.now()+3600000).toISOString()}));
       http.expectNone(base+'/tenant-context/7');
@@ -71,6 +73,20 @@ describe('QA login: una redirección por membresía verificada', () => {
       const rechazado=vi.fn();tenant.seleccionarEmpresa(7).subscribe({error:rechazado});expect(rechazado).toHaveBeenCalled();http.expectNone(base+'/tenant-context/7');
       expect(login.loading()).toBe(false);
     } finally {window.history.replaceState({},'','/');}
+  });
+
+  it('P5 comparte un único canje concurrente y no reutiliza la prueba eliminada', () => {
+    sessionStorage.setItem('solqaryn_entrada_empresa_pendiente','prueba_sintetica');
+    const resultados:number[]=[];
+    auth.loginDesdeEmpresa().subscribe(r=>resultados.push(r.data.empresaEntradaId!));
+    auth.loginDesdeEmpresa().subscribe(r=>resultados.push(r.data.empresaEntradaId!));
+    const ticket=http.expectOne('/entrada-empresa');
+    expect(sessionStorage.getItem('solqaryn_entrada_empresa_pendiente')).toBeNull();
+    const token='e30.'+btoa(JSON.stringify({empresaEntrada:'9'}))+'.fixture';
+    ticket.flush(respuesta({token,nombreUsuario:'empleado',nombreCompleto:'QA',rol:'Operador',empresaEntradaId:9,expiraEn:new Date(Date.now()+3600000).toISOString()}));
+    expect(resultados).toEqual([9,9]);
+    const rechazado=vi.fn();auth.loginDesdeEmpresa().subscribe({error:rechazado});
+    expect(rechazado).toHaveBeenCalled();http.expectNone('/entrada-empresa');
   });
 
   it('la confirmación automática y la del selector no invalidan Dashboard:Ver', () => {

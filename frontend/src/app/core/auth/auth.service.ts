@@ -1,6 +1,6 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { EMPTY, Observable, catchError, defaultIfEmpty, defer, filter, map, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, catchError, defaultIfEmpty, defer, filter, finalize, map, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { LoginRequest, LoginResponse } from '../models/auth.model';
@@ -11,6 +11,7 @@ const NOMBRE_COMPLETO_KEY = 'solqaryn_nombre_completo';
 const ROL_KEY = 'solqaryn_rol';
 const FOTO_PERFIL_KEY = 'solqaryn_foto_perfil';
 const EXPIRA_KEY = 'solqaryn_expira_en';
+const ENTRADA_KEY = 'solqaryn_entrada_empresa_pendiente';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -41,12 +42,18 @@ export class AuthService {
     } catch { return null; }
   });
 
+  private entradaEnCurso: Observable<ApiResponse<LoginResponse>> | null = null;
+
   loginDesdeEmpresa(): Observable<ApiResponse<LoginResponse>> {
-    return defer(() => {
+    if(this.entradaEnCurso)return this.entradaEnCurso;
+    const operacion=defer(() => {
+      let prueba:string|null=null;
+      try { prueba=sessionStorage.getItem(ENTRADA_KEY);sessionStorage.removeItem(ENTRADA_KEY); } catch { prueba=null; }
       this.logout();
+      if(!prueba||! /^[A-Za-z0-9_-]{1,600}$/.test(prueba))return throwError(()=>new HttpErrorResponse({status:401}));
       const version=this.generacionSesion();
       const vigente=()=>version===this.generacionSesion();
-      return this.http.post<ApiResponse<LoginResponse>>('/entrada-empresa',{canjear:true}).pipe(
+      return this.http.post<ApiResponse<LoginResponse>>('/entrada-empresa',{canjear:true,prueba}).pipe(
         defaultIfEmpty(null),filter(vigente),map(res=>this.validarRespuesta(res)),
         tap(res=>{
           if (!Number.isSafeInteger(res.data.empresaEntradaId)||!res.data.empresaEntradaId||res.data.empresaEntradaId<=0) throw new HttpErrorResponse({status:401});
@@ -54,7 +61,9 @@ export class AuthService {
           if (this.empresaEntradaId()!==res.data.empresaEntradaId) {this.logout();throw new HttpErrorResponse({status:401});}
         }),catchError(e=>vigente()?throwError(()=>e):EMPTY)
       );
-    });
+    }).pipe(finalize(()=>{if(this.entradaEnCurso===operacion)this.entradaEnCurso=null;}),shareReplay({bufferSize:1,refCount:true}));
+    this.entradaEnCurso=operacion;
+    return operacion;
   }
 
   constructor(private http: HttpClient) {}
