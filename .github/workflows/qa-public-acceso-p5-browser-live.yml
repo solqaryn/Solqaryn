@@ -1,0 +1,32 @@
+name: QA - P5 navegador desplegado real
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-acceso-p5-browser-live.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-p5-browser-live
+  cancel-in-progress: false
+jobs:
+  navegador:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0c2861146e627980ced56e37ab5c3bce3348d061'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - working-directory: frontend
+        env:
+          P5_EPHEMERAL_FIXTURE: ${{ secrets.SOLQARYN_QA_P5_EPHEMERAL_FIXTURE }}
+        run: node public-qa/test/p5-live-browser.cjs
