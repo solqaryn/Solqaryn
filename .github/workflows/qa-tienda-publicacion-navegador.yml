@@ -1,0 +1,192 @@
+name: QA - Registro de tiendas P1 en navegador
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-tienda-publicacion-navegador.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-tienda-publicacion-navegador
+  cancel-in-progress: false
+
+jobs:
+  reserva:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'dd359109293e9a5540da7ffe70a5b5b3d33135b0' && github.run_attempt == 1
+    name: Ficha de publicación A/B en navegador a 390 px
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '1280'
+      QA_P1_DB: solqaryn_qa_route_audit
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git apply --check .github/qa/qa-tienda-publicacion-p1.patch
+          git apply .github/qa/qa-tienda-publicacion-p1.patch
+          git diff --check
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Verificar cliente de MySQL local
+        run: command -v mysql || (sudo apt-get update -qq && sudo apt-get install -y mysql-client)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        id: schema
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          base="$RUNNER_TEMP/qa-registro-base"
+          git -C "$GITHUB_WORKSPACE" worktree add --detach "$base" 602f8690e8c0d57eda73b86424b53d98ddd28c0c
+          (
+            cd "$base/backend"
+            dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release
+          )
+          command -v mysql
+          export MYSQL_PWD=qa-local-fixture-only
+          db_cmd=(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --ssl-mode=REQUIRED -N -B solqaryn_qa_route_audit)
+          test "$("${db_cmd[@]}" -e 'SELECT DATABASE();')" = solqaryn_qa_route_audit
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1;')" -le 1
+          test "$("${db_cmd[@]}" -e 'SELECT COUNT(*) FROM Empresas WHERE Activa=1;')" -ge 1
+          table_probe="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='TiendasPublicadas'"
+          history_probe="SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261223001500_QaTiendaPublicacion'"
+          test "$("${db_cmd[@]}" -e "$table_probe")" = 0
+          test "$("${db_cmd[@]}" -e "$history_probe")" = 0
+          dotnet tool restore
+          dotnet ef database update 20261223001500_QaTiendaPublicacion --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          test "$("${db_cmd[@]}" -e "$table_probe")" = 1
+          test "$("${db_cmd[@]}" -e "$history_probe")" = 1
+          echo QA_TIENDA_PUBLICACION_MIGRACION_EXACTA=PASS
+          unset MYSQL_PWD
+          log="$RUNNER_TEMP/qa-registro-api.log"
+          nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          pid=$!
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:5005/health/ready >/dev/null; then exit 0; fi
+            if ! kill -0 "$pid" 2>/dev/null; then tail -n 60 "$log"; exit 1; fi
+            sleep 2
+          done
+          tail -n 60 "$log"
+          exit 1
+      - name: Preparar solo empresas sintéticas para navegador
+        env:
+          MYSQL_PWD: qa-local-fixture-only
+        run: |
+          set -euo pipefail
+          ids="$(node .github/qa/qa-tienda-publicacion-ui-datos.mjs)"
+          [[ "$ids" =~ ^[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'QA_TIENDA_EMPRESAS=%s\n' "$ids" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          grep -Fx '  production: false,' src/environments/environment.ts
+          grep -F 'http://localhost:5005' src/environments/environment.ts >/dev/null
+          cp src/environments/environment.ts "$RUNNER_TEMP/qa-fn06-p1-environment.ts"
+          trap 'cp "$RUNNER_TEMP/qa-fn06-p1-environment.ts" src/environments/environment.ts' EXIT
+          sed -i 's/^  production: false,$/  production: true,/' src/environments/environment.ts
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Probar ficha real en Chromium y guardar captura
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          cp ../.github/qa/qa-tienda-publicacion-ui.mjs qa-tienda-publicacion-ui.mjs
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-tienda-registro-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f qa-tienda-publicacion-ui.mjs' EXIT
+          for intento in $(seq 1 30); do
+            if curl -fsS --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login >/dev/null; then
+              node qa-tienda-publicacion-ui.mjs
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-tienda-registro-navegador
+          path: ${{ runner.temp }}/qa-tienda-registro-*.png
+          if-no-files-found: warn
+          retention-days: 14
