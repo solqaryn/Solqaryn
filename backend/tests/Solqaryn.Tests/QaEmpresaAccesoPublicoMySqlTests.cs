@@ -54,9 +54,9 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
                 setup.Set<TiendaPublicacion>().Add(new(){EmpresaId=t.Id,Slug=slug,Publicada=true,SubdominioHabilitado=true,DominioPropio=domain,DominioVerificadoUtc=now.AddMinutes(-2),DominioValidoHastaUtc=now.AddHours(3),Version=Guid.NewGuid().ToString("N")});
             await setup.SaveChangesAsync();
             AccesoEmpresaPublicaService Service(AppDbContext db)=>new(db,jwt,tickets,new TiendaDireccionResolver(new TiendaDireccionLectura(db),clock));
-            async Task<IActionResult> Public(int tenant, ModalidadDireccionTienda mode, string address, Func<TiendaCuentaController,AccesoEmpresaPublicaService,Task<IActionResult>> action)
+            async Task<IActionResult> Public(int tenant, ModalidadDireccionTienda mode, string address, Func<TiendaCuentaController,AccesoEmpresaPublicaService,Task<IActionResult>> action, string path="/tienda/cuenta/acceso")
             {
-                var h=new DefaultHttpContext();h.Request.Method="POST";h.Request.Path="/tienda/cuenta/acceso";
+                var h=new DefaultHttpContext();h.Request.Method="POST";h.Request.Path=path;
                 h.Request.Headers[PublicStoreAddressBinding.ModeHeader]=mode switch {ModalidadDireccionTienda.Slug=>"slug",ModalidadDireccionTienda.Subdominio=>"subdominio",_=>"dominio"};
                 h.Request.Headers[PublicStoreAddressBinding.AddressHeader]=address;
                 h.Request.Headers[PublicStoreAddressBinding.ScopeHeader]=new DireccionTiendaResuelta(tenant,"unused",mode).Ambito;
@@ -98,7 +98,7 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
                     var renewed=await svc.RenovarAsync(staff.Id,t.Id,default);Assert.Equal(t.Id,renewed!.EmpresaEntradaId);
                 }
                 // Same email in two companies remains two distinct customer sessions.
-                Assert.IsType<OkObjectResult>(await Public(t.Id,ModalidadDireccionTienda.Slug,slug,(ctl,_)=>ctl.Registrar(new(){Nombre="Cliente P5",Correo=email,Clave=pass})));
+                Assert.IsType<OkObjectResult>(await Public(t.Id,ModalidadDireccionTienda.Slug,slug,(ctl,_)=>ctl.Registrar(new(){Nombre="Cliente P5",Correo=email,Clave=pass}),"/tienda/cuenta/registrar"));
                 var cliente=Data(await Acceso(t.Id,ModalidadDireccionTienda.Slug,slug,email,pass));
                 Assert.Equal("cliente",cliente.GetProperty("tipo").GetString());Assert.False(cliente.TryGetProperty("codigo",out _));
                 Assert.True(cliente.GetProperty("sesion").GetProperty("token").GetString()!.Length>=32);
@@ -110,7 +110,7 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
             var collision=new Usuario{NombreUsuario=email,NombreCompleto="Colisión P5",PasswordHash=BCrypt.Net.BCrypt.HashPassword(pass,workFactor:4),RolId=roleA.Id,Activo=true};
             setup.Usuarios.Add(collision);await setup.SaveChangesAsync();setup.UsuarioEmpresas.Add(new UsuarioEmpresa(collision.Id,a.Id,roleA.Id));await setup.SaveChangesAsync();
             Assert.IsType<UnauthorizedObjectResult>(await Acceso(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",email,pass));
-            Assert.IsType<UnauthorizedObjectResult>(await Public(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",(ctl,_)=>ctl.Login(new(){Correo=email,Clave=pass})));
+            Assert.IsType<UnauthorizedObjectResult>(await Public(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",(ctl,_)=>ctl.Login(new(){Correo=email,Clave=pass}),"/tienda/cuenta/login"));
             Assert.Equal("cliente",Data(await Acceso(b.Id,ModalidadDireccionTienda.Slug,"p5empresa-b",email,pass)).GetProperty("tipo").GetString());
             var revoked=Data(await Acceso(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",user,pass)).GetProperty("codigo").GetString();
             var membership=await setup.UsuarioEmpresas.SingleAsync(x=>x.EmpresaId==a.Id&&x.UsuarioId==staff.Id);membership.Desactivar();await setup.SaveChangesAsync();
