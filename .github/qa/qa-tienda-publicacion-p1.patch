@@ -894,7 +894,7 @@ diff --git a/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContext
 @@ -14802,4 +14802,5 @@
              BuildQaDevolucionCliente(modelBuilder);
 +            QaTiendaPublicacion(modelBuilder);
- 
+
  #pragma warning restore 612, 618
          }
 diff --git a/CHANGELOG_AI.md b/CHANGELOG_AI.md
@@ -902,7 +902,7 @@ diff --git a/CHANGELOG_AI.md b/CHANGELOG_AI.md
 +++ b/CHANGELOG_AI.md
 @@ -1,3 +1,7 @@
  # CHANGELOG_AI
- 
+
 +## 2026-12-22 — Registro multiempresa de tiendas, P1
 +
 +- Candidato de registro y verificación de dominio en QA. Ver contrato en [P1](docs/adr/QA_TIENDA_PUBLICACION_P1.md). No habilita enrutamiento, no modifica el login ni aplica migración compartida.

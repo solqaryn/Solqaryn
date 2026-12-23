@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '602f8690e8c0d57eda73b86424b53d98ddd28c0c' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'ea8856938df34eb494b42e9f04cf47c5ae21aff6' && github.run_attempt == 1
     name: Registro y permisos en MySQL aislado
     runs-on: ubuntu-24.04
     timeout-minutes: 35
