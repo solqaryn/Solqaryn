@@ -14800,6 +14800,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                 });
 
             BuildQaDevolucionCliente(modelBuilder);
+            QaTiendaPublicacion(modelBuilder);
 
 #pragma warning restore 612, 618
         }

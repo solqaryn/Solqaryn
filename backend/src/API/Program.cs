@@ -7,6 +7,7 @@ using FluentValidation;
 using Solqaryn.API.Configuration;
 using Solqaryn.API.Middleware;
 using Solqaryn.API.Observability;
+using Solqaryn.API.Services;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Interfaces.Services;
@@ -337,6 +338,15 @@ builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<ITemaVisualRepository, TemaVisualRepository>();
 builder.Services.AddScoped<ITemaVisualService, TemaVisualService>();
 builder.Services.AddScoped<IEmpresaConfiguracionService, EmpresaConfiguracionService>();
+builder.Services.AddScoped<ITiendaPublicacionStore, TiendaPublicacionStore>();
+builder.Services.AddScoped<TiendaPublicacionService>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddHttpClient<ITiendaDominioVerifier, VercelTiendaDominioVerifier>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(12);
+        client.MaxResponseContentBufferSize = 64 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<IEmpresaDocumentoIdentity, EmpresaDocumentoIdentity>();
 builder.Services.AddScoped<IFinanzasRegistroAtomico, FinanzasRegistroAtomico>();
 builder.Services.AddScoped<IFinanzasService, FinanzasService>();

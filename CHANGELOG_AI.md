@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Registro multiempresa de tiendas, P1
+
+- Candidato de registro y verificación de dominio en QA. Ver contrato en [P1](docs/adr/QA_TIENDA_PUBLICACION_P1.md). No habilita enrutamiento, no modifica el login ni aplica migración compartida.
+
 ## 2026-12-22 — QA-FN-06 P7: cierre documental
 
 - Conciliadas las pruebas aisladas, los escenarios de uso en QA desplegado y los lotes históricos; publicada la [evidencia de cierre](docs/evidencias/QA_FN_06_ACTA_CIERRE_2026-12-22.md) y actualizada la fila 9 en el registro de QA. Sin cambios de aplicación, workflow, infraestructura o datos.

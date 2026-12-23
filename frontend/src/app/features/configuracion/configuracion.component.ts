@@ -19,6 +19,7 @@ import { AutomatizacionConfiguracionCardComponent } from './automatizacion-confi
 import { EmailEmpresarialCardComponent } from './email-empresarial-card.component';
 import { EmpresaAdministracionCardComponent } from './empresa-administracion-card.component';
 import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion-tenant-card.component';
+import { TiendaPublicacionCardComponent } from './tienda-publicacion-card.component';
 import { EmpresaConfiguracionPlantillasTenantCardComponent } from './empresa-configuracion-plantillas-tenant-card.component';
 import { SecuenciaDocumentoCardComponent } from './secuencia-documento-card.component';
 import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component';
@@ -39,6 +40,7 @@ import { WhatsappBusinessCardComponent } from './whatsapp-business-card.componen
     EmailEmpresarialCardComponent,
     EmpresaAdministracionCardComponent,
     EmpresaConfiguracionTenantCardComponent,
+    TiendaPublicacionCardComponent,
     EmpresaConfiguracionPlantillasTenantCardComponent,
     SecuenciaDocumentoCardComponent,
     SuscripcionSaaSCardComponent,
