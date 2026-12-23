@@ -1,0 +1,29 @@
+name: QA - P7 certificación Chromium desplegada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-certificacion-p7-live.yml']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '62f05e4cbae6b120e60fa25b341c68179a1e504d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - working-directory: frontend
+        env:
+          SOLQARYN_QA_P7_STAFF_TEMP: ${{ secrets.SOLQARYN_QA_P7_STAFF_TEMP }}
+        run: node public-qa/test/p7-deployed-browser.cjs
