@@ -26,6 +26,8 @@ public class CurrentUserService : ICurrentUserService
         }
     }
 
+    public int? EmpresaEntradaId => int.TryParse(User?.FindFirstValue("empresaEntrada"), out var id) && id > 0 ? id : null;
+
     public string? NombreUsuario => User?.FindFirstValue("nombreUsuario");
 
     public string? NombreCompleto => User?.FindFirstValue("nombreCompleto");

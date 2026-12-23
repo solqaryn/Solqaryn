@@ -32,6 +32,30 @@ export class AuthService {
   readonly fotoPerfilUrl = computed(() => this._fotoPerfilUrl());
   readonly esAdministrador = computed(() => this._rol() === 'Administrador');
   readonly expiraEn = computed(() => this._expiraEn());
+  // UI convenience only: the API verifies the signed claim and current membership.
+  readonly empresaEntradaId = computed(() => {
+    try {
+      const raw=this._token()?.split('.')[1]; if(!raw)return null;
+      const value=Number(JSON.parse(atob(raw.replace(/-/g,'+').replace(/_/g,'/'))).empresaEntrada);
+      return Number.isSafeInteger(value)&&value>0&&value<=2147483647?value:null;
+    } catch { return null; }
+  });
+
+  loginDesdeEmpresa(): Observable<ApiResponse<LoginResponse>> {
+    return defer(() => {
+      this.logout();
+      const version=this.generacionSesion();
+      const vigente=()=>version===this.generacionSesion();
+      return this.http.post<ApiResponse<LoginResponse>>('/entrada-empresa',{canjear:true}).pipe(
+        defaultIfEmpty(null),filter(vigente),map(res=>this.validarRespuesta(res)),
+        tap(res=>{
+          if (!Number.isSafeInteger(res.data.empresaEntradaId)||!res.data.empresaEntradaId||res.data.empresaEntradaId<=0) throw new HttpErrorResponse({status:401});
+          this.aplicarSesion(res.data);
+          if (this.empresaEntradaId()!==res.data.empresaEntradaId) {this.logout();throw new HttpErrorResponse({status:401});}
+        }),catchError(e=>vigente()?throwError(()=>e):EMPTY)
+      );
+    });
+  }
 
   constructor(private http: HttpClient) {}
 
@@ -54,13 +78,17 @@ export class AuthService {
     return defer(() => {
       const version = this.generacionSesion();
       const token = this.getToken();
+      const empresa = this.empresaEntradaId();
       if (!token) return EMPTY;
       const vigente = () => version === this.generacionSesion() && token === this.getToken();
       return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
         defaultIfEmpty(null),
         filter(vigente),
         map(res => this.validarRespuesta(res)),
-        tap(res => this.aplicarSesion(res.data)),
+        tap(res => {
+          if (empresa !== (res.data.empresaEntradaId ?? null)) throw new HttpErrorResponse({status:401});
+          this.aplicarSesion(res.data);
+        }),
         catchError(error => vigente() ? throwError(() => error) : EMPTY)
       );
     });

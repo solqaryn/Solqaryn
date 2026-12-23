@@ -41,7 +41,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   background: color-mix(in srgb, var(--color-surface) 96%, transparent);
   backdrop-filter: blur(12px);
 }
-.header-main { min-height: 118px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding-block: 12px; }
+.header-main { min-height: 118px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding-block: 12px; }
 .brand { min-width: 0; display: flex; align-items: center; gap: 11px; }
 .brand img { width: 42px; height: 42px; flex: 0 0 42px; object-fit: contain; }
 .brand-mark { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: var(--radius); background: var(--color-button); color: var(--color-on-primary); font-weight: 800; }
@@ -133,7 +133,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .utility-inner { min-height: 34px; font-size: inherit; }
   .utility-message { overflow: visible; text-overflow: clip; white-space: normal; }
   .utility-actions { display: inline-flex; }
-  .header-main { min-height: 88px; grid-template-columns: auto minmax(260px, 1fr) auto auto; gap: 20px; padding-block: 0; }
+  .header-main { min-height: 88px; grid-template-columns: auto minmax(220px, 1fr) auto auto auto; gap: 20px; padding-block: 0; }
   .brand img { width: 46px; height: 46px; flex-basis: 46px; }
   .brand strong { max-width: 210px; font-size: 1.05rem; }
   .brand small { display: block; }
@@ -145,3 +145,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .mobile-menu-trigger { display: none; }
   .store-nav { display: flex; }
 }
+
+.header-access { font-size: .72rem; line-height: 1.2; font-weight: 700; min-height: 44px; max-width: 70px; display: grid; place-items: center; text-align: center; padding: 4px; border-radius: var(--radius); color: var(--color-heading); }
+.header-access:hover { background: var(--store-soft); }
+@media (min-width: 1181px) and (hover: hover) and (pointer: fine) { .header-access { max-width: none; white-space: nowrap; padding-inline: 8px; } }

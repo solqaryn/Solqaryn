@@ -6,6 +6,9 @@ using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Infrastructure.Services;
+using Solqaryn.Application.Services;
+using Solqaryn.API.Middleware;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -47,7 +50,9 @@ public sealed partial class TiendaCuentaController : ControllerBase
         if (clave.Length < 10 || clave.Length > 128)
             return BadRequest(ApiResponse<object>.Fail("La contraseña debe tener entre 10 y 128 caracteres."));
 
-        if (await _db.TiendaCuentasCliente.AsNoTracking().AnyAsync(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo))
+        if (await (from m in _db.UsuarioEmpresas join u in _db.Usuarios on m.UsuarioId equals u.Id
+                   where m.EmpresaId == empresa && !u.Eliminado && u.NombreUsuario.ToLower() == correo select u.Id).AnyAsync() ||
+            await _db.TiendaCuentasCliente.AsNoTracking().AnyAsync(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo))
             return Conflict(ApiResponse<object>.Fail("Ya existe una cuenta con ese correo."));
 
         await using var tx = await _db.Database.BeginTransactionAsync();
@@ -92,34 +97,73 @@ public sealed partial class TiendaCuentaController : ControllerBase
         }
     }
 
+    private static readonly Lazy<string> HashSimulado = new(() => BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString(), workFactor: 12));
+    private static IActionResult AccesoDenegado() => new UnauthorizedObjectResult(ApiResponse<object>.Fail("No fue posible validar las credenciales y el acceso a esta empresa."));
+
+    [HttpPost("acceso")]
+    [EnableRateLimiting("AuthLogin")]
+    public async Task<IActionResult> Acceso([FromBody] TiendaCuentaLoginDto dto, [FromServices] AccesoEmpresaPublicaService acceso, CancellationToken ct)
+    {
+        // This endpoint accepts only the canonical publication binding, not the historical fallback.
+        if (_db.PublicStoreEmpresaId is not int empresa ||
+            !HttpContext.Items.TryGetValue(AppDbContext.PublicStoreRegistryTenantItemKey, out var registry) || !Equals(registry, empresa) ||
+            Request.Headers[PublicStoreAddressBinding.ScopeHeader].Count != 1) return AccesoDenegado();
+        var identificador = Limpiar(dto?.Correo)?.ToLowerInvariant();
+        var clave = dto?.Clave ?? string.Empty;
+        if (identificador is null || identificador.Length > 150 || clave.Length is < 1 or > 128) return AccesoDenegado();
+        var personal = await acceso.BuscarPersonalAsync(empresa, identificador, ct);
+        var correo = NormalizarCorreo(identificador);
+        var clientes = correo is null ? new List<TiendaCuentaCliente>() : await _db.TiendaCuentasCliente
+            .Where(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo).Take(2).ToListAsync(ct);
+        if (personal.Count + clientes.Count != 1) { AccesoEmpresaPublicaService.VerificarClave(clave, HashSimulado.Value); return AccesoDenegado(); }
+        if (clientes.Count == 1)
+        {
+            var cuenta = clientes[0];
+            if (!AccesoEmpresaPublicaService.VerificarClave(clave, cuenta.PasswordHash) || !cuenta.Activa || !await _db.Clientes.AnyAsync(c => c.Id == cuenta.ClienteId && c.Activo, ct)) return AccesoDenegado();
+            return Ok(ApiResponse<object>.Ok(new { tipo = "cliente", sesion = await IniciarSesionClienteAsync(cuenta) }));
+        }
+        var modo = Request.Headers[PublicStoreAddressBinding.ModeHeader].SingleOrDefault() switch
+        {
+            "slug" => ModalidadDireccionTienda.Slug,
+            "subdominio" => ModalidadDireccionTienda.Subdominio,
+            "dominio" => ModalidadDireccionTienda.Dominio,
+            _ => (ModalidadDireccionTienda?)null
+        };
+        var direccion = Request.Headers[PublicStoreAddressBinding.AddressHeader].SingleOrDefault();
+        if (!modo.HasValue || string.IsNullOrEmpty(direccion)) return AccesoDenegado();
+        var codigo = await acceso.CrearEntradaAsync(personal[0], empresa, modo.Value, direccion, clave, ct);
+        return codigo is null ? AccesoDenegado() : Ok(ApiResponse<object>.Ok(new { tipo = "personal", codigo }));
+    }
+
+    // Legacy client-only API remains compatible but cannot bypass collision denial.
     [HttpPost("login")]
     [EnableRateLimiting("AuthLogin")]
     public async Task<IActionResult> Login([FromBody] TiendaCuentaLoginDto dto)
     {
-        if (_db.PublicStoreEmpresaId is not int empresa)
-            return NoAutorizado();
+        if (_db.PublicStoreEmpresaId is not int empresa) return NoAutorizado();
         var correo = NormalizarCorreo(dto?.Correo);
         var clave = dto?.Clave ?? string.Empty;
-        if (correo is null || string.IsNullOrEmpty(clave))
-            return Unauthorized(ApiResponse<object>.Fail("Correo o contraseña incorrectos."));
+        if (correo is null || clave.Length is < 1 or > 128) return AccesoDenegado();
+        if (await (from m in _db.UsuarioEmpresas join u in _db.Usuarios on m.UsuarioId equals u.Id
+                   where m.EmpresaId == empresa && !u.Eliminado && u.NombreUsuario.ToLower() == correo select u.Id).AnyAsync())
+            return AccesoDenegado();
+        var cuenta = await _db.TiendaCuentasCliente.SingleOrDefaultAsync(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo &&
+            _db.Clientes.Any(cliente => cliente.Id == x.ClienteId && cliente.Activo));
+        if (cuenta is null || !cuenta.Activa || !AccesoEmpresaPublicaService.VerificarClave(clave, cuenta.PasswordHash)) return AccesoDenegado();
+        return Ok(ApiResponse<TiendaCuentaSesionDto>.Ok(await IniciarSesionClienteAsync(cuenta), "Sesión iniciada."));
+    }
 
-        var cuenta = await _db.TiendaCuentasCliente.FirstOrDefaultAsync(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo &&
-            _db.Clientes.Any(cliente => cliente.Id == x.ClienteId));
-        if (cuenta is null || !cuenta.Activa || !BCrypt.Net.BCrypt.Verify(clave, cuenta.PasswordHash))
-            return Unauthorized(ApiResponse<object>.Fail("Correo o contraseña incorrectos."));
-
+    private async Task<TiendaCuentaSesionDto> IniciarSesionClienteAsync(TiendaCuentaCliente cuenta)
+    {
         var ahora = DateTime.UtcNow;
         cuenta.UltimoAccesoUtc = ahora;
         cuenta.FechaActualizacion = ahora;
-
         var expiradas = await _db.TiendaSesionesCliente
-            .Where(x => x.CuentaClienteId == cuenta.Id && (x.ExpiraUtc <= ahora || x.RevocadaUtc != null))
-            .ToListAsync();
+            .Where(x => x.CuentaClienteId == cuenta.Id && (x.ExpiraUtc <= ahora || x.RevocadaUtc != null)).ToListAsync();
         if (expiradas.Count > 0) _db.TiendaSesionesCliente.RemoveRange(expiradas);
-
         var sesion = await CrearSesionAsync(cuenta);
         await _db.SaveChangesAsync();
-        return Ok(ApiResponse<TiendaCuentaSesionDto>.Ok(sesion, "Sesión iniciada."));
+        return sesion;
     }
 
     [HttpPost("logout")]
@@ -397,7 +441,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
         var query = tracking ? _db.TiendaSesionesCliente.AsTracking() : _db.TiendaSesionesCliente.AsNoTracking();
         return await query
             .Include(x => x.CuentaCliente)
-            .FirstOrDefaultAsync(x => x.TokenHash == hash && x.CuentaCliente.EmpresaId == empresa && _db.Clientes.Any(cliente => cliente.Id == x.CuentaCliente.ClienteId)
+            .FirstOrDefaultAsync(x => x.TokenHash == hash && x.CuentaCliente.EmpresaId == empresa && _db.Clientes.Any(cliente => cliente.Id == x.CuentaCliente.ClienteId && cliente.Activo)
                 && x.RevocadaUtc == null
                 && x.ExpiraUtc > ahora
                 && x.CuentaCliente.Activa);

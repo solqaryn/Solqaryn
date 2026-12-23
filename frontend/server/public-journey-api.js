@@ -15,7 +15,7 @@ const endpoints = [
   ['GET', new RegExp('^catalogo/categorias/('+SLUG+')$'), '/tienda/categorias/$1'],
   ['POST', /^catalogo\/checkout\/validar$/, '/tienda/checkout/validar'],
   ['GET', /^cuenta$/, '/tienda/cuenta'],
-  ['POST', /^cuenta\/(registrar|login|logout|direcciones)$/, '/tienda/cuenta/$1'],
+  ['POST', /^cuenta\/(registrar|login|acceso|logout|direcciones)$/, '/tienda/cuenta/$1'],
   ['GET', /^cuenta\/(direcciones|favoritos|pedidos|notificaciones)$/, '/tienda/cuenta/$1'],
   ['DELETE', new RegExp('^cuenta/direcciones/('+ID+')$'), '/tienda/cuenta/direcciones/$1'],
   ['PUT', new RegExp('^cuenta/favoritos/('+ID+')$'), '/tienda/cuenta/favoritos/$1'],

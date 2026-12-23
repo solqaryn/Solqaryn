@@ -21,8 +21,8 @@
     @if (cargando()) {
       <section class="panel" aria-busy="true"><p>Cargando tu cuenta…</p></section>
     } @else if (!cuenta.autenticado()) {
-      <section class="auth-shell" aria-label="Acceso de cliente">
-        <div class="auth-tabs" role="tablist" aria-label="Acceso de cliente">
+      <section class="auth-shell" aria-label="Acceso a la empresa">
+        <div class="auth-tabs" role="tablist" aria-label="Acceso a la empresa">
           <button type="button" role="tab" [attr.aria-selected]="modo() === 'login'" (click)="cambiarModo('login')">Iniciar sesión</button>
           <button type="button" role="tab" [attr.aria-selected]="modo() === 'registro'" (click)="cambiarModo('registro')">Crear cuenta</button>
         </div>
@@ -30,8 +30,8 @@
         @if (modo() === 'login') {
           <form class="panel auth-form" [formGroup]="loginForm" (ngSubmit)="login()">
             <h2>Bienvenido de nuevo</h2>
-            <label>Correo
-              <input type="email" autocomplete="email" formControlName="correo" inputmode="email" maxlength="150">
+            <label>Correo o usuario
+              <input type="text" autocomplete="username" formControlName="correo" autocapitalize="none" spellcheck="false" maxlength="150">
             </label>
             <label>Contraseña
               <input type="password" autocomplete="current-password" formControlName="clave">

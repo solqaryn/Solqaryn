@@ -14,4 +14,5 @@ public class LoginResponseDto
     public string Rol { get; set; } = string.Empty;
     public string? FotoPerfilUrl { get; set; }
     public DateTime ExpiraEn { get; set; }
+    public int? EmpresaEntradaId { get; set; }
 }

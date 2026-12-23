@@ -31,7 +31,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue)
             return null;
 
-        if (_context.AuthorizedEmpresaId is int empresaAutorizada)
+        if ((_currentUser.EmpresaEntradaId ?? _context.AuthorizedEmpresaId) is int empresaAutorizada)
         {
             var efectivo = await ObtenerActualAsync(empresaAutorizada);
             return efectivo is not null && efectivo.EmpresaId == empresaAutorizada
@@ -63,7 +63,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         int empresaId,
         CancellationToken cancellationToken = default)
     {
-        if (empresaId <= 0 ||
+        if (empresaId <= 0 || (_currentUser.EmpresaEntradaId is int entrada && entrada != empresaId) ||
             !_currentUser.EstaAutenticado ||
             !_currentUser.UsuarioId.HasValue)
         {
@@ -71,7 +71,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         }
 
         var usuarioId = _currentUser.UsuarioId.Value;
-        return await ContextosTenantValidos(usuarioId, empresaId)
+        return await ContextosTenantValidos(_context, usuarioId, empresaId)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -81,7 +81,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue)
             return null;
 
-        var candidatos = await ContextosTenantValidos(_currentUser.UsuarioId.Value)
+        var candidatos = await ContextosTenantValidos(_context, _currentUser.UsuarioId.Value, _currentUser.EmpresaEntradaId)
             .Take(2)
             .ToListAsync(cancellationToken);
 
@@ -93,7 +93,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         CancellationToken cancellationToken = default)
     {
         if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue ||
-            modulo != ModuloSistema.ConfiguracionPlataforma)
+            _currentUser.EmpresaEntradaId.HasValue || modulo != ModuloSistema.ConfiguracionPlataforma)
             return false;
 
         var usuarioId = _currentUser.UsuarioId.Value;
@@ -113,19 +113,19 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         ).AnyAsync(cancellationToken);
     }
 
-    private IQueryable<UsuarioTenantScopeActual> ContextosTenantValidos(
+    internal static IQueryable<UsuarioTenantScopeActual> ContextosTenantValidos(AppDbContext db,
         int usuarioId,
         int? empresaId = null)
     {
-        var empresas = _context.Set<Empresa>().AsNoTracking();
+        var empresas = db.Set<Empresa>().AsNoTracking();
 
         return
-            from membresia in _context.UsuarioEmpresas.AsNoTracking()
-            join usuario in _context.Usuarios.AsNoTracking()
+            from membresia in db.UsuarioEmpresas.AsNoTracking()
+            join usuario in db.Usuarios.AsNoTracking()
                 on membresia.UsuarioId equals usuario.Id
             join empresa in empresas
                 on membresia.EmpresaId equals empresa.Id
-            join rol in _context.Roles.AsNoTracking()
+            join rol in db.Roles.AsNoTracking()
                 on membresia.RolId equals rol.Id
             where membresia.UsuarioId == usuarioId &&
                   membresia.Activa &&

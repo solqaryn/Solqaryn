@@ -56,6 +56,23 @@ describe('QA login: una redirección por membresía verificada', () => {
     return TestBed.runInInjectionContext(() => new LoginComponent());
   }
 
+  it('P5 canjea la entrada de empresa y nunca usa la preferencia anterior', () => {
+    window.history.replaceState({},'', '/login?acceso=empresa');
+    try {
+      const login = componente();
+      const ticket = http.expectOne('/entrada-empresa');
+      expect(ticket.request.body).toEqual({canjear:true});
+      const token = 'e30.' + btoa(JSON.stringify({empresaEntrada:'9'})) + '.fixture';
+      ticket.flush(respuesta({token,nombreUsuario:'empleado',nombreCompleto:'QA',rol:'Operador',empresaEntradaId:9,expiraEn:new Date(Date.now()+3600000).toISOString()}));
+      http.expectNone(base+'/tenant-context/7');
+      http.expectOne(base+'/tenant-context/9').flush(contexto(9));
+      http.expectOne(url(9)).flush(permisos(['Dashboard:Ver']));
+      expect(tenant.empresaIdVerificada()).toBe(9);expect(navegar).toHaveBeenCalledWith('/dashboard',{replaceUrl:true});
+      const rechazado=vi.fn();tenant.seleccionarEmpresa(7).subscribe({error:rechazado});expect(rechazado).toHaveBeenCalled();http.expectNone(base+'/tenant-context/7');
+      expect(login.loading()).toBe(false);
+    } finally {window.history.replaceState({},'','/');}
+  });
+
   it('la confirmación automática y la del selector no invalidan Dashboard:Ver', () => {
     auth.logout();
     const login = componente();

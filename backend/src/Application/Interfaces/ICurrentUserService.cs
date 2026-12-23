@@ -3,6 +3,7 @@ namespace Solqaryn.Application.Interfaces;
 public interface ICurrentUserService
 {
     int? UsuarioId { get; }
+    int? EmpresaEntradaId => null;
     string? NombreUsuario { get; }
     string? NombreCompleto { get; }
 

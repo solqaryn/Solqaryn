@@ -10,4 +10,5 @@ export interface LoginResponse {
   rol: string;
   fotoPerfilUrl?: string;
   expiraEn: string;
+  empresaEntradaId?: number | null;
 }

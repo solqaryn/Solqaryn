@@ -21,7 +21,7 @@
       "headers": {
         "X-Robots-Tag": "noindex, nofollow, noarchive",
         "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer",
+        "Referrer-Policy": "strict-origin",
         "X-Frame-Options": "DENY"
       },
       "continue": true

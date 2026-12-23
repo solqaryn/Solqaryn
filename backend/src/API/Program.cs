@@ -185,6 +185,8 @@ builder.Services.AddScoped<IPermisoService, PermisoService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddScoped<IUsuarioAdministracionEmpresaService, UsuarioAdministracionEmpresaService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<EntradasEmpresaPublica>();
+builder.Services.AddScoped<AccesoEmpresaPublicaService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
@@ -468,7 +470,21 @@ if (maintenanceEnabled)
         });
     });
 }
-app.UseAuthentication(); app.UseAuthorization();
+app.UseAuthentication();
+// Sessions issued from a public company address remain pinned on every ERP request.
+// Do not allow a missing/forged X-Empresa-Id to fall back to a different membership.
+app.Use(async (context, next) =>
+{
+    if (context.User.HasClaim(c => c.Type == "empresaEntrada") &&
+        !await EntradaEmpresaBinding.AplicarAsync(context, context.RequestServices.GetRequiredService<IUsuarioScopeService>()))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.Headers.CacheControl = "private, no-store";
+        return;
+    }
+    await next();
+});
+app.UseAuthorization();
 // Public catalog context is resolved from the existing configured storefront,
 // never from a request's company selector. Ambiguous resolution fails closed.
 app.Use(async (context, next) =>

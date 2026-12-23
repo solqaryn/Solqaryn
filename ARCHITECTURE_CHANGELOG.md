@@ -1,5 +1,9 @@
 ## 2026-12-23 Honduras — QA P3 certificado
 
+## QA P5 — 2026-12-23 Honduras
+
+Candidato acceso único y frontera de sesión personal por empresa. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md).
+
 ## QA P4 — 2026-12-23 Honduras
 
 Certificado en QA: partición por identidad empresarial estable, caché con filtros completos y ERP único; [ADR P4](docs/adr/QA_TIENDA_DIRECCION_P4.md). Sin migración. [Acta P4](docs/evidencias/QA_TIENDA_DIRECCION_P4_CIERRE_2026-12-23.md).

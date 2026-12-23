@@ -19,6 +19,20 @@ public class JwtService : IJwtService
 
     public (string Token, DateTime ExpiraEn) GenerarToken(Usuario usuario)
     {
+        if (usuario.RolId <= 0 || usuario.RolEntidad is null || usuario.RolEntidad.Eliminado || !usuario.RolEntidad.Activo)
+            throw new InvalidOperationException("El usuario no tiene un rol relacional activo válido.");
+        return Generar(usuario, usuario.RolId, usuario.RolEntidad.Nombre, usuario.RolEntidad.EsAdministrador, null);
+    }
+
+    public (string Token, DateTime ExpiraEn) GenerarTokenEmpresa(Usuario usuario, UsuarioTenantScopeActual contexto)
+    {
+        if (contexto.UsuarioId != usuario.Id || contexto.EmpresaId <= 0 || contexto.RolId <= 0 || string.IsNullOrWhiteSpace(contexto.RolNombre))
+            throw new InvalidOperationException("Contexto de empresa inválido.");
+        return Generar(usuario, contexto.RolId, contexto.RolNombre, contexto.EsAdministrador, contexto.EmpresaId);
+    }
+
+    private (string Token, DateTime ExpiraEn) Generar(Usuario usuario, int rolId, string nombreRol, bool esAdministrador, int? empresaEntradaId)
+    {
         var jwtSettings = _configuration.GetSection("Jwt");
         var secret = jwtSettings["Secret"]
             ?? throw new InvalidOperationException("Jwt:Secret no está configurado.");
@@ -29,12 +43,6 @@ public class JwtService : IJwtService
         expiraMinutos = Math.Clamp(expiraMinutos, 35, 720);
         var expiraEn = DateTime.UtcNow.AddMinutes(expiraMinutos);
 
-        if (usuario.RolId <= 0 || usuario.RolEntidad is null || usuario.RolEntidad.Eliminado || !usuario.RolEntidad.Activo)
-            throw new InvalidOperationException("El usuario no tiene un rol relacional activo válido.");
-
-        var nombreRol = usuario.RolEntidad.Nombre;
-        var esAdministrador = usuario.RolEntidad.EsAdministrador;
-
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, usuario.NombreUsuario),
@@ -42,11 +50,13 @@ public class JwtService : IJwtService
             new("id", usuario.Id.ToString()),
             new("nombreUsuario", usuario.NombreUsuario),
             new("nombreCompleto", usuario.NombreCompleto),
-            new("rolId", usuario.RolId.ToString()),
+            new("rolId", rolId.ToString()),
             new("rol", nombreRol),
             new("esAdministrador", esAdministrador.ToString()),
             new(ClaimTypes.Role, nombreRol)
         };
+
+        if (empresaEntradaId.HasValue) claims.Add(new("empresaEntrada", empresaEntradaId.Value.ToString()));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

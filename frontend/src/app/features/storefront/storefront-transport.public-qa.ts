@@ -13,7 +13,7 @@ export const storefrontPublicTransport:HttpInterceptorFn=(req,next)=>{
       req.headers.has('Authorization')||req.headers.has('X-Empresa-Id')||req.headers.has('X-Storefront-Scope'))return throwError(()=>new HttpErrorResponse({status:403,statusText:'Operación pública no permitida'}));
   const relative=req.url.slice('/api/tienda'.length);
   const allowed=relative==='/bootstrap'||/^\/(?:productos|categorias)(?:\/[A-Za-z0-9-]{1,180})?$/.test(relative)||
-    relative==='/checkout/validar'||/^\/cuenta(?:\/(?:registrar|login|logout|direcciones(?:\/[1-9][0-9]{0,9})?|favoritos(?:\/[1-9][0-9]{0,9})?|notificaciones|pedidos(?:\/(?:checkout(?:\/[1-9][0-9]{0,9})?|[1-9][0-9]{0,9}))?))?$/.test(relative);
+    relative==='/checkout/validar'||/^\/cuenta(?:\/(?:registrar|login|acceso|logout|direcciones(?:\/[1-9][0-9]{0,9})?|favoritos(?:\/[1-9][0-9]{0,9})?|notificaciones|pedidos(?:\/(?:checkout(?:\/[1-9][0-9]{0,9})?|[1-9][0-9]{0,9}))?))?$/.test(relative);
   if(!allowed)return throwError(()=>new HttpErrorResponse({status:403,statusText:'Operación pública no permitida'}));
   const operation=relative.startsWith('/cuenta')?relative.slice(1):'catalogo'+relative;
   return next(req.clone({url:'/servicio-publico/'+operation,params:req.params.set('ruta',ruta),setHeaders:{'X-Storefront-Scope':ambito},withCredentials:false}));

@@ -19,6 +19,7 @@ for(const e of entities){
  e.token=e.letter.toLowerCase().repeat(43); e.ambito=e.letter.toLowerCase().repeat(64);
 }
 let reassigned=false;
+const entradas=[];const admin='https://solqarynqa-nu.vercel.app';const code='d'.repeat(64);
 const byAddress=key=>reassigned&&key==='empresaa'?{...entities[1],slug:'empresaa'}:entities.find(e=>e.slug===key||e.host===key);
 const json=(data,status=200)=>new Response(JSON.stringify({success:status<400,data,message:status<400?'':'No autorizado'}),{status,headers:{'content-type':'application/json'}});
 const authEvents=[],requests=[],orders=new Map();
@@ -46,8 +47,10 @@ async function backend(url,opts){
    const subtotal=lineas.reduce((a,i)=>a+i.total,0);
    return json({validacionId:'1'.repeat(32),expiraUtc:new Date(Date.now()+600000).toISOString(),subtotal,total:subtotal+20,costoEnvio:20,tarifaEnvio:'Prueba',lineas});
  }
- if(path==='/tienda/cuenta/login'){
-   authEvents.push(e.slug);return json({token:e.token,expiraUtc:new Date(Date.now()+3600000).toISOString(),perfil:{id:e.id,nombre:'Cliente '+e.letter,correo:'cliente@example.test'}});
+ if(path==='/tienda/cuenta/acceso'){
+   if(payload.correo==='personal-qa')return json({tipo:'personal',codigo:code});
+   if(payload.correo==='ambiguo-qa')return json(null,401);
+   authEvents.push(e.slug);return json({tipo:'cliente',sesion:{token:e.token,expiraUtc:new Date(Date.now()+3600000).toISOString(),perfil:{id:e.id,nombre:'Cliente '+e.letter,correo:'cliente@example.test'}}});
  }
  if(path==='/tienda/cuenta/logout')return json({});
  if(path.startsWith('/tienda/cuenta')){
@@ -71,6 +74,7 @@ async function backend(url,opts){
 async function attachFixture(page){
  await page.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());
+    if(url.origin===admin && url.pathname==='/entrada-empresa'){entradas.push({origin:req.headers().origin,method:req.method(),body:req.postData(),url:req.url()});return route.fulfill({status:200,contentType:'text/html',body:'<h1>Entrada administrativa de prueba</h1>'});}
     if(url.protocol!=='https:'||!(url.hostname===root||url.hostname.endsWith('.'+root)||customHosts.includes(url.hostname)||url.hostname==='unknown.test'))return route.abort();
     const headers={...req.headers(),host:url.hostname}; const q=Object.fromEntries(url.searchParams);
     const input={headers,method:req.method(),path:url.pathname,query:q};
@@ -91,7 +95,7 @@ async function attachFixture(page){
       return route.fulfill({status:result.status,body:JSON.stringify(result),contentType:'application/json'});
     }
     const result=await dispatch(input,{customHosts,fetchImpl:backend});
-    return route.fulfill({status:result.status,contentType:'text/html',body:await readFile(resolve(dist,'index.html'))});
+    return route.fulfill({status:result.status,contentType:'text/html',headers:{'referrer-policy':'strict-origin'},body:await readFile(resolve(dist,'index.html'))});
  });
 }
 async function verifyPage(page,origin,base,suffix,e,selector){
@@ -188,6 +192,16 @@ async function verifyPage(page,origin,base,suffix,e,selector){
     await page.goto(bad);assert.equal(await page.locator('app-storefront-header').count(),0);
   }
   assert.deepEqual(privateRequests,[]);assert.deepEqual(errors,[]);assert.ok(requests.length>0);
+  reassigned=false;
+  for(const e of entities)for(const [origin,base] of [['https://'+root,'/'+e.slug],['https://'+e.slug+'.'+root,''],['https://'+e.host,'']]){
+    const staffPage=await browser.newPage({viewport:{width:320,height:740}});await attachFixture(staffPage);
+    try{await staffPage.goto(origin+base+'/cuenta');await staffPage.getByLabel('Correo o usuario').waitFor();assert.equal(await staffPage.locator('input[name=empresaId],app-tenant-selector,form.auth-form select').count(),0);assert.ok(await staffPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await staffPage.getByLabel('Correo o usuario').fill('ambiguo-qa');await staffPage.getByLabel('Contraseña',{exact:true}).fill('clave-invalida');await staffPage.locator('form.auth-form button[type=submit]').click();await staffPage.locator('[role=alert]').waitFor();assert.equal(new URL(staffPage.url()).origin,origin);
+      await staffPage.getByLabel('Correo o usuario').fill('personal-qa');await staffPage.getByLabel('Contraseña',{exact:true}).fill('clave-correcta');await staffPage.locator('form.auth-form button[type=submit]').click();await staffPage.waitForURL(admin+'/entrada-empresa');
+      const handoff=entradas.at(-1);assert.equal(handoff.origin,origin);assert.equal(handoff.method,'POST');assert.deepEqual(Object.fromEntries(new URLSearchParams(handoff.body)),{codigo:code});assert.ok(!handoff.url.includes(code));
+      console.log('P5_STAFF_HANDOFF_PASS',origin,base||'/');
+    }finally{await staffPage.close();}
+  }
+  assert.equal(entradas.length,6);
   console.log('P3_JOURNEY_CHROMIUM=PASS','api='+requests.length,'login='+authEvents.length);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

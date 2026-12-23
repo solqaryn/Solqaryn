@@ -69,6 +69,8 @@
       </a>
     }
 
+    <a class="header-access" [routerLink]="paths.cuenta" [queryParams]="retornoCuenta ? {retorno: retornoCuenta} : null">Iniciar sesión</a>
+
     <button class="cart-trigger" type="button" (click)="solicitarCarrito()" [attr.aria-label]="etiquetaCarrito()">
       <span class="cart-icon">
         <app-store-icon nombre="bolsa" />

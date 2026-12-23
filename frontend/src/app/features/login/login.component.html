@@ -13,12 +13,12 @@
       </div>
     </aside>
 
-    @if (authService.isAuthenticated() && loading()) {
+    @if (loading()) {
       <div class="card login-card" role="status" aria-live="polite">
         <mat-spinner diameter="32"></mat-spinner>
         <p>Validando empresa y permisos...</p>
       </div>
-    } @else if (authService.isAuthenticated() && !tenantContext.tieneContextoVerificado()) {
+    } @else if (authService.isAuthenticated() && !tenantContext.tieneContextoVerificado() && !authService.empresaEntradaId()) {
       <div class="card login-card" aria-label="Selección de empresa">
         <app-tenant-selector (confirmado)="tenantConfirmado()"></app-tenant-selector>
       </div>

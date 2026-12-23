@@ -55,6 +55,21 @@ export class LoginComponent {
 
   constructor() {
     this.identidad.usarPlataforma();
+    if (new URLSearchParams(window.location.search).get('acceso') === 'empresa') {
+      this.loading.set(true);
+      this.tenantContext.limpiar(); this.permisosRuntime.limpiar();
+      this.authService.loginDesdeEmpresa().pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: res => { if(!res||!res.data.empresaEntradaId){this.fallarEntrada();return;}
+          this.sessionActivity.limpiarMensajePendiente(); this.sessionActivity.iniciar();
+          this.confirmarEntrada(res.data.empresaEntradaId);
+        }, error:()=>this.fallarEntrada()
+      });
+      return;
+    }
+    const entrada = this.authService.empresaEntradaId?.();
+    if (this.authService.isAuthenticated() && entrada) {
+      this.loading.set(true);this.confirmarEntrada(entrada);return;
+    }
 
     if (this.authService.isAuthenticated()) {
       if (this.tenantContext.tieneContextoVerificado()) {
@@ -135,6 +150,19 @@ export class LoginComponent {
         if (!emitido && !this.destroyRef.destroyed) this.loading.set(false);
       }
     });
+  }
+
+  private confirmarEntrada(empresa:number):void {
+    this.tenantContext.seleccionarEmpresa(empresa).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res=>{if(res && this.tenantContext.tieneContextoVerificado())this.redirigirSegunPermisos();else this.fallarEntrada();},
+      error:()=>this.fallarEntrada()
+    });
+  }
+
+  private fallarEntrada():void {
+    this.authService.logout();this.tenantContext.limpiar();this.permisosRuntime.limpiar();
+    this.loading.set(false);this.errorMessage.set('No fue posible verificar el acceso. Vuelve a ingresar desde la dirección de tu empresa.');
+    void this.router.navigate([], {queryParams:{acceso:null},queryParamsHandling:'merge',replaceUrl:true});
   }
 
   tenantConfirmado(): void {

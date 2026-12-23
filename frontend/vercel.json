@@ -3,10 +3,12 @@
   "git": { "deploymentEnabled": { "qa": false } },
   "ignoreCommand": "node scripts/vercel-ignore-build.mjs",
   "functions": {
-    "api/backend-proxy.js": { "maxDuration": 90 }
+    "api/backend-proxy.js": { "maxDuration": 90 },
+    "api/entrada-empresa.js": { "maxDuration": 30 }
   },
   "outputDirectory": "dist/solqaryn-frontend/browser",
   "rewrites": [
+    { "source": "/entrada-empresa", "destination": "/api/entrada-empresa" },
     { "source": "/servicio-publicacion-direccion", "destination": "/api/tienda-direccion" },
     {
       "source": "/robots.txt",

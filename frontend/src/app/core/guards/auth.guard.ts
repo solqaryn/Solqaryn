@@ -21,7 +21,7 @@ export const authGuard: CanActivateFn = () => {
     // Revalidarla aquí conserva la ruta solicitada sin convertir localStorage en
     // autoridad: sólo se permite continuar si el backend vuelve a confirmar la
     // membresía activa para el usuario autenticado.
-    const empresaSolicitadaId = tenantContext.empresaSolicitadaId();
+    const empresaSolicitadaId = authService.empresaEntradaId?.() ?? tenantContext.empresaSolicitadaId();
     if (empresaSolicitadaId) {
       return tenantContext.seleccionarEmpresa(empresaSolicitadaId).pipe(
         map(() => tenantContext.tieneContextoVerificado()

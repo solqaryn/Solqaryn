@@ -39,6 +39,35 @@ export class StorefrontCuentaService {
     return this.iniciarSesion('login', { correo, clave });
   }
 
+  // Only the verified public entry uses the unified contract; the private
+  // administrative regression surface retains its existing client-only API.
+  acceso(identificador: string, clave: string): Observable<'cliente' | 'personal'> {
+    if (!this.scope) return this.login(identificador, clave).pipe(map(() => 'cliente' as const));
+    return defer(() => {
+      const revision = ++this.revisionSesion;
+      const ambito = this.scope!.require().ambito;
+      return this.http.post<ApiResponse<{ tipo: string; sesion?: TiendaCuentaSesion; codigo?: string }>>(`${this.baseUrl}/acceso`, { correo: identificador, clave }).pipe(
+        map(res => {
+          if (revision !== this.revisionSesion || this.scope!.require().ambito !== ambito || !res.success || !res.data)
+            throw new Error('No fue posible validar el acceso.');
+          if (res.data.tipo === 'cliente') {
+            this.aplicarSesion(this.validarSesion({success:true,data:res.data.sesion!} as ApiResponse<TiendaCuentaSesion>));
+            return 'cliente' as const;
+          }
+          if (res.data.tipo !== 'personal' || !/^[0-9a-f]{64}$/.test(res.data.codigo ?? '')) throw new Error('No fue posible validar el acceso.');
+          // No ERP token, password or company ID goes into URLs or public storage.
+          // The browser supplies the real Origin on this cross-origin form POST.
+          const form=this.document.createElement('form');
+          form.method='POST'; form.action='https://solqarynqa-nu.vercel.app/entrada-empresa';
+          const campo=this.document.createElement('input'); campo.type='hidden'; campo.name='codigo'; campo.value=res.data.codigo!;
+          form.appendChild(campo); this.document.body.appendChild(form);
+          try { form.submit(); } finally { form.remove(); }
+          return 'personal' as const;
+        })
+      );
+    });
+  }
+
   private iniciarSesion(accion: 'registrar' | 'login', datos: { nombre?: string; correo: string; clave: string }): Observable<TiendaCuentaPerfil> {
     return defer(() => {
       const revision = ++this.revisionSesion;

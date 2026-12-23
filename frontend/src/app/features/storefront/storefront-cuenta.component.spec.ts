@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { StorefrontCuentaComponent } from './storefront-cuenta.component';
 import { StorefrontCuentaService } from './storefront-cuenta.service';
@@ -20,6 +20,7 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
     };
     const tienda = { obtenerProductosContexto: vi.fn(() => of([])) };
     TestBed.configureTestingModule({ providers: [
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       { provide: StorefrontCuentaService, useValue: cuenta },
       { provide: StorefrontIdentidadService, useValue: { cargar: () => of(null) } },
       { provide: StorefrontCarritoService, useValue: {} },
@@ -61,6 +62,7 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
     const tienda = { obtenerProductosContexto: vi.fn(() => respuesta) };
     const router = { navigateByUrl: vi.fn(() => Promise.resolve(true)) };
     TestBed.configureTestingModule({ providers: [
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       { provide: StorefrontCuentaService, useValue: cuenta },
       { provide: StorefrontIdentidadService, useValue: { config: () => ({ id: 905 }) } },
       { provide: StorefrontCarritoService, useValue: carrito },
@@ -159,6 +161,7 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
       direcciones: () => of([]), favoritos: () => of([11]), pedidos: () => of(historial), notificaciones: () => of([]) };
     const tienda = { obtenerProductosContexto: vi.fn(() => of([])) };
     TestBed.configureTestingModule({ providers: [
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       { provide: StorefrontCuentaService, useValue: cuenta },
       { provide: StorefrontIdentidadService, useValue: { cargar: () => of(null) } },
       { provide: StorefrontCarritoService, useValue: {} },

@@ -61,8 +61,8 @@ export class StorefrontCuentaComponent implements OnInit {
   });
 
   readonly loginForm = new FormGroup({
-    correo: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email, Validators.maxLength(150)] }),
-    clave: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(10), Validators.maxLength(128)] })
+    correo: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(150)] }),
+    clave: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(128)] })
   });
 
   readonly registroForm = new FormGroup({
@@ -106,10 +106,11 @@ export class StorefrontCuentaComponent implements OnInit {
     this.procesando.set(true);
     this.error.set('');
     const { correo, clave } = this.loginForm.getRawValue();
-    this.cuenta.login(correo, clave).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.procesando.set(false);
+    this.cuenta.acceso(correo, clave).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: tipo => {
         this.loginForm.controls.clave.reset();
+        if (tipo === 'personal') return;
+        this.procesando.set(false);
         this.aviso.set('Iniciaste sesión. Puedes seguir comprando.');
         if (!this.regresarTrasAcceso()) this.cargarPanel();
       },
