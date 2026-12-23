@@ -11,9 +11,9 @@ const db = (sql) => execFileSync('mysql', ['--protocol=TCP','-h','127.0.0.1','-P
 assert.equal(db('SELECT DATABASE()'), process.env.QA_P1_DB);
 assert.equal(db("SELECT COUNT(*) FROM Permisos WHERE Modulo=13 AND Accion IN (1,3) AND Ambito=1 AND Activo=1 AND Eliminado=0"), '2');
 const [a,b] = db(`START TRANSACTION;
-INSERT INTO Empresas(Nombre,Activa,FechaCreacion) VALUES('Tienda registro prueba A',1,UTC_TIMESTAMP(6));
+INSERT INTO Empresas(Nombre,Activa,FechaCreacion,FechaActualizacion) VALUES('Tienda registro prueba A',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
 SET @a=LAST_INSERT_ID();
-INSERT INTO Empresas(Nombre,Activa,FechaCreacion) VALUES('Tienda registro prueba B',1,UTC_TIMESTAMP(6));
+INSERT INTO Empresas(Nombre,Activa,FechaCreacion,FechaActualizacion) VALUES('Tienda registro prueba B',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
 SET @b=LAST_INSERT_ID();
 ${[['a','editora','1,3'],['b','editorb','1,3'],['a','lectora','1']].map(([empresa, nombre, permisos])=>`
 INSERT INTO Roles(Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)

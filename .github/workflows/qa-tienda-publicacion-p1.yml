@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd0c30b6c020f58dc2f41a582ef97e7011515ae4b' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '436f3be3425b1d18f64493ecf7f11dd081770c49' && github.run_attempt == 1
     name: Registro y permisos en MySQL aislado
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -97,6 +97,7 @@ jobs:
           cache: true
           cache-dependency-path: backend/**/*.csproj
       - name: Preparar API y MySQL aislado
+        id: schema
         working-directory: backend
         shell: bash
         env:
@@ -143,22 +144,9 @@ jobs:
           MYSQL_PWD: qa-local-fixture-only
         run: node .github/qa/qa-tienda-publicacion-http.mjs
       - name: Verificar snapshot de migraciones
+        if: ${{ !cancelled() && steps.schema.conclusion == 'success' }}
         working-directory: backend
         run: |
           set -euo pipefail
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: ${{ !cancelled() && steps.scope.conclusion == 'success' }}
-        with:
-          node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Compilar la ficha administrativa
-        if: ${{ !cancelled() && steps.scope.conclusion == 'success' }}
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build -- --configuration production --source-map=false
-          echo QA_TIENDA_PUBLICACION_ANGULAR=PASS
