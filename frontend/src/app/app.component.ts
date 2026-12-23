@@ -19,7 +19,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
   standalone: true,
   imports: [RouterOutlet, RouterLink, AppNavigationMenuComponent],
   template: `
-    @if (auth.isAuthenticated() && !esPortadaTiendaPublicada()) {
+    @if (mostrarShellAdministrativo()) {
       <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
       <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ routeAnnouncement }}</div>
       <div class="layout">
@@ -190,6 +190,14 @@ export class AppComponent implements OnDestroy {
   private revisionTemaRuta = 0;
 
   esPortadaTiendaPublicada(): boolean { return esPortadaPublicada(this.router); }
+
+  /** Keep the login outlet mounted through authentication and tenant verification.
+   * Switching outlets earlier destroys the login and can consume a second entry.
+   */
+  mostrarShellAdministrativo(): boolean {
+    return this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado() &&
+      rutaSinParametros(this.router.url) !== '/login' && !this.esPortadaTiendaPublicada();
+  }
 
   private aplicarContextoRuta(url: string): void {
     const revision = ++this.revisionTemaRuta;

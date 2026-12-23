@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   navegador:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3f0414eb5a5031d89d0c17a3c22a592c8d96b5d3'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1a6d7c8813fdb0ed932c31932ecb72b07b8a5586'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -28,5 +28,5 @@ jobs:
           npx playwright install --with-deps chromium
           export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           node public-qa/test/p5-entrada-browser.cjs
-          npm run test:unit -- --include=src/app/core/auth/login-concurrency.spec.ts --include=src/app/core/auth/auth-authority.regression.spec.ts
+          npm run test:unit -- --include=src/app/app-shell-entrada.spec.ts --include=src/app/core/auth/login-concurrency.spec.ts --include=src/app/core/auth/auth-authority.regression.spec.ts --include=src/app/app.routes.centros-costo.spec.ts
           ./node_modules/.bin/ng build --configuration production --output-hashing all

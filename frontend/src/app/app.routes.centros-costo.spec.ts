@@ -14,6 +14,14 @@ import { permisoGuard } from './core/guards/permiso.guard';
 import { appConfig } from './app.config';
 import { GRUPOS_NAVEGACION, coincideEnlace, rutaSinParametros } from './shared/navigation/app-navigation-menu.config';
 import { canonicalRoute, REQUIRED_QA_WIDTHS, RESPONSIVE_ROUTES, RESPONSIVE_VIEWPORTS } from './testing/qa-responsive-catalog';
+import { rutaHostTiendaPublicada, rutaSlugTiendaPublicada } from './features/storefront/storefront-publicacion-route';
+
+function segmentoRuta(route: Routes[number]): string {
+  if (route.matcher === rutaHostTiendaPublicada) return '{host-publicado}';
+  if (route.matcher === rutaSlugTiendaPublicada) return '{slug-publicado}';
+  if (route.matcher) throw new Error('Matcher no inventariado');
+  return route.path ?? '';
+}
 
 describe('N4.11.G CentroCosto application route registration', () => {
   it('registers the protected centros-costo route in the application router', () => {
@@ -33,7 +41,7 @@ describe('N4.11.G CentroCosto application route registration', () => {
 describe('QA — Registro único de rutas institucionales', () => {
   function flatten(routes: Routes, prefix = ''): string[] {
     return routes.flatMap(route => {
-      const fullPath = [prefix, route.path ?? ''].filter(Boolean).join('/');
+      const fullPath = [prefix, segmentoRuta(route)].filter(Boolean).join('/');
       return [fullPath, ...flatten(route.children ?? [], fullPath)];
     });
   }
@@ -44,6 +52,11 @@ describe('QA — Registro único de rutas institucionales', () => {
     const paths = flatten(router.config);
     const duplicates = paths.filter((path, index) => paths.indexOf(path) !== index);
     expect(duplicates).toEqual([]);
+    const dinamicas = router.config.filter(route => route.matcher);
+    expect(dinamicas.map(route => route.matcher)).toEqual([rutaHostTiendaPublicada, rutaSlugTiendaPublicada]);
+    expect(dinamicas.every(route => route.data?.['tiendaPublicada'] === true && !route.canActivate && typeof route.loadComponent === 'function')).toBe(true);
+    expect(router.config[0].matcher).toBe(rutaHostTiendaPublicada);
+    expect(router.config.at(-2)?.matcher).toBe(rutaSlugTiendaPublicada);
     expect(router.config.at(-1)?.path).toBe('**');
     expect(paths).toContain('centro-reportes/ventas');
     expect(paths).toContain('centro-reportes/compras');
@@ -86,14 +99,14 @@ describe('QA — Registro único de rutas institucionales', () => {
 // Informe de alcance de QA derivado del Router real, no de una lista manual de módulos.
 describe('QA — Inventario de pantallas y permisos', () => {
   function recorrer(routes: Routes, prefix = '', authPadre = false, permisoPadre = false): {
-    ruta: string; tipo: 'pantalla' | 'redireccion' | 'contenedor'; modulo: string | null; accion: string | null;
+    ruta: string; tipo: 'pantalla' | 'redireccion' | 'contenedor' | 'selector-publico'; modulo: string | null; accion: string | null;
     autenticacion: boolean; permiso: boolean; parametros: string[];
   }[] {
     return routes.flatMap(route => {
-      const fullPath = [prefix, route.path ?? ''].filter(Boolean).join('/');
+      const fullPath = [prefix, segmentoRuta(route)].filter(Boolean).join('/');
       const auth = authPadre || Boolean(route.canActivate?.includes(authGuard));
       const permiso = permisoPadre || Boolean(route.canActivate?.includes(permisoGuard));
-      const tipo = route.redirectTo !== undefined ? 'redireccion' : route.component || route.loadComponent ? 'pantalla' : 'contenedor';
+      const tipo = route.matcher ? 'selector-publico' : route.redirectTo !== undefined ? 'redireccion' : route.component || route.loadComponent ? 'pantalla' : 'contenedor';
       const entrada = {
         ruta: '/' + fullPath,
         tipo,
@@ -107,10 +120,11 @@ describe('QA — Inventario de pantallas y permisos', () => {
     });
   }
 
-  it('enumera las 151 inscripciones efectivas y conserva autenticación y permiso en pantallas con contrato RBAC', () => {
+  it('enumera las 153 inscripciones (151 fijas y dos matchers públicos) y conserva autenticación y permiso en pantallas con contrato RBAC', () => {
     TestBed.configureTestingModule({ providers: appConfig.providers });
     const inventario = recorrer(TestBed.inject(Router).config);
-    expect(inventario).toHaveLength(151);
+    expect(inventario).toHaveLength(153);
+    expect(inventario.filter(item => item.tipo === 'selector-publico').map(item=>item.ruta)).toEqual(['/{host-publicado}', '/{slug-publicado}']);
     expect(inventario.filter(item => item.tipo === 'pantalla')).toHaveLength(149);
     expect(inventario.filter(item => item.tipo === 'redireccion')).toHaveLength(2);
     expect(new Set(inventario.map(item => item.ruta)).size).toBe(inventario.length);
@@ -128,7 +142,7 @@ describe('QA — Inventario de pantallas y permisos', () => {
     for (const item of inventario) {
       console.info('[QA-RUTA] ' + JSON.stringify(item));
     }
-    console.info('[QA-RUTAS] 149 pantallas y 2 redirecciones. Este inventario no certifica renderizado ni API real.');
+    console.info('[QA-RUTAS] 149 pantallas fijas, 2 redirecciones y 2 matchers públicos (certificación dinámica independiente). Este inventario no certifica renderizado ni API real.');
   });
 });
 
@@ -185,7 +199,7 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
       { usarPlataforma: vi.fn() },
       { detener: vi.fn() },
       {},
-      { url: '/productos', events },
+      { url: '/productos', events, routerState: { snapshot: { root: { firstChild: null } } } },
       { aplicarTemaPlataforma: vi.fn() },
       { aplicarNoIndex: vi.fn() },
       {},
