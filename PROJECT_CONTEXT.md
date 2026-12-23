@@ -1,8 +1,8 @@
 # PROJECT_CONTEXT — SOLQARYN
 
-## 2026-12-23 Honduras — QA P3 candidato
+## 2026-12-23 Honduras — QA P3 certificado
 
-Trabajo exclusivamente QA: recorrido público dinámico en los tres modos, preservando P1/P2 y frontera privada; migración de cuenta por empresa ensayada en copia, no aplicada. [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md).
+Trabajo exclusivamente QA: recorrido público dinámico en los tres modos, preservando P1/P2 y frontera privada; migración de cuenta por empresa ensayada y aplicada en QA; pruebas LIVE aprobadas. [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Consulta el [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md) con las salvedades de entorno.
 
 ## QA-FN-05 (fila 2): certificado y cerrado en QA
 

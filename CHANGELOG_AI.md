@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P3 certificado
+
+- Cierre del recorrido público sin /tienda: CI dirigida 72/72 y 60/60, migración 130 aplicada y comprobación LIVE de tres modalidades, aislamiento, moneda, borrador, retorno y limpieza. Ver [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md). No promoción a producción.
+
 ## 2026-12-23 Honduras — QA P3 candidato recorrido público
 
 Rutas sin /tienda, transporte público de operaciones cerradas, aislamiento de cuenta/carrito/recibos y migración de correo por empresa. Ensayo de copia QA aprobado; CI y verificación LIVE pendientes. Ver [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md).

@@ -2,7 +2,7 @@
 
 ## 2026-12-23 Honduras — QA P3 recorrido público
 
-Entrada Angular pública amplía P2 con páginas del recorrido y BFF de operaciones permitidas; API resuelve tenant por registro de publicación en cada solicitud. Cuenta con propietario físico y correo único por empresa. Ver [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Candidato no certificado.
+Entrada Angular pública amplía P2 con páginas del recorrido y BFF de operaciones permitidas; API resuelve tenant por registro de publicación en cada solicitud. Cuenta con propietario físico y correo único por empresa. Ver [ADR P3](docs/adr/QA_TIENDA_DIRECCION_P3.md). Aprobado en QA. Consulta el [acta P3](docs/evidencias/QA_TIENDA_DIRECCION_P3_CIERRE_2026-12-23.md) con las salvedades de entorno.
 
 ## 2026-12-23 Honduras — QA P2: frontera pública independiente
 
