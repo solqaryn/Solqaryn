@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     internal HashSet<object> ContabilidadAltasPendientes { get; } = new(ReferenceEqualityComparer.Instance);
 
     // Only internal verified authority, never the raw X-Empresa-Id header.
+    public const string PublicStoreRegistryTenantItemKey = "SOLQARYN_PUBLIC_REGISTRY_EMPRESA_ID";
     public const string PublicStoreTenantItemKey = "SOLQARYN_QA_PUBLIC_STORE_EMPRESA_ID";
     private const string AuthorizedTenantItemKey = "SOLQARYN_AUTHORIZED_EMPRESA_ID";
     // Read-only lookups authenticated by a verified company membership. This
@@ -33,7 +34,7 @@ public class AppDbContext : DbContext
     }
     public int? CommercialReadEmpresaId => ContextId(AuthorizedTenantItemKey) ??
         ContextId(AuthorizedCommercialReadEmpresaItemKey) ??
-        ContextId(PublicStoreTenantItemKey) ?? _publicInvoiceEmpresaId;
+        ContextId(PublicStoreRegistryTenantItemKey) ?? ContextId(PublicStoreTenantItemKey) ?? _publicInvoiceEmpresaId;
     public int? AuthorizedEmpresaId => ContextId(AuthorizedTenantItemKey);
     public bool CommercialPrivateWriteAuthorized => AuthorizedEmpresaId.HasValue;
     private Cliente? _checkoutCliente;

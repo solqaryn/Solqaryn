@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-22 — Resolución pública de tienda por dirección, P2
+
+- Candidato QA sin migraciones. Resolución de portada por registro activo y aislamiento de identidad, catálogo y temas. Ver [contrato P2](docs/adr/QA_TIENDA_DIRECCION_P2.md).
+
 ## 2026-12-22 — Registro multiempresa de tiendas, P1
 
 - Candidato de registro y verificación de dominio en QA. Ver contrato en [P1](docs/adr/QA_TIENDA_PUBLICACION_P1.md). No habilita enrutamiento, no modifica el login ni aplica migración compartida.

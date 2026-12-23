@@ -1,5 +1,5 @@
 
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, Subscription, map, of } from 'rxjs';
@@ -21,6 +21,7 @@ import {
 import { crearCategoriasTiendaEjemplo, mapearCategoriaTienda } from './storefront-categorias.catalog';
 import { StorefrontHeaderComponent } from './storefront-header.component';
 import { StorefrontFeedbackComponent } from './storefront-feedback.component';
+import { TiendaBootstrapPublico } from './storefront.models';
 import { STOREFRONT_PATHS } from './storefront.paths';
 import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.visual';
 
@@ -49,7 +50,10 @@ export class StorefrontComponent implements OnInit {
   readonly config = inject(STOREFRONT_CONFIG);
   readonly carritoStore = inject(StorefrontCarritoService);
 
-  readonly controlesVistaPrevia = !environment.production && this.config.mostrarControlesVistaPrevia;
+  readonly portadaPublicada = input<TiendaBootstrapPublico | null>(null);
+  get controlesVistaPrevia(): boolean {
+    return !this.portadaPublicada() && !environment.production && this.config.mostrarControlesVistaPrevia;
+  }
   readonly utilizarDatosBaseDatos = signal(this.config.utilizarDatosBaseDatos);
   readonly modoCarrito = signal<ModoCarrito>(this.config.modoCarrito);
   readonly permiteWhatsapp = computed(() => this.modoCarrito() !== 'tarjeta');
@@ -83,24 +87,34 @@ export class StorefrontComponent implements OnInit {
   readonly destacadoPrincipal = computed(() => this.destacados()[0] || null);
 
   readonly totalUnidades = computed<number | null>(() =>
-    this.carritoStore.listo() ? this.carritoStore.totalUnidades() : null
+    !this.portadaPublicada() && this.carritoStore.listo() ? this.carritoStore.totalUnidades() : null
   );
   readonly totalCarrito = computed<number | null>(() =>
-    this.carritoStore.listo() ? this.carritoStore.subtotal() : null
+    !this.portadaPublicada() && this.carritoStore.listo() ? this.carritoStore.subtotal() : null
   );
 
-  readonly enlaces = {
+  get enlaces() {
+    return this.portadaPublicada() ? {
+      productos: '#catalogo', categorias: '#categorias', carrito: '#catalogo', contacto: '#contacto'
+    } : {
     productos: STOREFRONT_PATHS.productos,
     categorias: STOREFRONT_PATHS.categorias,
     carrito: STOREFRONT_PATHS.carrito,
     contacto: `${STOREFRONT_PATHS.inicio}#contacto`
-  } as const;
+    };
+  }
 
   private cargaCategoriasActual?: Subscription;
   private cargaDestacadosActual?: Subscription;
   private revisionFuente = 0;
 
   ngOnInit(): void {
+    const portada = this.portadaPublicada();
+    if (portada) {
+      this.identidad.usarPublicacion(portada);
+      this.mostrarBootstrap(portada);
+      return;
+    }
     const query = this.route.snapshot.queryParamMap;
     if (query.get('carrito') === '1') {
       void this.router.navigateByUrl(STOREFRONT_PATHS.carrito, { replaceUrl: true });
@@ -142,26 +156,31 @@ export class StorefrontComponent implements OnInit {
         return;
       }
 
-      try {
-        this.categoriasTienda.set(bootstrap.categorias.map(mapearCategoriaTienda));
-        this.destacados.set(
-          bootstrap.destacados
-            .map(mapearProductoResumen)
-            .filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))
-            .slice(0, 4)
-        );
-        this.cargandoCategorias.set(false);
-        this.cargandoDestacados.set(false);
-      } catch {
-        this.errorCategorias.set('La tienda devolvió categorías con un formato no válido.');
-        this.errorDestacados.set('La tienda devolvió destacados con un formato no válido.');
-        this.cargandoCategorias.set(false);
-        this.cargandoDestacados.set(false);
-      }
+      this.mostrarBootstrap(bootstrap);
     });
   }
 
+  private mostrarBootstrap(bootstrap: TiendaBootstrapPublico): void {
+  try {
+    this.categoriasTienda.set(bootstrap.categorias.map(mapearCategoriaTienda));
+    this.destacados.set(
+      bootstrap.destacados
+        .map(mapearProductoResumen)
+        .filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))
+        .slice(0, 4)
+    );
+    this.cargandoCategorias.set(false);
+    this.cargandoDestacados.set(false);
+  } catch {
+    this.errorCategorias.set('La tienda devolvió categorías con un formato no válido.');
+    this.errorDestacados.set('La tienda devolvió destacados con un formato no válido.');
+    this.cargandoCategorias.set(false);
+    this.cargandoDestacados.set(false);
+  }
+  }
+
   cargarCategorias(): void {
+    if (this.portadaPublicada()) return;
     this.cargaCategoriasActual?.unsubscribe();
     this.cargandoCategorias.set(true);
     this.errorCategorias.set('');
@@ -184,6 +203,7 @@ export class StorefrontComponent implements OnInit {
   }
 
   cargarDestacados(): void {
+    if (this.portadaPublicada()) return;
     this.cargaDestacadosActual?.unsubscribe();
     this.cargandoDestacados.set(true);
     this.errorDestacados.set('');
@@ -229,6 +249,7 @@ export class StorefrontComponent implements OnInit {
   }
 
   buscarCatalogo(): void {
+    if (this.portadaPublicada()) return;
     const texto = this.busqueda().trim();
     void this.router.navigate([STOREFRONT_PATHS.productos], {
       queryParams: texto ? { q: texto } : undefined
@@ -236,6 +257,7 @@ export class StorefrontComponent implements OnInit {
   }
 
   seleccionarCategoria(nombre: string): void {
+    if (this.portadaPublicada()) return;
     const categoria = this.categoriasTienda().find(item => item.nombre === nombre);
     if (!categoria) {
       this.aviso.set('La categoría seleccionada ya no está disponible.');
@@ -245,11 +267,13 @@ export class StorefrontComponent implements OnInit {
   }
 
   abrirCategoria(categoria: CategoriaTienda): void {
+    if (this.portadaPublicada()) return;
     if (!categoria.slug) return;
     void this.router.navigateByUrl(STOREFRONT_PATHS.categoria(categoria.slug));
   }
 
   abrirDetalle(producto: ProductoTienda): void {
+    if (this.portadaPublicada()) return;
     if (!producto.slug) {
       this.aviso.set('Este producto todavía no tiene una URL pública disponible.');
       return;
@@ -258,10 +282,12 @@ export class StorefrontComponent implements OnInit {
   }
 
   abrirProductos(): void {
+    if (this.portadaPublicada()) return;
     void this.router.navigateByUrl(STOREFRONT_PATHS.productos);
   }
 
   abrirCarrito(): void {
+    if (this.portadaPublicada()) return;
     void this.router.navigateByUrl(STOREFRONT_PATHS.carrito);
   }
 

@@ -1,10 +1,14 @@
 import { Routes } from '@angular/router';
+import { rutaHostTiendaPublicada, rutaSlugTiendaPublicada } from './features/storefront/storefront-publicacion-route';
 import { authGuard } from './core/guards/auth.guard';
 import { permisoGuard } from './core/guards/permiso.guard';
 import { AJUSTES_INVENTARIO_ROUTES } from './features/inventario/ajustes.routes';
 import { PEDIDOS_VENTA_ROUTES } from './features/pedidos-venta/pedidos-venta.routes';
 
+const portadaPublicada = () => import('./features/storefront/storefront-publicacion.component').then(m => m.StorefrontPublicacionComponent);
+
 export const routes: Routes = [
+  { matcher: rutaHostTiendaPublicada, data: { tiendaPublicada: true }, loadComponent: portadaPublicada },
   { path: '', redirectTo: 'login', pathMatch: 'full' },
   { path: 'tienda/productos', data: { preloadAfterRender: true }, loadComponent: () => import('./features/storefront/storefront-productos.component').then(m => m.StorefrontProductosComponent) },
   { path: 'tienda/ofertas', data: { soloOfertas: true }, loadComponent: () => import('./features/storefront/storefront-productos.component').then(m => m.StorefrontProductosComponent) },
@@ -102,5 +106,6 @@ export const routes: Routes = [
   { path: 'configuracion', canActivate: [authGuard, permisoGuard], data: { modulo: 'Configuracion', accion: 'Ver' }, loadComponent: () => import('./features/configuracion/configuracion.component').then(m => m.ConfiguracionComponent) },
   { path: 'periodos-contables', canActivate: [authGuard, permisoGuard], data: { modulo: 'Configuracion', accion: 'Ver' }, loadComponent: () => import('./features/periodos-contables/periodos-contables.component').then(m => m.PeriodosContablesComponent) },
   { path: 'perfil', canActivate: [authGuard], loadComponent: () => import('./features/perfil/perfil.component').then(m => m.PerfilComponent) },
+  { matcher: rutaSlugTiendaPublicada, data: { tiendaPublicada: true }, loadComponent: portadaPublicada },
   { path: '**', redirectTo: '' }
 ];

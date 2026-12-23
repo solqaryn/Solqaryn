@@ -28,6 +28,7 @@ import { IconoTiendaComponent } from './storefront.visual';
 export class StorefrontHeaderComponent {
   readonly identidad = inject(StorefrontIdentidadService);
 
+  @Input() soloPortada = false;
   @Input() busqueda = '';
   @Input() categorias: readonly string[] = [];
   @Input() categoriaActiva = '';

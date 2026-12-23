@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Http;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
 
@@ -9,19 +11,25 @@ public sealed class PublicStoreTenantKeyProvider : IPublicStoreTenantKeyProvider
     private readonly IPublicStoreCache _cache;
     private readonly IEmpresaConfiguracionRepository _empresaConfiguracionRepository;
     private readonly IEmpresaRepository _empresaRepository;
+    private readonly IHttpContextAccessor? _http;
 
     public PublicStoreTenantKeyProvider(
         IPublicStoreCache cache,
         IEmpresaConfiguracionRepository empresaConfiguracionRepository,
-        IEmpresaRepository empresaRepository)
+        IEmpresaRepository empresaRepository,
+        IHttpContextAccessor? http = null)
     {
         _cache = cache;
         _empresaConfiguracionRepository = empresaConfiguracionRepository;
         _empresaRepository = empresaRepository;
+        _http = http;
     }
 
     public Task<string> GetTenantKeyAsync(CancellationToken cancellationToken = default) =>
-        _cache.GetOrCreateAsync(
+        _http?.HttpContext?.Items.TryGetValue(AppDbContext.PublicStoreRegistryTenantItemKey, out var valor) == true &&
+        valor is int empresaId && empresaId > 0
+            ? Task.FromResult($"empresa:{empresaId}")
+            : _cache.GetOrCreateAsync(
             "tenant-resolution",
             PublicStoreCacheSegments.Identity,
             "active-public-tenant:v1",

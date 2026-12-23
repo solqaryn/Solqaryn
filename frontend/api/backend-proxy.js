@@ -1,4 +1,5 @@
 const https = require('node:https');
+const { isDedicatedQaStoreHost } = require('../server/storefront-address');
 const { resolveEnvironmentBinding } = require('../server/environment-binding');
 
 const HOP_BY_HOP_HEADERS = new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade']);
@@ -50,6 +51,10 @@ module.exports = function handler(req, res) {
   try { binding = resolveEnvironmentBinding(); }
   catch { fail(res, 503, 'Configuración de entorno no disponible.'); return; }
 
+  // A tenant host serves only the dedicated read-only publication endpoint in P2.
+  if (isDedicatedQaStoreHost(req.headers?.host, binding)) {
+    fail(res, 404, 'Ruta API no disponible en esta dirección.'); return;
+  }
   const path = normalizePath(req.query?.path);
   if (!path || path === 'backend-proxy') { fail(res, 400, 'Ruta API inválida.'); return; }
 

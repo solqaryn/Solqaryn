@@ -1,5 +1,6 @@
 <div class="storefront" id="inicio">
   <app-storefront-header
+    [soloPortada]="!!portadaPublicada()"
     [busqueda]="busqueda()"
     [categorias]="categoriasNavegacion()"
     [categoriaActiva]="''"
@@ -59,7 +60,7 @@
 
       <div class="hero-visual" aria-label="Selección de la tienda">
         @if (destacadoPrincipal(); as destacado) {
-          <button type="button" class="hero-product" (click)="abrirDetalle(destacado)" [attr.aria-label]="'Ver ' + destacado.nombre">
+          <button type="button" class="hero-product" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)" [attr.aria-label]="'Ver ' + destacado.nombre">
             @if (imagenValida(fotos(destacado)[0])) {
               <img [src]="imagenCloudinary(fotos(destacado)[0], 800)" [attr.srcset]="srcsetCloudinary(fotos(destacado)[0])" sizes="(max-width: 900px) 92vw, 560px" [alt]="destacado.nombre" width="800" height="600" decoding="async" fetchpriority="high" (error)="errorImagen(fotos(destacado)[0])">
             } @else {
@@ -91,7 +92,7 @@
         @if (permiteTarjeta()) {
           <div class="method"><app-store-icon nombre="tarjeta" /><span><strong>Pago con tarjeta</strong><small>{{ tarjetaConfigurada ? 'Integración segura configurada' : 'No disponible hasta configurar el endpoint seguro' }}</small></span></div>
         }
-        <button type="button" class="text-link" (click)="abrirCarrito()">Abrir carrito <app-store-icon nombre="flecha" /></button>
+        @if (!portadaPublicada()) { <button type="button" class="text-link" (click)="abrirCarrito()">Abrir carrito <app-store-icon nombre="flecha" /></button> }
       </aside>
     </section>
 
@@ -102,7 +103,7 @@
     </section>
 
     @defer (on idle) {
-    <section class="container categories-section" aria-labelledby="categories-title" [attr.aria-busy]="estadoCategorias() === 'loading'">
+    <section id="categorias" class="container categories-section" aria-labelledby="categories-title" [attr.aria-busy]="estadoCategorias() === 'loading'">
       <div class="section-head">
         <div><p class="eyebrow">EXPLORA POR CATEGORÍA</p><h2 id="categories-title">Encuentra una ruta rápida a lo que necesitas</h2></div>
         <a class="text-link" [href]="enlaces.categorias">Ver todas <app-store-icon nombre="flecha" /></a>
@@ -120,7 +121,7 @@
       } @else {
         <div class="category-grid">
           @for (categoria of categoriasPortada(); track categoria.id) {
-            <button class="category-card" type="button" (click)="abrirCategoria(categoria)" [attr.aria-label]="'Explorar ' + categoria.nombre">
+            <button class="category-card" type="button" [disabled]="!!portadaPublicada()" (click)="abrirCategoria(categoria)" [attr.aria-label]="'Explorar ' + categoria.nombre">
               <span class="category-art" aria-hidden="true">
                 @let portada = categoria.imagenUrl || '';
                 @if (imagenValida(portada)) {
@@ -137,7 +138,7 @@
       }
     </section>
 
-    <section class="container featured-section" aria-labelledby="featured-title" [attr.aria-busy]="estadoDestacados() === 'loading'">
+    <section id="catalogo" class="container featured-section" aria-labelledby="featured-title" [attr.aria-busy]="estadoDestacados() === 'loading'">
       <div class="section-head">
         <div><p class="eyebrow">SELECCIÓN DE LA TIENDA</p><h2 id="featured-title">Productos destacados</h2></div>
         <a class="text-link" [href]="enlaces.productos">Ver catálogo completo <app-store-icon nombre="flecha" /></a>
@@ -160,7 +161,7 @@
           @for (producto of destacados(); track producto.id) {
             @let modelo = modeloSeleccionado(producto);
             <article class="featured-card">
-              <button type="button" class="featured-media" (click)="abrirDetalle(producto)" [attr.aria-label]="'Ver ' + producto.nombre">
+              <button type="button" class="featured-media" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(producto)" [attr.aria-label]="'Ver ' + producto.nombre">
                 <span class="featured-badge">Destacado</span>
                 @if (imagenValida(modelo.imagenes[0])) {
                   <img [src]="imagenCloudinary(modelo.imagenes[0], 640)" [attr.srcset]="srcsetCloudinary(modelo.imagenes[0])" sizes="(max-width: 720px) 92vw, (max-width: 1180px) 44vw, 280px" [alt]="producto.nombre" width="800" height="600" loading="lazy" decoding="async" (error)="errorImagen(modelo.imagenes[0])">
@@ -170,7 +171,7 @@
               </button>
               <div class="featured-body">
                 <p>{{ producto.categoria }}</p>
-                <h3><button type="button" (click)="abrirDetalle(producto)">{{ producto.nombre }}</button></h3>
+                <h3><button type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(producto)">{{ producto.nombre }}</button></h3>
                 <span>{{ producto.descripcion || modelo.nombre }}</span>
                 <div><small>{{ producto.modelos.length > 1 ? 'Desde' : 'Precio' }}</small><strong>{{ moneda(modelo.precio) }}</strong></div>
               </div>
@@ -218,7 +219,7 @@
           @if (identidad.config().facebook; as facebook) { <a [href]="facebook" target="_blank" rel="noopener noreferrer">Facebook</a> }
           @if (identidad.config().instagram; as instagram) { <a [href]="instagram" target="_blank" rel="noopener noreferrer">Instagram</a> }
         </div>
-        <div><b>Compra</b><a [href]="enlaces.carrito">Carrito</a>@if (permiteWhatsapp()) { <span>WhatsApp habilitado como canal de contacto</span> } @if (permiteTarjeta()) { <span>Tarjeta sujeta a configuración segura</span> }</div>
+        <div><b>Compra</b>@if (!portadaPublicada()) { <a [href]="enlaces.carrito">Carrito</a> }@if (permiteWhatsapp()) { <span>WhatsApp habilitado como canal de contacto</span> } @if (permiteTarjeta()) { <span>Tarjeta sujeta a configuración segura</span> }</div>
       </div>
       <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>
     </footer>

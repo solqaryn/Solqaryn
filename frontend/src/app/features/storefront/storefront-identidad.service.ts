@@ -77,6 +77,11 @@ export class StorefrontIdentidadService {
     return request$;
   }
 
+  usarPublicacion(bootstrap: TiendaBootstrapPublico): void {
+    this.revision++;
+    this.aplicarBootstrap(bootstrap);
+  }
+
   private aplicarBootstrap(bootstrap: TiendaBootstrapPublico): void {
     this._bootstrap.set(bootstrap);
     this._config.set({

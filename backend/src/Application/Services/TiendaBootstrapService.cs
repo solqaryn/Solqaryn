@@ -14,6 +14,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly IPublicStoreTenantKeyProvider? _tenantKeyProvider;
     private readonly ICategoriaGaleriaService? _galerias;
     private readonly IEmpresaConfiguracionRepository? _configuracionesTenant;
+    private readonly IEmpresaRepository? _empresas;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
@@ -23,7 +24,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         IPublicStoreCache? cache = null,
         IPublicStoreTenantKeyProvider? tenantKeyProvider = null,
         ICategoriaGaleriaService? galerias = null,
-        IEmpresaConfiguracionRepository? configuracionesTenant = null)
+        IEmpresaConfiguracionRepository? configuracionesTenant = null,
+        IEmpresaRepository? empresas = null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
@@ -33,6 +35,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         _tenantKeyProvider = tenantKeyProvider;
         _galerias = galerias;
         _configuracionesTenant = configuracionesTenant;
+        _empresas = empresas;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -64,6 +67,40 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         {
             Identidad = identidad,
             Tema = tema,
+            Categorias = categorias.Take(6).ToList(),
+            Destacados = destacados
+        };
+    }
+
+    public async Task<TiendaBootstrapDto?> ObtenerPublicacionAsync(int empresaId, CancellationToken cancellationToken = default)
+    {
+        if (empresaId <= 0 || _empresas is null || _configuracionesTenant is null ||
+            await ResolverTenantKeyAsync(cancellationToken) != $"empresa:{empresaId}")
+            return null;
+
+        var empresa = await _empresas.GetByIdAsync(empresaId, cancellationToken);
+        if (empresa is null || !empresa.Activa)
+            return null;
+
+        var config = await _configuracionesTenant.GetTenantAsync(empresaId, cancellationToken);
+        if (config is not null && config.EmpresaId != empresaId)
+            return null;
+
+        var identidad = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson);
+        var categorias = await ObtenerCategoriasCoreAsync($"empresa:{empresaId}", cancellationToken);
+        var destacados = await _catalogo.ObtenerDestacadosAsync(4, cancellationToken);
+        return new TiendaBootstrapDto
+        {
+            Identidad = new()
+            {
+                NombreComercial = empresa.Nombre,
+                LogoUrl = empresa.LogoUrl,
+                Moneda = config?.Moneda ?? "HNL",
+                WhatsApp = identidad?.WhatsApp,
+                Facebook = identidad?.Facebook,
+                Instagram = identidad?.Instagram
+            },
+            Tema = identidad?.Tema ?? new TemaVisualDto(),
             Categorias = categorias.Take(6).ToList(),
             Destacados = destacados
         };

@@ -9,6 +9,7 @@ import { SessionActivityService } from './core/auth/session-activity.service';
 import { TenantContextService } from './core/auth/tenant-context.service';
 import { AppNavigationMenuComponent } from './shared/navigation/app-navigation-menu.component';
 import { rutaSinParametros } from './shared/navigation/app-navigation-menu.config';
+import { esPortadaPublicada } from './features/storefront/storefront-publicacion-route';
 import { StorefrontSeoService } from './features/storefront/storefront-seo.service';
 import { StorefrontIdentidadService } from './features/storefront/storefront-identidad.service';
 import { PerformanceBaselineService } from './core/performance/performance-baseline.service';
@@ -18,7 +19,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
   standalone: true,
   imports: [RouterOutlet, RouterLink, AppNavigationMenuComponent],
   template: `
-    @if (auth.isAuthenticated()) {
+    @if (auth.isAuthenticated() && !esPortadaTiendaPublicada()) {
       <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
       <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ routeAnnouncement }}</div>
       <div class="layout">
@@ -188,8 +189,14 @@ export class AppComponent implements OnDestroy {
 
   private revisionTemaRuta = 0;
 
+  esPortadaTiendaPublicada(): boolean { return esPortadaPublicada(this.router); }
+
   private aplicarContextoRuta(url: string): void {
     const revision = ++this.revisionTemaRuta;
+    if (this.esPortadaTiendaPublicada()) {
+      this.seo.aplicarNoIndex('Tienda');
+      return;
+    }
     if (this.esRutaTienda(url)) {
       this.themeApplier.aplicarTemaPlataforma();
       this.tiendaIdentidad.cargar().subscribe((bootstrap) => {

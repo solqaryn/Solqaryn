@@ -1,3 +1,5 @@
+const { isDedicatedQaStoreHost } = require('../server/storefront-address');
+const { resolveEnvironmentBinding } = require('../server/environment-binding');
 const {
   apiBase,
   publicOrigin,
@@ -181,6 +183,10 @@ module.exports = async function handler(req, res) {
   const indexable = isIndexableHost(req);
 
   try {
+    if (isDedicatedQaStoreHost(req.headers?.host, resolveEnvironmentBinding())) {
+      sendNoIndex(res, 404, 'Contenido público no encontrado.');
+      return;
+    }
     const brand = await loadBrand(req);
     let page;
     if (kind === 'product') page = await productPage(req, slug, brand);
