@@ -1,0 +1,910 @@
+diff --git a/backend/src/API/Controllers/TiendaPublicacionController.cs b/backend/src/API/Controllers/TiendaPublicacionController.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/API/Controllers/TiendaPublicacionController.cs
+@@ -0,0 +1,33 @@
++using Microsoft.AspNetCore.Authorization;
++using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.RateLimiting;
++using Solqaryn.API.Filters;
++using Solqaryn.Application.Common;
++using Solqaryn.Application.Services;
++using Solqaryn.Domain.Enums;
++
++namespace Solqaryn.API.Controllers;
++
++[ApiController]
++[Authorize]
++[Route("empresa-configuracion/tenant/{empresaId:int}/tienda-publicada")]
++public sealed class TiendaPublicacionController(TiendaPublicacionService service) : ControllerBase
++{
++    [HttpGet]
++    [RequierePermiso(ModuloSistema.Configuracion, AccionPermiso.Ver, VincularEmpresaRuta = true)]
++    public async Task<IActionResult> Leer(int empresaId, CancellationToken ct) =>
++        Ok(ApiResponse<TiendaPublicacionVista>.Ok(await service.LeerAsync(empresaId, ct)));
++
++    [HttpPut]
++    [RequierePermiso(ModuloSistema.Configuracion, AccionPermiso.Editar, VincularEmpresaRuta = true)]
++    public async Task<IActionResult> Guardar(int empresaId, [FromBody] EditarPublicacionTienda edit, CancellationToken ct) =>
++        Ok(ApiResponse<TiendaPublicacionVista>.Ok(await service.GuardarAsync(empresaId, edit, ct)));
++
++    public sealed record SolicitudVerificacion(string? Version);
++
++    [HttpPost("verificar")]
++    [EnableRateLimiting("AuthLogin")]
++    [RequierePermiso(ModuloSistema.Configuracion, AccionPermiso.Editar, VincularEmpresaRuta = true)]
++    public async Task<IActionResult> Verificar(int empresaId, [FromBody] SolicitudVerificacion edit, CancellationToken ct) =>
++        Ok(ApiResponse<TiendaPublicacionVista>.Ok(await service.VerificarDominioAsync(empresaId, edit.Version, ct)));
++}
+diff --git a/backend/src/API/Program.cs b/backend/src/API/Program.cs
+--- a/backend/src/API/Program.cs
++++ b/backend/src/API/Program.cs
+@@ -7,6 +7,7 @@
+ using Solqaryn.API.Configuration;
+ using Solqaryn.API.Middleware;
+ using Solqaryn.API.Observability;
++using Solqaryn.API.Services;
+ using Solqaryn.Application.Common;
+ using Solqaryn.Application.Interfaces;
+ using Solqaryn.Application.Interfaces.Services;
+@@ -337,6 +338,15 @@
+ builder.Services.AddScoped<ITemaVisualRepository, TemaVisualRepository>();
+ builder.Services.AddScoped<ITemaVisualService, TemaVisualService>();
+ builder.Services.AddScoped<IEmpresaConfiguracionService, EmpresaConfiguracionService>();
++builder.Services.AddScoped<ITiendaPublicacionStore, TiendaPublicacionStore>();
++builder.Services.AddScoped<TiendaPublicacionService>();
++builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
++builder.Services.AddHttpClient<ITiendaDominioVerifier, VercelTiendaDominioVerifier>(client =>
++    {
++        client.Timeout = TimeSpan.FromSeconds(12);
++        client.MaxResponseContentBufferSize = 64 * 1024;
++    })
++    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+ builder.Services.AddScoped<IEmpresaDocumentoIdentity, EmpresaDocumentoIdentity>();
+ builder.Services.AddScoped<IFinanzasRegistroAtomico, FinanzasRegistroAtomico>();
+ builder.Services.AddScoped<IFinanzasService, FinanzasService>();
+diff --git a/backend/src/API/Services/VercelTiendaDominioVerifier.cs b/backend/src/API/Services/VercelTiendaDominioVerifier.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/API/Services/VercelTiendaDominioVerifier.cs
+@@ -0,0 +1,92 @@
++using System.Net.Http.Headers;
++using System.Net.Security;
++using System.Net.Sockets;
++using System.Text.Json;
++using Solqaryn.Application.Interfaces;
++
++namespace Solqaryn.API.Services;
++
++/// <summary>Consulta solo destinos de confianza; nunca abre un socket a un host del inquilino.</summary>
++public sealed class VercelTiendaDominioVerifier(HttpClient client, IConfiguration cfg, ILogger<VercelTiendaDominioVerifier> log)
++    : ITiendaDominioVerifier
++{
++    public async Task<bool> VerificarAsync(string dominio, string desafio, CancellationToken ct)
++    {
++        var token = cfg["TiendaPublicacion:VercelToken"];
++        var proyecto = cfg["TiendaPublicacion:VercelProjectId"];
++        var equipo = cfg["TiendaPublicacion:VercelTeamId"];
++        var rama = cfg["TiendaPublicacion:VercelGitBranch"];
++        var ingreso = cfg["TiendaPublicacion:VercelTlsIngress"];
++        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(proyecto) ||
++            string.IsNullOrWhiteSpace(equipo) || string.IsNullOrWhiteSpace(rama) || string.IsNullOrWhiteSpace(ingreso) ||
++            !(ingreso == "cname.vercel-dns.com" || ingreso.EndsWith(".vercel-dns.com", StringComparison.Ordinal)))
++            return false;
++
++        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
++        budget.CancelAfter(TimeSpan.FromSeconds(12));
++        var cancel = budget.Token;
++        try
++        {
++            var txt = "_solqaryn-verificacion." + dominio;
++            using var dns = await ConsultarAsync(
++                "https://cloudflare-dns.com/dns-query?type=TXT&name=" + Uri.EscapeDataString(txt), null, cancel);
++            if (dns is null || !CoincideTxt(dns.RootElement, txt, desafio)) return false;
++
++            var d = Uri.EscapeDataString(dominio);
++            var p = Uri.EscapeDataString(proyecto);
++            var t = Uri.EscapeDataString(equipo);
++            using var asociado = await ConsultarAsync($"https://api.vercel.com/v9/projects/{p}/domains/{d}?teamId={t}", token, cancel);
++            if (asociado is null || !Verdadero(asociado.RootElement, "verified") ||
++                !Igual(asociado.RootElement, "name", dominio) ||
++                !Igual(asociado.RootElement, "projectId", proyecto) ||
++                !Igual(asociado.RootElement, "gitBranch", rama) ||
++                (asociado.RootElement.TryGetProperty("redirect", out var destino) && destino.ValueKind != JsonValueKind.Null))
++                return false;
++
++            using var config = await ConsultarAsync(
++                $"https://api.vercel.com/v6/domains/{d}/config?projectIdOrName={p}&teamId={t}", token, cancel);
++            if (config is null || !config.RootElement.TryGetProperty("misconfigured", out var misconfigured) ||
++                misconfigured.ValueKind != JsonValueKind.False ||
++                !(Igual(config.RootElement, "configuredBy", "A") || Igual(config.RootElement, "configuredBy", "CNAME")))
++                return false;
++
++            // El destino TCP es exclusivamente el borde configurado de Vercel.
++            // SNI y validación del nombre usan el dominio reclamado. No se deshabilita ninguna verificación TLS.
++            using var socket = new TcpClient();
++            await socket.ConnectAsync(ingreso, 443, cancel);
++            using var ssl = new SslStream(socket.GetStream());
++            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = dominio }, cancel);
++            return ssl.IsAuthenticated && ssl.IsEncrypted && ssl.RemoteCertificate is not null;
++        }
++        catch (Exception ex) when (!ct.IsCancellationRequested &&
++            ex is HttpRequestException or JsonException or InvalidOperationException or IOException
++                or SocketException or System.Security.Authentication.AuthenticationException or OperationCanceledException)
++        {
++            log.LogWarning("El proveedor no pudo acreditar el dominio de una tienda ({Tipo}).", ex.GetType().Name);
++            return false;
++        }
++    }
++
++    private async Task<JsonDocument?> ConsultarAsync(string url, string? token, CancellationToken ct)
++    {
++        using var req = new HttpRequestMessage(HttpMethod.Get, url);
++        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(token is null ? "application/dns-json" : "application/json"));
++        if (token is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
++        using var resp = await client.SendAsync(req, ct);
++        if (!resp.IsSuccessStatusCode) return null;
++        return await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
++    }
++
++    private static bool CoincideTxt(JsonElement e, string nombre, string valor) =>
++        e.TryGetProperty("Status", out var status) && status.TryGetInt32(out var dnsStatus) && dnsStatus == 0 &&
++        e.TryGetProperty("Answer", out var answer) && answer.ValueKind == JsonValueKind.Array &&
++        answer.EnumerateArray().Any(x => x.TryGetProperty("type", out var type) && type.TryGetInt32(out var n) && n == 16 &&
++            (Igual(x, "name", nombre + ".") || Igual(x, "name", nombre)) &&
++            (Igual(x, "data", valor) || Igual(x, "data", "\"" + valor + "\"")));
++
++    private static bool Verdadero(JsonElement e, string key) =>
++        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
++    private static bool Igual(JsonElement e, string key, string expected) =>
++        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String &&
++        string.Equals(v.GetString(), expected, StringComparison.Ordinal);
++}
+diff --git a/backend/src/Application/Interfaces/ITiendaPublicacionStore.cs b/backend/src/Application/Interfaces/ITiendaPublicacionStore.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Application/Interfaces/ITiendaPublicacionStore.cs
+@@ -0,0 +1,15 @@
++using Solqaryn.Domain.Entities;
++
++namespace Solqaryn.Application.Interfaces;
++
++public interface ITiendaPublicacionStore
++{
++    Task<bool> EmpresaActivaAsync(int empresaId, CancellationToken ct);
++    Task<TiendaPublicacion?> LeerAsync(int empresaId, CancellationToken ct);
++    Task GuardarAsync(TiendaPublicacion registro, string? versionAnterior, CancellationToken ct);
++}
++
++public interface ITiendaDominioVerifier
++{
++    Task<bool> VerificarAsync(string dominio, string desafio, CancellationToken ct);
++}
+diff --git a/backend/src/Application/Services/TiendaPublicacionService.cs b/backend/src/Application/Services/TiendaPublicacionService.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Application/Services/TiendaPublicacionService.cs
+@@ -0,0 +1,141 @@
++using System.Globalization;
++using System.Security.Cryptography;
++using System.Text.RegularExpressions;
++using Solqaryn.Application.Interfaces;
++using Solqaryn.Domain.Entities;
++using Solqaryn.Application.Exceptions;
++
++namespace Solqaryn.Application.Services;
++
++public sealed record EditarPublicacionTienda(string Slug, bool Publicada, bool SubdominioHabilitado,
++    string? DominioPropio, string Principal, string? Version);
++
++public sealed record TiendaPublicacionVista(string Slug, bool Publicada, bool SubdominioHabilitado,
++    string? DominioPropio, string EstadoDominio, string Principal, string? DesafioNombre,
++    string? DesafioValor, DateTime? DominioVerificadoUtc, DateTime? DominioValidoHastaUtc, string? Version);
++
++public sealed class TiendaPublicacionService(
++    ITiendaPublicacionStore store, ITiendaDominioVerifier verifier, TimeProvider timeProvider)
++{
++    private static readonly HashSet<string> Reservados = new(StringComparer.Ordinal)
++    {
++        "api", "admin", "www", "app", "erp", "solqaryn", "tienda", "login", "logout", "salir",
++        "cuenta", "carrito", "checkout", "producto", "productos", "categoria", "categorias",
++        "pedido", "pedidos", "ofertas", "dashboard", "configuracion", "usuarios", "roles",
++        "permisos", "clientes", "proveedores", "compras", "ventas", "inventario", "contabilidad",
++        "tesoreria", "caja", "bancos", "reportes", "ayuda", "contacto", "assets", "static", "health",
++        "robots", "sitemap", "favicon", "status", "qa", "dev", "prod", "staging", "mail", "smtp",
++        "platform", "plataforma", "facturas", "notificaciones", "perfil", "sucursales", "cotizaciones",
++        "acceso", "store", "stores", "soporte", "legal", "privacidad", "terminos", "public",
++        "administrativos", "asientos-contables", "auditoria", "cargas-masivas", "centro-reportes", "colores",
++        "costos-envio", "cuentas-bancarias", "descuentos", "estados-financieros", "financieros", "finanzas",
++        "impuestos", "marcas", "metodos-pago", "modelos", "periodos-contables", "plan-cuentas", "rentabilidad",
++        "tallas", "tipo-clientes", "empresas", "cuentas-por-cobrar", "cuentas-por-pagar", "centros-costo", "pagos",
++        "recepciones-compra", "ordenes-compra", "solicitudes-compra", "pedidos-venta", "kardex",
++        "transferencias", "ajustes", "conteos", "reservas-inventario", "planes", "suscripciones"
++    };
++    private static readonly Regex Etiqueta = new("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
++        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
++
++    public static string NormalizarSlug(string? input)
++    {
++        var s = input?.Trim().ToLowerInvariant() ?? "";
++        if (s.Length is < 3 or > 63 || !Etiqueta.IsMatch(s) || Reservados.Contains(s) || s.StartsWith("xn--", StringComparison.Ordinal))
++            throw new BusinessRuleException("Usa un identificador de 3 a 63 letras ASCII, números o guiones, sin nombres reservados.");
++        return s;
++    }
++
++    public static string? NormalizarDominio(string? input)
++    {
++        var s = input?.Trim();
++        if (string.IsNullOrEmpty(s)) return null;
++        if (s.Length > 254 || s.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) ||
++            s.Contains('/') || s.Contains(':') || s.Contains('@') || s.Contains('*') ||
++            s.Contains('\\') || s.Contains('?') || s.Contains('#') || s.Contains('%'))
++            throw new BusinessRuleException("Escribe solo el nombre de dominio, sin protocolo, puerto ni ruta.");
++        if (s.EndsWith('.')) s = s[..^1];
++        try { s = new IdnMapping { UseStd3AsciiRules = true }.GetAscii(s).ToLowerInvariant(); }
++        catch (ArgumentException) { throw new BusinessRuleException("Dominio inválido."); }
++        var etiquetas = s.Split('.');
++        if (s.Length > 253 || etiquetas.Length < 2 || etiquetas.Any(x => !Etiqueta.IsMatch(x)) ||
++            etiquetas[^1].All(char.IsAsciiDigit) || System.Net.IPAddress.TryParse(s, out _) ||
++            new[] { "localhost", "local", "internal", "test", "example", "invalid", "onion", "home", "lan",
++                "solqaryn.com", "solqaryn.hn", "vercel.app", "onrender.com" }
++                .Any(z => s == z || s.EndsWith("." + z, StringComparison.Ordinal)))
++            throw new BusinessRuleException("El dominio no es público o está reservado para la plataforma.");
++        return s;
++    }
++
++    public async Task<TiendaPublicacionVista> LeerAsync(int empresa, CancellationToken ct)
++    {
++        await AsegurarEmpresaAsync(empresa, ct);
++        var r = await store.LeerAsync(empresa, ct);
++        return r is null ? new($"empresa-{empresa}", false, false, null, "sin-dominio", "slug", null, null, null, null, null) : Vista(r);
++    }
++
++    public async Task<TiendaPublicacionVista> GuardarAsync(int empresa, EditarPublicacionTienda edit, CancellationToken ct)
++    {
++        await AsegurarEmpresaAsync(empresa, ct);
++        var r = await store.LeerAsync(empresa, ct) ?? new TiendaPublicacion { EmpresaId = empresa };
++        var version = string.IsNullOrEmpty(r.Version) ? null : r.Version;
++        if (edit.Version != version)
++            throw new ConflictException("La publicación cambió. Recarga antes de guardar.");
++        var slug = NormalizarSlug(edit.Slug);
++        if (slug.StartsWith("empresa-", StringComparison.Ordinal) && slug != $"empresa-{empresa}")
++            throw new BusinessRuleException("Ese identificador está reservado.");
++        var dominio = NormalizarDominio(edit.DominioPropio);
++        if (r.DominioPropio != dominio)
++        {
++            r.DominioPropio = dominio;
++            r.DesafioDns = dominio is null ? null : "solqaryn=" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
++            r.DominioVerificadoUtc = null;
++            r.DominioValidoHastaUtc = null;
++        }
++        if (edit.Principal is not ("slug" or "subdominio" or "dominio") ||
++            (edit.Principal == "subdominio" && !edit.SubdominioHabilitado) ||
++            (edit.Principal == "dominio" && !Valido(r)))
++            throw new BusinessRuleException("La dirección principal debe estar habilitada; un dominio propio requiere verificación vigente.");
++        r.Slug = slug;
++        r.Publicada = edit.Publicada;
++        r.SubdominioHabilitado = edit.SubdominioHabilitado;
++        r.Principal = edit.Principal;
++        await store.GuardarAsync(r, version, ct);
++        return Vista(r);
++    }
++
++    public async Task<TiendaPublicacionVista> VerificarDominioAsync(int empresa, string? version, CancellationToken ct)
++    {
++        await AsegurarEmpresaAsync(empresa, ct);
++        var r = await store.LeerAsync(empresa, ct);
++        if (r?.DominioPropio is not string dominio || r.DesafioDns is not string desafio)
++            throw new BusinessRuleException("Guarda primero un dominio propio.");
++        if (r.Version != version)
++            throw new ConflictException("La publicación cambió. Recarga antes de verificar.");
++        var verificado = await verifier.VerificarAsync(dominio, desafio, ct);
++        var utc = timeProvider.GetUtcNow().UtcDateTime;
++        r.DominioVerificadoUtc = verificado ? utc : null;
++        r.DominioValidoHastaUtc = verificado ? utc.AddHours(24) : null;
++        if (!verificado && r.Principal == "dominio") r.Principal = "slug";
++        await store.GuardarAsync(r, version, ct);
++        return Vista(r);
++    }
++
++    private async Task AsegurarEmpresaAsync(int empresa, CancellationToken ct)
++    {
++        if (empresa <= 0 || !await store.EmpresaActivaAsync(empresa, ct))
++            throw new ForbiddenAccessException("No hay una empresa activa autorizada.");
++    }
++
++    private bool Valido(TiendaPublicacion r) =>
++        r.DominioPropio is not null && r.DominioValidoHastaUtc > timeProvider.GetUtcNow().UtcDateTime;
++
++    private TiendaPublicacionVista Vista(TiendaPublicacion r)
++    {
++        var valido = Valido(r);
++        return new(r.Slug, r.Publicada, r.SubdominioHabilitado, r.DominioPropio,
++            r.DominioPropio is null ? "sin-dominio" : valido ? "verificado" : "pendiente",
++            r.Principal == "dominio" && !valido ? "slug" : r.Principal,
++            r.DominioPropio is null ? null : "_solqaryn-verificacion." + r.DominioPropio,
++            r.DesafioDns, r.DominioVerificadoUtc, r.DominioValidoHastaUtc, r.Version);
++    }
++}
+diff --git a/backend/src/Domain/Entities/TiendaPublicacion.cs b/backend/src/Domain/Entities/TiendaPublicacion.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Domain/Entities/TiendaPublicacion.cs
+@@ -0,0 +1,16 @@
++namespace Solqaryn.Domain.Entities;
++
++/// <summary>Registro empresarial; no autoriza peticiones de las rutas públicas por sí mismo.</summary>
++public sealed class TiendaPublicacion
++{
++    public int EmpresaId { get; init; }
++    public string Slug { get; set; } = "";
++    public bool Publicada { get; set; }
++    public bool SubdominioHabilitado { get; set; }
++    public string? DominioPropio { get; set; }
++    public string? DesafioDns { get; set; }
++    public DateTime? DominioVerificadoUtc { get; set; }
++    public DateTime? DominioValidoHastaUtc { get; set; }
++    public string Principal { get; set; } = "slug";
++    public string Version { get; set; } = "";
++}
+diff --git a/backend/src/Infrastructure/Persistence/Configurations/TiendaPublicacionConfiguration.cs b/backend/src/Infrastructure/Persistence/Configurations/TiendaPublicacionConfiguration.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Infrastructure/Persistence/Configurations/TiendaPublicacionConfiguration.cs
+@@ -0,0 +1,23 @@
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Metadata.Builders;
++using Solqaryn.Domain.Entities;
++
++namespace Solqaryn.Infrastructure.Persistence.Configurations;
++
++public sealed class TiendaPublicacionConfiguration : IEntityTypeConfiguration<TiendaPublicacion>
++{
++    public void Configure(EntityTypeBuilder<TiendaPublicacion> b)
++    {
++        b.ToTable("TiendasPublicadas");
++        b.HasKey(x => x.EmpresaId);
++        b.Property(x => x.EmpresaId).ValueGeneratedNever();
++        b.Property(x => x.Slug).HasMaxLength(63).IsRequired();
++        b.HasIndex(x => x.Slug).IsUnique().HasDatabaseName("UX_TiendasPublicadas_Slug");
++        b.Property(x => x.DominioPropio).HasMaxLength(253);
++        b.HasIndex(x => x.DominioPropio).IsUnique().HasDatabaseName("UX_TiendasPublicadas_Dominio");
++        b.Property(x => x.DesafioDns).HasMaxLength(64);
++        b.Property(x => x.Principal).HasMaxLength(12).IsRequired();
++        b.Property(x => x.Version).HasMaxLength(32).IsRequired().IsConcurrencyToken();
++        b.HasOne<Empresa>().WithOne().HasForeignKey<TiendaPublicacion>(x => x.EmpresaId).OnDelete(DeleteBehavior.Restrict);
++    }
++}
+diff --git a/backend/src/Infrastructure/Repositories/TiendaPublicacionStore.cs b/backend/src/Infrastructure/Repositories/TiendaPublicacionStore.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Infrastructure/Repositories/TiendaPublicacionStore.cs
+@@ -0,0 +1,68 @@
++using Microsoft.EntityFrameworkCore;
++using MySql.Data.MySqlClient;
++using Solqaryn.Application.Exceptions;
++using Solqaryn.Application.Interfaces;
++using Solqaryn.Domain.Entities;
++using Solqaryn.Domain.Enums;
++using Solqaryn.Infrastructure.Persistence;
++
++namespace Solqaryn.Infrastructure.Repositories;
++
++public sealed class TiendaPublicacionStore(AppDbContext db, IAuditoriaService auditoria) : ITiendaPublicacionStore
++{
++    private void Validar(int empresa)
++    {
++        if (db.AuthorizedEmpresaId != empresa || empresa <= 0)
++            throw new ForbiddenAccessException("No hay una empresa autorizada.");
++    }
++
++    public Task<bool> EmpresaActivaAsync(int empresa, CancellationToken ct)
++    {
++        Validar(empresa);
++        return db.Set<Empresa>().AnyAsync(e => e.Id == empresa && e.Activa, ct);
++    }
++
++    public Task<TiendaPublicacion?> LeerAsync(int empresa, CancellationToken ct)
++    {
++        Validar(empresa);
++        return db.Set<TiendaPublicacion>().AsNoTracking().SingleOrDefaultAsync(x => x.EmpresaId == empresa, ct);
++    }
++
++    public async Task GuardarAsync(TiendaPublicacion registro, string? versionAnterior, CancellationToken ct)
++    {
++        Validar(registro.EmpresaId);
++        var antes = await LeerAsync(registro.EmpresaId, ct);
++        if (antes?.Version != versionAnterior)
++            throw new ConflictException("La publicación cambió. Recarga antes de guardar.");
++
++        await using var tx = await db.Database.BeginTransactionAsync(ct);
++        try
++        {
++            registro.Version = Guid.NewGuid().ToString("N");
++            var entries = db.Set<TiendaPublicacion>();
++            if (versionAnterior is null) entries.Add(registro);
++            else
++            {
++                var entry = entries.Update(registro);
++                entry.Property(x => x.Version).OriginalValue = versionAnterior;
++            }
++            await db.SaveChangesAsync(ct);
++            await auditoria.RegistrarEstrictoAsync(ModuloSistema.Configuracion, AccionPermiso.Editar,
++                "Registro de tienda actualizado.", registro.EmpresaId, entidad: nameof(TiendaPublicacion),
++                valoresAnteriores: antes is null ? null : Auditoria(antes), valoresNuevos: Auditoria(registro));
++            await tx.CommitAsync(ct);
++        }
++        catch (DbUpdateConcurrencyException)
++        {
++            throw new ConflictException("La publicación cambió. Recarga antes de guardar.");
++        }
++        catch (DbUpdateException ex) when (ex.GetBaseException() is MySqlException { Number: 1062 })
++        {
++            throw new ConflictException("Esa dirección no está disponible o la publicación cambió. Recarga e intenta de nuevo.");
++        }
++    }
++
++    private static object Auditoria(TiendaPublicacion x) =>
++        new { x.EmpresaId, x.Slug, x.Publicada, x.SubdominioHabilitado, x.DominioPropio,
++            x.Principal, x.DominioVerificadoUtc, x.DominioValidoHastaUtc };
++}
+diff --git a/backend/src/Infrastructure.Migrations/Migrations/20261223001500_QaTiendaPublicacion.cs b/backend/src/Infrastructure.Migrations/Migrations/20261223001500_QaTiendaPublicacion.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Infrastructure.Migrations/Migrations/20261223001500_QaTiendaPublicacion.cs
+@@ -0,0 +1,36 @@
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Solqaryn.Infrastructure.Persistence;
++
++namespace Solqaryn.Infrastructure.Migrations.Oracle;
++
++[DbContext(typeof(AppDbContext))]
++[Migration("20261223001500_QaTiendaPublicacion")]
++public sealed class QaTiendaPublicacion : Migration
++{
++    protected override void Up(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.CreateTable("TiendasPublicadas", table => new
++        {
++            EmpresaId = table.Column<int>(type: "int", nullable: false),
++            Slug = table.Column<string>(type: "varchar(63)", maxLength: 63, nullable: false),
++            Publicada = table.Column<bool>(type: "tinyint(1)", nullable: false),
++            SubdominioHabilitado = table.Column<bool>(type: "tinyint(1)", nullable: false),
++            DominioPropio = table.Column<string>(type: "varchar(253)", maxLength: 253, nullable: true),
++            DesafioDns = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: true),
++            DominioVerificadoUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
++            DominioValidoHastaUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
++            Principal = table.Column<string>(type: "varchar(12)", maxLength: 12, nullable: false),
++            Version = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
++        }, constraints: table =>
++        {
++            table.PrimaryKey("PK_TiendasPublicadas", x => x.EmpresaId);
++            table.ForeignKey("FK_TiendasPublicadas_Empresas_EmpresaId",
++                x => x.EmpresaId, "Empresas", "Id", onDelete: ReferentialAction.Restrict);
++        });
++        migrationBuilder.CreateIndex("UX_TiendasPublicadas_Slug", "TiendasPublicadas", "Slug", unique: true);
++        migrationBuilder.CreateIndex("UX_TiendasPublicadas_Dominio", "TiendasPublicadas", "DominioPropio", unique: true);
++    }
++
++    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.DropTable("TiendasPublicadas");
++}
+diff --git a/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaTiendaPublicacion.cs b/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaTiendaPublicacion.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaTiendaPublicacion.cs
+@@ -0,0 +1,30 @@
++using Microsoft.EntityFrameworkCore;
++
++namespace Solqaryn.Infrastructure.Migrations.Oracle;
++
++partial class OracleAppDbContextModelSnapshot
++{
++    private static void QaTiendaPublicacion(ModelBuilder modelBuilder)
++    {
++        modelBuilder.Entity("Solqaryn.Domain.Entities.TiendaPublicacion", b =>
++        {
++            b.Property<int>("EmpresaId").HasColumnType("int");
++            b.Property<string>("Slug").IsRequired().HasMaxLength(63).HasColumnType("varchar(63)");
++            b.Property<bool>("Publicada").HasColumnType("tinyint(1)");
++            b.Property<bool>("SubdominioHabilitado").HasColumnType("tinyint(1)");
++            b.Property<string>("DominioPropio").HasMaxLength(253).HasColumnType("varchar(253)");
++            b.Property<string>("DesafioDns").HasMaxLength(64).HasColumnType("varchar(64)");
++            b.Property<DateTime?>("DominioVerificadoUtc").HasColumnType("datetime(6)");
++            b.Property<DateTime?>("DominioValidoHastaUtc").HasColumnType("datetime(6)");
++            b.Property<string>("Principal").IsRequired().HasMaxLength(12).HasColumnType("varchar(12)");
++            b.Property<string>("Version").IsRequired().IsConcurrencyToken().HasMaxLength(32).HasColumnType("varchar(32)");
++            b.HasKey("EmpresaId");
++            b.HasIndex("Slug").IsUnique().HasDatabaseName("UX_TiendasPublicadas_Slug");
++            b.HasIndex("DominioPropio").IsUnique().HasDatabaseName("UX_TiendasPublicadas_Dominio");
++            b.ToTable("TiendasPublicadas");
++            b.HasOne("Solqaryn.Domain.Entities.Empresa", null).WithOne()
++                .HasForeignKey("Solqaryn.Domain.Entities.TiendaPublicacion", "EmpresaId")
++                .OnDelete(DeleteBehavior.Restrict).IsRequired();
++        });
++    }
++}
+diff --git a/backend/tests/Solqaryn.Tests/Application/TiendaPublicacionTests.cs b/backend/tests/Solqaryn.Tests/Application/TiendaPublicacionTests.cs
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/Solqaryn.Tests/Application/TiendaPublicacionTests.cs
+@@ -0,0 +1,122 @@
++using Solqaryn.Application.Exceptions;
++using Solqaryn.Application.Interfaces;
++using Solqaryn.Application.Services;
++using Solqaryn.Domain.Entities;
++using Xunit;
++
++namespace Solqaryn.Tests.Application;
++
++public sealed class TiendaPublicacionTests
++{
++    [Theory]
++    [InlineData(" API ")]
++    [InlineData("admin")]
++    [InlineData(" periodos-contables ")]
++    [InlineData("slug-con-punto.com")]
++    [InlineData("-borde")]
++    [InlineData("ábc")]
++    public void Slug_rechaza_reservados_e_invalidos(string slug) =>
++        Assert.Throws<BusinessRuleException>(() => TiendaPublicacionService.NormalizarSlug(slug));
++
++    [Theory]
++    [InlineData("https://comercio.com")]
++    [InlineData("comercio.com:443")]
++    [InlineData("comercio.com/ruta")]
++    [InlineData("127.0.0.1")]
++    [InlineData("www.solqaryn.com")]
++    [InlineData("qa.vercel.app")]
++    [InlineData("tienda.internal")]
++    public void Dominio_rechaza_destinos_invalidos_o_de_plataforma(string dominio) =>
++        Assert.Throws<BusinessRuleException>(() => TiendaPublicacionService.NormalizarDominio(dominio));
++
++    [Fact]
++    public void Canoniza_antes_de_aplicar_unicidad()
++    {
++        Assert.Equal("mi-comercio", TiendaPublicacionService.NormalizarSlug(" MI-Comercio "));
++        Assert.Equal("www.comercio.com", TiendaPublicacionService.NormalizarDominio(" WWW.Comercio.Com. "));
++        Assert.Equal("xn--cafs-dpa.com", TiendaPublicacionService.NormalizarDominio("CAFÉS.com"));
++    }
++
++    [Fact]
++    public async Task Estado_predeterminado_y_subdominio_respetan_contexto()
++    {
++        var s = new TiendaPublicacionService(new Store(), new Proof(), new Clock());
++        var a = await s.LeerAsync(1, default);
++        Assert.Equal("empresa-1", a.Slug);
++        Assert.False(a.Publicada);
++        Assert.Null(a.Version);
++        await Assert.ThrowsAsync<BusinessRuleException>(() => s.GuardarAsync(2,
++            new("empresa-1", false, false, null, "slug", null), default));
++        await Assert.ThrowsAsync<BusinessRuleException>(() => s.GuardarAsync(1,
++            new("comercio-a", true, false, null, "subdominio", null), default));
++        var vigente = await s.GuardarAsync(1, new("comercio-a", true, true, null, "subdominio", null), default);
++        Assert.True(vigente.Publicada);
++        Assert.Equal("subdominio", vigente.Principal);
++        Assert.False((await s.LeerAsync(2, default)).Publicada);
++        await Assert.ThrowsAsync<ForbiddenAccessException>(() => s.LeerAsync(3, default));
++    }
++
++    [Fact]
++    public async Task Dominio_requiere_evidencia_expira_y_reclamo_nuevo_no_hereda_verificacion()
++    {
++        var proof = new Proof();
++        var clock = new Clock();
++        var s = new TiendaPublicacionService(new Store(), proof, clock);
++        var edit = new EditarPublicacionTienda("comercio-a", true, false, "tienda-uno.com", "slug", null);
++        var pending = await s.GuardarAsync(1, edit, default);
++        Assert.Equal("pendiente", pending.EstadoDominio);
++        Assert.Equal("_solqaryn-verificacion.tienda-uno.com", pending.DesafioNombre);
++        Assert.NotNull(pending.DesafioValor);
++        await Assert.ThrowsAsync<BusinessRuleException>(() => s.GuardarAsync(1,
++            edit with { Principal = "dominio", Version = pending.Version }, default));
++        var fallido = await s.VerificarDominioAsync(1, pending.Version, default);
++        Assert.Equal("pendiente", fallido.EstadoDominio);
++        proof.Completo = true;
++        var verified = await s.VerificarDominioAsync(1, fallido.Version, default);
++        var principal = await s.GuardarAsync(1, edit with { Principal = "dominio", Version = verified.Version }, default);
++        Assert.Equal("dominio", principal.Principal);
++        await Assert.ThrowsAsync<ConflictException>(() => s.VerificarDominioAsync(1, verified.Version, default));
++        clock.Utc = clock.Utc.AddDays(2);
++        var vencida = await s.LeerAsync(1, default);
++        Assert.Equal("pendiente", vencida.EstadoDominio);
++        Assert.Equal("slug", vencida.Principal);
++        var reemplazo = await s.GuardarAsync(1, edit with { DominioPropio = "tienda-dos.com", Version = principal.Version }, default);
++        Assert.Equal("pendiente", reemplazo.EstadoDominio);
++        Assert.NotEqual(pending.DesafioValor, reemplazo.DesafioValor);
++        Assert.Null(reemplazo.DominioVerificadoUtc);
++    }
++
++    private sealed class Proof : ITiendaDominioVerifier
++    {
++        public bool Completo { get; set; }
++        public Task<bool> VerificarAsync(string dominio, string desafio, CancellationToken ct) => Task.FromResult(Completo);
++    }
++
++    private sealed class Clock : TimeProvider
++    {
++        public DateTimeOffset Utc { get; set; } = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
++        public override DateTimeOffset GetUtcNow() => Utc;
++    }
++
++    private sealed class Store : ITiendaPublicacionStore
++    {
++        private readonly Dictionary<int, TiendaPublicacion> datos = [];
++        public Task<bool> EmpresaActivaAsync(int empresa, CancellationToken ct) => Task.FromResult(empresa is 1 or 2);
++        public Task<TiendaPublicacion?> LeerAsync(int empresa, CancellationToken ct) =>
++            Task.FromResult(datos.TryGetValue(empresa, out var x) ? Copia(x) : null);
++        public Task GuardarAsync(TiendaPublicacion x, string? version, CancellationToken ct)
++        {
++            if (datos.GetValueOrDefault(x.EmpresaId)?.Version != version) throw new ConflictException("conflicto");
++            x.Version = Guid.NewGuid().ToString("N");
++            datos[x.EmpresaId] = Copia(x);
++            return Task.CompletedTask;
++        }
++
++        private static TiendaPublicacion Copia(TiendaPublicacion x) => new()
++        {
++            EmpresaId = x.EmpresaId, Slug = x.Slug, Publicada = x.Publicada, SubdominioHabilitado = x.SubdominioHabilitado,
++            DominioPropio = x.DominioPropio, DesafioDns = x.DesafioDns, DominioVerificadoUtc = x.DominioVerificadoUtc,
++            DominioValidoHastaUtc = x.DominioValidoHastaUtc, Principal = x.Principal, Version = x.Version
++        };
++    }
++}
+diff --git a/docs/adr/QA_TIENDA_PUBLICACION_P1.md b/docs/adr/QA_TIENDA_PUBLICACION_P1.md
+new file mode 100644
+--- /dev/null
++++ b/docs/adr/QA_TIENDA_PUBLICACION_P1.md
+@@ -0,0 +1,9 @@
++# QA — Registro de tiendas por empresa (P1)
++
++Un registro por empresa activa, ligado a la PK de Empresas. Slug normalizado y único; dominio propio normalizado mediante IDNA y único globalmente desde su reclamo. La ausencia de registro devuelve un borrador sugerido, no publica ni muta. Los nombres internos se reservan y el prefijo empresa- queda reservado al valor sugerido de su propio titular. Cambio de dominio invalida prueba y crea otro TXT. La versión evita aplicar cualquier escritura o comprobación a una configuración que cambió; unicidad física protege solicitudes concurrentes. Sin reasignación histórica, ningún dominio existente se asocia por inferencia.
++
++Configuración empresarial usa Configuración.Ver / Configuración.Editar, vínculo de ruta con membresía empresarial y segunda comprobación de autoridad en persistencia. Auditoría crítica junto con la mutación; no persiste el desafío en bitácora. La dirección principal puede ser slug, subdominio habilitado o dominio propio con comprobación vigente. Marcar publicada guarda la intención del registro; no altera resolver, rutas públicas, login ni catálogo en P1.
++
++El administrativo guarda un dominio pendiente y obtiene un TXT específico de su reclamo. Un operador de infraestructura vincula el dominio al proyecto del entorno y configura DNS fuera de este punto. El servidor comprueba el TXT, la propiedad/asociación y DNS en Vercel y que su borde confiable sirve TLS para ese SNI. No se conectan sockets a IP aportadas por el tenant, no hay redirects y no se deshabilita validación TLS. Se exige VercelProjectId, VercelTeamId, VercelGitBranch, VercelToken de lectura y VercelTlsIngress confiable bajo TiendaPublicacion; sin configuración o prueba, no se activa. Una prueba vence a las 24 horas; una comprobación negativa revoca la vigencia. P2 consumirá únicamente publicación activa e identidad verificada y resolverá host/slug sin fallback a otra empresa. La coordinación de renovación automática antes de conectar el resolver es un requisito de P2; P1 permite reverificación manual.
++
++Migración aditiva sin backfill, sin cambios a filas existentes. Validar snapshot, MySQL descartable y permisos con dos empresas antes de pedir respaldo/aplicación en QA. Revertir primero aplicación; retirar tabla solo tras preservar los registros. No configurar DNS real, registrar dominio, desplegar ni tocar producción desde el ensayo.
+diff --git a/frontend/src/app/features/configuracion/configuracion.component.html b/frontend/src/app/features/configuracion/configuracion.component.html
+--- a/frontend/src/app/features/configuracion/configuracion.component.html
++++ b/frontend/src/app/features/configuracion/configuracion.component.html
+@@ -92,6 +92,7 @@
+   <app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card>
+   }
+   <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
++  <app-tienda-publicacion-card></app-tienda-publicacion-card>
+   <app-empresa-configuracion-plantillas-tenant-card></app-empresa-configuracion-plantillas-tenant-card>
+   <app-whatsapp-business-card></app-whatsapp-business-card>
+   <app-email-empresarial-card></app-email-empresarial-card>
+diff --git a/frontend/src/app/features/configuracion/configuracion.component.ts b/frontend/src/app/features/configuracion/configuracion.component.ts
+--- a/frontend/src/app/features/configuracion/configuracion.component.ts
++++ b/frontend/src/app/features/configuracion/configuracion.component.ts
+@@ -19,6 +19,7 @@
+ import { EmailEmpresarialCardComponent } from './email-empresarial-card.component';
+ import { EmpresaAdministracionCardComponent } from './empresa-administracion-card.component';
+ import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion-tenant-card.component';
++import { TiendaPublicacionCardComponent } from './tienda-publicacion-card.component';
+ import { EmpresaConfiguracionPlantillasTenantCardComponent } from './empresa-configuracion-plantillas-tenant-card.component';
+ import { SecuenciaDocumentoCardComponent } from './secuencia-documento-card.component';
+ import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component';
+@@ -39,6 +40,7 @@
+     EmailEmpresarialCardComponent,
+     EmpresaAdministracionCardComponent,
+     EmpresaConfiguracionTenantCardComponent,
++    TiendaPublicacionCardComponent,
+     EmpresaConfiguracionPlantillasTenantCardComponent,
+     SecuenciaDocumentoCardComponent,
+     SuscripcionSaaSCardComponent,
+diff --git a/frontend/src/app/features/configuracion/tienda-publicacion-card.component.ts b/frontend/src/app/features/configuracion/tienda-publicacion-card.component.ts
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/app/features/configuracion/tienda-publicacion-card.component.ts
+@@ -0,0 +1,188 @@
++import { HttpClient } from '@angular/common/http';
++import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
++import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
++import { FormsModule } from '@angular/forms';
++import { environment } from '../../../environments/environment';
++import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
++import { TenantContextService } from '../../core/auth/tenant-context.service';
++import { ApiResponse } from '../../core/models/api-response.model';
++
++type Principal = 'slug' | 'subdominio' | 'dominio';
++interface Publicacion {
++  slug: string;
++  publicada: boolean;
++  subdominioHabilitado: boolean;
++  dominioPropio: string | null;
++  estadoDominio: 'sin-dominio' | 'pendiente' | 'verificado';
++  principal: Principal;
++  desafioNombre: string | null;
++  desafioValor: string | null;
++  version: string | null;
++}
++
++@Component({
++  selector: 'app-tienda-publicacion-card',
++  imports: [FormsModule],
++  changeDetection: ChangeDetectionStrategy.OnPush,
++  template: `
++    @if (tenant.contextoVerificado() && puedeVer()) {
++      <section class="card" aria-labelledby="registro-tienda-titulo" [attr.aria-busy]="ocupado()">
++        <h2 id="registro-tienda-titulo">Publicación de la tienda</h2>
++        @if (error()) {
++          <p role="alert">{{ error() }}</p>
++          @if (!registro()) { <button type="button" (click)="recargar()" [disabled]="ocupado()">Recargar</button> }
++        }
++        @if (mensaje()) { <p role="status">{{ mensaje() }}</p> }
++        @if (registro(); as r) {
++          <form (ngSubmit)="guardar()" [class.bloqueado]="ocupado()">
++            <label>Identificador de la tienda
++              <input name="slug" [(ngModel)]="slug" autocomplete="off" minlength="3" maxlength="63" required
++                [disabled]="ocupado() || soloLectura()">
++            </label>
++            <label class="opcion"><input type="checkbox" name="publicada" [(ngModel)]="publicada"
++                [disabled]="ocupado() || soloLectura()"> Publicar tienda</label>
++            <label class="opcion"><input type="checkbox" name="subdominio" [(ngModel)]="subdominio"
++                [disabled]="ocupado() || soloLectura()"> Habilitar subdominio</label>
++            <label>Dominio propio
++              <input name="dominio" [(ngModel)]="dominio" autocomplete="off" autocapitalize="none"
++                spellcheck="false" maxlength="254" placeholder="ejemplo.com" [disabled]="ocupado() || soloLectura()">
++            </label>
++            <label>Dirección principal
++              <select name="principal" [(ngModel)]="principal" [disabled]="ocupado() || soloLectura()">
++                <option value="slug">Identificador en SOLQARYN</option>
++                <option value="subdominio" [disabled]="!subdominio">Subdominio</option>
++                <option value="dominio" [disabled]="r.estadoDominio !== 'verificado' || dominio.trim() !== r.dominioPropio">Dominio propio</option>
++              </select>
++            </label>
++            <div class="acciones">
++              @if (!soloLectura()) { <button type="submit" [disabled]="ocupado()">Guardar registro</button> }
++              @if (r.dominioPropio && !soloLectura()) {
++                <button type="button" (click)="verificar()" [disabled]="ocupado() || dominio.trim() !== r.dominioPropio">Verificar dominio guardado</button>
++              }
++            </div>
++          </form>
++          @if (r.dominioPropio) {
++            <p>Dominio guardado: <strong>{{ r.dominioPropio }}</strong>.
++              {{ r.estadoDominio === 'verificado' ? 'Verificado' : 'Pendiente de verificar titularidad, DNS y HTTPS' }}.</p>
++            @if (r.estadoDominio === 'pendiente') {
++              <p>Configura este registro TXT y vincula el dominio al alojamiento autorizado:</p>
++              <dl><dt>Nombre</dt><dd><code>{{ r.desafioNombre }}</code></dd>
++                <dt>Valor</dt><dd><code>{{ r.desafioValor }}</code></dd></dl>
++            }
++          }
++        } @else if (ocupado()) { <p role="status">Cargando registro…</p> }
++      </section>
++    }
++  `,
++  styles: [`
++    :host{display:block;min-width:0}.card{margin-block:1rem;padding:clamp(12px,3vw,24px);border:1px solid var(--color-border);border-radius:12px}
++    h2{margin:0 0 12px;font-size:1.15rem}form,label{display:grid;gap:8px}form{max-width:540px}
++    form label{min-width:0}.opcion{display:flex;align-items:center;gap:8px;min-height:36px}
++    input:not([type=checkbox]),select{width:100%;box-sizing:border-box;min-height:44px;padding:8px}
++    .acciones{display:flex;flex-wrap:wrap;gap:8px}button{min-height:44px;max-width:100%;white-space:normal}
++    dd,code,p,strong{overflow-wrap:anywhere}
++  `]
++})
++export class TiendaPublicacionCardComponent {
++  readonly tenant = inject(TenantContextService);
++  private readonly http = inject(HttpClient);
++  private readonly destroy = inject(DestroyRef);
++  readonly registro = signal<Publicacion | null>(null);
++  readonly ocupado = signal(false);
++  readonly error = signal('');
++  readonly mensaje = signal('');
++  private readonly permisos = inject(PermisosRuntimeService);
++  private readonly edicionDenegada = signal(false);
++  readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
++  readonly soloLectura = computed(() => this.edicionDenegada()
++    || !this.permisos.puede('Configuracion', 'Editar'));
++  slug = '';
++  publicada = false;
++  subdominio = false;
++  dominio = '';
++  principal: Principal = 'slug';
++  private secuencia = 0;
++
++  constructor() {
++    effect(onCleanup => {
++      const ctx = this.tenant.contextoVerificado();
++      const intento = ++this.secuencia;
++      this.registro.set(null);
++      this.ocupado.set(false);
++      this.error.set('');
++      this.mensaje.set('');
++      this.edicionDenegada.set(false);
++      if (!ctx || !this.puedeVer()) return;
++      this.ocupado.set(true);
++      const sub = this.http.get<ApiResponse<Publicacion>>(this.url(ctx.empresaId))
++        .pipe(takeUntilDestroyed(this.destroy)).subscribe({
++          next: resp => {
++            if (this.vigente(intento, ctx)) this.aceptar(resp);
++          },
++          error: () => {
++            if (this.vigente(intento, ctx)) this.fallo('No se pudo consultar el registro o tu rol no tiene acceso.');
++          }
++        });
++      // El efecto revalida identidad al cambiar la empresa; no reutiliza el estado anterior.
++      onCleanup(() => sub.unsubscribe());
++    });
++  }
++
++  recargar(): void { this.operar('GET'); }
++  guardar(): void { this.operar('PUT'); }
++  verificar(): void { this.operar('POST'); }
++
++  private operar(metodo: 'GET' | 'PUT' | 'POST'): void {
++    const ctx = this.tenant.contextoVerificado();
++    const r = this.registro();
++    if (!ctx || this.ocupado() || (metodo !== 'GET' && (!r || this.soloLectura()))) return;
++    if (metodo === 'POST' && (!r?.dominioPropio || this.dominio.trim() !== r.dominioPropio)) return;
++    const intento = ++this.secuencia;
++    this.ocupado.set(true);
++    this.error.set('');
++    this.mensaje.set('');
++    const url = this.url(ctx.empresaId);
++    const req = metodo === 'GET' ? this.http.get<ApiResponse<Publicacion>>(url)
++      : metodo === 'POST' ? this.http.post<ApiResponse<Publicacion>>(url + '/verificar', { version: r?.version })
++      : this.http.put<ApiResponse<Publicacion>>(url, { slug: this.slug, publicada: this.publicada,
++          subdominioHabilitado: this.subdominio, dominioPropio: this.dominio.trim() || null,
++          principal: this.principal, version: r?.version });
++    req.pipe(takeUntilDestroyed(this.destroy)).subscribe({
++      next: resp => {
++        if (!this.vigente(intento, ctx) || !this.aceptar(resp)) return;
++        this.mensaje.set(metodo === 'PUT' ? 'Registro guardado.' : metodo === 'POST'
++          ? resp.data?.estadoDominio === 'verificado' ? 'Dominio verificado.' : 'El dominio sigue pendiente de verificación.'
++          : '');
++      },
++      error: err => {
++        if (!this.vigente(intento, ctx)) return;
++        if (err.status === 403) this.edicionDenegada.set(true);
++        if (err.status === 409) {
++          this.registro.set(null);
++          this.fallo('La dirección no está disponible o el registro cambió. Recarga antes de guardar.');
++        } else this.fallo(err.status === 403 ? 'Tu rol no puede modificar la publicación.'
++          : err.error?.message || 'No se pudo completar la operación.');
++      }
++    });
++  }
++
++  private url(empresa: number): string { return `${environment.apiUrl}/empresa-configuracion/tenant/${empresa}/tienda-publicada`; }
++  private vigente(intento: number, ctx: ReturnType<TenantContextService['contextoVerificado']>): boolean {
++    return intento === this.secuencia && this.tenant.contextoVerificado() === ctx;
++  }
++  private aceptar(resp: ApiResponse<Publicacion>): boolean {
++    const r = resp.data;
++    if (!resp.success || !r || typeof r.slug !== 'string') {
++      this.fallo('El registro devuelto no es válido.'); return false;
++    }
++    this.registro.set(r);
++    this.slug = r.slug;
++    this.publicada = r.publicada;
++    this.subdominio = r.subdominioHabilitado;
++    this.dominio = r.dominioPropio ?? '';
++    this.principal = r.principal;
++    this.ocupado.set(false);
++    return true;
++  }
++  private fallo(texto: string): void { this.error.set(texto); this.ocupado.set(false); }
++}
+diff --git a/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs b/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+--- a/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
++++ b/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+@@ -14802,4 +14802,5 @@
+             BuildQaDevolucionCliente(modelBuilder);
++            QaTiendaPublicacion(modelBuilder);
+ 
+ #pragma warning restore 612, 618
+         }
+diff --git a/CHANGELOG_AI.md b/CHANGELOG_AI.md
+--- a/CHANGELOG_AI.md
++++ b/CHANGELOG_AI.md
+@@ -1,3 +1,7 @@
+ # CHANGELOG_AI
+ 
++## 2026-12-22 — Registro multiempresa de tiendas, P1
++
++- Candidato de registro y verificación de dominio en QA. Ver contrato en [P1](docs/adr/QA_TIENDA_PUBLICACION_P1.md). No habilita enrutamiento, no modifica el login ni aplica migración compartida.
++
+ ## 2026-12-22 — QA-FN-06 P7: cierre documental
