@@ -1,0 +1,30 @@
+'use strict';
+// Read-only deployed QA test; fixture publication lifetime is independently bounded.
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const root='https://solqarynqa.cloud',synthetic='qa-p6-aislamiento';
+(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});try{
+ const context=await browser.newContext({viewport:{width:390,height:844},permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage();
+ await page.goto(root+'/',{waitUntil:'domcontentloaded',timeout:45000});
+ await page.getByRole('heading',{name:'Directorio de empresas'}).waitFor({timeout:45000});
+ const search=page.getByRole('searchbox',{name:'Buscar por nombre o identificador'});
+ await search.fill(synthetic);await page.getByRole('button',{name:'Buscar',exact:true}).click();
+ const b=page.locator('a').filter({hasText:root+'/'+synthetic});
+ await b.waitFor({timeout:45000});assert.equal(await b.getAttribute('href'),root+'/'+synthetic);
+ await page.getByRole('button',{name:/Copiar enlace de/}).click();
+ await page.getByText('Enlace copiado.').waitFor();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),root+'/'+synthetic);
+ await search.fill('');await page.getByRole('button',{name:'Buscar',exact:true}).click();
+ await page.locator('.results li').nth(1).waitFor({timeout:45000});
+ const list=await page.locator('.results a').evaluateAll(es=>es.map(e=>({href:e.getAttribute('href'),name:e.querySelector('strong')?.textContent})));
+ assert.equal(list.length,2);
+ const a=list.find(x=>x.href!==root+'/'+synthetic);assert.ok(a?.name && a.href.startsWith('https://'));
+ const link=page.getByRole('link',{name:new RegExp(a.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))});
+ await link.click();await page.getByRole('link',{name:a.name+', inicio',exact:true}).waitFor({timeout:45000});
+ assert.equal(page.url(),new URL(a.href).href);
+ const canonical=await page.locator('link[rel=canonical]').getAttribute('href');assert.equal(canonical,new URL(a.href).href);
+ assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/noindex/);
+ await page.reload();await page.getByRole('link',{name:a.name+', inicio',exact:true}).waitFor({timeout:45000});
+ assert.equal(page.url(),new URL(a.href).href);assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),canonical);
+ console.log('P6_LIVE_CHROMIUM_DIRECTORY_SHARE_PRIMARY_RELOAD_PASS');
+ await context.close();
+}finally{await browser.close();}})().catch(e=>{console.error(e.name,e.message);process.exitCode=1});
