@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   reserva:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e2a836d51d2cbe65fff9743d606971ceb8f56e68' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f686e6acd3d22a162017cd3d3f76b566f3658407' && github.run_attempt == 1
     name: Direcciones de tienda A/B, MySQL y Chromium
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -81,8 +81,11 @@ jobs:
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --quiet HEAD^ HEAD -- frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
-          git apply --check .github/qa/qa-tienda-direccion-p2.patch
-          git apply .github/qa/qa-tienda-direccion-p2.patch
+          overlay="$RUNNER_TEMP/qa-tienda-direccion-p2.patch"
+          base64 --decode .github/qa/qa-tienda-direccion-p2.patch.gz.b64 | gzip -dc > "$overlay"
+          printf 'ed2b80c389a1aba659ba83f81e3812178b83f5aaebfecc9f4cea0aa29e0ad050  %s\n' "$overlay" | sha256sum -c -
+          git apply --check "$overlay"
+          git apply "$overlay"
           git diff --check
           node scripts/verify-project-scope.mjs
           pass="Aa1!$(openssl rand -hex 24)"
