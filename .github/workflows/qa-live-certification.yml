@@ -100,8 +100,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --connect-timeout 10 --max-time 30 --fail --silent --show-error "$FRONTEND/api/tienda/bootstrap" -o /tmp/qa-bootstrap.json
-          jq -e '.success == true and ((.data.identidad.nombreComercial | type) == "string") and ((.data.identidad.nombreComercial | length) > 0)' /tmp/qa-bootstrap.json >/dev/null
+          # P2/P3 separated the public project from the protected administrative one.
+          # A global historical bootstrap must fail closed; live positive tests of
+          # registered companies are performed separately with temporary publication.
+          status=$(curl --connect-timeout 10 --max-time 30 --silent --show-error -o /tmp/qa-bootstrap.json -w '%{http_code}' "$FRONTEND/api/tienda/bootstrap")
+          test "$status" = 404
+          status=$(curl --connect-timeout 10 --max-time 30 --silent --show-error -o /tmp/qa-public-unknown.json -w '%{http_code}' 'https://solqarynqa.cloud/servicio-publicacion-direccion?ruta=/qa-smoke-direccion-inexistente')
+          test "$status" = 404
+          echo QA_PUBLIC_UNATTRIBUTED_ADDRESS_REJECTED=PASS
 
       - name: Certificar binding Hostinger por el backend autorizado
         shell: bash

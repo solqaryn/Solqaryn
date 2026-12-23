@@ -12,6 +12,10 @@ public sealed class Priority3AuthorizationSurfaceTests
     private static readonly HashSet<string> AnonymousMethodAllowlist = new(StringComparer.Ordinal)
     {
         "Solqaryn.API.Controllers.AuthController.Login",
+        // P5: only opaque, expiring, origin-bound tickets; no ERP session until
+        // the issuer consumes the ticket and revalidates current membership.
+        "Solqaryn.API.Controllers.AuthController.Preparar",
+        "Solqaryn.API.Controllers.AuthController.Canjear",
         "Solqaryn.API.Controllers.EmpresaConfiguracionController.GetPublica",
         "Solqaryn.API.Controllers.FacturasController.DescargarPdfPublico",
         "Solqaryn.API.Controllers.TemaVisualController.Get",
@@ -81,6 +85,19 @@ public sealed class Priority3AuthorizationSurfaceTests
 
         Assert.True(conflicts.Count == 0,
             "Endpoints cannot be both anonymous and permission-protected: " + string.Join(", ", conflicts));
+    }
+
+    [Fact]
+    public void P5Handoff_IsPostRateLimitedAndNeverCacheable()
+    {
+        foreach(var name in new[]{"Preparar","Canjear"})
+        {
+            var method=typeof(Solqaryn.API.Controllers.AuthController).GetMethod(name)!;
+            Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
+            Assert.NotNull(method.GetCustomAttribute<AllowAnonymousAttribute>());
+            Assert.Equal("AuthLogin",method.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+            Assert.True(method.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
+        }
     }
 
     private static bool IsHttpEndpoint(MethodInfo method) =>
