@@ -193,7 +193,7 @@ Consultar `ARCHITECTURE.md` para cambios estructurales y `PROJECT_INDEX.md` para
 - SMTP DEV, QA y PROD: `smtp-mail.outlook.com:587` + STARTTLS + OAuth2/Modern Auth con identidad `solqaryn.platform@outlook.com`.
 - DEV, QA y PROD no provisionan contraseña SMTP ni client secret OAuth2; cada entorno mantiene su propio refresh token en Render.
 - Contrato Render canónico: 28 claves idénticas por nombre en DEV, QA y PROD; sólo cambian valores dependientes del entorno. Inventario y justificación: `docs/RENDER_ENVIRONMENT_CONTRACT.md`.
-- En Render, el arranque backend aplica `EnvironmentDatabaseGuard`: `Development` sólo acepta `solqaryn_dev` + `solqaryn_dev_user`, `Staging` sólo `solqaryn_qa` + `solqaryn_qa_user`, y `Production` sólo `solqaryn_prod` + `solqaryn_prod_user`; además exige el endpoint Aiven corporativo `solqaryn-mysql-solqaryn.h.aivencloud.com:14402` con `SslMode=Required`. Entorno, host, puerto, TLS, base o usuario incompatibles fallan cerrados antes de registrar `AppDbContext`.
+- En QA (Staging), `EnvironmentDatabaseGuard` exige el túnel SSH de Hostinger con TLS, `solqaryn_qa` y el usuario dedicado `solqaryn_render_qa_app`. El workflow QA de esquema verifica Hostinger por una operación fija de solo lectura, sin consultar el servicio retirado. No se usan las configuraciones históricas de DEV/PROD en QA.
 - `RenderEnvironmentContractGuard` valida en cada arranque Render las 28 claves administradas: mismo conjunto de nombres en DEV/QA/PROD, valores obligatorios no vacíos y constantes públicas compartidas coherentes; los secretos y las identidades propias del entorno pueden diferir. El runtime sólo registra conteo y fingerprints no sensibles.
 
 ### Binding Vercel -> API
@@ -212,10 +212,10 @@ Consultar `ARCHITECTURE.md` para cambios estructurales y `PROJECT_INDEX.md` para
 - PROD fue certificado sobre la rama `main` y permanece operativo mediante el alias administrado `https://solqaryn-prod.vercel.app`.
 - No se reutiliza infraestructura legacy como fallback. El nuevo proyecto personal está autorizado exclusivamente para QA; DEV y PROD mantienen sus identidades.
 
-### Aiven
+### Infraestructura MySQL anterior (histórica, no vigente para QA)
 - Proyecto: `solqaryn`.
 - Servicio MySQL: `solqaryn-mysql`.
-- **MySQL Aiven: 8.4.8 aprobada por el propietario el 2026-10-10; congelada sin upgrade ni maintenance-start**. La Fase 1 prueba la versión real vía `SELECT VERSION()` y falla si difiere; DEV/QA/PROD comparten ese servidor, con bases/usuarios segregados. MySQL 8.4 de Docker en CI es efímero e independiente del servicio Aiven.
+- **MySQL Aiven: 8.4.8 aprobada por el propietario el 2026-10-10; congelada sin upgrade ni maintenance-start**. La Fase 1 prueba la versión real vía `SELECT VERSION()` y falla si difiere; En aquel estado las tres bases compartían ese servidor; QA fue migrado posteriormente a Hostinger y no usa este destino. MySQL 8.4 de Docker en CI es efímero e independiente del servicio Aiven.
 - Bases: `solqaryn_dev`, `solqaryn_qa` y `solqaryn_prod`.
 - Usuarios de aplicación separados por entorno: `solqaryn_dev_user`, `solqaryn_qa_user`, `solqaryn_prod_user`.
 

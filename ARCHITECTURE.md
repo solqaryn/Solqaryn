@@ -199,7 +199,7 @@ En QA, por el aviso GHSA-jhxf-6qff-p2jg publicado el 2026-12-10, se fija explíc
 - Rate limiting de login.
 - Security headers.
 - Separación estricta de DEV/QA/PROD.
-- En runtime Render, `EnvironmentDatabaseGuard` enlaza fail-closed `ASPNETCORE_ENVIRONMENT` con endpoint Aiven, TLS, base y usuario MySQL canónicos: Development → `solqaryn_dev`/`solqaryn_dev_user`; Staging → `solqaryn_qa`/`solqaryn_qa_user`; Production → `solqaryn_prod`/`solqaryn_prod_user`; todos sobre `solqaryn-mysql-solqaryn.h.aivencloud.com:14402` y `SslMode=Required`.
+- En QA (Staging), Render conecta exclusivamente a MySQL Hostinger por túnel SSH con host key fijada, usuario `solqaryn_render_qa_app`, base `solqaryn_qa` y TLS requerido; `EnvironmentDatabaseGuard` rechaza destinos ajenos. El usuario histórico definidor de triggers permanece bloqueado para login. El gate de GHA utiliza un comando fijo de solo lectura en Hostinger, con huella del esquema y cero escrituras; no usa el proveedor retirado. Las referencias históricas de DEV/PROD no son autoridad operativa QA.
 - `RenderEnvironmentContractGuard` exige el mismo conjunto de 28 claves administradas en los tres servicios Render y valida constantes públicas compartidas sin comparar ni exponer secretos. Cloudinary, conexión, JWT, URLs/prefijos y refresh tokens pueden conservar valores propios del entorno.
 - Secretos fuera del repositorio.
 - SMTP OAuth2 en PROD usa access tokens efímeros obtenidos desde refresh token; no usa contraseña SMTP básica.
