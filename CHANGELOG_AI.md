@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA P2 identidad de la pestaña
+
+- La portada pública toma el título de la empresa resuelta por el servidor en dominio, subdominio y slug. El estado de carga, rechazo y salida limpia la identidad anterior. Pruebas Chromium de dos empresas y rutas denegadas, sin modificar la API, DNS, permisos ni esquema.
+
 ## 2026-12-23 Honduras — QA P2 prueba de dominio propio
 
 - Candidato dirigido: TXT, DNS, TLS y firma del ingreso público QA sin token con escritura. Clave sólo en configuración de servicios QA, no en Git. Pruebas causales de navegador previas preservadas; nueva compilación y prueba LIVE requeridas. Sin migración, IAM ni cambios en Dev/Main.

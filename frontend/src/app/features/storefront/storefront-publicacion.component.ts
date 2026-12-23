@@ -46,16 +46,20 @@ export class StorefrontPublicacionComponent {
   readonly estado = signal<'cargando' | 'no-encontrada' | 'error'>('cargando');
 
   constructor() {
+    const tituloInicial = this.document.title;
+    this.destroy.onDestroy(() => { this.document.title = tituloInicial; });
     this.ruta.url.pipe(
       map(() => this.document.location.pathname),
       distinctUntilChanged(),
       tap(() => {
         this.publicacion.set(null);
         this.estado.set('cargando');
+        this.document.title = 'Cargando…';
       }),
       switchMap(ruta => this.http.get<PortadaPublicada>('/servicio-publicacion-direccion', { params: { ruta } }).pipe(
         catchError((err: HttpErrorResponse) => {
           this.estado.set(err.status === 404 ? 'no-encontrada' : 'error');
+          this.document.title = 'Dirección no disponible';
           return of(null);
         })
       )),
@@ -64,6 +68,7 @@ export class StorefrontPublicacionComponent {
       if (!tienda) return;
       this.tema.aplicar(tienda.portada.tema);
       this.publicacion.set(tienda);
+      this.document.title = tienda.portada.identidad.nombreComercial.trim() || 'Dirección no disponible';
     });
   }
 }
