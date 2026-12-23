@@ -20,9 +20,27 @@ module.exports = async (req, res) => {
   if (req.headers.host !== new URL(binding.publicOrigin).hostname && ruta !== '/')
     return res.status(404).end();
 
+  const diagnostic = process.env.VERCEL_ENV === 'preview' &&
+    process.env.VERCEL_GIT_COMMIT_REF === 'qa-dominio-p2' &&
+    Boolean(process.env.SOLQARYN_QA_DOMAIN_TEST_SHA) &&
+    process.env.VERCEL_GIT_COMMIT_SHA === process.env.SOLQARYN_QA_DOMAIN_TEST_SHA;
+  let upstreamOutcome = 'not-called';
   const result = await resolvePublication(req, ruta, {
     binding, subdomainRoot: process.env.QA_TIENDA_SUBDOMINIO_RAIZ,
+    fetchImpl: diagnostic ? async (url, options) => {
+      try {
+        const response = await fetch(url, options);
+        upstreamOutcome = 'http-' + response.status;
+        return response;
+      } catch (error) {
+        upstreamOutcome = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+          ? 'timeout' : 'transport-error';
+        throw error;
+      }
+    } : undefined,
   });
+  if (diagnostic && result.status === 503)
+    res.setHeader('X-Solqaryn-QA-Resolver-Trace', upstreamOutcome);
   if (result.status !== 200) return res.status(result.status).end();
   return res.status(200).json({ slug: result.slug, basePath: result.basePath, portada: result.portada });
 };
