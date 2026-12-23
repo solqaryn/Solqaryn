@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   navegador:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0c2861146e627980ced56e37ab5c3bce3348d061'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '152f109019255983d5d85ffc37d8d05a09155424'
     environment: QA
     runs-on: ubuntu-24.04
     timeout-minutes: 15
