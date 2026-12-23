@@ -1,4 +1,4 @@
-# SOLQARYN QA — Vitrina visual P1: evidencia de cierre funcional
+# SOLQARYN QA — Vitrina visual P1: acta de cierre integral
 
 Fecha: 2026-12-23. Alcance: exclusivamente portada de marca, rama qa. La matriz anterior P1–P7 de resolución empresarial permanece separada. No iniciar el siguiente punto visual.
 
@@ -22,4 +22,4 @@ Logo, buscador, carrito, foto, nombre, precio y enlace «Ver producto» se conse
 El ensayo acotado devolvió `BRAND_P1_LIVE_CLEANUP_PASS`. Consulta independiente Hostinger QA: publicaciones activas 0; registro sintético 0; destacados de A/B 0; imágenes de prueba 0; cuentas históricas 2; usuarios 263; membresías 287; migraciones 130. Sin modificación de DNS, base de datos estructural, backend, ERP administrativo ni producción.
 
 ## Dictamen y límite
-P1 visual: criterios funcionales aprobados con pruebas aisladas y desplegadas, limpieza confirmada. P2 y siguientes fuera del alcance. [Barrido automático general adicional](https://github.com/solqaryn/Solqaryn/actions/runs/51461768649) pendiente al registrar este documento; no se atribuye a dicho barrido un resultado todavía. La última validación general de P1–P7 anterior fue exitosa. 
+P1 visual: **CERTIFICADO Y CERRADO en QA**, criterios funcionales aprobados con pruebas aisladas y desplegadas, limpieza confirmada y sin pendientes conocidos del alcance. P2 y siguientes fuera del alcance. [Barrido automático general adicional](https://github.com/solqaryn/Solqaryn/actions/runs/51461768649) completado SUCCESS; plan 159033724832, backend 159033908176, higiene/scope 159033908180, frontend 159033908249, smoke QA 159033908327, todos SUCCESS. Las pruebas no seleccionadas por el plan se conservan como SKIPPED, no se presentan como ejecutadas. HEAD de documentación anterior 2d0684faa4e3df7e068249123c9a1562c995e10b difiere del SHA probado únicamente en documentos de cierre. La última validación general de P1–P7 anterior fue exitosa. 
