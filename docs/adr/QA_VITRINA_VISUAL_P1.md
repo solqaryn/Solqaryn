@@ -1,6 +1,6 @@
 # SOLQARYN QA — Vitrina visual, P1 portada de marca
 
-Estado: candidato en validación. Exclusivamente rama QA. El cierre P1–P7 de conexión pública/ERP se conserva; este es un cambio visual independiente.
+Estado: validación funcional P1 aprobada en QA, incluido navegador desplegado y conciliación. El barrido integral automático adicional sigue pendiente al registrar el acta. Exclusivamente rama QA. El cierre P1–P7 de conexión pública/ERP se conserva; este es un cambio visual independiente.
 
 ## Contrato
 
