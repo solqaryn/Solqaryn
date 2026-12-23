@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   routing:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '26a1e63ce0f86ba210756ff21c32fb9bc742e3ed'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'db789b98336fac0636cd6a7bb56ad713d6641c8e'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

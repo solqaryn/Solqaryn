@@ -35,3 +35,10 @@ test('root tenant document resolves before filesystem and index cannot bypass me
  assert.ok(root>=0&&root<fs);assert.ok(index>=0&&index<fs);
  assert.ok(routes[0].headers['X-Robots-Tag'].includes('noindex'));
 });
+
+test('QA crawling can read noindex; no sitemap URLs are emitted',()=>{
+ const script=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../package-build.mjs'),'utf8');
+ assert.ok(script.includes("'User-agent: *\\nDisallow:\\n'"));
+ assert.ok(!script.includes("Disallow: /\\n"));
+ assert.ok(script.includes('sitemap.xml'));assert.ok(script.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>'));
+});

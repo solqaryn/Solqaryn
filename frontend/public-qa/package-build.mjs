@@ -17,7 +17,7 @@ for(const dir of ['api','server','public'])mkdirSync(resolve(dest,dir),{recursiv
 for(const name of files)cpSync(resolve(browser,name),resolve(dest,'public',name));
 for(const name of ['storefront-address.js','storefront-publication.js','environment-binding.js','public-edge.js','public-journey.js','public-journey-api.js','public-legacy.js','public-directory.js','public-page.js'])cpSync(resolve('server',name),resolve(dest,'server',name));
 for(const name of ['publicacion.js','domain-proof.js','public-journey.js','public-legacy.js','directorio.js','public-page.js'])cpSync(resolve('public-qa/api',name),resolve(dest,'api',name));cpSync('public-qa/vercel.json',resolve(dest,'vercel.json'));
-writeFileSync(resolve(dest,'public/robots.txt'),'User-agent: *\nDisallow: /\n');
+writeFileSync(resolve(dest,'public/robots.txt'),'User-agent: *\nDisallow:\n');
 writeFileSync(resolve(dest,'public/sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
 writeFileSync(resolve(dest,'package.json'),JSON.stringify({name:'solqaryn-qa-publica',private:true,engines:{node:'24.x'}},null,2));
 console.log('QA_PUBLIC_PACKAGE=PASS');
