@@ -13,6 +13,14 @@ const PROJECT_BRANCH_BINDINGS = Object.freeze({
 
 const expectedBranch = Object.hasOwn(PROJECT_BRANCH_BINDINGS, vercelProjectId) ? PROJECT_BRANCH_BINDINGS[vercelProjectId] : undefined;
 
+// Excepción temporal P2: un único SHA de Preview fijado en Vercel QA.
+const qaDomainTestSha = String(process.env.SOLQARYN_QA_DOMAIN_TEST_SHA || '').trim();
+if (vercelProjectId === 'prj_BIjoIFQz2oSHCosjj7lcc5blck9E' &&
+    branch === 'qa-dominio-p2' && process.env.VERCEL_ENV === 'preview' &&
+    /^[a-f0-9]{40}$/.test(qaDomainTestSha) && current === qaDomainTestSha) {
+  process.exit(1);
+}
+
 // Cada proyecto Vercel corporativo sólo construye su rama canónica.
 // Exit 0 es el contrato de Vercel para ignorar el build.
 if (expectedBranch && branch !== expectedBranch) {
