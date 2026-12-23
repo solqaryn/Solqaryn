@@ -13,6 +13,9 @@ public interface ICatalogoPublicoService
         int limite,
         CancellationToken cancellationToken = default);
 
+    Task<ProductoCatalogoPublicoDto?> ObtenerDetallePorRutaPublicaAsync(
+        string slug, CancellationToken cancellationToken = default);
+
     Task<ProductoCatalogoPublicoDto?> ObtenerDetallePorAliasAsync(
         string slug, CancellationToken cancellationToken = default);
 

@@ -140,6 +140,25 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
         return await MapearResumenLoteAsync(items.Where(item => item.EsDestacado).ToList(), cancellationToken);
     }
 
+    public async Task<ProductoCatalogoPublicoDto?> ObtenerDetallePorRutaPublicaAsync(
+        string slug, CancellationToken cancellationToken = default)
+    {
+        ProductoCatalogoPublicoDto? historico = null;
+        if (PublicSlug.TryGetId(slug, out var id))
+        {
+            historico = await ObtenerDetalleAsync(id, cancellationToken);
+            // Exact stable canonical URL (or numeric ID) retains its authority.
+            if (historico is not null && (historico.Slug == slug || slug == id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                return historico;
+        }
+        // A real name ending in a number is not necessarily an ID.
+        // Do not fall back to an old numeric ID when a current name is ambiguous.
+        var ids = await _repository.GetPublicNameAliasIdsAsync(slug, cancellationToken);
+        if (ids.Count > 1) return null;
+        if (ids.Count == 1) return await ObtenerDetalleAsync(ids[0], cancellationToken);
+        return historico;
+    }
+
     public async Task<ProductoCatalogoPublicoDto?> ObtenerDetallePorAliasAsync(
         string slug, CancellationToken cancellationToken = default)
     {

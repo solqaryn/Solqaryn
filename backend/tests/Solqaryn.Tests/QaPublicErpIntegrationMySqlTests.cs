@@ -98,12 +98,14 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 Assert.Equal($"https://images.example.invalid/{letter}-logo.png",port.Identidad.LogoUrl);
                 Assert.Equal($"https://images.example.invalid/{letter}-category.png",Assert.Single(port.Categorias.Single(c=>c.Id==ids[index].Category).Imagenes));
                 Assert.DoesNotContain(port.Categorias,x=>x.Id==ids[1-index].Category);
-                var detail=Assert.IsType<ProductoCatalogoPublicoDto>(await catalog.ObtenerDetallePorAliasAsync("bolso-negro"));
+                var detail=Assert.IsType<ProductoCatalogoPublicoDto>(await catalog.ObtenerDetallePorRutaPublicaAsync("bolso-negro"));
                 Assert.Equal(ids[index].Product,detail.Id);Assert.Equal(price,detail.Precio);Assert.Equal(available,detail.CantidadDisponible);
                 Assert.Equal("Marca "+letter,detail.MarcaNombre);
                 Assert.Equal($"https://images.example.invalid/{letter}-product.png",detail.ImagenPrincipalUrl);
                 Assert.Equal(index==0?price*0.9m:(decimal?)null,detail.PrecioOferta);
                 Assert.Null(await catalog.ObtenerDetalleAsync(ids[1-index].Product));
+                Assert.Equal(detail.Id,(await catalog.ObtenerDetallePorRutaPublicaAsync(detail.Slug))!.Id);
+                Assert.Null(await catalog.ObtenerDetallePorRutaPublicaAsync(PublicSlug.Create("bolso negro",ids[1-index].Product)));
                 Assert.Empty(await catalog.ObtenerPorIdsAsync(new[]{ids[1-index].Product}));
                 var list=await catalog.BuscarAsync(new(){Page=1,PageSize=10,Search="Bolso negro",MarcaId=ids[index].Marca});
                 var item=Assert.Single(list.Items);Assert.Equal(ids[index].Product,item.Id);Assert.Equal(price,item.Precio);Assert.Equal(available,item.CantidadDisponible);
@@ -141,6 +143,21 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 Assert.Equal(2,(await new ProductoCatalogoPublicoRepository(publicA).GetPublicNameAliasIdsAsync("bolso-negro")).Count);
             await using(var publicB=new AppDbContext(options,cache,Authority(b.Id,false)))
                 Assert.Equal(ids[1].Product,Assert.Single(await new ProductoCatalogoPublicoRepository(publicB).GetPublicNameAliasIdsAsync("bolso-negro")));
+            var numericName="Bolso "+ids[0].Product;
+            int numericId;
+            await using(var admin=new AppDbContext(options,cache,Authority(a.Id,true)))
+            {
+                var numeric=new Producto{Nombre=numericName,Precio=20m,Costo=1m,Activo=true};
+                admin.Add(numeric);await admin.SaveChangesAsync();numericId=numeric.Id;
+            }
+            await using(var db=new AppDbContext(options,cache,Authority(a.Id,false)))
+            {
+                var catalog=new CatalogoPublicoService(new ProductoCatalogoPublicoRepository(db),new PromocionPublicaService(new DescuentoRepository(db)),
+                    new InventarioPublicoService(new ExistenciaVarianteRepository(db)));
+                Assert.Equal(numericId,(await catalog.ObtenerDetallePorRutaPublicaAsync("bolso-"+ids[0].Product))!.Id);
+                Assert.Equal(ids[0].Product,(await catalog.ObtenerDetallePorRutaPublicaAsync("bolso-negro-"+ids[0].Product))!.Id);
+                Assert.Null(await catalog.ObtenerDetallePorRutaPublicaAsync("bolso-negro"));
+            }
             await using(var noTenant=new AppDbContext(options,cache,new HttpContextAccessor{HttpContext=new DefaultHttpContext()}))
                 Assert.Empty(await new ProductoCatalogoPublicoRepository(noTenant).GetPublicNameAliasIdsAsync("bolso-negro"));
         }

@@ -82,10 +82,10 @@ public sealed class TiendaController : ControllerBase
     {
         var ct = HttpContext?.RequestAborted ?? CancellationToken.None;
         ProductoCatalogoPublicoDto? detalle;
-        if (PublicSlug.TryGetId(slug, out var id))
+        if (HttpContext?.Items.ContainsKey(Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey) == true)
+            detalle = await _catalogoPublicoService.ObtenerDetallePorRutaPublicaAsync(slug, ct);
+        else if (PublicSlug.TryGetId(slug, out var id))
             detalle = await _catalogoPublicoService.ObtenerDetalleAsync(id, ct);
-        else if (HttpContext?.Items.ContainsKey(Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey) == true)
-            detalle = await _catalogoPublicoService.ObtenerDetallePorAliasAsync(slug, ct);
         else detalle = null;
         return detalle is null
             ? NotFound(ApiResponse<ProductoCatalogoPublicoDto>.Fail("Producto no encontrado."))
