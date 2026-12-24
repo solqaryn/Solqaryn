@@ -31,12 +31,12 @@
         @else { <div class="logo-preview placeholder"><mat-icon>store</mat-icon></div> }
         <div class="logo-actions">
           <label for="logo-file" class="hint">Seleccionar archivo del logo</label>
-          <input id="logo-file" #logoInput type="file" accept="image/png,image/jpeg,image/webp" (change)="seleccionarLogo($event)" [disabled]="!puedeEditar()">
+          <input id="logo-file" #logoInput type="file" accept="image/png,image/jpeg,image/webp" (change)="seleccionarLogo($event)" [disabled]="!puedeEditar() || confirmando() || requiereRecarga()">
           <p class="hint">Formatos permitidos: PNG, JPG o WEBP. Tamaño máximo: 5 MB.</p>
           @if (puedeEditar()) {
             <div class="inline-actions">
-              <button mat-stroked-button type="button" [disabled]="!logoPreview() || uploadingLogo()" (click)="subirLogo()">@if (uploadingLogo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>cloud_upload</mat-icon> } Guardar logo</button>
-              <button mat-button type="button" [disabled]="uploadingLogo()" (click)="restaurarLogo()"><mat-icon>restart_alt</mat-icon> Restaurar logo</button>
+              <button mat-stroked-button type="button" [disabled]="!logoPreview() || uploadingLogo() || confirmando() || requiereRecarga()" (click)="subirLogo()">@if (uploadingLogo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>cloud_upload</mat-icon> } Guardar logo</button>
+              <button mat-button type="button" [disabled]="uploadingLogo() || confirmando() || requiereRecarga()" (click)="restaurarLogo()"><mat-icon>restart_alt</mat-icon> Restaurar logo</button>
             </div>
           }
         </div>
@@ -86,7 +86,7 @@
 
     @if (successMessage()) { <p class="success">{{ successMessage() }}</p> }
     @if (errorMessage()) { <p class="error">{{ errorMessage() }}</p> }
-    @if (puedeEditar()) { <div class="form-actions"><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">{{ saving() ? 'Guardando...' : 'Guardar configuración' }}</button></div> }
+    @if (puedeEditar()) { <div class="form-actions"><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || requiereRecarga()">{{ saving() ? 'Guardando...' : 'Guardar configuración' }}</button></div> }
   </form>
 
   <app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card>
@@ -127,9 +127,9 @@
       </div>
       @if (errorTema()) { <p class="error">{{ errorTema() }}</p> }
       <div class="form-actions">
-        <button mat-flat-button color="primary" [disabled]="guardandoTema()" (click)="guardarTema()">@if (guardandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> } Guardar colores</button>
-        <button mat-button (click)="cancelarTema()">Cancelar</button>
-        <button mat-button [disabled]="restaurandoTema()" (click)="restaurarTema()">@if (restaurandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>restart_alt</mat-icon> } Restaurar predeterminados</button>
+        <button mat-flat-button color="primary" [disabled]="guardandoTema() || confirmando() || requiereRecarga()" (click)="guardarTema()">@if (guardandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> } Guardar colores</button>
+        <button mat-button [disabled]="confirmando() || requiereRecarga()" (click)="cancelarTema()">Cancelar</button>
+        <button mat-button [disabled]="restaurandoTema() || confirmando() || requiereRecarga()" (click)="restaurarTema()">@if (restaurandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>restart_alt</mat-icon> } Restaurar predeterminados</button>
       </div>
     }
   </div>

@@ -52,6 +52,21 @@ for (const fiscal of [false,true]) {
         ? new ImpuestoFormComponent(api as unknown as ImpuestoService,{paramMap:params.asObservable()} as ActivatedRoute,router as unknown as Router)
         : new DescuentoFormComponent(api as unknown as DescuentoService,{paramMap:params.asObservable()} as ActivatedRoute,router as unknown as Router));
     });
+    if (!fiscal) {
+      it('rechaza o acepta el descarte explícito sin realizar ninguna escritura', async () => {
+        c.ngOnInit();
+        if (!(c instanceof DescuentoFormComponent)) throw new Error('Editor incorrecto');
+        c.form.controls.nombre.setValue('Borrador QA');
+        alerts.confirmar.mockResolvedValueOnce(false);
+        await c.cancelarModal();
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(c.form.controls.nombre.value).toBe('Borrador QA');
+        await c.cancelarModal();
+        expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/descuentos']);
+        expect(api.update).not.toHaveBeenCalled();
+        expect(api.create).not.toHaveBeenCalled();
+      });
+    }
     it('rechaza identificadores no decimales sin consultar',()=>{
       params.next(convertToParamMap({id:'1e2'}));c.ngOnInit();
       expect(api.getById).not.toHaveBeenCalled();expect(c.form.disabled).toBe(true);

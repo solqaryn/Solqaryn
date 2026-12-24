@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-03A, confirmaciones de configuración y perfil (candidato)
+
+- Configuración global, empresarial, logotipos, plantillas, perfil y descarte de descuentos: aceptación explícita, autoridad y borrador comprobados, una solicitud diferida por acción. Se conserva el permiso del servidor, versión empresarial y recuperación ante respuesta incierta. Los diálogos no contienen contraseñas ni datos privados.
+- La consulta de solo lectura permanece sin confirmación; el cierre forzado por pérdida de contexto no equivale al descarte voluntario. Pruebas locales dirigidas 60/60 y compilación satisfactoria; se prepara Chromium con API y MySQL descartables, sin proveedor de medios o mensajes reales. UX-03 sigue abierto; no hay despliegue ni migración.
+
 ## 2026-12-24 Honduras — QA UX-02, revalidación de foco y preparación empresarial
 
 - La primera prueba Chromium aislada rechazó correctamente la ausencia de membresía de la identidad de ensayo. Se utiliza exclusivamente el bootstrap de membresía existente bajo el mismo gate estricto CI/MySQL descartable; no cambia ningún permiso del servidor ni una cuenta activa.

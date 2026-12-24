@@ -10,7 +10,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { finalize, Observable } from 'rxjs';
+import { defer, finalize, Observable } from 'rxjs';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiResponse } from '../../core/models/api-response.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -66,11 +68,11 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             }
             <div class="logo-actions">
               <input #logoInput type="file" accept="image/*" hidden (change)="subirLogo($event)">
-              <button mat-stroked-button type="button" (click)="logoInput.click()" [disabled]="!puedeEditar() || saving() || conflict()">
+              <button mat-stroked-button type="button" (click)="logoInput.click()" [disabled]="!puedeEditar() || saving() || confirmando() || conflict()">
                 <mat-icon>upload</mat-icon> Subir logo
               </button>
               @if (logoUrl()) {
-                <button mat-button type="button" (click)="eliminarLogo()" [disabled]="!puedeEditar() || saving() || conflict()">
+                <button mat-button type="button" (click)="eliminarLogo()" [disabled]="!puedeEditar() || saving() || confirmando() || conflict()">
                   <mat-icon>delete_outline</mat-icon> Quitar logo
                 </button>
               }
@@ -138,7 +140,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             <p class="hint readonly"><mat-icon>lock</mat-icon> Vista de solo lectura: falta el permiso Configuración: Editar.</p>
           } @else {
             <div class="actions">
-              <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || conflict()">
+              <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()">
                 @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
                 Guardar configuración de la empresa
               </button>
@@ -166,6 +168,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   readonly empresaId = this.tenant.empresaIdVerificada;
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly confirmando = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly error = signal<string | null>(null);
   readonly conflict = signal(false);
   readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
@@ -270,11 +274,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   }
 
   private vigente(contexto: TenantContextoVerificado, generation: number): boolean {
-    return generation === this.loadGeneration && contexto === this.tenant.contextoVerificado() && this.puedeVer();
+    return !this.destroyRef.destroyed && generation === this.loadGeneration && contexto === this.tenant.contextoVerificado() && this.puedeVer();
   }
 
   private puedeMutar(): boolean {
-    return this.contextoCargado() && this.puedeEditar() && !this.loading() && !this.saving() && !this.conflict();
+    return this.contextoCargado() && this.puedeEditar() && !this.loading() && !this.saving() && !this.confirmando() && !this.conflict();
   }
 
   private aplicar(res: ApiResponse<ConfigEmpresaTenant>, contexto: TenantContextoVerificado): boolean {
@@ -310,23 +314,24 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     return true;
   }
 
-  private mutar(contexto: TenantContextoVerificado, peticion: Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string): void {
+  private mutar(contexto: TenantContextoVerificado, peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string): Promise<void> {
     const generation = this.loadGeneration;
     this.saving.set(true);
     this.form.disable({ emitEvent: false });
     this.error.set(null);
     let recibida = false;
-    peticion.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+    return new Promise<void>(resolve => defer(peticion).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       this.saving.set(false);
       if (this.contextoCargado() && this.puedeEditar() && !this.conflict()) this.form.enable({ emitEvent: false });
       if (this.vigente(contexto, generation) && !recibida) {
         this.conflict.set(true);
         this.error.set(fallback);
       }
+      resolve();
     })).subscribe({
       next: res => {
         recibida = true;
-        if (!this.vigente(contexto, generation)) return;
+        if (!this.vigente(contexto, generation) || !this.puedeEditar()) return;
         if (!this.aplicar(res, contexto)) {
           this.conflict.set(true);
           return;
@@ -342,52 +347,76 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
         this.conflict.set(true);
         this.error.set(mensajeVisible('configuracion', err.error?.message ?? fallback));
       }
+    }));
+  }
+
+  private confirmarMutacion(contexto: TenantContextoVerificado, accion: AccionConfirmacion, detalle: string,
+      peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string): Promise<void> {
+    const generation = this.loadGeneration;
+    const version = this.version;
+    const borrador = JSON.stringify(this.form.getRawValue());
+    const logo = this.logoUrl();
+    return ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.vigente(contexto, generation) && this.contextoCargado() ? contexto : null,
+      permisoVigente: () => this.puedeEditar() && !this.conflict(),
+      datosVigentes: () => !this.loading() && !this.saving() && version === this.version &&
+        logo === this.logoUrl() && borrador === JSON.stringify(this.form.getRawValue()) &&
+        (accion !== 'guardar' || this.form.valid),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Configuración de la empresa activa', detalle)),
+      aceptar: valor => valor === true,
+      ejecutar: () => this.mutar(contexto, peticion, mensaje, fallback)
+    }).then(resultado => {
+      if (resultado.estado === 'error-confirmacion' && this.vigente(contexto, generation))
+        this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
     });
   }
 
-  guardar(): void {
+  guardar(): Promise<void> | void {
     if (!this.puedeMutar() || this.form.invalid) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
     if (!this.jsonValido('impuestosJson') || !this.jsonValido('emisionJson')) return;
     const value = this.form.getRawValue();
-    if (!value.nombre?.trim() || !value.zonaHoraria?.trim()) return;
+    const nombre = value.nombre?.trim(), zonaHoraria = value.zonaHoraria?.trim();
+    if (!nombre || !zonaHoraria) return;
     const visualModificado = this.form.controls.facebook.dirty || this.form.controls.instagram.dirty ||
       this.form.controls.whatsApp.dirty || this.form.controls.tema.dirty;
-    this.mutar(contexto, this.empresaService.updateTenant(contexto.empresaId, {
+    const version = this.version;
+    return this.confirmarMutacion(contexto, 'guardar', 'Los cambios se guardarán únicamente para la empresa activa.', () => this.empresaService.updateTenant(contexto.empresaId, {
       ...(visualModificado ? { identidadVisual: {
         facebook: value.facebook?.trim() || null,
         instagram: value.instagram?.trim() || null,
         whatsApp: value.whatsApp?.trim() || null,
         tema: value.tema
       } } : {}),
-      nombre: value.nombre.trim(),
+      nombre,
       rtn: value.rtn?.trim() || null,
       direccion: value.direccion?.trim() || null,
       moneda: value.moneda!.trim().toUpperCase(),
-      zonaHoraria: value.zonaHoraria.trim(),
+      zonaHoraria,
       impuestosJson: value.impuestosJson!.trim(),
       emisionJson: value.emisionJson!.trim(),
       correoRemitente: value.correoRemitente?.trim() || null,
       correoNombreRemitente: value.correoNombreRemitente?.trim() || null,
-      version: this.version
+      version
     }), 'Configuración de la empresa actualizada.', 'No se pudo guardar la configuración de la empresa activa.');
   }
 
-  subirLogo(event: Event): void {
+  subirLogo(event: Event): Promise<void> | void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     const contexto = this.tenant.contextoVerificado();
     if (!file || !contexto || !this.puedeMutar()) return;
-    this.mutar(contexto, this.empresaService.updateTenantLogo(contexto.empresaId, file),
+    return this.confirmarMutacion(contexto, 'guardar', 'Se cargará el logo seleccionado de esta empresa y se recargará su configuración. Guarda antes cualquier otro cambio pendiente.', () => this.empresaService.updateTenantLogo(contexto.empresaId, file),
       'Logo de la empresa actualizado.', 'No se pudo actualizar el logo de la empresa.');
   }
 
-  eliminarLogo(): void {
+  eliminarLogo(): Promise<void> | void {
     const contexto = this.tenant.contextoVerificado();
     if (!contexto || !this.puedeMutar() || !this.logoUrl()) return;
-    this.mutar(contexto, this.empresaService.restaurarTenantLogo(contexto.empresaId),
+    return this.confirmarMutacion(contexto, 'eliminar', 'Se quitará el logo de esta empresa y se recargará su configuración. Guarda antes cualquier otro cambio pendiente.', () => this.empresaService.restaurarTenantLogo(contexto.empresaId),
       'Logo de la empresa eliminado.', 'No se pudo eliminar el logo de la empresa.');
   }
 

@@ -1,11 +1,12 @@
 import { MatDialogModule } from '@angular/material/dialog';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { Subscription, take, defaultIfEmpty } from 'rxjs';
 
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -21,7 +22,6 @@ import { esIdAlcance, guardadoComercialConfirmado, coincidenciaComercial, idsRes
   standalone: true,
   imports: [MatDialogModule, 
     ReactiveFormsModule,
-    RouterLink,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -37,7 +37,18 @@ export class DescuentoFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Descuentos');
   readonly loading = signal(false);
   readonly errorCarga = signal(false);
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    if (this.saving() || this.editor.pendiente()) return;
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    const generacion = this.generacion;
+    const borrador = JSON.stringify(this.form.getRawValue());
+    await this.editor.ejecutarConfirmada(accion,
+      datosConfirmacionInstitucional('cancelar', 'Descuento', 'Se descartarán solo los cambios sin guardar. No se cancelará ni eliminará ningún descuento existente.'),
+      async () => {
+        if (this.editor.ref) this.editor.cerrar(false);
+        else await this.router.navigate(['/descuentos']);
+      }, () => !this.saving() && generacion === this.generacion && borrador === JSON.stringify(this.form.getRawValue()));
+  }
 
   private readonly fb = inject(FormBuilder);
   readonly isEdit = signal(false);

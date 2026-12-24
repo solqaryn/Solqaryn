@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -14,6 +14,11 @@ import { EmpresaIdentidadService } from '../../services/empresa-identidad.servic
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { EmpresaConfiguracion } from '../../core/models/empresa-configuracion.model';
+import { AuthService } from '../../core/auth/auth.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { defer, firstValueFrom, defaultIfEmpty, Observable } from 'rxjs';
+import { ApiResponse } from '../../core/models/api-response.model';
+import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { AutomatizacionConfiguracionCardComponent } from './automatizacion-configuracion-card.component';
 import { EmailEmpresarialCardComponent } from './email-empresarial-card.component';
@@ -56,6 +61,13 @@ export class ConfiguracionComponent implements OnInit {
   private readonly muestraTema = viewChild<ElementRef<HTMLElement>>('muestraTema');
   readonly loading = signal(true);
   readonly saving = signal(false);
+  readonly confirmando = signal(false);
+  readonly requiereRecarga = signal(false);
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  private sesionCargada: number | null = null;
+  private datosCargados = false;
+  private temaCargado = false;
   readonly uploadingLogo = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
@@ -111,7 +123,29 @@ export class ConfiguracionComponent implements OnInit {
     private identidadService: EmpresaIdentidadService,
     private alerts: AppAlertService,
     private snackBar: MatSnackBar
-  ) {}
+  ) {
+    effect(() => {
+      const sesion = this.auth.generacionSesion();
+      const autenticada = this.auth.isAuthenticated();
+      untracked(() => {
+        if (this.sesionCargada === null || autenticada && sesion === this.sesionCargada) return;
+        this.sesionCargada = null;
+        this.datosCargados = false;
+        this.temaCargado = false;
+        this.puedeEditar.set(false);
+        this.capacidadesPlataforma.set({ ver: false, editar: false, crear: false, activar: false, desactivar: false });
+        this.form.reset();
+        this.form.disable();
+        this.limpiarLogoSeleccionado();
+        this.logoUrl.set(undefined);
+        this.tema = this.temaVacio();
+        this.temaOriginal = this.temaVacio();
+        this.successMessage.set(null);
+        this.errorMessage.set(null);
+        this.errorTema.set(null);
+      });
+    });
+  }
 
   private temaVacio(): TemaVisual {
     return Object.fromEntries(this.campos?.map((c) => [c.clave, '']) ?? []) as unknown as TemaVisual;
@@ -119,18 +153,21 @@ export class ConfiguracionComponent implements OnInit {
 
   ngOnInit(): void {
     this.form.disable();
-    this.empresaService.capacidadesPlataforma().subscribe({
+    this.destroyRef.onDestroy(() => this.limpiarLogoSeleccionado());
+    const sesion = this.auth.generacionSesion();
+    this.empresaService.capacidadesPlataforma().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
-        const capacidades = res.data;
+        if (!this.sesionVigente(sesion)) return;
+        const capacidades = res.success === true ? res.data : null;
         if (!capacidades?.ver) {
           this.loading.set(false);
           this.loadingTema.set(false);
           return;
         }
+        this.sesionCargada = sesion;
         this.capacidadesPlataforma.set(capacidades);
         this.puedeEditar.set(capacidades.editar === true);
-        if (this.puedeEditar()) this.form.enable();
-        this.cargarPlataforma();
+        this.cargarPlataforma(sesion);
       },
       error: () => {
         this.loading.set(false);
@@ -139,29 +176,49 @@ export class ConfiguracionComponent implements OnInit {
     });
   }
 
-  private cargarPlataforma(): void {
-    this.empresaService.get().subscribe({
+  private sesionVigente(sesion: number | null): boolean {
+    return sesion !== null && !this.destroyRef.destroyed && this.auth.isAuthenticated() &&
+      sesion === this.auth.generacionSesion();
+  }
+
+  private cargarPlataforma(sesion: number): void {
+    this.empresaService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
-        this.cargarEmpresa(res.data);
+        if (!this.sesionVigente(sesion)) return;
+        if (res.success === true && res.data) {
+          this.cargarEmpresa(res.data);
+          this.datosCargados = true;
+          if (this.puedeEditar()) this.form.enable();
+        }
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
     });
 
-    this.temaVisualService.get().subscribe({
+    this.temaVisualService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
-        this.tema = { ...res.data };
-        this.temaOriginal = { ...res.data };
+        if (!this.sesionVigente(sesion)) return;
+        if (res.success === true && res.data) {
+          this.tema = { ...res.data };
+          this.temaOriginal = { ...res.data };
+          this.temaCargado = true;
+        }
         this.loadingTema.set(false);
       },
       error: () => this.loadingTema.set(false)
     });
   }
 
-  private cargarEmpresa(config: EmpresaConfiguracion): void {
-    this.logoUrl.set(config.logoUrl);
+  private limpiarLogoSeleccionado(): void {
+    const preview = this.logoPreview();
+    if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview);
     this.logoPreview.set(undefined);
     this.logoSeleccionado = undefined;
+  }
+
+  private cargarEmpresa(config: EmpresaConfiguracion): void {
+    this.logoUrl.set(config.logoUrl);
+    this.limpiarLogoSeleccionado();
     this.form.patchValue({
       nombreComercial: config.nombreComercial,
       razonSocial: config.razonSocial ?? '',
@@ -194,14 +251,51 @@ export class ConfiguracionComponent implements OnInit {
     });
   }
 
-  guardar(): void {
-    if (!this.puedeEditar()) return;
-    if (this.form.invalid) return;
-    this.saving.set(true);
-    this.errorMessage.set(null);
-    this.successMessage.set(null);
+  private permisoPlataforma(): boolean {
+    return this.sesionVigente(this.sesionCargada) && this.puedeEditar() &&
+      this.capacidadesPlataforma().editar === true && !this.requiereRecarga();
+  }
+
+  private async confirmarCambio<T>(accion: AccionConfirmacion, detalle: string,
+    datosVigentes: () => boolean, ocupado: WritableSignal<boolean>,
+    peticion: () => Observable<ApiResponse<T>>, aplicar: (data: T) => void,
+    error: WritableSignal<string | null>): Promise<void> {
+    const sesion = this.sesionCargada;
+    const resultado = await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.sesionVigente(sesion) ? sesion : null,
+      permisoVigente: () => this.permisoPlataforma(),
+      datosVigentes,
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Configuración global de la plataforma', detalle)),
+      aceptar: valor => valor === true,
+      ejecutar: async () => {
+        ocupado.set(true);
+        error.set(null);
+        try {
+          const res = await firstValueFrom(defer(peticion).pipe(takeUntilDestroyed(this.destroyRef), defaultIfEmpty(null)));
+          if (!this.permisoPlataforma()) return;
+          if (!res || res.success !== true || !res.data || !datosVigentes()) throw new Error('Resultado no confirmado');
+          aplicar(res.data);
+        } catch {
+          if (this.permisoPlataforma()) {
+            this.requiereRecarga.set(true);
+            this.form.disable();
+            error.set('No se pudo confirmar el resultado. Recarga la configuración antes de volver a intentar.');
+          }
+        } finally { ocupado.set(false); }
+      }
+    });
+    if (resultado.estado === 'error-confirmacion' && this.permisoPlataforma())
+      error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+  }
+
+  guardar(): Promise<void> | void {
+    if (!this.permisoPlataforma() || !this.datosCargados || this.form.invalid) return;
     const v = this.form.getRawValue();
-    this.empresaService.update({
+    const borrador = JSON.stringify(v);
+    return this.confirmarCambio('guardar', 'Se guardará la configuración global de la plataforma.',
+      () => this.datosCargados && this.form.valid && borrador === JSON.stringify(this.form.getRawValue()),
+      this.saving, () => this.empresaService.update({
       nombreComercial: v.nombreComercial!, razonSocial: v.razonSocial || undefined, eslogan: v.eslogan || '',
       rtn: v.rtn || undefined, telefono: v.telefono || undefined, correo: v.correo || undefined,
       direccion: v.direccion || undefined, sitioWeb: v.sitioWeb || undefined, facebook: v.facebook || undefined,
@@ -213,45 +307,47 @@ export class ConfiguracionComponent implements OnInit {
       moneda: v.moneda || 'HNL', zonaHoraria: v.zonaHoraria || 'America/Tegucigalpa', formatoFecha: v.formatoFecha || 'dd/MM/yyyy',
       informacionFiscal: v.informacionFiscal || undefined, textoLegal: v.textoLegal || undefined,
       textoFactura: v.textoFactura || undefined, textoReportes: v.textoReportes || undefined
-    }).subscribe({
-      next: (res) => {
-        this.saving.set(false); this.cargarEmpresa(res.data); this.identidadService.refrescarDespuesDeGuardar(res.data);
+    }), data => {
+        this.cargarEmpresa(data); this.identidadService.refrescarDespuesDeGuardar(data);
         this.successMessage.set('Configuración guardada correctamente.');
-        this.snackBar.open('Configuración de empresa actualizada.', 'Cerrar', { duration: 4000 });
-      },
-      error: (err) => { this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la configuración.'); }
-    });
+        this.snackBar.open('Configuración de plataforma actualizada.', 'Cerrar', { duration: 4000 });
+      }, this.errorMessage);
   }
 
   seleccionarLogo(event: Event): void {
-    if (!this.puedeEditar()) return;
+    if (!this.permisoPlataforma() || this.confirmando() || !this.datosCargados) return;
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
     const permitidos = ['image/png', 'image/jpeg', 'image/webp'];
     if (!permitidos.includes(file.type)) { this.errorMessage.set('El logo debe ser PNG, JPG o WEBP.'); input.value = ''; return; }
-    if (file.size > 5 * 1024 * 1024) { this.errorMessage.set('El logo no puede superar 5 MB.'); input.value = ''; return; }
-    this.logoSeleccionado = file; this.logoPreview.set(URL.createObjectURL(file)); this.errorMessage.set(null);
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) { this.errorMessage.set('El logo debe contener una imagen de hasta 5 MB.'); input.value = ''; return; }
+    this.limpiarLogoSeleccionado(); this.logoSeleccionado = file; this.logoPreview.set(URL.createObjectURL(file)); this.errorMessage.set(null);
   }
 
-  subirLogo(): void {
-    if (!this.puedeEditar()) return;
-    if (!this.logoSeleccionado) return;
-    this.uploadingLogo.set(true);
-    this.empresaService.updateLogo(this.logoSeleccionado).subscribe({
-      next: (res) => { this.uploadingLogo.set(false); this.cargarEmpresa(res.data); this.identidadService.refrescarDespuesDeGuardar(res.data); this.snackBar.open('Logo actualizado correctamente.', 'Cerrar', { duration: 4000 }); },
-      error: (err) => { this.uploadingLogo.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo actualizar el logo.'); }
-    });
+  subirLogo(): Promise<void> | void {
+    const file = this.logoSeleccionado;
+    const logo = this.logoUrl();
+    const borrador = JSON.stringify(this.form.getRawValue());
+    if (!this.datosCargados || !file) return;
+    return this.confirmarCambio('guardar', 'Se cargará el logo seleccionado de la plataforma y se recargarán sus datos. Guarda antes los demás cambios.',
+      () => this.datosCargados && this.logoSeleccionado === file && this.logoUrl() === logo &&
+        borrador === JSON.stringify(this.form.getRawValue()), this.uploadingLogo,
+      () => this.empresaService.updateLogo(file), data => {
+        this.cargarEmpresa(data); this.identidadService.refrescarDespuesDeGuardar(data);
+        this.snackBar.open('Logo actualizado correctamente.', 'Cerrar', { duration: 4000 });
+      }, this.errorMessage);
   }
 
-  async restaurarLogo(): Promise<void> {
-    if (!this.puedeEditar()) return;
-    if (!await this.alerts.confirmar({ titulo: 'Restaurar logo', mensaje: 'Se quitará el logo actual y se restaurará la configuración predeterminada de la empresa.', tipo: 'advertencia', confirmarTexto: 'Restaurar logo' })) return;
-    this.uploadingLogo.set(true);
-    this.empresaService.restaurarLogo().subscribe({
-      next: (res) => { this.uploadingLogo.set(false); this.cargarEmpresa(res.data); this.identidadService.refrescarDespuesDeGuardar(res.data); this.snackBar.open('Logo restaurado correctamente.', 'Cerrar', { duration: 4000 }); },
-      error: (err) => { this.uploadingLogo.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo restaurar el logo.'); }
-    });
+  restaurarLogo(): Promise<void> {
+    const logo = this.logoUrl();
+    const borrador = JSON.stringify(this.form.getRawValue());
+    return this.confirmarCambio('restaurar', 'Se quitará el logo actual de la plataforma y se recargarán sus datos. Guarda antes los demás cambios.',
+      () => this.datosCargados && logo === this.logoUrl() && borrador === JSON.stringify(this.form.getRawValue()), this.uploadingLogo,
+      () => this.empresaService.restaurarLogo(), data => {
+        this.cargarEmpresa(data); this.identidadService.refrescarDespuesDeGuardar(data);
+        this.snackBar.open('Logo restaurado correctamente.', 'Cerrar', { duration: 4000 });
+      }, this.errorMessage);
   }
 
   previsualizar(): void {
@@ -264,25 +360,37 @@ export class ConfiguracionComponent implements OnInit {
     this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
   }
 
-  async guardarTema(): Promise<void> {
-    if (!this.puedeEditar()) return;
-    if (!await this.alerts.confirmar({ titulo: 'Aplicar tema visual', mensaje: 'Cambiarás los colores predeterminados de la plataforma. Los colores propios de cada empresa se conservarán.', tipo: 'advertencia', confirmarTexto: 'Aplicar colores' })) return;
-    this.guardandoTema.set(true); this.errorTema.set(null);
-    this.temaVisualService.update(this.tema).subscribe({
-      next: (res) => { this.guardandoTema.set(false); this.tema = { ...res.data }; this.temaOriginal = { ...res.data }; this.refrescarTemaEfectivo(); this.snackBar.open('Colores predeterminados de la plataforma actualizados.', 'Cerrar', { duration: 4000 }); },
-      error: (err) => { this.guardandoTema.set(false); this.errorTema.set(err.error?.message ?? 'No se pudo guardar el tema.'); }
+  guardarTema(): Promise<void> {
+    const tema = { ...this.tema };
+    const borrador = JSON.stringify(tema);
+    return this.confirmarCambio('guardar', 'Cambiarán los colores predeterminados de la plataforma. Se conservarán los colores propios de cada empresa.',
+      () => this.temaCargado && borrador === JSON.stringify(this.tema), this.guardandoTema,
+      () => this.temaVisualService.update(tema), data => {
+        this.tema = { ...data }; this.temaOriginal = { ...data }; this.refrescarTemaEfectivo();
+        this.snackBar.open('Colores predeterminados de la plataforma actualizados.', 'Cerrar', { duration: 4000 });
+      }, this.errorTema);
+  }
+
+  async cancelarTema(): Promise<void> {
+    const borrador = JSON.stringify(this.tema);
+    await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.sesionVigente(this.sesionCargada) ? this.sesionCargada : null,
+      permisoVigente: () => this.permisoPlataforma(),
+      datosVigentes: () => this.temaCargado && borrador === JSON.stringify(this.tema),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar', 'Colores de la plataforma', 'Solo se descartarán los cambios de la vista previa; no se escribirá en el servidor.')),
+      aceptar: valor => valor === true,
+      ejecutar: async () => { this.tema = { ...this.temaOriginal }; this.previsualizar(); }
     });
   }
 
-  cancelarTema(): void { this.tema = { ...this.temaOriginal }; this.previsualizar(); }
-
-  async restaurarTema(): Promise<void> {
-    if (!this.puedeEditar()) return;
-    if (!await this.alerts.confirmar({ titulo: 'Restaurar tema', mensaje: 'Se restaurarán los colores predeterminados de la plataforma sin borrar los colores propios de las empresas.', tipo: 'advertencia', confirmarTexto: 'Restaurar colores' })) return;
-    this.restaurandoTema.set(true);
-    this.temaVisualService.restaurar().subscribe({
-      next: (res) => { this.restaurandoTema.set(false); this.tema = { ...res.data }; this.temaOriginal = { ...res.data }; this.refrescarTemaEfectivo(); this.snackBar.open('Tema visual restaurado a los valores predeterminados.', 'Cerrar', { duration: 4000 }); },
-      error: (err) => { this.restaurandoTema.set(false); this.errorTema.set(err.error?.message ?? 'No se pudo restaurar el tema.'); }
-    });
+  restaurarTema(): Promise<void> {
+    const borrador = JSON.stringify(this.tema);
+    return this.confirmarCambio('restaurar', 'Se restaurarán los colores predeterminados de la plataforma sin borrar los colores de las empresas.',
+      () => this.temaCargado && borrador === JSON.stringify(this.tema), this.restaurandoTema,
+      () => this.temaVisualService.restaurar(), data => {
+        this.tema = { ...data }; this.temaOriginal = { ...data }; this.refrescarTemaEfectivo();
+        this.snackBar.open('Tema visual restaurado a los valores predeterminados.', 'Cerrar', { duration: 4000 });
+      }, this.errorTema);
   }
 }

@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
@@ -35,11 +36,13 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     restaurarTenantLogo: vi.fn(), upsertTenantPlantilla: vi.fn(), desactivarTenantPlantilla: vi.fn()
   };
   const snack = { open: vi.fn() };
+  const alerts = { confirmar: vi.fn() };
 
   beforeEach(() => {
     vi.resetAllMocks();
     contextoVerificado.set(ctx(1));
     grants.set(['Ver', 'Editar']);
+    alerts.confirmar.mockResolvedValue(true);
     api.getTenant.mockImplementation((id: number) => of(ok(id)));
     api.updateTenant.mockReturnValue(of(ok(1, 4)));
     api.upsertTenantPlantilla.mockReturnValue(of(ok(1, 4)));
@@ -49,7 +52,8 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
       { provide: TenantContextService, useValue: { contextoVerificado, empresaIdVerificada } },
       { provide: PermisosRuntimeService, useValue: { puede: (_: string, accion: string) => grants().includes(accion) } },
       { provide: EmpresaConfiguracionService, useValue: api },
-      { provide: MatSnackBar, useValue: snack }
+      { provide: MatSnackBar, useValue: snack },
+      { provide: AppAlertService, useValue: alerts }
     ] });
   });
 
@@ -63,25 +67,80 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     c.ngOnInit(); TestBed.tick(); return c;
   }
 
-  it('carga configuración y versión verificadas y envía la escritura al tenant correcto', () => {
+  it('carga configuración y versión verificadas y envía la escritura al tenant correcto', async () => {
     const c = config();
     expect(c.contextoCargado()).toBe(true);
     expect(c.form.controls.nombre.value).toBe('Empresa 1');
     c.form.controls.nombre.setValue('Edición');
-    c.guardar();
+    await c.guardar();
     expect(api.updateTenant).toHaveBeenCalledWith(1, expect.objectContaining({ nombre: 'Edición', version: 3 }));
     expect(snack.open).toHaveBeenCalledTimes(1);
   });
 
-  it('bloquea una segunda escritura mientras está pendiente la primera', () => {
+  it('bloquea una segunda escritura mientras está pendiente la primera', async () => {
     const pending = new Subject<ApiResponse<ConfigEmpresaTenant>>();
     api.updateTenant.mockReturnValueOnce(pending);
     const c = config();
-    c.guardar(); c.guardar(); c.eliminarLogo();
+    const escritura = c.guardar(); c.guardar(); c.eliminarLogo();
+    expect(api.updateTenant).not.toHaveBeenCalled();
+    await Promise.resolve();
     expect(api.updateTenant).toHaveBeenCalledTimes(1);
     expect(api.restaurarTenantLogo).not.toHaveBeenCalled();
-    pending.next(ok(1, 4)); pending.complete();
+    pending.next(ok(1, 4)); pending.complete(); await escritura;
     expect(c.saving()).toBe(false);
+  });
+
+  it('no construye escrituras ni pierde el borrador o logo al rechazar las tres acciones', async () => {
+    const c = config();
+    c.form.controls.nombre.setValue('Borrador');
+    alerts.confirmar.mockResolvedValue(false);
+    const logo = c.logoUrl();
+    const event = { target: { files: [new File(['imagen'], 'logo.png', { type: 'image/png' })], value: 'logo.png' } } as unknown as Event;
+    for (const accion of [() => c.guardar(), () => c.subirLogo(event), () => c.eliminarLogo()]) {
+      await accion();
+    }
+    expect(alerts.confirmar).toHaveBeenCalledTimes(3);
+    expect(api.updateTenant).not.toHaveBeenCalled();
+    expect(api.updateTenantLogo).not.toHaveBeenCalled();
+    expect(api.restaurarTenantLogo).not.toHaveBeenCalled();
+    expect(c.form.controls.nombre.value).toBe('Borrador');
+    expect(c.logoUrl()).toBe(logo);
+  });
+
+  it('solo construye la carga y eliminación de logo después de aceptación explícita', async () => {
+    const c = config();
+    api.updateTenantLogo.mockReturnValue(of(ok(1, 4)));
+    api.restaurarTenantLogo.mockReturnValue(of(ok(1, 5)));
+    const file = new File(['imagen'], 'logo.png', { type: 'image/png' });
+    const event = { target: { files: [file], value: 'logo.png' } } as unknown as Event;
+    let aceptar!: (value: boolean) => void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => aceptar = resolve));
+    const carga = c.subirLogo(event);
+    expect(api.updateTenantLogo).not.toHaveBeenCalled();
+    aceptar(true);
+    await carga;
+    expect(api.updateTenantLogo).toHaveBeenCalledExactlyOnceWith(1, file);
+    await c.eliminarLogo();
+    expect(api.restaurarTenantLogo).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('rechaza aceptar después de cambiar empresa, permisos o borrador', async () => {
+    const c = config();
+    for (const cambiar of [
+      () => c.form.controls.nombre.setValue('Otro borrador'),
+      () => grants.set(['Ver']),
+      () => contextoVerificado.set(ctx(2))
+    ]) {
+      let aceptar!: (value: boolean) => void;
+      alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => aceptar = resolve));
+      const guardar = c.guardar();
+      cambiar();
+      aceptar(true);
+      await guardar;
+      grants.set(['Ver', 'Editar']); TestBed.tick();
+    }
+    expect(alerts.confirmar).toHaveBeenCalledTimes(3);
+    expect(api.updateTenant).not.toHaveBeenCalled();
   });
 
   it('rechaza un sobre fallido aunque traiga datos de la empresa', () => {
@@ -101,22 +160,22 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     c.cargar(); expect(c.contextoCargado()).toBe(true);
   });
 
-  it('ignora una lectura tardía de otra identidad con el mismo ID empresarial', () => {
+  it('ignora una lectura tardía de otra identidad con el mismo ID empresarial', async () => {
     const old = new Subject<ApiResponse<ConfigEmpresaTenant>>();
     api.getTenant.mockReturnValueOnce(old);
     const c = config();
     contextoVerificado.set({ ...ctx(1), usuarioId: 8 });
     TestBed.tick();
     old.next(ok(1, 99)); old.complete();
-    c.guardar();
+    await c.guardar();
     expect(api.getTenant).toHaveBeenCalledTimes(2);
     expect(api.updateTenant).toHaveBeenCalledWith(1, expect.objectContaining({ version: 3 }));
   });
 
-  it('no anuncia éxito por una mutación que devuelve otra empresa y exige recarga', () => {
+  it('no anuncia éxito por una mutación que devuelve otra empresa y exige recarga', async () => {
     api.updateTenant.mockReturnValueOnce(of(ok(2, 4)));
     const c = config();
-    c.guardar(); c.guardar(); c.eliminarLogo();
+    await c.guardar(); await c.guardar(); await c.eliminarLogo();
     expect(c.conflict()).toBe(true);
     expect(c.form.controls.nombre.value).toBe('Empresa 1');
     expect(snack.open).not.toHaveBeenCalled();
@@ -134,9 +193,9 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     expect(c.form.disabled).toBe(true);
   });
 
-  it('vacía plantillas y borradores anteriores ante cambio de empresa y error HTTP', () => {
+  it('vacía plantillas y borradores anteriores ante cambio de empresa y error HTTP', async () => {
     const c = plantillas();
-    c.editar(c.plantillas()[0]);
+    await c.editar(c.plantillas()[0]);
     expect(c.form.controls.asunto.value).toBe('Asunto 1');
     api.getTenant.mockReturnValueOnce(throwError(() => ({ status: 503 })));
     contextoVerificado.set(ctx(2)); TestBed.tick();
@@ -155,11 +214,11 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     expect(c.error()).toBeTruthy();
   });
 
-  it('conserva el bloqueo de conflicto al seleccionar una plantilla o intentar otra escritura', () => {
+  it('conserva el bloqueo de conflicto al seleccionar una plantilla o intentar otra escritura', async () => {
     const c = plantillas();
-    c.editar(c.plantillas()[0]);
+    await c.editar(c.plantillas()[0]);
     api.upsertTenantPlantilla.mockReturnValueOnce(throwError(() => ({ status: 409 })));
-    c.guardar(); c.nueva(); c.editar(c.plantillas()[0]); c.desactivar();
+    await c.guardar(); await c.nueva(); await c.editar(c.plantillas()[0]); await c.desactivar();
     expect(c.conflict()).toBe(true);
     expect(api.desactivarTenantPlantilla).not.toHaveBeenCalled();
     expect(snack.open).not.toHaveBeenCalled();
@@ -167,16 +226,16 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     expect(c.conflict()).toBe(false);
   });
 
-  it('ignora una respuesta de mutación del tenant anterior, incluida una selección posterior de ese ID', () => {
+  it('ignora una respuesta de mutación del tenant anterior, incluida una selección posterior de ese ID', async () => {
     const c = plantillas();
     const pending = new Subject<ApiResponse<ConfigEmpresaTenant>>();
     api.upsertTenantPlantilla.mockReturnValueOnce(pending);
-    c.editar(c.plantillas()[0]); c.guardar();
+    await c.editar(c.plantillas()[0]); const escritura = c.guardar(); await Promise.resolve();
     contextoVerificado.set(ctx(2)); TestBed.tick();
     contextoVerificado.set(ctx(1)); TestBed.tick();
-    pending.next(ok(1, 99)); pending.complete();
+    pending.next(ok(1, 99)); pending.complete(); await escritura;
     expect(snack.open).not.toHaveBeenCalled();
-    c.editar(c.plantillas()[0]); c.guardar();
+    await c.editar(c.plantillas()[0]); await c.guardar();
     expect(api.upsertTenantPlantilla).toHaveBeenLastCalledWith(1, 'FACTURA', expect.objectContaining({ version: 3 }));
   });
 
@@ -189,4 +248,18 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     expect(api.upsertTenantPlantilla).not.toHaveBeenCalled();
     expect(api.desactivarTenantPlantilla).not.toHaveBeenCalled();
   });
+  it('plantillas: rechazar alta, edición, guardado, descarte o desactivación no escribe ni borra el borrador', async () => {
+    const c = plantillas();
+    await c.editar(c.plantillas()[0]);
+    c.form.controls.asunto.setValue('Borrador');
+    alerts.confirmar.mockResolvedValue(false);
+    await c.nueva(); await c.editar(c.plantillas()[0]); await c.guardar(); await c.cancelar(); await c.desactivar();
+    expect(api.upsertTenantPlantilla).not.toHaveBeenCalled();
+    expect(api.desactivarTenantPlantilla).not.toHaveBeenCalled();
+    expect(c.form.controls.asunto.value).toBe('Borrador');
+    alerts.confirmar.mockResolvedValue(true);
+    await c.desactivar();
+    expect(api.desactivarTenantPlantilla).toHaveBeenCalledExactlyOnceWith(1, 'FACTURA', 3);
+  });
+
 });

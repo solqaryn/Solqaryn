@@ -12,6 +12,8 @@ import { Perfil } from '../../core/models/perfil.model';
 import { AuthService } from '../../core/auth/auth.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, defer, of, take, switchMap, map, defaultIfEmpty, finalize } from 'rxjs';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { ApiResponse } from '../../core/models/api-response.model';
 
 function passwordsIguales(control: AbstractControl): ValidationErrors | null {
@@ -49,6 +51,8 @@ export class PerfilComponent implements OnInit, OnDestroy {
 
   readonly loading = signal(true);
   readonly saving = signal(false);
+  readonly confirmando = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly cambiandoPassword = signal(false);
   readonly subiendoFoto = signal(false);
   readonly eliminandoFoto = signal(false);
@@ -108,11 +112,11 @@ export class PerfilComponent implements OnInit, OnDestroy {
   }
 
   ocupado(): boolean {
-    return this.loading() || this.saving() || this.cambiandoPassword() || this.subiendoFoto() || this.eliminandoFoto();
+    return this.confirmando() || this.loading() || this.saving() || this.cambiandoPassword() || this.subiendoFoto() || this.eliminandoFoto();
   }
 
   private vigente(generacion: number): boolean {
-    return this.auth.isAuthenticated() && this.auth.generacionSesion() === generacion;
+    return !this.destroyRef.destroyed && this.auth.isAuthenticated() && this.auth.generacionSesion() === generacion;
   }
 
   // The JWT's id is a UI consistency check, not an authorization decision.
@@ -170,7 +174,26 @@ export class PerfilComponent implements OnInit, OnDestroy {
     });
   }
 
-  guardarPerfil(): void {
+  private confirmarPerfil(accion: AccionConfirmacion, detalle: string, datosVigentes: () => boolean,
+    ejecutar: () => Promise<void>): Promise<void> {
+    const generacion = this.auth.generacionSesion();
+    const perfil = this.perfil();
+    const carga = this.carga;
+    return ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.vigente(generacion) && this.carga === carga && this.perfil()?.id === perfil?.id && perfil ? generacion : null,
+      permisoVigente: () => !!this.perfil() && !this.loading() && !this.saving() && !this.cambiandoPassword() && !this.subiendoFoto() && !this.eliminandoFoto(),
+      datosVigentes: () => this.perfil() === perfil && datosVigentes(),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Mi perfil', detalle)),
+      aceptar: valor => valor === true,
+      ejecutar
+    }).then(resultado => {
+      if (resultado.estado === 'error-confirmacion' && this.vigente(generacion))
+        this.errorMessage.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+    });
+  }
+
+  guardarPerfil(): Promise<void> | void {
     if (this.ocupado() || !this.perfil()) return;
     if (this.formPerfil.invalid) {
       this.formPerfil.markAllAsTouched();
@@ -185,14 +208,16 @@ export class PerfilComponent implements OnInit, OnDestroy {
       this.errorMessage.set('Revisa el nombre de usuario y el nombre completo.');
       return;
     }
-    this.mutarPerfil(
+    return this.confirmarPerfil('guardar', 'Se actualizarán los datos de tu perfil personal.',
+      () => this.formPerfil.valid && valor.nombreUsuario === this.formPerfil.controls.nombreUsuario.value &&
+        valor.nombreCompleto === this.formPerfil.controls.nombreCompleto.value, () => this.mutarPerfil(
       () => this.perfilService.update({nombreUsuario, nombreCompleto}),
       p => p.nombreUsuario === nombreUsuario && p.nombreCompleto === nombreCompleto,
       this.saving, 'No se confirmó el perfil actualizado. Consulta el perfil antes de volver a guardar.',
       () => {
         this.successMessage.set('Perfil actualizado y verificado correctamente.');
         this.snackBar.open('Perfil actualizado.', 'Cerrar', {duration: 4000});
-      });
+      }));
   }
 
   seleccionarFoto(event: Event): void {
@@ -215,44 +240,51 @@ export class PerfilComponent implements OnInit, OnDestroy {
     this.fotoSeleccionada.set(archivo);
   }
 
-  cancelarFoto(): void {
-    if (this.ocupado()) return;
-    this.limpiarFoto();
-    this.errorFoto.set(null);
+  cancelarFoto(): Promise<void> | void {
+    const foto = this.fotoSeleccionada();
+    if (this.ocupado() || !foto || !this.perfil()) return;
+    return this.confirmarPerfil('cancelar', 'Se descartará solo la fotografía seleccionada, sin modificar el perfil guardado.',
+      () => this.fotoSeleccionada() === foto, async () => {
+        this.limpiarFoto();
+        this.errorFoto.set(null);
+      });
   }
 
-  subirFoto(): void {
+  subirFoto(): Promise<void> | void {
     const foto = this.fotoSeleccionada(), anterior = this.perfil();
     if (!foto || this.ocupado() || !anterior) return;
     this.errorFoto.set(null);
-    this.mutarPerfil(
+    return this.confirmarPerfil('guardar', 'Se sustituirá la fotografía de tu perfil personal.',
+      () => this.fotoSeleccionada() === foto, () => this.mutarPerfil(
       () => this.perfilService.actualizarFoto(foto),
       p => !!p.fotoPerfilUrl?.trim() && p.fotoPerfilUrl !== anterior.fotoPerfilUrl,
       this.subiendoFoto, 'No se confirmó la fotografía. Consulta el perfil antes de seleccionar otra imagen.',
       () => {
         this.limpiarFoto();
         this.snackBar.open('Fotografía actualizada.', 'Cerrar', {duration: 4000});
-      });
+      }));
   }
 
-  eliminarFoto(): void {
+  eliminarFoto(): Promise<void> | void {
     if (!this.perfil()?.fotoPerfilUrl || this.ocupado()) return;
     this.errorFoto.set(null);
-    this.mutarPerfil(
+    const foto = this.perfil()?.fotoPerfilUrl;
+    return this.confirmarPerfil('eliminar', 'Se quitará la fotografía actual de tu perfil personal.',
+      () => this.perfil()?.fotoPerfilUrl === foto, () => this.mutarPerfil(
       () => this.perfilService.eliminarFoto(),
       p => !p.fotoPerfilUrl,
       this.eliminandoFoto, 'No se confirmó la eliminación. Consulta el perfil antes de reintentar.',
       () => {
         this.limpiarFoto();
         this.snackBar.open('Fotografía eliminada.', 'Cerrar', {duration: 4000});
-      });
+      }));
   }
 
   private mutarPerfil(solicitud: () => Observable<ApiResponse<Perfil>>,
                       esperado: (perfil: Perfil) => boolean, estado: WritableSignal<boolean>,
-                      mensajeFallo: string, confirmado: () => void): void {
+                      mensajeFallo: string, confirmado: () => void): Promise<void> {
     const generacion = this.auth.generacionSesion();
-    if (!this.vigente(generacion) || !this.perfil()) return;
+    if (!this.vigente(generacion) || !this.perfil()) return Promise.resolve();
     estado.set(true);
     this.errorMessage.set(null);
     this.successMessage.set(null);
@@ -267,24 +299,24 @@ export class PerfilComponent implements OnInit, OnDestroy {
       this.formPassword.reset();
       this.errorMessage.set(mensajeFallo);
     };
-    defer(solicitud).pipe(take(1), switchMap(res => {
+    return new Promise<void>(resolve => defer(solicitud).pipe(take(1), switchMap(res => {
       if (!this.vigente(generacion) || !res?.success || !valido(res.data)) return of(null);
       const ack = res.data;
       return this.perfilService.get().pipe(take(1), map(read =>
         this.vigente(generacion) && read?.success && valido(read.data) && this.mismoPerfil(read.data, ack)
           ? read.data : null), defaultIfEmpty(null));
     }), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
-    finalize(() => { if (this.vigente(generacion)) estado.set(false); })).subscribe({
+    finalize(() => { if (this.vigente(generacion)) estado.set(false); resolve(); })).subscribe({
       next: p => {
         if (!this.vigente(generacion)) return;
         if (!p || !this.aplicarPerfil(p, generacion)) { fallo(); return; }
         confirmado();
       },
       error: fallo
-    });
+    }));
   }
 
-  cambiarPassword(): void {
+  cambiarPassword(): Promise<void> | void {
     if (this.ocupado() || !this.perfil()) return;
     if (this.formPassword.invalid) {
       this.formPassword.markAllAsTouched();
@@ -298,16 +330,22 @@ export class PerfilComponent implements OnInit, OnDestroy {
       this.errorPassword.set('La nueva contraseña debe ser diferente de la actual.');
       return;
     }
+    return this.confirmarPerfil('guardar', 'Se cambiará tu contraseña de acceso. No se mostrará ninguna contraseña en esta confirmación.',
+      () => this.formPassword.valid && valor.passwordActual === this.formPassword.controls.passwordActual.value &&
+        valor.passwordNueva === this.formPassword.controls.passwordNueva.value &&
+        valor.passwordConfirmacion === this.formPassword.controls.passwordConfirmacion.value,
+      () => new Promise<void>(resolve => {
     this.cambiandoPassword.set(true);
-    this.perfilService.cambiarPassword({
+    defer(() => this.perfilService.cambiarPassword({
       passwordActual: valor.passwordActual!,
       passwordNueva: valor.passwordNueva!
-    }).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+    })).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
       finalize(() => {
         if (this.vigente(generacion)) {
           this.cambiandoPassword.set(false);
           this.formPassword.reset();
         }
+        resolve();
       })).subscribe({
       next: res => {
         if (!this.vigente(generacion)) return;
@@ -324,6 +362,7 @@ export class PerfilComponent implements OnInit, OnDestroy {
           ? err.error.message : 'No se confirmó el cambio de contraseña. Verifica tu acceso antes de reintentar.');
       }
     });
+      }));
   }
 
   fotoVisible(): string | null {

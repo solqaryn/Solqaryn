@@ -8,7 +8,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { finalize, Observable } from 'rxjs';
+import { defer, finalize, Observable } from 'rxjs';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiResponse } from '../../core/models/api-response.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -60,7 +62,7 @@ import {
             <div class="list-header">
               <h3>Configuradas</h3>
               @if (puedeEditar()) {
-                <button mat-button type="button" (click)="nueva()" [disabled]="saving()"><mat-icon>add</mat-icon> Nueva</button>
+                <button mat-button type="button" (click)="nueva()" [disabled]="saving() || confirmando()"><mat-icon>add</mat-icon> Nueva</button>
               }
             </div>
             @if (plantillas().length === 0) {
@@ -71,7 +73,7 @@ import {
                   class="template-item"
                   type="button"
                   [class.selected]="tipoEditando() === plantilla.tipoPlantilla"
-                  (click)="editar(plantilla)" [disabled]="saving()"
+                  (click)="editar(plantilla)" [disabled]="saving() || confirmando()"
                   [attr.aria-pressed]="tipoEditando() === plantilla.tipoPlantilla">
                   <span><strong>{{ plantilla.tipoPlantilla }}</strong><small>{{ plantilla.asunto }}</small></span>
                   <span class="status" [class.inactive]="!plantilla.activa">{{ plantilla.activa ? 'Activa' : 'Inactiva' }}</span>
@@ -111,12 +113,13 @@ import {
               <p class="hint readonly"><mat-icon>lock</mat-icon> Vista de solo lectura: falta Configuración: Editar.</p>
             } @else {
               <div class="actions">
+                <button mat-button type="button" (click)="cancelar()" [disabled]="saving() || confirmando() || conflict()">Cancelar</button>
                 @if (tipoEditando()) {
-                  <button mat-button type="button" (click)="desactivar()" [disabled]="saving() || conflict()">
+                  <button mat-button type="button" (click)="desactivar()" [disabled]="saving() || confirmando() || conflict()">
                     <mat-icon>block</mat-icon> Desactivar
                   </button>
                 }
-                <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || conflict()">
+                <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()">
                   @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
                   Guardar plantilla
                 </button>
@@ -143,6 +146,8 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
   readonly empresaId = this.tenant.empresaIdVerificada;
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly confirmando = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly error = signal<string | null>(null);
   readonly conflict = signal(false);
   readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
@@ -220,11 +225,11 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
   }
 
   private vigente(contexto: TenantContextoVerificado, generation: number): boolean {
-    return generation === this.loadGeneration && contexto === this.tenant.contextoVerificado() && this.puedeVer();
+    return !this.destroyRef.destroyed && generation === this.loadGeneration && contexto === this.tenant.contextoVerificado() && this.puedeVer();
   }
 
   private puedeMutar(): boolean {
-    return this.contextoCargado() && this.puedeEditar() && !this.loading() && !this.saving() && !this.conflict();
+    return this.contextoCargado() && this.puedeEditar() && !this.loading() && !this.saving() && !this.confirmando() && !this.conflict();
   }
 
   private aplicar(res: ApiResponse<ConfigEmpresaTenant>, contexto: TenantContextoVerificado): boolean {
@@ -244,23 +249,24 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
     return true;
   }
 
-  private mutar(contexto: TenantContextoVerificado, peticion: Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string, tipo: string): void {
+  private mutar(contexto: TenantContextoVerificado, peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string, tipo: string): Promise<void> {
     const generation = this.loadGeneration;
     this.saving.set(true);
     this.form.disable({ emitEvent: false });
     this.error.set(null);
     let recibida = false;
-    peticion.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+    return new Promise<void>(resolve => defer(peticion).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       this.saving.set(false);
       if (this.contextoCargado() && this.puedeEditar() && !this.conflict()) this.form.enable({ emitEvent: false });
       if (this.vigente(contexto, generation) && !recibida) {
         this.conflict.set(true);
         this.error.set(fallback);
       }
+      resolve();
     })).subscribe({
       next: res => {
         recibida = true;
-        if (!this.vigente(contexto, generation)) return;
+        if (!this.vigente(contexto, generation) || !this.puedeEditar()) return;
         if (!this.aplicar(res, contexto)) {
           this.conflict.set(true);
           return;
@@ -276,7 +282,7 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
         this.conflict.set(true);
         this.error.set(mensajeVisible('configuracion', err.error?.message ?? fallback));
       }
-    });
+    }));
   }
 
   private limpiarEditor(): void {
@@ -292,18 +298,52 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
     });
   }
 
-  nueva(): void {
-    if (!this.puedeMutar()) return;
-    this.limpiarEditor();
+  private confirmar(contexto: TenantContextoVerificado, accion: AccionConfirmacion, detalle: string,
+    ejecutar: () => Promise<void>, adicional: () => boolean = () => true): Promise<void> {
+    const generation = this.loadGeneration, version = this.version, tipo = this.tipoEditando();
+    const borrador = JSON.stringify(this.form.getRawValue());
+    return ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.vigente(contexto, generation) && this.contextoCargado() ? contexto : null,
+      permisoVigente: () => this.puedeEditar() && !this.conflict(),
+      datosVigentes: () => !this.loading() && !this.saving() && version === this.version && tipo === this.tipoEditando() &&
+        borrador === JSON.stringify(this.form.getRawValue()) && adicional(),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Plantillas de correo de la empresa activa', detalle)),
+      aceptar: valor => valor === true,
+      ejecutar
+    }).then(resultado => {
+      if (resultado.estado === 'error-confirmacion' && this.vigente(contexto, generation))
+        this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+    });
   }
 
-  editar(plantilla: PlantillaCorreoEmpresa): void {
-    if (!this.contextoCargado() || this.saving()) return;
+  nueva(): Promise<void> | void {
+    const contexto = this.tenant.contextoVerificado();
+    if (!contexto || !this.puedeMutar()) return;
+    return this.confirmar(contexto, 'abrirAlta', 'Se abrirá un borrador nuevo y se descartará cualquier edición anterior sin guardar.',
+      async () => this.limpiarEditor());
+  }
+
+  editar(plantilla: PlantillaCorreoEmpresa): Promise<void> | void {
+    const contexto = this.tenant.contextoVerificado();
+    if (!contexto || !this.contextoCargado() || this.saving() || this.confirmando()) return;
     const actual = this.plantillas().find(p => p === plantilla);
-    if (actual) this.cargarEditor(actual);
+    if (!actual) return;
+    // La consulta de solo lectura no constituye una edición.
+    if (!this.puedeEditar()) { this.cargarEditor(actual); return; }
+    if (!this.puedeMutar()) return;
+    return this.confirmar(contexto, 'editar', 'Se abrirá la plantilla seleccionada y se descartará cualquier borrador anterior sin guardar.',
+      async () => this.cargarEditor(actual), () => this.plantillas().includes(actual));
   }
 
-  guardar(): void {
+  cancelar(): Promise<void> | void {
+    const contexto = this.tenant.contextoVerificado();
+    if (!contexto || !this.puedeMutar()) return;
+    return this.confirmar(contexto, 'cancelar', 'Se descartará solo el borrador; no se enviará ninguna modificación.',
+      async () => this.limpiarEditor());
+  }
+
+  guardar(): Promise<void> | void {
     if (!this.puedeMutar() || this.form.invalid) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
@@ -312,17 +352,23 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
     const asunto = value.asunto?.trim();
     const cuerpo = value.cuerpo?.trim();
     if (!tipo || !asunto || !cuerpo) return;
-    this.mutar(contexto, this.empresaService.upsertTenantPlantilla(contexto.empresaId, tipo, {
-      asunto, cuerpo, activa: value.activa !== false, version: this.version
-    }), 'Plantilla de correo guardada.', 'No se pudo guardar la plantilla de correo.', tipo);
+    const version = this.version;
+    return this.confirmar(contexto, this.tipoEditando() ? 'guardar' : 'crear',
+      'Se guardará la plantilla únicamente para la empresa activa. No se enviará correo.',
+      () => this.mutar(contexto, () => this.empresaService.upsertTenantPlantilla(contexto.empresaId, tipo, {
+        asunto, cuerpo, activa: value.activa !== false, version
+      }), 'Plantilla de correo guardada.', 'No se pudo guardar la plantilla de correo.', tipo),
+      () => this.form.valid);
   }
 
-  desactivar(): void {
+  desactivar(): Promise<void> | void {
     if (!this.puedeMutar()) return;
     const contexto = this.tenant.contextoVerificado();
     const tipo = this.tipoEditando();
     if (!contexto || !tipo || !this.plantillas().some(p => p.tipoPlantilla === tipo)) return;
-    this.mutar(contexto, this.empresaService.desactivarTenantPlantilla(contexto.empresaId, tipo, this.version),
-      'Plantilla de correo desactivada.', 'No se pudo desactivar la plantilla de correo.', tipo);
+    const version = this.version;
+    return this.confirmar(contexto, 'desactivar', 'La plantilla dejará de estar activa para la empresa. No se eliminará el historial.',
+      () => this.mutar(contexto, () => this.empresaService.desactivarTenantPlantilla(contexto.empresaId, tipo, version),
+        'Plantilla de correo desactivada.', 'No se pudo desactivar la plantilla de correo.', tipo));
   }
 }

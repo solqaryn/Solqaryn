@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY } from 'rxjs';
@@ -16,7 +17,8 @@ describe('QA-UI-04: plantillas de la empresa', () => {
       {provide:TenantContextService,useValue:{contextoVerificado:()=>contexto}},
       {provide:PermisosRuntimeService,useValue:{puede:()=>true}},
       {provide:EmpresaConfiguracionService,useValue:{getTenant}},
-      {provide:MatSnackBar,useValue:{open:vi.fn()}}
+      {provide:MatSnackBar,useValue:{open:vi.fn()}},
+      {provide:AppAlertService,useValue:{confirmar:vi.fn()}}
     ]});
     const c=TestBed.runInInjectionContext(()=>new EmpresaConfiguracionPlantillasTenantCardComponent());
     c.cargar();

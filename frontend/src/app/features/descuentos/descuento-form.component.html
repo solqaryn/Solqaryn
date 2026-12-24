@@ -3,7 +3,7 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
 <div class="header-row">
-  <a routerLink="/descuentos" mat-icon-button title="Volver"><mat-icon>arrow_back</mat-icon></a>
+  <button type="button" mat-icon-button title="Volver" aria-label="Volver" [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()"><mat-icon>arrow_back</mat-icon></button>
   <h1 class="page-title">{{ isEdit() ? 'Editar descuento' : 'Nuevo descuento' }}</h1>
 </div>
 }
@@ -69,18 +69,18 @@
 
   @if (!editor.ref) {
 <div class="form-actions">
-    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || loading() || saving() || guardadoIncierto()">
+    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || loading() || saving() || editor.pendiente() || guardadoIncierto()">
       {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
-    <a routerLink="/descuentos" mat-button>Cancelar</a>
+    <button type="button" mat-button [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
   </div>
 }
 </form>
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="descuento-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-button type="button" [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-flat-button color="primary" type="submit" form="descuento-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || editor.pendiente() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>
