@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-01, retirar ensayo histórico de proveedor retirado
+
+- La corrida 51598003824 falló la guarda de identidad antes de cualquier conexión o respaldo; las etapas de acceso a base fueron omitidas. Se retira el workflow histórico V3 del conjunto ejecutable QA: el ensayo de esa migración ya aplicada permanece trazable en Git y no se repite sobre el entorno activo. La validación vigente se conserva en propiedad comercial MySQL A/B descartable y auditoría Hostinger de solo lectura; se añade el nuevo plan y sus pruebas a los triggers/filtro de propiedad comercial. Sin cambio de runtime, esquema o datos. El candidato TEC-01 sigue pendiente de CI causal.
+
+
 ## 2026-12-24 Honduras — QA TEC-01, candidato SQL dinámico V1/V3
 
 - Plan de SQL de normalización de esquema fresco construido exclusivamente desde manifiestos versionados V1/V3, con validación estricta de identificadores y rechazo de tablas fuera del manifiesto. Se preservan DDL exacto, verificación del índice, exigencia de tabla vacía y restricciones físicas; no se cambia ninguna migración aplicada. Pruebas de equivalencia, entradas inválidas e inmutabilidad añadidas. Validación CI y MySQL descartable pendientes; no se interviene la base activa.

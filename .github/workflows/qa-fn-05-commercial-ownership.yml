@@ -8,6 +8,8 @@ on:
       - '.github/qa/qa-commercial-schema.py'
       - '.github/workflows/qa-fn-05-commercial-ownership.yml'
       - 'backend/src/Infrastructure/Persistence/QaCommercialOwnership*.cs'
+      - 'backend/src/Infrastructure/Persistence/QaFreshOwnershipScopeSql.cs'
+      - 'backend/tests/Solqaryn.Tests/QaFreshOwnershipScopeSqlTests.cs'
       - 'backend/src/Infrastructure/Persistence/AppDbContext.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/20261126170000_QaCommercialOwnershipV1.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs'
@@ -60,7 +62,7 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCommercialOwnershipMySqlTests|FullyQualifiedName~QaCommercialOwnershipV2MySqlTests|FullyQualifiedName~QaCommercialOwnershipV3MySqlTests|FullyQualifiedName~QaCommercialOwnershipV4MySqlTests|FullyQualifiedName~SeedFiscalMySqlIntegrationTests' --logger "trx;LogFileName=qa-commercial-ownership.trx"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFreshOwnershipScopeSqlTests|FullyQualifiedName~QaCommercialOwnershipMySqlTests|FullyQualifiedName~QaCommercialOwnershipV2MySqlTests|FullyQualifiedName~QaCommercialOwnershipV3MySqlTests|FullyQualifiedName~QaCommercialOwnershipV4MySqlTests|FullyQualifiedName~SeedFiscalMySqlIntegrationTests' --logger "trx;LogFileName=qa-commercial-ownership.trx"
           echo QA_COMMERCIAL_OWNERSHIP_MYSQL=PASS
       - name: Comprobar snapshot y generar migración EF exacta
         working-directory: backend
