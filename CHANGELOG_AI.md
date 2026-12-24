@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-04B bootstrap y ensayo exacto
+- Run 51685534070 compiló sin errores ni advertencias; EnsureCreated ya generaba la nueva columna, por lo que Migrate intentaba duplicarla. Adoptar únicamente el contrato físico exacto (columna nullable, índice único completo, tabla sin movimientos) del esquema fresh; bloquear adopción genérica si la migración sigue pendiente. El ensayo dirigido reconstruye exclusivamente el estado anterior vacío en MySQL desechable, genera el SQL aditivo de EF, verifica y aplica una vez, compara historia/filas, conserva el SQL y ejecuta API/Chromium. No se cambia el esquema activo.
+
 ## 2026-12-24 — QA UX-04B corrección causal del tipo MySQL
 - Run 51685096176 detuvo el arranque aislado por el mapeo Oracle EF de string a char(36) con IsFixedLength. Alinear propiedad, snapshot y migración todavía no aplicada a varchar(36), conservando el UUID normalizado, clave nullable, unicidad, ámbito y todas las pruebas. El disparador dirigido incluye esos tres archivos. No modificar datos ni aplicar esquema en QA activa.
 

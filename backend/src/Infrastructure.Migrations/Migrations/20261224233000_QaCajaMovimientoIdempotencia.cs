@@ -15,10 +15,6 @@ public sealed class QaCajaMovimientoIdempotencia : Migration
         migrationBuilder.CreateIndex("UX_CajaMovimientos_Sesion_Clave", "CajaMovimientos", new[] { "CajaSesionId", "ClaveIdempotencia" }, unique: true);
     }
 
-    protected override void Down(MigrationBuilder migrationBuilder)
-    {
-        // The rollback removes only this additive metadata, not financial movements.
-        migrationBuilder.DropIndex("UX_CajaMovimientos_Sesion_Clave", "CajaMovimientos");
-        migrationBuilder.DropColumn("ClaveIdempotencia", "CajaMovimientos");
-    }
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        throw new NotSupportedException("No se deben descartar claves de movimientos ya registrados. Use rollback aplicativo compatible o restauración verificada.");
 }

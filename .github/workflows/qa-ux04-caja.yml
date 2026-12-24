@@ -9,6 +9,8 @@ on:
       - 'backend/src/Infrastructure/Persistence/Configurations/CajaMovimientoConfiguration.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/20261224233000_QaCajaMovimientoIdempotencia.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCajaMovimientoIdempotencia.cs'
+      - 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs'
+      - 'backend/tools/Solqaryn.DatabaseBootstrap/Program.cs'
 
 permissions:
   contents: read
@@ -102,11 +104,42 @@ jobs:
         shell: bash
         env:
           SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore
           dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          # EnsureCreated already contains the new shape; rehearse the exact
+          # additive migration separately against its preceding shape in this
+          # empty disposable runner only, then start the API on the result.
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$PHASE7_API_URL" = 'true:solqaryn/Solqaryn:refs/heads/qa:http://127.0.0.1:5005'
+          mysql_local() { docker exec -i -e MYSQL_PWD=qa-local-fixture-only "$MYSQL_CONTAINER" mysql --batch --skip-column-names -uroot solqaryn_qa_route_audit "$@"; }
+          test "$(mysql_local -e 'SELECT DATABASE()')" = solqaryn_qa_route_audit
+          test "$(mysql_local -e 'SELECT COUNT(*) FROM CajaMovimientos')" = 0
+          mid=20261224233000_QaCajaMovimientoIdempotencia
+          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='$mid'")" = 1
+          dotnet tool restore
+          dotnet ef migrations script 20261223133000_QaStorefrontCuentaTenant "$mid" --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --no-build --output "$RUNNER_TEMP/qa-ux04b-caja.sql"
+          python3 - "$RUNNER_TEMP/qa-ux04b-caja.sql" <<'PY'
+          import re,sys
+          from pathlib import Path
+          sql=Path(sys.argv[1]).read_text()
+          assert not re.search(r"\b(?:DROP|TRUNCATE|DELETE|UPDATE|RENAME)\b",sql,re.I)
+          assert re.search(r"ALTER TABLE `CajaMovimientos` ADD `ClaveIdempotencia` varchar\(36\) NULL",sql,re.I),sql
+          assert re.search(r"CREATE UNIQUE INDEX `UX_CajaMovimientos_Sesion_Clave` ON `CajaMovimientos` \(`CajaSesionId`, `ClaveIdempotencia`\)",sql,re.I),sql
+          assert set(re.findall(r"ALTER TABLE `([^`]+)`",sql,re.I))=={"CajaMovimientos"}
+          print("QA_UX04B_DDL=PASS")
+          PY
+          before="$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId<>'$mid'; SELECT COUNT(*) FROM CajaMovimientos;")"
+          mysql_local -e "ALTER TABLE CajaMovimientos DROP INDEX UX_CajaMovimientos_Sesion_Clave, DROP COLUMN ClaveIdempotencia; DELETE FROM __EFMigrationsHistory WHERE MigrationId='$mid';"
+          mysql_local < "$RUNNER_TEMP/qa-ux04b-caja.sql"
+          after="$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId<>'$mid'; SELECT COUNT(*) FROM CajaMovimientos;")"
+          test "$before" = "$after"
+          test "$(mysql_local -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='$mid'")" = 1
+          test "$(mysql_local -e "SELECT COUNT(*) FROM information_schema.statistics WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos' AND INDEX_NAME='UX_CajaMovimientos_Sesion_Clave' AND NON_UNIQUE=0")" = 2
+          sha256sum "$RUNNER_TEMP/qa-ux04b-caja.sql"
+          echo QA_UX04B_MIGRACION_EXACTA=PASS
           log="$RUNNER_TEMP/qa-route-api.log"
           # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
           # La lectura de galerías vacías no requiere tráfico al proveedor.
@@ -229,6 +262,14 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Publicar SQL exacto del ensayo
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ux04-caja-migration-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-ux04b-caja.sql
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Publicar evidencia individual
         if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4

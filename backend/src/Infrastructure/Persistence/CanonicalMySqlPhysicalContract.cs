@@ -34,6 +34,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaTesoreriaP5PhysicalContract.AdoptFreshAsync(db, cancellationToken);
         await AdoptFreshIdentidadVisualAsync(db, cancellationToken);
         await AdoptFreshPublicStoreAsync(db, cancellationToken);
+        await AdoptFreshCajaMovimientoIdempotenciaAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -52,6 +53,38 @@ public static class CanonicalMySqlPhysicalContract
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
             new object[] { "20261222170500_QaIdentidadVisualEmpresa", "10.0.12" }, ct);
+    }
+
+    public const string CajaMovimientoIdempotenciaMigrationId = "20261224233000_QaCajaMovimientoIdempotencia";
+
+    // EnsureCreated already includes the model column/index. Adopt only the exact
+    // empty fresh-bootstrap shape, never an existing QA database.
+    private static async Task AdoptFreshCajaMovimientoIdempotenciaAsync(AppDbContext db, CancellationToken ct)
+    {
+        var column = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos'
+             AND COLUMN_NAME='ClaveIdempotencia' AND COLUMN_TYPE='varchar(36)'
+             AND IS_NULLABLE='YES' AND COLUMN_DEFAULT IS NULL
+            """).SingleAsync(ct);
+        var keys = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos'
+             AND INDEX_NAME='UX_CajaMovimientos_Sesion_Clave' AND NON_UNIQUE=0 AND SUB_PART IS NULL
+             AND ((SEQ_IN_INDEX=1 AND COLUMN_NAME='CajaSesionId')
+               OR (SEQ_IN_INDEX=2 AND COLUMN_NAME='ClaveIdempotencia'))
+            """).SingleAsync(ct);
+        var keyCount = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos'
+             AND INDEX_NAME='UX_CajaMovimientos_Sesion_Clave'
+            """).SingleAsync(ct);
+        var movements = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM CajaMovimientos").SingleAsync(ct);
+        if (column != 1 || keys != 2 || keyCount != 2 || movements != 0)
+            throw new InvalidOperationException("Caja movement idempotency fresh bootstrap incompatible or nonempty.");
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[] { CajaMovimientoIdempotenciaMigrationId, "10.0.12" }, ct);
     }
 
     public const string StorefrontAccountMigrationId = "20261223133000_QaStorefrontCuentaTenant";

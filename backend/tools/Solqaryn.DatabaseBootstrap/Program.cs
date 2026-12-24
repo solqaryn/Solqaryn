@@ -131,6 +131,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
     throw new InvalidOperationException("Tesorería P5 requiere migración QA exacta autorizada, no adopción genérica.");
 if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains("20261222170500_QaIdentidadVisualEmpresa"))
     throw new InvalidOperationException("La identidad visual requiere el flujo autorizado de migración QA; no se aplica por adopción genérica.");
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(CanonicalMySqlPhysicalContract.CajaMovimientoIdempotenciaMigrationId))
+    throw new InvalidOperationException("Movimiento manual de Caja requiere migración QA exacta autorizada, no adopción genérica.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 
