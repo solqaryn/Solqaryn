@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03B3 apertura y descarte de catálogos
+- B2 aprobado en el candidato bfb1f795: 36 descartes reales, retorno de foco, cero escrituras, borrador y usuario verificados con API y MySQL aislados (51646387294).
+- Extender apertura y descarte institucional a colores, tallas, marcas, modelos y métodos de pago. Conservar borrador ante rechazo, controlar cambios de contexto/permisos y distinguir cierre tras guardado de cancelación voluntaria. Los catálogos siguen como fuente de datos; sin cobros, cambios de esquema ni despliegue.
+- 46 unitarias y tres recorridos locales de navegador con transporte simulado aprobados. El ensayo Chromium/API/MySQL dirigido debe acreditar las cinco familias y edición con lectura independiente antes de avanzar dentro de UX-03.
+
 ## 2026-12-24 — QA UX-03B2 estado de apertura durante carga
 - El reintento real 51645484237 valida doce descartes, incluido el foco de Compra; el siguiente acceso de conteos encuentra el botón habilitado mientras su handler bloquea una carga pendiente.
 - Alinear los botones de alta de conteos, reservas y transferencias con el estado real de carga/error. El ensayo Chromium retiene la respuesta del listado para comprobar que no permite acción ni escritura antes de disponibilidad; conserva cada comprobación de apertura, descarte, foco y permiso.

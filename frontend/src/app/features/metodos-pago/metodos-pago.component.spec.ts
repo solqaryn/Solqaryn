@@ -62,16 +62,16 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
     value.ngOnInit();
     return value;
   }
-  function draft(c: MetodosPagoComponent, nombre = 'Método QA', codigo = 'METODO_QA') {
-    c.nuevo();
+  async function draft(c: MetodosPagoComponent, nombre = 'Método QA', codigo = 'METODO_QA') {
+    await c.nuevo();
     c.form.controls.codigo.setValue(codigo);
     c.form.controls.nombre.setValue(nombre);
     c.form.controls.tipo.setValue('Efectivo');
   }
 
-  it('aplica el mismo código de 40 posiciones y solo guion bajo admitido por API', () => {
+  it('aplica el mismo código de 40 posiciones y solo guion bajo admitido por API', async () => {
     const c = component();
-    draft(c, 'Nombre QA', 'CODIGO_QA');
+    await draft(c, 'Nombre QA', 'CODIGO_QA');
     expect(c.form.controls.codigo.valid).toBe(true);
     c.form.controls.codigo.setValue('CODIGO-CON-GUION');
     expect(c.form.controls.codigo.invalid).toBe(true);
@@ -87,7 +87,7 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
 
   it('bloquea código inválido y JSON de metadata antes de emitir POST', async () => {
     const c = component();
-    draft(c, 'Método QA', 'NO-VALIDO');
+    await draft(c, 'Método QA', 'NO-VALIDO');
     await c.guardar();
     expect(service.create).not.toHaveBeenCalled();
     c.form.controls.codigo.setValue('VALIDO');
@@ -99,7 +99,7 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
 
   it('acepta únicamente confirmación explícita y respuesta persistida coherente', async () => {
     const c = component();
-    draft(c);
+    await draft(c);
     confirmar.mockResolvedValueOnce(false);
     await c.guardar();
     expect(service.create).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
   it('rechaza una respuesta HTTP 200 success=false sin afirmar guardado', async () => {
     service.create.mockReturnValue(of({ success: false, data: row(25, 'Método QA', 'METODO_QA') }));
     const c = component();
-    draft(c);
+    await draft(c);
     await c.guardar();
     expect(c.mostrandoFormulario()).toBe(true);
     expect(service.getAll).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
   it('rechaza una respuesta success=true cuyo identificador o código no concuerda', async () => {
     service.create.mockReturnValue(of({ success: true, data: row(25, 'Método QA', 'CODIGO_AJENO') }));
     const c = component();
-    draft(c);
+    await draft(c);
     await c.guardar();
     expect(c.mostrandoFormulario()).toBe(true);
     expect(open).toHaveBeenCalledWith(expect.stringContaining('No se pudo confirmar'), 'Cerrar', expect.any(Object));
@@ -134,7 +134,7 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
     const response = new Subject<unknown>();
     service.create.mockReturnValue(response);
     const c = component();
-    draft(c);
+    await draft(c);
     const task = c.guardar();
     await vi.waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
     tenant.set({ ...base, empresaId: 2 });
@@ -151,10 +151,10 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
     grants.set(new Set(['Ver']));
     expect(c.puedeCrear()).toBe(false);
     expect(c.puedeEditar()).toBe(false);
-    c.nuevo();
+    await c.nuevo();
     expect(c.mostrandoFormulario()).toBe(false);
     grants.set(new Set(actions));
-    draft(c);
+    await draft(c);
     grants.set(new Set(['Ver']));
     await c.guardar();
     expect(service.create).not.toHaveBeenCalled();
@@ -210,11 +210,26 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
 
   it('mantiene cancelación y no persiste la edición sin contexto verificado', async () => {
     const c = component();
-    c.editar(row());
+    await c.editar(c.metodos()[0]);
     tenant.set(null);
     await c.guardar();
     expect(service.update).not.toHaveBeenCalled();
-    c.cancelar();
+    await c.cancelar();
     expect(c.mostrandoFormulario()).toBe(false);
   });
+  it('no abre ni descarta sin confirmación; no emite solicitud de guardado',async()=>{
+    const c=component();confirmar.mockResolvedValueOnce(false);await c.nuevo();
+    expect(c.mostrandoFormulario()).toBe(false);await draft(c);
+    confirmar.mockResolvedValueOnce(false);await c.cancelar();
+    expect(c.mostrandoFormulario()).toBe(true);expect(c.form.controls.nombre.value).toBe('Método QA');
+    expect(service.create).not.toHaveBeenCalled();expect(service.update).not.toHaveBeenCalled();
+    await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);
+  });
+  it('no abre la edición si cambia el permiso durante el diálogo',async()=>{
+    const c=component();let aceptar!:(v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const op=c.editar(c.metodos()[0]);grants.set(new Set(['Ver']));aceptar(true);await op;
+    expect(c.mostrandoFormulario()).toBe(false);expect(service.update).not.toHaveBeenCalled();
+  });
+
 });

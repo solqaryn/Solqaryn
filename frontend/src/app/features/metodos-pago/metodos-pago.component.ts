@@ -1,4 +1,5 @@
 import { TenantContextoVerificado } from '../../core/auth/tenant-context.service';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
@@ -44,7 +45,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
           <p>Administra el catálogo relacional utilizado por ventas, pagos y operaciones financieras.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" (click)="nuevo()">
+          <button mat-flat-button color="primary" type="button" [disabled]="mutacionPendiente()" (click)="nuevo()">
             <mat-icon>add</mat-icon> Nuevo método
           </button>
         }
@@ -100,7 +101,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
 
           </mat-dialog-content>
           <mat-dialog-actions align="end">
-            <button mat-button type="button" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
+            <button mat-button type="button" [disabled]="mutacionPendiente()" (click)="cancelar()">Cancelar</button>
             <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
               @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
               @if (!saving()) { <mat-icon>save</mat-icon> }
@@ -157,7 +158,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
                     } @else { <span class="status" [class.ok]="metodo.activo">{{ metodo.activo ? 'Activo' : 'Inactivo' }}</span> }</td>
                     <td class="actions">
                       <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + metodo.nombre" [appConsultaRegistro]="{ titulo: 'Método de pago: ' + metodo.nombre, campos: { 'Nombre': metodo.nombre, 'Código': metodo.codigo, 'Tipo': metodo.tipo, 'Estado': metodo.activo ? 'Activo' : 'Inactivo', 'Requiere referencia': metodo.requiereReferencia, 'Requiere banco': metodo.requiereBanco, 'Permite cambio': metodo.permiteCambio, 'Orden': metodo.orden } }"><mat-icon>visibility</mat-icon></button>
-                      @if (puedeEditar()) { <button mat-icon-button type="button" (click)="editar(metodo)" aria-label="Editar método"><mat-icon>edit</mat-icon></button> }
+                      @if (puedeEditar()) { <button mat-icon-button type="button" [disabled]="mutacionPendiente()" (click)="editar(metodo)" aria-label="Editar método"><mat-icon>edit</mat-icon></button> }
                       @if (puedeEliminar()) { <button mat-icon-button type="button" (click)="eliminar(metodo)" aria-label="Eliminar método"><mat-icon>delete_outline</mat-icon></button> }
                     </td>
                   </tr>
@@ -188,7 +189,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   private contextoLista: TenantContextoVerificado | null = null;
   readonly cambiandoEstado = signal(false);
   readonly eliminando = signal(false);
-  readonly mutacionPendiente = computed(() => this.saving() || this.reordering() || this.cambiandoEstado() || this.eliminando());
+  readonly mutacionPendiente = computed(() => this.saving() || this.reordering() || this.cambiandoEstado() || this.eliminando() || this.acciones.pendiente());
 
   constructor() {
     effect(() => {
@@ -319,36 +320,55 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
     this.loading.set(false);
   }
 
-  nuevo(): void {
+  async nuevo(): Promise<void> {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
-    this.editandoId.set(null);
-    this.form.controls.codigo.enable();
-    this.form.reset({ codigo: '', nombre: '', tipo: 'Otro', activo: true, requiereReferencia: false, requiereBanco: false, permiteCambio: false, orden: this.siguienteOrden(), metadata: '' });
-    this.metadataError.set('');
-    this.abrirFormulario();
+    await this.acciones.ejecutarConfirmada('Crear',
+      datosConfirmacionInstitucional('abrirAlta', 'Método de pago', 'Se abrirá un formulario nuevo. Todavía no se guardarán datos.'),
+      async () => {
+        this.editandoId.set(null);
+        this.form.controls.codigo.enable();
+        this.form.reset({ codigo: '', nombre: '', tipo: 'Otro', activo: true, requiereReferencia: false, requiereBanco: false, permiteCambio: false, orden: this.siguienteOrden(), metadata: '' });
+        this.metadataError.set('');
+        this.abrirFormulario();
+      }, () => !this.mostrandoFormulario() && !this.saving());
   }
 
-  editar(metodo: MetodoPago): void {
-    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar()) return;
-    this.editandoId.set(metodo.id);
-    this.form.reset({
-      codigo: metodo.codigo,
-      nombre: metodo.nombre,
-      tipo: metodo.tipo || 'Otro',
-      activo: metodo.activo,
-      requiereReferencia: metodo.requiereReferencia,
-      requiereBanco: metodo.requiereBanco,
-      permiteCambio: metodo.permiteCambio,
-      orden: metodo.orden,
-      metadata: metodo.metadata ?? ''
-    });
-    this.form.controls.codigo.disable();
-    this.metadataError.set('');
-    this.abrirFormulario();
+  async editar(metodo: MetodoPago): Promise<void> {
+    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar() || !this.metodos().includes(metodo)) return;
+    await this.acciones.ejecutarConfirmada('Editar',
+      datosConfirmacionInstitucional('editar', 'Método de pago', 'Se abrirá el registro seleccionado. Todavía no se guardarán datos.'),
+      async () => {
+        this.editandoId.set(metodo.id);
+        this.form.reset({
+          codigo: metodo.codigo,
+          nombre: metodo.nombre,
+          tipo: metodo.tipo || 'Otro',
+          activo: metodo.activo,
+          requiereReferencia: metodo.requiereReferencia,
+          requiereBanco: metodo.requiereBanco,
+          permiteCambio: metodo.permiteCambio,
+          orden: metodo.orden,
+          metadata: metodo.metadata ?? ''
+        });
+        this.form.controls.codigo.disable();
+        this.metadataError.set('');
+        this.abrirFormulario();
+      }, () => !this.mostrandoFormulario() && !this.saving() && this.metodos().includes(metodo));
   }
 
-  cancelar(): void {
-    if (this.saving()) return;
+  async cancelar(): Promise<void> {
+    if (this.saving() || this.acciones.pendiente() || !this.mostrandoFormulario()) return;
+    const id = this.editandoId(), contexto = this.contextoEditor, borrador = JSON.stringify(this.form.getRawValue());
+    const accion = id ? 'Editar' : 'Crear';
+    if (!this.acciones.vigente(contexto, accion)) { this.cerrarFormulario(); return; }
+    await this.acciones.ejecutarConfirmada(accion,
+      datosConfirmacionInstitucional('cancelar', 'Método de pago', 'Se descartarán solo los cambios sin guardar. El registro vigente se conserva.'),
+      async () => this.cerrarFormulario(),
+      () => !this.saving() && this.mostrandoFormulario() && id === this.editandoId() &&
+        this.acciones.vigente(contexto, accion) && borrador === JSON.stringify(this.form.getRawValue()));
+  }
+
+  private cerrarFormulario(): void {
     const ref = this.editorRef;
     this.editorRef = undefined;
     ref?.close();
@@ -405,7 +425,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
         return;
       }
       this.saving.set(false);
-      this.cancelar();
+      this.cerrarFormulario();
       this.snackBar.open('Método de pago guardado correctamente.', 'Cerrar', { duration: 3500 });
       this.cargar();
     } catch (err: unknown) {

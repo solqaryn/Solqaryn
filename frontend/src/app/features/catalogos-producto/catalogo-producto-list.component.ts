@@ -18,6 +18,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { CatalogoProductoService } from '../../services/catalogo-producto.service';
 import { CatalogoProducto, TipoCatalogoProducto } from '../../core/models/catalogo-producto.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 
@@ -51,7 +52,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   private contextoEditor: TenantContextoVerificado | null = null;
   readonly cambiandoEstado = signal(false);
   readonly eliminando = signal(false);
-  readonly mutacionPendiente = computed(() => this.saving() || this.cambiandoEstado() || this.eliminando());
+  readonly mutacionPendiente = computed(() => this.saving() || this.cambiandoEstado() || this.eliminando() || this.acciones.pendiente());
 
   private abrirFormulario(): void {
     const contexto = this.acciones.contexto();
@@ -206,35 +207,54 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
-  nuevo(): void {
+  async nuevo(): Promise<void> {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
-    this.editandoId.set(null);
-    this.form.reset({
-      nombre: '',
-      descripcion: '',
-      codigoVisual: '#1D4ED8',
-      orden: 0,
-      catalogoPadreId: null
-    });
-    if (!this.esColor) this.form.controls.codigoVisual.disable();
-    this.abrirFormulario();
+    await this.acciones.ejecutarConfirmada('Crear',
+      datosConfirmacionInstitucional('abrirAlta', this.singular, 'Se abrirá un formulario nuevo. Todavía no se guardarán datos.'),
+      async () => {
+        this.editandoId.set(null);
+        this.form.reset({
+          nombre: '',
+          descripcion: '',
+          codigoVisual: '#1D4ED8',
+          orden: 0,
+          catalogoPadreId: null
+        });
+        if (!this.esColor) this.form.controls.codigoVisual.disable();
+        this.abrirFormulario();
+      }, () => !this.mostrandoFormulario() && !this.saving());
   }
 
-  editar(elemento: CatalogoProducto): void {
-    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar()) return;
-    this.editandoId.set(elemento.id);
-    this.form.reset({
-      nombre: elemento.nombre,
-      descripcion: elemento.descripcion ?? '',
-      codigoVisual: elemento.codigoVisual ?? '#1D4ED8',
-      orden: elemento.orden,
-      catalogoPadreId: elemento.catalogoPadreId ?? null
-    });
-    this.abrirFormulario();
+  async editar(elemento: CatalogoProducto): Promise<void> {
+    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar() || !this.elementos().includes(elemento)) return;
+    await this.acciones.ejecutarConfirmada('Editar',
+      datosConfirmacionInstitucional('editar', this.singular, 'Se abrirá el registro seleccionado. Todavía no se guardarán datos.'),
+      async () => {
+        this.editandoId.set(elemento.id);
+        this.form.reset({
+          nombre: elemento.nombre,
+          descripcion: elemento.descripcion ?? '',
+          codigoVisual: elemento.codigoVisual ?? '#1D4ED8',
+          orden: elemento.orden,
+          catalogoPadreId: elemento.catalogoPadreId ?? null
+        });
+        this.abrirFormulario();
+      }, () => !this.mostrandoFormulario() && !this.saving() && this.elementos().includes(elemento));
   }
 
-  cancelar(): void {
-    if (this.saving()) return;
+  async cancelar(): Promise<void> {
+    if (this.saving() || this.acciones.pendiente() || !this.mostrandoFormulario()) return;
+    const id = this.editandoId(), contexto = this.contextoEditor, borrador = JSON.stringify(this.form.getRawValue());
+    const accion = id ? 'Editar' : 'Crear';
+    if (!this.acciones.vigente(contexto, accion)) { this.cerrarFormulario(); return; }
+    await this.acciones.ejecutarConfirmada(accion,
+      datosConfirmacionInstitucional('cancelar', this.singular, 'Se descartarán solo los cambios sin guardar. El registro vigente se conserva.'),
+      async () => this.cerrarFormulario(),
+      () => !this.saving() && this.mostrandoFormulario() && id === this.editandoId() &&
+        this.acciones.vigente(contexto, accion) && borrador === JSON.stringify(this.form.getRawValue()));
+  }
+
+  private cerrarFormulario(): void {
     const ref = this.editorRef;
     this.editorRef = undefined;
     ref?.close();
@@ -285,7 +305,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
         return;
       }
       this.saving.set(false);
-      this.cancelar();
+      this.cerrarFormulario();
       this.snackBar.open(`${this.singular} guardado correctamente.`, 'Cerrar', { duration: 3500 });
       this.cargar();
     } catch (err: unknown) {

@@ -50,7 +50,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it.each(['S', 'M', 'L', '0', 'XL', ' M '])('acepta y envía la talla %s', async nombre => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue(nombre);
     expect(component.form.valid).toBe(true);
     await component.guardar();
@@ -59,7 +59,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it('permite editar una talla a un solo carácter', async () => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.editandoId.set(41);
     component.form.controls.nombre.setValue('M');
     await component.guardar();
@@ -68,7 +68,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it.each(['', '   ', 'A'.repeat(121)])('rechaza una talla inválida: %s', async nombre => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue(nombre);
     expect(component.form.invalid).toBe(true);
     await component.guardar();
@@ -77,7 +77,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it('no crea ni pierde el formulario si se cancela la confirmación', async () => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue('M');
     confirmar.mockResolvedValue(false);
     await component.guardar();
@@ -89,7 +89,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it('no guarda un formulario abierto bajo otra empresa', async () => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue('M');
     contexto = { empresaId: 2, usuarioId: 1, rolId: 1 };
     await component.guardar();
@@ -154,7 +154,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it('conserva el editor y no anuncia éxito cuando el servidor rechaza el envoltorio', async () => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue('QA-TEST');
     service.create.mockReturnValueOnce(of({ success: false, data: { id: 41, tipo: 'Talla', nombre: 'QA-TEST', activo: true } }));
     await component.guardar();
@@ -176,7 +176,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     const component = componentFor('Talla');
     const pendiente = new Subject<{ success: boolean; data: { id: number; tipo: TipoCatalogoProducto; nombre: string; activo: boolean } }>();
     service.create.mockReturnValueOnce(pendiente);
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue('QA-TEST');
     const guardado = component.guardar();
     await vi.waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
@@ -190,7 +190,7 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it('no envía cambios distintos del nombre presentado en la confirmación', async () => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue('Nombre confirmado');
     let resolver!: (value: boolean) => void;
     confirmar.mockImplementationOnce(() => new Promise<boolean>(resolve => { resolver = resolve; }));
@@ -209,12 +209,14 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
 
   it('restablece el editor al abrir otro registro y confirma el nombre de ese registro', async () => {
     const component = componentFor('Talla');
-    component.nuevo();
+    await component.nuevo();
     component.form.controls.nombre.setValue('Registro anterior');
     component.form.controls.nombre.markAsTouched();
-    component.cancelar();
-    component.editar({ id: 82, tipo: 'Talla', nombre: 'Registro actual', orden: 0, activo: true,
-      totalProductos: 0, totalModelos: 0, fechaCreacion: '', fechaActualizacion: '' });
+    await component.cancelar();
+    const actual = { id: 82, tipo: 'Talla' as const, nombre: 'Registro actual', orden: 0, activo: true,
+      totalProductos: 0, totalModelos: 0, fechaCreacion: '', fechaActualizacion: '' };
+    component.elementos.set([actual]);
+    await component.editar(actual);
     expect(component.form.controls.nombre.value).toBe('Registro actual');
     expect(component.form.controls.nombre.touched).toBe(false);
     component.form.controls.nombre.setValue('Actualizado');
@@ -245,6 +247,22 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     expect(component.marcas().map(m => m.id)).toEqual([32]);
     expect(component.marcasError()).toBeNull();
     component.ngOnDestroy();
+  });
+
+  it('rechazo de apertura y descarte conserva el borrador y no emite escrituras',async()=>{
+    const c=componentFor('Talla');confirmar.mockResolvedValueOnce(false);
+    await c.nuevo();expect(c.mostrandoFormulario()).toBe(false);
+    await c.nuevo();c.form.controls.nombre.setValue('Borrador');
+    confirmar.mockResolvedValueOnce(false);await c.cancelar();
+    expect(c.mostrandoFormulario()).toBe(true);expect(c.form.controls.nombre.value).toBe('Borrador');
+    expect(service.create).not.toHaveBeenCalled();expect(service.update).not.toHaveBeenCalled();
+    await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);
+  });
+  it('no abre un editor obsoleto si la empresa cambia durante la decisión',async()=>{
+    const c=componentFor('Talla');let aceptar!:(v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const op=c.nuevo();contexto={empresaId:2,usuarioId:1,rolId:1};aceptar(true);await op;
+    expect(c.mostrandoFormulario()).toBe(false);
   });
 
 });

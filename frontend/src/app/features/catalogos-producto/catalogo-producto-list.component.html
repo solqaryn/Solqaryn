@@ -78,7 +78,7 @@
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
+      <button mat-button type="button" [disabled]="mutacionPendiente()" (click)="cancelar()">Cancelar</button>
       <button mat-flat-button color="primary" type="submit" [attr.aria-label]="saving() ? 'Guardando registro' : 'Guardar'" [attr.aria-busy]="saving() ? 'true' : null" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError() || marcas().length === 0))">
         @if (saving()) { <mat-spinner diameter="20" aria-label="Guardando registro"></mat-spinner> } @else { Guardar }
       </button>

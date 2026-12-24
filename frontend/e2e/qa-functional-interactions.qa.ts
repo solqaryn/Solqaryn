@@ -2901,6 +2901,7 @@ for (const caso of catalogosCierre) {
       await data<CatalogoCierre[]>(await initial);
       await expect(table).toBeVisible();
       await host.getByRole('button', { name: 'Nuevo ' + caso.singular, exact: true }).click();
+      await aceptarAperturaInstitucional(page, false);
       await expect(editor).toBeVisible();
       const guardar = editor.getByRole('button', { name: 'Guardar', exact: true });
       const campo = editor.locator('input[formcontrolname="nombre"]');
@@ -2979,14 +2980,17 @@ for (const caso of catalogosCierre) {
       expect(writes).toEqual(['POST']);
 
       await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(campo).toHaveValue(nombre);
       await campo.fill(editado);
       await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await aceptarDescarteInstitucional(page);
       await expect(editor).toHaveCount(0);
       expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(nombre);
       expect(writes).toEqual(['POST']);
 
       await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(campo).toHaveValue(nombre);
       await campo.fill(segundo);
       await campo.blur();
@@ -3169,6 +3173,7 @@ for (const [indice, caso] of catalogosCierre.entries()) {
       await nuevo.focus();
       await expect(nuevo).toBeFocused();
       await nuevo.press('Enter');
+      await aceptarAperturaInstitucional(page, false);
       await expect(editor).toBeVisible();
       await comprobarFocoModal(page,page.getByRole('dialog',{name:'Crear registro',exact:true}));
       const campo = editor.locator('input[formcontrolname="nombre"]');
@@ -3415,6 +3420,7 @@ for (const caso of catalogosCierre) {
       const confirmar = (texto: string) => modal.getByRole('button',{name:texto,exact:true}).click();
 
       await row(nombre).getByRole('button',{name:'Editar '+nombre,exact:true}).click();
+      await aceptarAperturaInstitucional(page, true);
       const campo=editor.locator('input[formcontrolname="nombre"]');
       const guardar=editor.getByRole('button',{name:'Guardar',exact:true});
       await expect(campo).toHaveValue(nombre);
@@ -3701,6 +3707,7 @@ for (const action of QA_CATALOG_ACTIONS) {
             const modal = restricted.locator('.solqaryn-modal--s');
             if (action==='CREAR' || action==='EDITAR') {
               await (action==='CREAR'?crear:editar).click();
+              await aceptarAperturaInstitucional(restricted, action==='EDITAR');
               const editor = restricted.locator('.solqaryn-modal--m').filter({has:restricted.locator('input[formcontrolname="nombre"]')});
               await expect(editor).toBeVisible();
               // El modal institucional enfoca su contenedor al terminar de abrir.
