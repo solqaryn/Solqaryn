@@ -270,7 +270,7 @@ async function prepareForm(page:Page,ctx:APIRequestContext,candidate:Awaited<Ret
 }
 async function createWithLostResponse(page:Page,ctx:APIRequestContext,admin:APIRequestContext,candidate:Awaited<ReturnType<typeof candidateReceipt>>,writes:string[]){
   let host=await prepareForm(page,ctx,candidate);
-  await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();
   await page.waitForURL(u=>u.pathname===base);expect(writes).toEqual([]);
   expect((await receipts(admin,candidate.order.id)).totalCount).toBe(0);
   host=await prepareForm(page,ctx,candidate);
@@ -815,7 +815,7 @@ test('receipt-form recuperacion de catalogos y saldo',async({page})=>{
       await expect(host.locator('.line-error')).toContainText('supera el saldo pendiente');
       await host.getByTestId('recibida-0').fill('4');await expect(save).toBeEnabled();
       await allWidths(page,form);
-      await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.waitForURL(u=>u.pathname===base);
+      await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();await page.waitForURL(u=>u.pathname===base);
       expect(writes).toEqual([]);
       expect(await saldo(admin,a.order.id)).toEqual(aBefore);
       expect(await saldo(admin,b.order.id)).toEqual(bBefore);
@@ -938,7 +938,7 @@ test('receipt-form catalogo completo de ordenes aprobadas',async({page})=>{
       expect(await browserData<Saldo>(await preselected,'query-param order outside first page')).toEqual(balance);
       await expect(host.locator('.summary strong')).toHaveText(target.numeroOrden);
       expect(seen).toEqual(Array.from({length:first.totalPages},(_,i)=>i+1));
-      await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.waitForURL(u=>u.pathname===base);
+      await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();await page.waitForURL(u=>u.pathname===base);
       page.off('request',observe);
       expect(writes).toEqual([]);expect(await saldo(admin,target.id)).toEqual(balance);
       expect((await receipts(admin,target.id)).totalCount).toBe(0);

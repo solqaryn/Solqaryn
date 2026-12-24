@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -493,9 +494,14 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     }));
   }
 
-  volver(): void {
-    if (this.saving()) return;
-    void this.router.navigate(['/ordenes-compra']);
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.ordenId()!=null,
+      ()=>JSON.stringify([this.ordenId(),this.form.getRawValue()]),this.alerts);
+  }
+
+  async volver(): Promise<void> {
+    await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
+      () => JSON.stringify([this.ordenId(),this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/ordenes-compra']));
   }
 
   private hidratar(orden: OrdenCompra): void {

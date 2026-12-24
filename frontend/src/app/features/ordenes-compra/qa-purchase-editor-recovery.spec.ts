@@ -119,7 +119,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
     expect(oc.saving()).toBe(false);
     oc.eliminarLinea(1);
     expect(oc.detalles.length).toBe(1);
-    oc.volver();
+    await oc.volver();
     expect(router.navigate).toHaveBeenCalledWith(['/ordenes-compra']);
   });
 

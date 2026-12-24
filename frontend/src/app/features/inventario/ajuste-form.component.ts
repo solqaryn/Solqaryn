@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 import { Component, OnInit, signal, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
@@ -454,8 +455,14 @@ export class AjusteFormComponent implements OnInit {
     this.error.set('No se pudo verificar el guardado. Vuelve al listado y consulta el ajuste antes de repetir la operación.');
   }
 
-  volver(): void {
-    if (!this.saving()) void this.router.navigate(['/inventario/ajustes']);
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.ajusteId!=null,
+      ()=>JSON.stringify([this.ajusteId,this.form.getRawValue()]),this.alerts);
+  }
+
+  async volver(): Promise<void> {
+    await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
+      () => JSON.stringify([this.ajusteId,this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/inventario/ajustes']));
   }
 
   private cargarProductos(): void {

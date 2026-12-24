@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D2A descarte operativo e identidad de registro
+- Cierre D1: 51662498106 acreditó 25 recorridos; 51663587550 acreditó 12/13 identidades; el reintento exclusivo Ventas 51664843447 acreditó la restante con lectura completa A/B, cierre obligatorio SUCCESS. No se repiten los doce casos aprobados.
+- Descarte explícito en orden de compra, recepción, existencia y ajuste, con validación de identidad, empresa y permisos antes de salir; se extiende el cambio de ID protegido a los tres editores directos (16 rutas totales). Sin operaciones de guardado, stock ni datos de QA activa. 91 unitarias de alcance local y 17 pruebas de integración del candidato combinado, compilación aprobada; Chromium dirigido a cuatro familias y tres cambios de identidad. Regresiones históricas adaptadas exclusivamente al paso de confirmación, preservando sus controles.
+
 ## 2026-12-24 — QA UX-03D1 reintento causal exclusivo de Ventas
 - Run 51663587550: 12/13 identidades acreditadas (compras, ocho catálogos y tres administración); 88 unitarias del job documental aprobadas. Ventas llegó a B con los datos correctos, pero el observador clasificó POST /ventas/{id}/calcular como escritura. El controlador y CalcularVistaPreviaAsync/CalcularVentaCoreAsync confirman que consulta precios, impuestos y descuentos; no registra usos ni persiste la venta. Se discrimina exclusivamente la vista previa POST de los IDs A/B, conservando detección de las demás escrituras y reforzando relectura completa A/B. Ningún cambio de aplicación. El reintento exacto (padre 757fa722265fb1162074ac0eedf89b342af0fa28) selecciona solo Ventas; conserva las matrices completas para cambios posteriores. No se relanzan pruebas ya aprobadas ni se modifica la infraestructura.
 

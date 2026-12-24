@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 import { Component, OnInit, inject, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -37,7 +38,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
             <p class="subtitle">La existencia viva conserva su stock; aquí sólo se modifica ubicación y política mín./máx.</p>
           }
         </div>
-        <button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving()"><mat-icon>arrow_back</mat-icon> Volver</button>
       </header>
     
       @if (error()) {
@@ -340,7 +341,15 @@ export class ExistenciaVarianteFormComponent implements OnInit {
     this.error.set('No se pudo verificar el guardado. Vuelve al listado y consulta la existencia antes de repetir la operación.');
   }
 
-  volver(): void { if (!this.saving()) void this.router.navigate(['/inventario/existencias']); }
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.editando(),
+      ()=>JSON.stringify([this.id,this.editando(),this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito,this.revisionVariantes,this.revisionUbicaciones]),this.alerts);
+  }
+
+  async volver(): Promise<void> {
+    await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
+      () => JSON.stringify([this.id,this.editando(),this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito,this.revisionVariantes,this.revisionUbicaciones]), this.alerts, () => this.router.navigate(['/inventario/existencias']));
+  }
 
   puedeGuardar(): boolean {
     if (!this.contextoVigente() || !this.registroListo() || !this.catalogosValidos() ||

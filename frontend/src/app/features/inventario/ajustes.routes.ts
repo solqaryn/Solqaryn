@@ -1,3 +1,4 @@
+import { cambioIdentidadEditorGuard } from '../../core/guards/identidad-editor.guard';
 import { Routes } from '@angular/router';
 import { authGuard } from '../../core/guards/auth.guard';
 import { permisoGuard } from '../../core/guards/permiso.guard';
@@ -21,7 +22,8 @@ export const AJUSTES_INVENTARIO_ROUTES: Routes = [
   {
     path: 'inventario/existencias/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Inventario', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard],
+    data: { recrearPorIdentidad: true, modulo: 'Inventario', accion: 'Editar' },
     loadComponent: () => import('./existencia-variante-form.component').then(m => m.ExistenciaVarianteFormComponent)
   },
   {
@@ -45,7 +47,8 @@ export const AJUSTES_INVENTARIO_ROUTES: Routes = [
   {
     path: 'inventario/ajustes/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Inventario', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard],
+    data: { recrearPorIdentidad: true, modulo: 'Inventario', accion: 'Editar' },
     loadComponent: () => import('./ajuste-form.component').then(m => m.AjusteFormComponent)
   },
   {

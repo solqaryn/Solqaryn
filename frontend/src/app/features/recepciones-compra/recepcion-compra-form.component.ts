@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
@@ -41,7 +42,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           <h1 id="recepcion-form-title">Nueva recepción de mercancía</h1>
           <p>Registra una recepción total o parcial contra una orden aprobada. Las diferencias permanecen trazables y el stock cambia únicamente al confirmar.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-stroked-button type="button" (click)="volver()" [disabled]="guardando()"><mat-icon>arrow_back</mat-icon> Volver</button>
       </header>
 
       @if (!puedeCrear()) {
@@ -122,7 +123,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           }
 
           <div class="actions span-2">
-            <button mat-button type="button" (click)="volver()">Cancelar</button>
+            <button mat-button type="button" (click)="volver()" [disabled]="guardando()">Cancelar</button>
             <button mat-flat-button type="submit" [disabled]="!puedeGuardar()" data-testid="guardar-recepcion">
               @if (guardando()) { <mat-spinner diameter="20" aria-label="Guardando recepción"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
               Guardar borrador
@@ -409,7 +410,10 @@ export class RecepcionCompraFormComponent implements OnInit {
     });
   }
 
-  volver(): void { void this.router.navigate(['/recepciones-compra']); }
+  async volver(): Promise<void> {
+    await descartarRutaInstitucional(this.guardando, () => this.contextoVigente() && this.permisos.puede('Compras','Crear'),
+      () => JSON.stringify([this.secuenciaSaldo,this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/recepciones-compra']));
+  }
 
   private crearDetalle(linea: RecepcionCompraSaldoLinea): FormGroup {
     return this.fb.group({

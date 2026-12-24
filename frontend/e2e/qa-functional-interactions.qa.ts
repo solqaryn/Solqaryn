@@ -6113,6 +6113,7 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
     await expect(ajuste.locator('input[formcontrolname="cantidadObjetivo"]')).toHaveValue('');
     await expect(ajuste.getByRole('button', { name: 'Guardar borrador', exact: true })).toBeDisabled();
     await ajuste.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();
     await page.waitForURL(url => url.pathname === '/inventario/ajustes');
     expect(writes).toEqual(['PUT']);
     console.log('QA_LOTE11_VARIANTES_IDENTIDAD_PERSISTIDA=PASS');

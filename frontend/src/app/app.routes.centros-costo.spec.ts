@@ -40,11 +40,11 @@ describe('N4.11.G CentroCosto application route registration', () => {
 
 // Comprueba la configuración efectiva, incluidos los arrays agregados en appConfig.
 describe('QA — Registro único de rutas institucionales', () => {
-  it('limita la protección de cambio de identidad a los 13 editores acreditados',()=>{
+  it('limita la protección de cambio de identidad a los 16 editores acreditados',()=>{
     TestBed.configureTestingModule({providers:appConfig.providers});
     const router=TestBed.inject(Router);
     const marcadas=router.config.filter(r=>r.data?.['recrearPorIdentidad']);
-    const esperadas=['compras','ventas','productos','categorias','roles','almacenes','clientes','impuestos','proveedores','sucursales','tipo-clientes','ubicaciones-almacen','usuarios'].map(r=>r+'/:id/editar').sort();
+    const esperadas=['compras','ventas','productos','categorias','roles','almacenes','clientes','impuestos','proveedores','sucursales','tipo-clientes','ubicaciones-almacen','usuarios','ordenes-compra','inventario/existencias','inventario/ajustes'].map(r=>r+'/:id/editar').sort();
     expect(marcadas.map(r=>r.path).sort()).toEqual(esperadas);
     for(const ruta of marcadas){expect(ruta.canActivate).toEqual([authGuard,permisoGuard]);expect(ruta.canDeactivate).toEqual([cambioIdentidadEditorGuard]);}
   });
