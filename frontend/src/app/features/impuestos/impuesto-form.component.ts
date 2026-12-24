@@ -5,7 +5,7 @@ import { Component, OnInit, inject, signal, effect, untracked, ChangeDetectionSt
 import { Subscription, take, defaultIfEmpty } from 'rxjs';
 
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -21,7 +21,6 @@ import { esIdAlcance, guardadoComercialConfirmado, coincidenciaComercial, idsRes
   standalone: true,
   imports: [MatDialogModule, 
     ReactiveFormsModule,
-    RouterLink,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -42,8 +41,10 @@ export class ImpuestoFormComponent implements OnInit {
     if (!disponible() || this.editor.pendiente() || !this.form) return;
     const snapshot = () => JSON.stringify([this.form.getRawValue()]);
     const borrador = snapshot();
-    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => disponible() && borrador === snapshot());
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/impuestos']); return; }
+    await this.editor.descartar(accion,
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/impuestos']));
   }
 
   private readonly fb = inject(FormBuilder);

@@ -4,7 +4,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, OnInit, OnDestroy, DestroyRef, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -26,7 +26,7 @@ interface ImagenCategoriaPreview {
 @Component({
   selector: 'app-categoria-form',
   standalone: true,
-  imports: [MatDialogModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
+  imports: [MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
   templateUrl: './categoria-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './categoria-form.component.scss'
@@ -44,8 +44,12 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
     if (this.saving() || this.preparando() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.categoriaId,this.isEdit(),this.form.getRawValue(),this.version,this.galeriaModificada,this.imagenes().map(x=>[x.id,x.url])]);
     const previo = snapshot();
-    await this.editorDescarte.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => !(this.saving() || this.preparando()) && snapshot() === previo);
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editorDescarte.ref && !this.editorDescarte.valido(accion)) {
+      void this.router.navigate(['/categorias']); return;
+    }
+    await this.editorDescarte.descartar(accion,
+      () => !(this.saving() || this.preparando()) && snapshot() === previo, () => this.router.navigate(['/categorias']));
   }
   private readonly destroyRef = inject(DestroyRef);
   private empresaId: number | null = null;

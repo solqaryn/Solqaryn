@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, signal, ChangeDetectionStrategy, computed, inject, viewChild } from '@angular/core';
 
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,7 +19,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-proveedor-form',
   standalone: true,
-  imports: [RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './proveedor-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedor-form.component.scss'
@@ -79,8 +79,10 @@ export class ProveedorFormComponent implements OnInit {
     const snapshot = () => JSON.stringify([this.form.getRawValue()]);
     const borrador = snapshot();
     const galeria = this.galeria(), fotos = galeria?.fotos(), retiros = galeria?.retiros();
-    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros());
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/proveedores']); return; }
+    await this.editor.descartar(accion,
+      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros(), () => this.router.navigate(['/proveedores']));
   }
 
   ngOnInit(): void {

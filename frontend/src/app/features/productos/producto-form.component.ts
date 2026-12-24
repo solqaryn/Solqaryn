@@ -69,8 +69,12 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     if (this.saving() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.productoId,this.isEdit(),this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]);
     const previo = snapshot();
-    await this.editorDescarte.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => !(this.saving()) && snapshot() === previo);
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editorDescarte.ref && !this.editorDescarte.valido(accion)) {
+      void this.router.navigate(['/productos']); return;
+    }
+    await this.editorDescarte.descartar(accion,
+      () => !(this.saving()) && snapshot() === previo, () => this.router.navigate(['/productos']));
   }
 
   private readonly fb = inject(FormBuilder);

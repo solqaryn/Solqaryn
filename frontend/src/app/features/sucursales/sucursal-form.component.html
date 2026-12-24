@@ -3,7 +3,7 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
 <div class="header-row">
-  <a routerLink="/sucursales" mat-icon-button aria-label="Volver a sucursales"><mat-icon>arrow_back</mat-icon></a>
+  <button type="button" mat-icon-button aria-label="Volver a sucursales" (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()"><mat-icon>arrow_back</mat-icon></button>
   <div>
     <h1 class="page-title">{{ isEdit() ? 'Editar sucursal' : 'Nueva sucursal' }}</h1>
     <p class="page-subtitle">Identifica la empresa propietaria de la sucursal. Solo puedes administrar sucursales de empresas para las que tienes autorización.</p>
@@ -129,7 +129,7 @@
 
     @if (!editor.ref) {
 <div class="form-actions">
-      <a routerLink="/sucursales" mat-button type="button">Cancelar</a>
+      <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()">Cancelar</button>
       <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || !empresaPropietariaValida() || galeriaPendiente()">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
         <span>{{ saving() ? 'Guardando…' : 'Guardar sucursal' }}</span>

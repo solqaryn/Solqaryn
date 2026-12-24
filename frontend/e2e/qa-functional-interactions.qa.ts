@@ -1765,9 +1765,10 @@ for (const caso of editorRoutes) {
     await expect(save).toBeDisabled();
     await comprobarAnchoRecuperacion(page, caso.create);
     await name.fill('Borrador QA descartado');
-    const cancel = scope.getByRole('link', { name: 'Cancelar', exact: true });
-    await expect(cancel).toHaveAttribute('href', caso.api);
+    const cancel = scope.getByRole('button', { name: 'Cancelar', exact: true });
+    await expect(cancel).toBeEnabled();
     await cancel.click();
+    await aceptarDescarteInstitucional(page);
     await expect(page).toHaveURL(new RegExp(caso.api + '$'));
     expect(writes).toEqual([]);
   });
@@ -4479,7 +4480,8 @@ for (const caso of lote04Editors) {
       await name.fill('Borrador QA sin guardar');
       await expect(save).toBeEnabled();
       await anchoLote04(page, caso.edit + ' recuperado');
-      await host.getByRole('link', {name:'Cancelar',exact:true}).click();
+      await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
       await expect(page).toHaveURL(new RegExp(caso.api + '$'));
       expect(writes).toEqual([]);
       expect(await data<{id: number; nombre: string}>(await api.get(endpoint))).toMatchObject({id, nombre: real.nombre});
@@ -4517,7 +4519,8 @@ for (const caso of lote04Editors) {
       await expect(save).toBeEnabled();
     }
     await anchoLote04(page, caso.create);
-    await host.getByRole('link', {name:'Cancelar',exact:true}).click();
+    await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
     await expect(page).toHaveURL(new RegExp(caso.api + '$'));
     expect(writes).toEqual([]);
     console.log('QA_LOTE04_ALTA=PASS route=' + caso.create + ' writes=0');
@@ -4586,7 +4589,8 @@ test('QA-UI-01 lote 04 galería de categoría recuperable', async ({ page }) => 
     await expect(upload).toHaveCount(1);
     await expect(host.locator('.gallery-item')).toHaveCount(gallery.imagenes.length);
     await anchoLote04(page,'galería recuperada');
-    await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
     await expect(page).toHaveURL(/\/categorias$/);
     expect(writes).toEqual([]);
     expect(await data<{version:string;imagenes:unknown[]}>(await api.get(endpoint))).toEqual(gallery);
@@ -4671,7 +4675,8 @@ test('QA-UI-01 lote 05 límites y validación de proveedor', async ({ page }) =>
   await mail.fill('qa@example.invalid');
   await expect(save).toBeEnabled();
   await anchoLote04(page,'/proveedores/nuevo');
-  await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+  await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
   await expect(page).toHaveURL(/\/proveedores$/);
   expect(writes).toEqual([]);
 });
@@ -4747,7 +4752,8 @@ test('QA-UI-01 lote 05 recuperación de detalle y galería privada', async ({ pa
     await expect(name).toHaveValue('QA borrador conserva galería');
     await expect(save).toBeEnabled();
     await anchoLote04(page,'/proveedores/1/editar');
-    await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
     await expect(page).toHaveURL(/\/proveedores$/);
     expect(writes).toEqual([]);
     expect(await data(await api.get(endpoint))).toEqual(original);
@@ -4793,7 +4799,8 @@ test('QA-UI-01 lote 05 navegación entre proveedores', async ({ page }) => {
       await expect(host.locator('app-registro-galeria')).toHaveCount(1);
       await expect(host.getByRole('alert').filter({hasText:'No se pudo cargar el registro.'})).toHaveCount(0);
     } finally {release();await page.unroute(match);}
-    await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await host.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
     await expect(page).toHaveURL(/\/proveedores$/);
     expect(writes).toEqual([]);
   } finally {await api.dispose();}

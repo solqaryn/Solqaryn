@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D1 descarte de rutas de formularios
+- C5d aprobado: generación de evaluación y relectura real 51660062751; asiento registral balanceado, rechazo y descarte 51661077512, 20 unitarias por job y .NET sin avisos. Regresión compras 51660062537 íntegra.
+- Los botones explícitos Volver y Cancelar de 13 familias de editores directos pasan por la confirmación institucional con snapshot y empresa vigente; conservan los cambios si se rechaza, sin escritura al descartar. Se mantiene consulta directa y salida segura por revocación. Ensayo autenticado aislado verifica alta/edición, teclado/foco, tres anchos y relectura; las expectativas históricas aceptan explícitamente la nueva confirmación. Sin API nueva, cambio de esquema, despliegue ni acceso a datos activos.
+
 ## 2026-12-24 — QA UX-03C5D revalidación del asiento
 - 51660062751: evaluación real aprobada, 20 unitarias por job y compilación sin avisos; 51660062537: regresión completa de compras aprobada. Asientos detuvo el ensayo antes de completar el formulario por un selector de prueba relativo incorrecto. Se busca el campo Concepto relativo al formulario y se exige formulario único visible; sin cambios de aplicación, validaciones, importes o aserciones. Se repite exclusivamente el escenario causal de asientos.
 

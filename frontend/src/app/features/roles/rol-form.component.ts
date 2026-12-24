@@ -8,7 +8,7 @@ import { Component, OnInit, DestroyRef, effect, inject, signal, untracked, Chang
 import { Subscription, take, defaultIfEmpty } from 'rxjs';
 
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -22,7 +22,6 @@ import { rolValido, idRolValido } from './rol-validacion';
   standalone: true,
   imports: [MatDialogModule,
     ReactiveFormsModule,
-    RouterLink,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
@@ -59,8 +58,12 @@ export class RolFormComponent implements OnInit {
     if (this.saving() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.rolId,this.isEdit(),this.generacion,this.form.getRawValue()]);
     const previo = snapshot();
-    await this.editorDescarte.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => !(this.saving()) && snapshot() === previo);
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editorDescarte.ref && !this.editorDescarte.valido(accion)) {
+      void this.router.navigate(['/roles']); return;
+    }
+    await this.editorDescarte.descartar(accion,
+      () => !(this.saving()) && snapshot() === previo, () => this.router.navigate(['/roles']));
   }
   readonly isEdit = signal(false);
   readonly esSistema = signal(false);

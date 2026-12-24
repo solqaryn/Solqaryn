@@ -3,7 +3,7 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
 <div class="header-row">
-  <a routerLink="/impuestos" mat-icon-button title="Volver"><mat-icon>arrow_back</mat-icon></a>
+  <button type="button" mat-icon-button title="Volver" (click)="cancelarModal()" [disabled]="saving() || editor.pendiente()"><mat-icon>arrow_back</mat-icon></button>
   <h1 class="page-title">{{ isEdit() ? 'Editar impuesto' : 'Nuevo impuesto' }}</h1>
 </div>
 }
@@ -68,7 +68,7 @@
     <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || loading() || saving() || guardadoIncierto()">
       {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
-    <a routerLink="/impuestos" mat-button>Cancelar</a>
+    <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || editor.pendiente()">Cancelar</button>
   </div>
 }
 </form>

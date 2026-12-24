@@ -142,6 +142,23 @@ describe('Acciones institucionales', () => {
     expect(document.activeElement).toBe(otro);boton.remove();otro.remove();
   });
 
+  it('la ruta directa sólo navega después de aceptar y conserva el contexto y el borrador', async () => {
+    const c=TestBed.runInInjectionContext(()=>crearEditorInstitucional('Clientes'));
+    const salir=vi.fn(async()=>true);
+    confirmar.mockResolvedValueOnce(false);
+    await c.descartar('Crear',()=>true,salir);
+    expect(salir).not.toHaveBeenCalled();
+    let aceptar!: (v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=c.descartar('Crear',()=>true,salir);
+    await c.descartar('Crear',()=>true,salir);
+    aceptar(true);await pendiente;
+    expect(salir).toHaveBeenCalledTimes(1);
+    confirmar.mockImplementationOnce(async()=>{contexto={empresaId:2};return true;});
+    await c.descartar('Crear',()=>true,salir);
+    expect(salir).toHaveBeenCalledTimes(1);
+  });
+
 });
 
 describe('Descarte de editores institucionales',()=>{

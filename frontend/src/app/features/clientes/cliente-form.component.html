@@ -5,7 +5,7 @@
   @if (!editor.ref) {
 <div class="header">
     <h1>{{ isEdit() ? 'Editar Cliente' : 'Nuevo Cliente' }}</h1>
-    <a routerLink="/clientes" mat-button><mat-icon>arrow_back</mat-icon> Volver</a>
+    <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || creditoSaving() || editor.pendiente()"><mat-icon>arrow_back</mat-icon> Volver</button>
   </div>
 }
 
@@ -47,7 +47,7 @@
         @if (!editor.ref) {
 <div class="actions">
           <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()">{{ isEdit() ? 'Actualizar' : 'Crear' }}</button>
-          <a routerLink="/clientes" mat-button>Cancelar</a>
+          <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || creditoSaving() || editor.pendiente()">Cancelar</button>
         </div>
 }
       </form>

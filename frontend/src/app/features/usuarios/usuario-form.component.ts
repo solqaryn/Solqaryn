@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { Subscription, take, defaultIfEmpty } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -27,7 +27,6 @@ const PASSWORD_SEGURA = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,1
   standalone: true,
   imports: [MatDialogModule,
     ReactiveFormsModule,
-    RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -44,12 +43,13 @@ export class UsuarioFormComponent implements OnInit {
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editor.pendiente()) return;
     const v = this.form.getRawValue(), id = this.usuarioId;
+    if (!this.editor.ref && !this.editor.valido('Editar')) { void this.router.navigate(['/usuarios']); return; }
     await this.editor.descartar('Editar', () => {
       const actual = this.form.getRawValue();
       return !this.saving() && id === this.usuarioId && v.nombreUsuario === actual.nombreUsuario &&
         v.nombreCompleto === actual.nombreCompleto && v.rolId === actual.rolId &&
         v.nuevaPassword === actual.nuevaPassword;
-    });
+    }, () => this.router.navigate(['/usuarios']));
   }
   private readonly fb = inject(FormBuilder);
   private readonly permisosRuntime = inject(PermisosRuntimeService);

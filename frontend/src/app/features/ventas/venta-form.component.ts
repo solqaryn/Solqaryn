@@ -8,7 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize, tap } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -36,7 +36,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
   selector: 'app-venta-form',
   standalone: true,
   imports: [MatDialogModule,
-    CommonModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule,
+    CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatCheckboxModule, ProductoImagenComponent,
     CodigoScannerInputComponent, MetodoPagoSelectComponent
@@ -52,8 +52,12 @@ export class VentaFormComponent implements OnInit {
     if (!disponible() || this.editor.pendiente() || !this.form) return;
     const snapshot = () => JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]);
     const borrador = snapshot();
-    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => disponible() && borrador === snapshot());
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.ref && !this.editor.valido(accion)) {
+      void this.router.navigate(['/ventas']); return;
+    }
+    await this.editor.descartar(accion,
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/ventas']));
   }
   private readonly fb = inject(FormBuilder);
   @ViewChild(CodigoScannerInputComponent) private scannerInput?: CodigoScannerInputComponent;

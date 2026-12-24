@@ -1,7 +1,7 @@
 <div [class.app-dialog-layout]="!!modalRef">
 @if (modalRef) { <h2 mat-dialog-title>{{ isEdit() ? 'Editar rol' : 'Nuevo rol' }}</h2> } @else {
 <div class="header-row">
-  <a routerLink="/roles" mat-icon-button title="Volver"><mat-icon>arrow_back</mat-icon></a>
+  <button type="button" mat-icon-button title="Volver" (click)="cancelarModal()" [disabled]="saving() || editorDescarte.pendiente()"><mat-icon>arrow_back</mat-icon></button>
   <h1 class="page-title">{{ isEdit() ? 'Editar rol' : 'Nuevo rol' }}</h1>
 </div>
 }
@@ -43,7 +43,7 @@
     <button mat-flat-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">
       {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
-    <a routerLink="/roles" mat-button>Cancelar</a>
+    <button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || editorDescarte.pendiente()">Cancelar</button>
   </div>
   }
 </form>

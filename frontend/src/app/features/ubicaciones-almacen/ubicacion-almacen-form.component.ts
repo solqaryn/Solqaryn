@@ -7,7 +7,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy, computed, viewChild, effect, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -39,7 +39,6 @@ interface PadreOpcion {
   standalone: true,
   imports: [RegistroGaleriaComponent, MatDialogModule,
     ReactiveFormsModule,
-    RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -71,8 +70,10 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     const snapshot = () => JSON.stringify([this.form.getRawValue()]);
     const borrador = snapshot();
     const galeria = this.galeria(), fotos = galeria?.fotos(), retiros = galeria?.retiros();
-    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros());
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/ubicaciones-almacen']); return; }
+    await this.editor.descartar(accion,
+      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros(), () => this.router.navigate(['/ubicaciones-almacen']));
   }
 
   private readonly fb = inject(FormBuilder);

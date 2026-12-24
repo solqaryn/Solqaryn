@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -21,7 +21,7 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
-  imports: [MatDialogModule, CommonModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
   templateUrl: './cliente-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cliente-form.component.scss'
@@ -34,8 +34,10 @@ export class ClienteFormComponent implements OnInit {
     if (!disponible() || this.editor.pendiente() || !this.form) return;
     const snapshot = () => JSON.stringify([this.form.getRawValue(),this.creditoForm.getRawValue(),this.bloqueoForm.getRawValue(),this.excepcionForm.getRawValue()]);
     const borrador = snapshot();
-    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => disponible() && borrador === snapshot());
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/clientes']); return; }
+    await this.editor.descartar(accion,
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/clientes']));
   }
   private activoOriginal = true;
 

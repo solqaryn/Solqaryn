@@ -3,9 +3,9 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
 <div class="header-row">
-  <a routerLink="/usuarios" mat-icon-button aria-label="Volver a usuarios" title="Volver a usuarios">
+  <button type="button" mat-icon-button aria-label="Volver a usuarios" title="Volver a usuarios" (click)="cancelarModal()" [disabled]="saving() || editor.pendiente()">
     <mat-icon>arrow_back</mat-icon>
-  </a>
+  </button>
   <div class="header-copy">
     <h1 class="page-title">Editar usuario</h1>
     @if (cargado()) { <p class="page-subtitle">Actualiza la información administrativa de <strong>{{ usuarioOriginal() }}</strong>.</p> }
@@ -93,7 +93,7 @@
 
     @if (!editor.ref) {
 <div class="form-actions">
-      <a routerLink="/usuarios" mat-button type="button">Cancelar</a>
+      <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || editor.pendiente()">Cancelar</button>
       <button mat-flat-button color="primary" type="submit" [disabled]="!cargado() || form.invalid || form.disabled || saving()">
         @if (saving()) {
           <mat-spinner diameter="18"></mat-spinner>

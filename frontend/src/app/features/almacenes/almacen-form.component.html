@@ -3,7 +3,7 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
 <div class="header-row">
-  <a routerLink="/almacenes" mat-icon-button aria-label="Volver a almacenes"><mat-icon>arrow_back</mat-icon></a>
+  <button type="button" mat-icon-button aria-label="Volver a almacenes" (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()"><mat-icon>arrow_back</mat-icon></button>
   <div>
     <h1 class="page-title">{{ isEdit() ? 'Editar almacén' : 'Nuevo almacén' }}</h1>
     <p class="page-subtitle">El estado se administra desde la lista; este formulario mantiene exclusivamente la topología maestra del almacén.</p>
@@ -98,7 +98,7 @@
 
     @if (!editor.ref) {
 <div class="form-actions">
-      <a routerLink="/almacenes" mat-button type="button">Cancelar</a>
+      <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()">Cancelar</button>
       <button mat-flat-button color="primary" type="submit" [disabled]="!puedeGuardar()">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
         <span>{{ saving() ? 'Guardando…' : 'Guardar almacén' }}</span>

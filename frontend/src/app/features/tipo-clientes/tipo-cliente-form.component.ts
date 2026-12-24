@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,7 +19,6 @@ import { TipoCliente } from '../../core/models/tipo-cliente.model';
   standalone: true,
   imports: [MatDialogModule, 
     ReactiveFormsModule,
-    RouterLink,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
@@ -41,8 +40,10 @@ export class TipoClienteFormComponent implements OnInit {
     if (!disponible() || this.editor.pendiente() || !this.form) return;
     const snapshot = () => JSON.stringify([this.form.getRawValue()]);
     const borrador = snapshot();
-    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
-      () => disponible() && borrador === snapshot());
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/tipo-clientes']); return; }
+    await this.editor.descartar(accion,
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/tipo-clientes']));
   }
 
   readonly isEdit = signal(false);
