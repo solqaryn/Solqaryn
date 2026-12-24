@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-04, selección expresa en formulario de cobro
+
+- El candidato de servidor 45de65e1 aprobó MySQL de cobros y auditoría Hostinger. El consumidor Angular aún elegía el primer método activo al cargar o si desaparecía una selección. Se elimina dicha sustitución: el usuario debe elegir y se bloquea el botón sin método vigente; se conserva una elección válida, se limpia destino al cambiar y se preserva idempotencia. El catálogo sigue siendo la autoridad. No se introducen valores de negocio fijos ni cambios de datos.
+- Se amplían pruebas unitarias de catálogo y el barrido Chromium de la ruta de cobros: selector vacío y registro deshabilitado, foco/teclado, opciones y geometría, selección explícita de método de fixture sin enviar el cobro. Se mantienen controles anteriores de acceso e idempotencia. TEC-04 se certifica sólo con evidencia del frontend causal además del backend aprobado.
+
 ## 2026-12-24 Honduras — QA TEC-04, método de pago explícito desde catálogo empresarial
 
 - FacturaService valida explícitamente un valor nullable con la guarda existente `IsNullOrWhiteSpace`; se elimina el valor inicial implícito Efectivo en el DTO de registro de cobro. El método vigente se resuelve sólo mediante el catálogo empresarial existente; no se toca huella, idempotencia, saldo, destino, referencia, banco ni transacción. No se agrega cobro automático ni cambia esquema.

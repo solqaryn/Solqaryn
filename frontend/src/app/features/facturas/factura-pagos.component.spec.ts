@@ -16,6 +16,7 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   const factura = { id: 1, estado: 'Emitida', numeroFactura: 'QA-1', moneda: 'USD', saldoPendiente: 100, cobroIdempotente: true, pagos: [pago] } as Factura;
   const service = { registrarPago: vi.fn(), recuperarPago: vi.fn(), anularPago: vi.fn() };
   const online = { iniciar: vi.fn(), listar: vi.fn() };
+  const catalogos = { getActivos: vi.fn(), getBancosActivos: vi.fn() };
   const permisos = { puede: vi.fn(() => true) };
   const tenant = { empresaIdVerificada: () => 1 };
   const snack = { open: vi.fn() };
@@ -27,7 +28,7 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     permisos.puede.mockReturnValue(true);
     TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }] });
     component = TestBed.runInInjectionContext(() => new FacturaPagosComponent(
-      {} as ActivatedRoute, service as unknown as FacturaService, {} as MetodoPagoService,
+      {} as ActivatedRoute, service as unknown as FacturaService, catalogos as unknown as MetodoPagoService,
       online as unknown as PagoOnlineService, tenant as unknown as TenantContextService, snack as unknown as MatSnackBar,
       alerts as unknown as AppAlertService
     ));
@@ -36,6 +37,36 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.cargandoCatalogos.set(false);
     component.metodosPago.set([{ id: 1, codigo: 'EFECTIVO', nombre: 'Efectivo', tipo: 'Efectivo', activo: true, orden: 1, requiereBanco: false, requiereReferencia: false, permiteCambio: true }]);
     component.pago = { monto: 50, metodoPago: 'EFECTIVO' };
+  });
+  it('no selecciona automáticamente aunque el catálogo tenga métodos activos', () => {
+    const efectivo = component.metodosPago()[0];
+    catalogos.getActivos.mockReturnValue(of({ success: true, data: [efectivo, {
+      ...efectivo, id: 2, codigo: 'OTRO', nombre: 'Otro modo', orden: 0
+    }] }));
+    catalogos.getBancosActivos.mockReturnValue(of({ success: true, data: [] }));
+    component.pago = { monto: 50, metodoPago: '' };
+    component.cargarCatalogos();
+    expect(component.pago.metodoPago).toBe('');
+    expect(component.puedeRegistrar()).toBe(false);
+    component.registrarPago();
+    expect(service.registrarPago).not.toHaveBeenCalled();
+    component.pago.metodoPago = 'EFECTIVO';
+    component.onMetodoPagoChange();
+    expect(component.puedeRegistrar()).toBe(true);
+  });
+  it('conserva elección vigente y borra la que dejó de estar activa sin sustituirla', () => {
+    const efectivo = component.metodosPago()[0];
+    const otro = { ...efectivo, id: 2, codigo: 'OTRO', nombre: 'Otro modo', orden: 0 };
+    catalogos.getBancosActivos.mockReturnValue(of({ success: true, data: [] }));
+    catalogos.getActivos.mockReturnValueOnce(of({ success: true, data: [otro, efectivo] }));
+    component.cargarCatalogos();
+    expect(component.pago.metodoPago).toBe('EFECTIVO');
+    catalogos.getActivos.mockReturnValueOnce(of({ success: true, data: [otro] }));
+    component.cargarCatalogos();
+    expect(component.pago.metodoPago).toBe('');
+    expect(component.puedeRegistrar()).toBe(false);
+    component.registrarPago();
+    expect(service.registrarPago).not.toHaveBeenCalled();
   });
   it('bloquea acciones de pago sin el permiso correspondiente', async () => {
     permisos.puede.mockReturnValue(false);

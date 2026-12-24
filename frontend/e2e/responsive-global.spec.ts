@@ -245,10 +245,9 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
     await expect(select, 'Método de pago de la factura en ' + route).toBeVisible();
     await expect(select, 'Catálogo de pago listo en ' + route).toBeEnabled();
     await expect(select, 'Selector de pago habilitado en ' + route).toHaveAttribute('aria-disabled', 'false');
-    // A selected value is rendered only after real active options are installed.
-    // Waiting for the value avoids clicking during the empty combobox phase.
-    await expect(select.locator('.mat-mdc-select-value-text'),
-      'Método de pago renderizado en ' + route).toHaveText(/\S/);
+    // El catálogo está disponible, pero el operador debe elegir expresamente.
+    await expect(select, 'No elegir por orden del catálogo en ' + route).toHaveClass(/mat-mdc-select-empty/);
+    await expect(page.getByRole('button', { name: 'Registrar pago', exact: true })).toBeDisabled();
   }
   // On the stock edit route, physical identity is deliberately immutable.
   // Check those controls really are disabled, then exercise an editable select.
@@ -277,8 +276,10 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
   // center of an empty control can hit its floating label instead.
   let panel = page.locator('.mat-mdc-select-panel').first();
   if (invoicePayment) {
-    // The rendered value gives the real Material trigger a stable pointer target.
-    await select.locator('.mat-mdc-select-trigger').click();
+    // Con el selector vacío, abrir por teclado sin tocar el botón de cobro.
+    await select.focus();
+    await expect(select).toBeFocused();
+    await select.press('Enter');
     await expect(select, 'Combobox de pago expandido en ' + route).toHaveAttribute('aria-expanded', 'true');
     const panelId = await select.getAttribute('aria-controls');
     if (!panelId) throw new Error('El combobox de pago abierto no declara su panel');
@@ -337,6 +338,14 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
   expect(geometry.clippedOptions, `Opciones de select recortadas en ${route}`).toBe(0);
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
+  if (invoicePayment && process.env.QA_RESPONSIVE_WIDTHS && paymentMethod) {
+    await expect(select).toHaveClass(/mat-mdc-select-empty/);
+    await select.focus();
+    await select.press('Enter');
+    await page.getByRole('option', { name: paymentMethod.nombre, exact: true }).click();
+    await expect(select.locator('.mat-mdc-select-value-text')).toHaveText(paymentMethod.nombre);
+    await expect(select).toHaveAttribute('aria-expanded', 'false');
+  }
   if (locationEdit) {
     await expect(select).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('main mat-select[formcontrolname="almacenId"]')).toHaveAttribute('aria-disabled', 'true');

@@ -71,12 +71,13 @@
 
           <mat-form-field appearance="outline">
             <mat-label>Método de pago</mat-label>
-            <mat-select [(ngModel)]="pago.metodoPago" [disabled]="cargandoCatalogos() || guardando()" (selectionChange)="onMetodoPagoChange()">
+            <mat-select required [(ngModel)]="pago.metodoPago" [disabled]="cargandoCatalogos() || guardando()" (selectionChange)="onMetodoPagoChange()">
               @for (metodo of metodosPago(); track metodo.id) {
                 <mat-option [value]="metodo.codigo">{{ metodo.nombre }}</mat-option>
               }
             </mat-select>
             @if (cargandoCatalogos()) { <mat-spinner matSuffix diameter="18"></mat-spinner> }
+            @if (!cargandoCatalogos() && !metodoSeleccionado()) { <mat-hint>Selecciona un método de pago.</mat-hint> }
           </mat-form-field>
 
           <mat-form-field appearance="outline">

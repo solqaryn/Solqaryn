@@ -576,14 +576,9 @@ export class FacturaPagosComponent implements OnInit {
   }
 
   private normalizarMetodoPago(): void {
-    const activos = this.metodosPago();
-    if (activos.length === 0) {
-      this.pago.metodoPago = '';
-      return;
-    }
-
-    const actual = this.metodoSeleccionado();
-    if (!actual) this.pago.metodoPago = activos[0].codigo;
+    // Ordenar el catálogo no equivale a elegir el método del operador.
+    // Si no hay selección vigente, el registro se mantiene bloqueado.
+    if (!this.metodoSeleccionado()) this.pago.metodoPago = '';
     this.onMetodoPagoChange();
   }
 
