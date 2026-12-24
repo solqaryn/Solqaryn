@@ -1,6 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
+import { take, defaultIfEmpty, finalize, defer } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -26,38 +29,38 @@ interface Publicacion {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (tenant.contextoVerificado() && puedeVer()) {
-      <section class="card" aria-labelledby="registro-tienda-titulo" [attr.aria-busy]="ocupado()">
+      <section class="card" aria-labelledby="registro-tienda-titulo" [attr.aria-busy]="bloqueado()">
         <h2 id="registro-tienda-titulo">Publicación de la tienda</h2>
         @if (error()) {
           <p role="alert">{{ error() }}</p>
-          @if (!registro()) { <button type="button" (click)="recargar()" [disabled]="ocupado()">Recargar</button> }
+          @if (!registro()) { <button type="button" (click)="recargar()" [disabled]="bloqueado()">Recargar</button> }
         }
         @if (mensaje()) { <p role="status">{{ mensaje() }}</p> }
         @if (registro(); as r) {
-          <form (ngSubmit)="guardar()" [class.bloqueado]="ocupado()">
+          <form (ngSubmit)="guardar()" [class.bloqueado]="bloqueado()">
             <label>Identificador de la tienda
               <input name="slug" [(ngModel)]="slug" autocomplete="off" minlength="3" maxlength="63" required
-                [disabled]="ocupado() || soloLectura()">
+                [disabled]="bloqueado() || soloLectura()">
             </label>
             <label class="opcion"><input type="checkbox" name="publicada" [(ngModel)]="publicada"
-                [disabled]="ocupado() || soloLectura()"> Publicar tienda</label>
+                [disabled]="bloqueado() || soloLectura()"> Publicar tienda</label>
             <label class="opcion"><input type="checkbox" name="subdominio" [(ngModel)]="subdominio"
-                [disabled]="ocupado() || soloLectura()"> Habilitar subdominio</label>
+                [disabled]="bloqueado() || soloLectura()"> Habilitar subdominio</label>
             <label>Dominio propio
               <input name="dominio" [(ngModel)]="dominio" autocomplete="off" autocapitalize="none"
-                spellcheck="false" maxlength="254" placeholder="ejemplo.com" [disabled]="ocupado() || soloLectura()">
+                spellcheck="false" maxlength="254" placeholder="ejemplo.com" [disabled]="bloqueado() || soloLectura()">
             </label>
             <label>Dirección principal
-              <select name="principal" [(ngModel)]="principal" [disabled]="ocupado() || soloLectura()">
+              <select name="principal" [(ngModel)]="principal" [disabled]="bloqueado() || soloLectura()">
                 <option value="slug">Identificador en SOLQARYN</option>
                 <option value="subdominio" [disabled]="!subdominio">Subdominio</option>
                 <option value="dominio" [disabled]="r.estadoDominio !== 'verificado' || dominio.trim() !== r.dominioPropio">Dominio propio</option>
               </select>
             </label>
             <div class="acciones">
-              @if (!soloLectura()) { <button type="submit" [disabled]="ocupado()">Guardar registro</button> }
+              @if (!soloLectura()) { <button type="submit" [disabled]="bloqueado()">Guardar registro</button> }
               @if (r.dominioPropio && !soloLectura()) {
-                <button type="button" (click)="verificar()" [disabled]="ocupado() || dominio.trim() !== r.dominioPropio">Verificar dominio guardado</button>
+                <button type="button" (click)="verificar()" [disabled]="bloqueado() || dominio.trim() !== r.dominioPropio">Verificar dominio guardado</button>
               }
             </div>
           </form>
@@ -70,7 +73,7 @@ interface Publicacion {
                 <dt>Valor</dt><dd><code>{{ r.desafioValor }}</code></dd></dl>
             }
           }
-        } @else if (ocupado()) { <p role="status">Cargando registro…</p> }
+        } @else if (bloqueado()) { <p role="status">Cargando registro…</p> }
       </section>
     }
   `,
@@ -89,6 +92,9 @@ export class TiendaPublicacionCardComponent {
   private readonly destroy = inject(DestroyRef);
   readonly registro = signal<Publicacion | null>(null);
   readonly ocupado = signal(false);
+  readonly confirmando = signal(false);
+  readonly bloqueado = computed(() => this.ocupado() || this.confirmando());
+  private readonly alerts = inject(AppAlertService);
   readonly error = signal('');
   readonly mensaje = signal('');
   private readonly permisos = inject(PermisosRuntimeService);
@@ -128,28 +134,55 @@ export class TiendaPublicacionCardComponent {
     });
   }
 
-  recargar(): void { this.operar('GET'); }
-  guardar(): void { this.operar('PUT'); }
-  verificar(): void { this.operar('POST'); }
+  recargar(): void { if (!this.confirmando()) void this.operar('GET'); }
+  guardar(): Promise<void> { return this.confirmarOperacion('PUT'); }
+  verificar(): Promise<void> { return this.confirmarOperacion('POST'); }
 
-  private operar(metodo: 'GET' | 'PUT' | 'POST'): void {
+  private async confirmarOperacion(metodo: 'PUT' | 'POST'): Promise<void> {
+    const ctx = this.tenant.contextoVerificado(), r = this.registro();
+    const intento = this.secuencia;
+    if (!ctx || !r || this.bloqueado() || this.soloLectura()) return;
+    const borrador = () => JSON.stringify([this.slug, this.publicada, this.subdominio, this.dominio, this.principal]);
+    const inicial = borrador();
+    if (metodo === 'POST' && (!r.dominioPropio || this.dominio.trim() !== r.dominioPropio)) return;
+    const resultado = await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.vigente(intento, ctx) ? ctx : null,
+      permisoVigente: () => this.puedeVer() && !this.soloLectura(),
+      datosVigentes: () => !this.ocupado() && this.registro() === r && inicial === borrador(),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('guardar', 'Publicación web de la empresa activa',
+        metodo === 'POST' ? 'El servidor verificará la titularidad, DNS y HTTPS del dominio guardado. No cambiará los registros DNS.'
+        : 'Se guardará la dirección principal y el estado de publicación seleccionado para esta empresa.')),
+      aceptar: valor => valor === true,
+      ejecutar: () => this.operar(metodo)
+    });
+    if (resultado.estado === 'error-confirmacion' && this.vigente(intento, ctx))
+      this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+  }
+
+  private operar(metodo: 'GET' | 'PUT' | 'POST'): Promise<void> {
     const ctx = this.tenant.contextoVerificado();
     const r = this.registro();
-    if (!ctx || this.ocupado() || (metodo !== 'GET' && (!r || this.soloLectura()))) return;
-    if (metodo === 'POST' && (!r?.dominioPropio || this.dominio.trim() !== r.dominioPropio)) return;
+    if (!ctx || !this.puedeVer() || this.ocupado() || (metodo !== 'GET' && (!r || this.soloLectura()))) return Promise.resolve();
+    if (metodo === 'POST' && (!r?.dominioPropio || this.dominio.trim() !== r.dominioPropio)) return Promise.resolve();
     const intento = ++this.secuencia;
     this.ocupado.set(true);
     this.error.set('');
     this.mensaje.set('');
     const url = this.url(ctx.empresaId);
-    const req = metodo === 'GET' ? this.http.get<ApiResponse<Publicacion>>(url)
+    const req = () => metodo === 'GET' ? this.http.get<ApiResponse<Publicacion>>(url)
       : metodo === 'POST' ? this.http.post<ApiResponse<Publicacion>>(url + '/verificar', { version: r?.version })
       : this.http.put<ApiResponse<Publicacion>>(url, { slug: this.slug, publicada: this.publicada,
           subdominioHabilitado: this.subdominio, dominioPropio: this.dominio.trim() || null,
           principal: this.principal, version: r?.version });
-    req.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    return new Promise<void>(resolve => defer(req).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroy), finalize(resolve)).subscribe({
       next: resp => {
-        if (!this.vigente(intento, ctx) || !this.aceptar(resp)) return;
+        if (!this.vigente(intento, ctx)) return;
+        if (!resp || !this.aceptar(resp)) {
+          if (metodo !== 'GET') this.registro.set(null);
+          this.fallo('No se pudo confirmar el resultado. Recarga antes de volver a operar.');
+          return;
+        }
         this.mensaje.set(metodo === 'PUT' ? 'Registro guardado.' : metodo === 'POST'
           ? resp.data?.estadoDominio === 'verificado' ? 'Dominio verificado.' : 'El dominio sigue pendiente de verificación.'
           : '');
@@ -157,18 +190,18 @@ export class TiendaPublicacionCardComponent {
       error: err => {
         if (!this.vigente(intento, ctx)) return;
         if (err.status === 403) this.edicionDenegada.set(true);
-        if (err.status === 409) {
+        if (err.status === 409 || metodo !== 'GET' && (err.status === 0 || err.status >= 500)) {
           this.registro.set(null);
-          this.fallo('La dirección no está disponible o el registro cambió. Recarga antes de guardar.');
+          this.fallo('No se confirmó el estado del registro. Recarga antes de guardar.');
         } else this.fallo(err.status === 403 ? 'Tu rol no puede modificar la publicación.'
           : err.error?.message || 'No se pudo completar la operación.');
       }
-    });
+    }));
   }
 
   private url(empresa: number): string { return `${environment.apiUrl}/empresa-configuracion/tenant/${empresa}/tienda-publicada`; }
   private vigente(intento: number, ctx: ReturnType<TenantContextService['contextoVerificado']>): boolean {
-    return intento === this.secuencia && this.tenant.contextoVerificado() === ctx;
+    return !this.destroy.destroyed && intento === this.secuencia && this.tenant.contextoVerificado() === ctx && this.puedeVer();
   }
   private aceptar(resp: ApiResponse<Publicacion>): boolean {
     const r = resp.data;

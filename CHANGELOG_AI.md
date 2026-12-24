@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-03A2, publicación, automatización y empresas (candidato)
+
+- UX-03A1 aprobó las 60 pruebas unitarias y el ensayo autenticado de Chromium con MySQL descartable (51640771126); configuración, plantilla, perfil y descarte fueron acreditados por el flujo real. No se acreditó transporte externo de medios.
+- Publicación de empresa: guardar registro y verificar dominio requieren aceptación previa, contexto y versión vigentes; el ensayo físico rechaza la verificación antes de enviar cualquier solicitud DNS. Automatización global y administración de empresas conservan autoridad de plataforma y verifican sesión, permiso y borrador; ninguna solicitud HTTP se construye antes de la aceptación. Crear, editar y descartar se distinguen de activar/desactivar (UX-04).
+- 27/27 pruebas locales y compilación satisfactoria. Se prepara validación Chromium/API/MySQL local descartable, sin publicación abierta, DNS real, mensajes ni medios externos. No hay migración ni despliegue; UX-03 continúa abierto.
+
 ## 2026-12-24 Honduras — QA UX-03A, confirmaciones de configuración y perfil (candidato)
 
 - Configuración global, empresarial, logotipos, plantillas, perfil y descarte de descuentos: aceptación explícita, autoridad y borrador comprobados, una solicitud diferida por acción. Se conserva el permiso del servidor, versión empresarial y recuperación ante respuesta incierta. Los diálogos no contienen contraseñas ni datos privados.

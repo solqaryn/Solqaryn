@@ -1,4 +1,5 @@
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { FormBuilder } from '@angular/forms';
 import { signal } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
@@ -14,16 +15,18 @@ describe('N6.1.E Empresa administration UX', () => {
   const generacionSesion = signal(1);
   const caps = { ver: true, crear: true, editar: true, activar: true, desactivar: true };
   const snackBar = { open: vi.fn() };
+  const alerts = { confirmar: vi.fn() };
 
   beforeEach(() => {
-    vi.clearAllMocks(); generacionSesion.set(1);
+    vi.clearAllMocks(); generacionSesion.set(1);alerts.confirmar.mockResolvedValue(true);
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
       providers: [
         FormBuilder,
         { provide: AuthService, useValue: { generacionSesion } },
         { provide: PermisosRuntimeService, useValue: permisos },
-        { provide: MatSnackBar, useValue: snackBar }
+        { provide: MatSnackBar, useValue: snackBar },
+        { provide: AppAlertService, useValue: alerts }
       ]
     });
     httpMock = TestBed.inject(HttpTestingController);
@@ -83,10 +86,10 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(component.loading()).toBe(false);
   });
 
-  it('rejects a whitespace-only company name without sending a write', () => {
+  it('rejects a whitespace-only company name without sending a write', async () => {
     const component = createComponent();
     cargarValida(component, []);
-    component.nueva();
+    await component.nueva();
     component.form.setValue({ nombre: '   ' });
     component.guardar();
 
@@ -121,12 +124,12 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(c.empresas()).toEqual([]); expect(c.formVisible()).toBe(false);
   });
 
-  it('no confunde permiso Crear con Editar o Desactivar', () => {
+  it('no confunde permiso Crear con Editar o Desactivar', async () => {
     const c = createComponent(); c.capacidades = { ...caps, editar: false, desactivar: false };
     cargarValida(c); c.editar(fila()); c.cambiarActivo(fila(), false);
     expect(c.formVisible()).toBe(false);
     httpMock.expectNone(r => r.method !== 'GET' && r.url.startsWith(endpoint));
-    c.nueva(); expect(c.formVisible()).toBe(true);
+    await c.nueva(); expect(c.formVisible()).toBe(true);
   });
 
   it('rechaza un sobre fallido y no habilita operaciones con datos no verificados', () => {
@@ -147,11 +150,12 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(c.detalle()).toBeNull();
   });
 
-  it('serializa escrituras, exige respuesta exacta y bloquea un reintento incierto', () => {
+  it('serializa escrituras, exige respuesta exacta y bloquea un reintento incierto', async () => {
     const c = createComponent(); cargarValida(c);
-    c.nueva(); c.form.setValue({ nombre: 'Nueva' }); c.guardar(); c.guardar(); c.cambiarActivo(fila(), false);
+    await c.nueva(); c.form.setValue({ nombre: 'Nueva' }); const op=c.guardar(); c.guardar(); c.cambiarActivo(fila(), false);
+    await Promise.resolve();
     const request = httpMock.expectOne(endpoint);
-    request.flush({ ...ok(fila(8,true,'Nueva')), success: false });
+    request.flush({ ...ok(fila(8,true,'Nueva')), success: false }); await op;
     expect(snackBar.open).not.toHaveBeenCalled();
     expect(c.directorioVerificado()).toBe(false);
     c.guardar(); c.cambiarActivo(fila(), false);
@@ -159,12 +163,12 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(c.error()).toContain('Actualiza el directorio');
   });
 
-  it('descarta la respuesta de escritura si la capacidad se revoca mientras está pendiente', () => {
+  it('descarta la respuesta de escritura si la capacidad se revoca mientras está pendiente', async () => {
     const c = createComponent(); cargarValida(c);
-    c.editar(fila()); c.form.setValue({ nombre: 'Actualizada' }); c.guardar();
+    await c.editar(fila()); c.form.setValue({ nombre: 'Actualizada' }); const op=c.guardar(); await Promise.resolve();
     const request = httpMock.expectOne(endpoint+'/7');
     c.capacidades = { ...caps, ver: false };
-    request.flush(ok(fila(7,true,'Actualizada')));
+    request.flush(ok(fila(7,true,'Actualizada'))); await op;
     expect(snackBar.open).not.toHaveBeenCalled(); expect(c.empresas()).toEqual([]);
     expect(c.saving()).toBe(false); expect(c.formVisible()).toBe(false);
   });
@@ -186,6 +190,23 @@ describe('N6.1.E Empresa administration UX', () => {
     httpMock.expectNone(endpoint+'/8/desactivar');
     expect(c.empresas().map(item=>item.id)).toEqual([8]);
     expect(c.operandoId()).toBeNull();
+  });
+
+  it('rechaza abrir creación/edición, guardar y cancelar sin escritura o pérdida de borrador',async()=>{
+    const c=createComponent();cargarValida(c);
+    alerts.confirmar.mockResolvedValue(false);
+    await c.nueva();await c.editar(fila());expect(c.formVisible()).toBe(false);
+    alerts.confirmar.mockResolvedValue(true);await c.editar(fila());
+    c.form.setValue({nombre:'Borrador QA'});alerts.confirmar.mockResolvedValue(false);
+    await c.guardar();await c.cancelarEdicion();
+    expect(c.formVisible()).toBe(true);expect(c.form.controls.nombre.value).toBe('Borrador QA');
+    httpMock.expectNone(r=>r.method!=='GET');
+  });
+  it('no envía cambios si se revoca la sesión durante la confirmación',async()=>{
+    const c=createComponent();cargarValida(c);await c.editar(fila());
+    let aceptar!:(v:boolean)=>void;alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const op=c.guardar();generacionSesion.set(2);aceptar(true);await op;
+    httpMock.expectNone(r=>r.method!=='GET');
   });
 
 });

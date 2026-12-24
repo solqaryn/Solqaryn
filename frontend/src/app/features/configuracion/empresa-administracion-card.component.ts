@@ -10,7 +10,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { defaultIfEmpty, finalize } from 'rxjs';
+import { defaultIfEmpty, defer, finalize, take } from 'rxjs';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '../../../environments/environment';
@@ -131,7 +133,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
               @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
               {{ editingId() ? 'Guardar cambios' : 'Crear empresa' }}
             </button>
-            <button mat-button type="button" (click)="cancelarEdicion()" [disabled]="saving()">Cancelar</button>
+            <button mat-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()">Cancelar</button>
           </div>
         </form>
       }
@@ -206,12 +208,14 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   readonly directorioVerificado = computed(() => this.puedeVer() && this.lecturaValida());
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly confirmando = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly error = signal<string | null>(null);
   readonly estado = signal<EstadoFiltro>('todas');
   readonly editingId = signal<number | null>(null);
   readonly formVisible = signal(false);
   readonly operandoId = signal<number | null>(null);
-  readonly ocupada = computed(() => this.saving() || this.operandoId() !== null);
+  readonly ocupada = computed(() => this.confirmando() || this.saving() || this.operandoId() !== null);
   readonly form = this.fb.group({ nombre: ['', [Validators.required, Validators.maxLength(200), this.noWhitespaceValidator]] });
 
   private readonly vigilarSesion = effect(() => {
@@ -236,7 +240,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   }
 
   private vigente(revision: number): boolean {
-    return revision === this.revision && this.puedeVer();
+    return !this.destroyRef.destroyed && revision === this.revision && this.puedeVer();
   }
 
   private valida(item: EmpresaRaiz | null | undefined): item is EmpresaRaiz {
@@ -302,16 +306,40 @@ export class EmpresaAdministracionCardComponent implements OnInit {
 
   cerrarDetalle(): void { ++this.detalleRequestId; this.detalleActual.set(null); }
 
-  nueva(): void {
-    if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
-    this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true);
+  private async confirmarEdicion(accion: AccionConfirmacion, detalle: string, permiso: () => boolean,
+      ejecutar: () => Promise<void>, adicional: () => boolean = () => true): Promise<void> {
+    const revision = this.revision, sesion = this.grantSesion(), id = this.editingId(), visible = this.formVisible();
+    const borrador = this.form.controls.nombre.value;
+    const resultado = await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.vigente(revision) && sesion === this.grantSesion() ? sesion : null,
+      permisoVigente: () => this.directorioVerificado() && permiso(),
+      datosVigentes: () => !this.loading() && !this.saving() && this.operandoId() === null &&
+        id === this.editingId() && visible === this.formVisible() && borrador === this.form.controls.nombre.value && adicional(),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Administración de empresas de la plataforma', detalle)),
+      aceptar: valor => valor === true,
+      ejecutar
+    });
+    if (resultado.estado === 'error-confirmacion' && this.vigente(revision))
+      this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
   }
 
-  editar(empresa: EmpresaRaiz): void {
+  nueva(): Promise<void> | void {
+    if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
+    return this.confirmarEdicion('abrirAlta', 'Se abrirá un nuevo formulario. Se descartará cualquier borrador anterior sin guardar.',
+      () => this.puedeCrear(), async () => {
+        this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true);
+      });
+  }
+
+  editar(empresa: EmpresaRaiz): Promise<void> | void {
     if (!this.puedeEditar() || !this.directorioVerificado() || this.ocupada()) return;
     const actual = this.empresas().find(item => item.id === empresa.id);
     if (!actual) return;
-    this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre }); this.formVisible.set(true);
+    return this.confirmarEdicion('editar', 'Se abrirá la empresa seleccionada. Se descartará cualquier borrador anterior sin guardar.',
+      () => this.puedeEditar(), async () => {
+        this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre }); this.formVisible.set(true);
+      }, () => this.empresas().includes(actual));
   }
 
   private resetEditor(): void {
@@ -319,40 +347,51 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     this.form.reset({ nombre: '' }); this.form.enable({ emitEvent: false });
   }
 
-  cancelarEdicion(): void { if (!this.ocupada()) this.resetEditor(); }
+  cancelarEdicion(): Promise<void> | void {
+    if (this.ocupada() || !this.formVisible()) return;
+    return this.confirmarEdicion('cancelar', 'Se descartará solo el borrador. No se eliminará ni desactivará ninguna empresa.',
+      () => this.editingId() === null ? this.puedeCrear() : this.puedeEditar(), async () => this.resetEditor());
+  }
 
   private recuperacion(message: string): void {
     this.lecturaValida.set(false); this.filas.set([]); this.cerrarDetalle(); this.resetEditor();
     this.error.set(message + ' Actualiza el directorio antes de volver a operar.');
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     const id = this.editingId();
     if (!this.directorioVerificado() || !this.formVisible() || this.ocupada() ||
         (id === null ? !this.puedeCrear() : !this.puedeEditar() || !this.empresas().some(item => item.id === id))) return;
     const nombre = this.form.controls.nombre.value?.trim() ?? '';
     if (!nombre || this.form.invalid) { this.form.controls.nombre.markAsTouched(); return; }
     const revision = this.revision;
-    const autorizada = () => this.vigente(revision) && (id === null ? this.puedeCrear() : this.puedeEditar());
-    this.saving.set(true); this.form.disable({ emitEvent: false }); this.error.set(null); this.cerrarDetalle();
-    const request = id === null
-      ? this.http.post<ApiResponse<EmpresaRaiz>>(this.apiUrl, { nombre })
-      : this.http.put<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}`, { nombre });
-    request.pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
-      finalize(() => { if (autorizada()) { this.saving.set(false); this.form.enable({ emitEvent: false }); } })
-    ).subscribe({
-      next: res => {
-        if (!autorizada()) return;
-        if (res?.success !== true || !this.valida(res.data) || res.data.nombre !== nombre ||
-            (id !== null && res.data.id !== id) || (id === null && this.empresas().some(item => item.id === res.data.id))) {
-          this.recuperacion(res?.message || 'No se pudo acreditar el guardado.'); return;
-        }
-        this.saving.set(false); this.resetEditor();
-        this.snackBar.open(id === null ? 'Empresa creada.' : 'Empresa actualizada.', 'Cerrar', { duration: 3500 });
-        this.cargar();
-      },
-      error: err => { if (autorizada()) this.recuperacion(err.error?.message ?? 'No se pudo acreditar el guardado.'); }
-    });
+    const permiso = () => id === null ? this.puedeCrear() : this.puedeEditar();
+    const autorizada = () => this.vigente(revision) && permiso();
+    let guardado = false;
+    await this.confirmarEdicion(id === null ? 'crear' : 'guardar',
+      id === null ? 'Se creará una empresa raíz en la plataforma.' : 'Se guardará el nombre de la empresa seleccionada.',
+      permiso, () => new Promise<void>(resolve => {
+          this.saving.set(true); this.form.disable({ emitEvent: false }); this.error.set(null); this.cerrarDetalle();
+          const request = () => id === null
+            ? this.http.post<ApiResponse<EmpresaRaiz>>(this.apiUrl, { nombre })
+            : this.http.put<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}`, { nombre });
+          defer(request).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+            finalize(() => { if (autorizada()) { this.saving.set(false); this.form.enable({ emitEvent: false }); } resolve(); })
+          ).subscribe({
+            next: res => {
+              if (!autorizada()) return;
+              if (res?.success !== true || !this.valida(res.data) || res.data.nombre !== nombre ||
+                  (id !== null && res.data.id !== id) || (id === null && this.empresas().some(item => item.id === res.data.id))) {
+                this.recuperacion(res?.message || 'No se pudo acreditar el guardado.'); return;
+              }
+              this.saving.set(false); this.resetEditor();
+              this.snackBar.open(id === null ? 'Empresa creada.' : 'Empresa actualizada.', 'Cerrar', { duration: 3500 });
+              guardado = true;
+            },
+            error: err => { if (autorizada()) this.recuperacion(err.error?.message ?? 'No se pudo acreditar el guardado.'); }
+          });
+      }), () => this.form.valid && (id === null || this.empresas().some(item => item.id === id)));
+    if (guardado && autorizada()) this.cargar();
   }
 
   cambiarActivo(empresa: EmpresaRaiz, activa: boolean): void {

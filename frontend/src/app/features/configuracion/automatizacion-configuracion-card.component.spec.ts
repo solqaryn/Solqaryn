@@ -1,4 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { AuthService } from '../../core/auth/auth.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY, of, Subject } from 'rxjs';
@@ -13,16 +16,21 @@ describe('QA lote 30: automatización global y autorización de plataforma', () 
   };
   const api = { getConfiguracion: vi.fn(), updateConfiguracion: vi.fn() };
   const snack = { open: vi.fn() };
+  const alerts={confirmar:vi.fn()};
+  const sesion=signal(0);
   const ok = { success: true, data, message: '', errors: [] };
 
   beforeEach(() => {
     vi.resetAllMocks();
+    sesion.set(0);alerts.confirmar.mockResolvedValue(true);
     api.getConfiguracion.mockReturnValue(of(ok));
     api.updateConfiguracion.mockReturnValue(of(ok));
     TestBed.configureTestingModule({ providers: [
       FormBuilder,
       { provide: AutomatizacionService, useValue: api },
-      { provide: MatSnackBar, useValue: snack }
+      { provide: MatSnackBar, useValue: snack },
+      { provide: AppAlertService, useValue: alerts },
+      { provide: AuthService, useValue: { generacionSesion:sesion, isAuthenticated:()=>true } }
     ] });
   });
 
@@ -38,10 +46,10 @@ describe('QA lote 30: automatización global y autorización de plataforma', () 
     expect(api.updateConfiguracion).not.toHaveBeenCalled();
   });
 
-  it('permite edición explícita de plataforma después de una lectura válida', () => {
+  it('permite edición explícita de plataforma después de una lectura válida', async () => {
     const c = create(true);
     expect(c.form.enabled).toBe(true);
-    c.guardar();
+    await c.guardar();
     expect(api.updateConfiguracion).toHaveBeenCalledTimes(1);
     expect(snack.open).toHaveBeenCalledTimes(1);
   });
@@ -66,15 +74,29 @@ describe('QA lote 30: automatización global y autorización de plataforma', () 
     expect(c.form.enabled).toBe(true);
   });
 
-  it('evita doble escritura y no anuncia éxito si la capacidad desaparece', () => {
+  it('evita doble escritura y no anuncia éxito si la capacidad desaparece', async () => {
     const pending = new Subject<typeof ok>();
     api.updateConfiguracion.mockReturnValueOnce(pending);
     const c = create(true);
-    c.guardar(); c.guardar();
+    const op=c.guardar(); c.guardar();
+    expect(api.updateConfiguracion).not.toHaveBeenCalled();
+    await Promise.resolve();
     expect(api.updateConfiguracion).toHaveBeenCalledTimes(1);
     c.edicionAutorizada = false;
-    pending.next(ok); pending.complete();
+    pending.next(ok); pending.complete(); await op;
     expect(snack.open).not.toHaveBeenCalled();
     expect(c.form.disabled).toBe(true);
   });
+  it('rechaza sin enviar cambios y conserva el borrador',async()=>{
+    const c=create(true);c.form.controls.limiteSugerencias.setValue(25);
+    alerts.confirmar.mockResolvedValue(false);await c.guardar();
+    expect(api.updateConfiguracion).not.toHaveBeenCalled();expect(c.form.controls.limiteSugerencias.value).toBe(25);
+  });
+  it('rechaza la aceptación tardía si se cambió de sesión',async()=>{
+    const c=create(true);let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const op=c.guardar();sesion.set(1);aceptar(true);await op;
+    expect(api.updateConfiguracion).not.toHaveBeenCalled();
+  });
+
 });

@@ -9,7 +9,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AutomatizacionService } from '../../services/automatizacion.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { defaultIfEmpty } from 'rxjs';
+import { defaultIfEmpty, defer, finalize, take } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.model';
 
 @Component({
@@ -42,7 +45,7 @@ import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.mo
           @if (!puedeEditar()) { <p class="readonly"><mat-icon>info</mat-icon> Necesitas autorización de plataforma para modificar estos valores globales.</p> }
           @if (error()) { <p class="error">{{ error() }}</p> }
           @if (puedeEditar()) {
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">
+            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando()">
               @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>automation</mat-icon> }
               Guardar automatización
             </button>
@@ -61,13 +64,19 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly loading = signal(true);
   readonly saving = signal(false);
+  readonly confirmando = signal(false);
+  private readonly auth = inject(AuthService);
+  private readonly alerts = inject(AppAlertService);
+  private readonly sesionAutorizada = signal<number | null>(null);
+  private revision = 0;
   readonly error = signal<string | null>(null);
   readonly version = signal('');
   private readonly autorizada = signal(false);
   readonly cargada = signal(false);
-  readonly puedeEditar = computed(() => this.autorizada() && this.cargada());
+  readonly puedeEditar = computed(() => this.autorizada() && this.cargada() && this.auth.isAuthenticated() && this.sesionAutorizada() === this.auth.generacionSesion());
 
   @Input() set edicionAutorizada(value: boolean) {
+    this.sesionAutorizada.set(value === true ? this.auth.generacionSesion() : null);
     this.autorizada.set(value === true);
     this.sincronizarFormulario();
   }
@@ -103,11 +112,14 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
   }
 
   cargar(): void {
-    if (this.saving()) return;
+    if (this.saving() || this.confirmando()) return;
+    const sesion = this.auth.generacionSesion(), revision = ++this.revision;
+    const vigente = () => !this.destroyRef.destroyed && this.auth.isAuthenticated() && sesion === this.auth.generacionSesion() && revision === this.revision;
     this.cargada.set(false); this.loading.set(true); this.error.set(null); this.version.set('');
     this.sincronizarFormulario();
     this.service.getConfiguracion().pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
+        if (!vigente()) return;
         if (res?.success === true && this.valida(res.data)) {
           this.form.patchValue(res.data, { emitEvent: false });
           this.version.set(res.data.versionReglas);
@@ -116,38 +128,53 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
         this.loading.set(false); this.sincronizarFormulario();
       },
       error: (err) => {
+        if (!vigente()) return;
         this.error.set(err.error?.message ?? 'No se pudo cargar la automatización.');
         this.loading.set(false); this.sincronizarFormulario();
       }
     });
   }
 
-  guardar(): void {
-    if (!this.puedeEditar() || this.loading() || this.form.invalid || this.saving()) return;
-    this.saving.set(true); this.error.set(null);
-    const v = this.form.getRawValue();
-    this.sincronizarFormulario();
-    this.service.updateConfiguracion({
-      diasBorradorVentaAlerta: Number(v.diasBorradorVentaAlerta), diasBorradorCompraAlerta: Number(v.diasBorradorCompraAlerta),
-      diasCargaPendienteAlerta: Number(v.diasCargaPendienteAlerta), diasMovimientoFinancieroPendienteAlerta: Number(v.diasMovimientoFinancieroPendienteAlerta),
-      limiteSugerencias: Number(v.limiteSugerencias), limiteAutocompletado: Number(v.limiteAutocompletado), mostrarRecordatoriosDashboard: !!v.mostrarRecordatoriosDashboard
-    }).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res) => {
-        this.saving.set(false);
-        if (this.puedeEditar() && res?.success === true && this.valida(res.data)) {
-          this.form.patchValue(res.data, { emitEvent: false });
-          this.version.set(res.data.versionReglas);
-          this.snackBar.open('Automatización transversal actualizada.', 'Cerrar', { duration: 3500 });
-        } else {
-          this.cargada.set(false);
-          this.error.set(res?.message || 'No se pudo acreditar el guardado. Recarga la configuración.');
-        }
-        this.sincronizarFormulario();
-      },
-      error: (err) => {
-        this.error.set(err.error?.message ?? 'No se pudo guardar la automatización.');
-        this.saving.set(false); this.cargada.set(false); this.sincronizarFormulario();
-      }
+  async guardar(): Promise<void> {
+    if (!this.puedeEditar() || this.loading() || this.form.invalid || this.saving() || this.confirmando()) return;
+    const v = this.form.getRawValue(), revision = this.revision, sesion = this.auth.generacionSesion();
+    const borrador = JSON.stringify(v);
+    const vigente = () => !this.destroyRef.destroyed && this.auth.isAuthenticated() && sesion === this.auth.generacionSesion() && revision === this.revision;
+    const resultado = await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => vigente() ? sesion : null,
+      permisoVigente: () => this.puedeEditar(),
+      datosVigentes: () => !this.loading() && !this.saving() && this.form.valid && borrador === JSON.stringify(this.form.getRawValue()),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('guardar', 'Automatización global de plataforma', 'Se modificarán los umbrales globales de recordatorios y sugerencias. No se ejecutarán movimientos comerciales.')),
+      aceptar: valor => valor === true,
+      ejecutar: () => new Promise<void>(resolve => {
+          this.saving.set(true); this.error.set(null);
+          this.sincronizarFormulario();
+          defer(() => this.service.updateConfiguracion({
+            diasBorradorVentaAlerta: Number(v.diasBorradorVentaAlerta), diasBorradorCompraAlerta: Number(v.diasBorradorCompraAlerta),
+            diasCargaPendienteAlerta: Number(v.diasCargaPendienteAlerta), diasMovimientoFinancieroPendienteAlerta: Number(v.diasMovimientoFinancieroPendienteAlerta),
+            limiteSugerencias: Number(v.limiteSugerencias), limiteAutocompletado: Number(v.limiteAutocompletado), mostrarRecordatoriosDashboard: !!v.mostrarRecordatoriosDashboard
+          })).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef), finalize(resolve)).subscribe({
+            next: (res) => {
+              this.saving.set(false);
+              if (!vigente()) { this.cargada.set(false); this.sincronizarFormulario(); return; }
+              if (this.puedeEditar() && res?.success === true && this.valida(res.data)) {
+                this.form.patchValue(res.data, { emitEvent: false });
+                this.version.set(res.data.versionReglas);
+                this.snackBar.open('Automatización transversal actualizada.', 'Cerrar', { duration: 3500 });
+              } else {
+                this.cargada.set(false);
+                this.error.set(res?.message || 'No se pudo acreditar el guardado. Recarga la configuración.');
+              }
+              this.sincronizarFormulario();
+            },
+            error: (err) => {
+              if (vigente()) this.error.set(err.error?.message ?? 'No se pudo guardar la automatización. Recarga antes de reintentar.');
+              this.saving.set(false); this.cargada.set(false); this.sincronizarFormulario();
+            }
+          });
+      })
     });
+    if (resultado.estado === 'error-confirmacion' && vigente()) this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
   }
 }
