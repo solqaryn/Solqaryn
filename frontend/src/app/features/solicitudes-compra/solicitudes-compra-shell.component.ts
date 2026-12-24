@@ -1,3 +1,4 @@
+import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
@@ -54,6 +55,7 @@ interface LineaEditorSolicitudCompra {
   styleUrl: './solicitudes-compra-shell.component.scss'
 })
 export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
+  readonly apertura = crearAperturaRutaInstitucional('Compras');
   readonly solicitudes = signal<SolicitudCompra[]>([]);
   readonly proveedores = signal<Proveedor[]>([]);
   readonly productos = signal<Producto[]>([]);
@@ -169,7 +171,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   operacionEnCurso(): boolean {
-    return !this.contextoVigente() || this.guardando() || this.accionando() || this.confirmando();
+    return !this.contextoVigente() || this.guardando() || this.accionando() || this.confirmando() || this.apertura.pendiente();
   }
 
   private solicitudValida(solicitud: SolicitudCompra | null | undefined): solicitud is SolicitudCompra {
@@ -195,9 +197,9 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
-  abrirNueva(): void {
-    if (this.operacionEnCurso() || !this.puede('Crear')) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { modo: 'nueva', detalle: null } });
+  async abrirNueva(): Promise<void> {
+    await this.apertura.abrir('Crear',()=>!this.guardando()&&!this.accionando()&&!this.confirmando()&&this.puede('Crear')&&!this.modoFormulario(),
+      ()=>this.router.navigate([], { relativeTo:this.route,queryParams:{modo:'nueva',detalle:null} }));
   }
 
   abrirDetalle(id: number): void {
@@ -205,9 +207,10 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: id, modo: null } });
   }
 
-  abrirEdicion(id: number): void {
-    if (this.operacionEnCurso() || !idComercial(id) || !this.puede('Editar')) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: id, modo: 'editar' } });
+  async abrirEdicion(id: number): Promise<void> {
+    const actual=this.detalle()?.id===id?this.detalle():this.solicitudes().find(s=>s.id===id);
+    await this.apertura.abrir('Editar',()=>!this.guardando()&&!this.accionando()&&!this.confirmando()&&this.puede('Editar')&&!this.modoFormulario()&&idComercial(id)&&!!actual&&actual.estado==='Borrador'&&(this.detalle()===actual||this.solicitudes().includes(actual)),
+      ()=>this.router.navigate([], { relativeTo:this.route,queryParams:{detalle:id,modo:'editar'} }));
   }
 
   confirmarCambioIdentidad(): Promise<boolean> {

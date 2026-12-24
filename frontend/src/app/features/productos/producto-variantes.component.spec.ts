@@ -313,4 +313,15 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     expect(c.saving()).toBe(false);
     expect(c.form.controls.precio.value).toBe(24);
   });
+  it('confirma abrir inventario por variante vigente; rechazar no navega ni altera el borrador',async()=>{
+    const c=crearComponente(),router=TestBed.inject(Router);
+    c.form.controls.sku.setValue('Borrador');confirmar.mockResolvedValueOnce(false);await c.configurarExistencia(variante);
+    expect(router.navigate).not.toHaveBeenCalled();expect(c.form.controls.sku.value).toBe('Borrador');
+    let decidir!:(v:boolean)=>void;confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));
+    const pendiente=c.ajustarStock(variante);await c.configurarExistencia(variante);c.form.controls.sku.setValue('Cambio');decidir(true);await pendiente;
+    expect(router.navigate).not.toHaveBeenCalled();await c.ajustarStock(variante);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/inventario/ajustes/nuevo'],{queryParams:{productoId:9,productoVarianteId:12}});
+    expect(service.actualizarVariante).not.toHaveBeenCalled();expect(service.crearVariante).not.toHaveBeenCalled();
+  });
+
 });

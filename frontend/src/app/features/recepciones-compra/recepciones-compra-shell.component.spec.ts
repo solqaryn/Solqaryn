@@ -1,3 +1,7 @@
+import { TestBed } from '@angular/core/testing';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import type { RecepcionCompra } from '../../core/models/recepcion-compra.model';
@@ -17,8 +21,10 @@ describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
       puede: vi.fn((modulo: string, accion: string) => permisos.includes(`${modulo}:${accion}`))
     };
 
-    const component = new RecepcionesCompraShellComponent(service as any, router as any, runtime as any);
-    return { component, service, router, runtime };
+    const contexto={empresaId:1,usuarioId:2,rolId:3},confirmar=vi.fn().mockResolvedValue(true);
+    TestBed.configureTestingModule({providers:[{provide:TenantContextService,useValue:{contextoVerificado:()=>contexto}},{provide:PermisosRuntimeService,useValue:runtime},{provide:AppAlertService,useValue:{confirmar}}]});
+    const component = TestBed.runInInjectionContext(()=>new RecepcionesCompraShellComponent(service as any, router as any, runtime as any));
+    return { component, service, router, runtime, confirmar };
   }
 
   it('no consulta ni navega cuando falta Compras:Ver', () => {
@@ -209,6 +215,12 @@ describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
     expect(component.error()).toBe('');
     component.verDetalle(41);
     expect(router.navigate).toHaveBeenCalledWith(['/recepciones-compra', 41]);
+  });
+
+  it('confirma apertura explícita de recepción y no navega al rechazar',async()=>{
+    const {component,router,confirmar}=crear(['Compras:Ver','Compras:Crear']);component.ngOnInit();
+    confirmar.mockResolvedValueOnce(false);await component.nuevaRecepcion();expect(router.navigate).not.toHaveBeenCalled();
+    await component.nuevaRecepcion();expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/recepciones-compra/nueva']);
   });
 
 });

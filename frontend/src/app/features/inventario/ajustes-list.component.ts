@@ -1,3 +1,4 @@
+import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -48,7 +49,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
         </div>
         <div class="page-actions">
           @if (puedeCrear()) {
-            <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading()">
+            <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || apertura.pendiente()">
               <mat-icon>add</mat-icon>
               Nuevo ajuste
             </button>
@@ -412,6 +413,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
   `]
 })
 export class AjustesListComponent implements OnInit, OnDestroy {
+  readonly apertura = crearAperturaRutaInstitucional('Inventario');
   private readonly destroyRef = inject(DestroyRef);
   private readonly ctx = crearContextoListadoInventario('Inventario');
   private consulta?: Subscription;
@@ -531,18 +533,18 @@ export class AjustesListComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
-  nuevo(): void {
-    if (!this.puedeCrear() || this.loading() || this.error() || this.processingId() !== null || this.dialogAction() !== null || this.requiereReconsulta()) return;
-    void this.router.navigate(['/inventario/ajustes/nuevo']);
+  async nuevo(): Promise<void> {
+    await this.apertura.abrir('Crear',()=>this.puedeCrear()&&!this.loading()&&!this.error()&&this.processingId()===null&&this.dialogAction()===null&&!this.requiereReconsulta(),
+      ()=>this.router.navigate(['/inventario/ajustes/nuevo']));
   }
 
   ver(ajuste: AjusteInventario): void {
     if (this.ctx.vigente() && !this.loading() && !this.error() && this.processingId() === null && this.dialogAction() === null && !this.requiereReconsulta() && this.ajustes().some(x => x.id === ajuste.id)) void this.router.navigate(['/inventario/ajustes', ajuste.id]);
   }
 
-  editar(ajuste: AjusteInventario): void {
-    if (!this.puedeEditar() || this.loading() || this.error() || this.processingId() !== null || this.dialogAction() !== null || this.requiereReconsulta() || !this.ajustes().some(x => x.id === ajuste.id && x.estado === 'Borrador')) return;
-    void this.router.navigate(['/inventario/ajustes', ajuste.id, 'editar']);
+  async editar(ajuste: AjusteInventario): Promise<void> {
+    await this.apertura.abrir('Editar',()=>this.puedeEditar()&&!this.loading()&&!this.error()&&this.processingId()===null&&this.dialogAction()===null&&!this.requiereReconsulta()&&this.ajustes().includes(ajuste)&&ajuste.estado==='Borrador',
+      ()=>this.router.navigate(['/inventario/ajustes',ajuste.id,'editar']));
   }
 
   confirmar(ajuste: AjusteInventario): void {

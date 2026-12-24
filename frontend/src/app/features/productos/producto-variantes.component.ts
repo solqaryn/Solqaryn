@@ -1,3 +1,4 @@
+import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -6,7 +7,7 @@ import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consul
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -33,7 +34,7 @@ const MAX_IMAGENES_VARIANTE = 5;
   selector: 'app-producto-variantes',
   standalone: true,
   imports: [ConsultaRegistroDirective, MatDialogModule,
-    CommonModule, ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule,
+    CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTableModule,
     ProductoImagenComponent
   ],
@@ -43,6 +44,7 @@ const MAX_IMAGENES_VARIANTE = 5;
 })
 export class ProductoVariantesComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Productos');
+  private readonly aperturaInventario=crearAperturaRutaInstitucional('Inventario');
   private readonly router = inject(Router);
   readonly mutando = signal(false);
   private readonly fb = inject(FormBuilder);
@@ -437,20 +439,38 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   async ajustarStock(variante: ProductoVariante): Promise<void> {
+    await this.abrirEditorInventario(variante,'/inventario/ajustes/nuevo');
+  }
+
+  async configurarExistencia(variante: ProductoVariante): Promise<void> {
+    await this.abrirEditorInventario(variante,'/inventario/existencias/nueva');
+  }
+
+  private async abrirEditorInventario(variante: ProductoVariante, ruta: string): Promise<void> {
     if (!this.puedeAjustarVariante(variante) || this.operando()) return;
-    const id = this.productoId, revision = this.revision;
+    const id=this.productoId, revision=this.revision, edicion=this.editandoId(), datos=JSON.stringify(this.form.getRawValue()), galeria=this.imagenVariante();
     this.ajustandoId.set(variante.id);
     try {
-      const abierto = await this.router.navigate(['/inventario/ajustes/nuevo'], {
-        queryParams: { productoId: id, productoVarianteId: variante.id }
-      });
-      if (abierto) this.editor.cerrar(false);
-      else if (this.vigente(id, revision)) this.errorMessage.set('No se pudo abrir el ajuste de inventario.');
-    } catch {
-      if (this.vigente(id, revision)) this.errorMessage.set('No se pudo abrir el ajuste de inventario.');
+      const resultado=await this.aperturaInventario.abrir('Crear',()=>this.vigente(id,revision)&&
+        this.puedeAjustarVariante(variante)&&edicion===this.editandoId()&&datos===JSON.stringify(this.form.getRawValue())&&galeria===this.imagenVariante(),
+        ()=>this.router.navigate([ruta],{queryParams:{productoId:id,productoVarianteId:variante.id}}),
+        'Se abrirá el editor de inventario de esta variante. Los datos sin guardar del formulario actual se descartarán; los registrados se conservan.');
+      if(resultado.estado==='ejecutada'&&resultado.resultado===true)this.editor.cerrar(false);
+      else if(resultado.estado==='resultado-incierto'||(resultado.estado==='ejecutada'&&resultado.resultado!==true)){
+        if(this.vigente(id,revision))this.errorMessage.set('No se pudo abrir el editor de inventario.');
+      }
     } finally {
-      if (this.vigente(id, revision)) this.ajustandoId.set(null);
+      if(this.vigente(id,revision))this.ajustandoId.set(null);
     }
+  }
+
+  async volverProducto(): Promise<void> {
+    if(this.operando())return;
+    const id=this.productoId, revision=this.revision, datos=JSON.stringify(this.form.getRawValue()), editando=this.editandoId();
+    if(!this.vigente(id,revision)){await this.router.navigate(['/productos']);return;}
+    const aceptado=await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Volver al producto?',
+      detalle:'Se descartarán los datos sin guardar. Las variantes ya registradas se conservan.',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
+    if(aceptado&&this.vigente(id,revision)&&datos===JSON.stringify(this.form.getRawValue())&&editando===this.editandoId())await this.router.navigate(['/productos',id]);
   }
 
   private cargarAlmacenesIniciales(): void {

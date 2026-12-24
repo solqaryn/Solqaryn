@@ -1,3 +1,4 @@
+import { AperturaRutaInstitucionalDirective } from '../../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { descartarRutaInstitucional } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
@@ -29,7 +30,7 @@ const PANEL_STYLES = `
 @Component({
   selector: 'app-notas-credito-cliente-home',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, AperturaRutaInstitucionalDirective],
   template: `
     <section class="page">
       <div class="hero">
@@ -38,7 +39,7 @@ const PANEL_STYLES = `
           <p class="muted">Consulta una nota existente por su identificador o registra una nueva contra una factura autorizada.</p>
         </div>
         @if (permisos.puede('Ventas','Crear')) {
-          <a class="btn primary" routerLink="/notas-credito-cliente/nueva">Nueva nota</a>
+          <button type="button" class="btn primary" appAperturaRutaInstitucional="/notas-credito-cliente/nueva" moduloApertura="Ventas" accionApertura="Crear">Nueva nota</button>
         }
       </div>
       <div class="card">

@@ -1,3 +1,4 @@
+import { AperturaRutaInstitucionalDirective } from '../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, signal, computed, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,7 +15,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
 @Component({
   selector: 'app-ajuste-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, AperturaRutaInstitucionalDirective],
   template: `
     <section class="detail-page" aria-labelledby="ajuste-title">
       @if (loading()) {
@@ -30,9 +31,9 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
           </div>
           <div class="header-actions">
             @if (item.estado === 'Borrador' && puedeEditar()) {
-              <a mat-stroked-button [routerLink]="['/inventario/ajustes', item.id, 'editar']">
+              <button type="button" mat-stroked-button [appAperturaRutaInstitucional]="['/inventario/ajustes', item.id, 'editar']" moduloApertura="Inventario" accionApertura="Editar">
                 <mat-icon>edit</mat-icon> Editar borrador
-              </a>
+              </button>
             }
             <a mat-button routerLink="/inventario/ajustes"><mat-icon>arrow_back</mat-icon> Volver</a>
           </div>

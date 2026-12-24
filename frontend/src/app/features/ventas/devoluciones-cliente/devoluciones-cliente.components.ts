@@ -1,3 +1,4 @@
+import { AperturaRutaInstitucionalDirective } from '../../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { descartarRutaInstitucional } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
@@ -32,11 +33,11 @@ import { DevolucionClienteService } from '../../../services/devolucion-cliente.s
 const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule];
 
 @Component({
-  selector: 'app-devoluciones-cliente-list', standalone: true, imports: [...UI, RouterLink],
+  selector: 'app-devoluciones-cliente-list', standalone: true, imports: [...UI, RouterLink, AperturaRutaInstitucionalDirective],
   template: `
   <section class="page-shell" aria-labelledby="returns-title">
     <header class="page-header"><div><p class="eyebrow">Ventas</p><h1 id="returns-title">Devoluciones de clientes</h1><p>Consulta borradores, confirmaciones y anulaciones sin alterar el contrato de la venta original.</p></div>
-      @if (puedeCrear()) {<a mat-flat-button routerLink="/devoluciones-clientes/nueva" data-testid="nueva-devolucion-cliente"><mat-icon>assignment_return</mat-icon>Nueva devolución</a>}
+      @if (puedeCrear()) {<button type="button" mat-flat-button appAperturaRutaInstitucional="/devoluciones-clientes/nueva" moduloApertura="Ventas" accionApertura="Crear" data-testid="nueva-devolucion-cliente"><mat-icon>assignment_return</mat-icon>Nueva devolución</button>}
     </header>
     <mat-card><mat-card-content>
       <div class="filters">

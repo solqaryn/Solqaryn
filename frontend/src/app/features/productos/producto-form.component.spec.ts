@@ -164,4 +164,21 @@ describe('QA-UI-01 lote 11: seguridad del formulario de Productos', () => {
     expect(producto.create).toHaveBeenCalledTimes(1);
     expect(producto.create.mock.calls[0][0].imagenesNuevas).toEqual([principal, primera]);
   });
+  it('administra variantes sólo tras confirmar, conserva los datos al rechazar y bloquea si cambia empresa', async()=>{
+    const component=preparar('25');component.productoId=25;component.isEdit.set(true);
+    const previo=component.form.getRawValue();
+    alertas.confirmar.mockResolvedValueOnce(false);
+    await component.administrarVariantes();
+    expect(component.form.getRawValue()).toEqual(previo);expect(router.navigate).not.toHaveBeenCalled();
+    alertas.confirmar.mockImplementationOnce(async()=>{contexto.set({empresaId:2});return true;});
+    await component.administrarVariantes();expect(router.navigate).not.toHaveBeenCalled();
+    expect(producto.update).not.toHaveBeenCalled();
+  });
+  it('navega una sola vez a variantes al aceptar sin modificar el producto',async()=>{
+    const component=preparar('25');component.productoId=25;component.isEdit.set(true);
+    await component.administrarVariantes();
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/productos',25,'variantes']);
+    expect(producto.update).not.toHaveBeenCalled();
+  });
+
 });

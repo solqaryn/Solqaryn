@@ -1,3 +1,7 @@
+import { TestBed } from '@angular/core/testing';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import type { OrdenCompra } from '../../core/models/orden-compra.model';
@@ -15,14 +19,17 @@ function crear() {
     enviarAprobacion: vi.fn<(id: number) => Observable<ApiResponse<OrdenCompra>>>(() => of({ success: true, message: '', errors: [], data: { ...orden, estado: 'PendienteAprobacion' } }))
   };
   const proveedores = { getActivos: vi.fn<() => Observable<ApiResponse<Proveedor[]>>>(() => of(catalogo([]))) };
-  const component = new OrdenesCompraShellComponent(
+  const contexto={empresaId:1,usuarioId:2,rolId:3},confirmar=vi.fn().mockResolvedValue(true),router={navigate:vi.fn().mockResolvedValue(true)};
+  const permisos={puede:()=>true};
+  TestBed.configureTestingModule({providers:[{provide:TenantContextService,useValue:{contextoVerificado:()=>contexto}},{provide:PermisosRuntimeService,useValue:permisos},{provide:AppAlertService,useValue:{confirmar}}]});
+  const component = TestBed.runInInjectionContext(()=>new OrdenesCompraShellComponent(
     service as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[0],
     proveedores as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[1],
-    {} as ConstructorParameters<typeof OrdenesCompraShellComponent>[2],
+    router as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[2],
     { puede: () => true } as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[3],
     { confirmar: async () => true } as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[4]
-  );
-  return { component, service, proveedores };
+  ));
+  return { component, service, proveedores, confirmar, router };
 }
 
 describe('QA — Órdenes de compra: estados internos de consulta', () => {
@@ -175,6 +182,13 @@ describe('QA — Órdenes de compra: recuperación de detalle y reconciliación 
     component.reintentarDetalle();
     expect(component.detalle()).toEqual(orden);
     component.ngOnDestroy();
+  });
+
+  it('confirma alta o edición vigente y no abre registro ajeno a la lista',async()=>{
+    const {component,confirmar,router}=crear();component.ngOnInit();
+    confirmar.mockResolvedValueOnce(false);await component.nuevaOrden();expect(router.navigate).not.toHaveBeenCalled();
+    await component.editarOrden(999);expect(router.navigate).not.toHaveBeenCalled();expect(confirmar).toHaveBeenCalledTimes(1);
+    await component.editarOrden(orden.id);expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/ordenes-compra',orden.id,'editar']);
   });
 
 });

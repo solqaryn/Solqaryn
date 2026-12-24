@@ -1,3 +1,4 @@
+import { AperturaRutaInstitucionalDirective } from '../../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
@@ -40,10 +41,10 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
 @Component({
   selector: 'app-devoluciones-proveedor-list',
   standalone: true,
-  imports: [...UI, RouterLink],
+  imports: [...UI, RouterLink, AperturaRutaInstitucionalDirective],
   template: `
     <section class="page-shell" aria-labelledby="devoluciones-title">
-      <header class="page-header"><div><p class="eyebrow">Compras empresariales</p><h1 id="devoluciones-title">Devoluciones a proveedor</h1><p>Consulta devoluciones, su estado y el crédito documental asociado.</p></div>@if (puedeCrear()) {<a mat-flat-button routerLink="/devoluciones-proveedor/nueva" data-testid="nueva-devolucion"><mat-icon>assignment_return</mat-icon> Nueva devolución</a>}</header>
+      <header class="page-header"><div><p class="eyebrow">Compras empresariales</p><h1 id="devoluciones-title">Devoluciones a proveedor</h1><p>Consulta devoluciones, su estado y el crédito documental asociado.</p></div>@if (puedeCrear()) {<button type="button" mat-flat-button appAperturaRutaInstitucional="/devoluciones-proveedor/nueva" moduloApertura="Compras" accionApertura="Crear" data-testid="nueva-devolucion"><mat-icon>assignment_return</mat-icon> Nueva devolución</button>}</header>
       <mat-card><mat-card-content>
         <div class="filters">
           <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="cambiarEstado($event.value)"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Confirmada">Confirmada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field>
@@ -498,9 +499,9 @@ export class DevolucionProveedorFormComponent implements OnInit {
 
 
 @Component({
-  selector:'app-devolucion-proveedor-detail',standalone:true,imports:[...UI,RouterLink,ReactiveFormsModule,FeedbackStateComponent],
+  selector:'app-devolucion-proveedor-detail',standalone:true,imports:[...UI,RouterLink,ReactiveFormsModule,FeedbackStateComponent, AperturaRutaInstitucionalDirective],
   template:`<section class="page-shell" aria-label="Detalle de devolución a proveedor">@if(loading()){<app-feedback-state type="loading" title="Cargando devolución a proveedor"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/devoluciones-proveedor">Volver</a></app-feedback-state>}@else if(item();as d){
-  <header class="page-header"><div><p class="eyebrow">Compras empresariales</p><h1 id="devolucion-detail-title">{{d.numeroDevolucion}}</h1><p>{{d.proveedorNombreSnapshot}} · {{estadoNombre(d.estado)}}</p></div><div class="header-actions">@if(esEstado(d.estado,'Borrador')&&puedeEditar()&&!actionBusy()){<a mat-stroked-button [routerLink]="['/devoluciones-proveedor',d.id,'editar']"><mat-icon>edit</mat-icon> Editar</a>}<a mat-button routerLink="/devoluciones-proveedor"><mat-icon>arrow_back</mat-icon> Volver</a></div></header>
+  <header class="page-header"><div><p class="eyebrow">Compras empresariales</p><h1 id="devolucion-detail-title">{{d.numeroDevolucion}}</h1><p>{{d.proveedorNombreSnapshot}} · {{estadoNombre(d.estado)}}</p></div><div class="header-actions">@if(esEstado(d.estado,'Borrador')&&puedeEditar()&&!actionBusy()){<button type="button" mat-stroked-button [appAperturaRutaInstitucional]="['/devoluciones-proveedor',d.id,'editar']" moduloApertura="Compras" accionApertura="Editar"><mat-icon>edit</mat-icon> Editar</button>}<a mat-button routerLink="/devoluciones-proveedor"><mat-icon>arrow_back</mat-icon> Volver</a></div></header>
   <div class="summary-grid"><mat-card><mat-card-content><small>Orden</small><strong>#{{d.ordenCompraId}}</strong></mat-card-content></mat-card><mat-card><mat-card-content><small>Recepción</small><strong>#{{d.recepcionCompraId}}</strong></mat-card-content></mat-card><mat-card><mat-card-content><small>Factura</small><strong>#{{d.facturaProveedorId}}</strong></mat-card-content></mat-card><mat-card><mat-card-content><small>Crédito total</small><strong>{{d.moneda}} {{d.totalCredito|number:'1.2-2'}}</strong></mat-card-content></mat-card></div>
   <mat-card><mat-card-content><h2>Documento</h2><dl><dt>Motivo</dt><dd>{{d.motivo}}</dd><dt>Observaciones</dt><dd>{{d.observaciones||'—'}}</dd><dt>Subtotal crédito</dt><dd>{{d.moneda}} {{d.subtotalCredito|number:'1.2-2'}}</dd><dt>Impuesto crédito</dt><dd>{{d.moneda}} {{d.impuestoCredito|number:'1.2-2'}}</dd></dl></mat-card-content></mat-card>
   <mat-card><mat-card-content><h2>Detalle</h2><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Costo unitario</th><th>Impuesto unitario</th><th>Total crédito</th></tr></thead><tbody>@for(linea of d.detalles;track linea.id){<tr><td><strong>{{linea.productoSkuSnapshot||('#'+linea.productoId)}}</strong><br><span>{{linea.productoNombreSnapshot}}</span></td><td>{{linea.cantidad}}</td><td>{{d.moneda}} {{linea.costoUnitarioSnapshot|number:'1.2-4'}}</td><td>{{d.moneda}} {{linea.impuestoUnitarioSnapshot|number:'1.2-4'}}</td><td>{{d.moneda}} {{linea.totalCredito|number:'1.2-2'}}</td></tr>}</tbody></table></div></mat-card-content></mat-card>

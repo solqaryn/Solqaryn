@@ -46,12 +46,14 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
   });
   const permisos = { puede: vi.fn(() => true) };
   const router = { navigate: vi.fn() };
+  const confirmarApertura=vi.fn().mockResolvedValue(true);
   beforeEach(() => {
     vi.clearAllMocks();
     permisos.puede.mockReturnValue(true);
     TestBed.configureTestingModule({ providers: [
       { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
-      { provide: PermisosRuntimeService, useValue: permisos }
+      { provide: PermisosRuntimeService, useValue: permisos },
+      { provide: AppAlertService, useValue: {confirmar:confirmarApertura} }
     ] });
   });
 
@@ -253,6 +255,16 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     expect(componente.dialogAjuste()).toBeNull();
     componente.ngOnDestroy();
   });
+  it('exige confirmación de nueva existencia y no abre una fila obsoleta',async()=>{
+    const registro={id:9,productoVarianteId:4,almacenId:2,ubicacionAlmacenId:null,varianteSku:'SKU-QA',productoNombre:'Producto QA',stockFisico:5,stockReservado:2,stockDisponible:3,stockTransito:0,stockMinimo:0,stockMaximo:null};
+    const service={getPaged:vi.fn(()=>of(pagina([registro],25)))};
+    const c=TestBed.runInInjectionContext(()=>new ExistenciasVarianteListComponent(service as unknown as ExistenciaVarianteService,permisos as unknown as PermisosRuntimeService,router as unknown as Router));c.cargar();
+    confirmarApertura.mockResolvedValueOnce(false);await c.nueva();expect(router.navigate).not.toHaveBeenCalled();
+    await c.editar({...c.existencias()[0],id:999});expect(router.navigate).not.toHaveBeenCalled();expect(confirmarApertura).toHaveBeenCalledTimes(1);
+    await c.editar(c.existencias()[0]);expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/inventario/existencias',9,'editar']);
+    c.ngOnDestroy();
+  });
+
 });
 
 describe('QA — operaciones de documentos: identidad y estado confirmados', () => {

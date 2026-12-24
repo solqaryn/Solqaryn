@@ -1,3 +1,4 @@
+import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
@@ -279,6 +280,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
   `]
 })
 export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
+  readonly apertura = crearAperturaRutaInstitucional('Compras');
   readonly ordenes = signal<OrdenCompra[]>([]);
   readonly proveedores = signal<Proveedor[]>([]);
   readonly proveedoresLoading = signal(false);
@@ -363,7 +365,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   operacionEnCurso(): boolean {
-    return this.destruido || this.accionLoading() || this.confirmando();
+    return this.destruido || this.accionLoading() || this.confirmando() || this.apertura.pendiente();
   }
 
   private ordenValida(orden: OrdenCompra | null | undefined): orden is OrdenCompra {
@@ -453,14 +455,16 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
-  nuevaOrden(): void {
-    if (this.operacionEnCurso() || !this.permisosRuntime.puede('Compras', 'Crear')) return;
-    void this.router.navigate(['/ordenes-compra/nueva']);
+  async nuevaOrden(): Promise<void> {
+    await this.apertura.abrir('Crear',()=>!this.destruido&&!this.accionLoading()&&!this.confirmando()&&this.permisosRuntime.puede('Compras','Crear'),
+      ()=>this.router.navigate(['/ordenes-compra/nueva']));
   }
 
-  editarOrden(id: number): void {
-    if (this.operacionEnCurso() || !idComercial(id) || !this.permisosRuntime.puede('Compras', 'Editar')) return;
-    void this.router.navigate(['/ordenes-compra', id, 'editar']);
+  async editarOrden(id: number): Promise<void> {
+    const actual=this.detalle()?.id===id?this.detalle():this.ordenes().find(o=>o.id===id);
+    const vigente=()=>!this.destruido&&!this.accionLoading()&&!this.confirmando()&&idComercial(id)&&!!actual&&this.esBorrador(actual)&&
+      (this.detalle()===actual||this.ordenes().includes(actual))&&this.permisosRuntime.puede('Compras','Editar');
+    await this.apertura.abrir('Editar',vigente,()=>this.router.navigate(['/ordenes-compra',id,'editar']));
   }
 
   esBorrador(orden: OrdenCompra): boolean { return orden.estado === 1 || orden.estado === 'Borrador'; }

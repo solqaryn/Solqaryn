@@ -1,3 +1,4 @@
+import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, existenciaInventarioValida } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -33,7 +34,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
         </div>
         <div class="header-actions">
           @if (puedeCrear()) {
-            <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="loading()">
+            <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="loading() || apertura.pendiente()">
               <mat-icon>add</mat-icon> Nueva existencia
             </button>
           }
@@ -71,7 +72,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
           <div class="empty app-list-empty">
             <mat-icon>warehouse</mat-icon><h2>No se encontraron existencias</h2><p>Cambia los filtros o registra una nueva existencia.</p>
             @if (puedeCrear()) {
-              <button mat-flat-button color="primary" type="button" (click)="nueva()">Crear existencia</button>
+              <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="apertura.pendiente()">Crear existencia</button>
             }
           </div>
         }
@@ -96,7 +97,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
                     <td data-label="Acciones" class="row-actions actions">
                       <button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver existencia ' + item.id" [appConsultaRegistro]="{ titulo: 'Existencia: ' + item.productoNombre, campos: { 'Producto': item.productoNombre, 'Variante': item.varianteSku, 'Almacén': item.almacenCodigo + ' · ' + item.almacenNombre, 'Ubicación': item.ubicacionNombre || 'Raíz de almacén', 'Stock físico': item.stockFisico, 'Reservado': item.stockReservado, 'Disponible': item.stockDisponible, 'En tránsito': item.stockTransito, 'Stock mínimo': item.stockMinimo, 'Stock máximo': item.stockMaximo, 'Estado': item.estaAgotada ? 'Agotado' : item.tieneStockBajo ? 'Bajo mínimo' : 'Disponible', 'Fecha de creación': item.fechaCreacion, 'Fecha de actualización': item.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
                       @if (puedeEditar()) {
-                      <button mat-button color="primary" type="button" (click)="editar(item)"><mat-icon>tune</mat-icon> Configurar</button>
+                      <button mat-button color="primary" type="button" (click)="editar(item)" [disabled]="apertura.pendiente()"><mat-icon>tune</mat-icon> Configurar</button>
                       <button mat-button type="button" (click)="trazabilidad(item)"><mat-icon>qr_code_2</mat-icon> Trazabilidad</button>
                       }
                     </td>
@@ -117,6 +118,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
   `]
 })
 export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
+  readonly apertura = crearAperturaRutaInstitucional('Inventario');
   private readonly destroyRef = inject(DestroyRef);
   private readonly ctx = crearContextoListadoInventario('Inventario');
   private consulta?: Subscription;
@@ -187,8 +189,13 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
     this._error.set('No se pudieron cargar las existencias.');
   }
 
-  nueva(): void { if (this.puedeCrear() && !this.loading() && !this.error()) void this.router.navigate(['/inventario/existencias/nueva']); }
-  editar(item: ExistenciaVariante): void { if (this.puedeEditar() && !this.loading() && !this.error() && this.existencias().some(x => x.id === item.id)) void this.router.navigate(['/inventario/existencias', item.id, 'editar']); }
+  async nueva(): Promise<void> {
+    await this.apertura.abrir('Crear',()=>this.puedeCrear()&&!this.loading()&&!this.error(),()=>this.router.navigate(['/inventario/existencias/nueva']));
+  }
+  async editar(item: ExistenciaVariante): Promise<void> {
+    await this.apertura.abrir('Editar',()=>this.puedeEditar()&&!this.loading()&&!this.error()&&this.existencias().includes(item),
+      ()=>this.router.navigate(['/inventario/existencias',item.id,'editar']));
+  }
   trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar() && !this.loading() && !this.error() && this.existencias().some(x => x.id === item.id && x.productoVarianteId === item.productoVarianteId)) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
   aplicarFiltros(): void { this.page=1; this.cargar(); }
   limpiarFiltros(): void { this.productoVarianteId=null; this.almacenId=null; this.ubicacionAlmacenId=null; this.estadoStock=''; this.page=1; this.cargar(); }

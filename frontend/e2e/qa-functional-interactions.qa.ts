@@ -6104,6 +6104,7 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
     await anchoLote04(page, 'variantes directas');
     await expect(row).toBeVisible();
     await row.getByTitle('Nuevo ajuste físico', { exact: true }).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
     await page.waitForURL(url => url.pathname === '/inventario/ajustes/nuevo');
     expect(new URL(page.url()).searchParams.get('productoId')).toBe(String(producto.id));
     expect(new URL(page.url()).searchParams.get('productoVarianteId')).toBe(String(v.id));

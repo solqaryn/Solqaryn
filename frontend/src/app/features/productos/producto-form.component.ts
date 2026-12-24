@@ -69,6 +69,19 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.productoId,this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]));
   }
+  async administrarVariantes(): Promise<void> {
+    const id=this.productoId;
+    const vigente=()=>!this.modalRef&&this.isEdit()&&id!==null&&id===this.productoId&&
+      !this.saving()&&!this.loading()&&!this.cargaFallida()&&!this.resultadoIncierto()&&this.contextoVigente('Editar');
+    if(!vigente()||this.editorDescarte.pendiente())return;
+    const snapshot=()=>JSON.stringify([this.productoId,this.form.getRawValue(),
+      this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]);
+    const anterior=snapshot();
+    const aceptado=await this.editorDescarte.confirmar('Editar',{titulo:'Abrir edición',mensaje:'¿Administrar variantes?',
+      detalle:'Se abrirá el mantenimiento de variantes de este producto. Los cambios sin guardar de este formulario se descartarán; los datos registrados se conservan.',
+      confirmarTexto:'Editar',cancelarTexto:'Volver'});
+    if(aceptado&&vigente()&&snapshot()===anterior)await this.router.navigate(['/productos',id,'variantes']);
+  }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.productoId,this.isEdit(),this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]);

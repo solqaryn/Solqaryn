@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D3 apertura institucional de editores y protección de variantes
+- D2B 88/88 unitarias y 13/14 Chromium en 51666784349; reintento exclusivo nota proveedor 51667497889 y gate159713094717 SUCCESS. 14/14 en conjunto, sin activar devolución física ni modificar aplicación en el reintento.
+- Aperturas de alta y edición explícitas con confirmación (no consultas), permiso y empresa vigente, bloqueo concurrente y ruta/fila estable. Abarca documentos comerciales e inventario, solicitudes/órdenes/recepciones y acciones de variante. Desde edición de producto administrar variantes confirma descarte del borrador, rechazar conserva datos, no se escribe; desde variantes el destino conserva producto y variante exactos. Se preservan los métodos de identidad D2B. Compilación y 151/151 unitarias del candidato combinado aprobadas; Chromium dirigido 27 casos (12 altas, 13 aperturas edición/operativas, 2 variantes). Históricos sólo se ajustan a confirmar la apertura. Sin cambios de backend, base activa o producción.
+
 ## 2026-12-24 — QA UX-03D2B reintento exclusivo de identidad de nota proveedor
 - 51666784349: 88/88 unitarias, 13/14 Chromium aprobados; ocho descartes y cinco cambios identidad. La nota B se detuvo antes de abrir navegador por 403 de devolución física no habilitada. NotaCreditoProveedorService.ValidarDevolucionOpcionalAsync acredita que la factura registrada admite nota sin devolución vinculada; se modifica sólo el expediente sintético para ese contrato, sin habilitar operaciones físicas. Se conserva la prueba de identidad, relectura completa y cero escrituras, reintentando únicamente ese escenario. La prueba de devolución física sigue bajo su contrato previo, sin omisión ni cambio de aplicación.
 

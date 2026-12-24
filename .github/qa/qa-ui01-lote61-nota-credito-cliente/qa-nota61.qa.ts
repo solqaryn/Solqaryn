@@ -87,7 +87,8 @@ test('nota-lote61 consulta alta y detalle con persistencia',async({page})=>{
    await start(page);await page.goto(route);
    const home=page.locator('app-notas-credito-cliente-home');
    await expect(home.getByRole('heading',{name:'Notas de crédito de cliente'})).toBeVisible();
-   await home.getByRole('link',{name:'Nueva nota'}).click();
+   await home.getByRole('button',{name:'Nueva nota',exact:true}).click();
+   await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
    const mot=tag('alta'),form=await fill(page,f.id,1,mot);
    await form.getByLabel('Observaciones (opcional)',{exact:true}).fill('Dato sintético');
    const post=received(page,route,'POST');

@@ -1,3 +1,4 @@
+import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
@@ -30,7 +31,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           <p>Registra y consulta entregas de proveedores. Las existencias se actualizan al confirmar la recepción.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button type="button" (click)="nuevaRecepcion()"><mat-icon>add_box</mat-icon> Nueva recepción</button>
+          <button mat-flat-button type="button" (click)="nuevaRecepcion()" [disabled]="apertura.pendiente()"><mat-icon>add_box</mat-icon> Nueva recepción</button>
         }
       </header>
 
@@ -106,6 +107,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
   `]
 })
 export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
+  readonly apertura = crearAperturaRutaInstitucional('Compras');
   private consulta?: Subscription;
   private destruido = false;
   readonly estados: EstadoRecepcionCompraNombre[] = ['Borrador', 'Recibida', 'Anulada'];
@@ -229,7 +231,10 @@ export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
     this.pageSize = event.pageSize;
     this.cargar();
   }
-  nuevaRecepcion(): void { if (!this.destruido && this.puedeCrear() && this.permisosRuntime.puede('Compras', 'Crear')) void this.router.navigate(['/recepciones-compra/nueva']); }
+  async nuevaRecepcion(): Promise<void> {
+    await this.apertura.abrir('Crear',()=>!this.destruido&&this.puedeCrear()&&this.permisosRuntime.puede('Compras','Crear'),
+      ()=>this.router.navigate(['/recepciones-compra/nueva']));
+  }
   verDetalle(id: number): void { if (!this.destruido && idComercial(id) && this.puedeVer() && this.permisosRuntime.puede('Compras', 'Ver')) void this.router.navigate(['/recepciones-compra', id]); }
 
   etiquetaEstado(estado: EstadoRecepcionCompra): string {
