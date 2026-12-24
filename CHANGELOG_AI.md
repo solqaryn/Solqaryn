@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-03, contrato físico y SQL de prueba de galería
+
+- El CHECK de origen tipado selecciona dos sentencias SQL constantes, equivalentes a las expresiones versionadas de devolución proveedor/cliente; no altera triggers ni contratos, ni reejecuta DDL sobre QA activo. Las pruebas de galería seleccionan tres plantillas SQL cerradas por tipo; valores parametrizados. Se preservan aserciones de propiedad y estados inválidos, y se añade una inserción válida y rollback verificado para cada tipo.
+- Se amplía el CI descartable de galerías con equivalencia textual y devolución física mixta; se mantienen pruebas previas. TEC-02 cuenta con 43 pruebas V11/V12, 18 comerciales y auditoría Hostinger aprobadas (51605342712, 51605342666, 51605342598), 4 advertencias eliminadas; conciliación integral adicional 51605343026. TEC-03 pendiente de CI causal.
+
 ## 2026-12-24 Honduras — QA TEC-02, candidato SQL dinámico contable y cargas masivas
 
 - Reutiliza el plan cerrado de SQL TEC-01 para V11/V12, con manifiesto explícito de todas las tablas que deben estar vacías, incluida AsientoDetalles (sólo consulta, sin DDL). Se preservan expresiones generadas, claves, índices, relaciones, guardas y marcadores; las consultas de metadatos continúan parametrizadas. Sin migración nueva ni cambios en datos activos.

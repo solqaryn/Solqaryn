@@ -21,6 +21,24 @@ public sealed class QaRegistroGaleriaMySqlTests
 {
     private static string Id() => Guid.NewGuid().ToString("N");
 
+    // Selección cerrada de SQL de fixture. Sólo los valores se enlazan como parámetros.
+    internal static (string Insert, string ChangeOwner, string Count) SqlFixture(TipoRegistroGaleria tipo) => tipo switch
+    {
+        TipoRegistroGaleria.Almacen => (
+            "INSERT INTO AlmacenesGalerias (EmpresaId,AlmacenId,Version,ImagenesJson,PendientesRetiroJson) VALUES ({0},{1},{2},{3},'[]')",
+            "UPDATE AlmacenesGalerias SET EmpresaId={0} WHERE AlmacenId={1}",
+            "SELECT COUNT(*) AS Value FROM AlmacenesGalerias WHERE EmpresaId={0} AND AlmacenId={1}"),
+        TipoRegistroGaleria.UbicacionAlmacen => (
+            "INSERT INTO UbicacionesAlmacenGalerias (EmpresaId,UbicacionAlmacenId,Version,ImagenesJson,PendientesRetiroJson) VALUES ({0},{1},{2},{3},'[]')",
+            "UPDATE UbicacionesAlmacenGalerias SET EmpresaId={0} WHERE UbicacionAlmacenId={1}",
+            "SELECT COUNT(*) AS Value FROM UbicacionesAlmacenGalerias WHERE EmpresaId={0} AND UbicacionAlmacenId={1}"),
+        TipoRegistroGaleria.Proveedor => (
+            "INSERT INTO ProveedoresGalerias (EmpresaId,ProveedorId,Version,ImagenesJson,PendientesRetiroJson) VALUES ({0},{1},{2},{3},'[]')",
+            "UPDATE ProveedoresGalerias SET EmpresaId={0} WHERE ProveedorId={1}",
+            "SELECT COUNT(*) AS Value FROM ProveedoresGalerias WHERE EmpresaId={0} AND ProveedorId={1}"),
+        _ => throw new InvalidOperationException("Tipo de galería fuera del fixture.")
+    };
+
     [Theory]
     [InlineData(TipoRegistroGaleria.Almacen)]
     [InlineData(TipoRegistroGaleria.UbicacionAlmacen)]
@@ -32,7 +50,8 @@ public sealed class QaRegistroGaleriaMySqlTests
             .UseMySQL($"Server=127.0.0.1;Port=3306;Database=test_qa_reg_gal_{Id()};User=root;Password=root;",
                 mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
         int a, b, sa, sa2, sb, aa, aa2, ab, ia, ib, legacy;
-        string tabla, columna, entidad;
+        string entidad;
+        var sqlFixture = SqlFixture(tipo);
         ModuloSistema modulo;
         try
         {
@@ -72,18 +91,26 @@ public sealed class QaRegistroGaleriaMySqlTests
                 setup.Entry(p1).Property<int?>("EmpresaId").CurrentValue = a;
                 setup.Entry(p2).Property<int?>("EmpresaId").CurrentValue = b;
                 await setup.SaveChangesAsync();
-                (ia, ib, legacy, tabla, columna, entidad, modulo) = tipo switch
+                (ia, ib, legacy, entidad, modulo) = tipo switch
                 {
-                    TipoRegistroGaleria.Almacen => (a1.Id, b1.Id, al.Id, "AlmacenesGalerias", "AlmacenId", "AlmacenGaleria", ModuloSistema.Almacenes),
-                    TipoRegistroGaleria.UbicacionAlmacen => (u1.Id, u2.Id, ul.Id, "UbicacionesAlmacenGalerias", "UbicacionAlmacenId", "UbicacionAlmacenGaleria", ModuloSistema.UbicacionesAlmacen),
-                    TipoRegistroGaleria.Proveedor => (p1.Id, p2.Id, pl.Id, "ProveedoresGalerias", "ProveedorId", "ProveedorGaleria", ModuloSistema.Proveedores),
+                    TipoRegistroGaleria.Almacen => (a1.Id, b1.Id, al.Id, "AlmacenGaleria", ModuloSistema.Almacenes),
+                    TipoRegistroGaleria.UbicacionAlmacen => (u1.Id, u2.Id, ul.Id, "UbicacionAlmacenGaleria", ModuloSistema.UbicacionesAlmacen),
+                    TipoRegistroGaleria.Proveedor => (p1.Id, p2.Id, pl.Id, "ProveedorGaleria", ModuloSistema.Proveedores),
                     _ => throw new InvalidOperationException()
                 };
-                var insert = $"INSERT INTO {tabla} (EmpresaId,{columna},Version,ImagenesJson,PendientesRetiroJson) VALUES ({{0}},{{1}},{{2}},{{3}},'[]')";
+                var insert = sqlFixture.Insert;
                 await Assert.ThrowsAnyAsync<DbException>(() => setup.Database.ExecuteSqlRawAsync(insert, a, ib, Id(), "[]"));
                 await Assert.ThrowsAnyAsync<DbException>(() => setup.Database.ExecuteSqlRawAsync(insert, a, legacy, Id(), "[]"));
                 await Assert.ThrowsAnyAsync<DbException>(() => setup.Database.ExecuteSqlRawAsync(insert, a, ia, Id(), "[1,2,3,4,5,6]"));
                 await Assert.ThrowsAnyAsync<DbException>(() => setup.Database.ExecuteSqlRawAsync(insert, a, ia, Id(), "{}"));
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>(sqlFixture.Count, a, ia).SingleAsync());
+                await using (var tx = await setup.Database.BeginTransactionAsync())
+                {
+                    Assert.Equal(1, await setup.Database.ExecuteSqlRawAsync(insert, a, ia, Id(), "[]"));
+                    Assert.Equal(1L, await setup.Database.SqlQueryRaw<long>(sqlFixture.Count, a, ia).SingleAsync());
+                    await tx.RollbackAsync();
+                }
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>(sqlFixture.Count, a, ia).SingleAsync());
             }
 
             HttpContextAccessor Authority(int? empresa)
@@ -126,7 +153,7 @@ public sealed class QaRegistroGaleriaMySqlTests
             await using (var raw = new AppDbContext(options))
             {
                 await Assert.ThrowsAnyAsync<DbException>(() => raw.Database.ExecuteSqlRawAsync(
-                    $"UPDATE {tabla} SET EmpresaId={{0}} WHERE {columna}={{1}}", b, ia));
+                    sqlFixture.ChangeOwner, b, ia));
                 switch (tipo)
                 {
                     case TipoRegistroGaleria.Almacen:

@@ -322,6 +322,16 @@ public static class CanonicalMySqlPhysicalContract
             cancellationToken);
     }
 
+    // Ambas variantes son constantes de compilación. La presencia de columnas
+    // sólo selecciona el CHECK versionado; ningún dato forma parte del SQL.
+    internal const string InventarioOriginCheckProveedorDdl =
+        "ALTER TABLE MovimientosInventario ADD CONSTRAINT CK_MovimientosInventario_OrigenTipado_Exclusivo_N06 CHECK (" +
+        QaDevolucionProveedorPhysicalContract.ExclusividadOrigen + ");";
+
+    internal const string InventarioOriginCheckClienteDdl =
+        "ALTER TABLE MovimientosInventario ADD CONSTRAINT CK_MovimientosInventario_OrigenTipado_Exclusivo_N06 CHECK (" +
+        QaDevolucionClientePhysicalContract.ExclusividadOrigen + ");";
+
     private static async Task EnsureInventarioOriginBridgeAsync(
         AppDbContext db,
         CancellationToken cancellationToken)
@@ -383,13 +393,10 @@ public static class CanonicalMySqlPhysicalContract
 
         if (await QaDevolucionProveedorPhysicalContract.TieneColumnaAsync(db, cancellationToken))
         {
-            var origen = await QaDevolucionClientePhysicalContract.TieneColumnaAsync(db, cancellationToken)
-                ? QaDevolucionClientePhysicalContract.ExclusividadOrigen
-                : QaDevolucionProveedorPhysicalContract.ExclusividadOrigen;
-            await db.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE MovimientosInventario ADD CONSTRAINT CK_MovimientosInventario_OrigenTipado_Exclusivo_N06 CHECK (" +
-                    origen + ");",
-                cancellationToken);
+            if (await QaDevolucionClientePhysicalContract.TieneColumnaAsync(db, cancellationToken))
+                await db.Database.ExecuteSqlRawAsync(InventarioOriginCheckClienteDdl, cancellationToken);
+            else
+                await db.Database.ExecuteSqlRawAsync(InventarioOriginCheckProveedorDdl, cancellationToken);
             return;
         }
 
