@@ -1,4 +1,4 @@
-# SOLQARYN QA — Vitrina visual P2, evidencia funcional
+# SOLQARYN QA — Vitrina visual P2, certificación definitiva
 
 Fecha: 2026-12-23 Honduras. Sólo QA; mejora de círculos e imágenes. No iniciar P3 ni modificar producción.
 
@@ -27,5 +27,10 @@ En cuatro anchos por entrada: destacado con marcadores de esquinas visibles, geo
 ## Conciliación
 Ensayo reversible hash d9b02f137446a40217081a4eb899d9438964d5ebd155538dbd4e86ff9382464b: BRAND_P2_LIVE_CLEANUP_PASS. Se restauró JSON de identidad visual de B exactamente; inventario y conteos originales, productos reasignados restaurados. Consulta independiente: 0 publicaciones activas, 0 registro sintético, 0 destacados activos A/B, 0 imágenes de prueba, 2 cuentas históricas, 263 usuarios, 287 membresías, 130 migraciones. No se efectuaron cobros ni notificaciones. Se preservó el estado de producción.
 
-## Resultado transversal y dictamen
-P2 visual funcional aprobado, exactitud desplegada y limpieza acreditadas. **No cerrar el barrido integral general**: [51467467790](https://github.com/solqaryn/Solqaryn/actions/runs/51467467790) tiene frontend general, backend, higiene y smoke aprobados, pero barridos transversales presentan fallos en anulación de pedido de venta HTTP 400 y ruta histórica de comprobación de pedido público HTTP 403, ajenos al cambio SCSS/plantillas visuales. No se afirma que la causa de los dos fallos esté corregida ni se modifica seguridad, lógica comercial o pruebas de fuera del alcance. El propietario pidió exclusivamente P2; la investigación/corrección de esos módulos debe autorizarse separadamente. Los ciclos automáticos adicionales no acreditan un verde hasta terminar. Sin autorización de P3 ni de producción.
+## Resultado transversal y dictamen definitivo
+El barrido anterior [51467467790](https://github.com/solqaryn/Solqaryn/actions/runs/51467467790) identificó dos expectativas obsoletas transversales. El propietario autorizó expresamente corregir ambas sólo en QA. En SHA 53c3d4e0bdd408e0021bce870ad18ad0962966e0 se corrigieron únicamente pruebas y su arnés: se mantuvo el bloqueo de anulación con reserva activa, comprobando liberación autorizada, repetición idempotente, conciliación de stock y rechazo de acceso cruzado. La referencia histórica sin credenciales conserva HTTP 403 sin datos ni recibo, con comprobación exacta de error y acceso visible.
+- [Recuperación dirigida 51472614713/job 159065313729](https://github.com/solqaryn/Solqaryn/actions/runs/51472614713/job/159065313729): SUCCESS 17/17, un recorrido de reserva/anulación con MySQL aislado más 16 verificaciones del acceso protegido en Chromium aislado.
+- [Barrido integral final 51472615161](https://github.com/solqaryn/Solqaryn/actions/runs/51472615161): SUCCESS en el mismo SHA. Plan 159065394974, disponibilidad/aislamiento/smoke 159065586096, higiene y scope 159065586131, backend 159065586472, frontend 159065586553. Los cuatro grupos de 16 anchos en total: 159065586083, 159065586103, 159065586152 y 159065586130, todos SUCCESS.
+- Desde la versión pública desplegada sólo cambiaron pruebas, arnés y documentación; no se requiere nuevo despliegue. Se mantienen los límites de evidencia LIVE de las imágenes de categoría descritos arriba.
+
+**CERTIFICADO Y CERRADO en QA: punto 2 visual, sin pendientes conocidos dentro del alcance acreditado.** No se inicia P3, no se modifica producción, DNS, datos comerciales, API ni infraestructura. El cierre documental no altera los binarios aprobados.
