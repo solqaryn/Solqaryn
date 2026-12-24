@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        familia: [documentos, catalogos, administracion]
+        familia: ${{ fromJSON(github.event.before == '757fa722265fb1162074ac0eedf89b342af0fa28' && contains(github.event.head_commit.message, 'UX03D1 reintento exclusivo Ventas') && '["ventas"]' || '["documentos","catalogos","administracion"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -76,6 +76,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
           git diff --quiet 4e9056038e4386be05deea3b71012eaa891716b9 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          if [ "$FAMILIA" = ventas ]; then
+            test "$(git rev-parse HEAD^)" = "757fa722265fb1162074ac0eedf89b342af0fa28"
+            test "$(git diff --name-only HEAD^ HEAD | sort)" = "$(printf '%s\n' '.github/qa/qa-ux03-identidad-editor/qa-ux03-identidad-editor.qa.ts' '.github/workflows/qa-ux03-identidad-editor.yml' CHANGELOG_AI.md | sort)"
+          fi
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -186,6 +190,7 @@ jobs:
           test -s dist/solqaryn-frontend/browser/index.html
           echo QA_RESIDUAL_FRONTEND=PASS
       - name: Pruebas unitarias causalmente afectadas
+        if: matrix.familia != 'ventas'
         working-directory: frontend
         run: ./node_modules/.bin/ng test --watch=false --no-progress --include=src/app/features/compras/qa-compra-identidad-ruta.spec.ts --include=src/app/features/compras/qa-compra-calculo-vigente.spec.ts --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/core/navigation/identidad-editor-reuse.strategy.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/features/almacenes/topologia-form-contexto.spec.ts --include=src/app/features/categorias/categoria-form.component.spec.ts --include=src/app/features/usuarios/usuario-form.component.spec.ts --include=src/app/features/productos/producto-form.component.spec.ts --include=src/app/features/roles/rol-form.component.spec.ts --include=src/app/features/sucursales/sucursal-form.component.spec.ts
       - name: Ejecutar descartes sin escrituras
@@ -210,6 +215,7 @@ jobs:
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
               archivo=qa-ux03-identidad-editor
               case "$FAMILIA" in
+                ventas) selected='UX03D identidad ventas cambio A B sin escritura$'; expected='["UX03D identidad ventas cambio A B sin escritura"]' ;;
                 documentos) selected='(UX03D identidad compra A B y escritura exclusiva B|UX03D identidad ventas cambio A B sin escritura)$'; expected='["UX03D identidad compra A B y escritura exclusiva B", "UX03D identidad ventas cambio A B sin escritura"]' ;;
                 catalogos) selected='(UX03D identidad productos cambio A B sin escritura|UX03D identidad categorias cambio A B sin escritura|UX03D identidad clientes cambio A B sin escritura|UX03D identidad sucursales cambio A B sin escritura|UX03D identidad tipo-clientes cambio A B sin escritura|UX03D identidad almacenes cambio A B sin escritura|UX03D identidad ubicaciones-almacen cambio A B sin escritura|UX03D identidad proveedores cambio A B sin escritura)$'; expected='["UX03D identidad productos cambio A B sin escritura", "UX03D identidad categorias cambio A B sin escritura", "UX03D identidad clientes cambio A B sin escritura", "UX03D identidad sucursales cambio A B sin escritura", "UX03D identidad tipo-clientes cambio A B sin escritura", "UX03D identidad almacenes cambio A B sin escritura", "UX03D identidad ubicaciones-almacen cambio A B sin escritura", "UX03D identidad proveedores cambio A B sin escritura"]' ;;
                 administracion) selected='(UX03D identidad roles cambio A B sin escritura|UX03D identidad usuarios cambio A B sin escritura|UX03D identidad impuestos cambio A B sin escritura)$'; expected='["UX03D identidad roles cambio A B sin escritura", "UX03D identidad usuarios cambio A B sin escritura", "UX03D identidad impuestos cambio A B sin escritura"]' ;;

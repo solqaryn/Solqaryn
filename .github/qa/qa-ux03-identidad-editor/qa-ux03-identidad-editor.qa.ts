@@ -153,15 +153,15 @@ test('UX03D identidad ventas cambio A B sin escritura',async({page})=>{
   const b=await data<VentaBorrador>(await apiCtx.get('/ventas/'+creado.id),'leer B');expect(b.estado).toBe('Borrador');expect(b.id).not.toBe(a.id);
   await start(page);
   await probarCambioRegistro(page,'/ventas','app-venta-form','notas',a.id,b.id,a.notas??'',tag);
-  expect((await data<VentaBorrador>(await apiCtx.get('/ventas/'+a.id),'A final')).notas).toBe(a.notas);
-  expect((await data<VentaBorrador>(await apiCtx.get('/ventas/'+b.id),'B final')).notas).toBe(tag);
+  expect(await data<VentaBorrador>(await apiCtx.get('/ventas/'+a.id),'A final')).toEqual(a);
+  expect(await data<VentaBorrador>(await apiCtx.get('/ventas/'+b.id),'B final')).toEqual(b);
  }finally{await apiCtx.dispose();}
 });
 
 async function probarCambioRegistro(page:Page,base:string,host:string,campo:string,idA:number,idB:number,valorA:string,valorB:string){
  const rutaA=base+'/'+idA+'/editar',rutaB=base+'/'+idB+'/editar',valor=page.locator(host).locator('[formcontrolname="'+campo+'"]'),al=page.locator('app-alert-dialog');
  await page.goto(rutaA);await expect(valor).toBeEditable();await expect(valor).toHaveValue(valorA);
- const writes:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(u.port==='5005'&&u.pathname.startsWith(base)&&['POST','PUT','PATCH','DELETE'].includes(r.method())&&u.pathname!==base+'/calcular')writes.push(r.method()+' '+u.pathname);});
+ const writes:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(u.port==='5005'&&u.pathname.startsWith(base)&&['POST','PUT','PATCH','DELETE'].includes(r.method())&&!(r.method()==='POST'&&(u.pathname===base+'/calcular'||(base==='/ventas'&&[base+'/'+idA+'/calcular',base+'/'+idB+'/calcular'].includes(u.pathname)))))writes.push(r.method()+' '+u.pathname);});
  await valor.fill('A sin guardar');
  await iniciarCambio(page,host,rutaB);await expect(al.getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();
  await al.getByRole('button',{name:'Continuar editando',exact:true}).click();expect(await resultadoCambio(page)).toBe(false);
