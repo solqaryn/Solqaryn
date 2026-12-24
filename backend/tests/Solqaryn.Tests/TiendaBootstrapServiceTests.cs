@@ -137,20 +137,21 @@ public sealed class TiendaBootstrapServiceTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task Publicacion_SeparaFalloDeCadaSeccionSinDarDatosDeOtraEmpresa(bool fallaCategorias, bool fallaDestacados)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    public async Task Publicacion_SeparaFalloDeCadaSeccionSinDarDatosDeOtraEmpresa(bool fallaCategorias, bool fallaDestacados, bool vacioLegitimo)
     {
         var categorias = new Mock<ICategoriaService>(MockBehavior.Strict);
         var cat = categorias.Setup(x => x.GetActivasAsync());
         if (fallaCategorias) cat.ThrowsAsync(new InvalidOperationException("lectura interrumpida"));
-        else cat.ReturnsAsync(new List<CategoriaDto> { new() { Id=12, Nombre="Categoría QA", Activa=true } });
+        else cat.ReturnsAsync(vacioLegitimo ? new List<CategoriaDto>() : new List<CategoriaDto> { new() { Id=12, Nombre="Categoría QA", Activa=true } });
         var catalogo = new Mock<ICatalogoPublicoService>(MockBehavior.Strict);
         var dest = catalogo.Setup(x => x.ObtenerDestacadosAsync(4, It.IsAny<CancellationToken>()));
         if (fallaDestacados) dest.ThrowsAsync(new InvalidOperationException("lectura interrumpida"));
-        else dest.ReturnsAsync(new List<TiendaProductoResumenDto> { new() { Id=21, Slug="articulo-21", Nombre="Producto QA", EsDestacado=true } });
+        else dest.ReturnsAsync(vacioLegitimo ? new List<TiendaProductoResumenDto>() : new List<TiendaProductoResumenDto> { new() { Id=21, Slug="articulo-21", Nombre="Producto QA", EsDestacado=true } });
         var resolver = new Mock<IPublicStoreTenantKeyProvider>();
         resolver.Setup(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>())).ReturnsAsync("empresa:11");
         var empresas = new Mock<IEmpresaRepository>(MockBehavior.Strict);
@@ -165,8 +166,8 @@ public sealed class TiendaBootstrapServiceTests
         Assert.Equal("Empresa QA", result.Identidad.NombreComercial);
         Assert.Equal(fallaCategorias, result.ErrorCategorias);
         Assert.Equal(fallaDestacados, result.ErrorDestacados);
-        Assert.Equal(fallaCategorias ? 0 : 1, result.Categorias.Count);
-        Assert.Equal(fallaDestacados ? 0 : 1, result.Destacados.Count);
+        Assert.Equal(fallaCategorias || vacioLegitimo ? 0 : 1, result.Categorias.Count);
+        Assert.Equal(fallaDestacados || vacioLegitimo ? 0 : 1, result.Destacados.Count);
         categorias.Verify(x => x.GetActivasAsync(), Times.Once);
         catalogo.Verify(x => x.ObtenerDestacadosAsync(4, It.IsAny<CancellationToken>()), Times.Once);
     }
