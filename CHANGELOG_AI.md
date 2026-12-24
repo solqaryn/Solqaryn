@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C5D asientos y evaluaciones
+- Confirmación explícita al abrir, registrar o descartar un asiento manual; validación del balance, permiso, empresa y formulario vigente antes de registrar. No se presenta como borrador persistido. En evaluación de proveedor se confirma la recepción antes de generar, se conserva la identidad de empresa y se rechazan respuestas obsoletas.
+- Subgrupo C5c acreditado por 51659355697 con 39 unitarias, Chromium, API, MySQL aislado y cierre obligatorio. C5d dispone de pruebas dirigidas independientes para asiento y evaluación; no afecta base activa, proveedores externos ni producción.
+
 ## 2026-12-24 — QA UX-03C5C preparación del catálogo bancario
 - El ensayo 51658523468 acreditó 39 pruebas unitarias y compilación; se detuvo antes de abrir Chromium porque la base descartable no contiene cuentas bancarias previas. Se crea exclusivamente un banco sintético en el catálogo normalizado MySQL local, con TLS y guardas de alcance, y se verifica que no tenga cuentas antes del alta por interfaz. No se cambia código de aplicación, reglas de autorización, esquema, datos activos ni las aserciones de confirmación y relectura.
 

@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, OnDestroy, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
@@ -63,6 +64,7 @@ export function asientoBalanceValidator(control: AbstractControl): ValidationErr
 export class AsientosContablesComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
+  private readonly alerts = inject(AppAlertService);
   private readonly asientoService = inject(AsientoContableService);
   private readonly cuentaService = inject(CuentaContableService);
   private readonly snackBar = inject(MatSnackBar);
@@ -236,8 +238,15 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
 
   onFiltroChange(): void { this.invalidarFiltro(); }
 
-  nuevoAsiento(): void {
+  async nuevoAsiento(): Promise<void> {
     if (!this.puedeCrearAsiento() || !this.permisosRuntime.puede('Finanzas', 'Crear') || this.guardando()) return;
+    const anterior = JSON.stringify(this.asientoForm.getRawValue()), seleccionado = this.asientoSeleccionado();
+    this.guardando.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta', mensaje: '¿Crear un asiento contable?',
+      detalle: 'Se abrirá el formulario sin registrar movimientos contables.', confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
+    this.guardando.set(false);
+    if (aceptado !== true || !this.puedeCrearAsiento() || seleccionado !== this.asientoSeleccionado() ||
+        anterior !== JSON.stringify(this.asientoForm.getRawValue())) return;
     this.asientoForm.reset({ concepto: '' });
     this.detallesFormArray.clear();
     this.agregarDetalle();
@@ -253,10 +262,20 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
     this.mostrarFormulario.set(true);
   }
 
-  cancelar(): void {
+  async cancelar(): Promise<void> {
     if (this.guardando()) return;
-    this.mostrarFormulario.set(false);
-    this.asientoSeleccionado.set(null);
+    if (this.asientoSeleccionado()) {
+      this.mostrarFormulario.set(false); this.asientoSeleccionado.set(null); return;
+    }
+    if (!this.mostrarFormulario() || !this.puedeCrearAsiento()) return;
+    const datos = JSON.stringify(this.asientoForm.getRawValue());
+    this.guardando.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios', mensaje: '¿Cerrar el formulario del asiento?',
+      detalle: 'Se descartarán los datos sin registrar, sin afectar los libros.', confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
+    this.guardando.set(false);
+    if (aceptado === true && this.puedeCrearAsiento() && !this.asientoSeleccionado() && datos === JSON.stringify(this.asientoForm.getRawValue())) {
+      this.mostrarFormulario.set(false); this.asientoSeleccionado.set(null);
+    }
   }
 
   agregarDetalle(): void {
@@ -273,7 +292,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
     if (!this.guardando() && Number.isInteger(index) && index >= 0 && index < this.detallesFormArray.length && this.detallesFormArray.length > 2) this.detallesFormArray.removeAt(index);
   }
 
-  guardarAsiento(): void {
+  async guardarAsiento(): Promise<void> {
     if (this.asientoForm.invalid || !this.puedeCrearAsiento() || !this.permisosRuntime.puede('Finanzas', 'Crear') ||
         this.guardando() || !this.mostrarFormulario() || this.asientoSeleccionado()) return;
     const val = this.asientoForm.getRawValue();
@@ -293,8 +312,17 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
     if (val.fecha) dto.fecha = val.fecha;
     if (val.numero) dto.numero = val.numero;
 
-    this.asientoForm.disable();
+    const datos = JSON.stringify(val), cuentasVigentes = this.cuentasContables();
     this.guardando.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar creación', mensaje: '¿Registrar este asiento contable?',
+      detalle: 'La operación registrará los importes en los libros de la empresa activa. Revisa el Debe y el Haber antes de confirmar.',
+      confirmarTexto: 'Crear'
+    }).catch(() => false);
+    if (aceptado !== true || !this.puedeCrearAsiento() || !this.mostrarFormulario() || this.asientoSeleccionado() ||
+        this.asientoForm.invalid || cuentasVigentes !== this.cuentasContables() ||
+        datos !== JSON.stringify(this.asientoForm.getRawValue())) { this.guardando.set(false); return; }
+    this.asientoForm.disable();
     this.asientoService.create(dto).pipe(takeUntil(this.destroy$)).subscribe({
       next: respuesta => {
         this.asientoForm.enable();

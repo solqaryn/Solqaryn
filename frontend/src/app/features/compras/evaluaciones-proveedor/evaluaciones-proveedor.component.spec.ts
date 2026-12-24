@@ -1,3 +1,6 @@
+import { signal } from '@angular/core';
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { TenantContextService, type TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
 import { FormBuilder } from '@angular/forms';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -21,8 +24,12 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
   const service = { getPaged: vi.fn(), getById: vi.fn(), generarPorRecepcion: vi.fn() };
   const snack = { open: vi.fn() };
   const permisos = { puede: vi.fn() };
+  const inicial: TenantContextoVerificado={empresaId:1,usuarioId:1,rolId:1,rolNombre:"QA",esAdministrador:true};
+  const contexto=signal<TenantContextoVerificado|null>(inicial);
+  const confirmar=vi.fn(async()=>true);
   beforeEach(() => {
     vi.resetAllMocks();
+    contexto.set(inicial); confirmar.mockResolvedValue(true);
     permisos.puede.mockReturnValue(true);
     service.getPaged.mockReturnValue(of(ok(pagina([a, b]))));
     service.getById.mockReturnValue(of(ok(a)));
@@ -30,6 +37,8 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
       FormBuilder,
       {provide: EvaluacionProveedorService, useValue: service},
       {provide: PermisosRuntimeService, useValue: permisos},
+      {provide: TenantContextService, useValue: {contextoVerificado:contexto}},
+      {provide: AppAlertService, useValue: {confirmar}},
       {provide: MatSnackBar, useValue: snack}
     ]});
     component = TestBed.runInInjectionContext(() => new EvaluacionesProveedorComponent());
@@ -83,28 +92,28 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
     expect(component.seleccionada()).toBeNull();
   });
 
-  it('no declara éxito con envelope rechazado ni permite una generación simultánea', () => {
+  it('no declara éxito con envelope rechazado ni permite una generación simultánea', async () => {
     component.generarForm.controls.recepcionCompraId.setValue(a.recepcionCompraId);
     const pending = new Subject<ApiResponse<EvaluacionProveedor>>();
     service.generarPorRecepcion.mockReturnValueOnce(pending);
-    component.generar();
-    component.generar();
+    await component.generar();
+    await component.generar();
     expect(service.generarPorRecepcion).toHaveBeenCalledTimes(1);
     pending.next({...ok(a),success:false});pending.complete();
     expect(component.generarForm.controls.recepcionCompraId.value).toBe(a.recepcionCompraId);
     expect(component.generando()).toBe(false);
     expect(snack.open).toHaveBeenLastCalledWith('No fue posible generar la evaluación.', 'Cerrar', expect.anything());
     service.generarPorRecepcion.mockReturnValueOnce(of(ok(b)));
-    component.generar();
+    await component.generar();
     expect(component.generarForm.controls.recepcionCompraId.value).toBe(a.recepcionCompraId);
     service.generarPorRecepcion.mockReturnValueOnce(of(ok(a)));
-    component.generar();
+    await component.generar();
     expect(component.generarForm.controls.recepcionCompraId.value).toBeNull();
     expect(service.getById).toHaveBeenCalledWith(a.id);
     expect(component.seleccionada()).toEqual(a);
   });
 
-  it('bloquea lectura y generación si se revocan los permisos y sanitiza errores', () => {
+  it('bloquea lectura y generación si se revocan los permisos y sanitiza errores', async () => {
     service.getPaged.mockReturnValueOnce(throwError(() => ({error:{detail:'SQLSTATE'}})));
     component.cargar();
     expect(component.error()).toBe('No fue posible cargar las evaluaciones.');
@@ -113,19 +122,19 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
     component.cargar();
     component.verDetalle(a.id);
     component.generarForm.controls.recepcionCompraId.setValue(a.recepcionCompraId);
-    component.generar();
+    await component.generar();
     expect(service.getPaged).not.toHaveBeenCalled();
     expect(service.getById).not.toHaveBeenCalled();
     expect(service.generarPorRecepcion).not.toHaveBeenCalled();
   });
-  it('conserva filtros y detalle durante la generación y recupera la navegación al concluir', () => {
+  it('conserva filtros y detalle durante la generación y recupera la navegación al concluir', async () => {
     component.filtros.controls.proveedorId.setValue(a.proveedorId);
     component.aplicarFiltros();
     component.verDetalle(a.id);
     component.generarForm.controls.recepcionCompraId.setValue(a.recepcionCompraId);
     const pending = new Subject<ApiResponse<EvaluacionProveedor>>();
     service.generarPorRecepcion.mockReturnValueOnce(pending);
-    component.generar();
+    await component.generar();
     service.getPaged.mockClear();
     service.getById.mockClear();
     component.aplicarFiltros();
@@ -133,7 +142,7 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
     component.cargar();
     component.cambiarPagina(1);
     component.verDetalle(b.id);
-    component.generar();
+    await component.generar();
     expect(service.getPaged).not.toHaveBeenCalled();
     expect(service.getById).not.toHaveBeenCalled();
     expect(service.generarPorRecepcion).toHaveBeenCalledTimes(1);
@@ -166,4 +175,15 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
     expect(component.loading()).toBe(false);
   });
 
+
+  it('no genera al rechazar ni al aceptar tras cambiar de empresa', async () => {
+    component.generarForm.controls.recepcionCompraId.setValue(a.recepcionCompraId);
+    confirmar.mockResolvedValueOnce(false);await component.generar();
+    expect(service.generarPorRecepcion).not.toHaveBeenCalled();
+    expect(component.generarForm.controls.recepcionCompraId.value).toBe(a.recepcionCompraId);
+    let aceptar!: (v:boolean)=>void;confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=component.generar();contexto.set({...inicial,empresaId:2});aceptar(true);await pendiente;
+    expect(service.generarPorRecepcion).not.toHaveBeenCalled();
+    expect(component.contextoVigente()).toBe(false);
+  });
 });

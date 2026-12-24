@@ -1,3 +1,5 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,6 +31,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
     MatSnackBarModule
   ],
   template: `
+    @if (contextoVigente()) {
     <section class="page" aria-labelledby="evaluaciones-title">
       <header>
         <div>
@@ -157,6 +160,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
         </mat-card>
       }
     </section>
+    } @else { <p role="alert">El contexto empresarial cambió. Vuelve a abrir la sección.</p> }
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
@@ -177,6 +181,10 @@ export class EvaluacionesProveedorComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(EvaluacionProveedorService);
   private readonly permisos = inject(PermisosRuntimeService);
+  private readonly alerts = inject(AppAlertService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  contextoVigente(): boolean { return !this.destroyRef.destroyed && !!this.contextoInicial && this.contextoInicial === this.tenant.contextoVerificado() && this.permisos.puede('Compras','Ver'); }
   private readonly snack = inject(MatSnackBar);
 
   readonly evaluaciones = signal<EvaluacionProveedor[]>([]);
@@ -244,7 +252,7 @@ export class EvaluacionesProveedorComponent implements OnInit {
     this.totalCount.set(0);
     this.totalPages.set(0);
     this.loading.set(false);
-    if (!this.permisos.puede('Compras', 'Ver')) {
+    if (!this.contextoVigente()) {
       this.error.set('No tienes permiso para consultar evaluaciones de proveedores.');
       return;
     }
@@ -273,13 +281,13 @@ export class EvaluacionesProveedorComponent implements OnInit {
     this.listRequest = request;
     this.loading.set(true);
     const fail = () => {
-      if (request.closed) return;
+      if (request.closed || !this.contextoVigente()) return;
       this.error.set('No fue posible cargar las evaluaciones.');
       this.loading.set(false);
     };
     request.add(this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        if (request.closed) return;
+        if (request.closed || !this.contextoVigente()) return;
         const page = response?.data;
         if (response?.success !== true || !page || !Array.isArray(page.items) ||
             page.page !== filtro.page || page.pageSize !== filtro.pageSize ||
@@ -311,15 +319,17 @@ export class EvaluacionesProveedorComponent implements OnInit {
   verDetalle(id: number): void {
     if (this.generando()) return;
     this.limpiarDetalle();
-    if (!this.idValido(id) || !this.permisos.puede('Compras', 'Ver')) return;
+    if (!this.idValido(id) || !this.contextoVigente()) return;
     this.detailId = id;
     this.detalleLoading.set(true);
     const fail = () => {
+      if (!this.contextoVigente() || this.detailId !== id) return;
       this.detalleLoading.set(false);
       this.detalleError.set('No fue posible cargar el detalle de la evaluación.');
     };
     this.detailRequest = this.service.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
+        if (!this.contextoVigente() || this.detailId !== id) return;
         if (response?.success !== true || !this.evaluacionValida(response.data) || response.data.id !== id) {
           fail();
           return;
@@ -335,9 +345,9 @@ export class EvaluacionesProveedorComponent implements OnInit {
     if (!this.generando() && this.detailId !== null && this.detalleError() && !this.detalleLoading()) this.verDetalle(this.detailId);
   }
 
-  generar(): void {
+  async generar(): Promise<void> {
     if (this.generando() || this.loading() || this.detalleLoading()) return;
-    if (!this.puedeCrear() || !this.permisos.puede('Compras', 'Crear')) {
+    if (!this.contextoVigente() || !this.puedeCrear() || !this.permisos.puede('Compras', 'Crear')) {
       this.snack.open('No tiene permiso Compras/Crear.', 'Cerrar', { duration: 4000 });
       return;
     }
@@ -347,12 +357,21 @@ export class EvaluacionesProveedorComponent implements OnInit {
       return;
     }
     this.generando.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar generación', mensaje: '¿Generar la evaluación de esta recepción?',
+      detalle: 'Se creará o actualizará su evaluación a partir de la recepción registrada en la empresa activa.',
+      confirmarTexto: 'Generar'
+    }).catch(() => false);
+    if (aceptado !== true || !this.contextoVigente() || !this.puedeCrear() || !this.permisos.puede('Compras','Crear') ||
+        this.generarForm.controls.recepcionCompraId.value !== recepcionId) { this.generando.set(false); return; }
     const fail = () => {
       this.generando.set(false);
+      if (!this.contextoVigente()) return;
       this.snack.open('No fue posible generar la evaluación.', 'Cerrar', { duration: 5000 });
     };
     this.service.generarPorRecepcion(recepcionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
+        if (!this.contextoVigente() || !this.permisos.puede('Compras','Crear')) { this.generando.set(false); return; }
         if (response?.success !== true || !this.evaluacionValida(response.data) || response.data.recepcionCompraId !== recepcionId) {
           fail();
           return;

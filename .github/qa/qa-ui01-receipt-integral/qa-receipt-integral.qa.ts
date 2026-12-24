@@ -1075,7 +1075,7 @@ test('evaluation populated list detail and generation',async({page})=>{
       };
       await page.route(reject,badEnvelope);
       try{
-        const bad=response(page,generatePath,'POST');await submit.click();expect((await bad).status()).toBe(200);
+        const bad=response(page,generatePath,'POST');await submit.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Generar',exact:true}).click();expect((await bad).status()).toBe(200);
         await expect(page.getByText('No fue posible generar la evaluación.',{exact:true})).toBeVisible();
         await expect(input).toHaveValue(String(target.receipt.id));
         expect((await evaluationPage(admin,provider.id,1,100)).totalCount).toBe(21);
@@ -1083,7 +1083,7 @@ test('evaluation populated list detail and generation',async({page})=>{
       const held=heldResponse(page,reject,'POST');await held.install();
       let generated:Evaluation;
       try{
-        await submit.click();generated=await held.ready<Evaluation>();
+        await submit.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Generar',exact:true}).click();generated=await held.ready<Evaluation>();
         expect(generated).toMatchObject({recepcionCompraId:target.receipt.id,ordenCompraId:target.receipt.ordenCompraId,proveedorId:provider.id,cantidadOrdenada:4,cantidadAceptada:4});
         await expect(generate.getByRole('button',{name:'Generando...',exact:true})).toBeDisabled();
         await expect(input).not.toBeEditable();

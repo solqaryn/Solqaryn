@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { signal } from '@angular/core';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -29,15 +30,18 @@ describe('AsientosContablesComponent', () => {
   let fixture: ComponentFixture<AsientosContablesComponent>;
   const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Admin', esAdministrador: true };
   const contexto = signal<TenantContextoVerificado | null>(inicial);
+  const confirmar = vi.fn(async () => true);
 
   beforeEach(async () => {
     contexto.set(inicial);
+    confirmar.mockReset();confirmar.mockResolvedValue(true);
     await TestBed.configureTestingModule({
       imports: [AsientosContablesComponent, NoopAnimationsModule],
       providers: [
         provideHttpClient(withXhr()),
         { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: AsientoContableService, useClass: AsientoServiceStub },
+        { provide: AppAlertService, useValue: { confirmar } },
         { provide: CuentaContableService, useClass: CuentaServiceStub },
         { provide: PermisosRuntimeService, useClass: PermisosRuntimeStub }
       ]
@@ -144,14 +148,14 @@ describe('AsientosContablesComponent', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('starts a new balanced-entry form with two details', () => {
-    component.nuevoAsiento();
+  it('starts a new balanced-entry form with two details', async () => {
+    await component.nuevoAsiento();
     expect(component.mostrarFormulario()).toBe(true);
     expect(component.detallesFormArray.length).toBe(2);
   });
 
-  it('rejects an unbalanced asiento', () => {
-    component.nuevoAsiento();
+  it('rejects an unbalanced asiento', async () => {
+    await component.nuevoAsiento();
     component.asientoForm.patchValue({ concepto: 'Prueba' });
     component.detallesFormArray.at(0).patchValue({ cuentaContableId: 1, debe: 100, haber: 0 });
     component.detallesFormArray.at(1).patchValue({ cuentaContableId: 2, debe: 0, haber: 90 });
@@ -159,14 +163,14 @@ describe('AsientosContablesComponent', () => {
     expect(component.asientoForm.hasError('descuadrado')).toBe(true);
   });
 
-  it('conserva un asiento balanceado cuando el servidor rechaza su creación', () => {
+  it('conserva un asiento balanceado cuando el servidor rechaza su creación', async () => {
     const service = TestBed.inject(AsientoContableService);
     const create = vi.spyOn(service, 'create').mockReturnValue(of({ success: false, message: 'Período cerrado.', errors: [], data: null! }));
-    component.nuevoAsiento();
+    await component.nuevoAsiento();
     component.asientoForm.patchValue({ concepto: 'Asiento QA' });
     component.detallesFormArray.at(0).patchValue({ cuentaContableId: 1, debe: 100, haber: 0 });
     component.detallesFormArray.at(1).patchValue({ cuentaContableId: 2, debe: 0, haber: 100 });
-    component.guardarAsiento();
+    await component.guardarAsiento();
     expect(create).toHaveBeenCalledTimes(1);
     expect(component.guardando()).toBe(false);
     expect(component.mostrarFormulario()).toBe(true);
@@ -174,8 +178,8 @@ describe('AsientosContablesComponent', () => {
     expect(component.asientoForm.controls.concepto.value).toBe('Asiento QA');
   });
 
-  it('accepts a balanced asiento', () => {
-    component.nuevoAsiento();
+  it('accepts a balanced asiento', async () => {
+    await component.nuevoAsiento();
     component.asientoForm.patchValue({ concepto: 'Prueba' });
     component.detallesFormArray.at(0).patchValue({ cuentaContableId: 1, debe: 100, haber: 0 });
     component.detallesFormArray.at(1).patchValue({ cuentaContableId: 2, debe: 0, haber: 100 });
@@ -196,13 +200,13 @@ describe('AsientosContablesComponent', () => {
     expect(getAll).not.toHaveBeenCalled();
     expect(component.errorConsulta()).toContain('fecha inicial');
   });
-  it('no altera las líneas mientras se está guardando', () => {
-    component.nuevoAsiento();
+  it('no altera las líneas mientras se está guardando', async () => {
+    await component.nuevoAsiento();
     component.agregarDetalle();
     component.guardando.set(true);
     component.agregarDetalle();
     component.removerDetalle(0);
-    component.nuevoAsiento();
+    await component.nuevoAsiento();
     expect(component.detallesFormArray.length).toBe(3);
   });
   it('recupera la última página y descarta la respuesta de otra empresa', () => {
@@ -218,5 +222,16 @@ describe('AsientosContablesComponent', () => {
     expect(component.asientos()).toEqual([]);
     expect(component.puedeCrearAsiento()).toBe(false);
     expect(fixture.nativeElement.querySelector('[aria-label="Tabla de asientos contables"]')).toBeNull();
+  });
+
+  it('rechaza la creación de asiento equilibrado y el descarte sin emitir POST', async () => {
+    const create=vi.spyOn(TestBed.inject(AsientoContableService),'create');
+    confirmar.mockResolvedValueOnce(false);await component.nuevoAsiento();expect(component.mostrarFormulario()).toBe(false);
+    await component.nuevoAsiento();component.asientoForm.patchValue({concepto:'QA'});
+    component.detallesFormArray.at(0).patchValue({cuentaContableId:1,debe:10,haber:0});
+    component.detallesFormArray.at(1).patchValue({cuentaContableId:2,debe:0,haber:10});
+    confirmar.mockResolvedValueOnce(false);await component.guardarAsiento();expect(create).not.toHaveBeenCalled();
+    confirmar.mockResolvedValueOnce(false);await component.cancelar();expect(component.mostrarFormulario()).toBe(true);
+    await component.cancelar();expect(component.mostrarFormulario()).toBe(false);expect(create).not.toHaveBeenCalled();
   });
 });
