@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+QA vitrina visual P1–P5 certificados y cerrados. [Reconciliación final](docs/evidencias/QA_VITRINA_VISUAL_P1_P5_RECONCILIACION_2026-12-23.md): cinco actas, cinco LIVE y CI integral de cada punto cotejados; versión de aplicación equivalente al último candidato causal y tres direcciones en el despliegue público correcto. P1 [portada](docs/evidencias/QA_VITRINA_VISUAL_P1_CIERRE_2026-12-23.md) y P2 [círculos e imágenes](docs/evidencias/QA_VITRINA_VISUAL_P2_VALIDACION_2026-12-23.md) conservados por regresión. Producción fuera de alcance.
+
 QA vitrina visual P5 certificado y cerrado: diagnóstico de datos reales sin fixtures, errores de categorías/destacados independientes, reintento, imágenes y teclado; [contrato](docs/adr/QA_VITRINA_VISUAL_P5.md) y [acta definitiva](docs/evidencias/QA_VITRINA_VISUAL_P5_VALIDACION_2026-12-23.md). Pruebas causales, integrales, 16 anchos y LIVE aprobados; QA restaurado.
 
 QA vitrina visual P4 certificado y cerrado: tarjetas adaptables, jerarquía foto/nombre/precio, hover y respuesta táctil; [contrato](docs/adr/QA_VITRINA_VISUAL_P4.md). P3 visual certificado en QA: [acta](docs/evidencias/QA_VITRINA_VISUAL_P3_VALIDACION_2026-12-23.md). Validaciones causal, LIVE, restauración y barrido integral P4 aprobados. [Acta](docs/evidencias/QA_VITRINA_VISUAL_P4_VALIDACION_2026-12-23.md).

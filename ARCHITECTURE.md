@@ -10,7 +10,11 @@ Tarjetas públicas con rejillas fluidas y jerarquía foto/nombre/precio, interac
 
 ## 2026-12-23 Honduras — Vitrina visual P3 certificada QA
 
-Carruseles públicos de categorías y productos con estado por instancia, 5 s, pausa por foco/cursor/visibilidad/movimiento reducido, variantes y ampliación preservadas. DTO resumen agrega sólo URLs acotadas y verificadas por el catálogo de la empresa, sin DDL ni permisos nuevos. Candidato pendiente de CI y LIVE. [Contrato](docs/adr/QA_VITRINA_VISUAL_P3.md).
+Carruseles públicos de categorías y productos con estado por instancia, 5 s, pausa por foco/cursor/visibilidad/movimiento reducido, variantes y ampliación preservadas. DTO resumen agrega sólo URLs acotadas y verificadas por el catálogo de la empresa, sin DDL ni permisos nuevos. CI causal, LIVE, limpieza y barrido integral aprobados. [Contrato](docs/adr/QA_VITRINA_VISUAL_P3.md) y [acta](docs/evidencias/QA_VITRINA_VISUAL_P3_VALIDACION_2026-12-23.md).
+
+## 2026-12-23 Honduras — Vitrina visual P1 y P2 certificadas QA
+
+Portada compacta con destacado real del ERP y categorías inmediatamente visibles si no hay destacado; encabezado, búsqueda y carrito preservados. Marcos e imágenes circulares con color secundario empresarial, margen interno y ajuste proporcional. Sin DDL ni permisos nuevos. [P1](docs/evidencias/QA_VITRINA_VISUAL_P1_CIERRE_2026-12-23.md) y [P2](docs/evidencias/QA_VITRINA_VISUAL_P2_VALIDACION_2026-12-23.md). [Reconciliación P1–P5](docs/evidencias/QA_VITRINA_VISUAL_P1_P5_RECONCILIACION_2026-12-23.md).
 
 ## 2026-12-23 Honduras — QA P6 certificado
 

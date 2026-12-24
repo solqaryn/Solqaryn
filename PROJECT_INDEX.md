@@ -1,10 +1,16 @@
 # PROJECT_INDEX — Solqaryn
 
+- [Reconciliación visual P1–P5](docs/evidencias/QA_VITRINA_VISUAL_P1_P5_RECONCILIACION_2026-12-23.md): cinco puntos certificados y cerrados en QA, regresiones y despliegue cotejados.
+
 - [QA vitrina visual P5: carga y calidad](docs/adr/QA_VITRINA_VISUAL_P5.md), certificado y cerrado en QA; [acta definitiva](docs/evidencias/QA_VITRINA_VISUAL_P5_VALIDACION_2026-12-23.md).
 
 - [QA vitrina visual P4: tarjetas adaptables](docs/adr/QA_VITRINA_VISUAL_P4.md), certificado en QA. [Acta](docs/evidencias/QA_VITRINA_VISUAL_P4_VALIDACION_2026-12-23.md).
 
 - [QA vitrina visual P3: carruseles públicos](docs/adr/QA_VITRINA_VISUAL_P3.md), certificado en QA; [acta](docs/evidencias/QA_VITRINA_VISUAL_P3_VALIDACION_2026-12-23.md).
+
+- [QA vitrina visual P2: círculos e imágenes](docs/adr/QA_VITRINA_VISUAL_P2.md), certificado y cerrado en QA; [acta](docs/evidencias/QA_VITRINA_VISUAL_P2_VALIDACION_2026-12-23.md).
+
+- [QA vitrina visual P1: portada de marca](docs/adr/QA_VITRINA_VISUAL_P1.md), certificado y cerrado en QA; [acta](docs/evidencias/QA_VITRINA_VISUAL_P1_CIERRE_2026-12-23.md).
 
 - [QA P6: directorio y dirección canónica](docs/adr/QA_TIENDA_DIRECCION_P6.md), certificado en QA; [acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
 
