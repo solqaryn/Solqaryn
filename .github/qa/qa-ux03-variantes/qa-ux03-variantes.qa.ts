@@ -70,7 +70,10 @@ test('UX03C4B variante edición descarte guardado y cierre',async({page})=>{
  try{
   const {producto,variante}=await crearProducto(a,'QA-C4B-'+process.env.GITHUB_RUN_ID);
   await start(page);await page.goto('/productos');
+  const filtrada=page.waitForResponse(r=>match(new URL(r.url()),'/productos')&&r.request().method()==='GET'&&new URL(r.url()).searchParams.get('search')===producto.nombre);
   await page.getByLabel('Buscar productos',{exact:true}).fill(producto.nombre);
+  const resultados=await data<{items:Producto[]}>(await filtrada,'búsqueda verificada');
+  expect(resultados.items.map(x=>x.id)).toEqual([producto.id]);
   const abrir=page.getByRole('button',{name:'Administrar variantes de '+producto.nombre,exact:true});
   await expect(abrir).toBeEnabled();await abrir.click();
   const alerta=page.locator('app-alert-dialog');
