@@ -1,6 +1,6 @@
 # SOLQARYN QA — Vitrina visual P4: tarjetas comerciales y diseño adaptable
 
-Estado: candidato QA, pendiente de pruebas y despliegue real. P1–P3 visuales quedan fuera de cambios funcionales. No iniciar P5 ni modificar producción.
+Estado: certificado y cerrado en QA, sin pendientes conocidos dentro del alcance. [Acta de validación](../evidencias/QA_VITRINA_VISUAL_P4_VALIDACION_2026-12-23.md). P1–P3 visuales quedan fuera de cambios funcionales. No iniciar P5 ni modificar producción.
 
 ## Contrato y arquitectura
 - En portada, categorías, catálogo/ofertas, productos de categoría y relacionados, la fotografía tiene prioridad visual, seguida por nombre y precio vigente; se conservan descripción, disponibilidad, descuentos, variante, carrito, navegación y ampliación. La categoría mantiene la fotografía en círculo dinámico conforme al P2. El precio efectivo va antes de los metadatos secundarios; no cambia la fórmula comercial ni su fuente ERP.
