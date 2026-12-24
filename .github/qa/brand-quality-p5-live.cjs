@@ -56,8 +56,18 @@ async function matrix(page){
   await page.reload({waitUntil:'domcontentloaded',timeout:35000});
   const c=page.locator('#categorias').getByRole('button',{name:'Intentar de nuevo',exact:true}),d=page.locator('.featured-status').getByRole('button',{name:'Reintentar',exact:true});
   await c.waitFor({timeout:35000});await d.waitFor({timeout:35000});assert.equal(intercepted,1,'controlled resolver fault captured exactly once');assert.equal(await page.locator('.hero,.category-card').count(),0);
-  await c.press('Enter');await page.getByRole('heading',{name:'Aún no hay categorías públicas',exact:true}).waitFor({timeout:35000});assert.equal(await d.count(),1);
-  await d.press('Enter');await assertHome(page,url,a);retries+=2;
+  const responseFor=operation=>page.waitForResponse(r=>new URL(r.url()).origin===t.origin&&new URL(r.url()).pathname==='/servicio-publico/catalogo/'+operation&&r.request().method()==='GET',{timeout:35000});
+  // Arm observations before keyboard actions; verified empty HTTP response is necessary, not just a transient DOM state.
+  const catResponse=responseFor('categorias');await c.press('Enter');const cr=await catResponse;
+  console.log('BRAND_P5_LIVE_RETRY_HTTP',t.label,'categorias',cr.status());
+  assert.equal(cr.status(),200);const cb=await cr.json();assert.equal(cb.success,true);assert.deepEqual(cb.data,[]);
+  await page.getByRole('heading',{name:'Aún no hay categorías públicas',exact:true}).waitFor({timeout:35000});assert.equal(await d.count(),1);
+  const featuredResponse=responseFor('productos/destacados');await d.press('Enter');const fr=await featuredResponse;
+  console.log('BRAND_P5_LIVE_RETRY_HTTP',t.label,'destacados',fr.status());
+  assert.equal(fr.status(),200);const fb=await fr.json();assert.equal(fb.success,true);assert.deepEqual(fb.data,[]);
+  await page.locator('.featured-status[aria-busy="false"]').waitFor({state:'attached',timeout:35000});
+  await page.locator('.featured-status [role="alert"]').waitFor({state:'detached',timeout:35000});
+  await assertHome(page,url,a);retries+=2;
   // No user data written. Deep link and keyboard focus in actual empty catalogue.
   const list=t.origin+t.base+'/categorias';await page.goto(list,{waitUntil:'domcontentloaded',timeout:35000});
   await page.getByRole('heading',{name:'Aún no hay categorías públicas disponibles',exact:true}).waitFor({timeout:35000});await matrix(page);cells+=widths.length;
