@@ -194,7 +194,7 @@ export class ProductoVariantesComponent implements OnInit {
     this.subiendoImagenes.set(false);
     this.ajustandoId.set(null);
     this.cerrarImagenesVariante();
-    this.cancelar();
+    this.restablecerFormulario();
   }
 
   private limpiarCatalogos(): void {
@@ -349,12 +349,21 @@ export class ProductoVariantesComponent implements OnInit {
     if (!marca && modelo.enabled) modelo.disable({ emitEvent: false });
   }
 
-  editar(variante: ProductoVariante): void {
+  async editar(variante: ProductoVariante): Promise<void> {
     if (!this.varianteVigente(variante) || this.operando() || !this.catalogosListos()) return;
     if (variante.esTecnica) {
       this.errorMessage.set('La variante técnica representa un producto simple. Convierte el producto a variantes desde Editar producto.');
       return;
     }
+    const id = this.productoId, revision = this.revision, anterior = this.editandoId();
+    const datos = JSON.stringify(this.form.getRawValue());
+    const aceptado = await this.editor.confirmar('Editar', {
+      titulo: 'Abrir edición', mensaje: '¿Editar esta variante?',
+      detalle: 'Se abrirá su formulario. Los cambios sin guardar del formulario anterior se descartarán.',
+      confirmarTexto: 'Editar', cancelarTexto: 'Volver'
+    });
+    if (!aceptado || !this.vigente(id, revision) || !this.varianteVigente(variante) || !this.catalogosListos() ||
+        anterior !== this.editandoId() || datos !== JSON.stringify(this.form.getRawValue())) return;
     this.editandoId.set(variante.id);
     this.form.controls.cantidad.enable({ emitEvent: false });
     this.form.setValue({
@@ -377,9 +386,33 @@ export class ProductoVariantesComponent implements OnInit {
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  cerrarModal(): void { if (!this.operando()) this.editor.cerrar(true); }
+  async cerrarModal(): Promise<void> {
+    if (this.operando()) return;
+    const id = this.productoId, revision = this.revision, editando = this.editandoId();
+    const datos = JSON.stringify(this.form.getRawValue());
+    const aceptado = await this.editor.confirmar('Editar', {
+      titulo: 'Cerrar edición', mensaje: '¿Cerrar las variantes de este producto?',
+      detalle: 'Se descartarán los cambios sin guardar. Los cambios ya guardados se conservan.',
+      confirmarTexto: 'Cerrar edición', cancelarTexto: 'Continuar editando'
+    });
+    if (aceptado && this.vigente(id, revision) && editando === this.editandoId() &&
+        datos === JSON.stringify(this.form.getRawValue())) this.editor.cerrar(true);
+  }
 
-  cancelar(): void {
+  async cancelar(): Promise<void> {
+    if (this.operando() || !this.puedeOperar()) return;
+    const id = this.productoId, revision = this.revision, editando = this.editandoId();
+    const datos = JSON.stringify(this.form.getRawValue());
+    const aceptado = await this.editor.confirmar('Editar', {
+      titulo: 'Descartar cambios', mensaje: '¿Descartar los cambios de esta variante?',
+      detalle: 'Se conservan los datos ya guardados; no se modificará el registro.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
+    });
+    if (aceptado && this.vigente(id, revision) && editando === this.editandoId() &&
+        datos === JSON.stringify(this.form.getRawValue())) this.restablecerFormulario();
+  }
+
+  private restablecerFormulario(): void {
     this.editandoId.set(null);
     this.form.controls.cantidad.enable({ emitEvent: false });
     this.form.reset({
@@ -514,6 +547,7 @@ export class ProductoVariantesComponent implements OnInit {
     const aceptado = await this.editor.confirmar(accion, { titulo: editando ? 'Guardar cambios de variante' : 'Crear variante', mensaje: '¿Confirma guardar esta combinación de producto?', confirmarTexto: 'Guardar' });
     if (!vigente()) return;
     if (!aceptado || !this.editor.valido(accion) || editando !== this.editandoId() ||
+        JSON.stringify(raw) !== JSON.stringify(this.form.getRawValue()) ||
         (stockInicial && (!autorizadoStock() || !this.almacenesIniciales().some(a => a.id === almacenInicialId)))) {
       this.saving.set(false);
       return;
@@ -529,7 +563,7 @@ export class ProductoVariantesComponent implements OnInit {
         this.saving.set(false);
         if (res?.success === true && res.data?.productoId === id &&
             Number.isSafeInteger(res.data.id) && res.data.id > 0 && (!editando || res.data.id === editando)) {
-          this.cancelar();
+          this.restablecerFormulario();
           this.snackBar.open('Variante multidimensional guardada correctamente.', 'Cerrar', { duration: 3000 });
         } else {
           this.errorMessage.set('No se pudo confirmar la variante guardada. Se consultará el producto.');
@@ -558,7 +592,7 @@ export class ProductoVariantesComponent implements OnInit {
         if (!vigente()) return;
         this.mutando.set(false);
         if (res?.success !== true) this.errorMessage.set('No se pudo confirmar el estado de la variante.');
-        this.cancelar();
+        this.restablecerFormulario();
         this.cargar();
       },
       error: err => {
@@ -589,7 +623,7 @@ export class ProductoVariantesComponent implements OnInit {
           if (this.imagenVariante()?.id === variante.id) this.cerrarImagenesVariante();
           this.snackBar.open('Variante eliminada lógicamente.', 'Cerrar', { duration: 3000 });
         } else this.errorMessage.set('No se pudo confirmar la eliminación.');
-        this.cancelar();
+        this.restablecerFormulario();
         this.cargar();
       },
       error: err => {

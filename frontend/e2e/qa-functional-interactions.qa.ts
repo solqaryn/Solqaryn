@@ -3600,6 +3600,7 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
     const row=host.getByRole('row').filter({has:page.getByText(sku,{exact:true})});
     await expect(row).toBeVisible();
     await row.locator('button[title="Editar metadatos"]').click();
+    await aceptarAperturaInstitucional(page, true);
     for(const [control,item] of [['marcaId',marca],['modeloId',modelo],['colorId',color],['tallaId',talla]] as const){
       await expect(select(control)).toContainText(item.nombre);
     }
@@ -3610,6 +3611,7 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
     await page.getByRole('option',{name:modeloAlterno.nombre,exact:true}).click();
     await expect(select('modeloId')).toContainText(modeloAlterno.nombre);
     await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await aceptarDescarteInstitucional(page);
     expect(writes).toEqual([]);
     expect((await closingRead<typeof variantes>(a,productoPath+'/variantes')).filter(v=>v.sku===sku)).toMatchObject([{productoId:producto.id,marcaId:marca.id,modeloId:modelo.id,colorId:color.id,tallaId:talla.id}]);
   });
@@ -6058,6 +6060,7 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
     const row = host.getByRole('row').filter({ hasText: v.sku });
     await expect(row).toHaveCount(1);
     await row.getByTitle('Editar metadatos', { exact: true }).click();
+    await aceptarAperturaInstitucional(page, true);
     const form = host.locator('form.variant-form');
     await expect(form.locator('input[formcontrolname="cantidad"]')).toBeDisabled();
     await expect(form.locator('input[formcontrolname="cantidad"]')).toHaveValue(String(v.cantidad));

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA manual UX-03C4b: edición, descarte y cierre de variantes
+- C4a aprobado en Chromium/API/MySQL desechable (51654760142, dos casos exactos; 76 unitarias). C4b añade confirmación explícita al entrar a edición de variante, cancelar cambios y cerrar modal; separa restauración interna y cierre forzado por revocación. Compara identidad, contexto, permiso y datos al aceptar. Guardado conserva confirmación existente y revalida el borrador.
+- 15 unitarias locales y compilación C4b aprobadas; prueba dedicada real pendiente. Se adaptan únicamente confirmaciones de pruebas históricas afectadas. Sin cambio de backend, esquema ni producción. UX-03 permanece abierto.
+
 ## 2026-12-24 — QA manual UX-03C4a: corregir preparación Chromium
 - Run 51654152660: 76/76 unitarias y compilación aprobadas en ambos jobs; la prueba visual no inició por ausencia del módulo de preparación heredado. Se copia el módulo existente del fixture desechable, sin cambios de aplicación ni guardas ni aserciones. Revalidación de los dos escenarios pendiente.
 

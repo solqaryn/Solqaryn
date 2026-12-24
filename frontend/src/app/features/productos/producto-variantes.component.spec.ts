@@ -90,7 +90,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   it('edita una variante existente sin reutilizar el almacén inicial ni habilitar cambios de stock', async () => {
     const component = crearComponente();
     component.form.controls.almacenInicialId.setValue(3);
-    expect(() => component.editar(variante)).not.toThrow();
+    await component.editar(variante);
     expect(component.form.controls.almacenInicialId.value).toBeNull();
     expect(component.form.controls.cantidad.disabled).toBe(true);
     expect(component.form.getRawValue().cantidad).toBe(5);
@@ -101,20 +101,20 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   });
 
   it('rechaza una edición si se cancela la confirmación', async () => {
-    confirmar.mockResolvedValue(false);
     const component = crearComponente();
-    component.editar(variante);
+    await component.editar(variante);
+    confirmar.mockResolvedValue(false);
     await component.guardar();
     expect(service.actualizarVariante).not.toHaveBeenCalled();
     expect(component.editandoId()).toBe(12);
     expect(component.saving()).toBe(false);
   });
 
-  it('al cancelar limpia el almacén y recupera el formulario de alta', () => {
+  it('al cancelar limpia el almacén y recupera el formulario de alta', async () => {
     const component = crearComponente();
-    component.editar(variante);
+    await component.editar(variante);
     component.form.controls.almacenInicialId.setValue(3);
-    component.cancelar();
+    await component.cancelar();
     expect(component.editandoId()).toBeNull();
     expect(component.form.controls.almacenInicialId.value).toBeNull();
     expect(component.form.controls.cantidad.enabled).toBe(true);
@@ -130,11 +130,11 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     expect(service.crearVariante).not.toHaveBeenCalled();
   });
 
-  it('limpia el producto previo al cambiar de URL y rechaza la respuesta de identidad incorrecta', () => {
+  it('limpia el producto previo al cambiar de URL y rechaza la respuesta de identidad incorrecta', async () => {
     const pendiente = new Subject<{ success: boolean; data: Producto }>();
     service.getById.mockReturnValueOnce(of({ success: true, data: producto(9) }));
     const component = crearComponente();
-    component.editar(variante);
+    await component.editar(variante);
     service.getById.mockReturnValueOnce(pendiente);
     params.next(convertToParamMap({ id: '10' }));
     expect(component.producto()).toBeNull();
@@ -151,7 +151,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   it('recupera la ruta en la misma empresa tras revalidar permisos sin exponer el registro durante la espera', async () => {
     const component = crearComponente();
     TestBed.tick();
-    component.editar(variante);
+    await component.editar(variante);
     permisosListos.set(false);
     TestBed.tick();
     expect(component.producto()).toBeNull();
@@ -214,9 +214,9 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
 
   it('no envía la edición al nuevo producto si la URL cambia durante la confirmación', async () => {
     let resolver!: (valor: boolean) => void;
-    confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => { resolver = resolve; }));
     const component = crearComponente();
-    component.editar(variante);
+    await component.editar(variante);
+    confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => { resolver = resolve; }));
     const pendiente = component.guardar();
     params.next(convertToParamMap({ id: '10' }));
     resolver(true);
@@ -235,7 +235,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     await component.guardar();
     expect(confirmar).not.toHaveBeenCalled();
     expect(service.crearVariante).not.toHaveBeenCalled();
-    component.editar(variante);
+    await component.editar(variante);
     expect(component.puedeGuardar()).toBe(true);
   });
 
@@ -282,4 +282,35 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     expect(service.descargarImagen).not.toHaveBeenCalled();
   });
 
+
+  it('no abre edición rechazada y conserva el borrador al cancelar el descarte', async () => {
+    const c = crearComponente();
+    confirmar.mockResolvedValueOnce(false);
+    await c.editar(variante);
+    expect(c.editandoId()).toBeNull();
+    await c.editar(variante);
+    c.form.controls.precio.setValue(23);
+    confirmar.mockResolvedValueOnce(false);
+    await c.cancelar();
+    expect(c.editandoId()).toBe(variante.id);
+    expect(c.form.controls.precio.value).toBe(23);
+    expect(service.actualizarVariante).not.toHaveBeenCalled();
+    await c.cancelar();
+    expect(c.editandoId()).toBeNull();
+    expect(service.actualizarVariante).not.toHaveBeenCalled();
+  });
+
+  it('no guarda una edición modificada durante el diálogo', async () => {
+    const c = crearComponente();
+    await c.editar(variante);
+    let resolver!: (valor:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r => resolver=r));
+    const pendiente=c.guardar();
+    c.form.controls.precio.setValue(24);
+    resolver(true);
+    await pendiente;
+    expect(service.actualizarVariante).not.toHaveBeenCalled();
+    expect(c.saving()).toBe(false);
+    expect(c.form.controls.precio.value).toBe(24);
+  });
 });

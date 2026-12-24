@@ -237,6 +237,7 @@ async function variantCase(page:Page,width:number){
     expect((await browserData<PageData>(await filtered,'variant product search')).items.map(x=>x.id)).toEqual([product.id]);
     const open=page.getByRole('button',{name:'Administrar variantes de '+name,exact:true});
     await open.click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Variantes y existencias',exact:true});
     const editor=dialog.locator('#editor-variante');
     const control=(name:string)=>editor.locator('mat-select[formcontrolname="'+name+'"]');
@@ -251,6 +252,7 @@ async function variantCase(page:Page,width:number){
     await expect(control('modeloId')).toHaveAttribute('aria-disabled','true');
     const row=dialog.getByRole('row').filter({has:page.getByText(sku.toUpperCase(),{exact:true})});
     await row.getByTitle('Editar metadatos',{exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
     await expect(editor.getByRole('heading',{name:'Editar variante',exact:true})).toBeVisible();
     await expect(control('marcaId')).toContainText(s.brand.nombre);
     await expect(control('modeloId')).toHaveAttribute('aria-disabled','false');
@@ -258,6 +260,7 @@ async function variantCase(page:Page,width:number){
     await expect(editor.locator('input[formcontrolname="cantidad"]')).toBeDisabled();
     await expect(editor.locator('input[formcontrolname="cantidad"]')).toHaveValue('12');
     await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();
     await expect(control('modeloId')).toHaveAttribute('aria-disabled','true');
     await expect(editor.locator('input[formcontrolname="cantidad"]')).toBeEnabled();
     await expect(editor.locator('input[formcontrolname="cantidad"]')).toHaveValue('0');
@@ -282,6 +285,7 @@ async function variantCase(page:Page,width:number){
     expect([403,404]).toContain((await b.get('/productos/'+product.id,{maxRedirects:0})).status());
     expect(writes).toEqual(['POST '+path]);
     await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Cerrar edición',exact:true}).click();
     await expect(dialog).toHaveCount(0);
   });
 }

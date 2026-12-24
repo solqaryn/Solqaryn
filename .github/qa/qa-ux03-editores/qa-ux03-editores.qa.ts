@@ -131,6 +131,8 @@ test('UX03-B4 producto, categoría, rol y usuario: apertura y descarte real',asy
   const variantes=page.locator('app-producto-variantes');
   await abrir(filaProducto.locator('button[title="Administrar variantes"]'),variantes,true);
   await variantes.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await expect(alerta.getByRole('heading',{name:'Cerrar edición',exact:true})).toBeVisible();
+  await alerta.getByRole('button',{name:'Cerrar edición',exact:true}).click();
   await expect(variantes).toHaveCount(0);expect(writes).toHaveLength(0);
   await filaProducto.locator('button[title="Ver detalle"]').click();
   const detalle=page.locator('app-producto-detail');await expect(detalle).toBeVisible();
