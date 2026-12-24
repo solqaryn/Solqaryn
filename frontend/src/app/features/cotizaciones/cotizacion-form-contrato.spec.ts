@@ -131,4 +131,13 @@ describe('QA lote 57: formulario de cotizaciones', () => {
     const pendiente=p.c.guardar();await p.c.guardar();expect(p.guardados).toHaveLength(0);
     p.cambiarEmpresa();aceptar(true);await pendiente;expect(p.guardados).toHaveLength(0);expect(p.c.contextoVigente()).toBe(false);
   });
+  it('rechaza descarte y bloquea decisiones obsoletas antes de navegar',async()=>{
+    const p=setup(null);p.c.form.controls.observaciones.setValue('Borrador');
+    p.confirmar.mockResolvedValueOnce(false);await p.c.cancelar();
+    expect(p.destinos).toEqual([]);expect(p.guardados).toHaveLength(0);expect(p.c.form.controls.observaciones.value).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const operacion=p.c.cancelar();await p.c.cancelar();p.c.form.controls.observaciones.setValue('Otro');aceptar(true);await operacion;
+    expect(p.destinos).toEqual([]);expect(p.guardados).toHaveLength(0);
+    await p.c.cancelar();expect(p.destinos).toEqual([['/cotizaciones']]);expect(p.guardados).toHaveLength(0);
+  });
 });

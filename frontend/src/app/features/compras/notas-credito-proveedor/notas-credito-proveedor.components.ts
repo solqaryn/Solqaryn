@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
@@ -316,12 +317,20 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     if (this.guardando() || this.altaIncierta) return;
     this.iniciar(this.route.snapshot.paramMap.get('id'), this.tenant.contextoVerificado());
   }
-  cancelar(): void {
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadRuta(this.guardando,()=>this.vigente(this.epoch)&&this.permisos.puede('Compras','Editar')&&this.esEdicion&&!this.altaIncierta,()=>JSON.stringify([this.notaId,this.epoch,this.form.getRawValue()]),this.alerts);
+  }
+
+  async cancelar(): Promise<void> {
     if (this.guardando()) return;
     if (this.altaIncierta) {
       this.aviso.set('Confirme el envío pendiente con los mismos datos antes de salir.'); return;
     }
-    void this.router.navigate(['/notas-credito-proveedor']);
+    const epoch=this.epoch;
+    await descartarRutaInstitucional(this.guardando, () => this.vigente(epoch) &&
+      this.permisos.puede('Compras',this.esEdicion?'Editar':'Crear'),
+      () => JSON.stringify([this.notaId,this.epoch,this.form.getRawValue()]),this.alerts,
+      () => this.router.navigate(['/notas-credito-proveedor']));
   }
 
   private cargar(id: number, v: number): void {

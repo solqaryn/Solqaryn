@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { CommonModule } from '@angular/common';
@@ -238,7 +239,11 @@ export class DevolucionClienteFormComponent implements OnInit {
     });
   }
 
-  volver():void { if(!this.saving()) void this.router.navigate(['/devoluciones-clientes']); }
+  async volver(): Promise<void> {
+    await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
+      () => JSON.stringify([this.incierto(),this.form.getRawValue()]),this.alerts,
+      () => this.router.navigate(['/devoluciones-clientes']));
+  }
 }
 
 interface DestinoDevolucionEdicion {

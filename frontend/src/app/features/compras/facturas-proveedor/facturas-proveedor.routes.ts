@@ -1,3 +1,4 @@
+import { cambioIdentidadEditorGuard } from '../../../core/guards/identidad-editor.guard';
 import { Routes } from '@angular/router';
 import { authGuard } from '../../../core/guards/auth.guard';
 import { permisoGuard } from '../../../core/guards/permiso.guard';
@@ -13,7 +14,7 @@ export const FACTURAS_PROVEEDOR_ROUTES: Routes = [
   {
     path: 'facturas-proveedor/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Compras', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard], data: { recrearPorIdentidad: true, modulo: 'Compras', accion: 'Editar' },
     loadComponent: () => import('./facturas-proveedor.components').then(m => m.FacturaProveedorFormComponent)
   },
   {
@@ -37,7 +38,7 @@ export const FACTURAS_PROVEEDOR_ROUTES: Routes = [
   {
     path: 'devoluciones-proveedor/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Compras', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard], data: { recrearPorIdentidad: true, modulo: 'Compras', accion: 'Editar' },
     loadComponent: () => import('../devoluciones-proveedor/devoluciones-proveedor.components').then(m => m.DevolucionProveedorFormComponent)
   },
   {
@@ -61,7 +62,7 @@ export const FACTURAS_PROVEEDOR_ROUTES: Routes = [
   {
     path: 'notas-credito-proveedor/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Compras', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard], data: { recrearPorIdentidad: true, modulo: 'Compras', accion: 'Editar' },
     loadComponent: () => import('../notas-credito-proveedor/notas-credito-proveedor.components').then(m => m.NotaCreditoProveedorFormComponent)
   },
   {

@@ -1,4 +1,4 @@
-import { cambioIdentidadEditorGuard } from './core/guards/identidad-editor.guard';
+import { cambioIdentidadEditorGuard, cambioIdentidadSolicitudGuard } from './core/guards/identidad-editor.guard';
 import { Routes } from '@angular/router';
 import { rutaHostTiendaPublicada, rutaSlugTiendaPublicada } from './features/storefront/storefront-publicacion-route';
 import { authGuard } from './core/guards/auth.guard';
@@ -64,7 +64,7 @@ export const routes: Routes = [
   { path: 'costos-envio', canActivate: [authGuard, permisoGuard], data: { modulo: 'Facturacion', accion: 'Administrar' }, loadComponent: () => import('./features/costos-envio/costos-envio.component').then(m => m.CostosEnvioComponent) },
   { path: 'cargas-masivas', canActivate: [authGuard, permisoGuard], data: { modulo: 'CargasMasivas', accion: 'Ver' }, loadComponent: () => import('./features/cargas-masivas/cargas-masivas.component').then(m => m.CargasMasivasComponent) },
   { path: 'auditoria', canActivate: [authGuard, permisoGuard], data: { modulo: 'Auditoria', accion: 'Ver', soloAdministrador: true }, loadComponent: () => import('./features/auditoria/auditoria-list.component').then(m => m.AuditoriaListComponent) },
-  { path: 'solicitudes-compra', canActivate: [authGuard, permisoGuard], data: { modulo: 'Compras', accion: 'Ver' }, loadComponent: () => import('./features/solicitudes-compra/solicitudes-compra-shell.component').then(m => m.SolicitudesCompraShellComponent) },
+  { path: 'solicitudes-compra', canActivate: [authGuard, permisoGuard], canDeactivate: [cambioIdentidadSolicitudGuard], runGuardsAndResolvers: 'paramsOrQueryParamsChange', data: { modulo: 'Compras', accion: 'Ver' }, loadComponent: () => import('./features/solicitudes-compra/solicitudes-compra-shell.component').then(m => m.SolicitudesCompraShellComponent) },
   { path: 'ordenes-compra', canActivate: [authGuard, permisoGuard], data: { modulo: 'Compras', accion: 'Ver' }, loadComponent: () => import('./features/ordenes-compra/ordenes-compra-shell.component').then(m => m.OrdenesCompraShellComponent) },
   { path: 'ordenes-compra/nueva', canActivate: [authGuard, permisoGuard], data: { modulo: 'Compras', accion: 'Crear' }, loadComponent: () => import('./features/ordenes-compra/orden-compra-form.component').then(m => m.OrdenCompraFormComponent) },
   { path: 'ordenes-compra/:id/editar', canActivate: [authGuard, permisoGuard], canDeactivate: [cambioIdentidadEditorGuard], data: { recrearPorIdentidad: true, modulo: 'Compras', accion: 'Editar' }, loadComponent: () => import('./features/ordenes-compra/orden-compra-form.component').then(m => m.OrdenCompraFormComponent) },

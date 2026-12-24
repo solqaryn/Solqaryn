@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -209,9 +210,27 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: id, modo: 'editar' } });
   }
 
-  volverListado(): void {
+  confirmarCambioIdentidad(): Promise<boolean> {
+    const modo=this.modoFormulario(), secuencia=this.secuenciaDetalle;
+    if(!modo)return Promise.resolve(this.contextoVigente()&&!this.operacionEnCurso());
+    if(this.guardando()||this.accionando())return Promise.resolve(false);
+    return confirmarCambioIdentidadRuta(this.confirmando,()=>this.contextoVigente()&&!this.guardando()&&!this.accionando()&&
+      modo===this.modoFormulario()&&secuencia===this.secuenciaDetalle&&this.puede(modo==='editar'?'Editar':'Crear'),
+      ()=>JSON.stringify([this.detalleId(),modo,this.formProveedorId,this.formNotas,this.lineas.map(l=>
+        [l.productoId,l.productoVarianteId,l.cantidadSolicitada,l.costoEstimadoUnitario,l.observacion])]),this.alerts);
+  }
+
+  async volverListado(): Promise<void> {
     if (this.operacionEnCurso()) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: null, modo: null } });
+    const salir=()=>this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: null, modo: null } });
+    const modo=this.modoFormulario();
+    if (!modo) { await salir(); return; }
+    const secuencia=this.secuenciaDetalle;
+    await descartarRutaInstitucional(this.confirmando,()=>this.contextoVigente()&&
+      modo===this.modoFormulario()&&secuencia===this.secuenciaDetalle&&this.puede(modo==='editar'?'Editar':'Crear'),
+      ()=>JSON.stringify([this.detalleId(),modo,this.formProveedorId,this.formNotas,this.lineas.map(l=>
+        [l.productoId,l.productoVarianteId,l.cantidadSolicitada,l.costoEstimadoUnitario,l.observacion])]),
+      this.alerts,salir);
   }
 
   cargar(): void {

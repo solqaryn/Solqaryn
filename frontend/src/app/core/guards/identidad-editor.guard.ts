@@ -22,3 +22,16 @@ export const cambioIdentidadEditorGuard: CanDeactivateFn<EditorConIdentidad> = (
   if(!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||Number(id)<=0||Number(id)>2147483647)return false;
   return !!editor && editor.confirmarCambioIdentidad();
 };
+
+/** La solicitud de compra usa el modo y el detalle en query params dentro de
+ * un único shell; protege el cambio entre formularios, no la salida ya confirmada. */
+export const cambioIdentidadSolicitudGuard: CanDeactivateFn<EditorConIdentidad> = (editor,actual,_estado,siguiente)=>{
+  const destino=buscarRuta(siguiente.root,actual);
+  if(!destino)return true;
+  const origenModo=actual.queryParamMap.get('modo'),modo=destino.queryParamMap.get('modo');
+  if(!['nueva','editar'].includes(origenModo??'')||!['nueva','editar'].includes(modo??''))return true;
+  const origenId=actual.queryParamMap.get('detalle'),id=destino.queryParamMap.get('detalle');
+  if(origenModo===modo&&origenId===id)return true;
+  if(modo==='editar'&&(!/^\d+$/.test(id??'')||!Number.isSafeInteger(Number(id))||Number(id)<=0||Number(id)>2147483647))return false;
+  return !!editor&&editor.confirmarCambioIdentidad();
+};

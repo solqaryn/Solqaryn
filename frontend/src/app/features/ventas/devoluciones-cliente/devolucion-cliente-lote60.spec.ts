@@ -70,4 +70,13 @@ describe('QA lote 60: alta de devolución de cliente',()=>{
     const pendiente=p.c.guardar();await p.c.guardar();expect(p.requests).toHaveLength(0);
     p.cambiarEmpresa();aceptar(true);await pendiente;expect(p.requests).toHaveLength(0);expect(p.c.contextoVigente()).toBe(false);
   });
+  it('rechaza descarte y bloquea decisiones obsoletas antes de navegar',async()=>{
+    const p=setup();p.c.form.controls.observaciones.setValue('Borrador');
+    p.confirmar.mockResolvedValueOnce(false);await p.c.volver();
+    expect(p.destinations).toEqual([]);expect(p.requests).toHaveLength(0);expect(p.c.form.controls.observaciones.value).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const operacion=p.c.volver();await p.c.volver();p.c.form.controls.observaciones.setValue('Otro');aceptar(true);await operacion;
+    expect(p.destinations).toEqual([]);expect(p.requests).toHaveLength(0);
+    await p.c.volver();expect(p.destinations).toEqual([['/devoluciones-clientes']]);expect(p.requests).toHaveLength(0);
+  });
 });

@@ -57,4 +57,13 @@ describe('Confirmación institucional del borrador factura de proveedor',()=>{
     const segunda=vm.guardar();vm.form.controls.numeroFactura.setValue('OTRO');aceptar(true);await segunda;
     expect(create).not.toHaveBeenCalled();expect(vm.guardando()).toBe(false);
   });
+  it('descarta solamente tras confirmación vigente y nunca escribe',async()=>{
+    const p=preparar();p.vm.form.controls.observaciones.setValue('Borrador');
+    p.confirmar.mockResolvedValueOnce(false);await p.vm.cancelar();
+    expect(p.navegar).not.toHaveBeenCalled();expect(p.create).not.toHaveBeenCalled();expect(p.vm.form.controls.observaciones.value).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=p.vm.cancelar();await p.vm.cancelar();p.vm.form.controls.observaciones.setValue('Borrador nuevo');aceptar(true);await pendiente;
+    expect(p.navegar).not.toHaveBeenCalled();expect(p.create).not.toHaveBeenCalled();
+    await p.vm.cancelar();expect(p.navegar).toHaveBeenCalledTimes(1);expect(p.navegar).toHaveBeenCalledWith(['/facturas-proveedor']);expect(p.create).not.toHaveBeenCalled();
+  });
 });

@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
@@ -23,7 +24,8 @@ import { PedidoVentaService } from './pedido-venta.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metodo-pago-select.component';
 
-const UI=[CommonModule,RouterLink,MatButtonModule,MatCardModule,MatFormFieldModule,MatIconModule,MatInputModule,MatSelectModule,MatSnackBarModule,MatProgressSpinnerModule];
+const UI_FORM=[CommonModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatIconModule,MatInputModule,MatSelectModule,MatSnackBarModule,MatProgressSpinnerModule];
+const UI=[...UI_FORM,RouterLink];
 const estado=(e:EstadoPedidoVenta)=>EstadoPedidoVenta[e]??String(e);
 
 @Component({selector:'app-pedidos-venta-list',standalone:true,imports:UI,template:`<section class="page"><header><div><h1>Pedidos de venta</h1><p>Seguimiento de pedidos originados desde cotizaciones aceptadas.</p></div>@if(puede('Crear')&&puede('Ver')){<a mat-flat-button color="primary" routerLink="/pedidos-venta/nuevo"><mat-icon>add</mat-icon>Nuevo pedido</a>}</header><mat-card><mat-card-content><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="filtroEstado" (selectionChange)="filtrar($event.value)"><mat-option [value]="null">Todos</mat-option>@for(e of estados;track e){<mat-option [value]="e">{{nombre(e)}}</mat-option>}</mat-select></mat-form-field>@if(loading()){<div class="center" role="status" aria-busy="true"><mat-spinner diameter="40"></mat-spinner><span>Cargando pedidos de venta…</span></div>}@else if(error()){<div class="center" role="alert">No fue posible cargar los pedidos. <button mat-button (click)="cargar()">Reintentar</button></div>}@else{<div class="table" role="region" aria-label="Tabla de pedidos de venta" tabindex="0"><table><thead><tr><th>ID</th><th>Cotización</th><th>Cliente</th><th>Estado</th><th>Total</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>@for(p of items();track p.id){<tr><td>PED-{{p.id}}</td><td>{{p.cotizacionId?('COT-'+p.cotizacionId):'—'}}</td><td>{{p.clienteNombreSnapshot}}</td><td>{{nombre(p.estado)}}</td><td>{{p.total|number:'1.2-2'}}</td><td><a mat-icon-button [routerLink]="['/pedidos-venta',p.id]" aria-label="Ver pedido"><mat-icon>visibility</mat-icon></a>@if(nombre(p.estado)===nombre(EstadoPedidoVenta.Borrador)&&puede('Editar')&&puede('Ver')){<a mat-icon-button [routerLink]="['/pedidos-venta',p.id,'editar']" aria-label="Editar pedido"><mat-icon>edit</mat-icon></a>}</td></tr>}@empty{<tr><td colspan="6">Sin resultados.</td></tr>}</tbody></table></div><footer><span>{{total()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=total()" (click)="pagina(page+1)">Siguiente</button></div></footer>}</mat-card-content></mat-card></section>`,changeDetection: ChangeDetectionStrategy.Eager,
@@ -71,7 +73,7 @@ private svc=inject(PedidoVentaService);private permisos=inject(PermisosRuntimeSe
   }
 }
 
-@Component({selector:'app-pedido-venta-form',standalone:true,imports:[...UI,ReactiveFormsModule,FeedbackStateComponent],template:`@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {<section class="page"><header><h1>{{editando?'Editar':'Nuevo'}} pedido de venta</h1><a mat-stroked-button routerLink="/pedidos-venta">Cancelar</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando pedido de venta"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>ID de cotización aceptada</mat-label><input matInput type="number" min="1" formControlName="cotizacionId" [readonly]="editando || incierto()"><mat-hint>El pedido se crea exclusivamente desde una cotización aceptada.</mat-hint></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones" rows="5" [readonly]="incierto()"></textarea></mat-form-field></mat-card-content></mat-card>@if(guardadoError()){<p role="alert" data-testid="pedido-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || (incierto() && editando)">{{saving()?"Guardando…":(incierto()?"Reintentar el mismo envío":"Guardar")}}</button></div></form>}</section>}`,changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'app-pedido-venta-form',standalone:true,imports:[...UI_FORM,ReactiveFormsModule,FeedbackStateComponent],template:`@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {<section class="page"><header><h1>{{editando?'Editar':'Nuevo'}} pedido de venta</h1><button mat-stroked-button type="button" [disabled]="saving()" (click)="cancelar()">Cancelar</button></header>@if(loading()){<app-feedback-state type="loading" title="Cargando pedido de venta"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>ID de cotización aceptada</mat-label><input matInput type="number" min="1" formControlName="cotizacionId" [readonly]="editando || incierto()"><mat-hint>El pedido se crea exclusivamente desde una cotización aceptada.</mat-hint></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones" rows="5" [readonly]="incierto()"></textarea></mat-form-field></mat-card-content></mat-card>@if(guardadoError()){<p role="alert" data-testid="pedido-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || (incierto() && editando)">{{saving()?"Guardando…":(incierto()?"Reintentar el mismo envío":"Guardar")}}</button></div></form>}</section>}`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:900px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.center{text-align:center;padding:36px}@media(max-width:700px){header,.grid{grid-template-columns:1fr;align-items:flex-start;flex-direction:column}}`]})
 export class PedidoVentaFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -103,6 +105,16 @@ export class PedidoVentaFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => this.cargar(p.get('id')));
+  }
+
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.editando&&this.id!=null,()=>JSON.stringify([this.id,this.revision,this.incierto(),this.form.getRawValue()]),this.alerts);
+  }
+
+  async cancelar(): Promise<void> {
+    await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
+      () => JSON.stringify([this.id,this.revision,this.incierto(),this.form.getRawValue()]), this.alerts,
+      () => this.router.navigate(['/pedidos-venta']));
   }
 
   reintentar(): void {

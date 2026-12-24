@@ -1,3 +1,4 @@
+import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
@@ -420,12 +421,20 @@ export class DevolucionProveedorFormComponent implements OnInit {
     if (this.saving() || this.intento) return;
     this.iniciar(this.route.snapshot.paramMap.get('id'), this.tenant.contextoVerificado());
   }
-  volver(): void {
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadRuta(this.saving,()=>this.vigente(this.version)&&this.permisos.puede('Compras','Editar')&&this.esEdicion&&!this.intento,()=>JSON.stringify([this.devolucionId,this.version,this.form.getRawValue()]),this.alerts);
+  }
+
+  async volver(): Promise<void> {
     if (this.saving() || this.intento) {
       if (!this.saving()) this.error.set('Confirmá el envío pendiente con el mismo contenido antes de salir.');
       return;
     }
-    void this.router.navigate(['/devoluciones-proveedor']);
+    const version=this.version;
+    await descartarRutaInstitucional(this.saving, () => this.vigente(version) &&
+      this.permisos.puede('Compras',this.esEdicion?'Editar':'Crear'),
+      () => JSON.stringify([this.devolucionId,this.version,this.form.getRawValue()]),this.alerts,
+      () => this.router.navigate(['/devoluciones-proveedor']));
   }
 
   private cargarEdicion(id: number, version: number): void {

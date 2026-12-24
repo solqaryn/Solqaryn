@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D2B descarte e identidad de editores documentales
+- D2A 104/104 unitarias, 6/7 casos reales 51665458557, reintento exclusivo orden con Idempotency-Key 51666066003 + cierre SUCCESS, equivalencia aplicación sin cambios; 7/7 en conjunto. Regresión compras/recepciones 51665458471 SUCCESS.
+- Descarte en cotizaciones, pedidos, facturas/devoluciones/notas de proveedor, devoluciones/notas de cliente y solicitudes. Protege 21 rutas de edición y cambio de query en solicitudes; no intercepta consultas o salidas ya confirmadas. Conserva incertidumbre/idempotencia y contexto autorizado. 88 unitarias de 12 archivos y compilación combinada aprobadas. Prueba real preparada para 14 casos (8 descartes y 6 cambios identidad A/B), con expedientes independientes en MySQL descartable y relectura completa, sin relajar escrituras ni tocar base activa. Sólo QA.
+
 ## 2026-12-24 — QA UX-03D2A reintento exclusivo de identidad de orden
 - 51665458557: 104/104 unitarias y 6/7 Chromium real aprobados, incluidos cuatro descartes y dos cambios de identidad en existencias/ajustes. El ensayo de orden B se detuvo antes de abrir navegador: API rechazó la creación sintética sin Idempotency-Key. Se conserva protección, se agrega clave única de ensayo para la orden B y se repite exclusivamente ese escenario. Cero cambios de aplicación ni controles, matriz completa conservada para futuras modificaciones.
 

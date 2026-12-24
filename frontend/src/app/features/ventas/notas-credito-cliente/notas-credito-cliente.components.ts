@@ -1,7 +1,8 @@
+import { descartarRutaInstitucional } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, catchError, map, of, startWith, switchMap } from 'rxjs';
@@ -293,7 +294,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
 @Component({
   selector: 'app-nota-credito-cliente-form',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule],
   template: `@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {
     <section class="page">
       <div class="hero">
@@ -301,7 +302,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
           <h1>Nueva nota de crédito de cliente</h1>
           <p class="muted">Registra únicamente los campos autorizados por el API. La moneda y la venta se derivan de la factura origen.</p>
         </div>
-        <a class="btn secondary" routerLink="/notas-credito-cliente">Cancelar</a>
+        <button class="btn secondary" type="button" [disabled]="guardando || descarteEnCurso()" (click)="cancelar()">Cancelar</button>
       </div>
       <form class="card grid" (ngSubmit)="guardar()" #form="ngForm">
         <div class="field">
@@ -322,7 +323,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
         </div>
         @if (error) { <div class="alert field full" role="alert">{{ error }}</div> }
         <div class="actions field full">
-          <button class="btn primary" type="submit" [disabled]="guardando || incierto || form.invalid">{{ guardando ? 'Guardando…' : 'Crear nota' }}</button>
+          <button class="btn primary" type="submit" [disabled]="guardando || descarteEnCurso() || incierto || form.invalid">{{ guardando ? 'Guardando…' : 'Crear nota' }}</button>
         </div>
       </form>
     </section>
@@ -331,6 +332,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
   styles: [PANEL_STYLES]
 })
 export class NotaCreditoClienteFormComponent {
+  readonly descarteEnCurso=signal(false);
   dto: CreateNotaCreditoCliente = { facturaId: 0, montoCredito: 0, motivo: '', observaciones: '' };
   guardando = false;
   incierto = false;
@@ -345,8 +347,13 @@ export class NotaCreditoClienteFormComponent {
       this.permisos.puede('Ventas','Crear');
   }
   constructor(private readonly service: NotaCreditoClienteService, private readonly router: Router) {}
+  async cancelar():Promise<void> {
+    if(this.guardando)return;
+    await descartarRutaInstitucional(this.descarteEnCurso,()=>this.contextoVigente(),
+      ()=>JSON.stringify([this.incierto,this.dto]),this.alerts,()=>this.router.navigate(['/notas-credito-cliente']));
+  }
   async guardar():Promise<void> {
-    if(!this.contextoVigente())return;
+    if(!this.contextoVigente()||this.descarteEnCurso())return;
     if (this.guardando || this.incierto) return;
     const payload: CreateNotaCreditoCliente = {
       facturaId: this.dto.facturaId,

@@ -278,4 +278,18 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     const pendiente=vm.guardar();contexto={empresaId:2,usuarioId:2,rolId:3};aceptar(true);await pendiente;
     expect(servicio.update).not.toHaveBeenCalled();expect(vm.contextoVigente()).toBe(false);
   });
+  it('distingue descarte de formulario y retorno informativo sin mutación',async()=>{
+    route.queryParamMap.next(convertToParamMap({modo:'nueva'}));
+    const fixture=TestBed.createComponent(SolicitudesCompraShellComponent);fixture.detectChanges();
+    const c=fixture.componentInstance;c.formNotas='Borrador';
+    alerts.confirmar.mockResolvedValueOnce(false);await c.volverListado();
+    expect(router.navigate).not.toHaveBeenCalled();expect(c.formNotas).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=c.volverListado();await c.guardar();c.formNotas='Otro';aceptar(true);await pendiente;
+    expect(router.navigate).not.toHaveBeenCalled();expect(servicio.create).not.toHaveBeenCalled();
+    await c.volverListado();expect(router.navigate).toHaveBeenCalledTimes(1);
+    route.queryParamMap.next(convertToParamMap({detalle:7}));router.navigate.mockClear();alerts.confirmar.mockClear();
+    await c.volverListado();expect(router.navigate).toHaveBeenCalledTimes(1);expect(alerts.confirmar).not.toHaveBeenCalled();
+    expect(servicio.create).not.toHaveBeenCalled();
+  });
 });

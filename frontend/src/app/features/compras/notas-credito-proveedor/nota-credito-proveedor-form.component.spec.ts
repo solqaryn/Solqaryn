@@ -77,4 +77,13 @@ describe('QA lote 54 — nota de crédito de proveedor',()=>{
     const pendiente=vm.guardar();vm.form.controls.motivo.setValue('Borrador actualizado');aceptar(true);await pendiente;
     expect(create).not.toHaveBeenCalled();expect(vm.guardando()).toBe(false);
   });
+  it('descarta solamente tras confirmación vigente y nunca escribe',async()=>{
+    const p=registrar();p.vm.form.controls.motivo.setValue('Borrador');
+    p.confirmar.mockResolvedValueOnce(false);await p.vm.cancelar();
+    expect(p.navigate).not.toHaveBeenCalled();expect(p.create).not.toHaveBeenCalled();expect(p.vm.form.controls.motivo.value).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=p.vm.cancelar();await p.vm.cancelar();p.vm.form.controls.motivo.setValue('Borrador nuevo');aceptar(true);await pendiente;
+    expect(p.navigate).not.toHaveBeenCalled();expect(p.create).not.toHaveBeenCalled();
+    await p.vm.cancelar();expect(p.navigate).toHaveBeenCalledTimes(1);expect(p.navigate).toHaveBeenCalledWith(['/notas-credito-proveedor']);expect(p.create).not.toHaveBeenCalled();
+  });
 });

@@ -104,4 +104,13 @@ describe('QA lote 53 — formulario de devolución a proveedor', () => {
     expect(vm.saving()).toBe(false);expect(vm.form.controls.motivo.value).toBe('Motivo de ensayo');
     expect(crearApi).not.toHaveBeenCalled();
   });
+  it('descarta solamente tras confirmación vigente y nunca escribe',async()=>{
+    const p=crear();p.vm.form.controls.motivo.setValue('Borrador');
+    p.confirmar.mockResolvedValueOnce(false);await p.vm.volver();
+    expect(p.navega).not.toHaveBeenCalled();expect(p.crearApi).not.toHaveBeenCalled();expect(p.vm.form.controls.motivo.value).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=p.vm.volver();await p.vm.volver();p.vm.form.controls.motivo.setValue('Borrador nuevo');aceptar(true);await pendiente;
+    expect(p.navega).not.toHaveBeenCalled();expect(p.crearApi).not.toHaveBeenCalled();
+    await p.vm.volver();expect(p.navega).toHaveBeenCalledTimes(1);expect(p.navega).toHaveBeenCalledWith(['/devoluciones-proveedor']);expect(p.crearApi).not.toHaveBeenCalled();
+  });
 });

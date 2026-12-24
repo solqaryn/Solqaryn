@@ -151,4 +151,12 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     const p=setup(false);await p.form.guardar();
     expect(p.confirmar).not.toHaveBeenCalled();expect(p.writes).toHaveLength(0);
   });
+  it('rechaza descarte, bloquea alta simultánea y confirma navegación sin escritura',async()=>{
+    const p=setup(true);p.confirmar.mockResolvedValueOnce(false);await p.form.cancelar();
+    expect(p.destinations).toEqual([]);expect(p.writes).toHaveLength(0);expect(p.form.dto.facturaId).toBe(14);
+    let aceptar!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=p.form.cancelar();await p.form.guardar();p.form.dto.motivo='Nuevo';aceptar(true);await pendiente;
+    expect(p.destinations).toEqual([]);expect(p.writes).toHaveLength(0);
+    await p.form.cancelar();expect(p.destinations).toEqual([['/notas-credito-cliente']]);expect(p.writes).toHaveLength(0);
+  });
 });
