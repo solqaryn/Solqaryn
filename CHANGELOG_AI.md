@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-06, identidad de contexto EF y muestreo seguro de imágenes
+
+- Se renombra exclusivamente el helper privado de lectura de autoridad de contexto empresarial para no ocultar DbContext.ContextId. Las claves y prioridad de identidad autorizada, lectura y escritura permanecen intactas. Se valida DI con instancias EF distintas y valores no verificados que no otorgan acceso.
+- Se sustituye DrawBitmap obsoleto por muestreo lineal explícito del mismo bitmap y rectángulo proporcional; sin cambiar límites, formato, calidad del encoder ni recodificación de metadatos. Pruebas adicionales de píxeles, formato, dimensiones, transparencia y ausencia de chunks textuales de origen. Se amplía CI causal de propiedad comercial sin quitar pruebas. TEC-05 certificado: 48/49 dirigidas más revalidación única de concurrencia A/B 51623626025 PASS, 3012 backend y dos avisos restantes. TEC-06 aún pendiente de validar.
+
 ## 2026-12-24 Honduras — QA TEC-05, prueba de lectura de auditoría empresarial
 
 - Revalidación 51622495791 comprobó reversión única, saldo cero, ingreso original anulado y auditoría única. La última aserción interrogaba directamente el DbSet de bitácora física compartida con auditoría de plataforma; no representaba la frontera empresarial. Se conserva el conteo físico y se verifica `AuditoriaRepository.GetFilteredAsync` en A y B, incluyendo propiedad, conteo y paginación, sin cambiar repositorio, seguridad ni runtime. Única revalidación del fixture.

@@ -27,28 +27,28 @@ public class AppDbContext : DbContext
     // API-created contexts without a request also fail closed. Explicitly constructed
     // maintenance/test contexts without an accessor remain available offline.
     public bool CommercialRequestRequiresTenant => _http is not null;
-    private int? ContextId(string key)
+    private int? LeerEmpresaVerificada(string key)
     {
         var items = _http?.HttpContext?.Items;
         return items is not null && items.TryGetValue(key, out var value) && value is int id && id > 0 ? id : null;
     }
-    public int? CommercialReadEmpresaId => ContextId(AuthorizedTenantItemKey) ??
-        ContextId(AuthorizedCommercialReadEmpresaItemKey) ??
-        ContextId(PublicStoreRegistryTenantItemKey) ?? ContextId(PublicStoreTenantItemKey) ?? _publicInvoiceEmpresaId;
-    public int? AuthorizedEmpresaId => ContextId(AuthorizedTenantItemKey);
+    public int? CommercialReadEmpresaId => LeerEmpresaVerificada(AuthorizedTenantItemKey) ??
+        LeerEmpresaVerificada(AuthorizedCommercialReadEmpresaItemKey) ??
+        LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey) ?? LeerEmpresaVerificada(PublicStoreTenantItemKey) ?? _publicInvoiceEmpresaId;
+    public int? AuthorizedEmpresaId => LeerEmpresaVerificada(AuthorizedTenantItemKey);
     public bool CommercialPrivateWriteAuthorized => AuthorizedEmpresaId.HasValue;
     private Cliente? _checkoutCliente;
     private bool _checkoutClienteNuevo;
     private PedidoVenta? _checkoutPedido;
     public int? PublicStoreEmpresaId =>
-        AuthorizedEmpresaId is null && ContextId(PublicStoreTenantItemKey) is int empresa &&
+        AuthorizedEmpresaId is null && LeerEmpresaVerificada(PublicStoreTenantItemKey) is int empresa &&
         CommercialReadEmpresaId == empresa ? empresa : null;
     public int? PublicStoreCheckoutEmpresaId =>
         _http?.HttpContext is { } context && context.Request.Path == "/tienda/cuenta/pedidos/checkout" &&
         HttpMethods.IsPost(context.Request.Method) ? PublicStoreEmpresaId : null;
-    public int? CommercialWriteEmpresaId => ContextId(AuthorizedTenantItemKey) ??
+    public int? CommercialWriteEmpresaId => LeerEmpresaVerificada(AuthorizedTenantItemKey) ??
         (_http?.HttpContext?.Request.Path.StartsWithSegments("/tienda/cuenta/registrar") == true ?
-            ContextId(PublicStoreTenantItemKey) :
+            LeerEmpresaVerificada(PublicStoreTenantItemKey) :
             _checkoutCliente is not null ? PublicStoreCheckoutEmpresaId : null);
 
     // A verified storefront action may write only its specific new entity graph.

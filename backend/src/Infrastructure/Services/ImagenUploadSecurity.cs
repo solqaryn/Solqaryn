@@ -151,7 +151,9 @@ public static class ImagenUploadSecurity
         {
             using var canvas = new SKCanvas(salida);
             canvas.Clear(SKColors.Transparent);
-            canvas.DrawBitmap(bitmap, new SKRect(0, 0, ancho, alto));
+            // Muestreo lineal explícito para conservar el contenido al reducir proporcionalmente.
+            canvas.DrawBitmap(bitmap, new SKRect(0, 0, ancho, alto),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
             canvas.Flush();
             return salida;
         }

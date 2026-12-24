@@ -125,6 +125,21 @@ public class ImagenUploadSecurityTests
 
         using var resultado = await ImagenUploadSecurity.ProcesarGaleriaCategoriaAsync(archivo);
         Assert.True(resultado.Contenido.Length < 64 * 1024);
+        using (var salida = new MemoryStream())
+        {
+            await resultado.Contenido.CopyToAsync(salida);
+            var bytes = salida.ToArray();
+            // Un PNG recodificado no debe conservar los chunks textuales de entrada.
+            for (int inicio = 8; inicio + 12 <= bytes.Length;)
+            {
+                var largo = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(inicio, 4));
+                Assert.InRange(largo, 0, bytes.Length - inicio - 12);
+                var tipo = System.Text.Encoding.ASCII.GetString(bytes, inicio + 4, 4);
+                Assert.DoesNotContain(tipo, new[] { "tEXt", "zTXt", "iTXt", "eXIf" });
+                inicio += 12 + largo;
+            }
+            resultado.Contenido.Position = 0;
+        }
         using var codec = SKCodec.Create(resultado.Contenido);
         Assert.NotNull(codec);
         Assert.Equal(32, codec.Info.Width);
@@ -168,6 +183,56 @@ public class ImagenUploadSecurityTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => ImagenUploadSecurity.ProcesarAsync(archivo));
         var exceso = CrearArchivo(new byte[ActualizarSucursalGaleriaDto.MaxBytesPorImagen + 1], "foto.png", "image/png");
         await Assert.ThrowsAsync<BusinessRuleException>(() => ImagenUploadSecurity.ProcesarGaleriaSucursalAsync(exceso));
+    }
+
+    [Theory]
+    [InlineData(1200, 600, 800, 400)]
+    [InlineData(600, 1200, 400, 800)]
+    [InlineData(1200, 1200, 800, 800)]
+    public async Task ProcesarGaleriaCategoriaAsync_MuestreoConservaProporcionColorYTransparencia(
+        int ancho, int alto, int esperadoAncho, int esperadoAlto)
+    {
+        using var bitmap = new SKBitmap(ancho, alto, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var paint = new SKPaint { Color = SKColors.CornflowerBlue })
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawRect(new SKRect(ancho / 4f, alto / 4f, ancho * 3f / 4f, alto * 3f / 4f), paint);
+            canvas.Flush();
+        }
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        Assert.NotNull(data);
+        var archivo = CrearArchivo(data.ToArray(), "foto.png", "image/png");
+        using var segura = await ImagenUploadSecurity.ProcesarGaleriaCategoriaAsync(archivo);
+        segura.Contenido.Position = 0;
+        using var decoded = SKBitmap.Decode(segura.Contenido);
+        Assert.NotNull(decoded);
+        Assert.Equal(esperadoAncho, decoded.Width);
+        Assert.Equal(esperadoAlto, decoded.Height);
+        Assert.Equal((byte)0, decoded.GetPixel(0, 0).Alpha);
+        Assert.Equal(SKColors.CornflowerBlue, decoded.GetPixel(decoded.Width / 2, decoded.Height / 2));
+    }
+
+    [Theory]
+    [InlineData("png", "image/png")]
+    [InlineData("jpg", "image/jpeg")]
+    [InlineData("webp", "image/webp")]
+    public async Task ProcesarGaleriaCategoriaAsync_MuestreoMantieneFormatoYColor(string extension, string mime)
+    {
+        var archivo = CrearImagen(1500, 1000, $"foto.{extension}", mime, extension);
+        using var segura = await ImagenUploadSecurity.ProcesarGaleriaCategoriaAsync(archivo);
+        Assert.Equal(mime, segura.ContentType);
+        segura.Contenido.Position = 0;
+        using var bitmap = SKBitmap.Decode(segura.Contenido);
+        Assert.NotNull(bitmap);
+        Assert.Equal(800, bitmap.Width);
+        Assert.Equal(533, bitmap.Height);
+        var centro = bitmap.GetPixel(400, 266);
+        // Los formatos con pérdida pueden variar algunos niveles, no cambiar el color de fondo.
+        Assert.InRange(Math.Abs(centro.Red - SKColors.CornflowerBlue.Red), 0, 8);
+        Assert.InRange(Math.Abs(centro.Green - SKColors.CornflowerBlue.Green), 0, 8);
+        Assert.InRange(Math.Abs(centro.Blue - SKColors.CornflowerBlue.Blue), 0, 8);
     }
 
     private static IFormFile CrearPngConComentarios(int longitud)
