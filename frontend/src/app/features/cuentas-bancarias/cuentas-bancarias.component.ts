@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { MatIconModule } from '@angular/material/icon';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
@@ -85,6 +86,7 @@ export class CuentasBancariasComponent implements OnInit {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly cuentaService = inject(CuentaBancariaService);
   private readonly permisos = inject(PermisosRuntimeService);
+  private readonly alerts = inject(AppAlertService);
   private readonly tenant = inject(TenantContextService);
   private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly route = inject(ActivatedRoute);
@@ -130,7 +132,7 @@ export class CuentasBancariasComponent implements OnInit {
   readonly ocupado = () => this.submitting() || this.reconSubmitting() || this.reconLoading();
 
   contextoVigente(): boolean {
-    return !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Finanzas', 'Ver');
+    return !this.destroyRef.destroyed && !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Finanzas', 'Ver');
   }
 
   search = '';
@@ -281,7 +283,7 @@ export class CuentasBancariasComponent implements OnInit {
     this.aplicarFiltros();
   }
 
-  guardarCuenta(): void {
+  async guardarCuenta(): Promise<void> {
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
       return;
@@ -295,6 +297,18 @@ export class CuentasBancariasComponent implements OnInit {
     this.submitting.set(true);
     const formValue = this.formulario.getRawValue();
     const cuentaEditada = this.cuentaEnEdicion();
+    const datos = JSON.stringify(formValue);
+    const aceptado = await this.alerts.confirmar({
+      titulo: cuentaEditada ? 'Confirmar cambios' : 'Confirmar creación',
+      mensaje: cuentaEditada ? '¿Actualizar el nombre de esta cuenta bancaria?' : '¿Registrar una cuenta bancaria?',
+      detalle: cuentaEditada ? 'Se conservarán su número, moneda y saldo.' : 'Se registrará la cuenta y el saldo inicial indicado; no se realizará un cobro externo.',
+      confirmarTexto: cuentaEditada ? 'Guardar cambios' : 'Crear'
+    }).catch(() => false);
+    if (aceptado !== true || !this.contextoVigente() || !this.mostrarFormulario() ||
+        cuentaEditada !== this.cuentaEnEdicion() || (cuentaEditada ? !this.puedeEditar() : !this.puedeCrear()) ||
+        this.formulario.invalid || datos !== JSON.stringify(this.formulario.getRawValue())) {
+      this.submitting.set(false); return;
+    }
 
     if (cuentaEditada) {
       if (!this.cuentas().some(c => c.id === cuentaEditada.id)) {
@@ -332,9 +346,38 @@ export class CuentasBancariasComponent implements OnInit {
       });
   }
 
-  editar(cuenta: CuentaBancaria): void {
+  async alternarFormulario(): Promise<void> {
+    const editada = this.cuentaEnEdicion(), abierta = this.mostrarFormulario();
+    const permitido = () => editada ? this.puedeEditar() : this.puedeCrear();
+    if (!permitido() || this.ocupado()) return;
+    const datos = JSON.stringify(this.formulario.getRawValue());
+    this.submitting.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: abierta ? 'Descartar cambios' : 'Abrir formulario de alta',
+      mensaje: abierta ? '¿Cerrar el formulario de la cuenta bancaria?' : '¿Registrar una nueva cuenta bancaria?',
+      detalle: abierta ? 'Solo se descartarán los cambios sin guardar.' : 'Todavía no se guardará ningún dato.',
+      confirmarTexto: abierta ? 'Descartar cambios' : 'Abrir formulario',
+      cancelarTexto: abierta ? 'Continuar editando' : 'Volver'
+    }).catch(() => false);
+    this.submitting.set(false);
+    if (aceptado !== true || !permitido() || editada !== this.cuentaEnEdicion() ||
+        abierta !== this.mostrarFormulario() || datos !== JSON.stringify(this.formulario.getRawValue())) return;
+    this.mostrarFormulario.set(!abierta);
+  }
+
+  async editar(cuenta: CuentaBancaria): Promise<void> {
     const actual = this.cuentas().find(c => c.id === cuenta.id);
     if (!this.puedeEditar() || this.ocupado() || !actual) return;
+    const anterior = this.cuentaEnEdicion(), datos = JSON.stringify(this.formulario.getRawValue());
+    this.submitting.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Abrir edición', mensaje: '¿Editar esta cuenta bancaria?',
+      detalle: 'Solo podrás cambiar su nombre; todavía no se guardará ningún cambio.',
+      confirmarTexto: 'Editar', cancelarTexto: 'Volver'
+    }).catch(() => false);
+    this.submitting.set(false);
+    if (aceptado !== true || !this.puedeEditar() || !this.cuentas().includes(actual) ||
+        anterior !== this.cuentaEnEdicion() || datos !== JSON.stringify(this.formulario.getRawValue())) return;
     cuenta = actual;
     this.limpiarConciliacion();
     this.cuentaEnEdicion.set(cuenta);

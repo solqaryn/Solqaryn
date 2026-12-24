@@ -26,6 +26,7 @@ test.describe('Cuentas Bancarias E2E y Accesibilidad N4.2.E / N4.3.E', () => {
     await expect(nuevaCuentaBtn).toHaveAttribute('aria-expanded', 'false');
 
     await nuevaCuentaBtn.click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
 
     const cancelarBtn = page.getByRole('button', { name: 'Cancelar' });
     await expect(cancelarBtn).toHaveAttribute('aria-expanded', 'true');

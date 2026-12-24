@@ -10,12 +10,12 @@
   <div class="header-section">
     <div><h1>Cuentas bancarias</h1><p class="page-subtitle">Administra las cuentas bancarias y consulta su conciliación.</p></div>
     @if (puedeCrear() && !cuentaEnEdicion()) {
-      <button mat-raised-button color="primary" type="button" [disabled]="ocupado()" (click)="mostrarFormulario.set(!mostrarFormulario())" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
+      <button mat-raised-button color="primary" type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
         {{ mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta' }}
       </button>
     }
     @if (cuentaEnEdicion()) {
-      <button mat-button type="button" [disabled]="ocupado()" (click)="mostrarFormulario.set(false)" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
+      <button mat-button type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
         Cancelar edición
       </button>
     }

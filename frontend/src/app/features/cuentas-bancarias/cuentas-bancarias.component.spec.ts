@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
@@ -49,6 +50,7 @@ describe('CuentasBancariasComponent', () => {
   let component: CuentasBancariasComponent;
   const contexto = signal<TenantContextoVerificado | null>(null);
   let fixture: ComponentFixture<CuentasBancariasComponent>;
+  const confirmar = vi.fn(async () => true);
   let cuentaService: CuentaServiceMock;
   let permisos: PermisosMock;
   let navigationState: ReturnType<typeof createNavigationStateMock>;
@@ -81,6 +83,7 @@ describe('CuentasBancariasComponent', () => {
   };
 
   beforeEach(async () => {
+    confirmar.mockReset(); confirmar.mockResolvedValue(true);
     contexto.set({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     cuentaService = {
       getAll: vi.fn<CuentaBancariaService['getAll']>().mockReturnValue(of(cuentasPage)),
@@ -100,6 +103,7 @@ describe('CuentasBancariasComponent', () => {
       imports: [CuentasBancariasComponent, NoopAnimationsModule],
       providers: [
         { provide: CuentaBancariaService, useValue: cuentaService },
+        { provide: AppAlertService, useValue: { confirmar } },
         { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ListNavigationStateService, useValue: navigationState },
@@ -177,17 +181,17 @@ describe('CuentasBancariasComponent', () => {
     });
   });
 
-  it('no crea una cuenta y marca los controles como tocados cuando el formulario es inválido', () => {
+  it('no crea una cuenta y marca los controles como tocados cuando el formulario es inválido', async () => {
     fixture.detectChanges();
 
     component.formulario.controls.nombre.setValue('');
-    component.guardarCuenta();
+    await component.guardarCuenta();
 
     expect(component.formulario.touched).toBe(true);
     expect(cuentaService.create).not.toHaveBeenCalled();
   });
 
-  it('no permite envíos duplicados mientras la creación está pendiente', () => {
+  it('no permite envíos duplicados mientras la creación está pendiente', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
@@ -205,8 +209,8 @@ describe('CuentasBancariasComponent', () => {
     const response$ = new Subject<any>();
     cuentaService.create.mockReturnValue(response$);
 
-    component.guardarCuenta();
-    component.guardarCuenta();
+    await component.guardarCuenta();
+    await component.guardarCuenta();
 
     expect(cuentaService.create).toHaveBeenCalledTimes(1);
     expect(component.submitting()).toBe(true);
@@ -215,7 +219,7 @@ describe('CuentasBancariasComponent', () => {
     response$.complete();
   });
 
-  it('restablece el estado submitting al completar la creación con éxito', () => {
+  it('restablece el estado submitting al completar la creación con éxito', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
@@ -230,12 +234,12 @@ describe('CuentasBancariasComponent', () => {
     component.formulario.setValue(dto);
     cuentaService.create.mockReturnValue(of({ ...dto, id: 3, estado: EstadoCuentaBancaria.Activa }));
 
-    component.guardarCuenta();
+    await component.guardarCuenta();
 
     expect(component.submitting()).toBe(false);
   });
 
-  it('restablece el estado submitting cuando la creación falla', () => {
+  it('restablece el estado submitting cuando la creación falla', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
@@ -252,7 +256,7 @@ describe('CuentasBancariasComponent', () => {
     const error$ = new Subject<any>();
     cuentaService.create.mockReturnValue(error$);
 
-    component.guardarCuenta();
+    await component.guardarCuenta();
     expect(component.submitting()).toBe(true);
 
     error$.error(new Error('Network Error'));
@@ -260,7 +264,7 @@ describe('CuentasBancariasComponent', () => {
     expect(component.submitting()).toBe(false);
   });
 
-  it('crea una cuenta válida, resetea el formulario y recarga', () => {
+  it('crea una cuenta válida, resetea el formulario y recarga', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
@@ -280,7 +284,7 @@ describe('CuentasBancariasComponent', () => {
     );
     component.mostrarFormulario.set(true);
 
-    component.guardarCuenta();
+    await component.guardarCuenta();
 
     expect(cuentaService.create).toHaveBeenCalledWith(dto);
     expect(component.mostrarFormulario()).toBe(false);
@@ -294,15 +298,15 @@ describe('CuentasBancariasComponent', () => {
     expect(cuentaService.getAll).toHaveBeenCalledTimes(1);
   });
 
-  it('no guarda directamente sin permiso de creación o con el editor cerrado', () => {
+  it('no guarda directamente sin permiso de creación o con el editor cerrado', async () => {
     fixture.detectChanges();
     component.formulario.setValue({ bancoId: 1, nombre: 'Cuenta QA', numeroCuenta: '111', moneda: 'HNL', saldoInicial: 0 });
     component.mostrarFormulario.set(true);
-    component.guardarCuenta();
+    await component.guardarCuenta();
     expect(cuentaService.create).not.toHaveBeenCalled();
     permisos.puede.mockReturnValue(true);
     component.mostrarFormulario.set(false);
-    component.guardarCuenta();
+    await component.guardarCuenta();
     expect(cuentaService.create).not.toHaveBeenCalled();
   });
 
@@ -392,12 +396,12 @@ describe('CuentasBancariasComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('No se encontraron cuentas bancarias.');
   });
 
-  it('abre el modo de edición y rellena el formulario si tiene permiso Editar', () => {
+  it('abre el modo de edición y rellena el formulario si tiene permiso Editar', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Editar');
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
-    component.editar(cuenta);
+    await component.editar(cuenta);
 
     expect(component.puedeEditar()).toBe(true);
     expect(component.cuentaEnEdicion()).toEqual(cuenta);
@@ -411,30 +415,30 @@ describe('CuentasBancariasComponent', () => {
     });
   });
 
-  it('rechaza abrir el modo de edición si no tiene permiso Editar', () => {
+  it('rechaza abrir el modo de edición si no tiene permiso Editar', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver');
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
-    component.editar(cuenta);
+    await component.editar(cuenta);
 
     expect(component.cuentaEnEdicion()).toBeNull();
     expect(component.mostrarFormulario()).toBe(false);
   });
 
-  it('actualiza una cuenta, resetea el formulario y cierra el modo de edición', () => {
+  it('actualiza una cuenta, resetea el formulario y cierra el modo de edición', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Editar');
     fixture.detectChanges();
     cuentaService.getAll.mockClear();
     const cuenta = cuentasPage.items[0];
 
-    component.editar(cuenta);
+    await component.editar(cuenta);
 
     const dto = { nombre: 'Nombre Editado' };
     component.formulario.patchValue(dto);
     cuentaService.update.mockReturnValue(of(undefined));
 
-    component.guardarCuenta();
+    await component.guardarCuenta();
 
     expect(cuentaService.update).toHaveBeenCalledWith(cuenta.id, dto);
     expect(component.mostrarFormulario()).toBe(false);
@@ -449,12 +453,12 @@ describe('CuentasBancariasComponent', () => {
     expect(cuentaService.getAll).toHaveBeenCalledTimes(1);
   });
 
-  it('limpia el estado de edición al cerrar o resetear el formulario (ocultar formulario)', () => {
+  it('limpia el estado de edición al cerrar o resetear el formulario (ocultar formulario)', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Editar');
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
-    component.editar(cuenta);
+    await component.editar(cuenta);
     expect(component.cuentaEnEdicion()).toEqual(cuenta);
 
     component.mostrarFormulario.set(false);
@@ -533,5 +537,26 @@ describe('CuentasBancariasComponent', () => {
     expect(component.page()).toBe(1);
     expect(component.cuentas()).toEqual(cuentasPage.items);
     expect(component.loading()).toBe(false);
+  });
+
+  it('rechaza alta y descarte bancario sin enviar información', async () => {
+    permisos.puede.mockReturnValue(true);fixture.detectChanges();
+    confirmar.mockResolvedValueOnce(false);await component.alternarFormulario();
+    expect(component.mostrarFormulario()).toBe(false);
+    await component.alternarFormulario();component.formulario.setValue({bancoId:1,nombre:'QA Banco',numeroCuenta:'0000',moneda:'HNL',saldoInicial:0});
+    confirmar.mockResolvedValueOnce(false);await component.guardarCuenta();expect(cuentaService.create).not.toHaveBeenCalled();
+    confirmar.mockResolvedValueOnce(false);await component.alternarFormulario();
+    expect(component.formulario.controls.nombre.value).toBe('QA Banco');
+    await component.alternarFormulario();expect(component.mostrarFormulario()).toBe(false);expect(cuentaService.create).not.toHaveBeenCalled();
+    expect(JSON.stringify(confirmar.mock.calls)).not.toContain('0000');
+  });
+
+  it('deniega confirmación de edición tardía tras revocar permisos', async () => {
+    permisos.puede.mockReturnValue(true);fixture.detectChanges();
+    await component.editar(cuentasPage.items[0]);component.formulario.patchValue({nombre:'Cambio QA'});
+    let aceptar!: (v:boolean)=>void;confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=component.guardarCuenta();permisos.puede.mockImplementation((_m,a)=>a==='Ver');aceptar(true);await pendiente;
+    expect(cuentaService.update).not.toHaveBeenCalled();
+    expect(component.submitting()).toBe(false);
   });
 });

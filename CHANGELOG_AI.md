@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA manual UX-03C5c: confirmaciones de cuentas bancarias
+- C5b catálogos contables aprobados en Chromium/API/MySQL desechable (51657787373: 3/3 casos y 33 unitarias). C5c confirma apertura, edición, guardado y descarte de datos de cuenta bancaria; mantiene información financiera fuera de la alerta, revalida empresa/rol/permiso, registro y borrador y evita solicitudes concurrentes. Las operaciones de conciliación y movimientos se mantienen intactas.
+- 39 unitarias locales incluyendo permisos, edición y conciliación y compilación aprobadas. Ensayo real dirigido con cuenta sintética de saldo inicial cero pendiente. Se adapta prueba histórica de accesibilidad únicamente a la nueva confirmación. Sin cambios de backend, esquema, producción ni cobros externos; UX-03 permanece abierto.
+
 ## 2026-12-24 — QA manual UX-03C5b: confirmación de catálogos contables
 - C5a tarifas y preferencias aprobadas en Chromium/API/MySQL desechable (51656984265: 2/2 casos), lote24 51656984095 SUCCESS. C5b confirma apertura, edición, descarte y guardado de plan de cuentas, centros de costo y alta de períodos; preserva permisos y contexto, revalida datos vigentes. Se separa cierre interno posterior al guardado; no se alteran operaciones de activación/anulación o cierre contable.
 - 33 unitarias locales de catálogos y compilación aprobadas; se verificará la creación/edición/descarte en Chromium/API/MySQL desechable. Se ajustan los ensayos históricos de administración, RBAC y plan de cuentas solamente en confirmaciones afectadas. Sin cambios en backend, esquema ni producción; UX-03 permanece abierto.
