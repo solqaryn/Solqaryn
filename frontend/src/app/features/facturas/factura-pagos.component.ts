@@ -57,6 +57,7 @@ export class FacturaPagosComponent implements OnInit {
   readonly errorCarga = signal<string | null>(null);
   readonly errorCatalogos = signal(false);
   readonly guardando = signal(false);
+  readonly confirmandoPago = signal(false);
   readonly pagoPendiente = signal(false);
   readonly almacenamientoSeguro = signal(true);
   readonly anulandoId = signal<number | null>(null);
@@ -255,7 +256,7 @@ export class FacturaPagosComponent implements OnInit {
   recuperarPago(): void {
     const factura = this.factura();
     const empresa = this.tenantContext.empresaIdVerificada();
-    if (!factura || !empresa || this.guardando() || factura.cobroIdempotente !== true ||
+    if (!factura || !empresa || this.guardando() || this.confirmandoPago() || factura.cobroIdempotente !== true ||
         !this.permisos.puede('Facturacion', 'Aplicar')) return;
     const storageKey = this.claveSesion(empresa, factura.id);
     let clave: string | null;
@@ -293,10 +294,48 @@ export class FacturaPagosComponent implements OnInit {
     this.snackBar.open('Solicitud de cobro confirmada. Consulta el historial actualizado.', 'Cerrar', { duration: 3500 });
   }
 
-  registrarPago(): void {
+  private datosCobro(factura: Factura): RegistrarFacturaPago {
+    return {
+      ...this.pago,
+      saldoEsperado: factura.saldoPendiente,
+      bancoId: this.pago.bancoId || undefined,
+      cuentaBancariaDestinoId: this.permiteCuentaTesoreria() ? this.pago.cuentaBancariaDestinoId : undefined,
+      cajaSesionDestinoId: this.permiteCajaTesoreria() ? this.pago.cajaSesionDestinoId : undefined,
+      referencia: this.pago.referencia?.trim() || undefined,
+      observaciones: this.pago.observaciones?.trim() || undefined
+    };
+  }
+
+  async registrarPago(): Promise<void> {
     const factura = this.factura();
+    const contexto = this.tenantContext.contextoVerificado();
     const empresa = this.tenantContext.empresaIdVerificada();
-    if (!factura || !empresa || !this.puedeRegistrar() || this.destinoTesoreriaIncompleto) return;
+    const metodo = this.metodoSeleccionado();
+    if (!factura || !contexto || !empresa || contexto.empresaId !== empresa || !metodo ||
+        !this.puedeRegistrar() || this.destinoTesoreriaIncompleto) return;
+    const datos = this.datosCobro(factura);
+    const estado = JSON.stringify(datos);
+    const destino = datos.cuentaBancariaDestinoId ? 'Cuenta bancaria seleccionada'
+      : datos.cajaSesionDestinoId ? 'Sesión de caja seleccionada' : 'Sin destino de tesorería adicional';
+    this.confirmandoPago.set(true);
+    let aceptado = false;
+    try {
+      aceptado = await this.alerts.confirmar({
+        titulo: 'Confirmar cobro',
+        mensaje: `Factura ${factura.numeroFactura || 'seleccionada'}: ${datos.monto.toFixed(2)} ${factura.moneda}, ${metodo.nombre}.`,
+        detalle: `${destino}. Se registrará el cobro y se actualizará el saldo. Verifica los datos antes de continuar.`,
+        confirmarTexto: 'Registrar cobro',
+        cancelarTexto: 'Volver'
+      });
+    } catch { aceptado = false; }
+    finally { this.confirmandoPago.set(false); }
+
+    if (aceptado !== true || this.destroyRef.destroyed || this.factura() !== factura ||
+        this.tenantContext.contextoVerificado() !== contexto ||
+        this.tenantContext.empresaIdVerificada() !== empresa || this.metodoSeleccionado() !== metodo ||
+        !this.puedeRegistrar() || this.destinoTesoreriaIncompleto ||
+        JSON.stringify(this.datosCobro(factura)) !== estado) return;
+
     const storageKey = this.claveSesion(empresa, factura.id);
     let clave: string;
     try {
@@ -310,14 +349,7 @@ export class FacturaPagosComponent implements OnInit {
     }
     this.guardando.set(true);
     this.facturaService.registrarPago(factura.id, {
-      ...this.pago,
-      claveIdempotencia: clave,
-      saldoEsperado: factura.saldoPendiente,
-      bancoId: this.pago.bancoId || undefined,
-      cuentaBancariaDestinoId: this.permiteCuentaTesoreria() ? this.pago.cuentaBancariaDestinoId : undefined,
-      cajaSesionDestinoId: this.permiteCajaTesoreria() ? this.pago.cajaSesionDestinoId : undefined,
-      referencia: this.pago.referencia?.trim() || undefined,
-      observaciones: this.pago.observaciones?.trim() || undefined
+      ...datos, claveIdempotencia: clave
     }).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
         this.guardando.set(false);
@@ -385,7 +417,7 @@ export class FacturaPagosComponent implements OnInit {
   puedeAnular(pago: FacturaPago): boolean {
     const factura = this.factura();
     return !!factura && this.permisos.puede('Facturacion', 'Anular') && !!this.tenantContext.empresaIdVerificada() &&
-      !this.guardando() && !this.iniciandoOnline() && this.anulandoId() === null &&
+      !this.guardando() && !this.confirmandoPago() && !this.iniciandoOnline() && this.anulandoId() === null &&
       factura.pagos.some(item => item.id === pago.id && !item.anulado);
   }
 
@@ -527,7 +559,7 @@ export class FacturaPagosComponent implements OnInit {
     const factura = this.factura();
     const metodo = this.metodoSeleccionado();
     if (!factura || factura.cobroIdempotente !== true || !this.almacenamientoSeguro() || !metodo || !this.permisos.puede('Facturacion', 'Aplicar') || !this.tenantContext.empresaIdVerificada() ||
-        this.cargando() || this.cargandoCatalogos() || this.guardando() || this.anulandoId() !== null || this.iniciandoOnline() ||
+        this.cargando() || this.cargandoCatalogos() || this.guardando() || this.confirmandoPago() || this.anulandoId() !== null || this.iniciandoOnline() ||
         !Number.isFinite(this.pago.monto) ||
         Math.abs(this.pago.monto * 100 - Math.round(this.pago.monto * 100)) >= 0.000001) return false;
     if (['Anulada', 'Cancelada'].includes(factura.estado) || factura.saldoPendiente <= 0 || this.pago.monto <= 0) return false;
@@ -543,7 +575,7 @@ export class FacturaPagosComponent implements OnInit {
     return !!factura
       && !!empresaId
       && this.permisos.puede('Facturacion', 'Aplicar')
-      && !this.cargando() && !this.guardando() && !this.pagoPendiente() && this.anulandoId() === null
+      && !this.cargando() && !this.guardando() && !this.confirmandoPago() && !this.pagoPendiente() && this.anulandoId() === null
       && Number.isFinite(this.pagoOnline.monto)
       && Math.abs(this.pagoOnline.monto * 100 - Math.round(this.pagoOnline.monto * 100)) < 0.000001
       && this.pagoOnline.moneda.trim().toUpperCase() === factura.moneda.trim().toUpperCase()

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-04A cobro interno confirmado
+- UX03 cerrado, matriz 13/83. UX04 inicia por el cobro interno: solicitar decisión explícita antes de persistir el marcador de idempotencia de sesión o iniciar el HTTP. Capturar factura/empresa/contexto/método y payload exacto; revalidar permiso, saldo, destino y estado del formulario tras aceptar, impedir doble diálogo; mantener recuperación y contrato servidor sin cambios.
+- Pruebas unitarias de rechazo, concurrencia, cambio de destino/identidad/permiso/importe y respuesta perdida. Ensayo dirigido Chromium API/MySQL descartable: rechazo cero solicitud y marcador, recarga, aceptación y pérdida inducida de respuesta después de cobro real en copia, recuperación única sin duplicación. No realizar cobros externos ni despliegue. Pendiente validación.
+
 ## 2026-12-24 — UX-03 cierre certificado QA
 - SHA cc3cbf30, integral 51676067739 SUCCESS: 3019/3019 backend, cero avisos/errores; 172/172 navegador, 612/612 barrido agrupado en 16 anchos; disponibilidad/higiene PASS. Causales E31/31, proveedor/ajuste2/2, variante1/1 aprobados.
 - Acta docs/evidencias/QA_UX_03_CIERRE_2026-12-24.md. Exclusiones UX04/AUD11 explícitas. Cambio documental únicamente; sin producción ni despliegue.

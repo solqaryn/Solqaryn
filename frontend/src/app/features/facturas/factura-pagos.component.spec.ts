@@ -18,14 +18,18 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   const online = { iniciar: vi.fn(), listar: vi.fn() };
   const catalogos = { getActivos: vi.fn(), getBancosActivos: vi.fn() };
   const permisos = { puede: vi.fn(() => true) };
-  const tenant = { empresaIdVerificada: () => 1 };
+  const contexto = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false };
+  const tenant = { empresaIdVerificada: vi.fn(() => 1), contextoVerificado: vi.fn(() => contexto) };
   const snack = { open: vi.fn() };
-  const alerts = { solicitarTexto: vi.fn() };
+  const alerts = { solicitarTexto: vi.fn(), confirmar: vi.fn(async () => true) };
   let component: FacturaPagosComponent;
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.removeItem('solqaryn.cobro-pendiente.v1:1:1');
     permisos.puede.mockReturnValue(true);
+    tenant.empresaIdVerificada.mockReturnValue(1);
+    tenant.contextoVerificado.mockReturnValue(contexto);
+    alerts.confirmar.mockResolvedValue(true);
     TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }] });
     component = TestBed.runInInjectionContext(() => new FacturaPagosComponent(
       {} as ActivatedRoute, service as unknown as FacturaService, catalogos as unknown as MetodoPagoService,
@@ -38,7 +42,7 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.metodosPago.set([{ id: 1, codigo: 'EFECTIVO', nombre: 'Efectivo', tipo: 'Efectivo', activo: true, orden: 1, requiereBanco: false, requiereReferencia: false, permiteCambio: true }]);
     component.pago = { monto: 50, metodoPago: 'EFECTIVO' };
   });
-  it('no selecciona automáticamente aunque el catálogo tenga métodos activos', () => {
+  it('no selecciona automáticamente aunque el catálogo tenga métodos activos', async () => {
     const efectivo = component.metodosPago()[0];
     catalogos.getActivos.mockReturnValue(of({ success: true, data: [efectivo, {
       ...efectivo, id: 2, codigo: 'OTRO', nombre: 'Otro modo', orden: 0
@@ -48,13 +52,13 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.cargarCatalogos();
     expect(component.pago.metodoPago).toBe('');
     expect(component.puedeRegistrar()).toBe(false);
-    component.registrarPago();
+    await component.registrarPago();
     expect(service.registrarPago).not.toHaveBeenCalled();
     component.pago.metodoPago = 'EFECTIVO';
     component.onMetodoPagoChange();
     expect(component.puedeRegistrar()).toBe(true);
   });
-  it('conserva elección vigente y borra la que dejó de estar activa sin sustituirla', () => {
+  it('conserva elección vigente y borra la que dejó de estar activa sin sustituirla', async () => {
     const efectivo = component.metodosPago()[0];
     const otro = { ...efectivo, id: 2, codigo: 'OTRO', nombre: 'Otro modo', orden: 0 };
     catalogos.getBancosActivos.mockReturnValue(of({ success: true, data: [] }));
@@ -65,43 +69,85 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.cargarCatalogos();
     expect(component.pago.metodoPago).toBe('');
     expect(component.puedeRegistrar()).toBe(false);
-    component.registrarPago();
+    await component.registrarPago();
     expect(service.registrarPago).not.toHaveBeenCalled();
   });
   it('bloquea acciones de pago sin el permiso correspondiente', async () => {
     permisos.puede.mockReturnValue(false);
-    component.registrarPago();
+    await component.registrarPago();
     await component.anularPago(pago);
     expect(service.registrarPago).not.toHaveBeenCalled();
     expect(alerts.solicitarTexto).not.toHaveBeenCalled();
     expect(service.anularPago).not.toHaveBeenCalled();
   });
-  it('preserva factura y monto cuando el registro es rechazado', () => {
+  it('preserva factura y monto cuando el registro es rechazado', async () => {
     service.registrarPago.mockReturnValue(of({ success: false, data: null, message: 'Pago rechazado.' }));
-    component.registrarPago();
+    await component.registrarPago();
     expect(component.factura()).toEqual(factura);
     expect(component.pago.monto).toBe(50);
     expect(component.guardando()).toBe(false);
     expect(snack.open).toHaveBeenCalledWith('Pago rechazado.', 'Cerrar', { duration: 5000 });
   });
-  it('reutiliza la clave después de una respuesta perdida y solo la elimina al confirmar', () => {
+  it('reutiliza la clave después de una respuesta perdida y solo la elimina al confirmar', async () => {
     service.registrarPago.mockReturnValueOnce(throwError(() => ({ status: 0 })));
-    component.registrarPago();
+    await component.registrarPago();
     const original = service.registrarPago.mock.calls[0][1];
     expect(original.claveIdempotencia).toMatch(/^[0-9a-f-]{36}$/i);
     expect(original.saldoEsperado).toBe(100);
     expect(component.pagoPendiente()).toBe(true);
     service.registrarPago.mockReturnValueOnce(of({ success: true, data: { ...factura, saldoPendiente: 50 } }));
-    component.registrarPago();
+    await component.registrarPago();
     expect(service.registrarPago.mock.calls[1][1].claveIdempotencia).toBe(original.claveIdempotencia);
     expect(component.pagoPendiente()).toBe(false);
     expect(sessionStorage.getItem('solqaryn.cobro-pendiente.v1:1:1')).toBeNull();
   });
-  it('no envía cobros a un backend sin soporte idempotente', () => {
+  it('no envía cobros a un backend sin soporte idempotente', async () => {
     component.factura.set({ ...factura, cobroIdempotente: false });
-    component.registrarPago();
+    await component.registrarPago();
     expect(service.registrarPago).not.toHaveBeenCalled();
   });
+  it('UX04: rechazo no crea marcador ni envía cobro y conserva el formulario', async () => {
+    alerts.confirmar.mockResolvedValueOnce(false);
+    await component.registrarPago();
+    expect(alerts.confirmar).toHaveBeenCalledTimes(1);
+    expect(service.registrarPago).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('solqaryn.cobro-pendiente.v1:1:1')).toBeNull();
+    expect(component.pagoPendiente()).toBe(false);
+    expect(component.pago.monto).toBe(50);
+    expect(component.guardando()).toBe(false);
+  });
+
+  it('UX04: aceptación exacta permite un solo cobro y no escribe antes del diálogo', async () => {
+    let responder!: (aceptado: boolean) => void;
+    alerts.confirmar.mockReturnValueOnce(new Promise(resolve => { responder = resolve; }));
+    service.registrarPago.mockReturnValue(of({ success: true, data: { ...factura, saldoPendiente: 50 } }));
+    const primero = component.registrarPago();
+    await component.registrarPago();
+    expect(alerts.confirmar).toHaveBeenCalledTimes(1);
+    expect(service.registrarPago).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('solqaryn.cobro-pendiente.v1:1:1')).toBeNull();
+    responder(true);
+    await primero;
+    expect(service.registrarPago).toHaveBeenCalledTimes(1);
+    expect(service.registrarPago.mock.calls[0][1]).toMatchObject({ monto: 50, metodoPago: 'EFECTIVO', saldoEsperado: 100 });
+    expect(component.pagoPendiente()).toBe(false);
+  });
+
+  it.each(['monto','destino','permiso','contexto','factura'] as const)('UX04: invalida aceptación si cambia %s', async cambio => {
+    let responder!: (aceptado: boolean) => void;
+    alerts.confirmar.mockReturnValueOnce(new Promise(resolve => { responder = resolve; }));
+    const pendiente = component.registrarPago();
+    if (cambio === 'monto') component.pago.monto = 40;
+    if (cambio === 'destino') component.pago.cajaSesionDestinoId = 17;
+    if (cambio === 'permiso') permisos.puede.mockReturnValue(false);
+    if (cambio === 'contexto') tenant.contextoVerificado.mockReturnValue({ ...contexto, rolId: 2 });
+    if (cambio === 'factura') component.factura.set({ ...factura, id: 2 });
+    responder(true);
+    await pendiente;
+    expect(service.registrarPago).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('solqaryn.cobro-pendiente.v1:1:1')).toBeNull();
+  });
+
   it('no inicia pago online en una moneda distinta a la de la factura', () => {
     component.pagoOnline = { monto: 50, moneda: 'HNL', proveedor: 'demo' };
     expect(component.puedeIniciarPagoOnline()).toBe(false);
