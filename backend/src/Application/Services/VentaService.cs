@@ -215,6 +215,7 @@ public partial class VentaService : IVentaService
 
     public async Task<VentaDto?> ConfirmarAsync(int id)
     {
+        string? numeroConfirmado = null;
         var empresa = _empresaDocumentoIdentity is not null
             ? await _empresaDocumentoIdentity.ObtenerAsync(escritura: true)
             : await _empresaConfiguracionService.GetActivaEntidadAsync();
@@ -343,10 +344,13 @@ public partial class VentaService : IVentaService
                 venta.UtilidadBruta -= variacionCosto;
             }
             await EmitirConfirmacionAsync(venta, empresa);
+            numeroConfirmado = venta.NumeroVenta;
         });
 
-        var actualizada = await _ventaRepository.GetByIdAsync(id);
-        await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {actualizada!.NumeroVenta}", id);
+        // Conservar auditoría de la escritura autorizada aunque la lectura posterior falle.
+        var numero = numeroConfirmado ?? throw new ConflictException(ResultadoDocumentoConfirmado.Mensaje);
+        await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {numero}", id);
+        var actualizada = await ResultadoDocumentoConfirmado.LeerAsync(() => _ventaRepository.GetByIdAsync(id));
         return ToDto(actualizada);
     }
 
@@ -580,7 +584,7 @@ public partial class VentaService : IVentaService
                 valoresNuevos: new { FacturaId = factura.Id, IngresoId = ingreso.Id }, motivo: motivo.Trim());
         });
 
-        var actualizada = await _ventaRepository.GetByIdAsync(id);
+        var actualizada = await ResultadoDocumentoConfirmado.LeerAsync(() => _ventaRepository.GetByIdAsync(id));
         return ToDto(actualizada);
     }
 

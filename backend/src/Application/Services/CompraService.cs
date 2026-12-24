@@ -198,6 +198,7 @@ public class CompraService : ICompraService
 
     public async Task<CompraDto?> ConfirmarAsync(int id)
     {
+        string? numeroConfirmado = null;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var compra = await _compraRepository.GetByIdForUpdateAsync(id);
@@ -361,10 +362,12 @@ public class CompraService : ICompraService
 
             await _calculoService.RegistrarUsoCompraAsync(compra.Id, compra.ImpuestosAplicados.ToList());
             await _compraRepository.SaveChangesAsync();
+            numeroConfirmado = compra.NumeroCompra;
         });
 
-        var actualizada = await _compraRepository.GetByIdAsync(id);
-        await _auditoria.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Confirmar, $"Compra confirmada: {actualizada!.NumeroCompra}.", id);
+        var numero = numeroConfirmado ?? throw new ConflictException(ResultadoDocumentoConfirmado.Mensaje);
+        await _auditoria.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Confirmar, $"Compra confirmada: {numero}.", id);
+        var actualizada = await ResultadoDocumentoConfirmado.LeerAsync(() => _compraRepository.GetByIdAsync(id));
         return ToDto(actualizada);
     }
 
@@ -374,8 +377,11 @@ public class CompraService : ICompraService
             throw new BusinessRuleException("El motivo de anulación es obligatorio.");
 
         var replay = false;
+        string? numeroAnulado = null;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            replay = false;
+            numeroAnulado = null;
             var compra = await _compraRepository.GetByIdForUpdateAsync(id);
             if (compra is null)
                 throw new KeyNotFoundException($"Compra ID '{id}' no encontrada.");
@@ -522,17 +528,22 @@ public class CompraService : ICompraService
             compra.MotivoAnulacion = motivo.Trim();
             _compraRepository.Update(compra);
             await _compraRepository.SaveChangesAsync();
+            numeroAnulado = compra.NumeroCompra;
         });
 
-        var actualizada = await _compraRepository.GetByIdAsync(id);
-        if (!replay) await _auditoria.RegistrarAsync(
-            ModuloSistema.Compras,
-            AccionPermiso.Anular,
-            $"Compra anulada: {actualizada!.NumeroCompra}.",
-            id,
-            entidad: "Compra",
-            motivo: motivo);
+        if (!replay)
+        {
+            var numero = numeroAnulado ?? throw new ConflictException(ResultadoDocumentoConfirmado.Mensaje);
+            await _auditoria.RegistrarAsync(
+                ModuloSistema.Compras,
+                AccionPermiso.Anular,
+                $"Compra anulada: {numero}.",
+                id,
+                entidad: "Compra",
+                motivo: motivo);
+        }
 
+        var actualizada = await ResultadoDocumentoConfirmado.LeerAsync(() => _compraRepository.GetByIdAsync(id));
         return ToDto(actualizada);
     }
 

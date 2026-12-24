@@ -1,0 +1,74 @@
+name: QA - TEC-05 relectura de documentos y reversión
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-tec05-document-readback.yml'
+      - 'backend/src/Application/Common/ResultadoDocumentoConfirmado.cs'
+      - 'backend/src/Application/Services/VentaService.cs'
+      - 'backend/src/Application/Services/CompraService.cs'
+      - 'backend/tests/Solqaryn.Tests/VentaServiceTests.cs'
+      - 'backend/tests/Solqaryn.Tests/CompraServiceTests.cs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: qa-tec05-document-readback
+  cancel-in-progress: false
+jobs:
+  documents:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Scope QA exacto
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Relectura, concurrencia, movimientos, auditoría y aislamiento
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~VentaServiceTests|FullyQualifiedName~CompraServiceTests|FullyQualifiedName~InventarioDocumentConcurrencyTests|FullyQualifiedName~N15KardexCompraIntegrationContractTests|FullyQualifiedName~N15KardexVentaIntegrationContractTests|FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests|FullyQualifiedName~QaPedidoFacturaMySqlTests|FullyQualifiedName~QaFn02P2DevolucionFisicaMixtaTests' --logger "trx;LogFileName=tec05.trx" --results-directory "$RUNNER_TEMP/tec05"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root=ET.parse(os.environ['RUNNER_TEMP']+'/tec05/tec05.trx').getroot()
+          cases=[e for e in root.iter() if e.tag.split('}')[-1]=='UnitTestResult']
+          assert cases and all(e.attrib['outcome']=='Passed' for e in cases)
+          for entity in ['VentaServiceTests','CompraServiceTests']:
+              for action in ['ConfirmarAsync_LecturaPosteriorNoDisponible','AnularAsync_LecturaPosteriorNoDisponible']:
+                  assert sum(entity in e.attrib['testName'] and action in e.attrib['testName'] for e in cases)==2
+          print('QA_TEC05_READBACK_PASS cases='+str(len(cases)))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-tec05-readback
+          path: ${{ runner.temp }}/tec05/tec05.trx
+          if-no-files-found: error
+          retention-days: 14

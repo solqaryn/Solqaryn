@@ -100,6 +100,58 @@ public class VentaServiceTests
                     .ToList()));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfirmarAsync_LecturaPosteriorNoDisponible_ConservaUnaSolaOperacion(bool timeout)
+    {
+        var producto = ProductoDePrueba(cantidad: 10);
+        var venta = VentaDePrueba(cantidadDetalle: 3);
+        PrepararBloqueos(venta, producto);
+        var lectura = _ventaRepoMock.Setup(r => r.GetByIdAsync(venta.Id));
+        if (timeout) lectura.ThrowsAsync(new TimeoutException("QA lectura"));
+        else lectura.ReturnsAsync((Venta?)null);
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => _service.ConfirmarAsync(venta.Id));
+        Assert.Contains("Consulta su estado", error.Message);
+        Assert.Equal(EstadoDocumento.Confirmada, venta.Estado);
+        Assert.Equal(7, producto.Cantidad);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.ConfirmarAsync(venta.Id));
+        Assert.Equal(7, producto.Cantidad);
+        _movInvRepoMock.Verify(r => r.AddConOrigenTipadoAsync(It.IsAny<MovimientoInventario>(), It.IsAny<OrigenMovimientoInventario>()), Times.Once);
+        _movFinRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Once);
+        _auditoriaMock.Verify(r => r.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar,
+            It.Is<string>(s => s.Contains(venta.NumeroVenta)), venta.Id, null, null, null, null, "Exito", null), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnularAsync_LecturaPosteriorNoDisponible_NoDuplicaLaReversion(bool timeout)
+    {
+        var producto = ProductoDePrueba(cantidad: 7);
+        var venta = VentaDePrueba(cantidadDetalle: 3);
+        var (factura, ingreso) = PrepararDocumentosAnulacion(venta);
+        PrepararBloqueos(venta, producto);
+        var lectura = _ventaRepoMock.Setup(r => r.GetByIdAsync(venta.Id));
+        if (timeout) lectura.ThrowsAsync(new TimeoutException("QA lectura"));
+        else lectura.ReturnsAsync((Venta?)null);
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => _service.AnularAsync(venta.Id, "QA reversión"));
+        Assert.Contains("Consulta su estado", error.Message);
+        Assert.Equal(10, producto.Cantidad);
+        Assert.Equal(EstadoFactura.Anulada, factura.Estado);
+        Assert.Equal(EstadoMovimientoFinanciero.Anulado, ingreso.Estado);
+        _ventaRepoMock.Setup(r => r.GetByIdAsync(venta.Id)).ReturnsAsync(venta);
+        var recuperada = await _service.AnularAsync(venta.Id, "QA reversión");
+        Assert.Equal("Anulada", recuperada!.Estado);
+        Assert.Equal(10, producto.Cantidad);
+        _movInvRepoMock.Verify(r => r.AddConOrigenTipadoAsync(It.IsAny<MovimientoInventario>(), It.IsAny<OrigenMovimientoInventario>()), Times.Once);
+        _movFinRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Never);
+        _auditoriaMock.Verify(r => r.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+            It.IsAny<string>(), venta.Id, nameof(Venta), null, It.IsAny<object?>(), "QA reversión", "Exito", null), Times.Once);
+    }
+
     [Fact]
     public async Task ConfirmarAsync_Reduce_Stock_Y_Guarda_Vendedor()
     {

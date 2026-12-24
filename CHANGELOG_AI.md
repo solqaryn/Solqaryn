@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-05, lectura posterior de documentos sin reejecutar escritura
+
+- Venta y Compra (confirmación y anulación) dejan de proyectar un resultado nulo. La lectura autorizada independiente devuelve conflicto seguro si falta o falla temporalmente, con instrucción de consultar estado antes de reintentar; no se repite la transacción ni se retorna un DTO reconstruido. Las auditorías posteriores existentes conservan el número del documento autorizado en la transacción, aun si falla la consulta posterior; no duplican en replay. No se cambia contrato de stock, costo, asiento, historial ni esquema.
+- Ocho escenarios dirigidos de lectura nula/timeout, auditoría y no duplicación; regresión de concurrencia, Kardex y documentos A/B en MySQL descartable. TEC-04: 26 pruebas de cobro, 3004 backend, cuatro advertencias restantes, 10 unitarias UI y prueba real Chromium/MySQL de selección explícita, recuperación, reversión, autorización y 16 anchos (51618889629). TEC-05 pendiente de validación.
+
 ## 2026-12-24 Honduras — QA TEC-04, prueba Chromium causal en MySQL descartable
 
 - Reutiliza en ensayo dirigido el contrato real de formulario de cobro previamente certificado: login y empresa, cobro parcial, pérdida de respuesta, recuperación de la clave, pago completo, cancelación/anulación y lector sin permiso, 16 anchos. Añade selector inicial vacío, botón bloqueado, elección expresa, cero POST automático y lectura de factura inalterada hasta la decisión. No modifica controles originales, aplicación ni esquema; CI dirigido en runner aislado con credenciales sintéticas. La corrida integral ya activa continúa sin cancelación.
