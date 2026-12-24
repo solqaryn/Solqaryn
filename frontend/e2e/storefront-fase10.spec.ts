@@ -1,3 +1,4 @@
+import { qaPublicRasterFixture } from './qa-public-raster-fixture';
 import { expect, Page, test } from '@playwright/test';
 
 const empresa = {
@@ -20,9 +21,7 @@ const empresa = {
   whatsApp: '9876-5432'
 };
 
-const imagenData = (texto: string) => `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="white"/><text x="400" y="300" text-anchor="middle" font-size="48">${texto}</text></svg>`
-)}`;
+const imagenData = qaPublicRasterFixture;
 
 async function preparar(page: Page): Promise<void> {
   await page.route('http://localhost:5005/empresa-configuracion/publica', route => route.fulfill({
@@ -40,6 +39,8 @@ async function sinOverflowHorizontal(page: Page, ruta: string, width: number): P
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, `overflow horizontal en ${ruta} a ${width}px`).toBeLessThanOrEqual(0);
 }
+
+test.use({ reducedMotion: 'reduce' });
 
 test.describe('Storefront Fase 10 — responsive, UX y accesibilidad', () => {
   test.describe.configure({ retries: 0 });

@@ -1,3 +1,4 @@
+import { qaPublicRasterFixture } from './qa-public-raster-fixture';
 import { expect, Page, test } from '@playwright/test';
 
 const empresaBase = {
@@ -19,9 +20,7 @@ const empresaBase = {
   whatsApp: '+50498765432'
 };
 
-const imagenData = (texto: string) => `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="white"/><text x="400" y="300" text-anchor="middle" font-size="48">${texto}</text></svg>`
-)}`;
+const imagenData = qaPublicRasterFixture;
 
 function productoReal(
   id: number,
@@ -159,8 +158,26 @@ async function gestoSwipeIzquierda(page: Page, selector: string): Promise<void> 
   await elemento.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 170, clientY: 224, isPrimary: true });
 }
 
+test.use({ reducedMotion: 'reduce' });
+
 test.describe('Storefront Fase 4 — detalle público de producto', () => {
   test.describe.configure({ retries: 0 });
+
+  test('QA P3 galería ignora referencias inválidas y duplicadas sin ampliar el acceso', async ({ page }) => {
+    await prepararEmpresa(page);
+    const raster = imagenData('Fotografía válida');
+    const principal = productoReal(180, 'Producto QA galería segura', {
+      imagenes: ['data:image/svg+xml,%3Csvg%3E%3C/svg%3E', 'javascript:void(0)', raster, raster]
+    });
+    await mockFuenteReal(page, principal);
+    await page.goto('/tienda/producto/producto-real-180');
+    await activarBaseDatos(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Producto QA galería segura' })).toBeVisible();
+    await expect(page.locator('.main-image-button img')).toHaveAttribute('src', raster);
+    await expect(page.locator('.thumbnail')).toHaveCount(0);
+    await expect(page.locator('.image-position').first()).toHaveText('1 / 1');
+    await expect(page.getByRole('button', { name: 'Pausar imágenes', exact: true })).toHaveCount(0);
+  });
 
   test('QA visual: una foto ocupa toda la galería y cinco unidades habilitan compra', async ({ page }) => {
     await prepararEmpresa(page);
