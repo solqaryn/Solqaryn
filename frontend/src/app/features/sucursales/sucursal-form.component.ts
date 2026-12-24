@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -45,6 +46,11 @@ interface EmpresaOpcion {
 })
 export class SucursalFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Sucursales');
+  confirmarCambioIdentidad(): Promise<boolean> {
+    const galeria=this.galeria(),fotos=galeria?.fotos(),retiros=galeria?.retiros();
+    return confirmarCambioIdentidadEditor(this.editor,()=>this.isEdit()&&!this.saving()&&!this.galeriaEnOperacion()&&
+      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.galeriaEnOperacion();
     if (!disponible() || this.editor.pendiente() || !this.form) return;

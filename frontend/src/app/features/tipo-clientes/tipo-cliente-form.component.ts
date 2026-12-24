@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -35,6 +36,9 @@ export class TipoClienteFormComponent implements OnInit {
   readonly loading = signal(false);
   readonly detalleFallido = signal(false);
   readonly predeterminadoProtegido = signal(false);
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.tipoId,this.form.getRawValue()]));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving();
     if (!disponible() || this.editor.pendiente() || !this.form) return;

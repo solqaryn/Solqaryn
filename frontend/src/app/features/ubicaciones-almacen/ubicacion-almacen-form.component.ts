@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -64,6 +65,11 @@ export class UbicacionAlmacenFormComponent implements OnInit {
   readonly galeria = viewChild(RegistroGaleriaComponent);
   galeriaEnOperacion(): boolean { return !!(this.galeria()?.guardando() || this.galeria()?.preparando()); }
   galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.cargando() || !!this.galeria()?.modificada(); }
+  confirmarCambioIdentidad(): Promise<boolean> {
+    const galeria=this.galeria(),fotos=galeria?.fotos(),retiros=galeria?.retiros();
+    return confirmarCambioIdentidadEditor(this.editor,()=>this.isEdit()&&!this.saving()&&!this.galeriaEnOperacion()&&
+      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.galeriaEnOperacion();
     if (!disponible() || this.editor.pendiente() || !this.form) return;

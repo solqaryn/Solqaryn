@@ -55,6 +55,25 @@ export class CompraFormComponent implements OnInit {
     await this.editor.descartar(accion,
       () => disponible() && borrador === snapshot(), () => this.router.navigate(['/compras']));
   }
+  /** El Router pregunta antes de reemplazar un borrador por otro ID. No
+   * navega, no escribe y bloquea una confirmación desactualizada. */
+  async confirmarCambioIdentidad(): Promise<boolean> {
+    const disponible=()=>!this.editor.ref&&this.isEdit()&&this.identidadRutaVigente()&&!this.saving()&&!this.procesandoEscaneo();
+    if(!disponible()||this.editor.pendiente())return false;
+    const snapshot=()=>JSON.stringify([this.compraId,this.form.getRawValue(),this.proveedorId,this.buscadorProveedor.value,this.buscadorProducto.value]);
+    const anterior=snapshot();
+    const aceptado=await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Abrir otro borrador de compra?',
+      detalle:'Los cambios sin guardar se descartarán. Los borradores ya registrados se conservarán.',
+      confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
+    return aceptado&&disponible()&&anterior===snapshot();
+  }
+
+  private identidadRutaVigente(): boolean {
+    if(this.editor.ref||!this.isEdit())return true;
+    const id=this.route.snapshot.paramMap.get('id');
+    return id!==null&&/^\d+$/.test(id)&&Number(id)===this.compraId;
+  }
+
   private readonly fb = inject(FormBuilder);
   @ViewChild(CodigoScannerInputComponent) private scannerInput?: CodigoScannerInputComponent;
 
@@ -636,7 +655,7 @@ export class CompraFormComponent implements OnInit {
 
   async submit(): Promise<void> {
     if (
-      this.form.invalid || this.form.disabled || this.loading() || this.calculando() ||
+      !this.identidadRutaVigente() || this.form.invalid || this.form.disabled || this.loading() || this.calculando() ||
       this.detalles.length === 0 ||
       !this.resultado() ||
       this.saving() || this.procesandoEscaneo() ||
@@ -652,7 +671,7 @@ export class CompraFormComponent implements OnInit {
     if (!await this.editor.confirmar(accion, { titulo: 'Guardar borrador de compra', mensaje: '¿Deseas guardar los datos y las líneas de este borrador?', confirmarTexto: 'Guardar' })) {
       this.saving.set(false); return;
     }
-    if (versionCalculo !== this.versionCalculo || !this.resultado() || this.calculando() ||
+    if (!this.identidadRutaVigente() || versionCalculo !== this.versionCalculo || !this.resultado() || this.calculando() ||
         this.form.invalid || this.form.disabled || this.cargandoMetodosPago() || !this.metodoPagoVigente() || !!this.errorMetodosPago() ||
         JSON.stringify(value) !== JSON.stringify(this.payloadCompra())) {
       this.saving.set(false);

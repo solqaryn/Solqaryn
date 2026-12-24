@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D1 identidad de edición al cambiar ID
+- D1 descarte directo acreditado: 51662498106, 13/13 familias, 25 recorridos alta/edición, tres anchos, rechazo por botón y Escape con foco, aceptación y cero escrituras, relectura, 73 unitarias y cierre obligatorio.
+- Reproducido con Router real: navegar de compra A a B reutilizaba componente y mantenía datos de A bajo URL B, sin ejecutar escrituras. Se limita la recreación de componentes a las 13 rutas de edición explicitadas, previa confirmación de descarte cuando cambia exclusivamente el ID. Conserva los guards de autorización, navegación normal/consulta, salida por cancelación ya confirmada y guardado. Usa instantánea local vigente, sin registrar credenciales. Compra exige además concordancia de URL antes y después de confirmar escritura. Pruebas Router real de rechazo/aceptación, destrucción de suscripción antigua y PUT sólo B, contrato de 13 rutas; 85 unitarias y 15 específicas aprobadas, build sin avisos. Ensayo Chromium con 13 familias y datos de prueba efímeros, sin operaciones reales, sin cambios de base activa ni producción.
+
 ## 2026-12-24 — QA UX-03D1 sincronización del teclado de rechazo
 - 51661694515 acreditó compilación, 73 unitarias y rechazo por botón con cero escritura/foco restaurado antes de detenerse en Escape en las 13 familias. El diálogo institucional instala su manejador de Escape dentro del componente y mueve el foco al botón de rechazo. La prueba ahora exige que ese botón tenga el foco antes de enviar la tecla y verifica el retorno al botón Volver; no se quitan aserciones ni se modifica la aplicación. Se repiten los 13 escenarios afectados.
 

@@ -1,3 +1,4 @@
+import { cambioIdentidadEditorGuard } from '../../core/guards/identidad-editor.guard';
 import { Routes } from '@angular/router';
 import { authGuard } from '../../core/guards/auth.guard';
 import { permisoGuard } from '../../core/guards/permiso.guard';
@@ -18,7 +19,7 @@ export const ALMACENES_ROUTES: Routes = [
   {
     path: 'almacenes/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Almacenes', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard], data: { recrearPorIdentidad: true, modulo: 'Almacenes', accion: 'Editar' },
     loadComponent: () => import('./almacen-form.component').then(m => m.AlmacenFormComponent)
   }
 ];

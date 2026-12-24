@@ -1,5 +1,6 @@
+import { IdentidadEditorReuseStrategy } from './core/navigation/identidad-editor-reuse.strategy';
 import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
-import { provideRouter, withPreloading } from '@angular/router';
+import { provideRouter, withPreloading, RouteReuseStrategy } from '@angular/router';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { routes } from './app.routes';
@@ -14,6 +15,7 @@ import { AfterRenderSelectivePreloadingStrategy } from './core/performance/after
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    {provide:RouteReuseStrategy,useClass:IdentidadEditorReuseStrategy},
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter([
       // A dedicated public host must be resolved before any ERP path.

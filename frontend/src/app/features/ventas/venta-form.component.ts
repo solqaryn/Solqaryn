@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { Almacen } from '../../core/models/almacen.model';
 import { UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
 import { AlmacenService } from '../../services/almacen.service';
@@ -47,6 +48,9 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 })
 export class VentaFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Ventas');
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.procesandoEscaneo()&&this.isEdit(),()=>JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.procesandoEscaneo();
     if (!disponible() || this.editor.pendiente() || !this.form) return;

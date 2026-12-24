@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -40,6 +41,9 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   private readonly alerts = inject(AppAlertService);
   private readonly contextoModal = this.tenant.contextoVerificado();
   readonly editorDescarte = crearEditorInstitucional('Categorias');
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&!this.preparando()&&this.isEdit(),()=>JSON.stringify([this.categoriaId,this.form.getRawValue(),this.version,this.galeriaModificada,this.imagenes().map(x=>[x.id,x.url])]));
+  }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.preparando() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.categoriaId,this.isEdit(),this.form.getRawValue(),this.version,this.galeriaModificada,this.imagenes().map(x=>[x.id,x.url])]);

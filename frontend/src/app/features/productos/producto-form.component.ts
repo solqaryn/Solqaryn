@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
@@ -65,6 +66,9 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextoModal = this.tenant.contextoVerificado();
   readonly editorDescarte = crearEditorInstitucional('Productos');
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.productoId,this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]));
+  }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.productoId,this.isEdit(),this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]);

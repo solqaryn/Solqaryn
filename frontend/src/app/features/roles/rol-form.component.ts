@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -54,6 +55,9 @@ export class RolFormComponent implements OnInit {
       this.permisos.puede('Roles', this.isEdit() ? 'Editar' : 'Crear') && (!this.isEdit() || this.permisos.puede('Roles', 'Ver'));
   }
   readonly editorDescarte = crearEditorInstitucional('Roles');
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.rolId,this.generacion,this.form.getRawValue()]));
+  }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editorDescarte.pendiente()) return;
     const snapshot = () => JSON.stringify([this.rolId,this.isEdit(),this.generacion,this.form.getRawValue()]);

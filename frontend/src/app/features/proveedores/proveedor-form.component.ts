@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -73,6 +74,11 @@ export class ProveedorFormComponent implements OnInit {
       !this.loading() && !this.saving() && !this.detalleFallido() && !this.galeriaPendiente();
   }
 
+  confirmarCambioIdentidad(): Promise<boolean> {
+    const galeria=this.galeria(),fotos=galeria?.fotos(),retiros=galeria?.retiros();
+    return confirmarCambioIdentidadEditor(this.editor,()=>this.isEdit()&&!this.saving()&&!this.galeriaEnOperacion()&&
+      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.galeriaEnOperacion();
     if (!disponible() || this.editor.pendiente() || !this.form) return;

@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,6 +30,9 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 export class ClienteFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Clientes');
   readonly loading = signal(false);
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.creditoSaving()&&this.isEdit(),()=>JSON.stringify([this.clienteId,this.form.getRawValue(),this.creditoForm.getRawValue(),this.bloqueoForm.getRawValue(),this.excepcionForm.getRawValue()]));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.creditoSaving();
     if (!disponible() || this.editor.pendiente() || !this.form) return;

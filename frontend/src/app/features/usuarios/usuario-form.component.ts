@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -40,6 +41,14 @@ const PASSWORD_SEGURA = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,1
 })
 export class UsuarioFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Usuarios');
+  confirmarCambioIdentidad(): Promise<boolean> {
+    const id=this.usuarioId,v=this.form.getRawValue();
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving(),()=>{
+      const actual=this.form.getRawValue();
+      return id===this.usuarioId&&v.nombreUsuario===actual.nombreUsuario&&v.nombreCompleto===actual.nombreCompleto&&
+        v.rolId===actual.rolId&&v.nuevaPassword===actual.nuevaPassword;
+    });
+  }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editor.pendiente()) return;
     const v = this.form.getRawValue(), id = this.usuarioId;

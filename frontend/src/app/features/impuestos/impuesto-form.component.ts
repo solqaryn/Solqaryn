@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -36,6 +37,9 @@ export class ImpuestoFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Impuestos');
   readonly loading = signal(false);
   readonly errorCarga = signal(false);
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.impuestoId,this.generacion,this.form.getRawValue()]));
+  }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving();
     if (!disponible() || this.editor.pendiente() || !this.form) return;
