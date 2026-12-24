@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX03 variante causal
+- La corrida histórica 51672228491 aprobó los dos escenarios de proveedor y ajuste formal con API real/MySQL aislado (2/2). Barrido anterior 51670231035 detectó otro escenario histórico que exige mantener la instancia del editor de variantes al cambiar de producto. El contrato seguro UX03 exige descarte explícito y nueva instancia; ya aprobado por E identidad A/B.
+- Actualizar sólo la regresión histórica para comprobar confirmación, recreación, identidad y cero escrituras durante cambio; conservar PUT único B, saldo de existencias, rechazo de otra empresa y ajuste. Revalidar sólo el caso afectado, sin cambios runtime, despliegue ni base activa. Cierre integral aún pendiente.
+
 ## 2026-12-24 — QA UX-03 regresión histórica de confirmaciones
 - Reintento causal E 51670230629 y 51670230613 aprobados: 5/5 Chromium real + 3/3 unitarias dirigidas; agregado E 31/31, 138 unitarias anteriores y controles previos conservados.
 - Integral anterior 51665458881 detectó 12 pruebas históricas de navegación/galerías/edición que no aceptaban la nueva confirmación y dos escenarios de proveedor/ajuste formal que esperaban transición/escritura directa. Ajustar exclusivamente esas expectativas, conservar verificaciones de identidad, fotos, payload, persistencia, stock y no escritura indebida.

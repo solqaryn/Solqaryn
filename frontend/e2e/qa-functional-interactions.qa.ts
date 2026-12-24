@@ -6062,9 +6062,12 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
       history.pushState(history.state, '', next);
       dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
     }, productoPath + '/variantes');
+    await aceptarDescarteInstitucional(page);
     expect((await data<Producto>(await response)).id).toBe(producto.id);
-    await expect(host).toHaveAttribute('data-qa-variant-instance', 'retained');
     await expect(host.locator('.page-header')).toContainText(producto.nombre);
+    // La nueva identidad recrea el editor, elimina el estado anterior y conserva la existencia persistida.
+    await expect(host).not.toHaveAttribute('data-qa-variant-instance', 'retained');
+    expect(writes).toEqual([]);
     const row = host.getByRole('row').filter({ hasText: v.sku });
     await expect(row).toHaveCount(1);
     await row.getByTitle('Editar metadatos', { exact: true }).click();
