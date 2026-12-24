@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 import { Component, OnInit, inject, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -164,6 +165,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
   readonly ubicaciones = signal<UbicacionAlmacen[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly cargandoVariantes = signal(false);
   readonly cargandoUbicaciones = signal(false);
   readonly error = signal('');
@@ -261,7 +263,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
     this.cargarUbicaciones(this.almacenId);
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     if (this.saving()) return;
     this.error.set('');
     if (!this.puedeGuardar()) {
@@ -279,6 +281,20 @@ export class ExistenciaVarianteFormComponent implements OnInit {
 
     const esperado = { variante: this.productoVarianteId, almacen: this.almacenId, ubicacion: this.ubicacionAlmacenId,
       minimo: this.stockMinimo, maximo: this.stockMaximo, fisico: this.stockFisico, reservado: this.stockReservado, transito: this.stockTransito };
+    const editando = this.editando();
+    const huella = () => JSON.stringify([this.id, this.editando(), this.productoId, this.revisionVariantes,
+      this.revisionUbicaciones, this.productoVarianteId, this.almacenId, this.ubicacionAlmacenId,
+      this.stockMinimo, this.stockMaximo, this.stockFisico, this.stockReservado, this.stockTransito]);
+    const datos = huella();
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: editando ? 'Confirmar cambios' : 'Confirmar creación',
+      mensaje: editando ? '¿Guardar la configuración de esta existencia?' : '¿Crear esta existencia física?',
+      detalle: editando ? 'Se guardarán los niveles y la ubicación indicados.' : 'Se registrará la combinación física y los niveles iniciales indicados.',
+      confirmarTexto: editando ? 'Guardar cambios' : 'Crear'
+    }).catch(() => false);
+    this.saving.set(false);
+    if (aceptado !== true || datos !== huella() || !this.puedeGuardar()) return;
     this.saving.set(true);
     const request$ = this.editando()
       ? this.existenciaService.updateConfiguracion(this.id, {

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA manual UX-03C4a: existencias, ajustes y trazabilidad
+- Confirmación explícita previa a crear/configurar existencias, guardar borradores de ajustes y guardar política, lote y serie; bloqueo de solicitudes simultáneas y revalidación de contexto, permiso, identidad y datos vigentes antes del envío. Se conservan las reglas del servidor y la relectura causal.
+- Pruebas dirigidas: 76 unitarias locales aprobadas y compilación local; ensayos Chromium/API/MySQL desechables en revisión (incluye rechazo sin escritura y política incompatible con stock). Se actualizan los tres guardados del ensayo histórico de ajustes sin eliminar sus verificaciones. No se confirma el ajuste ni se altera el esquema de QA activo. UX-03 permanece abierto.
+
 ## 2026-12-24 — QA UX-03C3 confirmación de borradores de ventas
 - C2 completado: 42 unitarias, cuatro anchos de solicitud y orden, recepción con respuesta perdida y una única creación, ambos trabajos en verde (51652119376).
 - Cotización, pedido, devolución y nota de crédito de cliente: pedir decisión explícita antes de guardar borrador, conservar datos al rechazar, bloquear concurrencia, verificar permiso, empresa, revisión e identidad de formulario; no presentar ni enviar datos de un contexto obsoleto. No reservar ni facturar, confirmar devolución o aplicar crédito por guardar. Preservar los reenvíos idempotentes originales.

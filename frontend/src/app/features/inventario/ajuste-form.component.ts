@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 import { Component, OnInit, signal, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -227,6 +228,7 @@ export class AjusteFormComponent implements OnInit {
   readonly loading = signal(false);
   readonly catalogLoading = signal(true);
   readonly saving = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly error = signal('');
   readonly productos = signal<Producto[]>([]);
   readonly existenciasPorVariante = signal<Record<number, ExistenciaVariante[]>>({});
@@ -360,7 +362,7 @@ export class AjusteFormComponent implements OnInit {
     return `${existencia.almacenCodigo} · ${existencia.almacenNombre} — ${ubicacion} — Stock ${existencia.stockFisico}`;
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.catalogLoading() ||
         !this.registroListo() || !this.catalogosValidos() || !this.contextoVigente()) {
       this.form.markAllAsTouched();
@@ -403,7 +405,24 @@ export class AjusteFormComponent implements OnInit {
       }))
     };
 
+    const datos = JSON.stringify(raw);
+    const seleccionVigente = () => detallesResueltos.every(({detalle, existencia}: any) =>
+      this.variantesProducto(Number(detalle.productoId)).some(v => v.id === Number(detalle.productoVarianteId) && v.productoId === Number(detalle.productoId)) &&
+      !this.cargandoExistenciasVariante(Number(detalle.productoVarianteId)) &&
+      this.existenciasVariante(Number(detalle.productoVarianteId)).some(e => e === existencia));
     this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: this.ajusteId ? 'Confirmar cambios' : 'Confirmar creación',
+      mensaje: '¿Guardar este borrador de ajuste?',
+      detalle: 'Guardar el borrador no confirma el ajuste ni modifica las existencias o el Kardex.',
+      confirmarTexto: this.ajusteId ? 'Guardar cambios' : 'Crear'
+    }).catch(() => false);
+    if (aceptado !== true || !this.contextoVigente() || this.form.invalid || this.form.disabled ||
+        this.loading() || this.catalogLoading() || !this.registroListo() || !this.catalogosValidos() ||
+        datos !== JSON.stringify(this.form.getRawValue()) || !seleccionVigente()) {
+      this.saving.set(false);
+      return;
+    }
     this.error.set('');
     const request = this.ajusteId
       ? this.ajusteService.update(this.ajusteId, value)

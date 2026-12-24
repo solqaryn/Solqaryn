@@ -39,6 +39,12 @@ async function aceptarDescarteInstitucional(page: Page): Promise<void> {
 }
 
 
+async function aceptarGuardadoC4(page: Page, editar: boolean): Promise<void> {
+  const alerta = page.locator('app-alert-dialog');
+  await expect(alerta.getByRole('heading', { name: editar ? 'Confirmar cambios' : 'Confirmar creación', exact: true })).toBeVisible();
+  await alerta.getByRole('button', { name: editar ? 'Guardar cambios' : 'Crear', exact: true }).click();
+}
+
 // These tests deliberately exercise real mutations ONLY on the disposable database.
 if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
     process.env.PLAYWRIGHT_TEST_BASE_URL !== frontendOrigin ||
@@ -5268,6 +5274,7 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
     await expect(guardarAlta).toBeEnabled();
     const alta = responseFor(page, '/inventario/ajustes', {}, 'POST');
     await guardarAlta.click();
+    await aceptarGuardadoC4(page, false);
     const altaRespuesta = await alta;
     expect(altaRespuesta.status()).toBe(201);
     const nuevo = await data<Ajuste>(altaRespuesta);
@@ -5299,6 +5306,7 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
     await expect(guardarExistencia).toBeEnabled();
     const escrituraExistencia = responseFor(page, stockPath + '/configuracion', {}, 'PUT');
     await guardarExistencia.click();
+    await aceptarGuardadoC4(page, true);
     expect((await escrituraExistencia).ok()).toBe(true);
     await page.waitForURL(url => url.pathname === '/inventario/existencias');
     const configurada = await data<Stock>(await api.get(stockPath));
@@ -5317,6 +5325,7 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
     await expect(guardarAjuste).toBeEnabled();
     const escrituraAjuste = responseFor(page, ajustePath, {}, 'PUT');
     await guardarAjuste.click();
+    await aceptarGuardadoC4(page, true);
     expect((await escrituraAjuste).ok()).toBe(true);
     await page.waitForURL(url => url.pathname === '/inventario/ajustes');
     const editado = await data<Ajuste>(await api.get(ajustePath));

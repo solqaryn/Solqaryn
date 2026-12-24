@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -224,6 +225,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   private version = 0;
   readonly loading = signal(false);
   readonly saving = signal(false);
+  private readonly alerts = inject(AppAlertService);
   readonly savingLote = signal(false);
   readonly savingSerie = signal(false);
   readonly error = signal('');
@@ -344,10 +346,20 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
     return (!this.controlaFechaVencimiento || this.controlaLote) &&
       (!this.controlaFechaVencimiento || this.alertaValida(this.diasAlertaVencimiento));
   }
-  guardarPolitica(): void {
+  async guardarPolitica(): Promise<void> {
     if (this.ocupado() || !this.puede('Editar') || !this.politicaValida()) return;
     const id = this.productoVarianteId, version = this.version, request = this.politica();
-    this.saving.set(true); this.error.set(''); this.success.set('');
+    const anterior = this.configuracion();
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar cambios', mensaje: '¿Guardar la política de trazabilidad de esta variante?',
+      detalle: 'Se actualizarán las reglas de lotes, series y vencimiento indicadas.', confirmarTexto: 'Guardar cambios'
+    }).catch(() => false);
+    if (aceptado !== true || !this.vigente(id,version,'Editar') || anterior !== this.configuracion() ||
+        !this.puede('Editar') || !this.politicaValida() || JSON.stringify(request) !== JSON.stringify(this.politica())) {
+      this.saving.set(false); return;
+    }
+    this.error.set(''); this.success.set('');
     this.trazabilidadService.configurar(id,request).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
       finalize(() => this.saving.set(false))).subscribe({
       next: response => {
@@ -367,7 +379,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
       (!this.nuevoLoteFabricacion || fab !== null) &&
       (!c.controlaFechaVencimiento || (vence !== null && (!fab || vence >= fab)));
   }
-  crearLote(): void {
+  async crearLote(): Promise<void> {
     if (this.ocupado() || !this.puede('Crear') || !this.loteValido()) return;
     const id = this.productoVarianteId, version = this.version;
     const request: CrearLoteInventarioRequest = {
@@ -378,7 +390,19 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
     const coincide = (l: LoteInventario) => this.lotePersistido(l,id) && l.activo &&
       l.codigo === request.codigo.toUpperCase() && this.fecha(l.fechaFabricacion) === this.fecha(request.fechaFabricacion) &&
       this.fecha(l.fechaVencimiento) === this.fecha(request.fechaVencimiento);
-    this.savingLote.set(true); this.error.set(''); this.success.set('');
+    const anterior = this.configuracion();
+    this.savingLote.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar creación', mensaje: '¿Registrar este lote en la variante?',
+      detalle: 'Se registrará su código y las fechas indicadas, sin mover existencias.', confirmarTexto: 'Crear'
+    }).catch(() => false);
+    if (aceptado !== true || !this.vigente(id,version,'Crear') || anterior !== this.configuracion() ||
+        !this.puede('Crear') || !this.loteValido() || request.codigo !== this.nuevoLoteCodigo.trim() ||
+        request.fechaFabricacion !== (this.nuevoLoteFabricacion || null) ||
+        request.fechaVencimiento !== (this.configuracion()?.controlaFechaVencimiento ? this.nuevoLoteVencimiento : null)) {
+      this.savingLote.set(false); return;
+    }
+    this.error.set(''); this.success.set('');
     this.trazabilidadService.crearLote(request).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
       finalize(() => this.savingLote.set(false))).subscribe({
       next: response => {
@@ -397,14 +421,25 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
     return !!c && c.controlaNumeroSerie && this.coincidePolitica(c,this.politica()) && !!numero && numero.length <= 120 &&
       (!c.controlaLote || loteId == null || this.lotesActivos.some(l => l.id === loteId));
   }
-  crearSerie(): void {
+  async crearSerie(): Promise<void> {
     if (this.ocupado() || !this.puede('Crear') || !this.serieValida()) return;
     const id = this.productoVarianteId, version = this.version;
     const request: CrearSerieInventarioRequest = { productoVarianteId: id, numeroSerie: this.nuevaSerieNumero.trim(),
       loteInventarioId: this.configuracion()?.controlaLote ? this.nuevaSerieLoteId : null };
     const coincide = (s: SerieInventario) => this.seriePersistida(s,id) &&
       s.numeroSerie === request.numeroSerie.toUpperCase() && (s.loteInventarioId ?? null) === request.loteInventarioId;
-    this.savingSerie.set(true); this.error.set(''); this.success.set('');
+    const anterior = this.configuracion();
+    this.savingSerie.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar creación', mensaje: '¿Registrar esta unidad serializada?',
+      detalle: 'Se registrará su número de serie y su asociación de lote, sin mover existencias.', confirmarTexto: 'Crear'
+    }).catch(() => false);
+    if (aceptado !== true || !this.vigente(id,version,'Crear') || anterior !== this.configuracion() ||
+        !this.puede('Crear') || !this.serieValida() || request.numeroSerie !== this.nuevaSerieNumero.trim() ||
+        request.loteInventarioId !== (this.configuracion()?.controlaLote ? this.nuevaSerieLoteId : null)) {
+      this.savingSerie.set(false); return;
+    }
+    this.error.set(''); this.success.set('');
     this.trazabilidadService.crearSerie(request).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
       finalize(() => this.savingSerie.set(false))).subscribe({
       next: response => {

@@ -819,16 +819,19 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
   const router = { navigate: vi.fn() } as unknown as Router;
   const ruta = { snapshot: { paramMap: { get: () => '1' } } } as unknown as ActivatedRoute;
   const ajeno = { id: 2, numeroAjuste: 'AJ-QA', estado: 'Borrador', fechaAjuste: '2026-12-08T00:00:00Z', motivo: 'QA', detalles: [] };
+  const confirmar = vi.fn(async () => true);
   beforeEach(() => {
     vi.clearAllMocks();
+    confirmar.mockResolvedValue(true);
     contexto.set(inicial);
     TestBed.configureTestingModule({ providers: [
       { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
+      { provide: AppAlertService, useValue: { confirmar } },
       { provide: PermisosRuntimeService, useValue: permisos }
     ] });
   });
 
-  it('rechaza un borrador con otra identidad aunque la API indique éxito', () => {
+  it('rechaza un borrador con otra identidad aunque la API indique éxito', async () => {
     const servicio = { getById: vi.fn(() => of(ok(ajeno))), create: vi.fn(), update: vi.fn() };
     const productos = { getPaged: vi.fn(() => of(pagina([], 50))) };
     const c = TestBed.runInInjectionContext(() => new AjusteFormComponent(new UntypedFormBuilder(),
@@ -837,12 +840,12 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
     c.ngOnInit();
     expect(c.registroListo()).toBe(false);
     expect(c.form.disabled).toBe(true);
-    c.guardar();
+    await c.guardar();
     expect(servicio.update).not.toHaveBeenCalled();
     expect(servicio.create).not.toHaveBeenCalled();
   });
 
-  it.each([null, '1'])('bloquea un guardado sin respuesta en alta o edición (%s)', id => {
+  it.each([null, '1'])('bloquea un guardado sin respuesta en alta o edición (%s)', async id => {
     const existencia = {
       id: 7, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null,
       stockFisico: 3, stockReservado: 0, stockTransito: 0, stockMinimo: 0,
@@ -875,17 +878,23 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
     expect(c.catalogosValidos()).toBe(true);
     expect(c.registroListo()).toBe(true);
     expect(c.form.valid).toBe(true);
-    c.guardar();
+    confirmar.mockResolvedValueOnce(false);
+    const datos = c.form.getRawValue();
+    await c.guardar();
+    expect(c.form.getRawValue()).toEqual(datos);
+    expect(servicio.create).not.toHaveBeenCalled();
+    expect(servicio.update).not.toHaveBeenCalled();
+    await c.guardar();
     expect(c.saving()).toBe(false);
     expect(c.registroListo()).toBe(false);
     expect(c.error()).toContain('No se pudo verificar el guardado');
-    c.guardar();
+    await c.guardar();
     expect(servicio.create).toHaveBeenCalledTimes(id === null ? 1 : 0);
     expect(servicio.update).toHaveBeenCalledTimes(id === null ? 0 : 1);
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])('comparte la consulta de existencias sin restaurar una selección obsoleta (%s)', reseleccion => {
+  it.each([false, true])('comparte la consulta de existencias sin restaurar una selección obsoleta (%s)', async reseleccion => {
     const pendiente = new Subject<any>();
     const base = { productoVarianteId: 2, ubicacionAlmacenId: null, stockFisico: 3,
       stockReservado: 0, stockTransito: 0, stockMinimo: 0, stockDisponible: 3, stockMaximo: null };
@@ -912,7 +921,7 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
     expect(c.detalles.at(0).get('existenciaId')?.value).toBe(reseleccion ? null : 7);
     expect(c.detalles.at(1).get('existenciaId')?.value).toBe(8);
     if (reseleccion) {
-      c.guardar();
+      await c.guardar();
       expect(servicio.update).not.toHaveBeenCalled();
     } else {
       expect(c.form.valid).toBe(true);
