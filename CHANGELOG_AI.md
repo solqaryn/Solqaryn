@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C2 confirmación de solicitudes, órdenes y recepciones
+- C1 completado: cinco casos de factura y devolución (51650391101), tres notas y su reintento (51651226918). La única corrección de la segunda ejecución habilita el fixture protegido del runner descartable, no modifica autorización ni aplicación.
+- Solicitudes, órdenes y recepciones: pedir confirmación antes de guardar el borrador, bloquear solicitudes simultáneas, revalidar empresa, permiso, identidad y datos vigentes. No guardar ante rechazo ni crear claves nuevas de recepción antes de aceptar; conservar recuperación por la misma clave. Ocultar los editores cuando cambie la empresa y rechazar respuestas de un contexto obsoleto.
+- 42 unitarias y compilación local aprobadas. Ensayos Chromium con API y MySQL real aislado: cuatro anchos del editor de solicitud/orden y creación de recepción con respuesta perdida, rechazo y reintento, sin tocar transacciones de confirmación posteriores. Scope QA, sin cambio de base, DNS o despliegue.
+
 ## 2026-12-24 — QA UX-03C1 fixture local para notas
 - La corrida 51650391101 aprobó las dos facturas, las dos devoluciones y la recuperación sin duplicados. Las tres notas no alcanzaron su formulario: la devolución de preparación recibió 403.
 - Habilitar únicamente el fixture de devolución física del barrido, ya restringido por el backend a Development, CI, repositorio y rama QA, MySQL descartable local; nunca en un despliegue. Revalidar solo las tres notas, conservar las cinco pruebas aprobadas. No cambiar autorización, código funcional ni esquema.

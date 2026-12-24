@@ -1,3 +1,5 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -11,6 +13,8 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
 import { RecepcionCompraFormComponent } from './recepcion-compra-form.component';
 
 describe('QA — recepción de compra: selección y rechazo', () => {
+  const contexto = {empresaId:1,usuarioId:2,rolId:3};
+  const tenant = {contextoVerificado:()=>contexto};
   const respuesta = <T>(data: T, success = true, message = '') => ({ success, message, data, errors: [] });
   const saldo = (id: number): RecepcionCompraSaldoOrden => ({
     ordenCompraId: id, numeroOrden: 'OC-' + id, estadoOrden: 'Aprobada', completa: false,
@@ -22,18 +26,20 @@ describe('QA — recepción de compra: selección y rechazo', () => {
   const orden = { id: 2, numeroOrden: 'OC-2', proveedorNombre: 'Proveedor QA', estado: 3 };
   const almacen = { id: 1, codigo: 'ALM-1', nombre: 'Almacén QA', activo: true };
   const pagina = (items: unknown[]) => ({ items, page: 1, pageSize: 100, totalCount: items.length, totalPages: items.length ? 1 : 0 });
+  const confirmar=vi.fn().mockResolvedValue(true);
   const router = { navigate: vi.fn() };
   const permisos = { puede: vi.fn(() => true) };
   let component: RecepcionCompraFormComponent;
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();confirmar.mockResolvedValue(true);
     permisos.puede.mockReturnValue(true);
     ordenes.getPaged.mockReturnValue(of(respuesta(pagina([orden]))));
     almacenes.getActivos.mockReturnValue(of(respuesta([almacen])));
     TestBed.configureTestingModule({ providers: [
       FormBuilder, { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } }, { provide: Router, useValue: router },
       { provide: RecepcionCompraService, useValue: recepciones }, { provide: OrdenCompraService, useValue: ordenes },
-      { provide: AlmacenService, useValue: almacenes }, { provide: PermisosRuntimeService, useValue: permisos }
+      { provide: AlmacenService, useValue: almacenes }, { provide: PermisosRuntimeService, useValue: permisos },
+      {provide:TenantContextService,useValue:tenant},{provide:AppAlertService,useValue:{confirmar}}
     ] });
     component = TestBed.runInInjectionContext(() => new RecepcionCompraFormComponent());
     component.puedeCrear.set(true);
@@ -78,7 +84,7 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     expect(component.almacenes().map(x => x.id)).toEqual([1]);
   });
 
-  it('rechaza saldo inconsistente y reintenta la misma orden sin perder observaciones', () => {
+  it('rechaza saldo inconsistente y reintenta la misma orden sin perder observaciones', async () => {
     const valido = saldo(2);
     const rechazados = [
       { ...valido, ordenCompraId: 1 },
@@ -95,7 +101,7 @@ describe('QA — recepción de compra: selección y rechazo', () => {
       expect(component.saldoFallido()).toBe(true);
       expect(component.saldo()).toBeNull();
       expect(component.detalles.length).toBe(0);
-      component.guardar();
+      await component.guardar();
       expect(recepciones.create).not.toHaveBeenCalled();
     }
     recepciones.getSaldoOrden.mockReturnValueOnce(throwError(() => new Error('transporte')));
@@ -185,23 +191,23 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     expect(component.detalles.length).toBe(1);
     expect(component.detalle(0).getRawValue().ordenCompraDetalleId).toBe(20);
   });
-  it('no permite guardar con saldo rechazado o de otra orden', () => {
+  it('no permite guardar con saldo rechazado o de otra orden', async () => {
     recepciones.getSaldoOrden.mockReturnValueOnce(of(respuesta(saldo(1), false))).mockReturnValueOnce(of(respuesta(saldo(1))));
     seleccionar(1);
     expect(component.saldo()).toBeNull();
     seleccionar(2);
     expect(component.saldo()).toBeNull();
-    component.guardar();
+    await component.guardar();
     expect(recepciones.create).not.toHaveBeenCalled();
   });
-  it('conserva los datos al rechazar el guardado y no duplica solicitudes', () => {
+  it('conserva los datos al rechazar el guardado y no duplica solicitudes', async () => {
     recepciones.getSaldoOrden.mockReturnValue(of(respuesta(saldo(2))));
     seleccionar(2);
     component.detalle(0).patchValue({ almacenId: 1, cantidadRecibida: 3 });
     const resultado = new Subject<ReturnType<typeof respuesta<null>>>();
     recepciones.create.mockReturnValue(resultado);
-    component.guardar();
-    component.guardar();
+    await component.guardar();
+    await component.guardar();
     expect(recepciones.create).toHaveBeenCalledTimes(1);
     resultado.next(respuesta(null, false, 'Recepción rechazada.'));
     resultado.complete();
@@ -210,27 +216,38 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     expect(component.detalle(0).getRawValue().cantidadRecibida).toBe(3);
     expect(component.error()).toBe('Recepción rechazada.');
     permisos.puede.mockReturnValue(false);
-    component.guardar();
+    await component.guardar();
     expect(recepciones.create).toHaveBeenCalledTimes(1);
   });
-  it('reutiliza la clave de idempotencia de un payload después de una respuesta perdida', () => {
+  it('reutiliza la clave de idempotencia de un payload después de una respuesta perdida', async () => {
     recepciones.getSaldoOrden.mockReturnValue(of(respuesta(saldo(2))));
     seleccionar(2);
     component.detalle(0).patchValue({ almacenId: 1, cantidadRecibida: 3 });
     recepciones.create.mockReturnValue(throwError(() => new Error('transporte')));
-    component.guardar();
-    component.guardar();
+    await component.guardar();
+    await component.guardar();
     expect(recepciones.create).toHaveBeenCalledTimes(2);
     const [payload, clave] = recepciones.create.mock.calls[0];
     expect(typeof clave).toBe('string');
     expect(recepciones.create.mock.calls[1]).toEqual([payload, clave]);
     component.detalle(0).patchValue({ cantidadRecibida: 2 });
-    component.guardar();
+    await component.guardar();
     expect(recepciones.create.mock.calls[2][1]).not.toBe(clave);
     component.detalle(0).patchValue({ cantidadRecibida: 3 });
-    component.guardar();
+    await component.guardar();
     expect(recepciones.create.mock.calls[3]).toEqual([payload, clave]);
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+
+  it('recepción: no emite alta ni pierde el borrador al rechazar y descarta permiso revocado',async()=>{
+    recepciones.getSaldoOrden.mockReturnValue(of(respuesta(saldo(2))));
+    seleccionar(2);component.detalle(0).patchValue({almacenId:1,cantidadRecibida:3});
+    confirmar.mockResolvedValueOnce(false);await component.guardar();
+    expect(recepciones.create).not.toHaveBeenCalled();expect(component.detalle(0).getRawValue().cantidadRecibida).toBe(3);
+    let aceptar!:(v:boolean)=>void;confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=component.guardar();await component.guardar();expect(recepciones.create).not.toHaveBeenCalled();
+    permisos.puede.mockReturnValue(false);aceptar(true);await pendiente;
+    expect(recepciones.create).not.toHaveBeenCalled();expect(component.guardando()).toBe(false);
+  });
 });

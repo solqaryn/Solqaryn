@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -12,9 +13,13 @@ import { OrdenCompraFormComponent } from './orden-compra-form.component';
 import { SolicitudesCompraShellComponent } from '../solicitudes-compra/solicitudes-compra-shell.component';
 
 describe('QA: selección vigente de variantes en solicitudes y órdenes', () => {
+  const contexto = {empresaId:1,usuarioId:2,rolId:3};
+  const tenant = {contextoVerificado:()=>contexto};
   const producto = { getVariantes: vi.fn() };
   const orden = { create: vi.fn(), update: vi.fn() };
   const solicitud = { create: vi.fn(), update: vi.fn() };
+  const confirmar=vi.fn().mockResolvedValue(true);
+  const alertas={confirmar};
   const router = { navigate: vi.fn(async () => true) };
   const respuesta = (id: number, productoId: number, activo = true) => ({
     success: true, data: [{ id, productoId, activo, eliminado: false }]
@@ -23,8 +28,8 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
   let sc: SolicitudesCompraShellComponent;
 
   beforeEach(() => {
-    vi.resetAllMocks();
-    TestBed.configureTestingModule({ providers: [FormBuilder] });
+    vi.resetAllMocks();confirmar.mockResolvedValue(true);
+    TestBed.configureTestingModule({ providers: [FormBuilder,{provide:TenantContextService,useValue:tenant},{provide:PermisosRuntimeService,useValue:{puede:()=>true}},{provide:AppAlertService,useValue:alertas}] });
     oc = TestBed.runInInjectionContext(() => new OrdenCompraFormComponent(
       {} as ActivatedRoute, router as unknown as Router, orden as unknown as OrdenCompraService,
       {} as ProveedorService, solicitud as unknown as SolicitudCompraService, producto as unknown as ProductoService));
@@ -34,14 +39,14 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     sc = new SolicitudesCompraShellComponent(solicitud as unknown as SolicitudCompraService,
       {} as ProveedorService, producto as unknown as ProductoService,
       { puede: () => true } as unknown as PermisosRuntimeService, {} as ActivatedRoute,
-      router as unknown as Router, {} as AppAlertService);
+      router as unknown as Router, alertas as unknown as AppAlertService,tenant as unknown as TenantContextService);
     sc.modoFormulario.set('nueva');
     sc.agregarLinea();
   });
 
   afterEach(() => { oc.ngOnDestroy(); sc.ngOnDestroy(); });
 
-  it('orden: cancela la respuesta anterior, bloquea durante carga y filtra pertenencia', () => {
+  it('orden: cancela la respuesta anterior, bloquea durante carga y filtra pertenencia', async () => {
     const vieja = new Subject<ReturnType<typeof respuesta>>(), nueva = new Subject<ReturnType<typeof respuesta>>();
     producto.getVariantes.mockReturnValueOnce(vieja).mockReturnValueOnce(nueva);
     const linea = oc.detalles.at(0);
@@ -52,14 +57,14 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(oc.cargandoVariantes()).toBe(true);
     expect(linea.controls.productoVarianteId.disabled).toBe(true);
     expect(oc.variantesPorLinea()[0]).toEqual([]);
-    oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
+    await oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
     nueva.next({ success: true, data: [...respuesta(22, 2).data, ...respuesta(11, 1).data, ...respuesta(23, 2, false).data] });
     nueva.complete();
     expect(oc.cargandoVariantes()).toBe(false);
     expect(linea.controls.productoVarianteId.enabled).toBe(true);
     expect(oc.variantesPorLinea()[0].map(v => v.id)).toEqual([22]);
     linea.controls.productoVarianteId.setValue(11);
-    oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
+    await oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
   });
 
   it('orden: eliminar una línea no traslada su respuesta a la siguiente', () => {
@@ -76,7 +81,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(oc.cargandoVariantes()).toBe(false);
   });
 
-  it('orden: rechazo de catálogo y recuperación sin opciones obsoletas', () => {
+  it('orden: rechazo de catálogo y recuperación sin opciones obsoletas', async () => {
     producto.getVariantes.mockReturnValueOnce(of(respuesta(11, 1)))
       .mockReturnValueOnce(of({ success: false, data: respuesta(11, 1).data }))
       .mockReturnValueOnce(of(respuesta(22, 2)));
@@ -89,7 +94,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(oc.error()).toContain('No fue posible cargar');
     expect(oc.variantesFallidas()).toBe(true);
     expect(linea.controls.productoVarianteId.disabled).toBe(true);
-    oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
+    await oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
     oc.reintentarVariantes(0);
     expect(oc.variantesPorLinea()[0].map(v => v.id)).toEqual([22]);
     expect(oc.error()).toBeNull();
@@ -97,11 +102,11 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(linea.controls.productoVarianteId.enabled).toBe(true);
     linea.controls.productoVarianteId.setValue(22);
     orden.create.mockReturnValue(of({ success: false, message: 'Prueba sin persistencia' }));
-    oc.guardar();
+    await oc.guardar();
     expect(orden.create).toHaveBeenCalledWith(expect.objectContaining({ detalles: [expect.objectContaining({ productoId: 2, productoVarianteId: 22 })] }), expect.any(String));
   });
 
-  it('solicitud: respuesta anterior no cambia opciones ni desbloquea la carga vigente', () => {
+  it('solicitud: respuesta anterior no cambia opciones ni desbloquea la carga vigente', async () => {
     const vieja = new Subject<ReturnType<typeof respuesta>>(), nueva = new Subject<ReturnType<typeof respuesta>>();
     producto.getVariantes.mockReturnValueOnce(vieja).mockReturnValueOnce(nueva);
     const linea = sc.lineas[0];
@@ -110,13 +115,13 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     vieja.next(respuesta(11, 1)); vieja.complete();
     expect(linea.cargandoVariantes).toBe(true);
     expect(linea.variantes).toEqual([]);
-    sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
+    await sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
     nueva.next({ success: true, data: [...respuesta(22, 2).data, ...respuesta(11, 1).data, ...respuesta(23, 2, false).data] });
     nueva.complete();
     expect(linea.cargandoVariantes).toBe(false);
     expect(linea.variantes.map(v => v.id)).toEqual([22]);
     linea.productoVarianteId = 11;
-    sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
+    await sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
   });
 
   it('solicitud: cancelar línea y destruir impiden errores tardíos', () => {
@@ -137,7 +142,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(nueva.cargandoVariantes).toBe(false);
   });
 
-  it('solicitud: rechaza envoltorio inválido y admite recuperación vigente', () => {
+  it('solicitud: rechaza envoltorio inválido y admite recuperación vigente', async () => {
     const linea = sc.lineas[0];
     producto.getVariantes.mockReturnValueOnce(of({ success: false, data: respuesta(11, 1).data }))
       .mockReturnValueOnce(of(respuesta(22, 2)));
@@ -147,7 +152,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(sc.formError()).toContain('No fue posible cargar');
     expect(linea.errorVariantes).toBe(true);
     expect(sc.variantesFallidas()).toBe(true);
-    sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
+    await sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
     sc.reintentarVariantes(linea);
     expect(linea.variantes.map(v => v.id)).toEqual([22]);
     expect(sc.formError()).toBeNull();
@@ -155,11 +160,11 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     expect(sc.variantesFallidas()).toBe(false);
     linea.productoVarianteId = 22;
     solicitud.create.mockReturnValue(of({ success: false, message: 'Prueba sin persistencia' }));
-    sc.guardar();
+    await sc.guardar();
     expect(solicitud.create).toHaveBeenCalledWith(expect.objectContaining({ detalles: [expect.objectContaining({ productoId: 2, productoVarianteId: 22 })] }));
   });
 
-  it('orden: un fallo de transporte no equivale a catálogo vacío y se recupera sin variante', () => {
+  it('orden: un fallo de transporte no equivale a catálogo vacío y se recupera sin variante', async () => {
     const pendiente = new Subject<ReturnType<typeof respuesta>>();
     producto.getVariantes.mockReturnValueOnce(pendiente).mockReturnValueOnce(of({ success: true, data: [] }));
     const linea = oc.detalles.at(0);
@@ -167,17 +172,17 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     pendiente.error(new Error('transporte'));
     expect(oc.cargandoVariantes()).toBe(false);
     expect(oc.variantesFallidas()).toBe(true);
-    oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
+    await oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
     oc.reintentarVariantes(0);
     expect(oc.variantesFallidas()).toBe(false);
     expect(linea.controls.productoVarianteId.enabled).toBe(true);
     expect(oc.variantesPorLinea()[0]).toEqual([]);
     orden.create.mockReturnValue(of({ success: false, message: 'Prueba sin persistencia' }));
-    oc.guardar();
+    await oc.guardar();
     expect(orden.create).toHaveBeenCalledWith(expect.objectContaining({ detalles: [expect.objectContaining({ productoId: 3, productoVarianteId: null })] }), expect.any(String));
   });
 
-  it('solicitud: conserva el fallo por línea hasta eliminarla o recuperar su consulta', () => {
+  it('solicitud: conserva el fallo por línea hasta eliminarla o recuperar su consulta', async () => {
     const pendiente = new Subject<ReturnType<typeof respuesta>>();
     producto.getVariantes.mockReturnValueOnce(pendiente).mockReturnValueOnce(of({ success: true, data: [] }));
     const primera = sc.lineas[0];
@@ -189,11 +194,11 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     segunda.productoId = 2; sc.productoCambiado(segunda);
     expect(segunda.errorVariantes).toBe(false);
     expect(sc.variantesFallidas()).toBe(true);
-    sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
+    await sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
     sc.quitarLinea(0);
     expect(sc.variantesFallidas()).toBe(false);
     solicitud.create.mockReturnValue(of({ success: false, message: 'Prueba sin persistencia' }));
-    sc.guardar();
+    await sc.guardar();
     expect(solicitud.create).toHaveBeenCalledWith(expect.objectContaining({ detalles: [expect.objectContaining({ productoId: 2, productoVarianteId: null })] }));
   });
 });

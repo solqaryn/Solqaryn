@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
@@ -12,6 +13,8 @@ import { OrdenCompraFormComponent } from './orden-compra-form.component';
 import { SolicitudesCompraShellComponent } from '../solicitudes-compra/solicitudes-compra-shell.component';
 
 describe('QA: recuperación de carga de editores de compra', () => {
+  const contexto = {empresaId:1,usuarioId:2,rolId:3};
+  const tenant = {contextoVerificado:()=>contexto};
   const ok = <T>(data:T) => ({ success:true, data, message:'', errors:[] });
   const rejected = <T>(data:T) => ({ success:false, data, message:'Rechazado', errors:[] });
   const product = { id:21, nombre:'Producto' };
@@ -20,6 +23,8 @@ describe('QA: recuperación de carga de editores de compra', () => {
   const providers = { getActivos:vi.fn() };
   const requests = { getPaged:vi.fn(), getById:vi.fn(), create:vi.fn(), update:vi.fn() };
   const orders = { getById:vi.fn(), create:vi.fn(), update:vi.fn() };
+  const confirmar=vi.fn().mockResolvedValue(true);
+  const alertas={confirmar};
   const router = { navigate:vi.fn(async()=>true) };
   const permits = { puede:vi.fn(()=>true) };
   const route = {
@@ -30,7 +35,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
   let oc:OrdenCompraFormComponent;
   let sc:SolicitudesCompraShellComponent;
   beforeEach(()=>{
-    vi.resetAllMocks();
+    vi.resetAllMocks();confirmar.mockResolvedValue(true);
     permits.puede.mockReturnValue(true);
     route.snapshot.paramMap=convertToParamMap({});
     route.queryParamMap.next(convertToParamMap({}));
@@ -38,25 +43,25 @@ describe('QA: recuperación de carga de editores de compra', () => {
     products.getVariantes.mockReturnValue(of(ok([])));
     providers.getActivos.mockReturnValue(of(ok([provider])));
     requests.getPaged.mockReturnValue(of(ok({items:[],totalCount:0})));
-    TestBed.configureTestingModule({providers:[FormBuilder]});
+    TestBed.configureTestingModule({providers:[FormBuilder,{provide:TenantContextService,useValue:tenant},{provide:PermisosRuntimeService,useValue:permits},{provide:AppAlertService,useValue:alertas}]});
     oc=TestBed.runInInjectionContext(()=>new OrdenCompraFormComponent(
       route as unknown as ActivatedRoute,router as unknown as Router,orders as unknown as OrdenCompraService,
       providers as unknown as ProveedorService,requests as unknown as SolicitudCompraService,products as unknown as ProductoService));
     sc=new SolicitudesCompraShellComponent(requests as unknown as SolicitudCompraService,
       providers as unknown as ProveedorService,products as unknown as ProductoService,
       permits as unknown as PermisosRuntimeService,route as unknown as ActivatedRoute,
-      router as unknown as Router,{} as AppAlertService);
+      router as unknown as Router,alertas as unknown as AppAlertService,tenant as unknown as TenantContextService);
   });
   afterEach(()=>{oc.ngOnDestroy();sc.ngOnDestroy();});
 
-  it('orden: diferencia transporte, respuesta rechazada y recuperación de catálogos',()=>{
+  it('orden: diferencia transporte, respuesta rechazada y recuperación de catálogos',async()=>{
     products.getPaged.mockReturnValueOnce(throwError(()=>new Error('transporte')))
       .mockReturnValueOnce(of(rejected({items:[product]})));
     oc.ngOnInit();
     expect(oc.loading()).toBe(false);
     expect(oc.editorError()).toBeTruthy();
     expect(oc.productos()).toEqual([]);
-    oc.guardar();expect(orders.create).not.toHaveBeenCalled();
+    await oc.guardar();expect(orders.create).not.toHaveBeenCalled();
     oc.recargarEditor();
     expect(oc.editorError()).toBeTruthy();
     expect(oc.proveedores()).toEqual([]);
@@ -67,13 +72,13 @@ describe('QA: recuperación de carga de editores de compra', () => {
     expect(oc.detalles.length).toBe(1);
   });
 
-  it('orden: identidad de edición obligatoria y reintento sin convertirla en alta',()=>{
+  it('orden: identidad de edición obligatoria y reintento sin convertirla en alta',async()=>{
     route.snapshot.paramMap=convertToParamMap({id:'77'});
     orders.getById.mockReturnValueOnce(of(ok({...draft,id:78}))).mockReturnValueOnce(of(ok(draft)));
     oc.ngOnInit();
     expect(oc.editando()).toBe(true);
     expect(oc.editorError()).toBeTruthy();
-    oc.guardar();expect(orders.update).not.toHaveBeenCalled();
+    await oc.guardar();expect(orders.update).not.toHaveBeenCalled();
     oc.recargarEditor();
     expect(oc.editorError()).toBeNull();
     expect(oc.ordenId()).toBe(77);
@@ -81,7 +86,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
     expect(orders.create).not.toHaveBeenCalled();
   });
 
-  it('orden: protege el intento pendiente y recupera el editor sin perder la clave',()=>{
+  it('orden: protege el intento pendiente y recupera el editor sin perder la clave',async()=>{
     oc.ngOnInit();
     oc.form.controls.proveedorId.setValue(provider.id);
     oc.detalles.at(0).controls.productoId.setValue(product.id);
@@ -92,13 +97,13 @@ describe('QA: recuperación de carga de editores de compra', () => {
     const before=oc.form.getRawValue();
     const pending=new Subject<ReturnType<typeof rejected>>();
     orders.create.mockReturnValueOnce(pending).mockReturnValueOnce(of(rejected(null)));
-    oc.guardar();
+    await oc.guardar();
     expect(oc.saving()).toBe(true);
     expect(orders.create).toHaveBeenCalledTimes(1);
     const [payload,key]=orders.create.mock.calls[0];
     expect(key).toBeTruthy();
     oc.agregarLinea();oc.eliminarLinea(0);oc.productoCambiado(0);
-    oc.reintentarVariantes(0);oc.recargarEditor();oc.volver();oc.guardar();
+    oc.reintentarVariantes(0);oc.recargarEditor();oc.volver();await oc.guardar();
     expect(oc.form.getRawValue()).toEqual(before);
     expect(oc.detalles.length).toBe(2);
     expect(products.getVariantes).toHaveBeenCalledTimes(2);
@@ -108,7 +113,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
     pending.next(rejected(null));pending.complete();
     expect(oc.saving()).toBe(false);
     expect(oc.error()).toBeTruthy();
-    oc.guardar();
+    await oc.guardar();
     expect(orders.create).toHaveBeenCalledTimes(2);
     expect(orders.create.mock.calls[1]).toEqual([payload,key]);
     expect(oc.saving()).toBe(false);
@@ -118,17 +123,17 @@ describe('QA: recuperación de carga de editores de compra', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/ordenes-compra']);
   });
 
-  it('orden: un identificador inválido no abre ni guarda un documento nuevo',()=>{
+  it('orden: un identificador inválido no abre ni guarda un documento nuevo',async()=>{
     route.snapshot.paramMap=convertToParamMap({id:'abc'});
     oc.ngOnInit();
     expect(oc.rutaInvalida).toBe(true);
     expect(oc.editorError()).toBeTruthy();
-    oc.recargarEditor();oc.guardar();
+    oc.recargarEditor();await oc.guardar();
     expect(products.getPaged).not.toHaveBeenCalled();
     expect(orders.create).not.toHaveBeenCalled();
   });
 
-  it('solicitud: fallo persistente de catálogo bloquea guardar y conserva borrador tras reintento',()=>{
+  it('solicitud: fallo persistente de catálogo bloquea guardar y conserva borrador tras reintento',async()=>{
     providers.getActivos.mockReturnValueOnce(of(rejected([provider])))
       .mockReturnValueOnce(throwError(()=>new Error('transporte')));
     route.queryParamMap.next(convertToParamMap({modo:'nueva'}));
@@ -137,7 +142,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
     expect(sc.catalogosError()).toBeTruthy();
     expect(sc.proveedores()).toEqual([]);
     sc.formNotas='Borrador conservado';
-    sc.guardar();expect(requests.create).not.toHaveBeenCalled();
+    await sc.guardar();expect(requests.create).not.toHaveBeenCalled();
     sc.cargarCatalogos();expect(sc.catalogosError()).toBeTruthy();
     sc.cargarCatalogos();
     expect(sc.catalogosError()).toBeNull();
@@ -168,5 +173,15 @@ describe('QA: recuperación de carga de editores de compra', () => {
     previous.next(ok({items:[]}));previous.complete();
     expect(sc.catalogosLoading()).toBe(false);
     expect(sc.productos()).toEqual([product]);
+  });
+
+  it('orden: rechaza sin escritura y bloquea permiso revocado mientras decide',async()=>{
+    oc.ngOnInit();oc.form.controls.proveedorId.setValue(provider.id);
+    oc.detalles.at(0).controls.productoId.setValue(product.id);oc.productoCambiado(0);
+    confirmar.mockResolvedValueOnce(false);await oc.guardar();
+    expect(orders.create).not.toHaveBeenCalled();expect(oc.form.controls.proveedorId.value).toBe(provider.id);
+    let aceptar!:(v:boolean)=>void;confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=oc.guardar();await oc.guardar();expect(orders.create).not.toHaveBeenCalled();
+    permits.puede.mockReturnValue(false);aceptar(true);await pendiente;expect(orders.create).not.toHaveBeenCalled();
   });
 });

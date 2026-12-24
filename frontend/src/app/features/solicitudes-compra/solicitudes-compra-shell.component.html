@@ -1,3 +1,4 @@
+@if (!contextoVigente()) { <p role="alert">La empresa activa cambió. Vuelve a abrir la sección.</p> } @else {
 @if (modoFormulario()) {
   <div class="header-row">
     <div>
@@ -230,4 +231,5 @@
       <mat-paginator aria-label="Paginación de solicitudes de compra" [length]="totalCount()" [pageSize]="pageSize" [pageIndex]="page - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPageChange($event)"></mat-paginator>
     }
   </section>
+}
 }

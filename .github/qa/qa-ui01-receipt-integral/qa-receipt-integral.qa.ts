@@ -300,7 +300,17 @@ async function createWithLostResponse(page:Page,ctx:APIRequestContext,admin:APIR
   await page.route(matcher,intercept);
   try{
     const rejected=response(page,base,'POST');
-    await host.getByTestId('guardar-recepcion').click();
+    const alerta=page.locator('app-alert-dialog');
+    const guardar=host.getByTestId('guardar-recepcion');
+    await guardar.click();await expect(alerta.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+    expect(attempts).toBe(0);expect(writes).toEqual([]);await expect(guardar).toBeDisabled();
+    await host.locator('form').evaluate(el=>(el as HTMLFormElement).requestSubmit());
+    expect(attempts).toBe(0);
+    await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(alerta).toHaveCount(0);await expect(guardar).toBeEnabled();
+    expect((await receipts(admin,candidate.order.id)).totalCount).toBe(0);expect(writes).toEqual([]);
+    await expect(host.getByTestId('recibida-0')).toHaveValue('4');
+    await guardar.click();await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
     await expect.poll(()=>created!==undefined||problem!==undefined,{timeout:45000}).toBe(true);
     expect(problem).toBeUndefined();expect(attempts).toBe(1);
     await expect(host.getByTestId('guardar-recepcion')).toBeDisabled();
@@ -314,6 +324,9 @@ async function createWithLostResponse(page:Page,ctx:APIRequestContext,admin:APIR
     await expect(host.locator('[formcontrolname="observaciones"]')).toHaveValue(candidate.input.observaciones);
   }finally{release();if(attempts)await done;await page.unroute(matcher,intercept);}
   const retry=response(page,base,'POST');await host.getByTestId('guardar-recepcion').click();
+  await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+  expect(writes).toEqual(['POST '+base]);
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar',exact:true}).click();
   const replay=await retry;
   expect(replay.status()).toBe(201);
   expect((await replay.request().allHeaders())['idempotency-key']).toBe(originalKey);

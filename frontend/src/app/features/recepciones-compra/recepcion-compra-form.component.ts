@@ -1,3 +1,5 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -31,6 +33,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
     MatSelectModule
 ],
   template: `
+    @if (!contextoVigente()) { <p role="alert">La empresa activa cambió. Vuelve a abrir el formulario.</p> } @else {
     <section class="page-shell" aria-labelledby="recepcion-form-title">
       <header class="page-header">
         <div>
@@ -128,6 +131,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
         </form>
       }
     </section>
+    }
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
@@ -143,6 +147,12 @@ export class RecepcionCompraFormComponent implements OnInit {
   private readonly almacenesService = inject(AlmacenService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant = inject(TenantContextService);
+  private readonly alerts = inject(AppAlertService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && !!this.contextoInicial && this.contextoInicial === this.tenant.contextoVerificado();
+  }
   private saldoSubscription?: Subscription;
   private secuenciaSaldo = 0;
   private readonly clavesGuardado = new Map<string, string>();
@@ -167,14 +177,14 @@ export class RecepcionCompraFormComponent implements OnInit {
   get detalles(): FormArray { return this.form.controls.detalles; }
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisos.puede('Compras', 'Crear'));
+    this.puedeCrear.set(this.contextoVigente() && this.permisos.puede('Compras', 'Crear'));
     if (!this.puedeCrear()) return;
 
     this.cargarCatalogos();
   }
 
   cargarCatalogos(): void {
-    if (!this.puedeCrear() || !this.permisos.puede('Compras', 'Crear') || this.cargandoCatalogos() || this.guardando()) return;
+    if (!this.contextoVigente() || !this.puedeCrear() || !this.permisos.puede('Compras', 'Crear') || this.cargandoCatalogos() || this.guardando()) return;
     this.catalogosFallidos.set(false);
     this.error.set('');
     this.ordenes.set([]);
@@ -333,13 +343,15 @@ export class RecepcionCompraFormComponent implements OnInit {
     return '';
   }
 
-  puedeGuardar(): boolean {
+  puedeGuardar(): boolean { return !this.guardando() && this.datosGuardables(); }
+
+  private datosGuardables(): boolean {
     const saldo = this.saldo();
-    return this.puedeCrear() && this.permisos.puede('Compras', 'Crear') && !this.guardando() && !this.cargandoCatalogos() && !this.catalogosFallidos() && !this.cargandoSaldo() && !this.saldoFallido() && this.form.valid && !!saldo && saldo.ordenCompraId === this.form.controls.ordenCompraId.value && !saldo.completa && saldo.lineas.length > 0 && this.detalles.length === saldo.lineas.length
+    return this.contextoVigente() && this.puedeCrear() && this.permisos.puede('Compras', 'Crear') && !this.cargandoCatalogos() && !this.catalogosFallidos() && !this.cargandoSaldo() && !this.saldoFallido() && this.form.valid && !!saldo && saldo.ordenCompraId === this.form.controls.ordenCompraId.value && !saldo.completa && saldo.lineas.length > 0 && this.detalles.length === saldo.lineas.length
       && saldo.lineas.every((linea, index) => !this.errorLinea(index, linea));
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     if (!this.puedeCrear() || !this.puedeGuardar()) {
       this.form.markAllAsTouched();
       return;
@@ -366,13 +378,18 @@ export class RecepcionCompraFormComponent implements OnInit {
 
     // Preserve the key for the same payload across transport failures. A
     // committed request with a lost response must recover the original draft.
-    const huella = JSON.stringify(payload);
+    const huella = JSON.stringify(payload), previo=JSON.stringify(this.form.getRawValue()), saldo=this.saldo();
+    const revision=this.secuenciaSaldo;
+    this.guardando.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:'Confirmar creación',
+      mensaje:'¿Deseas guardar el borrador de recepción de compra?',detalle:'El inventario solo cambiará al confirmar la recepción posteriormente.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||!this.datosGuardables()||revision!==this.secuenciaSaldo||saldo!==this.saldo()||
+       previo!==JSON.stringify(this.form.getRawValue())){this.guardando.set(false);return;}
     let clave = this.clavesGuardado.get(huella);
     if (!clave) {
       clave = 'recepcion-compra:' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + ':' + Math.random().toString(36).slice(2)));
       this.clavesGuardado.set(huella, clave);
     }
-    this.guardando.set(true);
     this.form.disable({ emitEvent: false });
     this.error.set('');
     this.recepciones.create(payload, clave).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
@@ -380,6 +397,7 @@ export class RecepcionCompraFormComponent implements OnInit {
       this.guardando.set(false);
     })).subscribe({
       next: response => {
+        if (!this.contextoVigente() || revision!==this.secuenciaSaldo) return;
         if (!response.success || !response.data || !Number.isSafeInteger(response.data.id) || response.data.id <= 0 || response.data.ordenCompraId !== ordenCompraId) {
           this.error.set(response.message || 'No fue posible guardar la recepción de compra.');
           return;

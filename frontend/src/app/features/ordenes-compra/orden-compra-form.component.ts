@@ -1,5 +1,8 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -33,6 +36,7 @@ type LineaForm = FormGroup<{
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
+    @if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve al listado y abre la orden nuevamente.</p> } @else {
     <section class="form-shell" aria-labelledby="orden-form-title">
       <header>
         <div>
@@ -157,6 +161,7 @@ type LineaForm = FormGroup<{
         </form>
       }
     </section>
+    }
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
@@ -202,6 +207,15 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   readonly editando = computed(() => this.ordenId() !== null);
 
   private readonly fb = inject(FormBuilder);
+  private readonly tenant = inject(TenantContextService);
+  private readonly permisos = inject(PermisosRuntimeService);
+  private readonly alerts = inject(AppAlertService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && !!this.contextoInicial && this.contextoInicial === this.tenant.contextoVerificado() &&
+      this.permisos.puede('Compras', this.editando() ? 'Editar' : 'Crear');
+  }
 
   readonly form = this.fb.group({
     solicitudCompraId: this.fb.control<number | null>(null),
@@ -240,12 +254,13 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
       return;
     }
     this.ordenId.set(rawId);
+    if (!this.contextoVigente()) { this.loading.set(false); return; }
     this.agregarLinea();
     this.recargarEditor();
   }
 
   recargarEditor(): void {
-    if (this.rutaInvalida || this.saving()) return;
+    if (!this.contextoVigente() || this.rutaInvalida || this.saving()) return;
     this.editorSubscription?.unsubscribe();
     this.loading.set(true);
     this.editorError.set(null);
@@ -424,8 +439,8 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
 
   total(): number { return this.subtotal() - this.descuentoTotal() + this.impuestoTotal(); }
 
-  guardar(): void {
-    if (this.saving() || this.loading() || this.editorError() || this.rutaInvalida) return;
+  async guardar(): Promise<void> {
+    if (!this.contextoVigente() || this.saving() || this.loading() || this.editorError() || this.rutaInvalida) return;
     this.error.set(null);
     if (this.cargandoVariantes()) {
       this.error.set('Espera a que terminen de cargar las variantes.');
@@ -448,13 +463,24 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
       this.error.set('Revise los campos obligatorios y las líneas de la orden.');
       return;
     }
-    const value = this.toRequest();
+    const id = this.ordenId(), value = this.toRequest(), previo = JSON.stringify(this.form.getRawValue());
+    const variantesVigentes = () => !this.cargandoVariantes() && !this.variantesFallidas() &&
+      this.detalles.controls.every((linea, indice) => linea.controls.productoVarianteId.value == null ||
+        (this.variantesPorLinea()[indice] ?? []).some(v => v.id === linea.controls.productoVarianteId.value &&
+          v.productoId === linea.controls.productoId.value && v.activo && !v.eliminado));
     this.saving.set(true);
-    const request$ = this.editando()
-      ? this.ordenService.update(this.ordenId()!, value)
+    const confirmado = await this.alerts.confirmar({titulo:id===null?'Confirmar creación':'Confirmar actualización',
+      mensaje:'¿Deseas guardar el borrador de la orden de compra?',detalle:'No se emitirá la orden ni se modificarán existencias al guardar.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true || !this.contextoVigente() || id!==this.ordenId() || this.rutaInvalida || this.loading() ||
+       this.editorError() || this.form.invalid || !variantesVigentes() || previo!==JSON.stringify(this.form.getRawValue())){
+      this.saving.set(false);return;
+    }
+    const request$ = id!==null
+      ? this.ordenService.update(id, value)
       : this.ordenService.create(value, this.idempotencyKey);
     this.subscriptions.add(request$.pipe(finalize(() => this.saving.set(false))).subscribe({
       next: response => {
+        if (!this.contextoVigente() || id!==this.ordenId()) return;
         if (!response?.success || !response.data || !Number.isSafeInteger(response.data.id) || response.data.id <= 0 ||
             (this.editando() && response.data.id !== this.ordenId())) {
           this.error.set(response?.message || 'La orden no pudo guardarse.');
@@ -463,7 +489,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
         this.idempotencyKey = this.nuevaIdempotencyKey();
         void this.router.navigate(['/ordenes-compra'], { queryParams: { selected: response.data.id } });
       },
-      error: err => this.error.set(err?.error?.message || 'Ocurrió un error al guardar la orden de compra.')
+      error: err => { if(this.contextoVigente()&&id===this.ordenId())this.error.set(err?.error?.message || 'Ocurrió un error al guardar la orden de compra.'); }
     }));
   }
 

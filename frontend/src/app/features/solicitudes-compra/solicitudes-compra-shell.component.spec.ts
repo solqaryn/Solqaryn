@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
@@ -11,6 +12,8 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { SolicitudesCompraShellComponent } from './solicitudes-compra-shell.component';
 
 describe('QA: listado institucional de solicitudes de compra', () => {
+  let contexto = {empresaId:1,usuarioId:2,rolId:3};
+  const tenant = {contextoVerificado:()=>contexto};
   const borrador: SolicitudCompra = { id: 7, numeroSolicitud: 'SC-007', estado: 'Borrador', proveedorNombre: 'Proveedor de prueba', detalles: [] };
   const aprobada: SolicitudCompra = { ...borrador, id: 8, numeroSolicitud: 'SC-008', estado: 'Aprobada' };
   const respuesta = (items: SolicitudCompra[]) => ({ success: true, message: '', errors: [], data: { items, page: 1, pageSize: 10, totalCount: items.length, totalPages: Math.ceil(items.length / 10) } });
@@ -28,7 +31,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
   const route = { queryParamMap: new BehaviorSubject(convertToParamMap({})) };
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();contexto={empresaId:1,usuarioId:2,rolId:3};alerts.confirmar.mockResolvedValue(true);
     route.queryParamMap.next(convertToParamMap({}));
     servicio.getPaged.mockReturnValue(of(respuesta([borrador, aprobada])));
     servicio.getById.mockReturnValue(of(resultado(detalle)));
@@ -42,7 +45,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ActivatedRoute, useValue: route },
         { provide: Router, useValue: router },
-        { provide: AppAlertService, useValue: alerts }
+        { provide: AppAlertService, useValue: alerts },{provide:TenantContextService,useValue:tenant}
       ]
     });
   });
@@ -99,24 +102,24 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(fixture.componentInstance.loading()).toBe(false);
   });
 
-  it('impide formularios y guardados por URL directa sin permiso', () => {
+  it('impide formularios y guardados por URL directa sin permiso', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver');
     route.queryParamMap.next(convertToParamMap({ modo: 'nueva' }));
     const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
     expect(component.modoFormulario()).toBeNull();
-    component.guardar();
+    await component.guardar();
     route.queryParamMap.next(convertToParamMap({ modo: 'editar', detalle: 7 }));
     fixture.detectChanges();
     expect(component.modoFormulario()).toBeNull();
     expect(component.detalle()?.id).toBe(7);
-    component.guardar();
+    await component.guardar();
     expect(servicio.create).not.toHaveBeenCalled();
     expect(servicio.update).not.toHaveBeenCalled();
   });
 
-  it('no abre edición con detalle rechazado o pendiente de carga', () => {
+  it('no abre edición con detalle rechazado o pendiente de carga', async () => {
     const response = new Subject<ReturnType<typeof resultado>>();
     servicio.getById.mockReturnValue(response);
     route.queryParamMap.next(convertToParamMap({ modo: 'editar', detalle: 7 }));
@@ -125,7 +128,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     const component = fixture.componentInstance;
     expect(component.detalleLoading()).toBe(true);
     expect(component.modoFormulario()).toBeNull();
-    component.guardar();
+    await component.guardar();
     response.next(resultado(detalle, false, 'Consulta rechazada.'));
     response.complete();
     fixture.detectChanges();
@@ -135,7 +138,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(servicio.update).not.toHaveBeenCalled();
   });
 
-  it('preserva el borrador tras un guardado rechazado e impide envíos duplicados', () => {
+  it('preserva el borrador tras un guardado rechazado e impide envíos duplicados', async () => {
     const response = new Subject<ReturnType<typeof resultado>>();
     servicio.update.mockReturnValue(response);
     route.queryParamMap.next(convertToParamMap({ modo: 'editar', detalle: 7 }));
@@ -144,8 +147,8 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     const component = fixture.componentInstance;
     expect(component.modoFormulario()).toBe('editar');
     component.formNotas = 'Conservar notas';
-    component.guardar();
-    component.guardar();
+    await component.guardar();
+    await component.guardar();
     expect(servicio.update).toHaveBeenCalledTimes(1);
     response.next(resultado(detalle, false, 'Guardado rechazado.'));
     response.complete();
@@ -264,4 +267,15 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(component.detalle()).toEqual(detalle);
   });
 
+
+  it('solicitud: rechaza sin actualizar y nunca guarda tras cambiar la empresa',async()=>{
+    route.queryParamMap.next(convertToParamMap({modo:'editar',detalle:7}));
+    const fixture=TestBed.createComponent(SolicitudesCompraShellComponent);fixture.detectChanges();
+    const vm=fixture.componentInstance;vm.formNotas='Borrador';
+    alerts.confirmar.mockResolvedValueOnce(false);await vm.guardar();
+    expect(servicio.update).not.toHaveBeenCalled();expect(vm.formNotas).toBe('Borrador');
+    let aceptar!:(v:boolean)=>void;alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=vm.guardar();contexto={empresaId:2,usuarioId:2,rolId:3};aceptar(true);await pendiente;
+    expect(servicio.update).not.toHaveBeenCalled();expect(vm.contextoVigente()).toBe(false);
+  });
 });

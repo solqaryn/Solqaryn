@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
@@ -102,8 +103,14 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     private permisosRuntime: PermisosRuntimeService,
     private route: ActivatedRoute,
     private router: Router,
-    private alerts: AppAlertService
-  ) {}
+    private alerts: AppAlertService,
+    private tenant: TenantContextService
+  ) { this.contextoInicial = tenant.contextoVerificado(); }
+
+  private readonly contextoInicial: ReturnType<TenantContextService['contextoVerificado']>;
+  contextoVigente(): boolean {
+    return !this.destruido && !!this.contextoInicial && this.contextoInicial===this.tenant.contextoVerificado();
+  }
 
   ngOnInit(): void {
     this.cargarCatalogos();
@@ -157,11 +164,11 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   puede(accion: string): boolean {
-    return this.permisosRuntime.puede('Compras', accion);
+    return this.contextoVigente() && this.permisosRuntime.puede('Compras', accion);
   }
 
   operacionEnCurso(): boolean {
-    return this.destruido || this.guardando() || this.accionando() || this.confirmando();
+    return !this.contextoVigente() || this.guardando() || this.accionando() || this.confirmando();
   }
 
   private solicitudValida(solicitud: SolicitudCompra | null | undefined): solicitud is SolicitudCompra {
@@ -352,7 +359,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     }));
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     if (this.operacionEnCurso()) return;
     const modo = this.modoFormulario();
     const id = this.detalleId();
@@ -370,8 +377,16 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     }
     const payload = this.construirPayload();
     if (!payload) return;
-    const secuencia = this.secuenciaDetalle;
+    const secuencia = this.secuenciaDetalle, previo=JSON.stringify(payload);
     this.guardando.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:modo==='editar'?'Confirmar actualización':'Confirmar creación',
+      mensaje:'¿Deseas guardar el borrador de solicitud de compra?',detalle:'No se enviará ni se aprobará la solicitud ni se registrarán movimientos.',confirmarTexto:'Guardar'}).catch(()=>false);
+    const vigente=()=>this.contextoVigente()&&secuencia===this.secuenciaDetalle&&modo===this.modoFormulario()&&
+      id===this.detalleId()&&this.puede(modo==='editar'?'Editar':'Crear')&&!this.catalogosLoading()&&!this.catalogosError()&&
+      (modo!=='editar'||(detalle===this.detalle()&&detalle?.estado==='Borrador'&&!this.detalleLoading()));
+    if(confirmado!==true||!vigente()||previo!==JSON.stringify(this.construirPayload())){
+      this.guardando.set(false);return;
+    }
     this.formError.set(null);
 
     const request = modo === 'editar' && id
@@ -380,6 +395,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
 
     this.mutacionSubscription = request.pipe(finalize(() => this.guardando.set(false))).subscribe({
       next: res => {
+        if (!this.contextoVigente()) return;
         if (secuencia !== this.secuenciaDetalle) {
           if (!this.destruido) this.cargar();
           return;
@@ -396,7 +412,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
         void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: res.data.id, modo: null } });
       },
       error: err => {
-        if (secuencia === this.secuenciaDetalle) this.formError.set(this.extraerMensaje(err, 'No fue posible guardar la solicitud de compra.'));
+        if (this.contextoVigente() && secuencia === this.secuenciaDetalle) this.formError.set(this.extraerMensaje(err, 'No fue posible guardar la solicitud de compra.'));
       }
     });
   }

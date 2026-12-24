@@ -271,6 +271,17 @@ async function editorRecovery(page:Page,width:number){
         await route.continue();
       });
       await save.click();
+      const alerta=page.locator('app-alert-dialog');
+      await expect(alerta.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+      expect(postKeys).toHaveLength(0);await expect(save).toBeDisabled();
+      await host.locator('form').evaluate(el=>(el as HTMLFormElement).requestSubmit());
+      expect(postKeys).toHaveLength(0);
+      await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(alerta).toHaveCount(0);await expect(save).toBeEnabled();
+      await expect(quantity).toHaveValue('2');await expect(variant).toContainText(optionLabel);
+      expect((await listReal()).totalCount).toBe(0);expect(postKeys).toHaveLength(0);
+      await save.click();await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
+      await expect.poll(()=>postKeys.length).toBe(1);
       try{
         if(order){
           await expect(host.locator('form')).toHaveAttribute('aria-busy','true');
@@ -294,7 +305,8 @@ async function editorRecovery(page:Page,width:number){
       await expect(variant).toContainText(optionLabel);
       expect((await listReal()).totalCount).toBe(0);
       const created=page.waitForResponse(res=>documentPath(new URL(res.url()))&&res.request().method()==='POST'&&res.status()===201);
-      await save.click();
+      await save.click();await expect(alerta.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+      expect(postKeys).toHaveLength(1);await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
       const doc=await browserData<Doc>(await created,'persisted creation');
       expect(Number.isSafeInteger(doc.id)&&doc.id>0).toBe(true);
       expect(postKeys).toHaveLength(2);
@@ -330,11 +342,19 @@ async function editorRecovery(page:Page,width:number){
       await expect(quantity).toHaveValue('2');
       await quantity.fill('3');
       const updated=page.waitForResponse(res=>detailQuery(new URL(res.url()))&&res.request().method()==='PUT'&&res.status()===200);
-      await host.getByRole('button',{name:order?'Guardar cambios':'Guardar borrador',exact:true}).click();
+      const guardarEdicion=host.getByRole('button',{name:order?'Guardar cambios':'Guardar borrador',exact:true});
+      let putWrites=0;
+      page.on('request',req=>{if(req.method()==='PUT'&&detailQuery(new URL(req.url())))putWrites++;});
+      await guardarEdicion.click();await expect(alerta.getByRole('heading',{name:'Confirmar actualización',exact:true})).toBeVisible();
+      expect(putWrites).toBe(0);await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(alerta).toHaveCount(0);await expect(quantity).toHaveValue('3');
+      expect(putWrites).toBe(0);expect(await data<Doc>(await a.get(detailPath,{maxRedirects:0}),'readback after rejected update')).toEqual(persisted);
+      await guardarEdicion.click();await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
       expect((await browserData<Doc>(await updated,'persisted edit')).id).toBe(doc.id);
       await page.unroute(detailQuery);
       const after=await data<Doc>(await a.get(detailPath,{maxRedirects:0}),'readback edited');
       expect(after).toMatchObject({id:doc.id,proveedorId:provider.id,detalles:[{...expectedLine,...(order?{cantidadOrdenada:3}:{cantidadSolicitada:3})}]});
+      expect(putWrites).toBe(1);
       if(order)expect(after.total).toBe(300);
       expect((await listReal()).items.map(x=>x.id)).toEqual([doc.id]);
     }
