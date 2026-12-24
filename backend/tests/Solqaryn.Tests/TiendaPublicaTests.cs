@@ -195,6 +195,7 @@ public class TiendaPublicaTests
                         Id = 7,
                         Slug = "producto-publico-7",
                         Nombre = "Producto público",
+                        Imagenes = { "https://cdn.example/publica-1.png", "https://cdn.example/publica-2.png" },
                         CategoriaId = 3,
                         CategoriaNombre = "Electrónica",
                         Precio = 1200m,
@@ -205,6 +206,7 @@ public class TiendaPublicaTests
                             {
                                 ProductoVarianteId = 70,
                                 Sku = "PUB-001",
+                                Imagenes = { "https://cdn.example/variante-1.png", "https://cdn.example/variante-2.png" },
                                 Precio = 1200m,
                                 CantidadDisponible = 3
                             }
@@ -224,8 +226,12 @@ public class TiendaPublicaTests
         Assert.Equal("PUB-001", Assert.Single(producto.Modelos).Sku);
         Assert.Equal(1200m, producto.Precio);
         Assert.Equal(3, producto.CantidadDisponible);
-        Assert.Null(typeof(TiendaProductoResumenDto).GetProperty("Imagenes"));
-        Assert.Null(typeof(TiendaProductoVarianteResumenDto).GetProperty("Imagenes"));
+        Assert.Equal(new[] { "https://cdn.example/publica-1.png", "https://cdn.example/publica-2.png" }, producto.Imagenes);
+        Assert.Equal(new[] { "https://cdn.example/variante-1.png", "https://cdn.example/variante-2.png" }, Assert.Single(producto.Modelos).Imagenes);
+        Assert.Equal(typeof(List<string>), typeof(TiendaProductoResumenDto).GetProperty("Imagenes")!.PropertyType);
+        Assert.Equal(typeof(List<string>), typeof(TiendaProductoVarianteResumenDto).GetProperty("Imagenes")!.PropertyType);
+        Assert.Null(typeof(TiendaProductoResumenDto).GetProperty("PublicId"));
+        Assert.Null(typeof(TiendaProductoVarianteResumenDto).GetProperty("PublicId"));
         catalogo.VerifyAll();
     }
     [Fact]

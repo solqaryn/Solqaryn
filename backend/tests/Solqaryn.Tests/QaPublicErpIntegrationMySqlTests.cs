@@ -55,8 +55,9 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 await using var db=new AppDbContext(options,cache,Authority(tenant,true));
                 var category=new Categoria{Nombre="Bolsos",Activa=true};
                 var marca=new Marca{Nombre="Marca "+letter,Activo=true};
+                var marcaInactiva=new Marca{Nombre="Marca inactiva "+letter,Activo=true};
                 var branch=new Sucursal{EmpresaId=tenant,Codigo="P4-S-"+letter,Nombre="QA P4",Activa=true};
-                db.AddRange(category,marca,branch);
+                db.AddRange(category,marca,marcaInactiva,branch);
                 await db.SaveChangesAsync();
                 var p=new Producto{Nombre="Bolso negro",CategoriaId=category.Id,MarcaId=marca.Id,
                     Precio=i==0?100m:230m,Costo=10m,Cantidad=50,Activo=true,EsDestacado=true};
@@ -64,7 +65,7 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 db.AddRange(p,w);await db.SaveChangesAsync();
                 var v=new ProductoVariante{ProductoId=p.Id,MarcaId=marca.Id,Precio=p.Precio,Costo=10m,
                     Sku="P4-SKU-"+letter,Cantidad=50,EsTecnica=true,Activo=true};
-                var inactive = new ProductoVariante{ProductoId=p.Id,MarcaId=marca.Id,Precio=p.Precio,Costo=10m,
+                var inactive = new ProductoVariante{ProductoId=p.Id,MarcaId=marcaInactiva.Id,Precio=p.Precio,Costo=10m,
                     Sku="P3-inactiva-"+letter,Cantidad=0,EsTecnica=false,Activo=false};
                 db.AddRange(v,inactive);await db.SaveChangesAsync();
                 var e=new ExistenciaVariante{ProductoVarianteId=v.Id,AlmacenId=w.Id};

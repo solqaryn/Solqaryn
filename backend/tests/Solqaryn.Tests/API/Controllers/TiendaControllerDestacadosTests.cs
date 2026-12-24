@@ -35,7 +35,8 @@ public sealed class TiendaControllerDestacadosTests
                     EsDestacado = true,
                     Precio = 12345m,
                     CantidadDisponible = 5,
-                    ImagenPrincipalUrl = "https://cdn.example/producto.jpg"
+                    ImagenPrincipalUrl = "https://cdn.example/producto.jpg",
+                    Imagenes = { "https://cdn.example/producto.jpg", "https://cdn.example/producto-2.jpg" }
                 }
             });
 
@@ -58,7 +59,9 @@ public sealed class TiendaControllerDestacadosTests
         Assert.Equal(501, producto.Id);
         Assert.True(producto.EsDestacado);
         Assert.Equal("Laptop Real Destacada", producto.Nombre);
-        Assert.Null(typeof(TiendaProductoResumenDto).GetProperty("Imagenes"));
+        Assert.Equal(new[] { "https://cdn.example/producto.jpg", "https://cdn.example/producto-2.jpg" }, producto.Imagenes);
+        Assert.Equal(typeof(List<string>), typeof(TiendaProductoResumenDto).GetProperty("Imagenes")!.PropertyType);
+        Assert.Null(typeof(TiendaProductoResumenDto).GetProperty("PublicId"));
         catalogo.VerifyAll();
         productos.VerifyNoOtherCalls();
         categorias.VerifyNoOtherCalls();
