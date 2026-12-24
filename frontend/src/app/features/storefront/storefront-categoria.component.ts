@@ -1,3 +1,6 @@
+import { StorefrontGalleryStateDirective, publicGalleryImages } from './storefront-gallery-state.directive';
+import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
+import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
@@ -21,7 +24,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
 @Component({
   selector: 'app-storefront-categoria',
   standalone: true,
-  imports: [StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-categoria.component.html',
   styleUrl: './storefront-categoria.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -60,7 +63,12 @@ export class StorefrontCategoriaComponent implements OnInit {
   readonly errorProductos = signal('');
   readonly imagenesConError = signal(new Set<string>());
   readonly fotoCategoriaSeleccionada = signal('');
-  readonly fotosCategoria = computed(() => (this.categoria()?.imagenes ?? []).filter(url => this.imagenValida(url)));
+  readonly fotosCategoria = computed(() => publicGalleryImages(this.categoria()?.imagenes ?? []).filter(url => this.imagenValida(url)));
+  readonly galleryPaused = signal(false);
+  readonly galleryRestart = signal(0);
+  moverGaleria(delta: number): void { const fotos = this.fotosCategoria(); if (fotos.length > 1) this.fotoCategoriaSeleccionada.set(fotos[(fotos.indexOf(this.fotoCategoriaActual()) + delta + fotos.length) % fotos.length]); }
+  elegirFoto(url: string): void { this.fotoCategoriaSeleccionada.set(url); this.galleryRestart.update(n => n + 1); }
+
   readonly fotoCategoriaActual = computed(() => {
     const fotos = this.fotosCategoria();
     return fotos.includes(this.fotoCategoriaSeleccionada()) ? this.fotoCategoriaSeleccionada() : fotos[0] ?? '';
@@ -199,6 +207,8 @@ export class StorefrontCategoriaComponent implements OnInit {
     this.errorProductos.set('');
     this.categoria.set(null);
     this.fotoCategoriaSeleccionada.set('');
+    this.imagenesConError.set(new Set());
+    this.galleryRestart.update(n => n + 1);
     this.error.set('');
     this.estado.set('loading');
     const slug = this.slugSolicitado();

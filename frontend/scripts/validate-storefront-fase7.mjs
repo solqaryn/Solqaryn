@@ -50,7 +50,7 @@ for (const debt of ['class="catalog-layout"', 'class="filters"', 'class="catalog
 }
 expect(homeHtml.includes('categories-section'), 'La portada debe incluir acceso comercial a categorías.');
 expect(homeHtml.includes('id="catalogo" class="container hero"') && homeHtml.includes('@if (destacadoPrincipal(); as destacado)'), 'La portada debe mostrar un solo destacado real, sólo si existe.');
-expect(homeHtml.includes('fotoDestacada()') && homeHtml.includes('precioDestacado(destacado)') && homeHtml.includes('Ver producto'), 'El destacado real debe mostrar imagen, nombre, precio y una acción.');
+expect((homeHtml.includes('[galleryImages]="fotos(destacado)"') && homeHtml.includes('gallery.current()') && homeHtml.includes('destacado.nombre')) && homeHtml.includes('precioDestacado(destacado)') && homeHtml.includes('Ver producto'), 'El destacado real debe mostrar imagen, nombre, precio y una acción.');
 for (const removed of ['Todo lo que buscas','hero-placeholder','hero-checkout','purchase-path','class="container benefits"','featured-grid']) expect(!homeHtml.includes(removed), 'La portada compacta no debe mostrar bloques genéricos, duplicados ni un destacado ficticio: ' + removed);
 expect(homeHtml.includes('id="contacto"'), 'La portada debe conservar un punto de contacto público.');
 expect(homeHtml.includes('@for (categoria of categoriasPortada()'), 'La portada debe limitar la muestra de categorías.');

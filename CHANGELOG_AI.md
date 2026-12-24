@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA vitrina visual P3, candidato
+
+- Carruseles públicos de categorías y productos con estado por instancia, 5 s, pausa por foco/cursor/visibilidad/movimiento reducido, variantes y ampliación preservadas. DTO resumen agrega sólo URLs acotadas y verificadas por el catálogo de la empresa, sin DDL ni permisos nuevos. Candidato pendiente de CI y LIVE. [ADR P3](docs/adr/QA_VITRINA_VISUAL_P3.md).
+
 ## 2026-12-23 Honduras — QA P2 recuperación transversal de pedidos
 
 - Ajustar exclusivamente pruebas obsoletas conforme a contrato: denegación de anular con reserva activa, liberación formal y replay sin duplicar stock; referencia histórica sin sesión ni clave debe responder 403 y no exponer recibo, con acceso visible. Ninguna regla de negocio, autenticación, aplicación, DDL o despliegue cambia. Validación dirigida 17 casos y barrido integral pendiente.

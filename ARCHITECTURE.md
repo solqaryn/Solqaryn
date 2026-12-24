@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## 2026-12-23 Honduras — Vitrina visual P3 candidata QA
+
+Carruseles públicos de categorías y productos con estado por instancia, 5 s, pausa por foco/cursor/visibilidad/movimiento reducido, variantes y ampliación preservadas. DTO resumen agrega sólo URLs acotadas y verificadas por el catálogo de la empresa, sin DDL ni permisos nuevos. Candidato pendiente de CI y LIVE. [Contrato](docs/adr/QA_VITRINA_VISUAL_P3.md).
+
 ## 2026-12-23 Honduras — QA P6 certificado
 
 Directorio público read-only, principal verificada por registro, canónica compartible y noindex QA. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). Sin DDL. [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).

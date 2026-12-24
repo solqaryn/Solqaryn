@@ -107,3 +107,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3{color:var(--color-heading)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 @media(min-width:901px){.breadcrumbs a{min-width:0}}
+
+[data-gallery-multiple="true"] .gallery-frame { animation: storefront-gallery-fade .3s ease-out; }
+@keyframes storefront-gallery-fade { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { [data-gallery-multiple="true"] .gallery-frame { animation: none; } }

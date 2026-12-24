@@ -158,3 +158,10 @@ h1, h2, h3 { color: var(--color-heading); }
 .category-skeleton span { display: block; background: var(--home-soft-strong); }
 .category-skeleton i { display:block; height:8px; margin-top:12px; border-radius:999px; background:var(--home-soft-strong); }
 .category-skeleton i:last-child { width:62%; }
+
+.hero-gallery,.category-gallery{min-width:0;width:100%;}
+.category-gallery>.category-card{width:100%;}
+
+[data-gallery-multiple="true"] .gallery-frame { animation: storefront-gallery-fade .3s ease-out; }
+@keyframes storefront-gallery-fade { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { [data-gallery-multiple="true"] .gallery-frame { animation: none; } }

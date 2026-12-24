@@ -64,11 +64,22 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 db.AddRange(p,w);await db.SaveChangesAsync();
                 var v=new ProductoVariante{ProductoId=p.Id,MarcaId=marca.Id,Precio=p.Precio,Costo=10m,
                     Sku="P4-SKU-"+letter,Cantidad=50,EsTecnica=true,Activo=true};
-                db.Add(v);await db.SaveChangesAsync();
+                var inactive = new ProductoVariante{ProductoId=p.Id,MarcaId=marca.Id,Precio=p.Precio,Costo=10m,
+                    Sku="P3-inactiva-"+letter,Cantidad=0,EsTecnica=false,Activo=false};
+                db.AddRange(v,inactive);await db.SaveChangesAsync();
                 var e=new ExistenciaVariante{ProductoVarianteId=v.Id,AlmacenId=w.Id};
                 e.EstablecerStocks(i==0?7:11,i==0?2:3,0,0,null);
                 db.AddRange(e,new ProductoImagen{ProductoId=p.Id,Url=$"https://images.example.invalid/{letter}-product.png",
                     PublicId=$"qa-p4-{letter}",EsPrincipal=true,Orden=0});
+                db.AddRange(
+                    new ProductoImagen{ProductoId=p.Id,Url=$"https://images.example.invalid/{letter}-product-2.png",
+                        PublicId=$"qa-p3-product-2-{letter}",Orden=1},
+                    new ProductoImagen{ProductoId=p.Id,ProductoVarianteId=v.Id,Url=$"https://images.example.invalid/{letter}-variant.png",
+                        PublicId=$"qa-p3-variant-{letter}",EsPrincipal=true,Orden=0},
+                    new ProductoImagen{ProductoId=p.Id,ProductoVarianteId=v.Id,Url=$"https://images.example.invalid/{letter}-variant-2.png",
+                        PublicId=$"qa-p3-variant-2-{letter}",Orden=1},
+                    new ProductoImagen{ProductoId=p.Id,ProductoVarianteId=inactive.Id,Url=$"https://images.example.invalid/{letter}-inactive.png",
+                        PublicId=$"qa-p3-inactive-{letter}",Orden=0});
                 if(i==0)db.Add(new Descuento{Nombre="QA P4 oferta A",Tipo=TipoDescuento.Porcentaje,Valor=10m,Activo=true});
                 db.CategoriasGalerias.Add(new CategoriaGaleria{EmpresaId=tenant,CategoriaId=category.Id,
                     Version=Guid.NewGuid().ToString("N"),ImagenesJson=$"[{{\"Id\":\"{Guid.NewGuid():N}\",\"Url\":\"https://images.example.invalid/{letter}-category.png\",\"PublicId\":\"qa-p4-cat-{letter}\"}}]"});
@@ -76,6 +87,7 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 ids[i]=(p.Id,v.Id,category.Id,marca.Id,w.Id);
             }
 
+            var imageChanged = false;
             async Task<(TiendaBootstrapDto Bootstrap,ProductoCatalogoPublicoDto Detail)> Read(int tenant,int index,decimal price,int available)
             {
                 var access=Authority(tenant,false);
@@ -109,6 +121,14 @@ public sealed class QaPublicErpIntegrationMySqlTests
                 Assert.Empty(await catalog.ObtenerPorIdsAsync(new[]{ids[1-index].Product}));
                 var list=await catalog.BuscarAsync(new(){Page=1,PageSize=10,Search="Bolso negro",MarcaId=ids[index].Marca});
                 var item=Assert.Single(list.Items);Assert.Equal(ids[index].Product,item.Id);Assert.Equal(price,item.Precio);Assert.Equal(available,item.CantidadDisponible);
+                var publicImages = new[] { $"https://images.example.invalid/{letter}-product.png", $"https://images.example.invalid/{letter}-product-{(index==0 && imageChanged ? "updated" : "2")}.png" };
+                var variantImages = new[] { $"https://images.example.invalid/{letter}-variant.png", $"https://images.example.invalid/{letter}-variant-2.png" };
+                Assert.Equal(publicImages,item.Imagenes);
+                Assert.Equal(variantImages,Assert.Single(item.Modelos).Imagenes);
+                var featured=port.Destacados.Single(x=>x.Id==item.Id);
+                Assert.Equal(publicImages,featured.Imagenes);
+                Assert.Equal(variantImages,Assert.Single(featured.Modelos).Imagenes);
+                Assert.All(item.Imagenes.Concat(item.Modelos.SelectMany(v=>v.Imagenes)),url=>Assert.Contains($"/{letter}-",url));
                 var wrongFilter=await catalog.BuscarAsync(new(){Page=1,PageSize=10,Search="Bolso negro",MarcaId=ids[1-index].Marca});
                 Assert.Empty(wrongFilter.Items);
                 var noFilter=await catalog.BuscarAsync(new(){Page=1,PageSize=10,Search="Bolso negro"});
@@ -121,6 +141,9 @@ public sealed class QaPublicErpIntegrationMySqlTests
             {
                 var variant=await admin.ProductoVariantes.SingleAsync(x=>x.Id==ids[0].Variant);
                 variant.Precio=160m;
+                var image=await admin.ProductoImagenes.SingleAsync(x=>x.ProductoId==ids[0].Product && x.ProductoVarianteId==null && x.Orden==1);
+                image.Url="https://images.example.invalid/a-product-updated.png";
+                imageChanged=true;
                 var stock=await admin.ExistenciasVariante.SingleAsync(x=>x.ProductoVarianteId==variant.Id);
                 stock.EstablecerStocks(4,1,0,0,null);
                 await admin.SaveChangesAsync();

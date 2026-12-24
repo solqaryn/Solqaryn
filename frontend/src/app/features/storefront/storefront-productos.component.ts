@@ -1,3 +1,6 @@
+import { StorefrontGalleryStateDirective } from './storefront-gallery-state.directive';
+import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
+import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -43,7 +46,7 @@ const RETORNO_CATALOGO_STORAGE = 'storefront:retorno-catalogo:v1';
 @Component({
   selector: 'app-storefront-productos',
   standalone: true,
-  imports: [StorefrontHeaderComponent, StorefrontFeedbackComponent, StorefrontCatalogFooterComponent, StorefrontPreviewComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, StorefrontCatalogFooterComponent, StorefrontPreviewComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-productos.component.html',
   styleUrl: './storefront-productos.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

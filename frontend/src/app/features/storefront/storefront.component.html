@@ -44,13 +44,13 @@
 
     @if (destacadoPrincipal(); as destacado) {
       <section id="catalogo" class="container hero" aria-labelledby="hero-title">
-        <div class="hero-visual">
-          @if (fotoDestacada(); as foto) {
-            <img [src]="imagenCloudinary(foto, 640)" [attr.srcset]="srcsetCloudinary(foto)" sizes="(max-width: 600px) 46vw, 300px" [alt]="destacado.nombre" width="640" height="480" decoding="async" fetchpriority="high" (error)="errorImagen(foto)">
+        <div class="hero-gallery" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="fotos(destacado)" [galleryIdentity]="'destacado:' + destacado.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)"><div class="hero-visual">
+          @if (gallery.current(); as foto) {
+            @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, 300px" [alt]="destacado.nombre" width="640" height="480" decoding="async" fetchpriority="high" (error)="gallery.reject(frame)"> }
           } @else {
             <span class="hero-image-unavailable" role="img" [attr.aria-label]="'Imagen no disponible: ' + destacado.nombre">Sin imagen disponible</span>
           }
-        </div>
+        </div><app-storefront-gallery-controls [label]="destacado.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" /></div>
         <div class="hero-copy">
           <p class="eyebrow">Producto destacado</p>
           <h1 id="hero-title">{{ destacado.nombre }}</h1>
@@ -80,18 +80,18 @@
       } @else {
         <div class="category-grid">
           @for (categoria of categoriasPortada(); track categoria.id) {
-            <button class="category-card" type="button" [disabled]="!!portadaPublicada()" (click)="abrirCategoria(categoria)" [attr.aria-label]="'Explorar ' + categoria.nombre">
+            <div class="category-gallery" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="categoria.imagenes || []" [galleryIdentity]="'categoria:' + categoria.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)"><button class="category-card" type="button" [disabled]="!!portadaPublicada()" (click)="abrirCategoria(categoria)" [attr.aria-label]="'Explorar ' + categoria.nombre">
               <span class="category-art" aria-hidden="true">
-                @let portada = categoria.imagenUrl || '';
-                @if (imagenValida(portada)) {
-                  <img [src]="imagenCloudinary(portada, 320)" [attr.srcset]="srcsetCloudinary(portada)" sizes="160px" width="320" height="240" alt="" loading="lazy" decoding="async" (error)="errorImagen(portada)">
+                @let portada = gallery.current();
+                @if (portada) {
+                  @for (frame of [portada]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 320)" [attr.srcset]="srcsetCloudinary(frame)" sizes="160px" width="320" height="240" alt="" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                 } @else {
                   <app-store-art tipo="paquete" />
                 }
               </span>
               <span class="category-copy"><strong>{{ categoria.nombre }}</strong><small>{{ textoCantidadCategoria(categoria) }}</small></span>
               <app-store-icon nombre="flecha" />
-            </button>
+            </button><app-storefront-gallery-controls [label]="categoria.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" /></div>
           }
         </div>
       }

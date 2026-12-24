@@ -504,3 +504,7 @@ h2 {
 @media (min-width: 901px) {
   .breadcrumbs a { display: inline; align-items: normal; justify-content: normal; min-inline-size: auto; min-block-size: auto; }
 }
+
+[data-gallery-multiple="true"] .gallery-frame { animation: storefront-gallery-fade .3s ease-out; }
+@keyframes storefront-gallery-fade { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { [data-gallery-multiple="true"] .gallery-frame { animation: none; } }

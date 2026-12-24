@@ -74,17 +74,17 @@
     } @else if (producto(); as detalle) {
       @let modelo = modeloSeleccionado();
       <section class="product-layout" aria-labelledby="producto-title">
-        <section class="gallery" [class.has-thumbnails]="imagenes().length > 1" aria-label="Galería de imágenes del producto">
-          @if (imagenes().length > 1) {
+        <section class="gallery" appStorefrontImageRotation [rotationCount]="fotosValidas().length" [rotationPaused]="galleryPaused() || lightboxAbierto()" [rotationRestart]="galleryRestart()" (rotationAdvance)="moverAuto()" [class.has-thumbnails]="fotosValidas().length > 1" aria-label="Galería de imágenes del producto">
+          @if (fotosValidas().length > 1) {
             <div class="thumbnails" aria-label="Miniaturas del producto">
-              @for (imagen of imagenes(); track imagen; let indice = $index) {
+              @for (imagen of fotosValidas(); track imagen; let indice = $index) {
                 <button
                   type="button"
                   class="thumbnail"
-                  [class.active]="imagenActiva() === indice"
-                  [attr.aria-pressed]="imagenActiva() === indice"
-                  [attr.aria-label]="'Ver imagen ' + (indice + 1) + ' de ' + imagenes().length + ' de ' + detalle.nombre"
-                  (click)="seleccionarImagen(indice)">
+                  [class.active]="imagenActual() === imagen"
+                  [attr.aria-pressed]="imagenActual() === imagen"
+                  [attr.aria-label]="'Ver imagen ' + (indice + 1) + ' de ' + fotosValidas().length + ' de ' + detalle.nombre"
+                  (click)="seleccionarImagen(imagenes().indexOf(imagen))">
                   @if (imagenValida(imagen)) {
                     <img [src]="imagenCloudinary(imagen, 320)" [attr.srcset]="srcsetCloudinary(imagen)" sizes="96px" alt="" width="240" height="180" loading="lazy" decoding="async" (error)="errorImagen(imagen)">
                   } @else {
@@ -106,9 +106,9 @@
                   #botonImagenPrincipal
                   type="button"
                   class="main-image-button"
-                  [attr.aria-label]="'Ampliar imagen ' + (imagenActiva() + 1) + ' de ' + imagenes().length + ' de ' + detalle.nombre"
+                  [attr.aria-label]="'Ampliar imagen ' + (fotosValidas().indexOf(imagenActual()) + 1) + ' de ' + fotosValidas().length + ' de ' + detalle.nombre"
                   (click)="abrirLightbox()">
-                  <img [src]="imagenCloudinary(imagenActual(), 800)" [attr.srcset]="srcsetCloudinary(imagenActual())" sizes="(max-width: 900px) 94vw, 620px" [alt]="detalle.nombre + (modelo?.nombre && modelo?.nombre !== 'Modelo general' ? ', ' + $safeNavigationMigration(modelo?.nombre) : '')" width="800" height="600" decoding="async" fetchpriority="high" (error)="errorImagen(imagenActual())">
+                  @for (frame of [imagenActual()]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 800)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 900px) 94vw, 620px" [alt]="detalle.nombre + (modelo?.nombre && modelo?.nombre !== 'Modelo general' ? ', ' + $safeNavigationMigration(modelo?.nombre) : '')" width="800" height="600" decoding="async" fetchpriority="high" (error)="errorImagen(frame)"> }
                 </button>
               } @else {
                 <div class="image-fallback" aria-label="Imagen del producto no disponible">
@@ -118,12 +118,12 @@
             </div>
 
             <div class="gallery-footer">
-              @if (imagenes().length > 1) {
+              @if (fotosValidas().length > 1) {
                 <button type="button" class="icon-button" aria-label="Imagen anterior" (click)="moverImagen(-1)">←</button>
-                <span class="image-position" aria-live="polite">{{ imagenActiva() + 1 }} / {{ imagenes().length }}</span>
+                <button type="button" class="icon-button" [attr.aria-label]="galleryPaused() ? 'Reanudar imágenes' : 'Pausar imágenes'" [attr.aria-pressed]="galleryPaused()" (click)="galleryPaused.set(!galleryPaused())">{{ galleryPaused() ? '▶' : 'Ⅱ' }}</button><span class="image-position" aria-live="off">{{ fotosValidas().indexOf(imagenActual()) + 1 }} / {{ fotosValidas().length }}</span>
                 <button type="button" class="icon-button" aria-label="Imagen siguiente" (click)="moverImagen(1)">→</button>
               } @else {
-                <span class="image-position">{{ imagenes().length ? '1 / 1' : 'Imagen no disponible' }}</span>
+                <span class="image-position">{{ fotosValidas().length ? '1 / 1' : 'Imagen no disponible' }}</span>
               }
             </div>
             @if (imagenValida(imagenActual())) {
@@ -243,14 +243,14 @@
           </header>
           <div class="related-grid">
             @for (relacionado of relacionados(); track relacionado.id) {
-              <article class="related-card">
+              <article class="related-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="fotosRelacionado(relacionado)" [galleryIdentity]="'relacionado:' + relacionado.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
                 <a class="related-media" [href]="rutaProducto(relacionado)" [attr.aria-label]="'Ver ' + relacionado.nombre">
-                  @if (imagenValida(imagenRelacionado(relacionado))) {
-                    <img [src]="imagenCloudinary(imagenRelacionado(relacionado), 640)" [attr.srcset]="srcsetCloudinary(imagenRelacionado(relacionado))" sizes="(max-width: 720px) 92vw, 280px" [alt]="relacionado.nombre" width="600" height="450" loading="lazy" decoding="async" (error)="errorImagen(imagenRelacionado(relacionado))">
+                  @if (gallery.current(); as foto) {
+                    @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 720px) 92vw, 280px" [alt]="relacionado.nombre" width="600" height="450" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                   } @else {
                     <app-store-art [tipo]="relacionado.ilustracion || 'paquete'" />
                   }
-                </a>
+                </a><app-storefront-gallery-controls [label]="relacionado.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                 <div class="related-body">
                   <span>{{ relacionado.categoria }}</span>
                   <h3><a [href]="rutaProducto(relacionado)">{{ relacionado.nombre }}</a></h3>
@@ -289,9 +289,9 @@
           }
         </div>
         <div class="lightbox-controls">
-          <button type="button" class="icon-button" [disabled]="imagenes().length <= 1" aria-label="Imagen anterior ampliada" (click)="moverImagen(-1)">←</button>
-          <span aria-live="polite">{{ imagenActiva() + 1 }} / {{ imagenes().length }}</span>
-          <button type="button" class="icon-button" [disabled]="imagenes().length <= 1" aria-label="Imagen siguiente ampliada" (click)="moverImagen(1)">→</button>
+          <button type="button" class="icon-button" [disabled]="fotosValidas().length <= 1" aria-label="Imagen anterior ampliada" (click)="moverImagen(-1)">←</button>
+          <span aria-live="polite">{{ fotosValidas().indexOf(imagenActual()) + 1 }} / {{ fotosValidas().length }}</span>
+          <button type="button" class="icon-button" [disabled]="fotosValidas().length <= 1" aria-label="Imagen siguiente ampliada" (click)="moverImagen(1)">→</button>
         </div>
       }
     </div>

@@ -2,7 +2,7 @@ namespace Solqaryn.Application.DTOs;
 
 /// <summary>
 /// Proyección pública mínima para listados del storefront.
-/// No expone galería completa, descripción completa ni grafos administrativos.
+/// Incluye hasta cinco URLs públicas de cada galería; no expone metadatos internos ni grafos administrativos.
 /// </summary>
 public sealed class TiendaProductoResumenDto
 {
@@ -25,6 +25,7 @@ public sealed class TiendaProductoResumenDto
     public string EstadoDisponibilidad { get; init; } = "Agotado";
     public bool EsDestacado { get; init; }
     public DateTime FechaCreacion { get; init; }
+    public List<string> Imagenes { get; init; } = new();
     public string? ImagenPrincipalUrl { get; init; }
     public List<TiendaProductoVarianteResumenDto> Modelos { get; init; } = new();
 }
@@ -32,6 +33,7 @@ public sealed class TiendaProductoResumenDto
 public sealed class TiendaProductoVarianteResumenDto
 {
     public int ProductoVarianteId { get; init; }
+    public List<string> Imagenes { get; init; } = new();
     public int? ModeloId { get; init; }
     public string? ModeloNombre { get; init; }
     public string? MarcaNombre { get; init; }

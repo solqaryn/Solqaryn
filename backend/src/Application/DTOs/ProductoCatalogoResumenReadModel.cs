@@ -13,6 +13,7 @@ public sealed class ProductoCatalogoResumenReadModel
     public decimal PrecioFallback { get; set; }
     public bool EsDestacado { get; set; }
     public DateTime FechaCreacion { get; set; }
+    public List<string> Imagenes { get; set; } = new();
     public string? ImagenPrincipalUrl { get; set; }
     public List<ProductoVarianteCatalogoResumenReadModel> Variantes { get; set; } = new();
 }
@@ -21,6 +22,7 @@ public sealed class ProductoVarianteCatalogoResumenReadModel
 {
     public int Id { get; set; }
     public int ProductoId { get; set; }
+    public List<string> Imagenes { get; set; } = new();
     public int? ModeloId { get; set; }
     public string? ModeloNombre { get; set; }
     public string? MarcaNombre { get; set; }

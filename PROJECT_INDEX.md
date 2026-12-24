@@ -1,5 +1,7 @@
 # PROJECT_INDEX — Solqaryn
 
+- [QA vitrina visual P3: carruseles públicos](docs/adr/QA_VITRINA_VISUAL_P3.md), candidato pendiente de validación.
+
 - [QA P6: directorio y dirección canónica](docs/adr/QA_TIENDA_DIRECCION_P6.md), certificado en QA; [acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
 
 - [QA P5: acceso por dirección y rol efectivo](docs/adr/QA_TIENDA_DIRECCION_P5.md), certificado funcionalmente en QA; [acta P5](docs/evidencias/QA_TIENDA_DIRECCION_P5_CIERRE_2026-12-23.md).

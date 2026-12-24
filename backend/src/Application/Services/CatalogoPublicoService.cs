@@ -252,6 +252,7 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
 
             modelos.Add(new TiendaProductoVarianteResumenDto
             {
+                Imagenes = variante.Imagenes,
                 ProductoVarianteId = variante.Id,
                 ModeloId = variante.ModeloId,
                 ModeloNombre = variante.ModeloNombre,
@@ -294,6 +295,7 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
                     : "Disponible",
             EsDestacado = producto.EsDestacado,
             FechaCreacion = producto.FechaCreacion,
+            Imagenes = producto.Imagenes,
             ImagenPrincipalUrl = producto.ImagenPrincipalUrl,
             Modelos = modelos
         };

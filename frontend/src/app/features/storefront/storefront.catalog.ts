@@ -134,7 +134,7 @@ export function mapearProducto(producto: ProductoCatalogoPublico): ProductoTiend
 }
 
 export function mapearProductoResumen(producto: ProductoCatalogoResumenPublico): ProductoTienda {
-  const imagenes = producto.imagenPrincipalUrl ? [producto.imagenPrincipalUrl] : [];
+  const imagenes = [...new Set([...(producto.imagenes ?? []), producto.imagenPrincipalUrl || ''].filter(Boolean))];
   const stockProducto = stockSeguro(producto.cantidadDisponible);
   const modelos: ModeloTienda[] = (producto.modelos ?? []).map(modelo => {
     const stock = stockSeguro(modelo.cantidadDisponible);
@@ -163,7 +163,7 @@ export function mapearProductoResumen(producto: ProductoCatalogoResumenPublico):
       stock,
       disponible: stock > 0 && !modelo.estaAgotado && precioValido(modelo.precio),
       estadoDisponibilidad: estadoDisponibilidad(modelo.estadoDisponibilidad, stock, modelo.estaAgotado),
-      imagenes
+      imagenes: [...new Set([...(modelo.imagenes ?? []), ...imagenes])]
     };
   });
 

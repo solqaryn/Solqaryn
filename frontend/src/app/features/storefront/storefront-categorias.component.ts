@@ -1,3 +1,6 @@
+import { StorefrontGalleryStateDirective } from './storefront-gallery-state.directive';
+import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
+import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
 
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -24,7 +27,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
 @Component({
   selector: 'app-storefront-categorias',
   standalone: true,
-  imports: [StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-categorias.component.html',
   styleUrl: './storefront-categorias.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

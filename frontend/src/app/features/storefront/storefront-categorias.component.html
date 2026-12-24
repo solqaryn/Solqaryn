@@ -64,11 +64,11 @@
       } @else {
         <div class="categories-grid">
           @for (categoria of categorias(); track categoria.id) {
-            <article class="category-card">
+            <article class="category-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="categoria.imagenes || []" [galleryIdentity]="'categoria:' + categoria.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
               <a [href]="rutaExplorar(categoria)" [attr.aria-label]="'Explorar categoría ' + categoria.nombre">
                 <span class="category-art" aria-hidden="true"><span class="category-circle">
-                  @if (imagenValida(categoria)) {
-                    <img [src]="imagenCloudinary(categoria.imagenUrl, 640)" [attr.srcset]="srcsetCloudinary(categoria.imagenUrl)" sizes="(max-width: 760px) 70px, 120px" alt="" width="800" height="600" loading="lazy" decoding="async" (error)="errorPortadaCategoria(categoria.imagenUrl)">
+                  @if (gallery.current(); as foto) {
+                    @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 760px) 70px, 120px" alt="" width="800" height="600" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                   } @else {
                     <app-store-art tipo="paquete" />
                   }
@@ -83,7 +83,7 @@
                   }
                   <span class="category-action">Ver productos <app-store-icon nombre="flecha" /></span>
                 </span>
-              </a>
+              </a><app-storefront-gallery-controls [label]="categoria.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
             </article>
           }
         </div>

@@ -59,6 +59,7 @@ export interface ProductoCatalogoPublico {
 }
 
 export interface ModeloCatalogoResumenPublico {
+  imagenes?: string[];
   productoVarianteId: number;
   modeloId?: number | null;
   modeloNombre?: string | null;
@@ -76,10 +77,10 @@ export interface ModeloCatalogoResumenPublico {
 }
 
 /**
- * Contrato ligero para tarjetas/listados. La galería y la descripción completa
- * pertenecen exclusivamente al detalle público.
+ * Contrato ligero: URLs públicas acotadas; descripción completa sólo en detalle.
  */
 export interface ProductoCatalogoResumenPublico {
+  imagenes?: string[];
   id: number;
   slug: string;
   nombre: string;

@@ -28,20 +28,22 @@ expect(shared.includes('[attr.srcset]="responsiveSrcset"'), 'componente comparti
 expect(shared.includes('[attr.sizes]="responsiveSizes"'), 'componente compartido debe emitir sizes');
 expect(shared.includes(`[attr.fetchpriority]="priority ? 'high' : null"`), 'fetchpriority high debe depender de prioridad explícita');
 
-expect(listado.includes('[attr.srcset]="srcsetCloudinary(modelo.imagenes[0])"'), 'tarjetas de catálogo deben usar srcset');
+expect(listado.includes('[attr.srcset]="srcsetCloudinary(frame)"') && listado.includes('gallery.current()') && listado.includes('[galleryImages]="modelo.imagenes"'), 'tarjetas de catálogo deben usar srcset');
 expect(listado.includes('loading="lazy"') && listado.includes('decoding="async"'), 'tarjetas deben conservar lazy + async');
 
 expect(detalle.includes('fetchpriority="high"'), 'imagen LCP de detalle debe conservar prioridad alta');
 expect(detalle.includes('[attr.srcset]="srcsetCloudinary(imagenActual())"'), 'imagen principal de detalle debe usar srcset');
 expect(detalle.includes('sizes="96px"'), 'miniaturas deben declarar sizes');
 expect(detalle.includes('loading="lazy"') && detalle.includes('decoding="async"'), 'contenido no crítico debe conservar lazy + async');
-expect(home.includes('[attr.srcset]="srcsetCloudinary(foto)"'), 'home LCP debe usar srcset');
+expect(home.includes('[attr.srcset]="srcsetCloudinary(frame)"') && home.includes('[galleryImages]="fotos(destacado)"'), 'home LCP debe usar srcset');
 expect(home.includes('fetchpriority="high"'), 'home debe conservar prioridad alta sólo en su LCP');
-expect(categoria.includes('[attr.srcset]="srcsetCloudinary(imagen)"'), 'categoría debe usar srcset');
+expect(categoria.includes('[attr.srcset]="srcsetCloudinary(frame)"') && categoria.includes('gallery.current()'), 'categoría debe usar srcset');
 expect(carrito.includes('[attr.srcset]="srcsetCloudinary(item.imagen)"'), 'carrito debe usar srcset');
 
 expect(catalogoService.includes('Task<PagedResult<TiendaProductoResumenDto>> BuscarAsync'), 'listado público debe usar DTO resumen');
-expect(catalogoService.includes('ImagenPrincipalUrl = producto.ImagenPrincipalUrl'), 'DTO resumen debe incluir solo imagen principal');
+expect(catalogoService.includes('ImagenPrincipalUrl = producto.ImagenPrincipalUrl'), 'DTO resumen debe conservar imagen principal');
+const catalogoRepo = read('../backend/src/Infrastructure/Repositories/ProductoCatalogoPublicoRepository.cs');
+expect(catalogoService.includes('Imagenes = producto.Imagenes') && catalogoService.includes('Imagenes = variante.Imagenes') && (catalogoRepo.match(/Take\(5\)\.Select\(i => i.Url\)/g)||[]).length === 2, 'Resumen incluye exclusivamente URLs acotadas a cinco por galería general/variante');
 expect(catalogoService.includes('includeGalleries: true'), 'detalle debe mantener galería completa');
 expect(catalogoService.includes('includeGalleries: false'), 'contextos/listados no deben requerir galerías completas');
 

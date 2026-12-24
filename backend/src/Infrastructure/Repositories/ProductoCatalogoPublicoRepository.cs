@@ -123,6 +123,10 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
             PrecioFallback = p.Precio,
             EsDestacado = p.EsDestacado,
             FechaCreacion = p.FechaCreacion,
+            Imagenes = p.Imagenes
+                .Where(i => i.ProductoVarianteId == null && !string.IsNullOrEmpty(i.Url))
+                .OrderByDescending(i => i.EsPrincipal).ThenBy(i => i.Orden).ThenBy(i => i.Id)
+                .Take(5).Select(i => i.Url).ToList(),
             ImagenPrincipalUrl = p.Imagenes
                 .Where(i => i.ProductoVarianteId == null && !string.IsNullOrEmpty(i.Url))
                 .OrderByDescending(i => i.EsPrincipal)
@@ -152,7 +156,10 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
                 Sku = v.Sku,
                 CantidadFallback = v.Cantidad,
                 UmbralStockBajo = v.UmbralStockBajo,
-                Precio = v.Precio ?? 0m
+                Precio = v.Precio ?? 0m,
+                Imagenes = v.Imagenes.Where(i => i.ProductoId == v.ProductoId && !string.IsNullOrEmpty(i.Url))
+                    .OrderByDescending(i => i.EsPrincipal).ThenBy(i => i.Orden).ThenBy(i => i.Id)
+                    .Take(5).Select(i => i.Url).ToList()
             })
             .ToListAsync(cancellationToken);
 

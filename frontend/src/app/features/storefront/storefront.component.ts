@@ -1,3 +1,6 @@
+import { StorefrontGalleryStateDirective } from './storefront-gallery-state.directive';
+import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
+import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
 
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,7 +32,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
 @Component({
   selector: 'app-storefront',
   standalone: true,
-  imports: [StorefrontHeaderComponent, StorefrontFeedbackComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront.component.html',
   styleUrls: ['./storefront.component.scss', './storefront.responsive.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

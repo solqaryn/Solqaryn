@@ -1,3 +1,6 @@
+import { StorefrontGalleryStateDirective, publicGalleryImages } from './storefront-gallery-state.directive';
+import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
+import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -59,7 +62,7 @@ const RETORNO_CATALOGO_STORAGE = 'storefront:retorno-catalogo:v1';
 @Component({
   selector: 'app-storefront-producto',
   standalone: true,
-  imports: [StorefrontHeaderComponent, StorefrontFeedbackComponent, StorefrontCatalogFooterComponent, StorefrontPreviewComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, StorefrontCatalogFooterComponent, StorefrontPreviewComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-producto.component.html',
   styleUrl: './storefront-producto.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -97,6 +100,11 @@ export class StorefrontProductoComponent implements OnInit {
   readonly modeloClave = signal('');
   readonly cantidad = signal(0);
   readonly imagenActiva = signal(0);
+  readonly galleryPaused = signal(false);
+  readonly galleryRestart = signal(0);
+  readonly fotosValidas = computed(() => this.imagenes().filter(url => this.imagenValida(url)));
+  moverAuto(): void { const fotos = this.fotosValidas(); if (fotos.length > 1) { const next = fotos[(fotos.indexOf(this.imagenActual()) + 1) % fotos.length]; this.seleccionarImagen(this.imagenes().indexOf(next)); } }
+
   readonly imagenesFallidas = signal<Set<string>>(new Set());
   readonly lightboxAbierto = signal(false);
   readonly favorito = signal(false);
@@ -125,7 +133,7 @@ export class StorefrontProductoComponent implements OnInit {
     const producto = this.producto();
     const modelo = this.modeloSeleccionado();
     if (!producto) return [];
-    return [...new Set([...(modelo?.imagenes || []), ...producto.imagenes].map(url => url.trim()).filter(Boolean))];
+    return publicGalleryImages([...(modelo?.imagenes || []), ...producto.imagenes]);
   });
   readonly imagenActual = computed(() => this.imagenes()[this.imagenActiva()] || '');
   readonly skuVisible = computed(() => this.modeloSeleccionado()?.sku || this.producto()?.sku || '');
@@ -297,7 +305,7 @@ export class StorefrontProductoComponent implements OnInit {
   seleccionarModelo(clave: string): void {
     const producto = this.producto();
     if (!producto?.modelos.some(modelo => modelo.clave === clave)) return;
-    this.modeloClave.set(clave); this.imagenActiva.set(0); this.cerrarLightbox(false); this.reiniciarCantidad();
+    this.modeloClave.set(clave); this.imagenActiva.set(0); this.galleryRestart.update(n => n + 1); this.cerrarLightbox(false); this.reiniciarCantidad();
   }
   cambiarCantidad(cambio: number): void {
     if (!Number.isInteger(cambio) || !this.puedeSeleccionarCantidad()) return;
@@ -344,12 +352,13 @@ export class StorefrontProductoComponent implements OnInit {
   }
 
   seleccionarImagen(indice: number): void {
-    if (Number.isInteger(indice) && indice >= 0 && indice < this.imagenes().length) this.imagenActiva.set(indice);
+    if (Number.isInteger(indice) && indice >= 0 && indice < this.imagenes().length && this.imagenValida(this.imagenes()[indice])) { this.imagenActiva.set(indice); this.galleryRestart.update(n => n + 1); }
   }
   moverImagen(cambio: number): void {
-    const total = this.imagenes().length;
-    if (total <= 1 || !Number.isInteger(cambio)) return;
-    this.imagenActiva.set((this.imagenActiva() + cambio + total) % total);
+    const fotos = this.fotosValidas();
+    if (fotos.length <= 1 || !Number.isInteger(cambio)) return;
+    const next = fotos[(Math.max(0, fotos.indexOf(this.imagenActual())) + cambio + fotos.length) % fotos.length];
+    this.seleccionarImagen(this.imagenes().indexOf(next));
   }
   iniciarSwipe(evento: PointerEvent): void {
     if (evento.pointerType !== 'mouse') this.inicioSwipe = { x: evento.clientX, y: evento.clientY };
@@ -399,7 +408,7 @@ export class StorefrontProductoComponent implements OnInit {
   imagenValida(url?: string): boolean { return Boolean(url && !this.imagenesFallidas().has(url)); }
   errorImagen(url: string): void {
     this.imagenesFallidas.update(actual => new Set([...actual, url]));
-    if (url === this.imagenActual() && this.lightboxAbierto()) this.cerrarLightbox(false);
+    if (url === this.imagenActual()) { if (this.lightboxAbierto()) this.cerrarLightbox(false); const next = this.fotosValidas()[0]; if (next) this.seleccionarImagen(this.imagenes().indexOf(next)); }
   }
   stockBajo(): boolean { return this.modeloSeleccionado()?.estadoDisponibilidad === 'lowStock'; }
   textoDisponibilidad(): string {
@@ -418,6 +427,11 @@ export class StorefrontProductoComponent implements OnInit {
     const categoria = this.categoriaProducto();
     return categoria ? this.paths.categoria(categoria.slug) : this.paths.categorias;
   }
+  fotosRelacionado(producto: ProductoTienda): string[] {
+    const modelo = producto.modelos.find(m => m.disponible) || producto.modelos[0];
+    return publicGalleryImages([...(modelo?.imagenes || []), ...producto.imagenes]);
+  }
+
   imagenRelacionado(producto: ProductoTienda): string {
     const modelo = producto.modelos.find(item => item.disponible) || producto.modelos[0];
     return modelo?.imagenes[0] || producto.imagenes[0] || '';
@@ -447,7 +461,7 @@ export class StorefrontProductoComponent implements OnInit {
     this.favorito.set(false); this.favoritoConsultando.set(false);
     this.catalogoContexto.set([]);
     this.producto.set(null); this.error.set(''); this.aviso.set(''); this.vistaWhatsapp.set(''); this.estado.set('loading');
-    this.modeloClave.set(''); this.cantidad.set(0); this.imagenActiva.set(0); this.cerrarLightbox(false);
+    this.modeloClave.set(''); this.cantidad.set(0); this.imagenActiva.set(0); this.imagenesFallidas.set(new Set()); this.galleryRestart.update(n => n + 1); this.cerrarLightbox(false);
     const slug = this.slugSolicitado();
     if (!slug) {
       this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
