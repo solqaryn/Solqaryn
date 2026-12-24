@@ -1,0 +1,79 @@
+name: QA - Vitrina P3 revalidación dirigida
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-brand-p3-retry.yml']
+permissions:
+  contents: read
+jobs:
+  public:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '512c80969a67f12f292a30fb5ee22cb9217d751b'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm audit --audit-level=moderate
+          node --test public-qa/test/*.test.js
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/brand-carousel-p3-browser.cjs
+          node public-qa/test/brand-circle-p2-browser.cjs
+          node public-qa/test/brand-home-browser.cjs
+          node public-qa/test/public-browser.cjs
+          node public-qa/test/public-journey-browser.cjs
+          node public-qa/test/p6-directory-browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-brand-p3-public-package
+          path: frontend/dist/public-qa-deployment
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-brand-p3-browser-evidence
+          path: |
+            frontend/test-results/brand-carousel-p3
+            frontend/test-results/brand-circle-p2
+          retention-days: 14
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '512c80969a67f12f292a30fb5ee22cb9217d751b'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_p4_design_only;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '512c80969a67f12f292a30fb5ee22cb9217d751b'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPublicErpIntegrationMySqlTests|FullyQualifiedName~TiendaPublicaTests|FullyQualifiedName~TiendaControllerExactVariantTests|FullyQualifiedName~CatalogoPublicoCacheTests'

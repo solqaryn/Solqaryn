@@ -136,7 +136,7 @@
             <div class="category-products-grid">
               @for (producto of productosCategoria(); track producto.id) {
                 @let modelo = modeloVisible(producto);
-                
+
                 <article class="category-product-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="modelo.imagenes" [galleryIdentity]="producto.id + ':' + modelo.clave" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
                   <a class="category-product-media" [href]="rutaProducto(producto)" [attr.aria-label]="'Ver ' + producto.nombre">
                     @if (gallery.current(); as imagen) {
