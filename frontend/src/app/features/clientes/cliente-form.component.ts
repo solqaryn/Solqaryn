@@ -29,7 +29,14 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 export class ClienteFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Clientes');
   readonly loading = signal(false);
-  cancelarModal(): void { if (!this.saving() && !this.creditoSaving()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    const disponible = () => !this.saving() && !this.creditoSaving();
+    if (!disponible() || this.editor.pendiente() || !this.form) return;
+    const snapshot = () => JSON.stringify([this.form.getRawValue(),this.creditoForm.getRawValue(),this.bloqueoForm.getRawValue(),this.excepcionForm.getRawValue()]);
+    const borrador = snapshot();
+    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => disponible() && borrador === snapshot());
+  }
   private activoOriginal = true;
 
   readonly isEdit = signal(false);

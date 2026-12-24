@@ -41,7 +41,16 @@ const PASSWORD_SEGURA = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,1
 })
 export class UsuarioFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Usuarios');
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    if (this.saving() || this.editor.pendiente()) return;
+    const v = this.form.getRawValue(), id = this.usuarioId;
+    await this.editor.descartar('Editar', () => {
+      const actual = this.form.getRawValue();
+      return !this.saving() && id === this.usuarioId && v.nombreUsuario === actual.nombreUsuario &&
+        v.nombreCompleto === actual.nombreCompleto && v.rolId === actual.rolId &&
+        v.nuevaPassword === actual.nuevaPassword;
+    });
+  }
   private readonly fb = inject(FormBuilder);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
 

@@ -135,6 +135,20 @@ export function crearEditorInstitucional(modulo: string) {
       ejecutar: (motivo: string, vigente: () => boolean) => Promise<T>, datosVigentes?: () => boolean): Promise<ResultadoConfirmacion<T>> {
       return acciones.ejecutarConMotivo(accion, data, ejecutar, () => valido(accion) && (datosVigentes?.() ?? true));
     },
+    /** Descarte solicitado por la persona. El cierre forzado por una sesión
+     * revocada se mantiene separado y jamás intenta guardar datos. */
+    async descartar(accion: 'Crear' | 'Editar', datosVigentes: () => boolean,
+      salir?: () => Promise<unknown> | void): Promise<void> {
+      if (!valido(accion)) { ref?.close(false); return; }
+      await acciones.ejecutarConfirmada(accion,
+        datosConfirmacionInstitucional('cancelar', 'Formulario del registro',
+          'Se descartarán solo los cambios sin guardar. Los cambios ya confirmados se conservan.'),
+        async () => {
+          if (ref) ref.close(false);
+          else await salir?.();
+        }, () => valido(accion) && datosVigentes());
+      if (!valido(accion) && !destroyRef.destroyed) ref?.close(false);
+    },
     cerrar(guardado: boolean): void { ref?.close(guardado); }
   };
 }

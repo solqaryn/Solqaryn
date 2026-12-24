@@ -177,6 +177,6 @@
 }
 </div>
 @if (editor.ref) {
-<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="venta-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
+<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="venta-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
 }
 </div>

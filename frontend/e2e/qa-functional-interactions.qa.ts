@@ -31,6 +31,13 @@ async function aceptarAperturaInstitucional(page: Page, editar: boolean): Promis
   await expect(alerta).toHaveCount(0);
 }
 
+async function aceptarDescarteInstitucional(page: Page): Promise<void> {
+  const alerta = page.locator('.solqaryn-modal--s');
+  await expect(alerta.getByRole('heading', { name: 'Descartar cambios', exact: true })).toBeVisible();
+  await alerta.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+  await expect(alerta).toHaveCount(0);
+}
+
 
 // These tests deliberately exercise real mutations ONLY on the disposable database.
 if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
@@ -214,6 +221,7 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
     await expect(campo).toHaveValue(nombre);
     await campo.fill('Cambio cancelado');
     await editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await aceptarDescarteInstitucional(page);
     await expect(editor).toHaveCount(0);
     await expect(editar).toBeFocused();
     expect(writes).toEqual(['POST']);
@@ -4823,6 +4831,7 @@ for(const c of lote06Topologia){
       await expect(editor.locator('input[formcontrolname="nombre"]')).toBeEnabled();
       await expect(save).toBeDisabled();
       await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await aceptarDescarteInstitucional(page);
       await expect(editor).toHaveCount(0);
       expect(writes).toEqual([]);
     }finally{await page.unroute(catalog,reject);}
@@ -5546,6 +5555,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
       await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar transferencia');
       await tr.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await aceptarDescarteInstitucional(page);
       await expect(tr.editor).toHaveCount(0);
       expect((await data<Transferencia>(await api.get(trEndpoint))).observaciones).toBe('QA alta modal transferencia');
       await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
@@ -5575,6 +5585,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
       await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar conteo');
       await co.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await aceptarDescarteInstitucional(page);
       await expect(co.editor).toHaveCount(0);
       expect((await data<Conteo>(await api.get(coEndpoint))).observaciones).toBe('QA alta modal conteo');
       await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
@@ -5604,6 +5615,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
       await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('2');
       await re.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await aceptarDescarteInstitucional(page);
       await expect(re.editor).toHaveCount(0);
       expect((await data<ReservaInventario>(await api.get(reEndpoint))).detalles[0].cantidadReservada).toBe(1);
       await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();

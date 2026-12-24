@@ -73,8 +73,14 @@ export class ProveedorFormComponent implements OnInit {
       !this.loading() && !this.saving() && !this.detalleFallido() && !this.galeriaPendiente();
   }
 
-  cancelarModal(): void {
-    if (!this.saving() && !this.galeriaEnOperacion()) this.editor.cerrar(false);
+  async cancelarModal(): Promise<void> {
+    const disponible = () => !this.saving() && !this.galeriaEnOperacion();
+    if (!disponible() || this.editor.pendiente() || !this.form) return;
+    const snapshot = () => JSON.stringify([this.form.getRawValue()]);
+    const borrador = snapshot();
+    const galeria = this.galeria(), fotos = galeria?.fotos(), retiros = galeria?.retiros();
+    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros());
   }
 
   ngOnInit(): void {

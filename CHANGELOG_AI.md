@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-03B2, descarte institucional de borradores (candidato)
+
+- UX-03B1 acreditó 45 rechazos y 15 aperturas en Chromium con API/MySQL descartable, edición y consulta (51643512036). 24 unitarias y 10 regresiones visuales locales.
+- El adaptador del editor confirma el descarte voluntario; exige contexto, permiso y borrador vigentes, sin borrar ni revertir operaciones ya guardadas. Cierre forzado por revocación o cambio de empresa no pide confirmación ni guarda datos. Los editores de topología, clasificación, clientes, proveedores, compras, ventas, impuestos, usuario, transferencias, reservas y conteos adoptan la acción explícita. Se mantienen las consultas y cancelaciones operativas persistentes para sus controles específicos.
+- 28 unitarias y 10 regresiones visuales locales aprobadas (transporte simulado); ensayo real pendiente de 36 descartes en 12 familias, más lectura independiente de borrador y edición del usuario. No se modificó backend, base activa, DNS ni producción; UX-03 sigue abierto.
+
 ## 2026-12-24 Honduras — QA UX-03B1, apertura institucional de editores (candidato)
 
 - UX-03A2 aprobado: 27 pruebas unitarias y navegador real contra API/MySQL descartable para publicación, automatización y empresas (51641890182). La verificación externa del dominio se rechazó antes de emitir solicitud.

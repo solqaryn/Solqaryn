@@ -77,7 +77,7 @@ import type { ReservaInventarioDetalleInput } from '../../core/models/reserva-in
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="guardando">Cancelar</button><button mat-flat-button color="primary" type="submit" form="reserva-form-title-form" [disabled]="guardando || loading || !registroListo || !catalogosValidos || form.invalid || !hayExistenciasReservables">Guardar reserva</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="guardando || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="reserva-form-title-form" [disabled]="guardando || loading || !registroListo || !catalogosValidos || form.invalid || !hayExistenciasReservables">Guardar reserva</button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -271,7 +271,13 @@ export class ReservaInventarioFormComponent implements OnInit {
     });
   }
 
-  volver(): void { if (this.guardando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(false); else void this.router.navigate(['/inventario/reservas']); }
+  async volver(): Promise<void> {
+    if (!(!this.guardando) || this.editor.pendiente()) return;
+    const borrador = JSON.stringify(this.form.getRawValue()), id = this.id;
+    await this.editor.descartar(this.editando ? 'Editar' : 'Crear',
+      () => !this.guardando && id === this.id && borrador === JSON.stringify(this.form.getRawValue()),
+      () => this.router.navigate(['/inventario/reservas']));
+  }
 
   private invalidarGuardado(): void {
     this.guardadoFinalizado = true;

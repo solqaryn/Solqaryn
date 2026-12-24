@@ -43,7 +43,14 @@ import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/c
 })
 export class CompraFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Compras');
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    const disponible = () => !this.saving() && !this.procesandoEscaneo();
+    if (!disponible() || this.editor.pendiente() || !this.form) return;
+    const snapshot = () => JSON.stringify([this.form.getRawValue(),this.proveedorId,this.buscadorProveedor.value,this.buscadorProducto.value]);
+    const borrador = snapshot();
+    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => disponible() && borrador === snapshot());
+  }
   private readonly fb = inject(FormBuilder);
   @ViewChild(CodigoScannerInputComponent) private scannerInput?: CodigoScannerInputComponent;
 

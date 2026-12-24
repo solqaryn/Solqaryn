@@ -110,5 +110,5 @@
   </form>
 }
 </div>
-@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="usuario-form-institucional" [disabled]="!cargado() || form.invalid || form.disabled || loading() || saving()">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button></mat-dialog-actions> }
+@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="usuario-form-institucional" [disabled]="!cargado() || form.invalid || form.disabled || loading() || saving()">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button></mat-dialog-actions> }
 </div>

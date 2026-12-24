@@ -75,7 +75,7 @@
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-button type="button" [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
     <button mat-flat-button color="primary" type="submit" form="impuesto-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }

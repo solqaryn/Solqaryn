@@ -138,7 +138,7 @@
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || creditoSaving()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-button type="button" [disabled]="saving() || creditoSaving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
     <button mat-flat-button color="primary" type="submit" form="cliente-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }

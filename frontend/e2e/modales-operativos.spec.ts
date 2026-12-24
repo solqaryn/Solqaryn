@@ -54,6 +54,9 @@ for (const modulo of ['ventas', 'compras'] as const) {
       const form = page.locator('.solqaryn-modal--xl');
       await expect(form.getByRole('heading', {name:'Nueva ' + nombre, exact:true})).toBeVisible();
       await form.getByRole('button', {name:'Cancelar',exact:true}).click();
+      await expect(alerta.getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();
+      await alerta.getByRole('button',{name:'Descartar cambios',exact:true}).click();
+      expect(escrituras).toBe(0);
       await expect(form).toHaveCount(0);
       await tabla.getByRole('button', {name:'Editar ' + numero,exact:true}).click();
       await expect(alerta.getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
@@ -61,6 +64,9 @@ for (const modulo of ['ventas', 'compras'] as const) {
       await alerta.getByRole('button',{name:'Editar',exact:true}).click();
       await expect(form.getByRole('heading', {name:'Editar ' + nombre + ' (Borrador)',exact:true})).toBeVisible();
       await form.getByRole('button', {name:'Cancelar',exact:true}).click();
+      await expect(alerta.getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();
+      await alerta.getByRole('button',{name:'Descartar cambios',exact:true}).click();
+      expect(escrituras).toBe(0);
       await expect(form).toHaveCount(0);
       await tabla.getByRole('button', {name:'Ver ' + numero,exact:true}).click();
       const detalle = page.locator('.solqaryn-modal--xl');

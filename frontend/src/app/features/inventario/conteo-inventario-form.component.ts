@@ -64,7 +64,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     @if (error) {
       <div class="error" role="alert">{{ error }}</div>
     }
-    @if (!editor.ref) { <div class="actions"><button mat-button type="button" [disabled]="saving" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || form.invalid">@if (saving) {
+    @if (!editor.ref) { <div class="actions"><button mat-button type="button" [disabled]="saving || editor.pendiente()" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || form.invalid">@if (saving) {
     <mat-spinner diameter="20"></mat-spinner>
     }@if (!saving) {
     <span>{{ id ? 'Guardar cambios' : 'Crear conteo' }}</span>
@@ -73,7 +73,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button><button mat-flat-button color="primary" type="submit" form="conteo-form-title-form" [disabled]="saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || !registroListo || form.invalid">{{ id ? 'Guardar cambios' : 'Crear conteo' }}</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="conteo-form-title-form" [disabled]="saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || !registroListo || form.invalid">{{ id ? 'Guardar cambios' : 'Crear conteo' }}</button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -201,7 +201,13 @@ export class ConteoInventarioFormComponent implements OnInit {
     });
   }
 
-  volver(): void { if (this.saving || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(false); else void this.router.navigate(['/inventario/conteos']); }
+  async volver(): Promise<void> {
+    if (!(!this.saving) || this.editor.pendiente()) return;
+    const borrador = JSON.stringify(this.model), id = this.id;
+    await this.editor.descartar(!!this.id ? 'Editar' : 'Crear',
+      () => !this.saving && id === this.id && borrador === JSON.stringify(this.model),
+      () => this.router.navigate(['/inventario/conteos']));
+  }
 
   private invalidarGuardado(): void {
     this.registroListo = false;

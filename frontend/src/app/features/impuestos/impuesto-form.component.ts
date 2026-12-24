@@ -37,7 +37,14 @@ export class ImpuestoFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Impuestos');
   readonly loading = signal(false);
   readonly errorCarga = signal(false);
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    const disponible = () => !this.saving();
+    if (!disponible() || this.editor.pendiente() || !this.form) return;
+    const snapshot = () => JSON.stringify([this.form.getRawValue()]);
+    const borrador = snapshot();
+    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => disponible() && borrador === snapshot());
+  }
 
   private readonly fb = inject(FormBuilder);
   readonly isEdit = signal(false);

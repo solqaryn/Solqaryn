@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AppAlertService } from '../alerts/app-alert.service';
-import { crearAccionesInstitucionales } from './acciones-institucionales';
+import { crearAccionesInstitucionales, crearEditorInstitucional } from './acciones-institucionales';
 
 describe('Acciones institucionales', () => {
   let contexto: object | null;
@@ -120,4 +121,44 @@ describe('Acciones institucionales', () => {
     contexto={empresaId:9};resolver(EditorPrueba);expect(await op).toBe(false);expect(abrirModal).not.toHaveBeenCalled();
   });
 
+});
+
+describe('Descarte de editores institucionales',()=>{
+  const contexto=signal<object|null>(null), permiso=signal(true);
+  const alerta={confirmar:vi.fn()};
+  const cerrar=vi.fn();
+  beforeEach(()=>{
+    vi.resetAllMocks();contexto.set({empresaId:1,usuarioId:2});permiso.set(true);
+    alerta.confirmar.mockResolvedValue(true);
+    TestBed.configureTestingModule({providers:[
+      {provide:TenantContextService,useValue:{contextoVerificado:contexto}},
+      {provide:PermisosRuntimeService,useValue:{puede:permiso}},
+      {provide:AppAlertService,useValue:alerta},
+      {provide:MatDialogRef,useValue:{close:cerrar}}
+    ]});
+  });
+  const editor=()=>TestBed.runInInjectionContext(()=>crearEditorInstitucional('Clientes'));
+  it('conserva editor y borrador al rechazar',async()=>{
+    const c=editor();alerta.confirmar.mockResolvedValue(false);
+    await c.descartar('Editar',()=>true);
+    expect(cerrar).not.toHaveBeenCalled();expect(c.pendiente()).toBe(false);
+    expect(alerta.confirmar.mock.calls[0][0]).toMatchObject({confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
+  });
+  it('solo cierra una vez después de aceptar el descarte',async()=>{
+    const c=editor();let aceptar!:(v:boolean)=>void;
+    alerta.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const op=c.descartar('Crear',()=>true);await c.descartar('Crear',()=>true);
+    expect(cerrar).not.toHaveBeenCalled();aceptar(true);await op;
+    expect(cerrar).toHaveBeenCalledExactlyOnceWith(false);
+  });
+  it('un borrador cambiado durante la confirmación no se descarta',async()=>{
+    const c=editor();let vigente=true;
+    alerta.confirmar.mockImplementationOnce(async()=>{vigente=false;return true});
+    await c.descartar('Editar',()=>vigente);expect(cerrar).not.toHaveBeenCalled();
+  });
+  it('la revocación de sesión fuerza cierre privado sin declarar guardado ni pedir otra confirmación',async()=>{
+    const c=editor();permiso.set(false);
+    await c.descartar('Editar',()=>true);
+    expect(alerta.confirmar).not.toHaveBeenCalled();expect(cerrar).toHaveBeenCalledExactlyOnceWith(false);
+  });
 });

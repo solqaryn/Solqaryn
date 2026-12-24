@@ -114,7 +114,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
             <div class="error" role="alert">{{ error }}</div>
           }
           @if (!editor.ref) { <div class="actions">
-            <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button>
+            <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()">Cancelar</button>
             <button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">
               @if (saving) {
                 <mat-spinner diameter="20"></mat-spinner>
@@ -129,7 +129,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button><button mat-flat-button color="primary" type="submit" form="transferencia-form-title-form" [disabled]="saving || loading || catalogLoading || !registroListo || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">{{ editando ? 'Guardar cambios' : 'Crear transferencia' }}</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="transferencia-form-title-form" [disabled]="saving || loading || catalogLoading || !registroListo || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">{{ editando ? 'Guardar cambios' : 'Crear transferencia' }}</button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -232,7 +232,13 @@ export class TransferenciaFormComponent implements OnInit {
   agregarDetalle(): void { this.model.detalles.push(this.nuevoDetalle()); }
   quitarDetalle(index: number): void { if (this.model.detalles.length > 1) this.model.detalles.splice(index, 1); }
   trackByIndex(index: number, _detalle?: TransferenciaInventarioDetalleInput): number { return index; }
-  volver(): void { if (this.saving || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(false); else void this.router.navigate(['/inventario/transferencias']); }
+  async volver(): Promise<void> {
+    if (!(!this.saving) || this.editor.pendiente()) return;
+    const borrador = JSON.stringify(this.model), id = this.id;
+    await this.editor.descartar(this.editando ? 'Editar' : 'Crear',
+      () => !this.saving && id === this.id && borrador === JSON.stringify(this.model),
+      () => this.router.navigate(['/inventario/transferencias']));
+  }
   etiquetaAlmacen(almacen: Almacen): string { return `${almacen.codigo} — ${almacen.nombre} · ${almacen.sucursalNombre}`; }
   etiquetaUbicacion(ubicacion: UbicacionAlmacen): string { return `${ubicacion.codigo} — ${ubicacion.nombre}`; }
   etiquetaVariante(variante: ProductoVariante): string {

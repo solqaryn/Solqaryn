@@ -47,7 +47,14 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 })
 export class VentaFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Ventas');
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    const disponible = () => !this.saving() && !this.procesandoEscaneo();
+    if (!disponible() || this.editor.pendiente() || !this.form) return;
+    const snapshot = () => JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]);
+    const borrador = snapshot();
+    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => disponible() && borrador === snapshot());
+  }
   private readonly fb = inject(FormBuilder);
   @ViewChild(CodigoScannerInputComponent) private scannerInput?: CodigoScannerInputComponent;
 

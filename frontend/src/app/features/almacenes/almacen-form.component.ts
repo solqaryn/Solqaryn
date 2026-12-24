@@ -58,7 +58,15 @@ export class AlmacenFormComponent implements OnInit {
   readonly galeria = viewChild(RegistroGaleriaComponent);
   galeriaEnOperacion(): boolean { return !!(this.galeria()?.guardando() || this.galeria()?.preparando()); }
   galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.cargando() || !!this.galeria()?.modificada(); }
-  cancelarModal(): void { if (!this.saving() && !this.galeriaEnOperacion()) this.editor.cerrar(false); }
+  async cancelarModal(): Promise<void> {
+    const disponible = () => !this.saving() && !this.galeriaEnOperacion();
+    if (!disponible() || this.editor.pendiente() || !this.form) return;
+    const snapshot = () => JSON.stringify([this.form.getRawValue()]);
+    const borrador = snapshot();
+    const galeria = this.galeria(), fotos = galeria?.fotos(), retiros = galeria?.retiros();
+    await this.editor.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros());
+  }
 
   private readonly fb = inject(FormBuilder);
   readonly isEdit = signal(false);

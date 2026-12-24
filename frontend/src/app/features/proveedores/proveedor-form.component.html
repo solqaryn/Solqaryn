@@ -77,7 +77,7 @@
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
     <button mat-flat-button color="primary" type="submit" form="proveedor-form-institucional" [disabled]="!puedeGuardar()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
