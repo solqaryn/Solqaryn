@@ -1,5 +1,5 @@
 # SOLQARYN QA — Vitrina visual P2: círculos e imágenes
-Estado: candidato en validación. Solo rama QA. P1 visual certificado; P3 carruseles, P4 tarjetas, P5 diagnóstico y P6 certificación global quedan fuera.
+Estado: P2 visual aprobado funcionalmente en QA, con ejecución LIVE y conciliación confirmada. Barrido transversal de módulos ajenos contiene fallos; no se certifica el sistema integral ni se interviene fuera del alcance. Solo rama QA. P1 visual certificado; P3 carruseles, P4 tarjetas, P5 diagnóstico y P6 certificación global quedan fuera.
 
 - Marco visible circular real: diámetro igual en ambos ejes, radio 50 % y overflow hidden. Fondo usa el token institucional del secundario (`--color-primary-dark`) que el tema verificado asigna por empresa; sin colores fijos. El texto de ausencia usa el color de contraste institucional.
 - Fotografía centrada, object-fit contain y un cuadrado interior de 68 % por eje. La diagonal interior es menor al diámetro: todas las esquinas del original quedan dentro del círculo. No recorta ni deforma fotos cuadradas, verticales u horizontales.
