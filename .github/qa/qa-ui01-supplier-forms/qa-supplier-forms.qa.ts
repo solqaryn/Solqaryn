@@ -201,8 +201,8 @@ async function fill(page:Page,c:Case,admin:APIRequestContext,provider:Document &
   const path=editing?c.base+'/'+doc!.id+'/editar':c.base+'/nueva';
   const pending=editing?response(page,c.base+'/'+doc!.id):null;
   const providerReady=c.kind==='invoice'?response(page,'/proveedores/activos'):null;
-  const receiptReady=c.kind==='return'?response(page,'/recepciones-compra'):null;
-  const invoiceReady=c.kind==='return'?response(page,'/facturas-proveedor'):null;
+  const receiptReady=c.kind==='return'&&!editing?response(page,'/recepciones-compra'):null;
+  const invoiceReady=c.kind==='return'&&!editing?response(page,'/facturas-proveedor'):null;
   await page.goto(path);
   const host=page.locator(c.form);
   if(pending)expect((await browserData<Document>(await pending,'editable draft')).id).toBe(doc!.id);
@@ -309,7 +309,23 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
   await page.route(matches,handler);
   try{
     const pending=response(page,endpoint,method);
+    const alerta=page.locator('app-alert-dialog');
+    const titulo=method==='POST'?'Confirmar creación':'Confirmar actualización';
+    const anterior=await control(host,'observaciones').inputValue();
     await submitButton(host).click();
+    await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+    expect(seen).toBe(0);expect(writes).toHaveLength(prior);
+    await expect(submitButton(host)).toBeDisabled();
+    await host.locator('form').evaluate(el=>(el as HTMLFormElement).requestSubmit());
+    expect(seen).toBe(0);
+    await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(alerta).toHaveCount(0);await expect(submitButton(host)).toBeEnabled();
+    await expect(control(host,'observaciones')).toHaveValue(anterior);
+    expect(seen).toBe(0);expect(writes).toHaveLength(prior);
+    await submitButton(host).click();
+    await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+    expect(seen).toBe(0);
+    await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
     await expect.poll(()=>seen).toBe(1);
     await expect(submitButton(host)).toBeDisabled();
     // A second native submit event must be rejected by the handler itself;
@@ -322,6 +338,8 @@ async function saveWithGate(page:Page,c:Case,host:Locator,endpoint:string,method
     if(reject){
       expect(r.status()).toBe(reject==='envelope'?200:503);
       if(c.kind==='invoice')await expect(host.getByTestId('factura-proveedor-error-guardado')).toHaveText(message);
+      else if(c.kind==='return')await expect(host.getByTestId('devolucion-form-error').locator('span')).toHaveText(method==='POST'?'El servidor rechazó el alta de la devolución.':'El servidor rechazó la edición de la devolución.');
+      else if(c.kind==='note')await expect(host.getByTestId('nota-proveedor-error-guardado')).toHaveText('El servidor rechazó el guardado de la nota.');
       else await expect(page.getByText(message,{exact:true})).toBeVisible();
       await expect(submitButton(host)).toBeEnabled();
       expect(writes.slice(prior)).toEqual([method+' '+endpoint]);
@@ -358,7 +376,7 @@ for(const c of cases){
           const writes=trackWrites(page,[c.base]),observation=tag+' UI FINAL';
           // Cancel a populated form; no business write and no changes in MySQL.
           let host=await fill(page,c,admin,provider,input,draft,tag+' CANCELADA');
-          await host.getByRole(c.kind==='return'?'button':'link',{name:'Cancelar',exact:true}).click();
+          await host.getByRole(c.kind==='invoice'?'link':'button',{name:'Cancelar',exact:true}).click();
           await page.waitForURL(u=>u.pathname===c.base);
           expect(writes).toEqual([]);expect(await list(admin)).toEqual(prior);
           if(before)expect(await read(admin,endpoint)).toEqual(before);
@@ -370,7 +388,7 @@ for(const c of cases){
           if(c.kind==='invoice')expected={proveedorId:provider.id,ordenCompraId:input.body.ordenCompraId,numeroFactura:input.body.numeroFactura,moneda:'HNL',detalles:input.body.detalles,observaciones:observation};
           else if(c.kind==='return')expected={motivo:input.body.motivo,detalles:input.body.detalles,observaciones:observation,...(!draft?{recepcionCompraId:input.body.recepcionCompraId,facturaProveedorId:input.body.facturaProveedorId}:{})};
           else expected={numeroNotaCredito:input.body.numeroNotaCredito,motivo:input.body.motivo,moneda:'HNL',subtotalCredito:100,impuestoCredito:0,observaciones:observation,...(!draft?{facturaProveedorId:input.body.facturaProveedorId,devolucionProveedorId:input.body.devolucionProveedorId}:{})};
-          expect(await saveWithGate(page,c,host,endpoint,method,true,writes,expected)).toBeNull();
+          expect(await saveWithGate(page,c,host,endpoint,method,c.kind==='invoice'?true:'envelope',writes,expected)).toBeNull();
           await expect(control(host,'observaciones')).toHaveValue(observation);
           expect(await list(admin)).toEqual(prior);
           if(before)expect(await read(admin,endpoint)).toEqual(before);
@@ -397,6 +415,19 @@ for(const c of cases){
           else expect(actual.totalCredito).toBe(100);
           expect((await list(admin)).totalCount).toBe(prior.totalCount+(draft?0:1));
           expect([403,404]).toContain((await foreign.get(c.base+'/'+actual.id,{maxRedirects:0})).status());
+          if(c.kind==='return' && draft){
+            const blocked=await foreign.put(c.base+'/'+actual.id,{data:expected,maxRedirects:0});
+            expect(blocked.status()).toBe(400);
+            expect(await blocked.json()).toMatchObject({success:false,message:'La devolución a proveedor indicada no existe.'});
+            expect(await read(admin,c.base+'/'+actual.id)).toEqual(actual);
+          }
+          if(c.kind==='note' && draft){
+            const approvedBody={...expected,fechaEmisionUtc:String(input.body.fechaEmisionUtc).slice(0,10)+'T00:00:00.000Z',referenciaFiscal:null};
+            const blocked=await foreign.put(c.base+'/'+actual.id,{data:approvedBody,maxRedirects:0});
+            expect(blocked.status()).toBe(404);
+            expect(await blocked.json()).toMatchObject({status:404,detail:'Nota de crédito de proveedor no encontrada.'});
+            expect(await read(admin,c.base+'/'+actual.id)).toEqual(actual);
+          }
           expect((await list(foreign)).items).toEqual([]);
           expect(writes).toEqual(Array(c.kind==='invoice'?3:2).fill(method+' '+endpoint));
           // Reload the newly saved record, no synthetic response.
@@ -428,6 +459,11 @@ for(const c of cases){
       if(c.kind==='return'){
         const host=page.locator(c.form);
         await expect(host.getByRole('alert')).toContainText('No fue posible cargar la devolución.');
+        await expect(submitButton(host)).toBeDisabled();
+      }else if(c.kind==='note'){
+        const host=page.locator(c.form);
+        await expect(page).toHaveURL(u=>u.pathname===missing+'/editar');
+        await expect(host.getByTestId('nota-proveedor-error-guardado')).toHaveText('No fue posible cargar la nota.');
         await expect(submitButton(host)).toBeDisabled();
       }else{
         await page.waitForURL(u=>u.pathname===c.base);
@@ -481,3 +517,4 @@ test('supplier-form facturas Dependencia vigente',async({page})=>{
     });
   } finally {await ctx.dispose();}
 });
+

@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, lineasProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
@@ -188,6 +189,7 @@ export class DevolucionesProveedorListComponent implements OnInit {
   styles:[`.page-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;width:100%;min-width:0;max-width:1120px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.span-2{grid-column:1/-1}.state-panel{min-height:96px;display:flex;align-items:center;justify-content:center;gap:.75rem}.error{color:var(--mat-sys-error,#b3261e)}.summary{display:flex;justify-content:space-between;gap:1rem;padding:1rem;border-radius:12px;background:rgba(127,127,127,.08)}.lines{display:grid;gap:.75rem}.line-card{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,110px) minmax(0,1fr);align-items:center;gap:1rem;padding:1rem;border:1px solid rgba(127,127,127,.2);border-radius:14px}.line-card>div:first-child,.accepted{display:grid;gap:.2rem}.line-card span{opacity:.72}.accepted{text-align:right}.actions{display:flex;justify-content:flex-end;gap:.75rem;align-items:center}.page-header,.actions,.summary{flex-wrap:wrap}mat-form-field,.line-card>div{min-width:0;max-width:100%}.line-card>div,.summary,h1{overflow-wrap:anywhere}@media(max-width:900px){.page-header{flex-direction:column}.form-grid,.line-card{grid-template-columns:minmax(0,1fr)}.span-2{grid-column:1}.summary{flex-direction:column}.accepted{text-align:left}}`]
 })
 export class DevolucionProveedorFormComponent implements OnInit {
+  private readonly alerts = inject(AppAlertService);
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -332,7 +334,7 @@ export class DevolucionProveedorFormComponent implements OnInit {
       this.detalles.controls.every(c => c.valid && Number.isFinite(Number(c.get('cantidad')?.value ?? 0)));
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     if (!this.puedeGuardar()) return;
     const datos = this.form.getRawValue();
     const detalles = this.detalles.controls.map(c => c.getRawValue())
@@ -355,10 +357,19 @@ export class DevolucionProveedorFormComponent implements OnInit {
         this.error.set('Hay un envío sin confirmar. Restablecé los datos originales para reintentar sin duplicar la devolución.');
         return;
       }
-      this.intento ??= {firma, clave: 'devolucion-proveedor:' + globalThis.crypto.randomUUID()};
     }
-    const request = id ? this.devoluciones.update(id, base) : this.devoluciones.create(payload, this.intento!.clave);
+    const previo=JSON.stringify(datos), intentoPrevio=this.intento;
     this.saving.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:id?'Confirmar actualización':'Confirmar creación',
+      mensaje:'¿Deseas guardar el borrador de la devolución a proveedor?',detalle:'El borrador no modifica existencias ni registra un movimiento financiero.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||this.destroyRef.destroyed||!this.vigente(version)||id!==this.actual()?.id||
+        this.intento!==intentoPrevio||!this.permisos.puede('Compras',id?'Editar':'Crear')||
+        JSON.stringify(this.form.getRawValue())!==previo||this.loading()||this.cargandoLineas()||this.requiereRelectura()){
+      if(!this.destroyRef.destroyed&&this.vigente(version))this.saving.set(false);
+      return;
+    }
+    if(!id)this.intento ??= {firma, clave: 'devolucion-proveedor:' + globalThis.crypto.randomUUID()};
+    const request = id ? this.devoluciones.update(id, base) : this.devoluciones.create(payload, this.intento!.clave);
     this.form.disable({emitEvent: false});
     this.error.set('');
     let respuesta = false;

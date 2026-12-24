@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C1 confirmación de borradores de proveedores
+- B4 aprobado: 72 unitarias, doce descartes reales y tres ediciones, variantes/consulta y empresas/roles del usuario; foco recuperado y cero escrituras al descartar (51649137866).
+- Factura, devolución y nota de crédito de proveedor: bloquear desde antes de pedir una decisión explícita, revalidar contexto, permiso, revisión y contenido del borrador antes de realizar la petición. No generar una clave de idempotencia nueva antes de aceptar; preservar reintentos y lecturas de estado incierto. No registrar documentos ni cobros por guardar borrador.
+- Retirar RouterLink de los imports del formulario de nota de crédito, conservándolo en las vistas que lo usan. 13 unitarias y compilación local sin avisos aprobadas; ensayo dirigido con ocho recorridos reales preparado, incluidos dos reintentos con respuesta perdida. No avanzar ni certificar hasta su resultado. Sin backend, migraciones ni despliegue.
+
 ## 2026-12-24 — QA UX-03B4 retorno de foco en editores de usuarios
 - Ensayo 51648261522: los nueve recorridos de productos, categorías y roles pasan; el primero de usuario no restaura el foco al botón Nuevo usuario luego de descartar, sin escrituras.
 - Guardar el origen antes del diálogo de decisión para alta y gestión de empresas/roles; recuperar foco después del cierre únicamente con permiso, empresa y superficie vigentes, sin interferir con nueva interacción. Reforzar la prueba de foco de gestión y añadir unidad causal. No modificar validación de acceso ni persistencia.

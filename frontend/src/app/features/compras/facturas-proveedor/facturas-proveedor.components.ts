@@ -135,6 +135,7 @@ export class FacturasProveedorListComponent implements OnInit {
   styles:[`.page{max-width:1200px;margin:auto;padding:16px}header,.row,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}mat-card{margin-bottom:16px}.detail{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) 48px;gap:8px}.total{text-align:right;font-weight:700}.form-save-error{color:var(--mat-sys-error,#b3261e);overflow-wrap:anywhere}.center{text-align:center;padding:36px}header,.row,.actions{flex-wrap:wrap}mat-form-field{min-width:0;max-width:100%}h1{overflow-wrap:anywhere;min-width:0}@media(max-width:1050px){.grid,.detail{grid-template-columns:minmax(0,1fr)}}`]
 })
 export class FacturaProveedorFormComponent implements OnInit {
+  private readonly alerts=inject(AppAlertService);
   private readonly fb=inject(FormBuilder);
   private readonly route=inject(ActivatedRoute);
   private readonly router=inject(Router);
@@ -281,7 +282,7 @@ export class FacturaProveedorFormComponent implements OnInit {
     const group=this.detalles.at(i),d=this.detallesOrden().find(x=>x.id===Number(group?.get('ordenCompraDetalleId')?.value));
     if(d)group.patchValue({cantidadFacturada:d.cantidadOrdenada,precioUnitario:d.precioUnitario,descuento:d.descuento,impuesto:d.impuesto});
   }
-  guardar(){
+  async guardar():Promise<void>{
     if(this.guardando()||this.cargando()||this.cargandoDependencia()||this.errorEditor())return;
     if(!this.puedeGuardar()){this.snack.open('No tiene permiso para esta acción.','Cerrar',{duration:3500});return;}
     if(this.form.invalid||!this.detalles.length){this.form.markAllAsTouched();this.snack.open('Complete los datos requeridos.','Cerrar',{duration:3500});return;}
@@ -292,9 +293,16 @@ export class FacturaProveedorFormComponent implements OnInit {
       this.snack.open('Revise el número, las fechas y las líneas de la factura.','Cerrar',{duration:5000});return;
     }
     const payload:FacturaProveedorFormValue={proveedorId:Number(r.proveedorId),ordenCompraId:Number(r.ordenCompraId),numeroFactura:r.numeroFactura.trim(),fechaEmisionUtc:fecha,fechaVencimientoUtc:vencimiento,moneda:r.moneda.trim().toUpperCase(),referenciaFiscal:r.referenciaFiscal?.trim()||null,observaciones:r.observaciones?.trim()||null,detalles:r.detalles.map((d:any)=>({ordenCompraDetalleId:Number(d.ordenCompraDetalleId),cantidadFacturada:Number(d.cantidadFacturada),precioUnitario:Number(d.precioUnitario),descuento:Number(d.descuento||0),impuesto:Number(d.impuesto||0),observacion:d.observacion?.trim()||null}))};
-    const rev=this.revision,id=this.facturaId;
-    this.errorGuardado.set(null);
+    const rev=this.revision,id=this.facturaId, previo=JSON.stringify(r);
     this.guardando.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:id===undefined?'Confirmar creación':'Confirmar actualización',
+      mensaje:'¿Deseas guardar el borrador de la factura de proveedor?',detalle:'No se registrará ni pagará la factura en esta acción.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||this.destroyRef.destroyed||!this.vigente(rev)||id!==this.facturaId||!this.puedeGuardar()||
+       this.form.invalid||this.cargando()||this.cargandoDependencia()||this.errorEditor()||JSON.stringify(this.form.getRawValue())!==previo){
+      if(!this.destroyRef.destroyed && this.vigente(rev))this.guardando.set(false);
+      return;
+    }
+    this.errorGuardado.set(null);
     const q=id===undefined?this.service.create(payload):this.service.update(id,payload);
     q.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next:x=>{

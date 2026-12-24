@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
@@ -28,9 +29,8 @@ import {
 } from '../../../core/models/nota-credito-proveedor.model';
 import { NotaCreditoProveedorService } from '../../../services/nota-credito-proveedor.service';
 
-const UI = [
+const UI_FORM = [
   CommonModule,
-  RouterLink,
   MatButtonModule,
   MatCardModule,
   MatFormFieldModule,
@@ -40,6 +40,7 @@ const UI = [
   MatSnackBarModule,
   MatProgressSpinnerModule
 ];
+const UI = [...UI_FORM, RouterLink];
 
 export function estadoNombre(e: EstadoNotaCreditoProveedor): string {
   if (e === 1 || e === 'Borrador') return 'Borrador';
@@ -155,12 +156,13 @@ export class NotasCreditoProveedorListComponent implements OnInit {
 @Component({
   selector: 'app-nota-credito-proveedor-form',
   standalone: true,
-  imports: [...UI, ReactiveFormsModule],
+  imports: [...UI_FORM, ReactiveFormsModule],
   template: `<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} nota de crédito</h1><button mat-stroked-button type="button" (click)="cancelar()">Cancelar</button></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroNotaCredito"></mat-form-field>@if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Factura proveedor ID</mat-label><input matInput type="number" formControlName="facturaProveedorId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Devolución proveedor ID (opcional)</mat-label><input matInput type="number" formControlName="devolucionProveedorId"></mat-form-field>}<mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput maxlength="3" formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput maxlength="120" formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput maxlength="500" formControlName="motivo"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput maxlength="1000" formControlName="observaciones"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Subtotal crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="subtotalCredito"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuestoCredito"></mat-form-field></mat-card-content></mat-card>@if(aviso()){<p role="alert" data-testid="nota-proveedor-error-guardado">{{aviso()}}</p>}@if(requiereRelectura() || (esEdicion && aviso() && !actual())){<button mat-stroked-button type="button" (click)="recargar()">Volver a leer la nota</button>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando() || requiereRelectura() || (esEdicion && !actual())">Guardar</button></div></form>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.page{max-width:980px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center{text-align:center;padding:36px}header,.actions{flex-wrap:wrap}mat-form-field{min-width:0;max-width:100%}h1{min-width:0;overflow-wrap:anywhere}@media(max-width:850px){.grid{grid-template-columns:minmax(0,1fr)}}`]
 })
 export class NotaCreditoProveedorFormComponent implements OnInit {
+  private readonly alerts=inject(AppAlertService);
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -227,7 +229,7 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     return v === this.epoch && this.contexto !== null && this.contexto === this.tenant.contextoVerificado();
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     if (this.guardando() || this.cargando() || this.requiereRelectura() || !this.vigente(this.epoch)) return;
     const id = this.notaId, actual = this.actual();
     if (!this.permisos.puede('Compras', this.esEdicion ? 'Editar' : 'Crear') ||
@@ -258,8 +260,17 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     if (id === null && this.altaIncierta && this.altaIncierta !== firma) {
       this.aviso.set('Hay un envío pendiente. Restablezca los datos originales antes de reintentar.'); return;
     }
-    const version = this.epoch;
+    const version = this.epoch, previo=JSON.stringify(r);
     this.guardando.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:id===null?'Confirmar creación':'Confirmar actualización',
+      mensaje:'¿Deseas guardar el borrador de la nota de crédito de proveedor?',detalle:'No se registrará ni se aplicará crédito a una cuenta en esta acción.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||this.destroyRef.destroyed||!this.vigente(version)||id!==this.notaId||
+       !this.permisos.puede('Compras',id===null?'Crear':'Editar')||this.cargando()||this.requiereRelectura()||
+       JSON.stringify(this.form.getRawValue())!==previo||this.form.invalid||
+       (id!==null&&(!this.actual()||this.actual()?.id!==id||estadoNombre(this.actual()!.estado)!=='Borrador'))){
+      if(!this.destroyRef.destroyed&&this.vigente(version))this.guardando.set(false);
+      return;
+    }
     this.form.disable({emitEvent:false});
     this.aviso.set('');
     let recibida = false;
