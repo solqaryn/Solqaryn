@@ -149,10 +149,9 @@ async function crearDocumentoProveedorB(a:APIRequestContext,nombre:string,tag:st
  const factura=await post(a,'/facturas-proveedor',{proveedorId,ordenCompraId:orden.id,numeroFactura:tag,fechaEmisionUtc:new Date().toISOString(),moneda:'HNL',observaciones:tag,detalles:[{ordenCompraDetalleId,cantidadFacturada:4,precioUnitario:100,descuento:0,impuesto:0}]});
  if(nombre==='facturas-proveedor')return factura;
  expect([2,'Registrada']).toContain((await post(a,'/facturas-proveedor/'+factura.id+'/registrar')).estado);
- const devolucion=await post(a,'/devoluciones-proveedor',{recepcionCompraId:recepcion.id,facturaProveedorId:factura.id,motivo:tag,detalles:[{recepcionCompraDetalleId:rc.detalles[0].id,cantidad:1}]},tag+'-DEV');
- if(nombre==='devoluciones-proveedor')return devolucion;
- expect([2,'Confirmada']).toContain((await post(a,'/devoluciones-proveedor/'+devolucion.id+'/confirmar')).estado);
- return post(a,'/notas-credito-proveedor',{numeroNotaCredito:tag+'-NC',facturaProveedorId:factura.id,devolucionProveedorId:devolucion.id,fechaEmisionUtc:new Date().toISOString(),moneda:'HNL',motivo:tag,subtotalCredito:100,impuestoCredito:0,observaciones:tag});
+ if(nombre==='devoluciones-proveedor')return post(a,'/devoluciones-proveedor',{recepcionCompraId:recepcion.id,facturaProveedorId:factura.id,motivo:tag,detalles:[{recepcionCompraDetalleId:rc.detalles[0].id,cantidad:1}]},tag+'-DEV');
+ // Una nota financiera puede originarse en la factura registrada sin devolución física vinculada.
+ return post(a,'/notas-credito-proveedor',{numeroNotaCredito:tag+'-NC',facturaProveedorId:factura.id,fechaEmisionUtc:new Date().toISOString(),moneda:'HNL',motivo:tag,subtotalCredito:100,impuestoCredito:0,observaciones:tag});
 }
 for(const [index,[nombre,_alta,host,campo,edita]] of casos.entries()){
  if(!edita&&nombre!=='solicitudes-compra')continue;

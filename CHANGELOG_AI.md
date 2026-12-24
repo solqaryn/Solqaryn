@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D2B reintento exclusivo de identidad de nota proveedor
+- 51666784349: 88/88 unitarias, 13/14 Chromium aprobados; ocho descartes y cinco cambios identidad. La nota B se detuvo antes de abrir navegador por 403 de devolución física no habilitada. NotaCreditoProveedorService.ValidarDevolucionOpcionalAsync acredita que la factura registrada admite nota sin devolución vinculada; se modifica sólo el expediente sintético para ese contrato, sin habilitar operaciones físicas. Se conserva la prueba de identidad, relectura completa y cero escrituras, reintentando únicamente ese escenario. La prueba de devolución física sigue bajo su contrato previo, sin omisión ni cambio de aplicación.
+
 ## 2026-12-24 — QA UX-03D2B descarte e identidad de editores documentales
 - D2A 104/104 unitarias, 6/7 casos reales 51665458557, reintento exclusivo orden con Idempotency-Key 51666066003 + cierre SUCCESS, equivalencia aplicación sin cambios; 7/7 en conjunto. Regresión compras/recepciones 51665458471 SUCCESS.
 - Descarte en cotizaciones, pedidos, facturas/devoluciones/notas de proveedor, devoluciones/notas de cliente y solicitudes. Protege 21 rutas de edición y cambio de query en solicitudes; no intercepta consultas o salidas ya confirmadas. Conserva incertidumbre/idempotencia y contexto autorizado. 88 unitarias de 12 archivos y compilación combinada aprobadas. Prueba real preparada para 14 casos (8 descartes y 6 cambios identidad A/B), con expedientes independientes en MySQL descartable y relectura completa, sin relajar escrituras ni tocar base activa. Sólo QA.
