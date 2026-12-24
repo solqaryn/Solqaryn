@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-23 Honduras — QA vitrina visual P4, candidato
+
+- Tarjetas comerciales adaptables: foto, nombre y precio efectivo primero; rejilla con mínimo útil, hover -4 px/1.03, sombra dinámica y feedback táctil local sin capturar eventos, respeto a movimiento reducido. Sin cambio funcional de API, datos, permisos ni dependencia. [Contrato P4](docs/adr/QA_VITRINA_VISUAL_P4.md). Validación causal y LIVE pendientes.
+
 ## 2026-12-23 Honduras — QA vitrina visual P3, candidato
 
 - Carruseles públicos de categorías y productos con estado por instancia, 5 s, pausa por foco/cursor/visibilidad/movimiento reducido, variantes y ampliación preservadas. DTO resumen agrega sólo URLs acotadas y verificadas por el catálogo de la empresa, sin DDL ni permisos nuevos. Candidato pendiente de CI y LIVE. [ADR P3](docs/adr/QA_VITRINA_VISUAL_P3.md).

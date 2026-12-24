@@ -152,7 +152,7 @@
           <div class="product-grid">
             @for (producto of productosVisibles(); track producto.id) {
               @let modelo = modeloSeleccionado(producto);
-              <article class="product-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="modelo.imagenes" [galleryIdentity]="producto.id + ':' + modelo.clave" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
+              <article class="product-card" data-commercial-card appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="modelo.imagenes" [galleryIdentity]="producto.id + ':' + modelo.clave" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
                 <div class="product-media">
                   <span class="availability" [class.off]="!modelo.disponible" [class.low]="stockBajo(modelo)">
                     {{ textoDisponibilidad(modelo) }}
@@ -161,14 +161,23 @@
                     <span class="discount-badge">-{{ porcentajeAhorro(modelo) }}%</span>
                   }
                   @if (gallery.current(); as foto) {
-                    @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 720px) 92vw, (max-width: 1180px) 44vw, 280px" [alt]="producto.nombre" width="800" height="600" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
+                    @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, (max-width: 1180px) 44vw, 280px" [alt]="producto.nombre" width="800" height="600" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                   } @else {
                     <app-store-art [tipo]="producto.ilustracion || 'paquete'" />
                   }
                 </div><app-storefront-gallery-controls [label]="producto.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                 <div class="product-body">
-                  <p class="product-category">{{ producto.categoria }}</p>
                   <h2>{{ producto.nombre }}</h2>
+                  <div class="price-copy">
+                    @if (tieneOferta(modelo)) {
+                      <span><del>{{ moneda(modelo.precio) }}</del> · Ahorras {{ moneda(ahorro(modelo)) }}</span>
+                      <strong>{{ moneda(precioActual(producto, modelo)) }}</strong>
+                    } @else {
+                      <span>{{ producto.modelos.length > 1 ? 'Precio del modelo' : 'Precio' }}</span>
+                      <strong>{{ moneda(precioActual(producto, modelo)) }}</strong>
+                    }
+                  </div>
+                  <p class="product-category">{{ producto.categoria }}</p>
                   <p class="description">{{ producto.descripcion || 'Información comercial disponible.' }}</p>
 
                   @if (producto.modelos.length > 1) {
@@ -192,15 +201,6 @@
                   </div>
 
                   <div class="product-bottom">
-                    <div class="price-copy">
-                      @if (tieneOferta(modelo)) {
-                        <span><del>{{ moneda(modelo.precio) }}</del> · Ahorras {{ moneda(ahorro(modelo)) }}</span>
-                        <strong>{{ moneda(precioActual(producto, modelo)) }}</strong>
-                      } @else {
-                        <span>{{ producto.modelos.length > 1 ? 'Precio del modelo' : 'Precio' }}</span>
-                        <strong>{{ moneda(precioActual(producto, modelo)) }}</strong>
-                      }
-                    </div>
                     <div class="product-actions">
                       @if (producto.slug) {
                         <a class="button ghost" [href]="paths.producto(producto.slug)" (click)="abrirProducto($event, producto)">Ver producto</a>

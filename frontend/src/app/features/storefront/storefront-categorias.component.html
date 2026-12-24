@@ -64,7 +64,7 @@
       } @else {
         <div class="categories-grid">
           @for (categoria of categorias(); track categoria.id) {
-            <article class="category-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="categoria.imagenes || []" [galleryIdentity]="'categoria:' + categoria.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
+            <article class="category-card" data-commercial-card appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="categoria.imagenes || []" [galleryIdentity]="'categoria:' + categoria.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
               <a [href]="rutaExplorar(categoria)" [attr.aria-label]="'Explorar categoría ' + categoria.nombre">
                 <span class="category-art" aria-hidden="true"><span class="category-circle">
                   @if (gallery.current(); as foto) {
@@ -74,8 +74,8 @@
                   }
                 </span></span>
                 <span class="category-copy">
-                  <span class="category-meta">{{ textoCantidad(categoria) }}</span>
                   <strong>{{ categoria.nombre }}</strong>
+                  <span class="category-meta">{{ textoCantidad(categoria) }}</span>
                   @if (categoria.descripcion) {
                     <span class="category-description">{{ categoria.descripcion }}</span>
                   } @else {

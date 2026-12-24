@@ -1,6 +1,10 @@
 # ARCHITECTURE — Solqaryn
 
-## 2026-12-23 Honduras — Vitrina visual P3 candidata QA
+## 2026-12-23 Honduras — Vitrina visual P4 candidata QA
+
+Tarjetas públicas con rejillas fluidas y jerarquía foto/nombre/precio, interacción común acotada y feedback táctil local, sin cambio de lógica comercial, API, seguridad ni esquema. [Contrato P4](docs/adr/QA_VITRINA_VISUAL_P4.md).
+
+## 2026-12-23 Honduras — Vitrina visual P3 certificada QA
 
 Carruseles públicos de categorías y productos con estado por instancia, 5 s, pausa por foco/cursor/visibilidad/movimiento reducido, variantes y ampliación preservadas. DTO resumen agrega sólo URLs acotadas y verificadas por el catálogo de la empresa, sin DDL ni permisos nuevos. Candidato pendiente de CI y LIVE. [Contrato](docs/adr/QA_VITRINA_VISUAL_P3.md).
 

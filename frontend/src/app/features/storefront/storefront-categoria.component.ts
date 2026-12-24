@@ -1,3 +1,4 @@
+import { StorefrontCommercialPressDirective } from './storefront-commercial-press.directive';
 import { StorefrontGalleryStateDirective, publicGalleryImages } from './storefront-gallery-state.directive';
 import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
 import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
@@ -24,7 +25,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
 @Component({
   selector: 'app-storefront-categoria',
   standalone: true,
-  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontCommercialPressDirective, StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-categoria.component.html',
   styleUrl: './storefront-categoria.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

@@ -243,18 +243,18 @@
           </header>
           <div class="related-grid">
             @for (relacionado of relacionados(); track relacionado.id) {
-              <article class="related-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="fotosRelacionado(relacionado)" [galleryIdentity]="'relacionado:' + relacionado.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
+              <article class="related-card" data-commercial-card appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="fotosRelacionado(relacionado)" [galleryIdentity]="'relacionado:' + relacionado.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
                 <a class="related-media" [href]="rutaProducto(relacionado)" [attr.aria-label]="'Ver ' + relacionado.nombre">
                   @if (gallery.current(); as foto) {
-                    @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 720px) 92vw, 280px" [alt]="relacionado.nombre" width="600" height="450" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
+                    @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, 280px" [alt]="relacionado.nombre" width="600" height="450" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                   } @else {
                     <app-store-art [tipo]="relacionado.ilustracion || 'paquete'" />
                   }
                 </a><app-storefront-gallery-controls [label]="relacionado.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                 <div class="related-body">
-                  <span>{{ relacionado.categoria }}</span>
                   <h3><a [href]="rutaProducto(relacionado)">{{ relacionado.nombre }}</a></h3>
                   <strong>{{ moneda(precioRelacionado(relacionado)) }}</strong>
+                  <span>{{ relacionado.categoria }}</span>
                   <a class="button ghost" [href]="rutaProducto(relacionado)">Ver producto</a>
                 </div>
               </article>

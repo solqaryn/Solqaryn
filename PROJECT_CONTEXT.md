@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+QA vitrina visual P4 candidato: tarjetas adaptables, jerarquía foto/nombre/precio, hover y respuesta táctil; [contrato](docs/adr/QA_VITRINA_VISUAL_P4.md). P3 visual certificado en QA: [acta](docs/evidencias/QA_VITRINA_VISUAL_P3_VALIDACION_2026-12-23.md). Validaciones P4 y LIVE pendientes.
+
 QA P6 certificado: búsqueda empresarial publicada, principal canónica y enlaces compartibles; [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
 
 QA P5 certificado funcionalmente: acceso por dirección sin selector, identificación inequívoca y rol vigente. [ADR P5](docs/adr/QA_TIENDA_DIRECCION_P5.md), [acta](docs/evidencias/QA_TIENDA_DIRECCION_P5_CIERRE_2026-12-23.md).

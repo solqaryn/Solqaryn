@@ -1,3 +1,4 @@
+import { StorefrontCommercialPressDirective } from './storefront-commercial-press.directive';
 import { StorefrontGalleryStateDirective } from './storefront-gallery-state.directive';
 import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
 import { StorefrontGalleryControlsComponent } from './storefront-gallery-controls.component';
@@ -46,7 +47,7 @@ const RETORNO_CATALOGO_STORAGE = 'storefront:retorno-catalogo:v1';
 @Component({
   selector: 'app-storefront-productos',
   standalone: true,
-  imports: [StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, StorefrontCatalogFooterComponent, StorefrontPreviewComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontCommercialPressDirective, StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, StorefrontCatalogFooterComponent, StorefrontPreviewComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-productos.component.html',
   styleUrl: './storefront-productos.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

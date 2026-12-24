@@ -730,3 +730,45 @@ h3,
 @media (prefers-reduced-motion: reduce) {
   [data-gallery-multiple="true"] .gallery-frame { animation: none; }
 }
+
+/* Vitrina P4: transforma la tarjeta, nunca la imagen dentro de su marco. */
+[data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card) {
+  position: relative;
+  min-inline-size: 0;
+  transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease;
+  --commercial-hover-shadow: 0 8px 20px color-mix(in srgb, var(--color-heading) 18%, transparent);
+}
+[data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card):focus-within {
+  border-color: var(--color-primary);
+  box-shadow: var(--commercial-hover-shadow);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card):hover {
+    transform: translateY(-4px) scale(1.03);
+    box-shadow: var(--commercial-hover-shadow);
+    border-color: var(--color-primary);
+    z-index: 2;
+  }
+}
+[data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card)[data-commercial-pressed="true"] {
+  transform: scale(.985);
+  box-shadow: var(--commercial-hover-shadow);
+  border-color: var(--color-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card), [data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card):hover, [data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card):active, [data-commercial-card]:is(.hero, .category-gallery, .category-card, .category-product-card, .product-card, .related-card)[data-commercial-pressed="true"] {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* P4 relacionados: ámbito comercial explícito, sin aumentar el presupuesto de la ficha. */
+[data-commercial-card].related-card { min-width:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--store-line);border-radius:calc(var(--radius)*.9);background:var(--color-surface);box-shadow:var(--shadow-card) }
+[data-commercial-card].related-card .related-media { padding:8px;display:grid;place-items:center;background:linear-gradient(145deg,var(--store-soft),var(--color-surface)) }
+[data-commercial-card].related-card .related-media img { width:100%;height:auto;aspect-ratio:4/3;object-fit:contain }
+[data-commercial-card].related-card .related-media app-store-art { width:min(80%,150px) }
+[data-commercial-card].related-card .related-body { min-width:0;padding:8px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere;flex:1 }
+[data-commercial-card].related-card .related-body>span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--color-primary);font-size:.56rem;font-weight:800;text-transform:uppercase }
+[data-commercial-card].related-card .related-body h3 { margin:0;font-size:.9rem;line-height:1.3 }
+[data-commercial-card].related-card .related-body strong { font-size:1rem;color:var(--color-heading) }
+[data-commercial-card].related-card .related-body .button { margin-top:auto;min-width:0;padding-inline:6px;text-align:center }

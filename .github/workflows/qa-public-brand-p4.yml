@@ -1,0 +1,56 @@
+name: QA - Vitrina pública P4 tarjetas adaptables
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-brand-p4.yml']
+permissions:
+  contents: read
+jobs:
+  public:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '40fde465b322c57aa93b727b5cc7e5392068a298'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '40fde465b322c57aa93b727b5cc7e5392068a298'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm audit --audit-level=moderate
+          node --test public-qa/test/*.test.js
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/brand-cards-p4-browser.cjs
+          node public-qa/test/brand-carousel-p3-browser.cjs
+          node public-qa/test/brand-circle-p2-browser.cjs
+          node public-qa/test/brand-home-browser.cjs
+          node public-qa/test/public-browser.cjs
+          node public-qa/test/public-journey-browser.cjs
+          node public-qa/test/p6-directory-browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-brand-p4-public-package
+          path: frontend/dist/public-qa-deployment
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-brand-p4-browser-evidence
+          path: |
+            frontend/test-results/brand-cards-p4
+            frontend/test-results/brand-carousel-p3
+            frontend/test-results/brand-circle-p2
+          retention-days: 14

@@ -137,10 +137,10 @@
               @for (producto of productosCategoria(); track producto.id) {
                 @let modelo = modeloVisible(producto);
 
-                <article class="category-product-card" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="modelo.imagenes" [galleryIdentity]="producto.id + ':' + modelo.clave" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
+                <article class="category-product-card" data-commercial-card appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="modelo.imagenes" [galleryIdentity]="producto.id + ':' + modelo.clave" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)">
                   <a class="category-product-media" [href]="rutaProducto(producto)" [attr.aria-label]="'Ver ' + producto.nombre">
                     @if (gallery.current(); as imagen) {
-                      @for (frame of [imagen]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 720px) 92vw, 300px" [alt]="producto.nombre" width="640" height="480" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
+                      @for (frame of [imagen]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, 300px" [alt]="producto.nombre" width="640" height="480" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                     } @else {
                       <app-store-art [tipo]="producto.ilustracion || 'paquete'" />
                     }
@@ -149,11 +149,11 @@
                     </span>
                   </a><app-storefront-gallery-controls [label]="producto.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                   <div class="category-product-body">
-                    <small>{{ producto.marca || producto.categoria }}</small>
                     <h3>{{ producto.nombre }}</h3>
+                    <strong class="category-product-price">{{ moneda(precioProducto(producto)) }}</strong>
+                    <small>{{ producto.marca || producto.categoria }}</small>
                     <p>{{ producto.descripcion || 'Información comercial disponible.' }}</p>
                     <div class="category-product-footer">
-                      <strong>{{ moneda(precioProducto(producto)) }}</strong>
                       <a class="button ghost" [href]="rutaProducto(producto)">Ver producto</a>
                     </div>
                   </div>

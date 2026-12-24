@@ -15,12 +15,12 @@
 .section-head h2 { margin-top: 5px; font-size: 1.05rem; line-height: 1.3; letter-spacing: -.025em; }
 .section-head > .text-link { flex: 0 1 auto; max-width: 42%; text-align: right; line-height: 1.35; }
 
-.category-grid { grid-template-columns: repeat(2, minmax(0, calc(37.5% - 3.375px))); gap: 9px; }
+.category-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(135px, calc((100% - 10px) / 2))), 1fr)); gap: 10px; }
 .category-card, .category-skeleton { min-height: 112px; }
 .category-card { padding: 6px 7px 9px; }
-.category-art, .category-skeleton span { inline-size: min(100%, 58px); }
-.category-copy strong { font-size: .64rem; }
-.category-copy small { font-size: .54rem; }
+.category-art, .category-skeleton span { inline-size: min(100%, 86px); }
+.category-copy strong { font-size: .77rem; }
+.category-copy small { font-size: .66rem; }
 .category-card > app-store-icon { display: none; }
 
 
@@ -36,7 +36,7 @@
 @media (min-width: 381px) {
   .container { width: calc(100% - 28px); }
   .category-card, .category-skeleton { min-height: 124px; }
-  .category-art, .category-skeleton span { inline-size: min(100%, 66px); }
+  .category-art, .category-skeleton span { inline-size: min(100%, 98px); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .footer-grid > div:first-child { grid-column: 1 / -1; }
 }
@@ -54,12 +54,12 @@
 
   .section-head { align-items: end; }
   .section-head h2 { font-size: 1.55rem; }
-  .category-grid { grid-template-columns: repeat(3, minmax(0, calc(25% - 7px))); gap: 14px; }
+  .category-grid { grid-template-columns: repeat(2, minmax(0, 200px)); gap: 14px; }
   .category-card, .category-skeleton { min-height: 142px; }
   .category-card { padding: 9px 10px 10px; }
-  .category-art, .category-skeleton span { inline-size: min(100%, 79px); }
-  .category-copy strong { font-size: .73rem; }
-  .category-copy small { font-size: .59rem; }
+  .category-art, .category-skeleton span { inline-size: min(100%, 110px); }
+  .category-copy strong { font-size: .85rem; }
+  .category-copy small { font-size: .7rem; }
   .category-card > app-store-icon { display: initial; }
 
 
@@ -79,7 +79,7 @@
 
 @media (min-width: 1121px) {
   .container { width: min(1320px, calc(100% - 64px)); }
-  .category-grid { grid-template-columns: repeat(6, minmax(0, calc(12.5% - 8.75px))); }
+  .category-grid { grid-template-columns: repeat(2, minmax(0, 200px)); }
 }
 
 /* Altura mínima vertical, nunca altura impuesta: título, descripción y precio caben completos. */
@@ -95,3 +95,7 @@
   .hero { max-width: 960px; padding: 20px 32px; }
   .hero-visual { inline-size: min(100%, 280px); }
 }
+
+@media (min-width: 601px) and (hover: hover) and (pointer: fine) { .category-grid { grid-template-columns: repeat(3, minmax(0, 200px)); } }
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) { .category-grid { grid-template-columns: repeat(4, minmax(0, 200px)); } }
+@media (min-width: 1121px) and (hover: hover) and (pointer: fine) { .category-grid { grid-template-columns: repeat(6, minmax(0, 200px)); } }
