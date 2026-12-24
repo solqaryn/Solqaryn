@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-03B2, restauración de foco tras descarte (revalidación)
+
+- El primer ensayo real 51644363039 aprobó seis descartes, pero el foco del botón de entrada de Compra no se restauró al cerrar el editor. Material intentaba enfocar antes de liberar el candado del listado. No se elimina ni relaja la aserción de foco.
+- Reutiliza el restaurador de foco de alertas en los editores compartidos; tras cerrar sin guardar, libera el bloqueo y restaura solamente el origen conectado de la misma superficie con empresa y permiso vigentes, sin robar foco ante otra interacción. Pruebas: 36 unitarias, 4/4 regresiones Chromium simuladas de Compra/Venta con foco explícito y cero escrituras. Se repite exclusivamente el ensayo dirigido real B2 para cubrir todas las familias. Sin despliegue ni cambios de base.
+
 ## 2026-12-24 Honduras — QA UX-03B2, descarte institucional de borradores (candidato)
 
 - UX-03B1 acreditó 45 rechazos y 15 aperturas en Chromium con API/MySQL descartable, edición y consulta (51643512036). 24 unitarias y 10 regresiones visuales locales.

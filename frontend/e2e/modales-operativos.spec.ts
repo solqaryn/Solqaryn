@@ -58,6 +58,7 @@ for (const modulo of ['ventas', 'compras'] as const) {
       await alerta.getByRole('button',{name:'Descartar cambios',exact:true}).click();
       expect(escrituras).toBe(0);
       await expect(form).toHaveCount(0);
+      await expect(page.getByRole('button',{name:'Nueva '+nombre,exact:true})).toBeFocused();
       await tabla.getByRole('button', {name:'Editar ' + numero,exact:true}).click();
       await expect(alerta.getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
       expect(escrituras).toBe(0);
@@ -68,6 +69,7 @@ for (const modulo of ['ventas', 'compras'] as const) {
       await alerta.getByRole('button',{name:'Descartar cambios',exact:true}).click();
       expect(escrituras).toBe(0);
       await expect(form).toHaveCount(0);
+      await expect(tabla.getByRole('button',{name:'Editar '+numero,exact:true})).toBeFocused();
       await tabla.getByRole('button', {name:'Ver ' + numero,exact:true}).click();
       const detalle = page.locator('.solqaryn-modal--xl');
       await expect(detalle.getByRole('heading', {name:'Detalle de ' + nombre + ' ' + numero,exact:true})).toBeVisible();

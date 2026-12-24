@@ -121,6 +121,27 @@ describe('Acciones institucionales', () => {
     contexto={empresaId:9};resolver(EditorPrueba);expect(await op).toBe(false);expect(abrirModal).not.toHaveBeenCalled();
   });
 
+  it('restaura al cerrar sin guardar cuando el botón se reactiva tras liberar el bloqueo',async()=>{
+    const c=control();
+    const boton=document.createElement('button');document.body.append(boton);boton.focus();
+    abrirModal.mockImplementationOnce(()=>{boton.disabled=true;return{afterClosed:()=>resultadoModal}});
+    const op=c.abrir(async()=>EditorPrueba,'m','Crear');
+    await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(1));
+    resultadoModal.next(false);await op;boton.disabled=false;
+    await new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+    expect(document.activeElement).toBe(boton);boton.remove();
+  });
+  it('no restaura el foco de un editor de la empresa anterior tras el cierre',async()=>{
+    const c=control();
+    const boton=document.createElement('button'),otro=document.createElement('button');document.body.append(boton,otro);boton.focus();
+    abrirModal.mockImplementationOnce(()=>{boton.disabled=true;return{afterClosed:()=>resultadoModal}});
+    const op=c.abrir(async()=>EditorPrueba,'m','Crear');
+    await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(1));
+    resultadoModal.next(false);await op;contexto={empresaId:9};boton.disabled=false;otro.focus();
+    await new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+    expect(document.activeElement).toBe(otro);boton.remove();otro.remove();
+  });
+
 });
 
 describe('Descarte de editores institucionales',()=>{

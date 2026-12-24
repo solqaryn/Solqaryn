@@ -1,4 +1,6 @@
 import { DestroyRef, Injector, Type, effect, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { restaurarFocoInstitucional } from './foco-institucional';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
@@ -49,6 +51,10 @@ export function crearAccionesInstitucionales(modulo: string) {
     const inicial = contexto();
     if (!inicial || !autorizado(accion) || pendiente()) return false;
     if (accion !== 'Crear' && (!Number.isInteger(id) || (id ?? 0) <= 0)) return false;
+    const documento = injector.get(DOCUMENT);
+    const origen = documento.activeElement;
+    const contenedor = origen?.closest('mat-dialog-container') ?? null;
+    let abierto = false, guardado = false;
     pendiente.set(true);
     try {
       // Las consultas nunca requieren confirmación. La apertura de un editor
@@ -62,15 +68,21 @@ export function crearAccionesInstitucionales(modulo: string) {
       }
       const componente = await cargar();
       if (inicial !== contexto() || !autorizado(accion)) return false;
-      const resultado = await firstValueFrom(injector.get(MatDialog).open(
-        componente, modalInstitucional(tamano, { data: { id }, ariaLabel: accion + ' registro' })
-      ).afterClosed());
-      return resultado === true && autorizado(accion) && inicial === contexto();
+      const ref = injector.get(MatDialog).open(componente, modalInstitucional(tamano, { data: { id }, ariaLabel: accion + ' registro' }));
+      abierto = true;
+      guardado = await firstValueFrom(ref.afterClosed(), { defaultValue: false }) === true;
+      return guardado && autorizado(accion) && inicial === contexto();
     } catch {
       if (!destroyRef.destroyed) injector.get(MatSnackBar).open('No se pudo abrir el registro.', 'Cerrar', { duration: 5000 });
       return false;
     } finally {
       pendiente.set(false);
+      // Material puede intentar enfocar mientras el botón del listado aún
+      // está deshabilitado. Restaurar solo al cancelar/cerrar sin escritura,
+      // mientras se mantiene la empresa y permiso del origen.
+      if (abierto && !guardado && origen instanceof HTMLElement && autorizado(accion) && inicial === contexto())
+        restaurarFocoInstitucional(documento, origen, contenedor, () =>
+          !pendiente() && autorizado(accion) && inicial === contexto());
     }
   }
 

@@ -204,7 +204,7 @@ jobs:
         working-directory: frontend
         run: |
           set -euo pipefail
-          ./node_modules/.bin/ng test --watch=false --no-progress --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/shared/modal-institucional/confirmacion-institucional.spec.ts
+          ./node_modules/.bin/ng test --watch=false --no-progress --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/shared/modal-institucional/confirmacion-institucional.spec.ts --include=src/app/shared/alerts/app-alert.service.spec.ts
       - name: Confirmación real con Chromium y API local
         id: scenarios
         timeout-minutes: 15

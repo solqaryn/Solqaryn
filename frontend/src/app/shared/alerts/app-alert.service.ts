@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
+import { restaurarFocoInstitucional } from '../modal-institucional/foco-institucional';
 import { modalInstitucional } from '../modal-institucional/modal-institucional';
 
 export type AppAlertKind = 'info' | 'success' | 'warning' | 'error' | 'confirm';
@@ -281,39 +282,9 @@ export class AppAlertService {
     // Retry focus only on rejection, only on the same surviving surface,
     // and never steal focus after a new user interaction.
     if (resultado !== true && !(typeof resultado === 'string' && resultado.trim()) && origen instanceof HTMLElement) {
-      this.restaurarFocoRechazado(origen, contenedor);
+      restaurarFocoInstitucional(this.document, origen, contenedor);
     }
     return resultado;
-  }
-
-  private restaurarFocoRechazado(origen: HTMLElement, contenedor: Element | null): void {
-    const vista = this.document.defaultView;
-    if (!vista || origen === this.document.body || origen === this.document.documentElement) return;
-    let detenido = false;
-    const terminar = () => {
-      detenido = true;
-      this.document.removeEventListener('pointerdown', terminar, true);
-      this.document.removeEventListener('keydown', terminar, true);
-    };
-    this.document.addEventListener('pointerdown', terminar, true);
-    this.document.addEventListener('keydown', terminar, true);
-    const intentar = (intento: number) => {
-      if (detenido) return;
-      const modales = this.document.querySelectorAll('mat-dialog-container');
-      const actual = modales.length ? modales[modales.length - 1] : null;
-      if (!origen.isConnected || actual !== contenedor || origen.closest('[inert]') || intento >= 10) {
-        terminar(); return;
-      }
-      if (origen.matches(':disabled,[aria-disabled="true"]')) {
-        vista.requestAnimationFrame(() => intentar(intento + 1));
-        return;
-      }
-      if (this.document.activeElement !== origen) origen.focus({ preventScroll: true });
-      terminar();
-    };
-    // Two frames give the calling async continuation and Angular rendering a turn
-    // to restore the button without introducing a long user-visible delay.
-    vista.requestAnimationFrame(() => vista.requestAnimationFrame(() => intentar(0)));
   }
 
   async confirmar(data: AppAlertData): Promise<boolean> {
