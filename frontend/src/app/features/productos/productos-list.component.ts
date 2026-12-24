@@ -1,6 +1,8 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, inject, DestroyRef, effect } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
+import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -47,6 +49,7 @@ type EstadoProductoFiltro = 'todos' | 'activos' | 'inactivos' | 'agotados' | 'di
 })
 export class ProductosListComponent implements OnInit, OnDestroy {
   private readonly tenant = inject(TenantContextService);
+  private readonly documento = inject(DOCUMENT);
   private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly modalDestroyRef = inject(DestroyRef);
   private readonly modalPendiente = signal(false);
@@ -162,26 +165,45 @@ export class ProductosListComponent implements OnInit, OnDestroy {
           !this.productos().some(p => p.id === id)))) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
+    const fila = modo === 'crear' ? null : this.productos().find(p => p.id === id);
+    const vigente = () => this.vigente(permiso) && contexto === this.tenant.contextoVerificado() &&
+      (modo === 'crear' || !!fila && this.productos().includes(fila) && !this.loading() && !this.errorMessage());
+    const origen = this.documento.activeElement;
+    const contenedor = origen?.closest('mat-dialog-container') ?? null;
+    let abierto = false, guardado = false;
     this.modalPendiente.set(true);
     try {
+      if (modo !== 'ver') {
+        const data = datosConfirmacionInstitucional(modo === 'crear' ? 'abrirAlta' : 'editar',
+          modo === 'variantes' ? 'Variantes y existencias' : 'Producto',
+          'Se abrirá el formulario en la empresa activa. Todavía no se guardará ningún cambio.');
+        if (await this.alerts.confirmar(data) !== true || !vigente()) return;
+      }
       if (modo === 'ver') {
         const { ProductoDetailComponent } = await import('./producto-detail.component');
-        if (!this.vigente(permiso) || contexto !== this.tenant.contextoVerificado()) return;
+        if (!vigente()) return;
+        abierto = true;
         await firstValueFrom(this.dialog.open(ProductoDetailComponent, modalInstitucional('xl', { data: { id }, ariaLabel: 'Detalle de producto' })).afterClosed());
         if (!this.modalDestroyRef.destroyed && contexto === this.tenant.contextoVerificado()) this.cargar();
       } else if (modo === 'variantes') {
         const { ProductoVariantesComponent } = await import('./producto-variantes.component');
-        if (!this.vigente(permiso) || contexto !== this.tenant.contextoVerificado()) return;
-        const guardado = await firstValueFrom(this.dialog.open(ProductoVariantesComponent, modalInstitucional('xl', { data: { id }, ariaLabel: 'Variantes y existencias' })).afterClosed());
+        if (!vigente()) return;
+        abierto = true;
+        guardado = await firstValueFrom(this.dialog.open(ProductoVariantesComponent, modalInstitucional('xl', { data: { id }, ariaLabel: 'Variantes y existencias' })).afterClosed()) === true;
         if (guardado === true && !this.modalDestroyRef.destroyed && contexto === this.tenant.contextoVerificado()) this.cargar();
       } else {
         const { ProductoFormComponent } = await import('./producto-form.component');
-        if (!this.vigente(permiso) || contexto !== this.tenant.contextoVerificado()) return;
-        const guardado = await firstValueFrom(this.dialog.open(ProductoFormComponent, modalInstitucional('xl', { data: { id }, ariaLabel: modo === 'crear' ? 'Nuevo producto' : 'Editar producto' })).afterClosed());
+        if (!vigente()) return;
+        abierto = true;
+        guardado = await firstValueFrom(this.dialog.open(ProductoFormComponent, modalInstitucional('xl', { data: { id }, ariaLabel: modo === 'crear' ? 'Nuevo producto' : 'Editar producto' })).afterClosed()) === true;
         if (guardado === true && this.vigente(permiso)) this.cargar();
       }
     } catch { if (this.vigente()) this.modalSnackBar.open('No se pudo abrir el producto.', 'Cerrar', { duration: 5000 }); }
-    finally { this.modalPendiente.set(false); }
+    finally {
+      this.modalPendiente.set(false);
+      if (abierto && !guardado && origen instanceof HTMLElement && vigente())
+        restaurarFocoInstitucional(this.documento, origen, contenedor, () => !this.accionesOcupadas() && vigente());
+    }
   }
 
   ngOnInit(): void {

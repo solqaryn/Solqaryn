@@ -169,4 +169,25 @@ describe('QA-UI-01: estados de consulta de productos y filtros', () => {
     expect(component.modelos().map(m => m.id)).toEqual([3]);
     expect(catalogos.getAll).toHaveBeenLastCalledWith('Modelo', '', 2);
   });
+
+  it('no abre alta ni edición con rechazo o cambio de empresa; Ver no confirma',async()=>{
+    component.cargar();
+    alertas.confirmar.mockResolvedValueOnce(false);
+    await component.abrirProducto('crear');
+    expect(dialog.open).not.toHaveBeenCalled();
+    let aceptar!:(v:boolean)=>void;
+    alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const op=component.abrirProducto('editar',1);
+    contexto.set({empresaId:2});aceptar(true);await op;
+    expect(dialog.open).not.toHaveBeenCalled();
+  });
+  it('mantiene la consulta de detalle directa y bloquea apertura concurrente',async()=>{
+    component.cargar();const cerrado=new Subject<boolean>();
+    dialog.open.mockReturnValueOnce({afterClosed:()=>cerrado.asObservable()});
+    const op=component.abrirProducto('ver',1);
+    await component.abrirProducto('crear');
+    await vi.waitFor(()=>expect(dialog.open).toHaveBeenCalledTimes(1));
+    expect(alertas.confirmar).not.toHaveBeenCalled();
+    cerrado.next(false);cerrado.complete();await op;
+  });
 });

@@ -202,19 +202,19 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(c.puedeEditar()).toBe(false);
   });
 
-  function abrirAlta() {
+  async function abrirAlta() {
     const cerrado = new Subject<boolean>();
     const ref = {afterClosed: () => cerrado.asObservable(), close: vi.fn()};
     dialog.open.mockReturnValueOnce(ref);
     Object.defineProperty(c, 'crearUsuarioModal', {value: {}, configurable: true});
-    c.abrirCreacion();
+    await c.abrirCreacion();
     c.form.setValue({nombreUsuario:'fixture.new',nombreCompleto:'Cuenta  Nueva',
       password:'Aa1234567!',rolId:2});
     return {ref,cerrado};
   }
 
   it('confirma el alta solo con la identidad, rol y estado esperados', async () => {
-    const {ref} = abrirAlta();
+    const {ref} = await abrirAlta();
     api.create.mockReturnValueOnce(of(respuestaAlta()));
     await c.crear();
     expect(api.create).toHaveBeenCalledWith({nombreUsuario:'fixture.new',nombreCompleto:'Cuenta Nueva',
@@ -230,7 +230,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     respuestaAlta({...creado,id:0}),
     respuestaAlta({...creado,activo:false})
   ])('no confirma un alta con respuesta incompatible', async respuesta => {
-    const {ref} = abrirAlta();
+    const {ref} = await abrirAlta();
     api.create.mockReturnValueOnce(of(respuesta));
     const antes = api.getPaged.mock.calls.length;
     await c.crear();
@@ -244,7 +244,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('reconcilia una respuesta vacia sin reenviar el alta', async () => {
-    const {ref} = abrirAlta();
+    const {ref} = await abrirAlta();
     api.create.mockReturnValueOnce(EMPTY);
     await c.crear();
     expect(ref.close).not.toHaveBeenCalled();
@@ -255,7 +255,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('no envia el alta si se pierde autoridad administrativa durante confirmacion', async () => {
-    abrirAlta();
+    await abrirAlta();
     let confirmar!: (valor: boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar = r));
     const pendiente = c.crear();
@@ -267,14 +267,14 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('descarta una respuesta de un modal de alta cerrado', async () => {
-    const anterior = abrirAlta();
+    const anterior = await abrirAlta();
     const tarde = new Subject<ApiResponse<Usuario>>();
     api.create.mockReturnValueOnce(tarde);
     await c.crear();
     expect(c.saving()).toBe(true);
     anterior.cerrado.next(false);
     anterior.cerrado.complete();
-    const nuevo = abrirAlta();
+    const nuevo = await abrirAlta();
     tarde.next(respuestaAlta());
     tarde.complete();
     expect(nuevo.ref.close).not.toHaveBeenCalled();
@@ -284,7 +284,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
 
-  function abrirMembresia(m: UsuarioEmpresa = membresia) {
+  async function abrirMembresia(m: UsuarioEmpresa = membresia) {
     const cerrado = new Subject<boolean>();
     const ref = {afterClosed: () => cerrado.asObservable(), close: vi.fn()};
     dialog.open.mockReturnValueOnce(ref);
@@ -293,12 +293,12 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     const objetivo = {...row(8),activo:m.activa};
     api.getPaged.mockReturnValue(of(page([row(7),objetivo])));
     c.cargar();
-    c.abrirGestionEmpresas(objetivo);
+    await c.abrirGestionEmpresas(objetivo);
     return {ref,cerrado};
   }
 
   it('restaura solo la membresia inactiva de la empresa autorizada con rol vigente', async () => {
-    abrirMembresia();
+    await abrirMembresia();
     expect(c.empresasRestaurables()).toEqual([propia]);
     c.empresaForm.setValue({empresaId:1,rolId:3});
     const restaurada = {...membresia,rolId:3,activa:true};
@@ -312,7 +312,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('no solicita una membresia ajena ni un rol ausente del catalogo', async () => {
-    abrirMembresia();
+    await abrirMembresia();
     expect(c.empresas()).toEqual([propia]);
     c.empresaForm.setValue({empresaId:2,rolId:3});
     await c.asignarEmpresa();
@@ -322,7 +322,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('no restaura mediante alta una membresia que ya esta activa', async () => {
-    abrirMembresia({...membresia,activa:true});
+    await abrirMembresia({...membresia,activa:true});
     c.empresaForm.setValue({empresaId:1,rolId:3});
     await c.asignarEmpresa();
     expect(c.empresasRestaurables()).toEqual([]);
@@ -330,7 +330,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('no confirma un cambio de rol con una respuesta de otro usuario', async () => {
-    abrirMembresia();
+    await abrirMembresia();
     api.cambiarRolEmpresa.mockReturnValueOnce(of(respuestaMembresia({...membresia,usuarioId:99,rolId:3})));
     const evento = {value:3,source:{value:3}} as unknown as MatSelectChange;
     const antes = api.getEmpresas.mock.calls.length;
@@ -342,7 +342,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('reconsulta una mutacion de estado sin respuesta y no anuncia exito', async () => {
-    abrirMembresia();
+    await abrirMembresia();
     api.cambiarEstadoEmpresa.mockReturnValueOnce(EMPTY);
     const antes = api.getEmpresas.mock.calls.length;
     await c.toggleMembresia(membresia);
@@ -353,7 +353,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('no escribe si se revoca la autoridad de membresia durante la confirmacion', async () => {
-    abrirMembresia();
+    await abrirMembresia();
     let confirmar!: (valor:boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar=r));
     const pendiente = c.toggleMembresia(membresia);
@@ -365,12 +365,12 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
   it('ignora la respuesta de una gestion cerrada sin modificar el nuevo dialogo', async () => {
-    const anterior = abrirMembresia();
+    const anterior = await abrirMembresia();
     const tarde = new Subject<ApiResponse<UsuarioEmpresa>>();
     api.cambiarEstadoEmpresa.mockReturnValueOnce(tarde);
     await c.toggleMembresia(membresia);
     anterior.cerrado.next(false); anterior.cerrado.complete();
-    const nuevo = abrirMembresia();
+    const nuevo = await abrirMembresia();
     const antes = api.getEmpresas.mock.calls.length;
     tarde.next(respuestaMembresia({...membresia,activa:true})); tarde.complete();
     expect(nuevo.ref.close).not.toHaveBeenCalled();
@@ -460,4 +460,22 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(c.cambiandoEstado()).toBe(false);
   });
 
+
+  it('exige confirmación antes de abrir el alta, preserva el borrador al rechazar el descarte',async()=>{
+    Object.defineProperty(c,'crearUsuarioModal',{value:{},configurable:true});
+    alertas.confirmar.mockResolvedValueOnce(false);
+    await c.abrirCreacion();expect(dialog.open).not.toHaveBeenCalled();
+    const {ref}=await abrirAlta();alertas.confirmar.mockResolvedValueOnce(false);
+    await c.cancelarCreacion();expect(ref.close).not.toHaveBeenCalled();
+    expect(c.form.controls.nombreUsuario.value).toBe('fixture.new');
+    expect(api.create).not.toHaveBeenCalled();
+    await c.cancelarCreacion();expect(ref.close).toHaveBeenCalledTimes(1);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+  it('no consulta membresías cuando se rechaza abrir la gestión',async()=>{
+    Object.defineProperty(c,'gestionEmpresasModal',{value:{},configurable:true});
+    alertas.confirmar.mockResolvedValueOnce(false);
+    await c.abrirGestionEmpresas(c.usuarios().find(u=>u.id===8)!);
+    expect(dialog.open).not.toHaveBeenCalled();expect(api.getEmpresas).not.toHaveBeenCalled();
+  });
 });

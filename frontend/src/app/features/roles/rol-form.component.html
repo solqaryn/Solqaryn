@@ -40,7 +40,7 @@
 
   @if (!modalRef) {
   <div class="form-actions">
-    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">
+    <button mat-flat-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">
       {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
     <a routerLink="/roles" mat-button>Cancelar</a>
@@ -50,8 +50,8 @@
 </div>
 @if (modalRef) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="rol-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-button type="button" [disabled]="saving() || editorDescarte.pendiente()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-flat-button color="primary" type="submit" form="rol-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

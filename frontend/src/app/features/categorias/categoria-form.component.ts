@@ -1,3 +1,4 @@
+import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, OnInit, OnDestroy, DestroyRef, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -38,7 +39,14 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   private readonly modalData = inject<{ id?: number }>(MAT_DIALOG_DATA, { optional: true });
   private readonly alerts = inject(AppAlertService);
   private readonly contextoModal = this.tenant.contextoVerificado();
-  cancelarModal(): void { if (!this.saving()) this.modalRef?.close(false); }
+  readonly editorDescarte = crearEditorInstitucional('Categorias');
+  async cancelarModal(): Promise<void> {
+    if (this.saving() || this.preparando() || this.editorDescarte.pendiente()) return;
+    const snapshot = () => JSON.stringify([this.categoriaId,this.isEdit(),this.form.getRawValue(),this.version,this.galeriaModificada,this.imagenes().map(x=>[x.id,x.url])]);
+    const previo = snapshot();
+    await this.editorDescarte.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => !(this.saving() || this.preparando()) && snapshot() === previo);
+  }
   private readonly destroyRef = inject(DestroyRef);
   private empresaId: number | null = null;
   private destruido = false;
@@ -259,6 +267,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   }
 
   async submit(): Promise<void> {
+    if (this.editorDescarte.pendiente()) return;
     if (this.form.invalid || this.form.disabled || this.loading() || this.galeriaCargando() || this.saving() || this.preparando() || !this.contextoValido()) return;
     this.saving.set(true);
     const contexto = this.tenant.contextoVerificado();

@@ -1,3 +1,4 @@
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
@@ -54,6 +55,7 @@ interface MutacionUsuario {
 export class UsuariosComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly acciones = crearAccionesInstitucionales('Usuarios');
+  readonly confirmacionPendiente = this.acciones.pendiente;
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   @ViewChild('crearUsuarioModal') private crearUsuarioModal?: TemplateRef<unknown>;
@@ -99,9 +101,19 @@ export class UsuariosComponent implements OnInit {
     this.cargar();
   }
 
-  abrirCreacion(): void {
+  async abrirCreacion(): Promise<void> {
     const contexto = this.acciones.contexto();
-    if (!this.crearUsuarioModal || this.crearRef || !this.puedeCrear() || !this.puedeVerRoles() || !this.acciones.vigente(contexto, 'Crear')) return;
+    const vigente = () => !!this.crearUsuarioModal && !this.crearRef && !this.empresasRef &&
+      !this.cambiandoEstado() && this.puedeCrear() && this.puedeVerRoles() &&
+      this.acciones.vigente(contexto, 'Ver') && this.acciones.vigente(contexto, 'Crear');
+    if (!vigente() || this.confirmacionPendiente()) return;
+    await this.acciones.ejecutarConfirmada('Crear',
+      datosConfirmacionInstitucional('abrirAlta','Usuario','Se abrirá un formulario nuevo. Todavía no se creará ninguna cuenta.'),
+      async () => this.abrirCreacionConfirmada(contexto), vigente);
+  }
+
+  private abrirCreacionConfirmada(contexto: TenantContextoVerificado | null): void {
+    if (!this.crearUsuarioModal) return;
     this.contextoEditor = contexto;
     if (this.roles().length === 0) this.cargarRoles();
     this.form.reset();
@@ -122,7 +134,18 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  cancelarCreacion(): void { if (!this.saving()) this.crearRef?.close(); }
+  async cancelarCreacion(): Promise<void> {
+    const ref = this.crearRef, contexto = this.contextoEditor;
+    if (!ref || this.saving() || this.confirmacionPendiente()) return;
+    if (!this.puedeCrear() || !this.acciones.vigente(contexto,'Crear')) { ref.close(); return; }
+    const anterior = this.form.getRawValue();
+    await this.acciones.ejecutarConfirmada('Crear',
+      datosConfirmacionInstitucional('cancelar','Nuevo usuario','Se descartarán los datos sin guardar. No se creará ninguna cuenta.'),
+      async () => ref.close(),
+      () => !this.saving() && this.crearRef === ref && this.contextoEditor === contexto &&
+        this.puedeCrear() && this.puedeVerRoles() && this.acciones.vigente(contexto,'Ver') &&
+        Object.entries(anterior).every(([clave,valor]) => this.form.getRawValue()[clave as keyof typeof anterior] === valor));
+  }
 
   async abrirUsuario(id: number, modo: 'Ver' | 'Editar'): Promise<void> {
     if (!this.datosVigentes() || !this.usuarios().some(u => u.id === id)) return;
@@ -351,9 +374,18 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  abrirGestionEmpresas(usuario: Usuario): void {
+  async abrirGestionEmpresas(usuario: Usuario): Promise<void> {
     const contexto = this.acciones.contexto();
-    if (!this.filaVigente(usuario) || !this.gestionEmpresasModal || this.empresasRef || !this.puedeGestionarEmpresas() || !this.acciones.vigente(contexto, 'AsignarRol')) return;
+    const vigente = () => this.filaVigente(usuario) && !!this.gestionEmpresasModal && !this.empresasRef &&
+      !this.crearRef && !this.cambiandoEstado() && this.puedeGestionarEmpresas() && this.acciones.vigente(contexto,'AsignarRol');
+    if (!vigente() || this.confirmacionPendiente()) return;
+    await this.acciones.ejecutarConfirmada('AsignarRol',
+      datosConfirmacionInstitucional('editar','Empresas y roles','Se abrirá la gestión del usuario seleccionado. Todavía no cambiará ninguna membresía.'),
+      async () => this.abrirGestionConfirmada(usuario,contexto), vigente);
+  }
+
+  private abrirGestionConfirmada(usuario: Usuario, contexto: TenantContextoVerificado | null): void {
+    if (!this.gestionEmpresasModal) return;
     this.contextoEmpresas = contexto;
     this.usuarioGestionado.set(usuario);
     const ref = this.dialog.open(this.gestionEmpresasModal, modalInstitucional('xl', { ariaLabel: 'Empresas y roles del usuario' }));
@@ -548,7 +580,7 @@ export class UsuariosComponent implements OnInit {
     const vigente = () => !!ref && this.crearRef === ref && this.contextoEditor === contexto &&
       this.puedeCrear() && this.puedeVerRoles() && this.acciones.vigente(contexto, 'Crear') &&
       this.acciones.vigente(contexto, 'Ver');
-    if (!vigente() || this.saving() || this.creacionIncierta() || this.form.invalid) {
+    if (!vigente() || this.saving() || this.confirmacionPendiente() || this.creacionIncierta() || this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }

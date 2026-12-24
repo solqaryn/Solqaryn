@@ -1,3 +1,4 @@
+import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -63,7 +64,14 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   private readonly tenant = inject(TenantContextService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextoModal = this.tenant.contextoVerificado();
-  cancelarModal(): void { if (!this.saving()) this.modalRef?.close(false); }
+  readonly editorDescarte = crearEditorInstitucional('Productos');
+  async cancelarModal(): Promise<void> {
+    if (this.saving() || this.editorDescarte.pendiente()) return;
+    const snapshot = () => JSON.stringify([this.productoId,this.isEdit(),this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]);
+    const previo = snapshot();
+    await this.editorDescarte.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => !(this.saving()) && snapshot() === previo);
+  }
 
   private readonly fb = inject(FormBuilder);
   private readonly almacenService = inject(AlmacenService);
@@ -490,6 +498,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   }
 
   async submit(): Promise<void> {
+    if (this.editorDescarte.pendiente()) return;
     if (this.saving() || this.loading() || this.resultadoIncierto() || this.cargaFallida()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }

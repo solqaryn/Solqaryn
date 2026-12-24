@@ -1,3 +1,4 @@
+import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -53,7 +54,14 @@ export class RolFormComponent implements OnInit {
     return !this.destroyRef.destroyed && !!this.contextoModal && this.contextoModal === this.tenant.contextoVerificado() &&
       this.permisos.puede('Roles', this.isEdit() ? 'Editar' : 'Crear') && (!this.isEdit() || this.permisos.puede('Roles', 'Ver'));
   }
-  cancelarModal(): void { if (!this.saving()) this.modalRef?.close(false); }
+  readonly editorDescarte = crearEditorInstitucional('Roles');
+  async cancelarModal(): Promise<void> {
+    if (this.saving() || this.editorDescarte.pendiente()) return;
+    const snapshot = () => JSON.stringify([this.rolId,this.isEdit(),this.generacion,this.form.getRawValue()]);
+    const previo = snapshot();
+    await this.editorDescarte.descartar(this.isEdit() ? 'Editar' : 'Crear',
+      () => !(this.saving()) && snapshot() === previo);
+  }
   readonly isEdit = signal(false);
   readonly esSistema = signal(false);
   readonly saving = signal(false);
@@ -172,6 +180,7 @@ export class RolFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if (this.editorDescarte.pendiente()) return;
     if (!this.vigente() || this.form.disabled || this.loading() || this.saving() || this.esSistema() || this.guardadoIncierto()) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     const generacion = this.generacion, id = this.rolId, editar = this.isEdit();

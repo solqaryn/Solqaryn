@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03B4 editores específicos y alta de usuario
+- B3 aprobado: 46 unitarias, quince recorridos reales y dos ediciones con lectura independiente y cero escrituras al descartar (51647442248).
+- Apertura explícita de alta/edición de producto y gestión de variantes; detalle de solo lectura permanece directo. Descarte de producto, categoría y rol confirma con contexto, permiso, borrador y galería vigentes. Alta de usuario y apertura de gestión empresarial confirmadas; rechazo conserva datos y no crea cuentas ni cambia membresías.
+- 71 unitarias y compilación local aprobadas. Pendiente ensayo físico aislado dirigido, otros formularios y rutas directas. Sin migración ni despliegue, ni cambios de permisos en producción.
+
 ## 2026-12-24 — QA UX-03B3 apertura y descarte de catálogos
 - B2 aprobado en el candidato bfb1f795: 36 descartes reales, retorno de foco, cero escrituras, borrador y usuario verificados con API y MySQL aislados (51646387294).
 - Extender apertura y descarte institucional a colores, tallas, marcas, modelos y métodos de pago. Conservar borrador ante rechazo, controlar cambios de contexto/permisos y distinguir cierre tras guardado de cancelación voluntaria. Los catálogos siguen como fuente de datos; sin cobros, cambios de esquema ni despliegue.

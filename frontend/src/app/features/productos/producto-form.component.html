@@ -136,15 +136,15 @@
   @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
   @if (resultadoIncierto()) { <p role="status"><a routerLink="/productos">Consultar el listado antes de volver a guardar</a></p> }
   @if (!modalRef) {
-  <div class="form-actions"><a routerLink="/productos" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || resultadoIncierto() || variantes.length === 0">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>Guardando producto y variantes...</span> } @else { <ng-container><mat-icon>save</mat-icon><span>Guardar producto</span></ng-container> }</button></div>
+  <div class="form-actions"><a routerLink="/productos" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || resultadoIncierto() || variantes.length === 0">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>Guardando producto y variantes...</span> } @else { <ng-container><mat-icon>save</mat-icon><span>Guardar producto</span></ng-container> }</button></div>
   }
 </form>
 }
 </div>
 @if (modalRef) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || cargaFallida() || resultadoIncierto() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
+    <button mat-button type="button" [disabled]="saving() || editorDescarte.pendiente()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || cargaFallida() || resultadoIncierto() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
   </mat-dialog-actions>
 }
 </div>

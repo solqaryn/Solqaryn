@@ -1,7 +1,7 @@
 <div class="header-row">
   <h1 class="page-title">Usuarios</h1>
   @if (puedeCrear() && puedeVerRoles()) {
-    <button mat-flat-button color="primary" type="button" (click)="abrirCreacion()">
+    <button mat-flat-button color="primary" type="button" [disabled]="confirmacionPendiente() || cambiandoEstado()" (click)="abrirCreacion()">
       <mat-icon>add</mat-icon>
       Nuevo usuario
     </button>
@@ -69,8 +69,8 @@
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" [disabled]="saving()" (click)="cancelarCreacion()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || creacionIncierta()">
+      <button mat-button type="button" [disabled]="saving() || confirmacionPendiente()" (click)="cancelarCreacion()">Cancelar</button>
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmacionPendiente() || creacionIncierta()">
         @if (saving()) { <mat-spinner diameter="18"></mat-spinner> }
         Crear usuario
       </button>
@@ -119,7 +119,7 @@
                 <button type="button"  (click)="abrirUsuario(u.id, 'Editar')" mat-icon-button title="Editar usuario"><mat-icon>edit</mat-icon></button>
               }
               @if (puedeGestionarEmpresas()) {
-                <button mat-icon-button title="Gestionar empresas y roles" (click)="abrirGestionEmpresas(u)" [attr.aria-expanded]="usuarioGestionado()?.id === u.id" [attr.aria-controls]="'empresas-usuario-' + u.id">
+                <button mat-icon-button title="Gestionar empresas y roles" [disabled]="confirmacionPendiente() || cambiandoEstado()" (click)="abrirGestionEmpresas(u)" [attr.aria-expanded]="usuarioGestionado()?.id === u.id" [attr.aria-controls]="'empresas-usuario-' + u.id">
                   <mat-icon>business</mat-icon>
                 </button>
               }
