@@ -133,6 +133,11 @@ public static class QaCommercialOwnershipV3
         new("TR_QAC3_Almacen_Conteo_BU", "Almacenes", "UPDATE", "IF NOT (NEW.SucursalId <=> OLD.SucursalId) AND EXISTS (SELECT 1 FROM ConteosInventario c WHERE c.AlmacenId=OLD.Id AND c.EmpresaId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Sucursales s WHERE s.Id=NEW.SucursalId AND s.EmpresaId=c.EmpresaId)) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Warehouse move would invalidate count owner'; END IF;"),
         new("TR_QAC3_Sucursal_Conteo_BU", "Sucursales", "UPDATE", "IF NOT (NEW.EmpresaId <=> OLD.EmpresaId) AND EXISTS (SELECT 1 FROM ConteosInventario c JOIN Almacenes a ON a.Id=c.AlmacenId WHERE a.SucursalId=OLD.Id AND c.EmpresaId IS NOT NULL AND NOT (c.EmpresaId <=> NEW.EmpresaId)) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Branch move would invalidate count owner'; END IF;"),
     };
+    // The plan snapshots the manifest, including its column arrays, before executing DDL.
+    internal static QaFreshOwnershipScopeSql FreshScopeSql { get; } =
+        QaFreshOwnershipScopeSql.Create(NaturalKeys.Select(k =>
+            (k.Table, k.Index, Columns: (IEnumerable<string>)k.Columns)));
+
     public static bool Owns(string table) => Tables.Any(t => t.Table == table);
     public static string OwnerIndex(string table) => $"UX_QAC3_{table}_OwnerId";
     public static string OwnerForeignKey(string table) => $"FK_QAC3_{table}_Empresa";
@@ -178,16 +183,13 @@ public static class QaCommercialOwnershipV3
     {
         foreach (var group in NaturalKeys.GroupBy(k => k.Table))
         {
+            var sql = FreshScopeSql.ForTable(group.Key);
             if (await HasExactScopeAsync(db, group.Key, ct)) continue;
-            var count = await db.Database.SqlQueryRaw<long>($"SELECT COUNT(*) AS Value FROM {Q(group.Key)}").SingleAsync(ct);
+            var count = await db.Database.SqlQueryRaw<long>(sql.CountRows).SingleAsync(ct);
             if (count != 0) throw new InvalidOperationException("V3 fresh DDL requires empty table: " + group.Key);
             foreach (var key in group)
                 await VerifyIndexAsync(db, key.Table, key.Index, new[] { QaCommercialOwnershipV1.ScopeColumn }.Concat(key.Columns).ToArray(), true, ct);
-            var clauses = group.Select(k => $"DROP INDEX {Q(k.Index)}").ToList();
-            clauses.Add($"DROP COLUMN {Q(QaCommercialOwnershipV1.ScopeColumn)}");
-            clauses.Add($"ADD COLUMN {QaCommercialOwnershipV1.ScopeColumnDefinition}");
-            clauses.AddRange(group.Select(k => $"ADD UNIQUE INDEX {Q(k.Index)} ({Cols(new[] { QaCommercialOwnershipV1.ScopeColumn }.Concat(k.Columns))})"));
-            await db.Database.ExecuteSqlRawAsync($"ALTER TABLE {Q(group.Key)} {string.Join(", ", clauses)};", ct);
+            await db.Database.ExecuteSqlRawAsync(sql.NormalizeEmptyTable, ct);
         }
         foreach (var edge in Relations.Append(GalleryRelation))
         {

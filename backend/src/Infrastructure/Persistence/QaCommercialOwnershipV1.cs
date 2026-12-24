@@ -115,6 +115,11 @@ public static class QaCommercialOwnershipV1
         new("OrdenesCompra", "NumeroOrden", "UX_OrdenesCompra_NumeroOrden"),
         new("SolicitudesCompra", "NumeroSolicitud", "UX_SolicitudesCompra_NumeroSolicitud"),
     };
+    // Prepare the immutable SQL plan exclusively from the versioned natural-key manifest.
+    internal static QaFreshOwnershipScopeSql FreshScopeSql { get; } =
+        QaFreshOwnershipScopeSql.Create(NaturalKeys.Select(k =>
+            (k.Table, k.Index, Columns: (IEnumerable<string>)new[] { k.Column })));
+
     public static string OwnerIndex(string table) => $"UX_QACT_{table}_OwnerId";
     public static string OwnerForeignKey(string table) => $"FK_QACT_{table}_Empresa";
     private static string Quote(string value) => $"`{value}`";
@@ -131,20 +136,14 @@ public static class QaCommercialOwnershipV1
         // the empty tables in a newly created schema; never repair live data.
         foreach (var group in NaturalKeys.GroupBy(k => k.Table))
         {
+            var sql = FreshScopeSql.ForTable(group.Key);
             if (await HasExactScopeColumnAsync(db, group.Key, ct)) continue;
-            var rows = await db.Database.SqlQueryRaw<long>(
-                $"SELECT COUNT(*) AS Value FROM {Quote(group.Key)}").SingleAsync(ct);
+            var rows = await db.Database.SqlQueryRaw<long>(sql.CountRows).SingleAsync(ct);
             if (rows != 0)
                 throw new InvalidOperationException($"Fresh ownership DDL requires an empty table: {group.Key}");
             foreach (var key in group)
                 await VerifyIndexAsync(db, key.Table, key.Index, new[] { ScopeColumn, key.Column }, true, ct);
-            var clauses = group.Select(k => $"DROP INDEX {Quote(k.Index)}").ToList();
-            clauses.Add($"DROP COLUMN {Quote(ScopeColumn)}");
-            clauses.Add($"ADD COLUMN {ScopeColumnDefinition}");
-            clauses.AddRange(group.Select(k =>
-                $"ADD UNIQUE INDEX {Quote(k.Index)} ({Quote(ScopeColumn)}, {Quote(k.Column)})"));
-            await db.Database.ExecuteSqlRawAsync(
-                $"ALTER TABLE {Quote(group.Key)} {string.Join(", ", clauses)};", ct);
+            await db.Database.ExecuteSqlRawAsync(sql.NormalizeEmptyTable, ct);
         }
 
         // Fresh EnsureCreated has the model columns and indexes. Nullable legacy

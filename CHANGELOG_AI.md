@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-01, candidato SQL dinámico V1/V3
+
+- Plan de SQL de normalización de esquema fresco construido exclusivamente desde manifiestos versionados V1/V3, con validación estricta de identificadores y rechazo de tablas fuera del manifiesto. Se preservan DDL exacto, verificación del índice, exigencia de tabla vacía y restricciones físicas; no se cambia ninguna migración aplicada. Pruebas de equivalencia, entradas inválidas e inmutabilidad añadidas. Validación CI y MySQL descartable pendientes; no se interviene la base activa.
+
+
 ## 2026-12-24 Honduras — QA vitrina visual P6, cierre integral
 
 - Certificación real mediante tres arneses LIVE complementarios sobre mismo runtime; dos empresas, cuatro entradas, 432 controles responsive (384 únicos), 32 ciclos de galería, rendimiento, carrito aislado, acceso ERP con rol efectivo y restauración completa. Retiro del secreto sintético verificado. Sin cambio de código de aplicación, DNS, esquema, producción ni matriz. [Acta P6](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).
