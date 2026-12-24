@@ -1,4 +1,4 @@
-using Solqaryn.Domain.Enums;
+using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
 using Xunit;
 

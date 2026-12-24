@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-03, importación del tipo de galería
+
+- La compilación 51611857053 detectó CS0246/CS0103 en el archivo nuevo de pruebas. Se importa el namespace canónico Domain.Entities donde se declara TipoRegistroGaleria. No se cambia contrato ni aserciones; las dos advertencias SQL objetivo no aparecen en la compilación del candidato. Auditoría Hostinger 51611857126 aprobada. Se revalida el candidato exacto.
+
 ## 2026-12-24 Honduras — QA TEC-03, corrección estricta de identidad de prueba
 
 - Las corridas del candidato 08d16b54 se detuvieron en la guarda de alcance antes de ejecutar pruebas o acceder a MySQL activo. El nombre de una prueba incluía un término histórico prohibido por la guarda de identidad. Se renombra conforme al vocabulario SOLQARYN, manteniendo todas las aserciones, sin editar verificadores ni contratos físicos. Se repite la validación del candidato corregido.
