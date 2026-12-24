@@ -38,7 +38,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
           <p>Registra conteos físicos y revisa las diferencias de inventario.</p>
         </div>
         @if (puedeCrear) {
-          <button mat-flat-button color="primary" type="button" (click)="nuevo()">
+          <button mat-flat-button color="primary" type="button" [disabled]="loading || !!error" (click)="nuevo()">
             <mat-icon>fact_check</mat-icon>Nuevo conteo
           </button>
         }

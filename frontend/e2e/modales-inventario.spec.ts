@@ -41,7 +41,14 @@ for (const caso of casos) for (const viewport of [{width:1280,height:900},{width
       expect(url.searchParams.get('page')).toBe('1');
       return r.fulfill({json:ok({items:[],totalCount:0,page:1,pageSize,totalPages:0})});
     });
-    await page.route(url=>url.origin===API&&url.pathname==='/'+caso.api,r=>{ if(r.request().method()!=='GET') escrituras++; return r.fulfill({json:ok({items:[registro],totalCount:1,page:1,pageSize:20,totalPages:1})}); });
+    let liberarListado!: () => void;
+    const esperaListado = new Promise<void>(resolve => { liberarListado = resolve; });
+    let primeraLectura = true;
+    await page.route(url=>url.origin===API&&url.pathname==='/'+caso.api,async r=>{
+      if(r.request().method()!=='GET') escrituras++;
+      else if(primeraLectura) { primeraLectura=false; await esperaListado; }
+      return r.fulfill({json:ok({items:[registro],totalCount:1,page:1,pageSize:20,totalPages:1})});
+    });
     await page.route(API+'/'+caso.api+'/41',r=>{ if(r.request().method()!=='GET') escrituras++; return r.fulfill({json:ok(registro)}); });
     await page.route(API+'/'+caso.api+'/41/'+caso.endpoint,r=>{
       escrituras++;
@@ -49,6 +56,10 @@ for (const caso of casos) for (const viewport of [{width:1280,height:900},{width
       return r.fulfill({json:ok(registro)});
     });
     await page.goto('/inventario/'+caso.ruta);
+    const alta=page.getByRole('button',{name:caso.crear,exact:true});
+    try { await expect(alta).toBeDisabled(); expect(escrituras).toBe(0); }
+    finally { liberarListado(); }
+    await expect(alta).toBeEnabled();
     const tabla=page.locator('table.app-data-table');
     await expect(tabla).toBeVisible();
     if(caso.ruta==='transferencias') await expect(page.locator('mat-paginator')).toContainText('Registros por página');

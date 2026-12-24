@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03B2 estado de apertura durante carga
+- El reintento real 51645484237 valida doce descartes, incluido el foco de Compra; el siguiente acceso de conteos encuentra el botón habilitado mientras su handler bloquea una carga pendiente.
+- Alinear los botones de alta de conteos, reservas y transferencias con el estado real de carga/error. El ensayo Chromium retiene la respuesta del listado para comprobar que no permite acción ni escritura antes de disponibilidad; conserva cada comprobación de apertura, descarte, foco y permiso.
+- Sin backend, migración, datos activos, DNS ni despliegue. UX-03 continúa abierta hasta completar sus controles.
+
 ## 2026-12-24 Honduras — QA UX-03B2, restauración de foco tras descarte (revalidación)
 
 - El primer ensayo real 51644363039 aprobó seis descartes, pero el foco del botón de entrada de Compra no se restauró al cerrar el editor. Material intentaba enfocar antes de liberar el candado del listado. No se elimina ni relaja la aserción de foco.

@@ -29,7 +29,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
       <header class="header">
         <div><h1 id="reservas-title">Reservas de inventario</h1><p>Consulta y gestiona las reservas de existencias.</p></div>
         @if (puedeCrear) {
-          <button mat-flat-button color="primary" type="button" (click)="nuevo()"><mat-icon>bookmark_add</mat-icon>Nueva reserva</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="loading || !!error" (click)="nuevo()"><mat-icon>bookmark_add</mat-icon>Nueva reserva</button>
         }
       </header>
       <div class="card app-list-surface">

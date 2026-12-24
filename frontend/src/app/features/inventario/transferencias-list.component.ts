@@ -35,7 +35,7 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
           <p>Consulta y gestiona los traslados de mercancía entre almacenes.</p>
         </div>
         @if (puedeCrear) {
-          <button mat-flat-button color="primary" type="button" (click)="nueva()">
+          <button mat-flat-button color="primary" type="button" [disabled]="loading || !!error" (click)="nueva()">
             <mat-icon>swap_horiz</mat-icon>Nueva transferencia
           </button>
         }

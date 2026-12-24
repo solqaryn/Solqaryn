@@ -119,7 +119,9 @@ test('UX03-B2 descarte institucional: 12 familias y perfil administrativo',async
       const accion=page.getByRole('button',{name:label,exact:true}),editor=page.locator(selector);
       await expect(accion).toBeEnabled();
       for(const ancho of [320,390,1280]){
-        await page.setViewportSize({width:ancho,height:900});await abrir(accion,editor);
+        console.log('QA_UX03B2_INICIO ruta='+ruta+' ancho='+ancho);
+        await page.setViewportSize({width:ancho,height:900});
+        await expect(accion).toBeEnabled();await abrir(accion,editor);
         await descartar(editor,ancho===320);await cerrar(editor);
         await expect(accion).toBeFocused();expect(writes).toHaveLength(0);
         console.log('QA_UX03B2_DESCARTE=PASS ruta='+ruta+' ancho='+ancho);
