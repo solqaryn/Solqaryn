@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
 import { Component, computed, inject, OnInit, OnDestroy, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -178,6 +179,7 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
   private consulta?: Subscription;
   private readonly service = inject(CuentaContableService);
   private readonly permisos = inject(PermisosRuntimeService);
+  private readonly alerts = inject(AppAlertService);
   private readonly tenant = inject(TenantContextService);
   private readonly contextoInicial = this.tenant.contextoVerificado();
   contextoVigente(): boolean {
@@ -271,25 +273,49 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
     this.loading.set(false);
   }
 
-  nuevo(): void {
+  async nuevo(): Promise<void> {
     if (!this.puedeCrear() || this.loading() || this.saving() || this.errorConsulta()) return;
+    const previo = this.editingId(), datos = JSON.stringify(this.form.getRawValue());
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta',
+      mensaje: '¿Crear una cuenta contable?', detalle: 'Se abrirá el formulario sin guardar cambios.',
+      confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
+    this.saving.set(false);
+    if (aceptado !== true || !this.puedeCrear() || this.loading() || this.errorConsulta() ||
+        previo !== this.editingId() || datos !== JSON.stringify(this.form.getRawValue())) return;
     this.editingId.set(null); this.form.reset({ codigo: '', nombre: '', descripcion: '', tipo: TipoCuentaContable.Activo, cuentaPadreId: null, aceptaMovimientos: true, activa: true });
     this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
   }
 
-  editar(row: CuentaRow): void {
-    if (!this.puedeEditar() || this.loading() || this.saving() || this.errorConsulta()) return;
+  async editar(row: CuentaRow): Promise<void> {
+    if (!this.puedeEditar() || this.loading() || this.saving() || this.errorConsulta() || !this.rows().includes(row)) return;
+    const previo = this.editingId(), datos = JSON.stringify(this.form.getRawValue());
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir edición',
+      mensaje: '¿Editar esta cuenta contable?', detalle: 'Todavía no se guardará ningún cambio.',
+      confirmarTexto: 'Editar', cancelarTexto: 'Volver' }).catch(() => false);
+    this.saving.set(false);
+    if (aceptado !== true || !this.puedeEditar() || this.loading() || this.errorConsulta() ||
+        !this.rows().includes(row) || previo !== this.editingId() || datos !== JSON.stringify(this.form.getRawValue())) return;
     this.editingId.set(row.id); this.form.reset({ codigo: row.codigo, nombre: row.nombre, descripcion: row.descripcion ?? '', tipo: row.tipo, cuentaPadreId: row.cuentaPadreId, aceptaMovimientos: row.aceptaMovimientos, activa: row.activa });
     this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
   }
 
-  cancelar(): void {
-    if (this.saving()) return;
+  async cancelar(): Promise<void> {
+    const id = this.editingId(), permiso = () => id === null ? this.puedeCrear() : this.puedeEditar();
+    if (this.saving() || !this.mostrarFormulario() || !permiso()) return;
+    const datos = JSON.stringify(this.form.getRawValue());
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios',
+      mensaje: '¿Cerrar el formulario de cuenta contable?', detalle: 'Solo se descartarán los cambios sin guardar.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
+    this.saving.set(false);
+    if (aceptado !== true || !permiso() || id !== this.editingId() || datos !== JSON.stringify(this.form.getRawValue())) return;
     this.mostrarFormulario.set(false);
     this.editingId.set(null);
   }
 
-  guardar(): void {
+  async guardar(): Promise<void> {
     const id = this.editingId();
     if (!this.mostrarFormulario() || this.loading() || this.errorConsulta() || this.saving()) return;
     if (this.form.invalid || (id === null && !this.puedeCrear()) || (id !== null && !this.puedeEditar())) { this.form.markAllAsTouched(); return; }
@@ -300,7 +326,18 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
       this.errorMessage.set('Verifica el código, el nombre, el tipo y la cuenta padre.');
       return;
     }
-    this.saving.set(true); this.errorMessage.set(null); this.successMessage.set(null);
+    this.saving.set(true);
+    const datos = JSON.stringify(raw), cuentasIniciales = this.accounts();
+    const aceptado = await this.alerts.confirmar({
+      titulo: id === null ? 'Confirmar creación' : 'Confirmar cambios',
+      mensaje: '¿Guardar esta cuenta contable?', detalle: 'Se actualizará su configuración en la empresa activa.',
+      confirmarTexto: id === null ? 'Crear' : 'Guardar cambios'
+    }).catch(() => false);
+    if (aceptado !== true || !this.mostrarFormulario() || !this.contextoVigente() ||
+        (id === null ? !this.puedeCrear() : !this.puedeEditar()) || this.loading() || this.errorConsulta() ||
+        this.editingId() !== id || this.accounts() !== cuentasIniciales || this.form.invalid ||
+        datos !== JSON.stringify(this.form.getRawValue())) { this.saving.set(false); return; }
+    this.errorMessage.set(null); this.successMessage.set(null);
     this.form.disable({ emitEvent: false });
     const request = id === null ? this.service.create(input) : this.service.update(id, input);
     request.pipe(

@@ -177,10 +177,12 @@ for(const [index,profile] of (['lector','crear','cerrar','sinacceso'] as const).
    expect(await read()).toEqual(before);expect(await count()).toBe(1);expect(writes).toEqual([]);
    if(profile==='crear'){
     await host.getByRole('button',{name:'Nuevo período',exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
     const form=host.getByRole('form',{name:'Crear período contable'});
     await form.locator('input[formcontrolname="fechaInicio"]').fill(day(n+1));
     await form.locator('input[formcontrolname="fechaFin"]').fill(day(n+1));
     const pending=writeResponse(page,periodPath);await form.getByRole('button',{name:'Guardar',exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Crear',exact:true}).click();
     const response=await pending;expect(response.status()).toBe(201);
     expect(response.request().postDataJSON()).toEqual(second);
     const created=await browserData<Period>(response,'permitted create');

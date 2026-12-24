@@ -118,6 +118,7 @@ test('administration periodos persistencia paginacion cierre',async({page})=>{
   const pending=responseFor(page,path);await page.goto('/periodos-contables');await browserData(await pending,'period list');
   const host=page.locator('app-periodos-contables'),form=host.getByRole('form',{name:'Crear período contable'}),filters=host.getByRole('form',{name:'Filtros de períodos contables'});
   await host.getByRole('button',{name:'Nuevo período',exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
   await form.locator('input[formcontrolname="fechaInicio"]').fill(day(21));
   await form.locator('input[formcontrolname="fechaFin"]').fill(day(20));
   const writes=trackWrites(page,[path]);
@@ -128,10 +129,12 @@ test('administration periodos persistencia paginacion cierre',async({page})=>{
   const match=(u:URL)=>local(u)&&u.pathname===path;
   await page.route(match,r=>r.request().method()==='POST'?r.fulfill({status:200,json:{success:false,data:null,message:'QA alta rechazada',errors:[]}}):r.continue());
   await form.getByRole('button',{name:'Guardar',exact:true}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Crear',exact:true}).click();
   await expect(page.getByText('QA alta rechazada',{exact:true})).toBeVisible();
   await expect(form.locator('input[formcontrolname="fechaFin"]')).toHaveValue(day(21));
   await page.unroute(match);
   const created=writeResponse(page,path);await form.getByRole('button',{name:'Guardar',exact:true}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Crear',exact:true}).click();
   const response=await created;
   expect(response.status()).toBe(201);
   expect(response.request().postDataJSON()).toEqual(date(21));

@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { signal } from '@angular/core';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
@@ -31,12 +32,13 @@ describe('N4.11.G CentroCosto accessibility regression', () => {
         { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: CentroCostoService, useValue: service },
         { provide: MatSnackBar, useValue: snack },
+        { provide: AppAlertService, useValue: { confirmar: vi.fn(async () => true) } },
         { provide: PermisosRuntimeService, useValue: permisosRuntime }
       ]
     });
   });
 
-  it('keeps search, empty state and editor controls accessible', () => {
+  it('keeps search, empty state and editor controls accessible', async () => {
     const fixture = TestBed.createComponent(CentrosCostoComponent);
     fixture.detectChanges();
 
@@ -45,7 +47,7 @@ describe('N4.11.G CentroCosto accessibility regression', () => {
     expect(host.querySelector('input[aria-label="Buscar centros de costo"]')).not.toBeNull();
     expect(host.textContent).toContain('Sin centros de costo');
 
-    fixture.componentInstance.nuevo();
+    await fixture.componentInstance.nuevo();
     fixture.detectChanges();
 
     expect(host.querySelector('form[aria-label="Formulario de centro de costo"]')).not.toBeNull();
@@ -98,14 +100,14 @@ describe('N4.11.G CentroCosto accessibility regression', () => {
     expect(service.buscar).toHaveBeenLastCalledWith({ termino: '', pagina: 1, tamanoPagina: 20 });
   });
 
-  it('conserva el formulario y no anuncia éxito cuando la API rechaza el guardado', () => {
+  it('conserva el formulario y no anuncia éxito cuando la API rechaza el guardado', async () => {
     service.create.mockReturnValue(of({ success: false, data: null, message: 'El código ya existe.', errors: [] }));
     const fixture = TestBed.createComponent(CentrosCostoComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    component.nuevo();
+    await component.nuevo();
     component.form.patchValue({ codigo: 'CC-007', nombre: 'Operaciones', tipo: TipoCentroCosto.Departamento });
-    component.guardar();
+    await component.guardar();
     fixture.detectChanges();
     expect(component.mostrandoFormulario()).toBe(true);
     expect(component.saving()).toBe(false);

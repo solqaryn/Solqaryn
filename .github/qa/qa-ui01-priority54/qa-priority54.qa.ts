@@ -306,6 +306,7 @@ async function checkPlanWrites(actors:Actores){
     await expect(page.getByRole('main')).toHaveCount(1);
     const add=region.getByRole('button',{name:/Nueva cuenta/});
     await add.click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
     const form=region.locator('form');
     const codigo=form.locator('input[formcontrolname="codigo"]');
     const nombre=form.locator('input[formcontrolname="nombre"]');
@@ -326,6 +327,7 @@ async function checkPlanWrites(actors:Actores){
     try{
       const rejected=responseFor(page,path,'POST');
       await save.click();
+      await page.locator('app-alert-dialog').getByRole('button',{name:'Crear',exact:true}).click();
       try{
         await expect(save).toBeDisabled();
         await expect(save).toHaveAttribute('aria-busy','true');
@@ -342,7 +344,7 @@ async function checkPlanWrites(actors:Actores){
       await expect(save).toBeEnabled();
       expect(flatten(await datos<Cuenta[]>(await actors.a.get(path),'Rechazo sin persistencia')).some(x=>x.codigo===code)).toBe(false);
     }finally{release();await page.unroute(matches);}
-    const [created]=await Promise.all([responseFor(page,path,'POST'),save.click()]);
+    const pendingCreated=responseFor(page,path,'POST');await save.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Crear',exact:true}).click();const created=await pendingCreated;
     await checkTenant(created);
     const saved=await datos<Cuenta>(created,'Alta real de cuenta');
     expect(saved).toMatchObject({codigo:code,nombre:name});
@@ -351,9 +353,10 @@ async function checkPlanWrites(actors:Actores){
     const detail=path+'/'+saved.id;
     const edit=region.getByRole('button',{name:'Editar '+name,exact:true});
     await edit.click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
     await expect(nombre).toHaveValue(name);
     await nombre.fill(updated);
-    const [edited]=await Promise.all([responseFor(page,detail,'PUT'),save.click()]);
+    const pendingEdited=responseFor(page,detail,'PUT');await save.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios',exact:true}).click();const edited=await pendingEdited;
     await checkTenant(edited);
     expect(await datos<Cuenta>(edited,'Edición real')).toMatchObject({id:saved.id,codigo:code,nombre:updated});
     await expect(region.getByText('Cuenta actualizada correctamente.',{exact:true})).toBeVisible();
@@ -365,8 +368,10 @@ async function checkPlanWrites(actors:Actores){
     expect(await datos<Cuenta>(await actors.a.get(detail),'Lectura persistida tras rechazo')).toMatchObject({id:saved.id,codigo:code,nombre:updated});
     // Cancelar una edición sin petición ni modificación persistida.
     await region.getByRole('button',{name:'Editar '+updated,exact:true}).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
     await nombre.fill('Cancelado');
     await cancel.click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();
     await expect(form).toHaveCount(0);
     expect(await datos<Cuenta>(await actors.a.get(detail),'Cancelación preservada')).toMatchObject({id:saved.id,nombre:updated});
   }finally{await page.close();}

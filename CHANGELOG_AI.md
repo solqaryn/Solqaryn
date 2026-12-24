@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA manual UX-03C5b: confirmación de catálogos contables
+- C5a tarifas y preferencias aprobadas en Chromium/API/MySQL desechable (51656984265: 2/2 casos), lote24 51656984095 SUCCESS. C5b confirma apertura, edición, descarte y guardado de plan de cuentas, centros de costo y alta de períodos; preserva permisos y contexto, revalida datos vigentes. Se separa cierre interno posterior al guardado; no se alteran operaciones de activación/anulación o cierre contable.
+- 33 unitarias locales de catálogos y compilación aprobadas; se verificará la creación/edición/descarte en Chromium/API/MySQL desechable. Se ajustan los ensayos históricos de administración, RBAC y plan de cuentas solamente en confirmaciones afectadas. Sin cambios en backend, esquema ni producción; UX-03 permanece abierto.
+
 ## 2026-12-24 — QA manual UX-03C5a: tarifas de envío y preferencias de indicadores
 - C4b variantes aprobado en Chromium/API/MySQL desechable 51656206013, 15 unitarias; regresión B4 51655555453 aprobada. Se corrige confirmación de apertura/edición/descarte y guardado de tarifas, revalida permiso Facturacion/Administrar, contexto, datos nativos y referencia del modal; conserva foco y evita repetir resultado incierto. Las preferencias personales del dashboard confirman cambios de visibilidad, orden y etiqueta; casilla representa estado persistido, se conserva relectura e identidad vigente.
 - 11 unitarias locales dashboard, 3/3 Chromium simulado de tarifas y compilación local aprobadas; pruebas reales dirigidas en preparación. Se ajustan tres ensayos históricos solo en confirmaciones afectadas. No se modifica backend, esquema ni producción; UX-03 sigue abierto.

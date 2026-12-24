@@ -51,7 +51,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
           <p>Consulta, crea y cierra períodos contables según tus permisos.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-raised-button color="primary" type="button" (click)="mostrarAlta.set(!mostrarAlta())" [disabled]="guardando() || cerrandoId() !== null">
+          <button mat-raised-button color="primary" type="button" (click)="alternarAlta()" [disabled]="guardando() || cerrandoId() !== null">
             <mat-icon>add</mat-icon> Nuevo período
           </button>
         }
@@ -289,8 +289,26 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
     this.snack.open(detalle, 'Cerrar', { duration: 4000 });
   }
 
-  crear(): void {
-    if (this.destroyRef.destroyed || this.alta.invalid || this.guardando() || this.cerrandoId() !== null || !this.puedeCrear() || !this.permisos.puede('Configuracion', 'Crear')) return;
+  async alternarAlta(): Promise<void> {
+    if (!this.puedeCrear() || this.guardando() || this.cerrandoId() !== null) return;
+    const abierta = this.mostrarAlta(), datos = JSON.stringify(this.alta.getRawValue());
+    this.guardando.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: abierta ? 'Descartar cambios' : 'Abrir formulario de alta',
+      mensaje: abierta ? '¿Cerrar el formulario del período?' : '¿Crear un período contable?',
+      detalle: abierta ? 'Solo se descartarán las fechas no guardadas.' : 'Todavía no se creará ningún período.',
+      confirmarTexto: abierta ? 'Descartar cambios' : 'Abrir formulario',
+      cancelarTexto: abierta ? 'Continuar editando' : 'Volver'
+    }).catch(() => false);
+    this.guardando.set(false);
+    if (aceptado !== true || !this.puedeCrear() || this.cerrandoId() !== null ||
+        abierta !== this.mostrarAlta() || datos !== JSON.stringify(this.alta.getRawValue())) return;
+    if (abierta) this.alta.reset();
+    this.mostrarAlta.set(!abierta);
+  }
+
+  async crear(): Promise<void> {
+    if (this.destroyRef.destroyed || !this.mostrarAlta() || this.alta.invalid || this.guardando() || this.cerrandoId() !== null || !this.puedeCrear() || !this.permisos.puede('Configuracion', 'Crear')) return;
     const value = this.alta.getRawValue();
     if (!value.fechaInicio || !value.fechaFin) return;
     if (value.fechaInicio > value.fechaFin) {
@@ -298,6 +316,13 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
       return;
     }
     this.guardando.set(true);
+    const datos = JSON.stringify(value);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar creación', mensaje: '¿Crear el período contable con el rango indicado?',
+      detalle: 'Se registrará un período abierto para la empresa activa.', confirmarTexto: 'Crear'
+    }).catch(() => false);
+    if (aceptado !== true || !this.puedeCrear() || !this.mostrarAlta() || this.cerrandoId() !== null || this.alta.invalid ||
+        datos !== JSON.stringify(this.alta.getRawValue())) { this.guardando.set(false); return; }
     this.alta.disable();
     this.escritura = this.service.create({ fechaInicio: value.fechaInicio + 'T00:00:00Z', fechaFin: value.fechaFin + 'T23:59:59.999999Z' }).subscribe({
       next: response => {

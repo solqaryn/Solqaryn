@@ -72,12 +72,12 @@ describe('QA — períodos contables: rechazos de la API', () => {
     component.ngOnDestroy();
   });
 
-  it('preserva el alta si la API rechaza el período y no anuncia éxito', () => {
+  it('preserva el alta si la API rechaza el período y no anuncia éxito', async () => {
     component.mostrarAlta.set(true);
     component.alta.setValue({ fechaInicio: periodo.fechaInicio, fechaFin: periodo.fechaFin });
     service.create.mockReturnValue(of(respuesta(null, false, 'Período superpuesto.')));
     service.getPaged.mockClear();
-    component.crear();
+    await component.crear();
     expect(component.mostrarAlta()).toBe(true);
     expect(component.alta.controls.fechaInicio.value).toBe(periodo.fechaInicio);
     expect(component.guardando()).toBe(false);
@@ -102,10 +102,10 @@ describe('QA — períodos contables: rechazos de la API', () => {
     component.alta.setValue({ fechaInicio: periodo.fechaInicio, fechaFin: periodo.fechaFin });
     const pending = new Subject<ReturnType<typeof respuesta>>();
     service.create.mockReturnValue(pending);
-    component.crear();
+    await component.crear();
     expect(service.create).toHaveBeenCalledExactlyOnceWith({ fechaInicio: '2026-11-01T00:00:00Z', fechaFin: '2026-11-30T23:59:59.999999Z' });
     expect(component.alta.disabled).toBe(true);
-    component.crear();
+    await component.crear();
     await component.cerrar(periodo);
     expect(service.create).toHaveBeenCalledTimes(1);
     expect(service.cerrar).not.toHaveBeenCalled();
@@ -178,5 +178,18 @@ describe('QA — períodos contables: rechazos de la API', () => {
     expect(component.page()).toBe(1);
     expect(component.periodos()).toEqual([periodo]);
     expect(component.errorConsulta()).toBeNull();
+  });
+
+  it('rechaza apertura, descarte y creación sin modificar la fecha ni enviar POST', async () => {
+    alerts.confirmar.mockResolvedValueOnce(false);
+    await component.alternarAlta();expect(component.mostrarAlta()).toBe(false);
+    await component.alternarAlta();component.alta.patchValue({fechaInicio:'2098-01-01',fechaFin:'2098-01-31'});
+    alerts.confirmar.mockResolvedValueOnce(false);
+    await component.crear();expect(service.create).not.toHaveBeenCalled();
+    alerts.confirmar.mockResolvedValueOnce(false);await component.alternarAlta();
+    expect(component.mostrarAlta()).toBe(true);
+    expect(component.alta.controls.fechaInicio.value).toBe('2098-01-01');
+    await component.alternarAlta();expect(component.mostrarAlta()).toBe(false);
+    expect(service.create).not.toHaveBeenCalled();
   });
 });

@@ -27,6 +27,7 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
   const contexto = signal<TenantContextoVerificado | null>(inicial);
   beforeEach(() => {
     vi.clearAllMocks();
+    alerts.confirmar.mockResolvedValue(true);
     contexto.set(inicial);
     TestBed.configureTestingModule({
       providers: [
@@ -66,13 +67,13 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     expect(component.errorCarga()).toBe('No se pudieron cargar los centros de costo.');
   });
 
-  it('rechaza identificadores de sucursal negativos, cero o fraccionarios', () => {
+  it('rechaza identificadores de sucursal negativos, cero o fraccionarios', async () => {
     const component = createComponent();
     component.puedeCrear.set(true);
-    component.nuevo();
+    await component.nuevo();
     for (const id of [-1, 0, 1.5]) {
       component.form.patchValue({ codigo: 'CC-01', nombre: 'Centro principal', tipo: TipoCentroCosto.Sucursal, sucursalId: id });
-      component.guardar();
+      await component.guardar();
       expect(service.create).not.toHaveBeenCalled();
       expect(component.mostrandoFormulario()).toBe(true);
     }
@@ -112,10 +113,10 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     expect(snack.open).toHaveBeenCalledWith('Eliminación rechazada.', 'Cerrar', { duration: 3000 });
   });
 
-  it('rejects Sucursal submissions without a sucursalId before calling the API', () => {
+  it('rejects Sucursal submissions without a sucursalId before calling the API', async () => {
     const component = createComponent();
     component.puedeCrear.set(true);
-    component.nuevo();
+    await component.nuevo();
     component.form.patchValue({
       codigo: 'CC-01',
       nombre: 'Centro principal',
@@ -123,7 +124,7 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
       sucursalId: null
     });
 
-    component.guardar();
+    await component.guardar();
 
     expect(component.errorFormulario()).toBe('Indica la sucursal para crear o editar un centro de tipo Sucursal.');
     expect(service.create).not.toHaveBeenCalled();
@@ -135,13 +136,13 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     component.puedeEliminar.set(true);
     component.puedeDesactivar.set(true);
     component.items.set([item]);
-    component.nuevo();
+    await component.nuevo();
     component.form.patchValue({ codigo: 'CC-08', nombre: 'Proyecto', tipo: TipoCentroCosto.Proyecto });
     const pending = new Subject<{ success: boolean; data: CentroCosto | null; message: string; errors: string[] }>();
     service.create.mockReturnValue(pending);
-    component.guardar();
+    await component.guardar();
     expect(component.saving()).toBe(true);
-    component.cancelar();
+    await component.cancelar();
     component.cambiarEstado(item);
     await component.eliminar(item);
     expect(component.mostrandoFormulario()).toBe(true);
@@ -180,5 +181,16 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     await component.eliminar(item);
     expect(service.delete).not.toHaveBeenCalled();
     expect(component.contextoVigente()).toBe(false);
+  });
+
+  it('rechaza alta, edición y descarte sin alterar datos persistidos', async () => {
+    const c=createComponent();c.puedeCrear.set(true);c.puedeEditar.set(true);c.items.set([item]);
+    alerts.confirmar.mockResolvedValueOnce(false);await c.editar(item);expect(c.mostrandoFormulario()).toBe(false);
+    await c.nuevo();c.form.patchValue({codigo:'CC-08',nombre:'Centro QA',tipo:TipoCentroCosto.Proyecto});
+    alerts.confirmar.mockResolvedValueOnce(false);await c.guardar();expect(service.create).not.toHaveBeenCalled();
+    alerts.confirmar.mockResolvedValueOnce(false);await c.cancelar();
+    expect(c.form.controls.nombre.value).toBe('Centro QA');expect(c.mostrandoFormulario()).toBe(true);
+    await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);
+    expect(service.update).not.toHaveBeenCalled();
   });
 });
