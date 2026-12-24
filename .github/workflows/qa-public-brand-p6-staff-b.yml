@@ -1,0 +1,36 @@
+name: QA - Vitrina P6 revalidación única rol de segunda empresa
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-brand-p6-staff-b.yml']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6577258e4a57f0b9e88f7681c0fb12dbb7cf0ac7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - working-directory: frontend
+        env:
+          EXPECTED_PUBLIC_MAIN: main-V3GWAZNE.js
+          SOLQARYN_QA_VITRINA_P6_STAFF_TEMP: ${{ secrets.SOLQARYN_QA_VITRINA_P6_STAFF_TEMP }}
+        run: NODE_PATH="$PWD/node_modules" node ../.github/qa/brand-p6-staff-b-live.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-brand-p6-staff-b-live-evidence
+          path: frontend/test-results/brand-p6-staff-b
+          retention-days: 14
