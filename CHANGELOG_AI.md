@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — UX-03 cierre certificado QA
+- SHA cc3cbf30, integral 51676067739 SUCCESS: 3019/3019 backend, cero avisos/errores; 172/172 navegador, 612/612 barrido agrupado en 16 anchos; disponibilidad/higiene PASS. Causales E31/31, proveedor/ajuste2/2, variante1/1 aprobados.
+- Acta docs/evidencias/QA_UX_03_CIERRE_2026-12-24.md. Exclusiones UX04/AUD11 explícitas. Cambio documental únicamente; sin producción ni despliegue.
+
 ## 2026-12-24 — QA UX03 variante causal
 - La corrida histórica 51672228491 aprobó los dos escenarios de proveedor y ajuste formal con API real/MySQL aislado (2/2). Barrido anterior 51670231035 detectó otro escenario histórico que exige mantener la instancia del editor de variantes al cambiar de producto. El contrato seguro UX03 exige descarte explícito y nueva instancia; ya aprobado por E identidad A/B.
 - Actualizar sólo la regresión histórica para comprobar confirmación, recreación, identidad y cero escrituras durante cambio; conservar PUT único B, saldo de existencias, rechazo de otra empresa y ajuste. Revalidar sólo el caso afectado, sin cambios runtime, despliegue ni base activa. Cierre integral aún pendiente.
