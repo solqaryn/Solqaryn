@@ -215,6 +215,7 @@ jobs:
                 *) exit 1 ;;
               esac
               cp ../.github/qa/qa-ux03-inventario/qa-ux03-inventario.qa.ts e2e/
+              cp ../.github/qa/qa-ui01-lote56-ventas/qa-venta56-setup.ts e2e/
               sed -e "s/qa-venta56\\.qa\\.ts/${archivo}.qa.ts/" -e "s/qa-venta56-results/${archivo}-results/" ../.github/qa/qa-ui01-lote56-ventas/playwright.qa-venta56.config.ts > playwright.qa-ux03-inventario.config.ts
               ./node_modules/.bin/playwright test --config=playwright.qa-ux03-inventario.config.ts --grep "$selected" --list
               ./node_modules/.bin/playwright test --config=playwright.qa-ux03-inventario.config.ts --grep "$selected" --workers=1 --retries=0

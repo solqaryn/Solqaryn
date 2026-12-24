@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA manual UX-03C4a: corregir preparación Chromium
+- Run 51654152660: 76/76 unitarias y compilación aprobadas en ambos jobs; la prueba visual no inició por ausencia del módulo de preparación heredado. Se copia el módulo existente del fixture desechable, sin cambios de aplicación ni guardas ni aserciones. Revalidación de los dos escenarios pendiente.
+
 ## 2026-12-24 — QA manual UX-03C4a: existencias, ajustes y trazabilidad
 - Confirmación explícita previa a crear/configurar existencias, guardar borradores de ajustes y guardar política, lote y serie; bloqueo de solicitudes simultáneas y revalidación de contexto, permiso, identidad y datos vigentes antes del envío. Se conservan las reglas del servidor y la relectura causal.
 - Pruebas dirigidas: 76 unitarias locales aprobadas y compilación local; ensayos Chromium/API/MySQL desechables en revisión (incluye rechazo sin escritura y política incompatible con stock). Se actualizan los tres guardados del ensayo histórico de ajustes sin eliminar sus verificaciones. No se confirma el ajuste ni se altera el esquema de QA activo. UX-03 permanece abierto.
