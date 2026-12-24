@@ -25,7 +25,7 @@ public sealed class CajaMovimientoConfiguration : IEntityTypeConfiguration<CajaM
         builder.Property(x => x.Tipo).IsRequired();
         builder.Property(x => x.Monto).HasColumnType("decimal(18,4)").IsRequired();
         builder.Property(x => x.Referencia).IsRequired();
-        builder.Property(x => x.ClaveIdempotencia).HasMaxLength(36).IsFixedLength().HasColumnType("char(36)");
+        builder.Property(x => x.ClaveIdempotencia).HasMaxLength(36).HasColumnType("varchar(36)");
         builder.HasIndex(x => new { x.CajaSesionId, x.ClaveIdempotencia }).IsUnique()
             .HasDatabaseName("UX_CajaMovimientos_Sesion_Clave");
         builder.Property(x => x.FechaOperacion).IsRequired();

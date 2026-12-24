@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-04B corrección causal del tipo MySQL
+- Run 51685096176 detuvo el arranque aislado por el mapeo Oracle EF de string a char(36) con IsFixedLength. Alinear propiedad, snapshot y migración todavía no aplicada a varchar(36), conservando el UUID normalizado, clave nullable, unicidad, ámbito y todas las pruebas. El disparador dirigido incluye esos tres archivos. No modificar datos ni aplicar esquema en QA activa.
+
 ## 2026-12-24 — QA UX-04B candidato caja y movimiento manual idempotente
 - UX04A 51683519712 SUCCESS: 17 unitarias y Chromium real/API/MySQL aislado 1/1; rechazo sin marcador, cobro único, recuperación tras pérdida. No repetir el ensayo dirigido.
 - Caja: confirmación antes de crear, activar/desactivar, abrir sesión, iniciar operaciones, registrar movimiento, iniciar arqueo, cerrar y trasladar. Validar contexto/identidad/saldo/permiso, bloquear solicitudes concurrentes; crear marcador sólo al aceptar y recuperar misma clave. No exponer referencias sensibles en diálogo.

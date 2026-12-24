@@ -8,7 +8,7 @@ partial class OracleAppDbContextModelSnapshot
     {
         modelBuilder.Entity("Solqaryn.Domain.Entities.Cajas.CajaMovimiento", b =>
         {
-            b.Property<string>("ClaveIdempotencia").HasMaxLength(36).IsFixedLength().HasColumnType("char(36)");
+            b.Property<string>("ClaveIdempotencia").HasMaxLength(36).HasColumnType("varchar(36)");
             b.HasIndex("CajaSesionId", "ClaveIdempotencia").IsUnique().HasDatabaseName("UX_CajaMovimientos_Sesion_Clave");
         });
     }

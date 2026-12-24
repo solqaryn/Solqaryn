@@ -11,7 +11,7 @@ public sealed class QaCajaMovimientoIdempotencia : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         // Historical and system-generated entries remain NULL; never infer identities.
-        migrationBuilder.AddColumn<string>("ClaveIdempotencia", "CajaMovimientos", type: "char(36)", maxLength: 36, fixedLength: true, nullable: true);
+        migrationBuilder.AddColumn<string>("ClaveIdempotencia", "CajaMovimientos", type: "varchar(36)", maxLength: 36, nullable: true);
         migrationBuilder.CreateIndex("UX_CajaMovimientos_Sesion_Clave", "CajaMovimientos", new[] { "CajaSesionId", "ClaveIdempotencia" }, unique: true);
     }
 

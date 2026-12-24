@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/qa-ux04-caja.yml'
       - '.github/qa/qa-ux04-caja/qa-ux04-caja.qa.ts'
+      - 'backend/src/Infrastructure/Persistence/Configurations/CajaMovimientoConfiguration.cs'
+      - 'backend/src/Infrastructure.Migrations/Migrations/20261224233000_QaCajaMovimientoIdempotencia.cs'
+      - 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCajaMovimientoIdempotencia.cs'
 
 permissions:
   contents: read
