@@ -234,7 +234,13 @@ jobs:
           test "$(q "SELECT COUNT(*) FROM information_schema.statistics WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos' AND INDEX_NAME='UX_CajaMovimientos_Sesion_Clave' AND NON_UNIQUE=0")" = 2
           q "INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('$run','Banco sintético QA',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"
           banco="$(q "SELECT Id FROM Bancos WHERE Codigo='$run';")"
-          moneda="$(q "SELECT COALESCE((SELECT Moneda FROM ConfigEmpresas WHERE EmpresaId=1),'HNL');")"
+          # Declare the synthetic company's base currency if the disposable fixture
+          # has not initialized it. Never use a fallback as a substitute for a DB row.
+          test "$(q 'SELECT COUNT(*) FROM Empresas WHERE Id=1')" = 1
+          q "INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion) SELECT 1,'HNL','America/Tegucigalpa','{}','{}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId=1);"
+          test "$(q 'SELECT COUNT(*) FROM ConfigEmpresas WHERE EmpresaId=1')" = 1
+          moneda="$(q 'SELECT Moneda FROM ConfigEmpresas WHERE EmpresaId=1')"
+          echo QA_UX04B_MONEDA_EMPRESA=PASS
           [[ "$banco" =~ ^[0-9]+$ && "$moneda" =~ ^[A-Z]{3}$ ]]
           printf 'QA_UX04_BANK_ID=%s\nQA_UX04_CURRENCY=%s\n' "$banco" "$moneda" >> "$GITHUB_ENV"
       - name: Recorrido Chromium/API/MySQL real

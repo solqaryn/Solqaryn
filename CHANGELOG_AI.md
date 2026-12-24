@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-04B fixture de moneda y diagnóstico del traslado
+- Run 51686812168 aprobó SQL exacto, backend 22/22, frontend 5/5; Chromium aprobó el ciclo hasta traslado, que recibió HTTP no exitoso. El fixture tomaba HNL como fallback sin garantizar la fila ConfigEmpresas que el servicio exige. Inicializar de manera explícita sólo la empresa sintética desechable si falta; consultar moneda persistida, informar status y detalle de rechazo del traslado, verificar replay concurrente del manual y replay exacto de traslado. No cambiar autorización, dinero, contrato comercial ni código de aplicación. Auditoría SSH reintentada 51686812077 SUCCESS.
+
 ## 2026-12-24 — QA UX-04B bootstrap y ensayo exacto
 - Run 51685534070 compiló sin errores ni advertencias; EnsureCreated ya generaba la nueva columna, por lo que Migrate intentaba duplicarla. Adoptar únicamente el contrato físico exacto (columna nullable, índice único completo, tabla sin movimientos) del esquema fresh; bloquear adopción genérica si la migración sigue pendiente. El ensayo dirigido reconstruye exclusivamente el estado anterior vacío en MySQL desechable, genera el SQL aditivo de EF, verifica y aplica una vez, compara historia/filas, conserva el SQL y ejecuta API/Chromium. No se cambia el esquema activo.
 

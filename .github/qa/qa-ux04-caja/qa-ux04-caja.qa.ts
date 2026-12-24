@@ -111,6 +111,10 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   await dialog(retry,'Confirmar recuperación de movimiento',false);expect(await markerValue()).toBe(saved);
   const recovered=response(page,path,'POST');await dialog(retry,'Confirmar recuperación de movimiento',true);
   const same=await data<Sesion>(await recovered,'replay exacto');expect(same.movimientos).toHaveLength(1);expect(same.totalIngresos).toBe(20);await expect.poll(markerValue).toBeNull();
+  const exact={tipo:1,monto:20,referencia:'UX04 ingreso',claveIdempotencia:clave};
+  const replays=await Promise.all([a.post(path,{data:exact}),a.post(path,{data:exact})]);
+  for(const replay of replays){const result=await data<Sesion>(replay,'replay concurrente');expect(result.movimientos.map(m=>m.id)).toEqual(same.movimientos.map(m=>m.id));}
+  expect((await data<Sesion>(await a.get(sp),'saldo tras replay concurrente')).totalIngresos).toBe(20);
   expect((await a.post(path,{data:{tipo:1,monto:21,referencia:'UX04 ingreso',claveIdempotencia:clave}})).ok()).toBe(false);
   expect([403,404]).toContain((await b.post(path,{data:{tipo:1,monto:20,referencia:'UX04 ingreso',claveIdempotencia:clave}})).status());
   await ancho(page,1280);
@@ -121,7 +125,14 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   await transfer.getByLabel('Importe',{exact:true}).fill('10');await transfer.getByLabel('Referencia',{exact:true}).fill('UX04 traslado');
   const t=transfer.getByRole('button',{name:'Registrar traslado',exact:true}),tk='qa-tesoreria-traslado:1:'+sesion.id;
   await dialog(t,'Confirmar traslado entre caja y banco',false);expect(await page.evaluate(k=>sessionStorage.getItem(k),tk)).toBeNull();
-  const tr=response(page,'/operaciones-bancarias/traslados-caja','POST');await dialog(t,'Confirmar traslado entre caja y banco',true);expect((await tr).ok()).toBe(true);
+  const tr=response(page,'/operaciones-bancarias/traslados-caja','POST');await dialog(t,'Confirmar traslado entre caja y banco',true);
+  const transferResponse=await tr;const transferBody=await transferResponse.json() as {movimientoBancarioId?:number;message?:string;title?:string;detail?:string};
+  expect(transferResponse.ok(),'traslado HTTP '+transferResponse.status()+': '+String(transferBody.detail??transferBody.message??transferBody.title??'sin detalle').slice(0,160)).toBe(true);
+  expect(transferBody.movimientoBancarioId).toBeGreaterThan(0);
+  const transferPayload=transferResponse.request().postDataJSON();
+  const sameTransfer=await a.post('/operaciones-bancarias/traslados-caja',{data:transferPayload,maxRedirects:0});
+  expect(sameTransfer.ok(),'replay traslado HTTP '+sameTransfer.status()).toBe(true);
+  expect((await sameTransfer.json() as {movimientoBancarioId:number}).movimientoBancarioId).toBe(transferBody.movimientoBancarioId);
   await expect.poll(async()=>(await data<Sesion>(await a.get(sp),'traslado')).totalDepositos).toBe(10);
   const arqueo=host.getByRole('button',{name:'Iniciar arqueo',exact:true});await dialog(arqueo,'Confirmar inicio de arqueo',false);
   const ar=response(page,sp+'/arqueo','POST');await dialog(arqueo,'Confirmar inicio de arqueo',true);const av=await data<Sesion>(await ar,'arqueo');expect(av.saldoEsperado).toBe(110);
