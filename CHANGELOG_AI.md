@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA bloque 01 cerrado e inventario UX-01
+
+- Run exacto 51624601308 aprobado: Release 3019/3019, cero advertencias y errores; frontend, seguridad y 16 anchos aprobados. Se cierra el bloque de saneamiento técnico en su alcance de QA, sin desplegar ni cambiar el esquema activo.
+- Inventario UX-01 de 150 rutas, 1821 interacciones, 588 endpoints y 264 candidatos HTTP, con trazabilidad de handlers/permisos y separación de consulta, cambio y confirmación visual. Evidencia y controles pendientes en `docs/evidencias/QA_UX01_INVENTARIO_CONFIRMACIONES_2026-12-24.md`. Cambio sólo documental, no implementación de confirmaciones.
+
 ## 2026-12-24 Honduras — QA TEC-06, identidad de contexto EF y muestreo seguro de imágenes
 
 - Se renombra exclusivamente el helper privado de lectura de autoridad de contexto empresarial para no ocultar DbContext.ContextId. Las claves y prioridad de identidad autorizada, lectura y escritura permanecen intactas. Se valida DI con instancias EF distintas y valores no verificados que no otorgan acceso.
