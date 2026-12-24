@@ -40,16 +40,22 @@ async function matrix(page){
   const featured=await json(ctx,t.origin+'/servicio-publico/catalogo/productos/destacados?ruta='+encodeURIComponent(ruta)+'&limite=1',headers);
   assert.deepEqual(cats.data,[]);assert.deepEqual(featured.data,[]);
   const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:35000});assert.equal(res.status(),200);assert.ok((await res.text()).includes(expectedMain));
-  await assertHome(page,url,a);await matrix(page);cells+=widths.length;await page.setViewportSize({width:320,height:844});
+  await assertHome(page,url,a);await matrix(page);cells+=widths.length;console.log('BRAND_P5_REAL_SOURCE_EMPTY_PASS',t.label);await page.setViewportSize({width:320,height:844});
   await page.keyboard.press('Tab');assert.ok(await page.locator('.skip-link').evaluate(el=>document.activeElement===el));
   await page.keyboard.press('Enter');assert.ok(await page.locator('#contenido-principal').evaluate(el=>document.activeElement===el));assert.equal(page.url(),url);
   await page.screenshot({path:'test-results/brand-quality-p5-live/'+t.label+'-source-empty-320.png',fullPage:true});
   // Controlled failure in browser only: preserve actual response/identity and no invented content.
-  const pattern='**/servicio-publicacion-direccion?*';
-  await page.route(pattern,async route=>{const actual=await route.fetch();assert.equal(actual.status(),200);const body=await actual.json();assert.deepEqual(body.portada.categorias,[]);assert.deepEqual(body.portada.destacados,[]);body.portada.errorCategorias=true;body.portada.errorDestacados=true;await route.fulfill({response:actual,json:body});},{times:1});
-  await page.goto(url,{waitUntil:'domcontentloaded',timeout:35000});
+  // Match the pathname, not a glob over a query whose ruta contains slashes.
+  let intercepted=0;
+  await page.route(u=>u.origin===t.origin&&u.pathname==='/servicio-publicacion-direccion',async route=>{
+    intercepted++; const body=structuredClone(data); // exact already verified source, no products/categorias synthesized
+    assert.deepEqual(body.portada.categorias,[]);assert.deepEqual(body.portada.destacados,[]);
+    body.portada.errorCategorias=true;body.portada.errorDestacados=true;
+    await route.fulfill({status:200,headers:{'Cache-Control':'no-store'},contentType:'application/json',body:JSON.stringify(body)});
+  },{times:1});
+  await page.reload({waitUntil:'domcontentloaded',timeout:35000});
   const c=page.locator('#categorias').getByRole('button',{name:'Intentar de nuevo',exact:true}),d=page.locator('.featured-status').getByRole('button',{name:'Reintentar',exact:true});
-  await c.waitFor({timeout:35000});await d.waitFor({timeout:35000});assert.equal(await page.locator('.hero,.category-card').count(),0);
+  await c.waitFor({timeout:35000});await d.waitFor({timeout:35000});assert.equal(intercepted,1,'controlled resolver fault captured exactly once');assert.equal(await page.locator('.hero,.category-card').count(),0);
   await c.press('Enter');await page.getByRole('heading',{name:'Aún no hay categorías públicas',exact:true}).waitFor({timeout:35000});assert.equal(await d.count(),1);
   await d.press('Enter');await assertHome(page,url,a);retries+=2;
   // No user data written. Deep link and keyboard focus in actual empty catalogue.

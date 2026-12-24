@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   chromium:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b85bd5f7d40a5e13c1f6999af57c3f417cfdacc2'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '358d834d51ce682e406dcd1c095ddabb8b4cf729'
     runs-on: ubuntu-24.04
     timeout-minutes: 13
     steps:
