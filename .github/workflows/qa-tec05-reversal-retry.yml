@@ -1,0 +1,70 @@
+name: QA - TEC-05 revalidación anulación concurrente A/B
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-tec05-reversal-retry.yml'
+      - 'backend/tests/Solqaryn.Tests/InventarioDocumentConcurrencyTests.cs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: qa-tec05-reversal-retry
+  cancel-in-progress: false
+jobs:
+  documents:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope QA exacto
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --quiet c894f3faf669623ddd266672f42dfdd8ae5e585b HEAD -- backend/src frontend scripts .agents AGENTS.md render.yaml
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Relectura, concurrencia, movimientos, auditoría y aislamiento
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~InventarioDocumentConcurrencyTests.DobleAnulacionMismaVenta_RestauraUnaSolaVez' --logger "trx;LogFileName=tec05.trx" --results-directory "$RUNNER_TEMP/tec05"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root=ET.parse(os.environ['RUNNER_TEMP']+'/tec05/tec05.trx').getroot()
+          cases=[e for e in root.iter() if e.tag.split('}')[-1]=='UnitTestResult']
+          assert len(cases)==1 and cases[0].attrib['outcome']=='Passed'
+          assert 'DobleAnulacionMismaVenta_RestauraUnaSolaVez' in cases[0].attrib['testName']
+          print('QA_TEC05_REVERSAL_RETRY_PASS cases=1')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-tec05-readback
+          path: ${{ runner.temp }}/tec05/tec05.trx
+          if-no-files-found: error
+          retention-days: 14

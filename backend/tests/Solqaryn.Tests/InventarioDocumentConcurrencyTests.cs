@@ -13,6 +13,8 @@ using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Repositories;
 using Solqaryn.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -26,28 +28,28 @@ public class InventarioDocumentConcurrencyTests
             .UseMySQL($"Server=localhost;Port=3306;Database={nombreBase};User=root;Password=root;", mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
             .Options;
 
-    private static Mock<IUsuarioScopeService> CrearScopeAdministrador()
+    private static Mock<IUsuarioScopeService> CrearScopeAdministrador(int actor = 1, int rol = 1)
     {
         var scope = new Mock<IUsuarioScopeService>();
         scope.Setup(x => x.ObtenerActualAsync())
-            .ReturnsAsync(new UsuarioScopeActual(1, 1, "Admin", true));
+            .ReturnsAsync(new UsuarioScopeActual(actor, rol, "Admin", true));
         return scope;
     }
 
-    private static Mock<ICurrentUserService> CrearUsuarioActual()
+    private static Mock<ICurrentUserService> CrearUsuarioActual(int actor = 1)
     {
         var usuario = new Mock<ICurrentUserService>();
-        usuario.SetupGet(x => x.UsuarioId).Returns(1);
+        usuario.SetupGet(x => x.UsuarioId).Returns(actor);
         usuario.SetupGet(x => x.NombreUsuario).Returns("integration-admin");
         usuario.SetupGet(x => x.NombreCompleto).Returns("Integration Admin");
         usuario.SetupGet(x => x.EsAdministrador).Returns(true);
         return usuario;
     }
 
-    private static VentaService CrearVentaService(AppDbContext context)
+    private static VentaService CrearVentaService(AppDbContext context, int actor = 1, int rol = 1, IHttpContextAccessor? authority = null)
     {
-        var scope = CrearScopeAdministrador();
-        var usuario = CrearUsuarioActual();
+        var scope = CrearScopeAdministrador(actor, rol);
+        var usuario = CrearUsuarioActual(actor);
         var productos = new ProductoRepository(context);
         var variantes = new ProductoVarianteRepository(context);
         var concurrencia = new InventarioConcurrencyService(
@@ -71,14 +73,14 @@ public class InventarioDocumentConcurrencyTests
             productos,
             variantes,
             concurrencia,
-            new FacturaRepository(context, scope.Object),
+            new FacturaRepository(context, scope.Object, authority),
             new MovimientoInventarioRepository(context, scope.Object),
             new MovimientoFinancieroRepository(context, scope.Object),
             empresa.Object,
             Mock.Of<ICalculoService>(),
             usuario.Object,
             new UnitOfWork(context),
-            Mock.Of<IAuditoriaService>(),
+            authority is null ? Mock.Of<IAuditoriaService>() : new AuditoriaService(new AuditoriaRepository(context), usuario.Object, authority, NullLogger<AuditoriaService>.Instance),
             Mock.Of<ITipoClientePredeterminadoResolver>());
     }
 
@@ -452,75 +454,118 @@ public class InventarioDocumentConcurrencyTests
     public async Task DobleAnulacionMismaVenta_RestauraUnaSolaVez()
     {
         var options = CrearOpciones($"test_double_cancel_{Guid.NewGuid():N}");
-        var ventaId = 0;
-        var productoId = 0;
+        int empresaA, empresaB, actor, rol, ventaId, productoId, otroId;
+
+        // Cada operación tiene su propio contexto de autoridad verificado, sin
+        // reutilizar AsyncLocal entre solicitudes concurrentes.
+        IHttpContextAccessor Authority(int empresa)
+        {
+            var http = new DefaultHttpContext();
+            http.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = empresa;
+            return Mock.Of<IHttpContextAccessor>(access => access.HttpContext == http);
+        }
 
         try
         {
             await using (var setup = new AppDbContext(options))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
-                var producto = CrearProducto("Producto doble anulación", 2);
+                var a = new Empresa("QA concurrencia A");
+                var b = new Empresa("QA concurrencia B");
+                var role = new Rol { Nombre = "QA concurrencia", NombreNormalizado = "QA_CONCURRENCIA", EsAdministrador = true };
+                setup.AddRange(a, b, role);
+                await setup.SaveChangesAsync();
+                empresaA = a.Id;
+                empresaB = b.Id;
+                rol = role.Id;
+                var user = new Usuario { NombreUsuario = "qa_concurrencia", NombreCompleto = "QA concurrencia", PasswordHash = "fixture-no-login", RolId = rol };
+                setup.Add(user);
+                await setup.SaveChangesAsync();
+                actor = user.Id;
+                await using var tx = await setup.Database.BeginTransactionAsync();
+                await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup, empresaA);
+                await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup, empresaB);
+                await tx.CommitAsync();
+            }
+
+            var authA = Authority(empresaA);
+            await using (var setup = new AppDbContext(options, httpContextAccessor: authA))
+            {
+                var producto = CrearProducto("Producto doble anulación A", 2);
+                producto.CreadoPorUsuarioId = actor;
                 setup.Productos.Add(producto);
                 await setup.SaveChangesAsync();
                 productoId = producto.Id;
-
+                var metodo = await new FacturaRepository(setup, CrearScopeAdministrador(actor, rol).Object, authA)
+                    .GetMetodoPagoPorCodigoONombreAsync("Efectivo") ?? throw new InvalidOperationException("Método de ensayo ausente.");
                 var venta = CrearVenta("VEN-CANCEL-001", (producto, 1, 20m));
+                venta.CreadoPorUsuarioId = actor;
+                venta.MetodoPagoId = metodo.Id;
+                venta.MetodoPagoCatalogo = metodo;
                 setup.Ventas.Add(venta);
                 await setup.SaveChangesAsync();
                 ventaId = venta.Id;
             }
 
-            await using (var confirmarContext = new AppDbContext(options))
-                await CrearVentaService(confirmarContext).ConfirmarAsync(ventaId);
+            var authB = Authority(empresaB);
+            await using (var setup = new AppDbContext(options, httpContextAccessor: authB))
+            {
+                var producto = CrearProducto("Producto aislado B", 9);
+                producto.CreadoPorUsuarioId = actor;
+                setup.Productos.Add(producto);
+                await setup.SaveChangesAsync();
+                otroId = producto.Id;
+            }
 
-            var gate = new TaskCompletionSource<bool>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
+            var confirmarAuth = Authority(empresaA);
+            await using (var confirmarContext = new AppDbContext(options, httpContextAccessor: confirmarAuth))
+                await CrearVentaService(confirmarContext, actor, rol, confirmarAuth).ConfirmarAsync(ventaId);
+
+            var ajenoAuth = Authority(empresaB);
+            await using (var context = new AppDbContext(options, httpContextAccessor: ajenoAuth))
+            {
+                await Assert.ThrowsAsync<ResourceNotFoundException>(() => CrearVentaService(context, actor, rol, ajenoAuth)
+                    .AnularAsync(ventaId, "Anulación concurrente CI"));
+                Assert.Equal(9, await context.Productos.Where(x => x.Id == otroId).Select(x => x.Cantidad).SingleAsync());
+            }
+
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var preparadas = 0;
             var tareas = Enumerable.Range(0, 2).Select(async _ =>
             {
                 Interlocked.Increment(ref preparadas);
                 await gate.Task.WaitAsync(TimeSpan.FromSeconds(15));
-                await using var context = new AppDbContext(options);
-                try
-                {
-                    await CrearVentaService(context).AnularAsync(
-                        ventaId,
-                        "Anulación concurrente CI");
-                    return true;
-                }
-                catch (BusinessRuleException ex)
-                    when (ex.Message.Contains("confirmadas", StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
+                var auth = Authority(empresaA);
+                await using var context = new AppDbContext(options, httpContextAccessor: auth);
+                return await CrearVentaService(context, actor, rol, auth).AnularAsync(ventaId, "Anulación concurrente CI");
             }).ToArray();
 
             await EsperarPreparadasAsync(() => Volatile.Read(ref preparadas), 2);
             gate.TrySetResult(true);
-            var resultados = await Task.WhenAll(tareas)
-                .WaitAsync(TimeSpan.FromSeconds(60));
+            var resultados = await Task.WhenAll(tareas).WaitAsync(TimeSpan.FromSeconds(60));
 
-            Assert.Single(resultados.Where(x => x));
-            Assert.Single(resultados.Where(x => !x));
+            // La misma solicitud se recupera idempotentemente, sin dos reversiones.
+            Assert.All(resultados, dto => { Assert.NotNull(dto); Assert.Equal("Anulada", dto!.Estado); });
 
-            await using var verify = new AppDbContext(options);
-            Assert.Equal(2, await verify.Productos
-                .Where(x => x.Id == productoId)
-                .Select(x => x.Cantidad)
-                .SingleAsync());
-            Assert.Equal(EstadoDocumento.Anulada, await verify.Ventas
-                .Where(x => x.Id == ventaId)
-                .Select(x => x.Estado)
-                .SingleAsync());
-            Assert.Equal(EstadoFactura.Anulada, await verify.Facturas
-                .Where(x => x.VentaId == ventaId)
-                .Select(x => x.Estado)
-                .SingleAsync());
-            Assert.Equal(1, await verify.MovimientosInventario.CountAsync(
-                x => x.ReferenciaTipo == "VentaAnulada" && x.ReferenciaId == ventaId));
-            Assert.Equal(1, await verify.MovimientosFinancieros.CountAsync(
-                x => x.ModuloOrigen == "Reversion" && x.VentaId == ventaId));
+            var verifyAuth = Authority(empresaA);
+            await using var verify = new AppDbContext(options, httpContextAccessor: verifyAuth);
+            Assert.Equal(2, await verify.Productos.Where(x => x.Id == productoId).Select(x => x.Cantidad).SingleAsync());
+            Assert.Equal(EstadoDocumento.Anulada, await verify.Ventas.Where(x => x.Id == ventaId).Select(x => x.Estado).SingleAsync());
+            Assert.Equal(EstadoFactura.Anulada, await verify.Facturas.Where(x => x.VentaId == ventaId).Select(x => x.Estado).SingleAsync());
+            Assert.Equal(0m, await verify.Facturas.Where(x => x.VentaId == ventaId).Select(x => x.SaldoPendiente).SingleAsync());
+            Assert.Equal(1, await verify.MovimientosInventario.CountAsync(x => x.VentaId == ventaId && x.Causa == CausaMovimientoInventario.AnulacionVenta));
+            // La venta sin cobros cancela su ingreso pendiente; no hay un reembolso ficticio.
+            var ingreso = await verify.MovimientosFinancieros.SingleAsync(x => x.VentaId == ventaId);
+            Assert.Equal(TipoMovimientoFinanciero.Ingreso, ingreso.Tipo);
+            Assert.Equal(EstadoMovimientoFinanciero.Anulado, ingreso.Estado);
+            Assert.Equal(1, await verify.RegistrosAuditoria.CountAsync(x => x.EmpresaId == empresaA &&
+                x.Modulo == ModuloSistema.Ventas && x.Accion == AccionPermiso.Anular && x.ReferenciaId == ventaId));
+
+            var verifyBAuth = Authority(empresaB);
+            await using var verifyB = new AppDbContext(options, httpContextAccessor: verifyBAuth);
+            Assert.Equal(9, await verifyB.Productos.Where(x => x.Id == otroId).Select(x => x.Cantidad).SingleAsync());
+            Assert.False(await verifyB.Ventas.AnyAsync(x => x.Id == ventaId));
+            Assert.False(await verifyB.RegistrosAuditoria.AnyAsync(x => x.ReferenciaId == ventaId && x.Modulo == ModuloSistema.Ventas));
         }
         finally
         {

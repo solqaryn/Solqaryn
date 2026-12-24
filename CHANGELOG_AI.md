@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-05, concurrencia de anulación con autoridad empresarial
+
+- Corrida 51620848182: 48/49 casos; un fixture histórico no acreditaba EmpresaId al consultar créditos, antes de la reversión. Se conserva el control de seguridad. El escenario crea dos empresas, usuario y catálogo reales descartables; cada solicitud tiene contexto independiente; rechaza acceso B, comprueba dos respuestas idempotentes de la misma solicitud, una reposición por causa/venta, ingreso original anulado sin reembolso ficticio, auditoría una vez y B intacta. No modifica código de negocio ni relaja restricciones. Revalidación dirigida de la única prueba fallida, equivalencia de runtime comprobada.
+
 ## 2026-12-24 Honduras — QA TEC-05, lectura posterior de documentos sin reejecutar escritura
 
 - Venta y Compra (confirmación y anulación) dejan de proyectar un resultado nulo. La lectura autorizada independiente devuelve conflicto seguro si falta o falla temporalmente, con instrucción de consultar estado antes de reintentar; no se repite la transacción ni se retorna un DTO reconstruido. Las auditorías posteriores existentes conservan el número del documento autorizado en la transacción, aun si falla la consulta posterior; no duplican en replay. No se cambia contrato de stock, costo, asiento, historial ni esquema.
