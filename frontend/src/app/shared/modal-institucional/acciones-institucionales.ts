@@ -6,6 +6,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { AppAlertData, AppAlertService } from '../alerts/app-alert.service';
 import { modalInstitucional, TamanoModal } from './modal-institucional';
+import { ejecutarConfirmacionInstitucional, ResultadoConfirmacion } from './confirmacion-institucional';
 
 /** Control por consumidor, no singleton: evita mezclar formularios o permisos entre listas. */
 export function crearAccionesInstitucionales(modulo: string) {
@@ -64,7 +65,26 @@ export function crearAccionesInstitucionales(modulo: string) {
     }
   }
 
-  return { confirmar, solicitarTexto, abrir, contexto, vigente: (inicial: ReturnType<typeof contexto>, accion: string) => !!inicial && inicial === contexto() && autorizado(accion), pendiente: pendiente.asReadonly() };
+  function ejecutarConfirmada<T>(accion: string, data: AppAlertData, ejecutar: (vigente: () => boolean) => Promise<T>,
+    datosVigentes?: () => boolean): Promise<ResultadoConfirmacion<T>> {
+    return ejecutarConfirmacionInstitucional({
+      ocupado: pendiente, autoridad: contexto, permisoVigente: () => autorizado(accion), datosVigentes,
+      solicitar: () => injector.get(AppAlertService).confirmar(data),
+      aceptar: resultado => resultado === true, ejecutar: (_, vigente) => ejecutar(vigente)
+    });
+  }
+
+  function ejecutarConMotivo<T>(accion: string, data: AppAlertData,
+    ejecutar: (motivo: string, vigente: () => boolean) => Promise<T>, datosVigentes?: () => boolean): Promise<ResultadoConfirmacion<T>> {
+    return ejecutarConfirmacionInstitucional({
+      ocupado: pendiente, autoridad: contexto, permisoVigente: () => autorizado(accion), datosVigentes,
+      solicitar: () => injector.get(AppAlertService).solicitarTexto(data),
+      aceptar: motivo => typeof motivo === 'string' && !!motivo.trim(),
+      ejecutar: (motivo, vigente) => ejecutar(motivo!.trim(), vigente)
+    });
+  }
+
+  return { confirmar, solicitarTexto, abrir, ejecutarConfirmada, ejecutarConMotivo, contexto, vigente: (inicial: ReturnType<typeof contexto>, accion: string) => !!inicial && inicial === contexto() && autorizado(accion), pendiente: pendiente.asReadonly() };
 }
 
 /** Adaptador de formulario para navegación directa protegida o diálogo de la lista. */
@@ -97,6 +117,14 @@ export function crearEditorInstitucional(modulo: string) {
     },
     async abrir(cargar: () => Promise<Type<unknown>>, tamano: TamanoModal, accion: 'Crear' | 'Editar' | 'Ver', id?: number): Promise<boolean> {
       return valido(accion) && await acciones.abrir(cargar, tamano, accion, id) && valido(accion);
+    },
+    ejecutarConfirmada<T>(accion: string, data: AppAlertData, ejecutar: (vigente: () => boolean) => Promise<T>,
+      datosVigentes?: () => boolean): Promise<ResultadoConfirmacion<T>> {
+      return acciones.ejecutarConfirmada(accion, data, ejecutar, () => valido(accion) && (datosVigentes?.() ?? true));
+    },
+    ejecutarConMotivo<T>(accion: string, data: AppAlertData,
+      ejecutar: (motivo: string, vigente: () => boolean) => Promise<T>, datosVigentes?: () => boolean): Promise<ResultadoConfirmacion<T>> {
+      return acciones.ejecutarConMotivo(accion, data, ejecutar, () => valido(accion) && (datosVigentes?.() ?? true));
     },
     cerrar(guardado: boolean): void { ref?.close(guardado); }
   };

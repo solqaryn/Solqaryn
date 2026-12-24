@@ -136,13 +136,14 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const confirmacion = page.locator('.solqaryn-modal--s');
     await expect(confirmacion).toBeVisible();
     await page.mouse.click(2, 2);
-    await page.keyboard.press('Escape');
     await expect(confirmacion).toBeVisible();
     expect(posts).toBe(0);
     await verificarCromo(confirmacion);
     await page.screenshot({ path: testInfo.outputPath('confirmacion.png') });
-    await confirmacion.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await confirmacion.getByRole('button', { name: 'Cancelar', exact: true }).focus();
+    await page.keyboard.press('Escape');
     await expect(confirmacion).toHaveCount(0);
+    await expect(editor.getByRole('button', { name: 'Guardar', exact: true })).toBeFocused();
     await expect(editor.getByRole('textbox', { name: 'Nombre', exact: true })).toHaveValue('S');
     expect(posts).toBe(0);
     await editor.getByRole('button', { name: 'Guardar', exact: true }).click();

@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-02, contrato institucional de confirmación
+
+- Reutiliza AppAlertService y modal institucional: descripción accesible por instancia, foco inicial seguro, Escape rechaza sin acción, resultado explícito y botón único. Se distinguen apertura, guardar, descarte de cambios locales y cancelación/anulación persistente.
+- Patrón compartido conserva bloqueo hasta resultado, contexto y permiso vigentes, callback de escritura únicamente tras aceptación, sin reintento implícito. El listado existente adopta el control sin cambiar reglas de negocio; adaptadores para confirmación y motivo están disponibles para migraciones UX-03/04. Pruebas de rechazo, cambio de contexto, concurrencia, resultado incierto y Chromium con API/MySQL aislados. Sólo QA; sin cambios backend, esquema ni producción.
+
 ## 2026-12-24 Honduras — QA bloque 01 cerrado e inventario UX-01
 
 - Run exacto 51624601308 aprobado: Release 3019/3019, cero advertencias y errores; frontend, seguridad y 16 anchos aprobados. Se cierra el bloque de saneamiento técnico en su alcance de QA, sin desplegar ni cambiar el esquema activo.

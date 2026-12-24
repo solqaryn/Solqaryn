@@ -5,6 +5,7 @@ import type { Observable } from 'rxjs';
 import type { ApiResponse } from '../../core/models/api-response.model';
 import type { AppAlertData } from '../alerts/app-alert.service';
 import type { crearAccionesInstitucionales } from './acciones-institucionales';
+import { ejecutarConfirmacionInstitucional } from './confirmacion-institucional';
 
 type Acciones = Pick<ReturnType<typeof crearAccionesInstitucionales>, 'contexto' | 'vigente' | 'confirmar'>;
 type AccionMutacion = 'Activar' | 'Desactivar' | 'EliminarLogico';
@@ -26,25 +27,24 @@ interface MutacionListado<T> {
 export async function ejecutarMutacionListado<T>(op: MutacionListado<T>): Promise<void> {
   const inicial = op.acciones.contexto();
   const vigente = () => op.acciones.vigente(inicial, 'Ver') && op.acciones.vigente(inicial, op.accion);
-  if (op.ocupado() || !vigente()) return;
-  op.ocupado.set(true);
-  try {
-    let respuesta: ApiResponse<T>;
-    try {
-      if (!await op.acciones.confirmar(op.accion, op.confirmacion) || !vigente()) return;
-      respuesta = await firstValueFrom(op.solicitud());
-    } catch (error) {
-      if (vigente()) op.alFallar(error);
-      return;
+  const resultado = await ejecutarConfirmacionInstitucional({
+    ocupado: op.ocupado,
+    autoridad: () => op.acciones.contexto(),
+    permisoVigente: vigente,
+    solicitar: () => op.acciones.confirmar(op.accion, op.confirmacion),
+    aceptar: respuesta => respuesta === true,
+    ejecutar: async (_, sigueVigente) => {
+      const respuesta = await firstValueFrom(op.solicitud());
+      if (!sigueVigente()) return;
+      if (respuesta?.success !== true || !op.validar(respuesta.data)) {
+        op.alFallar(null);
+        return;
+      }
+      op.alConfirmar();
     }
-    if (!vigente()) return;
-    if (respuesta?.success !== true || !op.validar(respuesta.data)) {
-      op.alFallar(null);
-      return;
-    }
-    op.alConfirmar();
-  } finally {
-    op.ocupado.set(false);
+  });
+  if ((resultado.estado === 'error-confirmacion' || resultado.estado === 'resultado-incierto') && vigente()) {
+    op.alFallar(resultado.error);
   }
 }
 

@@ -1,4 +1,4 @@
-import { Injectable, Component, Inject, ChangeDetectionStrategy } from '@angular/core';
+import { Injectable, Component, Inject, ChangeDetectionStrategy, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -30,11 +30,11 @@ export interface AppAlertData {
     <mat-dialog-content class="app-alert" [class]="'app-alert app-alert--' + tipoNormalizado">
       <header>
         <span class="app-alert__icon" aria-hidden="true"><mat-icon>{{ icono }}</mat-icon></span>
-        <p>{{ data.mensaje }}</p>
+        <p [id]="ref.id + '-mensaje'">{{ data.mensaje }}</p>
       </header>
 
       @if (data.detalle) {
-        <div class="app-alert__detail">{{ data.detalle }}</div>
+        <div class="app-alert__detail" [id]="ref.id + '-detalle'">{{ data.detalle }}</div>
       }
 
       @if (data.entrada) {
@@ -53,7 +53,7 @@ export interface AppAlertData {
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-        <button class="app-alert__cancel" mat-button type="button" (click)="ref.close(null)">
+        <button class="app-alert__cancel" mat-button type="button" (click)="cancelar()">
           {{ data.cancelarTexto || 'Cancelar' }}
         </button>
         <button
@@ -215,6 +215,7 @@ export interface AppAlertData {
 })
 export class AppAlertDialogComponent {
   valor: string;
+  private resuelto = false;
 
   constructor(
     @Inject(MAT_DIALOG_DATA) public data: AppAlertData,
@@ -240,27 +241,47 @@ export class AppAlertDialogComponent {
   }
 
   confirmar(): void {
+    if (this.resuelto || (this.data.entrada?.requerida && !this.valor.trim())) return;
+    this.resuelto = true;
     this.ref.close(this.data.entrada ? this.valor.trim() : true);
+  }
+
+  cancelar(): void {
+    if (this.resuelto) return;
+    this.resuelto = true;
+    this.ref.close(null);
+  }
+
+  @HostListener('keydown.escape', ['$event'])
+  rechazarConEscape(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancelar();
   }
 }
 
 @Injectable({ providedIn: 'root' })
 export class AppAlertService {
+  private secuencia = 0;
   constructor(private dialog: MatDialog) {}
 
-  async confirmar(data: AppAlertData): Promise<boolean> {
-    const result = await firstValueFrom(this.dialog.open(AppAlertDialogComponent, modalInstitucional('s', {
+  private abrir(data: AppAlertData) {
+    const id = 'solqaryn-alerta-' + (++this.secuencia);
+    return firstValueFrom(this.dialog.open(AppAlertDialogComponent, modalInstitucional('s', {
+      id, role: 'dialog',
+      ariaDescribedBy: id + '-mensaje' + (data.detalle ? ' ' + id + '-detalle' : ''),
       data: { ...data, tipo: data.tipo ?? 'confirm' },
       autoFocus: data.entrada ? 'first-tabbable' : '.app-alert__cancel'
-    })).afterClosed());
+    })).afterClosed(), { defaultValue: null });
+  }
+
+  async confirmar(data: AppAlertData): Promise<boolean> {
+    const result = await this.abrir(data);
     return result === true;
   }
 
   async solicitarTexto(data: AppAlertData): Promise<string | null> {
-    const result = await firstValueFrom(this.dialog.open(AppAlertDialogComponent, modalInstitucional('s', {
-      data: { ...data, tipo: data.tipo ?? 'confirm' },
-      autoFocus: data.entrada ? 'first-tabbable' : '.app-alert__cancel'
-    })).afterClosed());
-    return typeof result === 'string' && result ? result : null;
+    const result = await this.abrir(data);
+    return typeof result === 'string' && result.trim() ? result.trim() : null;
   }
 }
