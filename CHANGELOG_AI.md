@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-04, prueba Chromium causal en MySQL descartable
+
+- Reutiliza en ensayo dirigido el contrato real de formulario de cobro previamente certificado: login y empresa, cobro parcial, pérdida de respuesta, recuperación de la clave, pago completo, cancelación/anulación y lector sin permiso, 16 anchos. Añade selector inicial vacío, botón bloqueado, elección expresa, cero POST automático y lectura de factura inalterada hasta la decisión. No modifica controles originales, aplicación ni esquema; CI dirigido en runner aislado con credenciales sintéticas. La corrida integral ya activa continúa sin cancelación.
+
 ## 2026-12-24 Honduras — QA TEC-04, selección expresa en formulario de cobro
 
 - El candidato de servidor 45de65e1 aprobó MySQL de cobros y auditoría Hostinger. El consumidor Angular aún elegía el primer método activo al cargar o si desaparecía una selección. Se elimina dicha sustitución: el usuario debe elegir y se bloquea el botón sin método vigente; se conserva una elección válida, se limpia destino al cambiar y se preserva idempotencia. El catálogo sigue siendo la autoridad. No se introducen valores de negocio fijos ni cambios de datos.
