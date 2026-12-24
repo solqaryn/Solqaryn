@@ -78,11 +78,11 @@ test('UX03C5D asiento contable creación explícita y descarte',async({page})=>{
   const debe=await crearCuenta('-D'),haber=await crearCuenta('-H');
   await data(await a.post('/api/periodos-contables',{data:{fechaInicio:'2085-04-01T00:00:00Z',fechaFin:'2085-04-30T23:59:59.999999Z'}}),'período sintético');
   await start(page);await page.goto('/asientos-contables');
-  const host=page.locator('app-asientos-contables'),nuevo=host.getByRole('button',{name:'Nuevo Asiento',exact:true}),form=host.locator('form').filter({has:host.locator('input[formcontrolname="concepto"]')});
+  const host=page.locator('app-asientos-contables'),nuevo=host.getByRole('button',{name:'Nuevo Asiento',exact:true}),form=host.locator('form').filter({has:page.locator('input[formcontrolname="concepto"]')});
   const concepto=form.locator('input[formcontrolname="concepto"]'),path='/asientos-contables',writes=contador(page,path);
   await ancho(page,320);await decision(page,nuevo,'Abrir formulario de alta','Volver');await expect(form).toHaveCount(0);
   await decision(page,nuevo,'Abrir formulario de alta','Abrir formulario');
-  await concepto.fill(tag);await form.locator('input[formcontrolname="fecha"]').fill('2085-04-12');
+  await expect(form).toHaveCount(1);await expect(concepto).toBeVisible();await concepto.fill(tag);await form.locator('input[formcontrolname="fecha"]').fill('2085-04-12');
   await form.locator('input[formcontrolname="numero"]').fill(tag);
   const seleccion=form.locator('mat-select[formcontrolname="cuentaContableId"]');
   await seleccion.nth(0).click();await page.getByRole('option',{name:debe.codigo+' - '+debe.nombre,exact:true}).click();

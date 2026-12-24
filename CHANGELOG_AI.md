@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C5D revalidación del asiento
+- 51660062751: evaluación real aprobada, 20 unitarias por job y compilación sin avisos; 51660062537: regresión completa de compras aprobada. Asientos detuvo el ensayo antes de completar el formulario por un selector de prueba relativo incorrecto. Se busca el campo Concepto relativo al formulario y se exige formulario único visible; sin cambios de aplicación, validaciones, importes o aserciones. Se repite exclusivamente el escenario causal de asientos.
+
 ## 2026-12-24 — QA UX-03C5D asientos y evaluaciones
 - Confirmación explícita al abrir, registrar o descartar un asiento manual; validación del balance, permiso, empresa y formulario vigente antes de registrar. No se presenta como borrador persistido. En evaluación de proveedor se confirma la recepción antes de generar, se conserva la identidad de empresa y se rechazan respuestas obsoletas.
 - Subgrupo C5c acreditado por 51659355697 con 39 unitarias, Chromium, API, MySQL aislado y cierre obligatorio. C5d dispone de pruebas dirigidas independientes para asiento y evaluación; no afecta base activa, proveedores externos ni producción.

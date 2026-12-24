@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        familia: [asientos, evaluaciones]
+        familia: [asientos] # Revalidación causal; evaluaciones aprobadas en 51660062751/159686823352
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -75,7 +75,7 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - UX-03C5D confirmación de asientos y evaluaciones'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          git diff --quiet 6d45019f65e75ea3202c272a8a0a89153c3c2160 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --quiet a4c5f987d53dd99c0cc7b5e11d0c7734dbd2526a HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
