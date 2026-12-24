@@ -71,7 +71,8 @@ test('UX03C5C cuenta bancaria alta edición y descarte sin movimientos',async({p
  test.setTimeout(180000);const a=await actor(1,'e2e_admin');
  try{
   const path='/cuentas-bancarias',base=await directa<{items:Cuenta[]}>(await a.get(path,{params:{page:1,pageSize:50}}),'cuentas iniciales');
-  const banco=base.items.find(c=>c.bancoId>0&&c.moneda.length===3);expect(banco).toBeTruthy();
+  const banco={bancoId:Number(process.env.QA_UX03C5C_BANCO_ID),moneda:'HNL'};
+  expect(Number.isSafeInteger(banco.bancoId)&&banco.bancoId>0,'Banco sintético del catálogo normalizado').toBe(true);expect(base.items.some(c=>c.bancoId===banco.bancoId)).toBe(false);
   const tag='QA-C5C-'+process.env.GITHUB_RUN_ID,numero='91'+String(process.env.GITHUB_RUN_ID).slice(-10);
   await start(page);await page.goto('/cuentas-bancarias');
   const host=page.locator('app-cuentas-bancarias'),nuevo=host.getByRole('button',{name:'Nueva Cuenta',exact:true});
@@ -79,15 +80,15 @@ test('UX03C5C cuenta bancaria alta edición y descarte sin movimientos',async({p
   const cancelar=host.getByRole('button',{name:'Cancelar',exact:true}),writes=contador(page,path);
   await ancho(page,320);await decision(page,nuevo,'Abrir formulario de alta','Volver');await expect(form).toHaveCount(0);
   await decision(page,nuevo,'Abrir formulario de alta','Abrir formulario');
-  await form.getByLabel('ID de Banco',{exact:true}).fill(String(banco!.bancoId));
+  await form.getByLabel('ID de Banco',{exact:true}).fill(String(banco.bancoId));
   await nombre.fill(tag);await form.getByLabel('Número de la cuenta',{exact:true}).fill(numero);
-  await form.getByLabel('Moneda',{exact:true}).fill(banco!.moneda);
+  await form.getByLabel('Moneda',{exact:true}).fill(banco.moneda);
   await form.getByLabel('Saldo Inicial',{exact:true}).fill('0');
   await decision(page,cancelar,'Descartar cambios','Continuar editando');await expect(nombre).toHaveValue(tag);expect(writes).toEqual([]);
   const save=form.getByRole('button',{name:'Guardar Cuenta',exact:true});
   await decision(page,save,'Confirmar creación','Cancelar');await expect(nombre).toHaveValue(tag);expect(writes).toEqual([]);
   await save.click();const post=response(page,path,'POST');await alerta(page).getByRole('button',{name:'Crear',exact:true}).click();
-  const created=await directa<Cuenta>(await post,'alta');expect(created).toMatchObject({nombre:tag,bancoId:banco!.bancoId,numeroCuenta:numero,moneda:banco!.moneda,saldoInicial:0});
+  const created=await directa<Cuenta>(await post,'alta');expect(created).toMatchObject({nombre:tag,bancoId:banco.bancoId,numeroCuenta:numero,moneda:banco.moneda,saldoInicial:0});
   await expect(form).toHaveCount(0);expect(writes).toEqual(['POST']);
   const filtro=host.getByLabel('Buscar cuentas por texto',{exact:true});
   const filtrada=page.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()==='GET'&&new URL(r.url()).searchParams.get('searchTerm')===tag);
@@ -99,7 +100,7 @@ test('UX03C5C cuenta bancaria alta edición y descarte sin movimientos',async({p
   await decision(page,guardarEditar,'Confirmar cambios','Cancelar');await expect(nombre).toHaveValue(tag+'-E');expect(writes).toEqual(['POST']);
   await guardarEditar.click();const put=response(page,path+'/'+created.id,'PUT');await alerta(page).getByRole('button',{name:'Guardar cambios',exact:true}).click();
   expect((await put).ok()).toBe(true);await expect(form).toHaveCount(0);
-  expect(await directa<Cuenta>(await a.get(path+'/'+created.id),'relectura')).toMatchObject({id:created.id,nombre:tag+'-E',numeroCuenta:numero,moneda:banco!.moneda,saldoInicial:0});
+  expect(await directa<Cuenta>(await a.get(path+'/'+created.id),'relectura')).toMatchObject({id:created.id,nombre:tag+'-E',numeroCuenta:numero,moneda:banco.moneda,saldoInicial:0});
   await ancho(page,1280);await decision(page,host.getByRole('button',{name:'Editar cuenta '+tag+'-E',exact:true}),'Abrir edición','Editar');
   await nombre.fill('No persistir');const cancelarEdicion=host.getByRole('button',{name:'Cancelar edición',exact:true});
   await decision(page,cancelarEdicion,'Descartar cambios','Descartar cambios');await expect(form).toHaveCount(0);

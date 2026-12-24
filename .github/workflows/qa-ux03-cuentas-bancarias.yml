@@ -70,7 +70,7 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - UX-03C5C confirmación de cuentas bancarias'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          git diff --quiet ce42e08b7150aa172b233998b07eb5785da2ebed HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --quiet 50ed89fb9113c3105903b1900be0024197f3b96f HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -153,6 +153,16 @@ jobs:
           mysql --version
           test "$(MYSQL_PWD=qa-local-fixture-only timeout 10s mysql --protocol=tcp -h 127.0.0.1 -P 3306 -u root solqaryn_qa_route_audit --batch --skip-column-names -e 'SELECT 1')" = 1
           echo QA_RESIDUAL_MYSQL_CLIENT=PASS
+      - name: Preparar banco de ensayo sin cuentas ni movimientos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          banco_id="$(MYSQL_PWD=qa-local-fixture-only timeout 10s mysql --protocol=tcp --ssl-mode=REQUIRED -h 127.0.0.1 -P 3306 -u root solqaryn_qa_route_audit --batch --skip-column-names -e "INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('QA-UX03C5C','Banco de ensayo QA',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)); SELECT LAST_INSERT_ID();")"
+          [[ "$banco_id" =~ ^[1-9][0-9]*$ ]]
+          printf 'QA_UX03C5C_BANCO_ID=%s\n' "$banco_id" >> "$GITHUB_ENV"
+          echo QA_UX03C5C_BANCO_FIXTURE=PASS
       - name: Descargar Chromium y comprobar arranque real
         working-directory: frontend
         timeout-minutes: 12
