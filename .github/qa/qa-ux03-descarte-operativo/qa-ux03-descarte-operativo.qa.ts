@@ -136,7 +136,7 @@ for(const [nombre,host,campo] of [
   const tag='QA identidad '+process.env.GITHUB_RUN_ID;
   const body=nombre==='ordenes-compra'?{proveedorId:a.proveedorId,moneda:a.moneda,fechaEsperadaUtc:a.fechaEsperadaUtc,observaciones:tag,detalles:a.detalles.map(d=>({productoId:d.productoId,productoVarianteId:d.productoVarianteId,cantidadOrdenada:d.cantidadOrdenada,precioUnitario:d.precioUnitario,descuento:d.descuento??0,impuesto:d.impuesto??0,observacion:d.observacion}))}:
    {motivo:tag,observaciones:'QA',detalles:a.detalles.map(d=>({productoId:d.productoId,productoVarianteId:d.productoVarianteId,almacenId:d.almacenId,ubicacionAlmacenId:d.ubicacionAlmacenId,cantidadObjetivo:d.cantidadObjetivo}))};
-  const alta=await data<{id:number}>(await apiCtx.post(base,{data:body}),'B');const b=await data<DocumentoOperativo>(await apiCtx.get(base+'/'+alta.id),'leer B');
+  const alta=await data<{id:number}>(await apiCtx.post(base,{data:body,headers:nombre==='ordenes-compra'?{'Idempotency-Key':'QA-UX03D2A-OC-'+process.env.GITHUB_RUN_ID}:undefined}),'B');const b=await data<DocumentoOperativo>(await apiCtx.get(base+'/'+alta.id),'leer B');
   expect(b.id).not.toBe(a.id);expect(b[campo]).toBe(tag);
   await start(page);await verificarIdentidad(page,host,base,base,a.id,b.id,'[formcontrolname="'+campo+'"]',a[campo]??'',tag,'A sin guardar');
   expect(await data<DocumentoOperativo>(await apiCtx.get(base+'/'+a.id),'A final')).toEqual(a);expect(await data<DocumentoOperativo>(await apiCtx.get(base+'/'+b.id),'B final')).toEqual(b);

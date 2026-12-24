@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D2A reintento exclusivo de identidad de orden
+- 51665458557: 104/104 unitarias y 6/7 Chromium real aprobados, incluidos cuatro descartes y dos cambios de identidad en existencias/ajustes. El ensayo de orden B se detuvo antes de abrir navegador: API rechazó la creación sintética sin Idempotency-Key. Se conserva protección, se agrega clave única de ensayo para la orden B y se repite exclusivamente ese escenario. Cero cambios de aplicación ni controles, matriz completa conservada para futuras modificaciones.
+
 ## 2026-12-24 — QA UX-03D2A descarte operativo e identidad de registro
 - Cierre D1: 51662498106 acreditó 25 recorridos; 51663587550 acreditó 12/13 identidades; el reintento exclusivo Ventas 51664843447 acreditó la restante con lectura completa A/B, cierre obligatorio SUCCESS. No se repiten los doce casos aprobados.
 - Descarte explícito en orden de compra, recepción, existencia y ajuste, con validación de identidad, empresa y permisos antes de salir; se extiende el cambio de ID protegido a los tres editores directos (16 rutas totales). Sin operaciones de guardado, stock ni datos de QA activa. 91 unitarias de alcance local y 17 pruebas de integración del candidato combinado, compilación aprobada; Chromium dirigido a cuatro familias y tres cambios de identidad. Regresiones históricas adaptadas exclusivamente al paso de confirmación, preservando sus controles.
