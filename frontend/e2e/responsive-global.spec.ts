@@ -409,15 +409,90 @@ function assertNoRouteErrors(route: string, errors: string[]): void {
   expect(errors, 'Errores definitivos en ' + route + ': ' + errors.join(' | ')).toEqual([]);
 }
 
+function monitor(target: Page, destino: string[]): ApiActivity {
+  const activity: ApiActivity = { pending: new Set(), lastActivity: Date.now(), completed: 0, aborted: 0 };
+  const localApi = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname) && url.port === '5005';
+  target.on('console', (message) => { if (message.type() === 'error') destino.push(message.text()); });
+  target.on('pageerror', (error) => destino.push(`pageerror: ${error.message}`));
+  target.on('request', request => {
+    const url = new URL(request.url());
+    if (localApi(url)) {
+      activity.pending.add(request);
+      activity.lastActivity = Date.now();
+    }
+    const header = request.headers()['x-empresa-id'];
+    if (header && url.origin !== 'http://127.0.0.1:5005' && url.origin !== 'http://localhost:5005') {
+      destino.push('Cabecera de tenant fuera de API local: ' + url.origin);
+    }
+  });
+  target.on('requestfinished', request => {
+    if (activity.pending.delete(request)) {
+      activity.completed++;
+      activity.lastActivity = Date.now();
+    }
+  });
+  target.on('requestfailed', request => {
+    if (activity.pending.delete(request)) {
+      activity.aborted++;
+      activity.lastActivity = Date.now();
+    }
+  });
+  target.on('response', response => {
+    const url = new URL(response.url());
+    if (['localhost', '127.0.0.1'].includes(url.hostname) && url.port === '5005' && response.status() >= 400) {
+      destino.push('API ' + response.status() + ' ' + url.pathname);
+    }
+  });
+  return activity;
+}
+
 async function certifyRoute(page: Page, route: string, mobile: boolean, errors: string[],
   activity: ApiActivity, paymentMethod?: PaymentMethodFixture): Promise<InterfaceEvidence | undefined> {
   errors.length = 0;
   const invoicePayment = !!process.env.QA_RESPONSIVE_WIDTHS && /^\/facturas\/\d+\/pagos$/.test(route);
   if (invoicePayment && !paymentMethod) throw new Error('Falta identidad de método de pago acreditado en el manifest');
+  // Only the historic unauthenticated reference in the isolated QA sweep.
+  // A 403 is the intentional fail-closed result, never a successful receipt.
+  const orderDenial = !!process.env.QA_RESPONSIVE_WIDTHS && route === '/tienda/pedido/1';
+  const deniedPath = '/tienda/cuenta/pedidos/checkout/1';
+  const failedResponses: string[] = [];
+  const trackFailure = (r: import('@playwright/test').Response) => {
+    if (r.status() >= 400) failedResponses.push(r.status() + ' ' + new URL(r.url()).pathname);
+  };
+  if (orderDenial) page.on('response', trackFailure);
+  const denyResponse = orderDenial ? page.waitForResponse(r =>
+    ['http://127.0.0.1:5005', 'http://localhost:5005'].includes(new URL(r.url()).origin) && new URL(r.url()).pathname === deniedPath &&
+    r.request().method() === 'GET', { timeout: 20_000 }) : null;
   const response = invoicePayment && paymentMethod
     ? await navigateWithPaymentCatalogs(page, route, paymentMethod)
     : await page.goto(route, { waitUntil: 'domcontentloaded' });
   expect(response?.ok(), `HTTP no válido en ${route}`).toBe(true);
+  if (denyResponse) {
+    try {
+      const denial = await denyResponse;
+      expect(denial.status()).toBe(403);
+      const headers = await denial.request().allHeaders();
+      expect(headers['x-storefront-session']).toBeUndefined();
+      expect(headers['x-storefront-order-key']).toBeUndefined();
+      const payload = await denial.json();
+      expect(payload.success).toBe(false);
+      expect(payload.data == null).toBe(true);
+      const main = page.locator('main#pedido-principal');
+      await expect(main.getByRole('heading', { name: 'No pudimos cargar tu referencia', exact: true })).toBeVisible();
+      await expect(main.getByRole('button', { name: 'Iniciar sesión', exact: true })).toBeVisible();
+      await expect(main.locator('.confirmation-card, .reference-box, .order-lines, .total-box')).toHaveCount(0);
+      // No other response or error is waived. Consume only the single proven
+      // denial and its own standard Chromium console diagnostic.
+      expect(failedResponses).toEqual(['403 ' + deniedPath]);
+      const expectedApi = 'API 403 ' + deniedPath;
+      const expectedConsole = 'Failed to load resource: the server responded with a status of 403 (Forbidden)';
+      expect(errors.filter(e => e === expectedApi)).toHaveLength(1);
+      expect(errors.filter(e => e === expectedConsole).length).toBeLessThanOrEqual(1);
+      expect(errors.filter(e => e !== expectedApi && e !== expectedConsole)).toEqual([]);
+      errors.splice(0, errors.length);
+      console.info('QA_P2_PEDIDO_SIN_ACCESO_PASS width=' + (await page.evaluate(() => innerWidth)));
+    } finally { page.off('response', trackFailure); }
+  }
   const esperado = route === '/' ? '/login' : route;
   await expect.poll(() => new URL(page.url()).pathname.replace(/\/$/, '') || '/', {
     message: `Ruta solicitada ${route}: no aceptar redirecciones inesperadas`, timeout: 15_000
@@ -642,6 +717,21 @@ test.describe('Responsive global — route sweep y regression gate', () => {
     expect(audit.findings, 'Textos internos encontrados en fuentes de la aplicación').toEqual([]);
   });
 
+  if (process.env.QA_P2_ORDER_RECOVERY === 'true') {
+    for (const viewport of viewports) {
+      test(`QA P2 referencia protegida ${viewport.name}x${viewport.height}`, async ({ browser }, testInfo) => {
+        const guest = await browser.newContext({ baseURL: testInfo.project.use.baseURL,
+          viewport: { width: viewport.width, height: viewport.height } });
+        try {
+          const page = await guest.newPage();
+          const errors: string[] = [];
+          const result = await certifyRoute(page, '/tienda/pedido/1', viewport.mobile, errors, monitor(page, errors));
+          expect(result).toBeDefined();
+          expect(errors).toEqual([]);
+        } finally { await guest.close(); }
+      });
+    }
+  }
   for (const viewport of viewports) {
     test(`${viewport.name}x${viewport.height} recorre todas las rutas reales`, async ({ page, browser }, testInfo) => {
       test.setTimeout(45 * 60_000);
@@ -656,42 +746,6 @@ test.describe('Responsive global — route sweep y regression gate', () => {
         RESPONSIVE_ROUTES.map(ruta => ({ ruta, estado: 'NOT_RUN' }));
       const errors: string[] = [];
       const guestErrors: string[] = [];
-      const monitor = (target: Page, destino: string[]): ApiActivity => {
-        const activity: ApiActivity = { pending: new Set(), lastActivity: Date.now(), completed: 0, aborted: 0 };
-        const localApi = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname) && url.port === '5005';
-        target.on('console', (message) => { if (message.type() === 'error') destino.push(message.text()); });
-        target.on('pageerror', (error) => destino.push(`pageerror: ${error.message}`));
-        target.on('request', request => {
-          const url = new URL(request.url());
-          if (localApi(url)) {
-            activity.pending.add(request);
-            activity.lastActivity = Date.now();
-          }
-          const header = request.headers()['x-empresa-id'];
-          if (header && url.origin !== 'http://127.0.0.1:5005' && url.origin !== 'http://localhost:5005') {
-            destino.push('Cabecera de tenant fuera de API local: ' + url.origin);
-          }
-        });
-        target.on('requestfinished', request => {
-          if (activity.pending.delete(request)) {
-            activity.completed++;
-            activity.lastActivity = Date.now();
-          }
-        });
-        target.on('requestfailed', request => {
-          if (activity.pending.delete(request)) {
-            activity.aborted++;
-            activity.lastActivity = Date.now();
-          }
-        });
-        target.on('response', response => {
-          const url = new URL(response.url());
-          if (['localhost', '127.0.0.1'].includes(url.hostname) && url.port === '5005' && response.status() >= 400) {
-            destino.push('API ' + response.status() + ' ' + url.pathname);
-          }
-        });
-        return activity;
-      };
       const pageActivity = monitor(page, errors);
       const guestContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL, viewport: size });
       try {

@@ -2608,13 +2608,77 @@ test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', 
     await closingPost<ClosureRecord>(a, '/cotizaciones/' + cancelQuote.id + '/aceptar');
     const cancelOrder = await closingPost<Order>(a, '/pedidos-venta', { cotizacionId: cancelQuote.id, observaciones: tag }, tag + '-CANCEL');
     const cancelPath = '/pedidos-venta/' + cancelOrder.id;
+    type Stock = { id: number; stockFisico: number; stockReservado: number; stockDisponible: number; stockTransito: number };
+    type Reserve = { id: number; estado: string; ventaId: number | null; motivoLiberacion: string | null;
+      detalles: { productoVarianteId: number; almacenId: number; cantidadReservada: number; cantidadConsumida: number }[] };
+    const stockForOrder = async (): Promise<Stock> => {
+      const result = await data<{ items: Stock[]; totalCount: number }>(await a.get('/existencias-variante', {
+        params: { page: 1, pageSize: 20, productoVarianteId, almacenId, soloRaizAlmacen: true }
+      }));
+      expect(result.totalCount).toBe(1);
+      expect(result.items).toHaveLength(1);
+      const { id, stockFisico, stockReservado, stockDisponible, stockTransito } = result.items[0];
+      return { id, stockFisico, stockReservado, stockDisponible, stockTransito };
+    };
+    const activeReservesForVariant = async (): Promise<Reserve[]> => {
+      const relevant: Reserve[] = [];
+      for (let page = 1; ; page++) {
+        const result = await data<{ items: Reserve[]; totalCount: number }>(await a.get('/reservas-inventario', {
+          params: { estado: 'Activa', almacenId, page, pageSize: 100 }
+        }));
+        relevant.push(...result.items.filter(r => r.detalles.some(d =>
+          d.productoVarianteId === productoVarianteId && d.almacenId === almacenId)));
+        if (page * 100 >= result.totalCount) break;
+        expect(result.items).toHaveLength(100);
+        expect(page).toBeLessThan(100);
+      }
+      return relevant;
+    };
+    const beforeReservation = await stockForOrder();
+    expect(await activeReservesForVariant()).toHaveLength(0);
     await closingPost<Order>(a, cancelPath + '/confirmar', assignment);
+    const active = await activeReservesForVariant();
+    expect(active).toHaveLength(1);
+    const reservePath = '/reservas-inventario/' + active[0].id;
+    const reserved = await closingRead<Reserve>(a, reservePath);
+    expect(reserved.estado).toBe('Activa');
+    expect(reserved.ventaId).toBeNull();
+    expect(reserved.detalles).toEqual([expect.objectContaining({
+      productoVarianteId, almacenId, cantidadReservada: 1, cantidadConsumida: 0
+    })]);
+    const held = { ...beforeReservation, stockReservado: beforeReservation.stockReservado + 1,
+      stockDisponible: beforeReservation.stockDisponible - 1 };
+    expect(await stockForOrder()).toEqual(held);
     await closingDenied(reader, b, cancelPath + '/anular', { motivo: tag });
+    // Mantener la prohibición de anular con reserva activa. Primero comprobar
+    // el rechazo exacto y que no alteró pedido/reserva/stock.
+    const blocked = await a.post(cancelPath + '/anular', { data: { motivo: tag }, maxRedirects: 0 });
+    expect(blocked.status()).toBe(400);
+    expect(await blocked.json()).toEqual(expect.objectContaining({
+      success: false, message: expect.stringContaining('reserva de inventario activa')
+    }));
+    expect([2, 'Confirmado']).toContain((await closingRead<Order>(a, cancelPath)).estado);
+    expect((await closingRead<Reserve>(a, reservePath)).estado).toBe('Activa');
+    expect(await stockForOrder()).toEqual(held);
+    // Liberación formal con RBAC real; repetir comprueba que no libera unidades dos veces.
+    await closingDenied(reader, b, reservePath + '/liberar', { motivo: tag });
+    expect(await stockForOrder()).toEqual(held);
+    const released = await closingPost<Reserve>(a, reservePath + '/liberar', { motivo: tag });
+    expect(released.estado).toBe('Liberada');
+    expect(released.motivoLiberacion).toBe(tag);
+    expect(await stockForOrder()).toEqual(beforeReservation);
+    expect((await closingPost<Reserve>(a, reservePath + '/liberar', { motivo: tag })).estado).toBe('Liberada');
+    expect(await stockForOrder()).toEqual(beforeReservation);
     await closingPost<Order>(a, cancelPath + '/anular', { motivo: tag });
     const canceled = await closingRead<Order>(a, cancelPath);
     expect([3, 'Anulado']).toContain(canceled.estado);
     expect(canceled.facturado).toBe(false);
     expect(canceled.motivoAnulacion).toBe(tag);
+    expect((await closingRead<Reserve>(a, reservePath)).estado).toBe('Liberada');
+    expect(await stockForOrder()).toEqual(beforeReservation);
+    expect((await a.post(cancelPath + '/anular', { data: { motivo: tag }, maxRedirects: 0 })).status()).toBe(400);
+    expect(await stockForOrder()).toEqual(beforeReservation);
+    console.info('QA_P2_ANULACION_RESERVA_PASS');
   });
 });
 
