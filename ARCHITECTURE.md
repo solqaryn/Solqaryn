@@ -1,8 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
-## 2026-12-23 Honduras — Vitrina visual P5 candidata QA
+## 2026-12-23 Honduras — Vitrina visual P5 certificada QA
 
-El bootstrap de publicación verificada distingue fallas de cada sección y vacío legítimo, sin cambio de autoridad empresarial; reintento de lectura por operación, espera acotada y foco local sin perder la ruta. DTO aditivo, sin DDL. [Contrato P5](docs/adr/QA_VITRINA_VISUAL_P5.md).
+El bootstrap de publicación verificada distingue fallas de cada sección y vacío legítimo, sin cambio de autoridad empresarial; reintento de lectura por operación, espera acotada y foco local sin perder la ruta. DTO aditivo, sin DDL. [Contrato P5](docs/adr/QA_VITRINA_VISUAL_P5.md) y [acta definitiva](docs/evidencias/QA_VITRINA_VISUAL_P5_VALIDACION_2026-12-23.md).
 
 ## 2026-12-23 Honduras — Vitrina visual P4 certificada QA
 
