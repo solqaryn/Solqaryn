@@ -6,7 +6,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { AppAlertData, AppAlertService } from '../alerts/app-alert.service';
 import { modalInstitucional, TamanoModal } from './modal-institucional';
-import { ejecutarConfirmacionInstitucional, ResultadoConfirmacion } from './confirmacion-institucional';
+import { datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional, ResultadoConfirmacion } from './confirmacion-institucional';
 
 /** Control por consumidor, no singleton: evita mezclar formularios o permisos entre listas. */
 export function crearAccionesInstitucionales(modulo: string) {
@@ -51,6 +51,15 @@ export function crearAccionesInstitucionales(modulo: string) {
     if (accion !== 'Crear' && (!Number.isInteger(id) || (id ?? 0) <= 0)) return false;
     pendiente.set(true);
     try {
+      // Las consultas nunca requieren confirmación. La apertura de un editor
+      // es una acción explícita y no concede permiso ni persiste datos.
+      if (accion !== 'Ver') {
+        const data = datosConfirmacionInstitucional(accion === 'Crear' ? 'abrirAlta' : 'editar',
+          accion === 'Crear' ? 'Nuevo registro' : 'Registro seleccionado',
+          'Se abrirá el formulario en la empresa activa. Todavía no se guardará ningún cambio.');
+        const decision = await injector.get(AppAlertService).confirmar(data);
+        if (decision !== true || inicial !== contexto() || !autorizado(accion)) return false;
+      }
       const componente = await cargar();
       if (inicial !== contexto() || !autorizado(accion)) return false;
       const resultado = await firstValueFrom(injector.get(MatDialog).open(

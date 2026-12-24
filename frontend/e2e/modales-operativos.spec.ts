@@ -48,11 +48,17 @@ for (const modulo of ['ventas', 'compras'] as const) {
       await expect(tabla.getByRole('button', { name: 'Eliminar ' + numero, exact: true })).toBeEnabled();
       expect(escrituras).toBe(0);
       await page.getByRole('button', { name: 'Nueva ' + nombre, exact: true }).click();
+      await expect(alerta.getByRole('heading',{name:'Abrir formulario de alta',exact:true})).toBeVisible();
+      expect(escrituras).toBe(0);
+      await alerta.getByRole('button',{name:'Abrir formulario',exact:true}).click();
       const form = page.locator('.solqaryn-modal--xl');
       await expect(form.getByRole('heading', {name:'Nueva ' + nombre, exact:true})).toBeVisible();
       await form.getByRole('button', {name:'Cancelar',exact:true}).click();
       await expect(form).toHaveCount(0);
       await tabla.getByRole('button', {name:'Editar ' + numero,exact:true}).click();
+      await expect(alerta.getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
+      expect(escrituras).toBe(0);
+      await alerta.getByRole('button',{name:'Editar',exact:true}).click();
       await expect(form.getByRole('heading', {name:'Editar ' + nombre + ' (Borrador)',exact:true})).toBeVisible();
       await form.getByRole('button', {name:'Cancelar',exact:true}).click();
       await expect(form).toHaveCount(0);

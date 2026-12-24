@@ -23,6 +23,15 @@ test.describe.configure({ mode: 'default' });
 const apiOrigin = 'http://127.0.0.1:5005';
 const frontendOrigin = 'http://127.0.0.1:4200';
 
+// El usuario confirma la entrada al editor; no es la confirmación de la escritura.
+async function aceptarAperturaInstitucional(page: Page, editar: boolean): Promise<void> {
+  const alerta = page.locator('.solqaryn-modal--s');
+  await expect(alerta.getByRole('heading', { name: editar ? 'Abrir edición' : 'Abrir formulario de alta', exact: true })).toBeVisible();
+  await alerta.getByRole('button', { name: editar ? 'Editar' : 'Abrir formulario', exact: true }).click();
+  await expect(alerta).toHaveCount(0);
+}
+
+
 // These tests deliberately exercise real mutations ONLY on the disposable database.
 if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
     process.env.PLAYWRIGHT_TEST_BASE_URL !== frontendOrigin ||
@@ -156,6 +165,7 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
     await expect(page.locator('table.app-data-table')).toBeVisible();
     const nuevo = page.getByRole('button', { name: 'Nuevo almacén', exact: true });
     await nuevo.click();
+    await aceptarAperturaInstitucional(page, false);
     const editor = page.locator('.solqaryn-modal--l');
     await expect(editor.getByRole('heading', { name: 'Nuevo almacén', exact: true })).toBeVisible();
     const guardar = editor.getByRole('button', { name: 'Guardar', exact: true });
@@ -198,6 +208,7 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
 
     const editar = row.getByRole('button', { name: 'Editar ' + nombre, exact: true });
     await editar.click();
+    await aceptarAperturaInstitucional(page, true);
     await expect(editor.getByRole('heading', { name: 'Editar almacén', exact: true })).toBeVisible();
     const campo = editor.locator('input[formcontrolname="nombre"]');
     await expect(campo).toHaveValue(nombre);
@@ -4078,6 +4089,7 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
                 const editor = editorRoutes.find(item => item.api === caso.path);
                 if (!editor) throw new Error('Formulario de lote 02 no identificado.');
                 await (isEdit ? editar : crear).click();
+                await aceptarAperturaInstitucional(restricted, isEdit);
                 const host = restricted.locator(editor.host);
                 const form = host.locator('form#' + editor.form);
                 const input = form.locator('input[formControlName="nombre"]');
@@ -4798,6 +4810,7 @@ for(const c of lote06Topologia){
       await anchoLote04(page,c.path);
       await page.route(catalog,reject);
       await host.getByRole('button',{name:c.newLabel,exact:true}).click();
+      await aceptarAperturaInstitucional(page, false);
       const editor=page.locator('.solqaryn-modal--l');
       const save=editor.getByRole('button',{name:'Guardar',exact:true});
       const retryForm=editor.getByRole('button',{name:'Reintentar registro',exact:true});
@@ -4873,6 +4886,7 @@ for(const c of lote06Topologia){
       await expect(toggle).toBeChecked();
       const edit=row.getByRole('button',{name:'Editar '+code,exact:true});
       await edit.click();
+      await aceptarAperturaInstitucional(page, true);
       const editor=page.locator('.solqaryn-modal--l');
       const name=editor.locator('input[formcontrolname="nombre"]');
       await expect(name).toHaveValue(code);
@@ -4926,6 +4940,7 @@ for (const c of [
       await page.goto(c.path);
       await data<Registro[]>(await original);
       await host.getByRole('button',{name:'Nuevo '+c.singular,exact:true}).click();
+      await aceptarAperturaInstitucional(page, false);
       await expect(save).toBeDisabled();
       await nombre.fill(tag);
       if(c.impuesto) await editor.locator('input[formcontrolname="codigo"]').fill(tag);
@@ -4952,6 +4967,7 @@ for (const c of [
       await view.getByRole('button',{name:'Cerrar',exact:true}).click();
       await expect(view).toHaveCount(0);
       await row(tag).getByRole('button',{name:'Editar '+tag,exact:true}).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(nombre).toHaveValue(tag);
       await expect(ids).toHaveValue(String(idProducto));
       if(c.impuesto) await expect(editor.locator('input[formcontrolname="codigo"]')).toBeDisabled();
@@ -5054,6 +5070,7 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     const body = {nombre: tag, descripcion:'QA aislado', esAdministrador:false};
     expect((await denied.post('/roles',{data:body})).status()).toBe(403);
     await host.getByRole('button',{name:'Nuevo rol',exact:true}).click();
+    await aceptarAperturaInstitucional(page, false);
     await expect(save).toBeDisabled();
     await nombre.fill('   ');
     await expect(save).toBeDisabled();
@@ -5077,6 +5094,7 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     await view.getByRole('button',{name:'Cerrar',exact:true}).click();
     await expect(view).toHaveCount(0);
     await row(tag).getByRole('button',{name:'Editar '+tag,exact:true}).click();
+      await aceptarAperturaInstitucional(page, true);
     await expect(nombre).toHaveValue(tag);
     await expect(editor.getByRole('checkbox',{name:'Acceso total (administrador)'})).toHaveCount(0);
     await nombre.fill(edited);
@@ -5465,6 +5483,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
         const lista = page.locator(selector);
         await expect(lista.getByRole('table')).toBeVisible();
         await lista.getByRole('button', { name: boton, exact: true }).click();
+        await aceptarAperturaInstitucional(page, false);
         const editor = page.locator(formulario);
         await expect(editor.locator('form')).toBeVisible();
         await comprobarFocoModal(page, page.getByRole('dialog'));
@@ -5523,12 +5542,14 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       }));
       let fila = await localizar(tr.lista, '/transferencias-inventario', transferencia.numero, 'Número', 'numero', 'Buscar', transferencia.id);
       await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
       await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar transferencia');
       await tr.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
       await expect(tr.editor).toHaveCount(0);
       expect((await data<Transferencia>(await api.get(trEndpoint))).observaciones).toBe('QA alta modal transferencia');
       await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
       await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA edición modal transferencia');
       await anchoLote04(page, 'edición modal transferencia');
@@ -5550,12 +5571,14 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       }));
       fila = await localizar(co.lista, '/conteos-inventario', conteo.numero, 'Buscar', 'search', 'Filtrar', conteo.id);
       await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
       await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar conteo');
       await co.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
       await expect(co.editor).toHaveCount(0);
       expect((await data<Conteo>(await api.get(coEndpoint))).observaciones).toBe('QA alta modal conteo');
       await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
       await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA edición modal conteo');
       await anchoLote04(page, 'edición modal conteo');
@@ -5577,12 +5600,14 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       }));
       fila = await localizar(re.lista, '/reservas-inventario', reserva.numero, 'Buscar', 'busqueda', 'Filtrar', reserva.id);
       await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
       await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('2');
       await re.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
       await expect(re.editor).toHaveCount(0);
       expect((await data<ReservaInventario>(await api.get(reEndpoint))).detalles[0].cantidadReservada).toBe(1);
       await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
+      await aceptarAperturaInstitucional(page, true);
       await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
       await expect(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true })).toContainText(inicial.varianteSku);
       await expect(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true })).toContainText(inicial.almacenCodigo + ' / raíz');

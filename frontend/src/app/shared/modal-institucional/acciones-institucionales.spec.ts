@@ -54,7 +54,7 @@ describe('Acciones institucionales', () => {
   it('revalida el permiso después de cerrar el modal y libera el bloqueo', async () => {
     const c = control();
     const pendiente = c.abrir(async () => EditorPrueba, 'm', 'Editar', 1);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(abrirModal).toHaveBeenCalledTimes(1));
     expect(abrirModal).toHaveBeenCalledTimes(1);
     expect(c.pendiente()).toBe(true);
     autorizado = false;
@@ -66,13 +66,58 @@ describe('Acciones institucionales', () => {
     const c = control();
     const pendiente = c.abrir(async () => EditorPrueba, 'm', 'Editar', 1);
     expect(await c.abrir(async () => EditorPrueba, 'm', 'Editar', 1)).toBe(false);
-    expect(abrirModal).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(abrirModal).toHaveBeenCalledTimes(1));
     resultadoModal.next(true);
     expect(await pendiente).toBe(true);
     const posterior = c.abrir(async () => EditorPrueba, 'm', 'Editar', 1);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(abrirModal).toHaveBeenCalledTimes(2));
     contexto = { empresaId: 9 };
     resultadoModal.next(true);
     expect(await posterior).toBe(false);
   });
+  it('no consulta confirmación al abrir una vista de solo lectura',async()=>{
+    const c=control(), cargar=vi.fn(async()=>EditorPrueba);
+    const op=c.abrir(cargar,'m','Ver',1);
+    await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(1));
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(cargar).toHaveBeenCalledTimes(1);
+    resultadoModal.next(false);await op;
+  });
+  it('rechazar alta o edición no carga el editor ni abre un modal',async()=>{
+    const c=control(), cargar=vi.fn(async()=>EditorPrueba);
+    confirmar.mockResolvedValue(false);
+    expect(await c.abrir(cargar,'m','Crear')).toBe(false);
+    expect(await c.abrir(cargar,'m','Editar',1)).toBe(false);
+    expect(cargar).not.toHaveBeenCalled();expect(abrirModal).not.toHaveBeenCalled();
+    expect(confirmar).toHaveBeenCalledTimes(2);expect(c.pendiente()).toBe(false);
+    expect(confirmar.mock.calls[0][0]).toMatchObject({confirmarTexto:'Abrir formulario'});
+    expect(confirmar.mock.calls[1][0]).toMatchObject({confirmarTexto:'Editar'});
+  });
+  it('no abre tras aceptación tardía de otra empresa o revocación de permiso',async()=>{
+    const c=control(), cargar=vi.fn(async()=>EditorPrueba);
+    for(const cambiar of [()=>contexto={empresaId:9},()=>autorizado=false]){
+      let aceptar!:(v:boolean)=>void;
+      confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+      const op=c.abrir(cargar,'m','Editar',1);cambiar();aceptar(true);
+      expect(await op).toBe(false);expect(cargar).not.toHaveBeenCalled();expect(abrirModal).not.toHaveBeenCalled();
+    }
+  });
+  it('mantiene el bloqueo durante el diálogo, la carga diferida y la sesión del editor',async()=>{
+    const c=control();let aceptar!:(v:boolean)=>void;let resolver!:(v:typeof EditorPrueba)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const cargar=vi.fn(()=>new Promise<typeof EditorPrueba>(r=>resolver=r));
+    const op=c.abrir(cargar,'m','Crear');expect(c.pendiente()).toBe(true);
+    expect(await c.abrir(cargar,'m','Crear')).toBe(false);expect(cargar).not.toHaveBeenCalled();
+    aceptar(true);await vi.waitFor(()=>expect(cargar).toHaveBeenCalledTimes(1));
+    expect(await c.abrir(cargar,'m','Crear')).toBe(false);
+    resolver(EditorPrueba);await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(1));
+    expect(c.pendiente()).toBe(true);resultadoModal.next(true);expect(await op).toBe(true);expect(c.pendiente()).toBe(false);
+  });
+  it('no abre un editor si la empresa cambia durante la carga del componente',async()=>{
+    const c=control();let resolver!:(v:typeof EditorPrueba)=>void;
+    const cargar=vi.fn(()=>new Promise<typeof EditorPrueba>(r=>resolver=r));
+    const op=c.abrir(cargar,'m','Crear');await vi.waitFor(()=>expect(cargar).toHaveBeenCalledTimes(1));
+    contexto={empresaId:9};resolver(EditorPrueba);expect(await op).toBe(false);expect(abrirModal).not.toHaveBeenCalled();
+  });
+
 });

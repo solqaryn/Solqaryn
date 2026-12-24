@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-03B1, apertura institucional de editores (candidato)
+
+- UX-03A2 aprobado: 27 pruebas unitarias y navegador real contra API/MySQL descartable para publicación, automatización y empresas (51641890182). La verificación externa del dominio se rechazó antes de emitir solicitud.
+- El adaptador común exige aceptación explícita antes de cargar un formulario de alta o edición, mantiene el candado hasta cerrar el formulario y revalida contexto y permiso tras la decisión y la carga diferida. La consulta Ver no solicita confirmación. Abrir no guarda cambios; el descarte explícito de editores se trata en UX-03B2.
+- 24/24 pruebas del contrato y 10/10 regresiones Chromium con transporte simulado (compras, ventas y formularios de existencias), compilación correcta. Las regresiones históricas de las entradas compartidas incorporan aceptación específica sin quitar sus controles. Ensayo real pendiente para quince familias, rechazo a tres anchos, edición y consulta. Sin migración ni despliegue; UX-03 sigue abierto.
+
 ## 2026-12-24 Honduras — QA UX-03A2, publicación, automatización y empresas (candidato)
 
 - UX-03A1 aprobó las 60 pruebas unitarias y el ensayo autenticado de Chromium con MySQL descartable (51640771126); configuración, plantilla, perfil y descarte fueron acreditados por el flujo real. No se acreditó transporte externo de medios.
