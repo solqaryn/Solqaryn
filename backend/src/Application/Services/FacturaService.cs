@@ -301,7 +301,7 @@ public class FacturaService : IFacturaService
             throw new BusinessRuleException("No se pueden registrar operaciones sobre una factura anulada o cancelada.");
     }
 
-    private async Task<CatalogoMetodoPago> ResolverMetodoPagoAsync(string valor)
+    private async Task<CatalogoMetodoPago> ResolverMetodoPagoAsync(string? valor)
     {
         if (string.IsNullOrWhiteSpace(valor))
             throw new BusinessRuleException("El método de pago es obligatorio.");

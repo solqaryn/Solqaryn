@@ -36,6 +36,44 @@ public class FacturaServicePagosTests
         Assert.Equal(200m, factura.SaldoPendiente);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RegistrarPago_MetodoAusenteOBlanco_NoConsultaCatalogoNiPersiste(string? metodo)
+    {
+        var factura = CrearFactura(300m);
+        var (service, repository) = CrearServicio(factura);
+        var solicitud = new RegistrarFacturaPagoDto
+        {
+            ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = metodo
+        };
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.RegistrarPagoAsync(factura.Id, solicitud, 7, "tester"));
+        Assert.Contains("obligatorio", error.Message);
+        Assert.Empty(factura.Pagos);
+        Assert.Equal(300m, factura.SaldoPendiente);
+        Assert.Equal(0m, factura.TotalPagado);
+        Assert.Equal(EstadoFactura.Emitida, factura.Estado);
+        repository.Verify(x => x.GetMetodoPagoPorCodigoONombreAsync(It.IsAny<string>()), Times.Never);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegistrarPago_MetodoOmitido_NoSeConvierteEnEfectivo()
+    {
+        var factura = CrearFactura(300m);
+        var (service, repository) = CrearServicio(factura);
+        var solicitud = new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m };
+        Assert.Null(solicitud.MetodoPago);
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.RegistrarPagoAsync(factura.Id, solicitud, 7, "tester"));
+        Assert.Empty(factura.Pagos);
+        Assert.Equal(300m, factura.SaldoPendiente);
+        repository.Verify(x => x.GetMetodoPagoPorCodigoONombreAsync(It.IsAny<string>()), Times.Never);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Never);
+    }
+
     [Fact]
     public async Task RegistrarPagoParcial_ActualizaSaldoYEstado()
     {

@@ -48,7 +48,8 @@ public class RegistrarFacturaPagoDto
     public decimal? SaldoEsperado { get; set; }
     /// <summary>Importe entregado/recibido. Si el método permite cambio puede superar el saldo pendiente.</summary>
     public decimal Monto { get; set; }
-    public string MetodoPago { get; set; } = "Efectivo";
+    // El cobro debe seleccionar un método vigente del catálogo empresarial; no hay sustitución implícita.
+    public string? MetodoPago { get; set; }
     public int? BancoId { get; set; }
     public string? Referencia { get; set; }
     public string? Observaciones { get; set; }

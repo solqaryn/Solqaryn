@@ -144,6 +144,33 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
                 Assert.Equal(auditCount,await db.RegistrosAuditoria.CountAsync(x=>x.EmpresaId==tenant &&
                     x.Modulo==ModuloSistema.Facturacion && x.Accion==AccionPermiso.Aplicar && x.ReferenciaId==invoice));
             }
+            // Un método sólo de B no se puede usar para cobrar la factura de A.
+            var authCatalogoB = Authority(b);
+            await using (var db = new AppDbContext(options, httpContextAccessor: authCatalogoB))
+            {
+                var metodo = new Solqaryn.Domain.Entities.Catalogos.MetodoPago
+                {
+                    Codigo = "QA-SOLO-B", Nombre = "Método de prueba B", Tipo = "Otro", Activo = true
+                };
+                db.Add(metodo);
+                await db.SaveChangesAsync();
+                Assert.Equal(b, db.Entry(metodo).Property<int?>("EmpresaId").CurrentValue);
+                Assert.NotNull(await new FacturaRepository(db, scope.Object, authCatalogoB)
+                    .GetMetodoPagoPorCodigoONombreAsync("QA-SOLO-B"));
+            }
+            var authCatalogoA = Authority(a);
+            await using (var db = new AppDbContext(options, httpContextAccessor: authCatalogoA))
+                Assert.Null(await new FacturaRepository(db, scope.Object, authCatalogoA)
+                    .GetMetodoPagoPorCodigoONombreAsync("QA-SOLO-B"));
+
+            foreach (var metodo in new string?[] { null, "", "   ", "QA-SOLO-B", "QA-INEXISTENTE" })
+            {
+                var solicitud = new RegistrarFacturaPagoDto { ClaveIdempotencia = Key(), Monto = 1m, MetodoPago = metodo };
+                await Assert.ThrowsAsync<BusinessRuleException>(() => Apply(a, fa, solicitud));
+                await Check(a, fa, 0m, 0, 0, EstadoMovimientoFinanciero.Pendiente, 0);
+                await Check(b, fb, 0m, 0, 0, EstadoMovimientoFinanciero.Pendiente, 0);
+            }
+
             // Actual shared repository callers must retain the existing invoice graph.
             // Both operations used to fail after GetByIdAsync became no-tracking.
             int ventaA, detalleA;

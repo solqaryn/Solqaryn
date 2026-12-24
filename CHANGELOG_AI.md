@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-04, método de pago explícito desde catálogo empresarial
+
+- FacturaService valida explícitamente un valor nullable con la guarda existente `IsNullOrWhiteSpace`; se elimina el valor inicial implícito Efectivo en el DTO de registro de cobro. El método vigente se resuelve sólo mediante el catálogo empresarial existente; no se toca huella, idempotencia, saldo, destino, referencia, banco ni transacción. No se agrega cobro automático ni cambia esquema.
+- Pruebas unitarias de nulo/blanco/omitido sin consulta ni escritura y ensayo MySQL A/B de método exclusivo de B, desconocido y ausente sin alterar facturas, saldos, movimientos o auditoría. Conserva la prueba idempotente, concurrencia y reversión, y amplía el CI dirigido. TEC-03: 85 pruebas dirigidas, 3000 backend, 0 errores y 5 avisos restantes; auditoría Hostinger aprobada, barrido visual se concilia en TEC-07. TEC-04 pendiente de validación exacta.
+
 ## 2026-12-24 Honduras — QA TEC-03, importación del tipo de galería
 
 - La compilación 51611857053 detectó CS0246/CS0103 en el archivo nuevo de pruebas. Se importa el namespace canónico Domain.Entities donde se declara TipoRegistroGaleria. No se cambia contrato ni aserciones; las dos advertencias SQL objetivo no aparecen en la compilación del candidato. Auditoría Hostinger 51611857126 aprobada. Se revalida el candidato exacto.

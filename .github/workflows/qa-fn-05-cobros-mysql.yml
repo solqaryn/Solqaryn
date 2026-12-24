@@ -4,6 +4,8 @@ on:
     branches: [qa]
     paths:
       - 'backend/src/Application/Services/FacturaService.cs'
+      - 'backend/src/Application/DTOs/FacturaDto.cs'
+      - 'backend/tests/Solqaryn.Tests/FacturaServicePagosTests.cs'
       - 'backend/src/Infrastructure/Repositories/FacturaRepository.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/*QaFacturaPagoIdempotenciaV7.cs'
       - 'backend/tests/Solqaryn.Tests/QaFacturaPagoIdempotenciaMySqlTests.cs'
@@ -41,7 +43,7 @@ jobs:
           dotnet-version: '10.0.401'
       - name: Cobros, replay, concurrencia, rollback y acceso A/B
         working-directory: backend
-        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFacturaPagoIdempotenciaMySqlTests' --logger "trx;LogFileName=qa-cobros.trx"
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFacturaPagoIdempotenciaMySqlTests|FullyQualifiedName~FacturaServicePagosTests|FullyQualifiedName~FacturaMetodoPagoServiceTests|FullyQualifiedName~TesoreriaFacturaIdentidadQaTests' --logger "trx;LogFileName=qa-cobros.trx"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
