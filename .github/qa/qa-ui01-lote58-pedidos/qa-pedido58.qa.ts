@@ -1,5 +1,5 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import { quitarCrearVenta } from './qa-venta56-setup';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
 
@@ -44,7 +44,30 @@ const state=(p:Pedido,n:number,s:string)=>p.estado===n||p.estado===s;
 const read=async(c:APIRequestContext,id:number)=>data<Pedido>(await c.get(endpoint+'/'+id,{maxRedirects:0}),'pedido persistido');
 const form=(p:Page)=>p.locator('app-pedido-venta-form'),detail=(p:Page)=>p.locator('app-pedido-venta-detail');
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
-async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
+async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();
+ const selector=p.locator('app-tenant-selector');
+ await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
+ if(await selector.isVisible()){
+  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
+  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+ }
+ await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
+async function confirmarBorrador(p:Page,accion:Locator,path:string,method:'POST'|'PUT',campo?:Locator){
+ let escrituras=0;const anterior=campo?await campo.inputValue():null;
+ const observar=(r:import('@playwright/test').Request)=>{if(r.method()===method&&match(new URL(r.url()),path))escrituras++;};
+ p.on('request',observar);
+ const alerta=p.locator('app-alert-dialog'),titulo=method==='PUT'?'Confirmar actualización':'Confirmar creación';
+ try {
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);
+  await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(alerta).toHaveCount(0);await expect(accion).toBeEnabled();
+  if(campo)await expect(campo).toHaveValue(anterior!);
+  expect(escrituras).toBe(0);
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
+ }finally{p.off('request',observar);}
+}
 async function quote(c:APIRequestContext,scope:string){
  const draft=await data<Pedido>(await c.get('/cotizaciones/'+fixture('/cotizaciones/1/editar'),{maxRedirects:0}),'cotización base');
  const q=await post(c,'/cotizaciones',{clienteId:draft.clienteId,observaciones:tag(scope),detalles:draft.detalles.map(d=>({productoId:d.productoId,productoVarianteId:d.productoVarianteId,cantidad:d.cantidad,precioUnitario:d.precioUnitario}))});
@@ -69,12 +92,12 @@ test('pedido-lote58 alta idempotente con respuesta perdida',async({page})=>{
    }
    expect(key).toBe(first.key);expect(payload).toEqual(first.payload);second++;await route.continue();
   });
-  await form(page).getByRole('button',{name:'Guardar',exact:true}).click();
+  await confirmarBorrador(page,form(page).getByRole('button',{name:'Guardar',exact:true}),endpoint,'POST',form(page).getByLabel('Observaciones'));
   await expect(form(page).getByTestId('pedido-guardado-error')).toContainText('reintentar el mismo envío');
   expect(first?.id).toBeGreaterThan(0);const saved=first!;
   expect((await read(admin,saved.id)).observaciones).toBe(text);
   await expect(form(page).getByLabel('Observaciones')).toHaveJSProperty('readOnly',true);
-  const retry=response(page,endpoint,'POST');await form(page).getByRole('button',{name:'Reintentar el mismo envío',exact:true}).click();
+  const retry=response(page,endpoint,'POST');await confirmarBorrador(page,form(page).getByRole('button',{name:'Reintentar el mismo envío',exact:true}),endpoint,'POST',form(page).getByLabel('Observaciones'));
   const replay=await data<Pedido>(await retry,'reintento idéntico');expect(replay.id).toBe(saved.id);expect(second).toBe(1);
   const list=await data<{items:Pedido[]}>(await admin.get(endpoint,{params:{cotizacionId,page:1,pageSize:10},maxRedirects:0}),'pedidos por cotización');
   expect(list.items.map(p=>p.id)).toEqual([saved.id]);
@@ -91,7 +114,7 @@ test('pedido-lote58 edición y prohibición interempresa',async({page})=>{
    await start(page,username);await page.goto(endpoint+'/'+q.id+'/editar');
    await expect(form(page).getByLabel('Observaciones')).toHaveValue(tag('editar'));
    await form(page).getByLabel('Observaciones').fill(tag('guardado'));
-   const pending=response(page,endpoint+'/'+q.id,'PUT');await form(page).getByRole('button',{name:'Guardar',exact:true}).click();
+   const pending=response(page,endpoint+'/'+q.id,'PUT');await confirmarBorrador(page,form(page).getByRole('button',{name:'Guardar',exact:true}),endpoint+'/'+q.id,'PUT',form(page).getByLabel('Observaciones'));
    const edited=await data<Pedido>(await pending,'edición UI');expect(edited.id).toBe(q.id);
    await expect(detail(page).getByRole('heading',{name:'Pedido PED-'+q.id,exact:true})).toBeVisible();
    const ownCreate=await own.post(endpoint,{data:{cotizacionId:q.cotizacionId},headers:{'Idempotency-Key':tag('prohibido')},maxRedirects:0});expect(ownCreate.status()).toBe(403);

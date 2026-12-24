@@ -1,3 +1,5 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -292,7 +294,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
   selector: 'app-nota-credito-cliente-form',
   standalone: true,
   imports: [FormsModule, RouterLink],
-  template: `
+  template: `@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {
     <section class="page">
       <div class="hero">
         <div>
@@ -324,7 +326,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
         </div>
       </form>
     </section>
-  `,
+  }`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [PANEL_STYLES]
 })
@@ -334,8 +336,17 @@ export class NotaCreditoClienteFormComponent {
   incierto = false;
   error = '';
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant=inject(TenantContextService);
+  private readonly permisos=inject(PermisosRuntimeService);
+  private readonly alerts=inject(AppAlertService);
+  private readonly contextoInicial=this.tenant.contextoVerificado();
+  contextoVigente():boolean {
+    return !this.destroyRef.destroyed&&!!this.contextoInicial&&this.contextoInicial===this.tenant.contextoVerificado()&&
+      this.permisos.puede('Ventas','Crear');
+  }
   constructor(private readonly service: NotaCreditoClienteService, private readonly router: Router) {}
-  guardar(): void {
+  async guardar():Promise<void> {
+    if(!this.contextoVigente())return;
     if (this.guardando || this.incierto) return;
     const payload: CreateNotaCreditoCliente = {
       facturaId: this.dto.facturaId,
@@ -348,10 +359,16 @@ export class NotaCreditoClienteFormComponent {
       this.error = 'Completa factura, motivo y monto válido de hasta cuatro decimales.';
       return;
     }
+    const previo=JSON.stringify(this.dto);
     this.guardando = true;
+    const confirmado=await this.alerts.confirmar({titulo:'Confirmar creación',
+      mensaje:'¿Deseas guardar el borrador de nota de crédito de cliente?',
+      detalle:'No se emitirá ni se aplicará el crédito al saldo de la cuenta en esta acción.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||!this.contextoVigente()||this.incierto||previo!==JSON.stringify(this.dto)){this.guardando=false;return;}
     this.error = '';
     this.service.create(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
+        if(!this.contextoVigente())return;
         if (r?.success === true && idValido(r.data?.id) && r.data.facturaId === payload.facturaId &&
             r.data.montoCredito === payload.montoCredito && idValido(r.data.ventaId)) {
           const id = r.data.id;
@@ -362,6 +379,7 @@ export class NotaCreditoClienteFormComponent {
         } else this.bloquearReenvio();
       },
       error: (e: unknown) => {
+        if(!this.contextoVigente())return;
         if (e instanceof HttpErrorResponse && [400, 401, 403, 404, 422].includes(e.status)) {
           this.guardando = false;
           this.error = 'No fue posible crear la nota de crédito. Revisa la factura y los datos ingresados.';

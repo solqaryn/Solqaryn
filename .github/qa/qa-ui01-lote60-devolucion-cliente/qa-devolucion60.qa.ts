@@ -1,5 +1,5 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import { quitarCrearVenta } from './qa-venta56-setup';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
 
@@ -39,9 +39,32 @@ type Devolucion={id:number;ventaId:number;facturaId:number;observaciones:string;
 const tag=(s:string)=>'QA60-'+s+'-'+process.env.GITHUB_RUN_ID;
 const form=(p:Page)=>p.locator('app-devolucion-cliente-form'),detail=(p:Page)=>p.locator('app-devolucion-cliente-detail');
 const state=(r:Devolucion,n:number,name:string)=>r.estado===n||r.estado===name;
-async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
+async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();
+ const selector=p.locator('app-tenant-selector');
+ await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
+ if(await selector.isVisible()){
+  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
+  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+ }
+ await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
 const read=async(c:APIRequestContext,id:number)=>data<Devolucion>(await c.get(route+'/'+id,{maxRedirects:0}),'devolución persistida');
+async function confirmarBorrador(p:Page,accion:Locator,path:string,method:'POST'|'PUT',campo?:Locator){
+ let escrituras=0;const anterior=campo?await campo.inputValue():null;
+ const observar=(r:import('@playwright/test').Request)=>{if(r.method()===method&&match(new URL(r.url()),path))escrituras++;};
+ p.on('request',observar);
+ const alerta=p.locator('app-alert-dialog'),titulo=method==='PUT'?'Confirmar actualización':'Confirmar creación';
+ try {
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);
+  await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(alerta).toHaveCount(0);await expect(accion).toBeEnabled();
+  if(campo)await expect(campo).toHaveValue(anterior!);
+  expect(escrituras).toBe(0);
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
+ }finally{p.off('request',observar);}
+}
 async function seed(c:APIRequestContext,label:string){
  const base=await read(c,fixture('/devoluciones-clientes/1'));
  expect(base.ventaId).toBe(fixture('/ventas/1'));expect(base.facturaId).toBe(fixture('/facturas/1'));
@@ -72,12 +95,12 @@ test('devolucion-lote60 alta desde factura y reintento tras respuesta perdida',a
    if(!first){const created=await data<Devolucion>(await r.fetch({maxRedirects:0}),'alta persistida antes de perder respuesta');first={id:created.id,key};await r.abort('failed');return;}
    expect(key).toBe(first.key);replays++;await r.continue();
   });
-  await f.getByTestId('guardar-devolucion-cliente').click();
+  await confirmarBorrador(page,f.getByTestId('guardar-devolucion-cliente'),route,'POST',f.getByLabel('Observaciones'));
   await expect(f.getByTestId('devolucion-cliente-error')).toHaveText('No se pudo confirmar el guardado. Reintenta el mismo envío sin cambiar sus datos.');
   await expect(f.getByLabel('Observaciones')).toBeDisabled();
   expect(first?.id).toBeGreaterThan(0);const a=await read(admin,first!.id);expect(a.ventaId).toBe(body.ventaId);expect(a.facturaId).toBe(body.facturaId);
   expect(a.detalles[0].cantidad).toBe(1);expect(a.montoReferencia).toBeGreaterThan(0);expect(a.montoReferencia).toBe(a.detalles[0].montoReferencia);
-  const retried=response(page,route,'POST');await f.getByRole('button',{name:'Reintentar el mismo envío'}).click();
+  const retried=response(page,route,'POST');await confirmarBorrador(page,f.getByRole('button',{name:'Reintentar el mismo envío'}),route,'POST',f.getByLabel('Observaciones'));
   const b=await data<Devolucion>(await retried,'reintento exacto');expect(b.id).toBe(a.id);expect(replays).toBe(1);
   await expect(detail(page).getByRole('heading',{name:'Devolución #'+a.id,exact:true})).toBeVisible();
   const list=await data<{items:Devolucion[]}>(await admin.get(route,{params:{ventaId:body.ventaId,page:1,pageSize:20},maxRedirects:0}),'un único registro para el contenido');

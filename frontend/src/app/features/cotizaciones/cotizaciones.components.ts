@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../shared/detalle-documental/pagina-comercial';
@@ -66,7 +67,7 @@ export class CotizacionesListComponent implements OnInit, OnDestroy{private carg
     }));
   }
 }
-@Component({selector:'app-cotizacion-form',standalone:true,imports:[...UI,ReactiveFormsModule,FeedbackStateComponent],template:`<section class="page"><header><h1>{{editando?'Editar':'Nueva'}} cotización</h1><a mat-stroked-button routerLink="/cotizaciones">Cancelar</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando formulario de cotización"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else if(!clientes().length || !productos().length){<p role="status">Se requiere al menos un cliente y un producto activos.</p>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Cliente</mat-label><mat-select formControlName="clienteId">@for(c of clientes();track c.id){<mat-option [value]="c.id">{{c.nombre}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones"></textarea></mat-form-field></mat-card-content></mat-card><mat-card><mat-card-content><div class="row"><h2>Detalles</h2><button mat-stroked-button type="button" (click)="agregar()">Agregar</button></div><div formArrayName="detalles">@for(g of detalles.controls;track $index;let i=$index){<div class="detail" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Producto</mat-label><mat-select formControlName="productoId" (selectionChange)="producto(i,$event.value)">@for(p of productos();track p.id){<mat-option [value]="p.id">{{p.nombre}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="0.0001" step="0.0001" formControlName="cantidad"></mat-form-field><mat-form-field appearance="outline"><mat-label>Precio (catálogo)</mat-label><input matInput type="number" formControlName="precioUnitario" readonly aria-readonly="true"></mat-form-field><button mat-icon-button type="button" (click)="quitar(i)" aria-label="Quitar detalle"><mat-icon>delete</mat-icon></button></div>}</div>@if(!detalles.length){<p>Agregue al menos un producto.</p>}</mat-card-content></mat-card>@if(guardadoError()){<p class="save-error" role="alert" data-testid="cotizacion-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || incierto()">{{saving()?"Guardando…":"Guardar"}}</button></div></form>}</section>`,changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'app-cotizacion-form',standalone:true,imports:[...UI,ReactiveFormsModule,FeedbackStateComponent],template:`@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {<section class="page"><header><h1>{{editando?'Editar':'Nueva'}} cotización</h1><a mat-stroked-button routerLink="/cotizaciones">Cancelar</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando formulario de cotización"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else if(!clientes().length || !productos().length){<p role="status">Se requiere al menos un cliente y un producto activos.</p>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Cliente</mat-label><mat-select formControlName="clienteId">@for(c of clientes();track c.id){<mat-option [value]="c.id">{{c.nombre}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones"></textarea></mat-form-field></mat-card-content></mat-card><mat-card><mat-card-content><div class="row"><h2>Detalles</h2><button mat-stroked-button type="button" (click)="agregar()">Agregar</button></div><div formArrayName="detalles">@for(g of detalles.controls;track $index;let i=$index){<div class="detail" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Producto</mat-label><mat-select formControlName="productoId" (selectionChange)="producto(i,$event.value)">@for(p of productos();track p.id){<mat-option [value]="p.id">{{p.nombre}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="0.0001" step="0.0001" formControlName="cantidad"></mat-form-field><mat-form-field appearance="outline"><mat-label>Precio (catálogo)</mat-label><input matInput type="number" formControlName="precioUnitario" readonly aria-readonly="true"></mat-form-field><button mat-icon-button type="button" (click)="quitar(i)" aria-label="Quitar detalle"><mat-icon>delete</mat-icon></button></div>}</div>@if(!detalles.length){<p>Agregue al menos un producto.</p>}</mat-card-content></mat-card>@if(guardadoError()){<p class="save-error" role="alert" data-testid="cotizacion-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || incierto()">{{saving()?"Guardando…":"Guardar"}}</button></div></form>}</section>}`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:1100px;margin:auto;padding:16px}header,.row,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.detail{display:grid;grid-template-columns:2fr 1fr 1fr 48px;gap:8px}mat-card{margin-bottom:16px}.save-error{color:var(--color-text);overflow-wrap:anywhere}.center{text-align:center;padding:36px}@media(max-width:760px){.grid,.detail{grid-template-columns:1fr}}`]})
 export class CotizacionFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -76,6 +77,14 @@ export class CotizacionFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant=inject(TenantContextService);
+  private readonly permisos=inject(PermisosRuntimeService);
+  private readonly alerts=inject(AppAlertService);
+  private readonly contextoInicial=this.tenant.contextoVerificado();
+  contextoVigente():boolean {
+    return !this.destroyRef.destroyed&&!!this.contextoInicial&&this.contextoInicial===this.tenant.contextoVerificado()&&
+      this.permisos.puede('Ventas',this.editando?'Editar':'Crear');
+  }
   private carga?: Subscription;
   private revision = 0;
   private id?: number;
@@ -154,7 +163,7 @@ export class CotizacionFormComponent implements OnInit {
 
     this.carga = contexto$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({catalogos,detalle}) => {
-        if (revision !== this.revision) return;
+        if (!this.contextoVigente() || revision !== this.revision) return;
         if (idSolicitado !== undefined) {
           const c = detalle?.data;
           if (detalle?.success !== true || !c || c.id !== idSolicitado || !idComercial(c.clienteId) ||
@@ -178,7 +187,7 @@ export class CotizacionFormComponent implements OnInit {
         this.loading.set(false);
       },
       error: e => {
-        if (revision !== this.revision) return;
+        if (!this.contextoVigente() || revision !== this.revision) return;
         const noDisponible = idSolicitado !== undefined && [403,404].includes(e?.status);
         this.errorCarga(noDisponible ? 'No se encontró la cotización o no está disponible.' : 'No fue posible cargar el formulario de cotización.',!noDisponible);
       },
@@ -214,7 +223,8 @@ export class CotizacionFormComponent implements OnInit {
     if (p && !this.saving()) this.detalles.at(i).patchValue({precioUnitario:p.precio ?? 0,productoVarianteId:null});
   }
 
-  guardar(): void {
+  async guardar():Promise<void> {
+    if(!this.contextoVigente())return;
     if (this.loading() || this.cargaError() || this.saving() || this.incierto() || (this.editando && !this.id)) return;
     this.guardadoError.set('');
     const v = this.form.getRawValue();
@@ -232,8 +242,14 @@ export class CotizacionFormComponent implements OnInit {
       cantidad:d.cantidad,precioUnitario:d.precioUnitario
     }));
     const payload = {clienteId:v.clienteId,observaciones:v.observaciones?.trim() || null,detalles};
-    const revision = this.revision;
+    const revision=this.revision, previo=JSON.stringify(v);
     this.saving.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:id===undefined?'Confirmar creación':'Confirmar actualización',
+      mensaje:'¿Deseas guardar el borrador de la cotización?',detalle:'No se enviará ni se aceptará la cotización al guardar.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||!this.contextoVigente()||revision!==this.revision||id!==this.id||
+       this.loading()||this.cargaError()||this.incierto()||this.form.invalid||previo!==JSON.stringify(this.form.getRawValue())){
+      if(revision===this.revision&&!this.destroyRef.destroyed)this.saving.set(false);return;
+    }
     this.form.disable({emitEvent:false});
     const desbloquear = () => { this.saving.set(false); this.form.enable({emitEvent:false}); };
     const incierto = () => {
@@ -246,7 +262,7 @@ export class CotizacionFormComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: r => {
           recibida = true;
-          if (revision !== this.revision) return;
+          if (!this.contextoVigente() || revision !== this.revision) return;
           const c = r?.data;
           if (r?.success === false) {
             desbloquear();
@@ -255,7 +271,7 @@ export class CotizacionFormComponent implements OnInit {
               c.clienteId === payload.clienteId && this.borrador(c)) {
             this.incierto.set(true);
             const noAbierta = () => {
-              if (revision !== this.revision || this.destroyRef.destroyed) return;
+              if (!this.contextoVigente() || revision !== this.revision) return;
               desbloquear();
               this.guardadoError.set('Cotización guardada. Consultala desde el listado.');
             };
@@ -265,7 +281,7 @@ export class CotizacionFormComponent implements OnInit {
           }
         },
         error: e => {
-          if (revision !== this.revision) return;
+          if (!this.contextoVigente() || revision !== this.revision) return;
           if ([400,401,403,404,409,422].includes(e?.status)) {
             desbloquear();
             const mensaje = e?.error?.detail || e?.error?.message;
@@ -273,7 +289,7 @@ export class CotizacionFormComponent implements OnInit {
           } else incierto();
         },
         complete: () => {
-          if (!recibida && !this.destroyRef.destroyed && revision === this.revision) incierto();
+          if (!recibida && this.contextoVigente() && revision === this.revision) incierto();
         }
       });
   }

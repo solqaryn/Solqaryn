@@ -1,3 +1,5 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
@@ -115,7 +117,7 @@ export class DevolucionesClienteListComponent implements OnInit {
 
 @Component({
   selector:'app-devolucion-cliente-form',standalone:true,imports:[...UI,ReactiveFormsModule],
-  template:`<section class="page-shell"><header class="page-header"><div><p class="eyebrow">Ventas</p><h1>Nueva devolución de cliente</h1><p>Registra únicamente líneas reales de la venta. La confirmación se realiza después desde el detalle.</p></div><button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon>Volver</button></header>
+  template:`@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {<section class="page-shell"><header class="page-header"><div><p class="eyebrow">Ventas</p><h1>Nueva devolución de cliente</h1><p>Registra únicamente líneas reales de la venta. La confirmación se realiza después desde el detalle.</p></div><button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon>Volver</button></header>
   <form [formGroup]="form" (ngSubmit)="guardar()" class="form-grid" novalidate>
     <mat-form-field appearance="outline"><mat-label>Venta ID</mat-label><input matInput type="number" min="1" formControlName="ventaId" data-testid="devolucion-venta-id"><mat-error>Venta requerida.</mat-error></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Factura ID (opcional)</mat-label><input matInput type="number" min="1" formControlName="facturaId"></mat-form-field>
@@ -124,7 +126,7 @@ export class DevolucionesClienteListComponent implements OnInit {
     <div class="span-2 lines" formArrayName="detalles">@for(g of detalles.controls;track $index;let i=$index){<article class="line" [formGroupName]="i"><mat-form-field appearance="outline"><mat-label>Venta detalle ID</mat-label><input matInput type="number" min="1" formControlName="ventaDetalleId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="1" formControlName="cantidad"></mat-form-field><mat-form-field appearance="outline"><mat-label>Resolución</mat-label><mat-select formControlName="resolucion"><mat-option [value]="1">Reintegro</mat-option><mat-option [value]="2">Cambio</mat-option><mat-option [value]="3">Crédito a favor</mat-option></mat-select></mat-form-field><button mat-icon-button type="button" (click)="quitarDetalle(i)" [disabled]="saving()||incierto()" aria-label="Quitar línea"><mat-icon>delete</mat-icon></button></article>}</div>
     @if(error()){<div class="span-2 state error" role="alert" data-testid="devolucion-cliente-error">{{error()}}</div>}
     <div class="span-2 actions"><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button type="submit" [disabled]="saving()||(!incierto()&&(form.invalid||detalles.length===0))" data-testid="guardar-devolucion-cliente">@if(saving()){<mat-spinner diameter="20"></mat-spinner>}@else{<mat-icon>save</mat-icon>}{{incierto()?'Reintentar el mismo envío':'Guardar borrador'}}</button></div>
-  </form></section>`,
+  </form></section>}`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles:[`.page-shell{display:grid;gap:1rem;max-width:980px;margin:0 auto}.page-header,.toolbar,.actions,.line{display:flex;gap:1rem;align-items:center;justify-content:space-between}.page-header{align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.span-2{grid-column:1/-1}.lines{display:grid;gap:.75rem}.line{padding:1rem;border:1px solid rgba(127,127,127,.2);border-radius:12px}.line mat-form-field{flex:1}.error{color:var(--mat-sys-error,#b3261e)}@media(max-width:760px){.form-grid{grid-template-columns:1fr}.span-2{grid-column:1}.line,.page-header{flex-direction:column;align-items:stretch}}`]
 })
@@ -134,6 +136,14 @@ export class DevolucionClienteFormComponent implements OnInit {
   private readonly router=inject(Router);
   private readonly route=inject(ActivatedRoute);
   private readonly destroyRef=inject(DestroyRef);
+  private readonly tenant=inject(TenantContextService);
+  private readonly permisos=inject(PermisosRuntimeService);
+  private readonly alerts=inject(AppAlertService);
+  private readonly contextoInicial=this.tenant.contextoVerificado();
+  contextoVigente():boolean {
+    return !this.destroyRef.destroyed&&!!this.contextoInicial&&this.contextoInicial===this.tenant.contextoVerificado()&&
+      this.permisos.puede('Ventas','Crear');
+  }
   private intento?: { key:string; signature:string; payload:CreateDevolucionCliente };
   readonly saving=signal(false);
   readonly error=signal('');
@@ -178,29 +188,32 @@ export class DevolucionClienteFormComponent implements OnInit {
     return {ventaId,facturaId,observaciones:raw.observaciones?.trim()||null,detalles};
   }
 
-  guardar():void {
+  async guardar():Promise<void> {
+    if(!this.contextoVigente())return;
     if(this.saving()) return;
-    const reintento=this.incierto();
-    if(!reintento){
-      const payload=this.valor();
-      if(!payload){this.error.set('Verifica los identificadores, las cantidades y las líneas sin duplicados.');return;}
-      const signature=JSON.stringify(payload);
-      if(this.intento?.signature!==signature) this.intento={payload,signature,key:this.generarClave()};
-    }
-    const intento=this.intento;
-    if(!intento) return;
+    const reintento=this.incierto(), anterior=this.intento, previo=JSON.stringify(this.form.getRawValue());
+    const payload=reintento?anterior?.payload:this.valor();
+    if(!payload){this.error.set('Verifica los identificadores, las cantidades y las líneas sin duplicados.');return;}
+    const signature=JSON.stringify(payload);
     this.saving.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:'Confirmar creación',
+      mensaje:reintento?'¿Deseas reintentar la devolución original?':'¿Deseas guardar el borrador de devolución del cliente?',
+      detalle:'No se confirmará la devolución ni se modificará inventario o saldo al guardar.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||!this.contextoVigente()||reintento!==this.incierto()||anterior!==this.intento||
+       previo!==JSON.stringify(this.form.getRawValue())){this.saving.set(false);return;}
+    if(!reintento&&this.intento?.signature!==signature)this.intento={payload,signature,key:this.generarClave()};
+    const intento=this.intento;if(!intento){this.saving.set(false);return;}
     this.error.set('');
     this.form.disable({emitEvent:false});
     const noVerificado=()=>{
-      if(!this.saving()) return;
+      if(!this.contextoVigente()||!this.saving()) return;
       this.incierto.set(true);
       this.saving.set(false);
       this.error.set('No se pudo confirmar el guardado. Reintenta el mismo envío sin cambiar sus datos.');
     };
     this.service.create(intento.payload,intento.key).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next:r=>{
-        if(!this.saving()) return;
+        if(!this.contextoVigente()||!this.saving()) return;
         const d=r?.data;
         if(r?.success===true&&d&&idComercial(d.id)&&d.ventaId===intento.payload.ventaId&&
             (d.facturaId??null)===(intento.payload.facturaId??null)){
@@ -213,6 +226,7 @@ export class DevolucionClienteFormComponent implements OnInit {
         noVerificado();
       },
       error:e=>{
+        if(!this.contextoVigente())return;
         const status=e?.status;
         if(!reintento&&[400,401,403,404,422].includes(status)){
           this.saving.set(false);

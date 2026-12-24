@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
@@ -70,7 +71,7 @@ private svc=inject(PedidoVentaService);private permisos=inject(PermisosRuntimeSe
   }
 }
 
-@Component({selector:'app-pedido-venta-form',standalone:true,imports:[...UI,ReactiveFormsModule,FeedbackStateComponent],template:`<section class="page"><header><h1>{{editando?'Editar':'Nuevo'}} pedido de venta</h1><a mat-stroked-button routerLink="/pedidos-venta">Cancelar</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando pedido de venta"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>ID de cotización aceptada</mat-label><input matInput type="number" min="1" formControlName="cotizacionId" [readonly]="editando || incierto()"><mat-hint>El pedido se crea exclusivamente desde una cotización aceptada.</mat-hint></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones" rows="5" [readonly]="incierto()"></textarea></mat-form-field></mat-card-content></mat-card>@if(guardadoError()){<p role="alert" data-testid="pedido-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || (incierto() && editando)">{{saving()?"Guardando…":(incierto()?"Reintentar el mismo envío":"Guardar")}}</button></div></form>}</section>`,changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'app-pedido-venta-form',standalone:true,imports:[...UI,ReactiveFormsModule,FeedbackStateComponent],template:`@if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve a abrir el formulario.</p> } @else {<section class="page"><header><h1>{{editando?'Editar':'Nuevo'}} pedido de venta</h1><a mat-stroked-button routerLink="/pedidos-venta">Cancelar</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando pedido de venta"></app-feedback-state>}@else if(cargaError()){<app-feedback-state type="error" [title]="cargaError()">@if(reintentable()){<button mat-button type="button" (click)="reintentar()">Reintentar</button>}</app-feedback-state>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>ID de cotización aceptada</mat-label><input matInput type="number" min="1" formControlName="cotizacionId" [readonly]="editando || incierto()"><mat-hint>El pedido se crea exclusivamente desde una cotización aceptada.</mat-hint></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput formControlName="observaciones" rows="5" [readonly]="incierto()"></textarea></mat-form-field></mat-card-content></mat-card>@if(guardadoError()){<p role="alert" data-testid="pedido-guardado-error">{{guardadoError()}}</p>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="saving() || (incierto() && editando)">{{saving()?"Guardando…":(incierto()?"Reintentar el mismo envío":"Guardar")}}</button></div></form>}</section>}`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:900px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.center{text-align:center;padding:36px}@media(max-width:700px){header,.grid{grid-template-columns:1fr;align-items:flex-start;flex-direction:column}}`]})
 export class PedidoVentaFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -78,6 +79,14 @@ export class PedidoVentaFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant=inject(TenantContextService);
+  private readonly permisos=inject(PermisosRuntimeService);
+  private readonly alerts=inject(AppAlertService);
+  private readonly contextoInicial=this.tenant.contextoVerificado();
+  contextoVigente():boolean {
+    return !this.destroyRef.destroyed&&!!this.contextoInicial&&this.contextoInicial===this.tenant.contextoVerificado()&&
+      this.permisos.puede('Ventas',this.editando?'Editar':'Crear');
+  }
   private carga?: Subscription;
   private revision = 0;
   private id?: number;
@@ -135,7 +144,7 @@ export class PedidoVentaFormComponent implements OnInit {
     }
     this.carga = this.svc.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
-        if (revision !== this.revision) return;
+        if (!this.contextoVigente() || revision !== this.revision) return;
         const p = r?.data;
         if (r?.success !== true || !p || p.id !== id || (p.cotizacionId != null && !idComercial(p.cotizacionId))) {
           this.falloCarga('No se encontró el pedido o no está disponible.',true);
@@ -149,7 +158,7 @@ export class PedidoVentaFormComponent implements OnInit {
         this.loading.set(false);
       },
       error: e => {
-        if (revision !== this.revision) return;
+        if (!this.contextoVigente() || revision !== this.revision) return;
         const noDisponible = [403,404].includes(e?.status);
         this.falloCarga(noDisponible ? 'No se encontró el pedido o no está disponible.' : 'No fue posible cargar el pedido.',!noDisponible);
       },
@@ -165,28 +174,36 @@ export class PedidoVentaFormComponent implements OnInit {
     this.loading.set(false);
   }
 
-  guardar(): void {
+  async guardar():Promise<void> {
+    if(!this.contextoVigente())return;
     const id = this.id;
     if (this.loading() || this.cargaError() || this.saving() || (this.editando && (id === undefined || this.incierto()))) return;
     const revision = this.revision;
     const v = this.form.getRawValue(), observaciones = v.observaciones?.trim() || null;
     const recuperando = this.incierto();
-    let intento = this.intento;
-    if (id === undefined && !recuperando) {
-      if (!idComercial(v.cotizacionId)) {
-        this.form.markAllAsTouched();
-        this.guardadoError.set('Ingresá el ID válido de una cotización aceptada.');
-        return;
-      }
-      if (!intento || intento.payload.cotizacionId !== v.cotizacionId || intento.payload.observaciones !== observaciones) {
-        const key = globalThis.crypto?.randomUUID?.() ?? ('pedido-'+Date.now()+'-'+Math.random().toString(16).slice(2));
-        intento = {key,payload:{cotizacionId:v.cotizacionId,observaciones}};
-        this.intento = intento;
+    const anterior=this.intento, previo=JSON.stringify(v);
+    let intento=anterior;
+    if(id===undefined&&!recuperando&&!idComercial(v.cotizacionId)){
+      this.form.markAllAsTouched();this.guardadoError.set('Ingresá el ID válido de una cotización aceptada.');return;
+    }
+    if(id===undefined&&recuperando&&!intento)return;
+    this.saving.set(true);
+    const confirmado=await this.alerts.confirmar({titulo:id===undefined?'Confirmar creación':'Confirmar actualización',
+      mensaje:recuperando?'¿Deseas reintentar el envío original del pedido?':'¿Deseas guardar el borrador del pedido de venta?',
+      detalle:'No se reservarán existencias ni se emitirá una factura al guardar el borrador.',confirmarTexto:'Guardar'}).catch(()=>false);
+    if(confirmado!==true||!this.contextoVigente()||revision!==this.revision||id!==this.id||anterior!==this.intento||
+       this.loading()||this.cargaError()||recuperando!==this.incierto()||previo!==JSON.stringify(this.form.getRawValue())){
+      if(!this.destroyRef.destroyed&&revision===this.revision)this.saving.set(false);return;
+    }
+    if(id===undefined&&!recuperando){
+      if(!idComercial(v.cotizacionId)){this.saving.set(false);return;}
+      if(!intento||intento.payload.cotizacionId!==v.cotizacionId||intento.payload.observaciones!==observaciones){
+        const key=globalThis.crypto?.randomUUID?.()??('pedido-'+Date.now()+'-'+Math.random().toString(16).slice(2));
+        intento={key,payload:{cotizacionId:v.cotizacionId,observaciones}};this.intento=intento;
       }
     }
-    if (id === undefined && !intento) return;
+    if(id===undefined&&!intento){this.saving.set(false);return;}
     this.guardadoError.set('');
-    this.saving.set(true);
     this.form.disable({emitEvent:false});
     const desbloquear = () => { this.saving.set(false); this.form.enable({emitEvent:false}); };
     const incierto = () => {
@@ -201,7 +218,7 @@ export class PedidoVentaFormComponent implements OnInit {
     guardar.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
         recibida = true;
-        if (revision !== this.revision) return;
+        if (!this.contextoVigente() || revision !== this.revision) return;
         const p = r?.data;
         if (r?.success === false && !recuperando) {
           desbloquear();
@@ -210,7 +227,7 @@ export class PedidoVentaFormComponent implements OnInit {
             (id === undefined ? p.cotizacionId === intento?.payload.cotizacionId : p.id === id)) {
           this.incierto.set(true);
           const noAbierto = () => {
-            if (this.destroyRef.destroyed || revision !== this.revision) return;
+            if (!this.contextoVigente() || revision !== this.revision) return;
             desbloquear();
             this.guardadoError.set('Pedido guardado. Consultalo desde el listado.');
           };
@@ -218,7 +235,7 @@ export class PedidoVentaFormComponent implements OnInit {
         } else incierto();
       },
       error: e => {
-        if (revision !== this.revision) return;
+        if (!this.contextoVigente() || revision !== this.revision) return;
         if (!recuperando && [400,401,403,404,409,422].includes(e?.status)) {
           desbloquear();
           const mensaje = e?.error?.detail || e?.error?.message;
@@ -226,7 +243,7 @@ export class PedidoVentaFormComponent implements OnInit {
         } else incierto();
       },
       complete: () => {
-        if (!recibida && !this.destroyRef.destroyed && revision === this.revision) incierto();
+        if (!recibida && this.contextoVigente() && revision === this.revision) incierto();
       }
     });
   }

@@ -1,5 +1,5 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
 
 const api='http://127.0.0.1:5005',front='http://127.0.0.1:4200';
@@ -36,7 +36,30 @@ async function actor(tenant:number,user:string){
 const route='/notas-credito-cliente';
 type Factura={id:number;ventaId:number;estado:string;total:number;moneda:string};
 type Nota={id:number;facturaId:number;ventaId:number;moneda:string;montoCredito:number;motivo:string;observaciones:string|null;fechaCreacion:string;fechaActualizacion:string};
-async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
+async function start(p:Page,user='e2e_admin'){await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);await p.locator('button[type="submit"]').click();
+ const selector=p.locator('app-tenant-selector');
+ await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
+ if(await selector.isVisible()){
+  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
+  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+ }
+ await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});}
+async function confirmarBorrador(p:Page,accion:Locator,path:string,method:'POST'|'PUT',campo?:Locator){
+ let escrituras=0;const anterior=campo?await campo.inputValue():null;
+ const observar=(r:import('@playwright/test').Request)=>{if(r.method()===method&&match(new URL(r.url()),path))escrituras++;};
+ p.on('request',observar);
+ const alerta=p.locator('app-alert-dialog'),titulo=method==='PUT'?'Confirmar actualización':'Confirmar creación';
+ try {
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);
+  await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(alerta).toHaveCount(0);await expect(accion).toBeEnabled();
+  if(campo)await expect(campo).toHaveValue(anterior!);
+  expect(escrituras).toBe(0);
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
+ }finally{p.off('request',observar);}
+}
 const readFactura=async(c:APIRequestContext,id:number)=>data<Factura>(await c.get('/facturas/'+id,{maxRedirects:0}),'factura sintética');
 const readNota=async(c:APIRequestContext,id:number)=>data<Nota>(await c.get(route+'/'+id,{maxRedirects:0}),'nota sintética');
 function mysqlTimestampUtc(value:string){
@@ -68,7 +91,7 @@ test('nota-lote61 consulta alta y detalle con persistencia',async({page})=>{
    const mot=tag('alta'),form=await fill(page,f.id,1,mot);
    await form.getByLabel('Observaciones (opcional)',{exact:true}).fill('Dato sintético');
    const post=received(page,route,'POST');
-   await form.getByRole('button',{name:'Crear nota'}).click();
+   await confirmarBorrador(page,form.getByRole('button',{name:'Crear nota'}),route,'POST',form.getByLabel('Motivo',{exact:true}));
    const n=await data<Nota>(await post,'alta del formulario');
    expect(n).toMatchObject({facturaId:f.id,ventaId:f.ventaId,moneda:f.moneda,montoCredito:1,motivo:mot,observaciones:'Dato sintético'});
    await expect(page).toHaveURL(new RegExp(route+'/'+n.id+'$'));
@@ -88,7 +111,7 @@ test('nota-lote61 rechazo de monto mantiene formulario e integridad',async({page
    await start(page);await page.goto(route+'/nueva');
    const mot=tag('exceso'),form=await fill(page,f.id,Math.ceil(f.total)+1,mot);
    const post=received(page,route,'POST');
-   await form.getByRole('button',{name:'Crear nota'}).click();
+   await confirmarBorrador(page,form.getByRole('button',{name:'Crear nota'}),route,'POST',form.getByLabel('Motivo',{exact:true}));
    const rejected=await post;expect(rejected.status()).toBe(400);
    expect(JSON.stringify(await rejected.json())).toMatch(/no puede superar el total de la factura/i);
    await expect(form.getByRole('alert')).toHaveText('No fue posible crear la nota de crédito. Revisa la factura y los datos ingresados.');

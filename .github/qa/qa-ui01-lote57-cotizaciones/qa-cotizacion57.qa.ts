@@ -1,5 +1,5 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import { quitarCrearVenta } from './qa-venta56-setup';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
 import { RESPONSIVE_VIEWPORTS } from '../src/app/testing/qa-responsive-catalog';
@@ -47,9 +47,32 @@ const isState=(q:Quote,n:number,s:string)=>q.estado===n||q.estado===s;
 async function start(p:Page,user='e2e_admin'){
  await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);
  await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
- await p.locator('button[type="submit"]').click();await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});
+ await p.locator('button[type="submit"]').click();
+ const selector=p.locator('app-tenant-selector');
+ await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
+ if(await selector.isVisible()){
+  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
+  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+ }
+ await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});
 }
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
+async function confirmarBorrador(p:Page,accion:Locator,path:string,method:'POST'|'PUT',campo?:Locator){
+ let escrituras=0;const anterior=campo?await campo.inputValue():null;
+ const observar=(r:import('@playwright/test').Request)=>{if(r.method()===method&&match(new URL(r.url()),path))escrituras++;};
+ p.on('request',observar);
+ const alerta=p.locator('app-alert-dialog'),titulo=method==='PUT'?'Confirmar actualización':'Confirmar creación';
+ try {
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);
+  await alerta.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(alerta).toHaveCount(0);await expect(accion).toBeEnabled();
+  if(campo)await expect(campo).toHaveValue(anterior!);
+  expect(escrituras).toBe(0);
+  await accion.click();await expect(alerta.getByRole('heading',{name:titulo,exact:true})).toBeVisible();
+  expect(escrituras).toBe(0);await alerta.getByRole('button',{name:'Guardar',exact:true}).click();
+ }finally{p.off('request',observar);}
+}
 async function newQuote(admin:APIRequestContext,q:Quote,value:string){
  return data<Quote>(await admin.post(endpoint,{maxRedirects:0,data:{clienteId:q.clienteId,observaciones:value,
  detalles:q.detalles.map(d=>({productoId:d.productoId,productoVarianteId:d.productoVarianteId,cantidad:d.cantidad,precioUnitario:d.precioUnitario}))}}),'alta aislada');
@@ -73,7 +96,7 @@ test('cotizacion-lote57 alta y relectura',async({page})=>{
    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);
   }
   await page.setViewportSize({width:1280,height:900});
-  const saved=response(page,endpoint,'POST');await form(page).getByRole('button',{name:'Guardar',exact:true}).click();
+  const saved=response(page,endpoint,'POST');await confirmarBorrador(page,form(page).getByRole('button',{name:'Guardar',exact:true}),endpoint,'POST',form(page).getByLabel('Observaciones'));
   const created=await data<Quote>(await saved,'alta UI');
   await expect(detail(page).getByRole('heading',{name:'Cotización COT-'+created.id,exact:true})).toBeVisible();
   const persisted=await get(admin,created.id);expect(persisted.observaciones).toBe(note);
@@ -93,7 +116,7 @@ test('cotizacion-lote57 edición real y aislamiento',async({page})=>{
    await start(page,username);await page.goto(endpoint+'/'+q.id+'/editar');
    const text=form(page).getByLabel('Observaciones');await expect(text).toHaveValue(tag('antes'));
    await text.fill(tag('editado'));
-   const saving=response(page,endpoint+'/'+q.id,'PUT');await form(page).getByRole('button',{name:'Guardar',exact:true}).click();
+   const saving=response(page,endpoint+'/'+q.id,'PUT');await confirmarBorrador(page,form(page).getByRole('button',{name:'Guardar',exact:true}),endpoint+'/'+q.id,'PUT',text);
    const edited=await data<Quote>(await saving,'editar UI');expect(edited.id).toBe(q.id);
    await expect(detail(page).getByRole('heading',{name:'Cotización COT-'+q.id,exact:true})).toBeVisible();
    const payload={id:q.id,clienteId:q.clienteId,observaciones:tag('denegado'),detalles:q.detalles};

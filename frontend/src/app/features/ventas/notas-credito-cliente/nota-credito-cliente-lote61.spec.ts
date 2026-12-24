@@ -1,3 +1,5 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
@@ -14,7 +16,11 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     const registrar = (...args: unknown[]) => { const answer = new Subject<unknown>(); acciones.push({args, answer}); return answer; };
     const reads: Array<{id: number; answer: Subject<unknown>}> = [];
     const destinations: unknown[] = [];
+    let contexto={empresaId:1,usuarioId:2,rolId:3};
+    const tenant={contextoVerificado:()=>contexto},confirmar=vi.fn().mockResolvedValue(true);
+    const cambiarEmpresa=()=>{contexto={...contexto,empresaId:2};};
     TestBed.configureTestingModule({providers:[
+      {provide:TenantContextService,useValue:tenant},{provide:AppAlertService,useValue:{confirmar}},
       {provide: ActivatedRoute, useValue: {paramMap: param}},
       {provide: Router, useValue: {navigate: (to: unknown) => { destinations.push(to); return Promise.resolve(true); }}},
       {provide: NotaCreditoClienteService, useValue: {
@@ -32,7 +38,7 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     const form = TestBed.runInInjectionContext(() => new NotaCreditoClienteFormComponent(service, router));
     const detail = TestBed.runInInjectionContext(() => new NotaCreditoClienteDetailComponent(TestBed.inject(ActivatedRoute), service));
     form.dto = {facturaId: 14, montoCredito: 3.1221, motivo: ' prueba ', observaciones: ' '};
-    return {param, home, form, detail, reads, writes, acciones, destinations};
+    return {confirmar,cambiarEmpresa,param, home, form, detail, reads, writes, acciones, destinations};
   }
   const data = (id: number) => ({id, facturaId: 14, ventaId: 7, montoCredito: 3.1221});
   it('consulta únicamente identificadores Int32 positivos', () => {
@@ -41,26 +47,26 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     t.home.notaId = 14; t.home.consultar();
     expect(t.destinations).toEqual([['/notas-credito-cliente', 14]]);
   });
-  it('retrasa navegación hasta confirmar el resultado y bloquea doble envío', () => {
-    const t = setup(); t.form.guardar(); t.form.guardar();
+  it('retrasa navegación hasta confirmar el resultado y bloquea doble envío', async () => {
+    const t = setup(true); await t.form.guardar(); await t.form.guardar();
     expect(t.writes.length).toBe(1);
     expect(t.writes[0].body).toEqual({facturaId: 14, montoCredito: 3.1221, motivo: 'prueba', observaciones: null});
     expect(t.destinations).toEqual([]);
     t.writes[0].answer.next({success: true, data: data(80)});
     expect(t.destinations).toEqual([['/notas-credito-cliente', 80]]);
   });
-  it('rechaza datos inválidos y permite corregir sólo después de un rechazo definitivo', () => {
-    const t = setup(); t.form.dto.montoCredito = Infinity; t.form.guardar();
-    t.form.dto.montoCredito = 1.00001; t.form.guardar(); expect(t.writes.length).toBe(0);
-    t.form.dto.montoCredito = 3.1221; t.form.guardar();
+  it('rechaza datos inválidos y permite corregir sólo después de un rechazo definitivo', async () => {
+    const t = setup(true); t.form.dto.montoCredito = Infinity; await t.form.guardar();
+    t.form.dto.montoCredito = 1.00001; await t.form.guardar(); expect(t.writes.length).toBe(0);
+    t.form.dto.montoCredito = 3.1221; await t.form.guardar();
     t.writes[0].answer.error(new HttpErrorResponse({status: 400}));
     expect(t.form.incierto).toBe(false); expect(t.form.dto.motivo).toBe(' prueba ');
-    t.form.guardar(); expect(t.writes.length).toBe(2);
+    await t.form.guardar(); expect(t.writes.length).toBe(2);
   });
-  it('no reenvía ni navega cuando no puede confirmar si se creó', () => {
-    const t = setup(); t.form.guardar();
+  it('no reenvía ni navega cuando no puede confirmar si se creó', async () => {
+    const t = setup(true); await t.form.guardar();
     t.writes[0].answer.next({success: false, data: data(80)});
-    t.form.guardar();
+    await t.form.guardar();
     expect(t.form.incierto).toBe(true); expect(t.writes.length).toBe(1); expect(t.destinations).toEqual([]);
   });
   it('no conserva datos ni acepta respuestas anteriores al cambiar de ID', () => {
@@ -80,14 +86,14 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     t.reads[1].answer.error(new HttpErrorResponse({status: 404})); expect(t.detail.reintentable).toBe(false);
     expect(t.detail.error).toBe('Nota de crédito no encontrada.');
   });
-  it('bloquea otro POST si el transporte pierde la respuesta del alta', () => {
-    const t = setup(); t.form.guardar(); expect(t.writes.length).toBe(1);
+  it('bloquea otro POST si el transporte pierde la respuesta del alta', async () => {
+    const t = setup(true); await t.form.guardar(); expect(t.writes.length).toBe(1);
     t.writes[0].answer.error(new HttpErrorResponse({status: 0}));
     expect(t.form.incierto).toBe(true);
     expect(t.form.error).toContain('No se pudo confirmar si la nota fue creada');
     expect(t.form.dto.facturaId).toBe(14);
     expect(t.form.dto.montoCredito).toBe(3.1221);
-    t.form.guardar(); expect(t.writes.length).toBe(1); expect(t.destinations).toEqual([]);
+    await t.form.guardar(); expect(t.writes.length).toBe(1); expect(t.destinations).toEqual([]);
   });
 
   it('conserva la clave de aplicación en un reintento después de una respuesta incierta', () => {
@@ -129,5 +135,20 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     t.acciones[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:14}});
     expect(t.detail.nota?.id).toBe(15);
     expect(t.detail.resultado).toBe('');
+  });
+
+  it('rechaza antes de la escritura y no usa confirmación de una empresa anterior',async()=>{
+    const p=setup(true);
+    p.confirmar.mockResolvedValueOnce(false);
+    await p.form.guardar();expect(p.writes).toHaveLength(0);expect(p.form.dto.facturaId).toBe(14);
+    let aceptar!:(v:boolean)=>void;
+    p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=p.form.guardar();await p.form.guardar();expect(p.writes).toHaveLength(0);
+    p.cambiarEmpresa();aceptar(true);await pendiente;expect(p.writes).toHaveLength(0);expect(p.form.contextoVigente()).toBe(false);
+  });
+
+  it('no abre confirmación ni escribe si falta permiso Crear',async()=>{
+    const p=setup(false);await p.form.guardar();
+    expect(p.confirmar).not.toHaveBeenCalled();expect(p.writes).toHaveLength(0);
   });
 });

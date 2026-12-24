@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C3 confirmación de borradores de ventas
+- C2 completado: 42 unitarias, cuatro anchos de solicitud y orden, recepción con respuesta perdida y una única creación, ambos trabajos en verde (51652119376).
+- Cotización, pedido, devolución y nota de crédito de cliente: pedir decisión explícita antes de guardar borrador, conservar datos al rechazar, bloquear concurrencia, verificar permiso, empresa, revisión e identidad de formulario; no presentar ni enviar datos de un contexto obsoleto. No reservar ni facturar, confirmar devolución o aplicar crédito por guardar. Preservar los reenvíos idempotentes originales.
+- 31 pruebas unitarias y compilación local aprobadas; se adaptan ensayos causales de los lotes 57/58/60/61 sin reducir sus aserciones. Ocho escenarios reales seleccionados en cuatro grupos con MySQL descartable; aún requieren resultado real. Sin esquema, DNS ni despliegue.
+
 ## 2026-12-24 — QA UX-03C2 confirmación de solicitudes, órdenes y recepciones
 - C1 completado: cinco casos de factura y devolución (51650391101), tres notas y su reintento (51651226918). La única corrección de la segunda ejecución habilita el fixture protegido del runner descartable, no modifica autorización ni aplicación.
 - Solicitudes, órdenes y recepciones: pedir confirmación antes de guardar el borrador, bloquear solicitudes simultáneas, revalidar empresa, permiso, identidad y datos vigentes. No guardar ante rechazo ni crear claves nuevas de recepción antes de aceptar; conservar recuperación por la misma clave. Ocultar los editores cuando cambie la empresa y rechazar respuestas de un contexto obsoleto.

@@ -1,3 +1,6 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
@@ -21,7 +24,11 @@ describe('QA lote 57: formulario de cotizaciones', () => {
     const lecturasRespuesta = new Map<number, Subject<{success:boolean;data:ReturnType<typeof draft>;message:string;errors:string[]}>>();
     const guardado = new Subject<{success:boolean; data:ReturnType<typeof draft>|null; message:string; errors:string[]}>();
     const destinos: unknown[] = [];
+    let contexto={empresaId:1,usuarioId:2,rolId:3};
+    const tenant={contextoVerificado:()=>contexto},confirmar=vi.fn().mockResolvedValue(true);
+    const cambiarEmpresa=()=>{contexto={...contexto,empresaId:2};};
     TestBed.configureTestingModule({providers:[
+      {provide:TenantContextService,useValue:tenant},{provide:AppAlertService,useValue:{confirmar}},{provide:PermisosRuntimeService,useValue:{puede:()=>true}},
       FormBuilder,
       {provide:ActivatedRoute,useValue:{paramMap:params,get snapshot(){return {paramMap:params.value};},routeConfig:{path:id===null?'nueva':':id/editar'}}},
       {provide:Router,useValue:{navigate:(url:unknown)=>{destinos.push(url);return Promise.resolve(true);}}},
@@ -49,15 +56,15 @@ describe('QA lote 57: formulario de cotizaciones', () => {
       c.detalles.at(0).patchValue({productoId:101});
       c.producto(0,101);
     };
-    return {c,params,paginas,lecturas,guardados,guardado,destinos,resolver,llenar};
+    return {confirmar,cambiarEmpresa,c,params,paginas,lecturas,guardados,guardado,destinos,resolver,llenar};
   }
 
-  it('carga y usa la segunda página en alta y no duplica una solicitud activa', () => {
+  it('carga y usa la segunda página en alta y no duplica una solicitud activa', async () => {
     const p=setup(null);
     expect(p.paginas).toEqual([1,2]);
     expect(p.c.productos().length).toBe(101);
     p.llenar();
-    p.c.guardar();p.c.guardar();
+    await p.c.guardar();await p.c.guardar();
     expect(p.guardados).toEqual([{id:null,payload:{clienteId:7,observaciones:null,detalles:[
       {id:undefined,productoId:101,productoVarianteId:null,cantidad:1,precioUnitario:12}
     ]}}]);
@@ -65,38 +72,38 @@ describe('QA lote 57: formulario de cotizaciones', () => {
     expect(p.destinos).toEqual([['/cotizaciones',31]]);
   });
 
-  it('no crea cuando el ID de edición es inválido', () => {
+  it('no crea cuando el ID de edición es inválido', async () => {
     const p=setup('1e3');
     expect(p.c.cargaError()).toBe('Identificador de cotización inválido.');
     expect(p.lecturas).toEqual([]);
-    p.c.guardar();
+    await p.c.guardar();
     expect(p.guardados).toEqual([]);
   });
 
-  it('no envía si el catálogo está vacío', () => {
+  it('no envía si el catálogo está vacío', async () => {
     const p=setup(null,0);
     expect(p.c.loading()).toBe(false);
     expect(p.c.productos()).toEqual([]);
-    p.c.guardar();
+    await p.c.guardar();
     expect(p.guardados).toEqual([]);
   });
 
-  it('descarta una lectura anterior y conserva la variante de B al actualizar', () => {
+  it('descarta una lectura anterior y conserva la variante de B al actualizar', async () => {
     const p=setup('31');
     p.params.next(convertToParamMap({id:'32'}));
     p.resolver(32,draft(32,'B'));
     p.resolver(31,draft(31,'A tardía'));
     expect(p.c.form.controls.observaciones.value).toBe('B');
-    p.c.guardar();
+    await p.c.guardar();
     expect(p.guardados).toEqual([{id:32,payload:{id:32,clienteId:7,observaciones:'B',detalles:[
       {id:18,productoId:101,productoVarianteId:51,cantidad:2,precioUnitario:12}
     ]}}]);
   });
 
-  it('conserva el borrador ante un rechazo y no navega', () => {
+  it('conserva el borrador ante un rechazo y no navega', async () => {
     const p=setup('31');
     p.resolver(31,draft(31,'mi borrador'));
-    p.c.guardar();
+    await p.c.guardar();
     p.guardado.next({success:false,data:draft(31),message:'Rechazo controlado',errors:[]});
     expect(p.c.guardadoError()).toBe('Rechazo controlado');
     expect(p.c.form.controls.observaciones.value).toBe('mi borrador');
@@ -104,14 +111,24 @@ describe('QA lote 57: formulario de cotizaciones', () => {
     expect(p.destinos).toEqual([]);
   });
 
-  it('bloquea otro envío si el resultado del POST es incierto', () => {
+  it('bloquea otro envío si el resultado del POST es incierto', async () => {
     const p=setup(null);
     p.llenar();
-    p.c.guardar();
+    await p.c.guardar();
     p.guardado.error({status:0});
     expect(p.c.incierto()).toBe(true);
-    p.c.guardar();
+    await p.c.guardar();
     expect(p.guardados.length).toBe(1);
     expect(p.destinos).toEqual([]);
+  });
+
+  it('rechaza antes de la escritura y no usa confirmación de una empresa anterior',async()=>{
+    const p=setup(null);p.llenar();
+    p.confirmar.mockResolvedValueOnce(false);
+    await p.c.guardar();expect(p.guardados).toHaveLength(0);expect(p.c.form.controls.clienteId.value).toBe(7);
+    let aceptar!:(v:boolean)=>void;
+    p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=p.c.guardar();await p.c.guardar();expect(p.guardados).toHaveLength(0);
+    p.cambiarEmpresa();aceptar(true);await pendiente;expect(p.guardados).toHaveLength(0);expect(p.c.contextoVigente()).toBe(false);
   });
 });
