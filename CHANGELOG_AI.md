@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03D1 sincronización del teclado de rechazo
+- 51661694515 acreditó compilación, 73 unitarias y rechazo por botón con cero escritura/foco restaurado antes de detenerse en Escape en las 13 familias. El diálogo institucional instala su manejador de Escape dentro del componente y mueve el foco al botón de rechazo. La prueba ahora exige que ese botón tenga el foco antes de enviar la tecla y verifica el retorno al botón Volver; no se quitan aserciones ni se modifica la aplicación. Se repiten los 13 escenarios afectados.
+
 ## 2026-12-24 — QA UX-03D1 descarte de rutas de formularios
 - C5d aprobado: generación de evaluación y relectura real 51660062751; asiento registral balanceado, rechazo y descarte 51661077512, 20 unitarias por job y .NET sin avisos. Regresión compras 51660062537 íntegra.
 - Los botones explícitos Volver y Cancelar de 13 familias de editores directos pasan por la confirmación institucional con snapshot y empresa vigente; conservan los cambios si se rechaza, sin escritura al descartar. Se mantiene consulta directa y salida segura por revocación. Ensayo autenticado aislado verifica alta/edición, teclado/foco, tres anchos y relectura; las expectativas históricas aceptan explícitamente la nueva confirmación. Sin API nueva, cambio de esquema, despliegue ni acceso a datos activos.

@@ -93,7 +93,9 @@ for(const [index,[nombre,alta,selector,campo]] of casos.entries()){
     await expect(cancel).toBeFocused();expect(writes.length).toBe(previoWrites);
     const volver=local.locator('button').filter({has:page.locator('mat-icon').filter({hasText:/^arrow_back$/})}).first();
     await expect(volver).toBeEnabled();await volver.click();await expect(alerta.getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();
+    await expect(alerta.getByRole('button',{name:'Continuar editando',exact:true})).toBeFocused();
     await page.keyboard.press('Escape');await expect(alerta).toHaveCount(0);await expect(page).toHaveURL(u=>u.pathname===ruta);
+    await expect(volver).toBeFocused();
     if(editable)await expect(valor).toHaveValue('QA descarte directo');expect(writes.length).toBe(previoWrites);
     await volver.click();await expect(alerta.getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();
     await alerta.getByRole('button',{name:'Descartar cambios',exact:true}).click();
