@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -232,6 +233,10 @@ export class TransferenciaFormComponent implements OnInit {
   agregarDetalle(): void { this.model.detalles.push(this.nuevoDetalle()); }
   quitarDetalle(index: number): void { if (this.model.detalles.length > 1) this.model.detalles.splice(index, 1); }
   trackByIndex(index: number, _detalle?: TransferenciaInventarioDetalleInput): number { return index; }
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving&&this.editando,()=>JSON.stringify([this.id,this.model]));
+  }
+
   async volver(): Promise<void> {
     if (!(!this.saving) || this.editor.pendiente()) return;
     const borrador = JSON.stringify(this.model), id = this.id;

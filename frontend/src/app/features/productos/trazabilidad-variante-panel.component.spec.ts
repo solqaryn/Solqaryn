@@ -1,7 +1,7 @@
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { EMPTY, of, Subject, BehaviorSubject } from 'rxjs';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -32,6 +32,7 @@ describe('QA trazabilidad: identidad, contexto y persistencia', () => {
     service.getSeries.mockReturnValue(of(pagina([])));
     TestBed.configureTestingModule({providers: [
       {provide: TenantContextService, useValue: {contextoVerificado: contexto}},
+      {provide: Router, useValue: {navigate:vi.fn().mockResolvedValue(true)}},
       {provide: AppAlertService, useValue: { confirmar }},
       {provide: PermisosRuntimeService, useValue: permisos}
     ]});
@@ -205,4 +206,20 @@ describe('QA trazabilidad: identidad, contexto y persistencia', () => {
     expect(service.crearLote).not.toHaveBeenCalled();
     expect(c.ocupado()).toBe(false);
   });
+  it('confirma descartes al recargar política local; rechazo conserva valores y no escribe',async()=>{
+    const c=crear();c.controlaLote=true;
+    confirmar.mockResolvedValueOnce(false);
+    await c.recargar();expect(c.controlaLote).toBe(true);
+    expect(service.getConfiguracion).toHaveBeenCalledTimes(1);
+    await c.recargar();expect(c.controlaLote).toBe(false);
+    expect(service.getConfiguracion).toHaveBeenCalledTimes(2);
+    expect(service.configurar).not.toHaveBeenCalled();
+  });
+  it('deniega el cambio de variante al perder empresa durante la decisión',async()=>{
+    const c=crear();c.controlaLote=true;
+    confirmar.mockImplementationOnce(async()=>{contexto.set({...inicial,empresaId:2});return true;});
+    expect(await c.confirmarDescarte()).toBe(false);
+    expect(service.configurar).not.toHaveBeenCalled();
+  });
+
 });

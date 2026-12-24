@@ -47,3 +47,14 @@ describe('Identidad de solicitud mediante query',()=>{
     expect(confirmarCambioIdentidad).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Variante de trazabilidad como identidad explícita',()=>{
+ it('no reutiliza al cambiar variante y exige el descarte antes del cambio',async()=>{
+  const ruta:Route={path:'inventario/trazabilidad/:varianteId',data:{recrearPorIdentidad:true,parametroIdentidad:'varianteId'}};
+  const x=(id:string)=>({routeConfig:ruta,paramMap:convertToParamMap({varianteId:id}),children:[]} as unknown as ActivatedRouteSnapshot);
+  const a=x('7'),b=x('8'),state={root:a} as RouterStateSnapshot,confirmarCambioIdentidad=vi.fn().mockResolvedValue(false);
+  expect(new IdentidadEditorReuseStrategy().shouldReuseRoute(b,a)).toBe(false);
+  expect(await cambioIdentidadEditorGuard({confirmarCambioIdentidad},a,state,{root:b} as RouterStateSnapshot)).toBe(false);
+  expect(confirmarCambioIdentidad).toHaveBeenCalledTimes(1);
+ });
+});

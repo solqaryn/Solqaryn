@@ -6,8 +6,9 @@ import { ActivatedRouteSnapshot, BaseRouteReuseStrategy } from '@angular/router'
 @Injectable()
 export class IdentidadEditorReuseStrategy extends BaseRouteReuseStrategy {
   override shouldReuseRoute(future: ActivatedRouteSnapshot, curr: ActivatedRouteSnapshot): boolean {
+    const parametro=future.routeConfig?.data?.['parametroIdentidad']==='varianteId'?'varianteId':'id';
     return super.shouldReuseRoute(future,curr) &&
       (!future.routeConfig?.data?.['recrearPorIdentidad'] ||
-       future.paramMap.get('id')===curr.paramMap.get('id'));
+       future.paramMap.get(parametro)===curr.paramMap.get(parametro));
   }
 }

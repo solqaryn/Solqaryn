@@ -29,7 +29,8 @@ export const AJUSTES_INVENTARIO_ROUTES: Routes = [
   {
     path: 'inventario/trazabilidad/:varianteId',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'Inventario', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard],
+    data: { recrearPorIdentidad: true, parametroIdentidad: 'varianteId', modulo: 'Inventario', accion: 'Editar' },
     loadComponent: () => import('./trazabilidad-variante-page.component').then(m => m.TrazabilidadVariantePageComponent)
   },
   {

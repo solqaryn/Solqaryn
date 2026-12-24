@@ -1,7 +1,7 @@
 
-import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TrazabilidadVariantePanelComponent } from '../productos/trazabilidad-variante-panel.component';
@@ -9,7 +9,7 @@ import { TrazabilidadVariantePanelComponent } from '../productos/trazabilidad-va
 @Component({
   selector: 'app-trazabilidad-variante-page',
   standalone: true,
-  imports: [RouterLink, MatButtonModule, MatIconModule, TrazabilidadVariantePanelComponent],
+  imports: [ MatButtonModule, MatIconModule, TrazabilidadVariantePanelComponent],
   template: `
     <section class="page" aria-labelledby="trace-title">
       <header class="header">
@@ -18,9 +18,9 @@ import { TrazabilidadVariantePanelComponent } from '../productos/trazabilidad-va
           <h1 id="trace-title">Trazabilidad de variante</h1>
           <p class="subtitle">Configura lote, número de serie y vencimiento sin agregar campos innecesarios a las variantes que no los utilizan.</p>
         </div>
-        <a mat-stroked-button routerLink="/inventario/existencias">
+        <button type="button" mat-stroked-button (click)="volver()">
           <mat-icon>arrow_back</mat-icon> Existencias
-        </a>
+        </button>
       </header>
     
       @if (error()) {
@@ -46,7 +46,13 @@ export class TrazabilidadVariantePageComponent implements OnInit {
   readonly productoVarianteId = signal(0);
   readonly error = signal('');
 
+  private readonly router=inject(Router);
+  private readonly panel=viewChild(TrazabilidadVariantePanelComponent);
   constructor(private readonly route: ActivatedRoute) {}
+  confirmarCambioIdentidad(): Promise<boolean> { return this.panel()?.confirmarDescarte()??Promise.resolve(true); }
+  async volver(): Promise<void> {
+    if(await this.confirmarCambioIdentidad())await this.router.navigate(['/inventario/existencias']);
+  }
 
   ngOnInit(): void {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {

@@ -6157,6 +6157,7 @@ test('QA-UI-01 lote 11: ajuste formal desde el detalle de un producto simple', a
     const detalle = page.locator('app-producto-detail');
     await expect(detalle.getByRole('heading', { name: tag, exact: true })).toBeVisible();
     await detalle.getByRole('button', { name: 'Ajustar inventario', exact: true }).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
     await page.waitForURL(url => url.pathname === '/inventario/ajustes/nuevo');
     expect(new URL(page.url()).searchParams.get('productoId')).toBe(String(producto.id));
     expect(new URL(page.url()).searchParams.get('productoVarianteId')).toBe(String(variante.id));

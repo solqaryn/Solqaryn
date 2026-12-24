@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -269,6 +270,10 @@ export class ReservaInventarioFormComponent implements OnInit {
       },
       error: () => this.invalidarGuardado()
     });
+  }
+
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.guardando&&!this.guardadoFinalizado&&this.editando,()=>JSON.stringify([this.id,this.form.getRawValue()]));
   }
 
   async volver(): Promise<void> {

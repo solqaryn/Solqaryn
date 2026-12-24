@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -19,6 +20,7 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
   const simple = () => ({ ...registro(1), cantidad: 5, usaVariantes: true, totalVariantes: 1, imagenes: [foto],
     variantes: [{ id: 17, productoId: 1, esTecnica: true, activo: true, cantidad: 5 } as ProductoVariante] });
   const snack = { open: vi.fn() };
+  const confirmarApertura=vi.fn().mockResolvedValue(true);
   const crearUrl = vi.fn((_blob: Blob | MediaSource) => 'blob:qa-descarga');
   const revocarUrl = vi.fn((_url: string) => undefined);
   const nombresDescargados: string[] = [];
@@ -38,6 +40,7 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
       nombresDescargados.push(this.download);
     });
     router.navigate.mockResolvedValue(true);
+    confirmarApertura.mockResolvedValue(true);
     permisoAjuste = signal(true);
     contexto = signal({ empresaId: 1 });
     permisos = signal(true);
@@ -45,7 +48,8 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
     TestBed.configureTestingModule({ providers: [
       { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
       { provide: PermisosRuntimeService, useValue: { puede: (modulo: string) => modulo === 'Inventario' ? permisoAjuste() : permisos() } },
-      { provide: Router, useValue: router }
+      { provide: Router, useValue: router },
+      { provide: AppAlertService, useValue: { confirmar:confirmarApertura } }
     ] });
   });
 
@@ -201,4 +205,12 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
     expect(router.navigate).not.toHaveBeenCalled();
     expect(api.ajustarStockProducto).not.toHaveBeenCalled();
   });
+  it('rechaza apertura de ajuste y revocación durante la confirmación sin navegar ni escribir',async()=>{
+    api.getById.mockReturnValueOnce(of({success:true,data:simple()}));
+    const c=preparar();
+    confirmarApertura.mockResolvedValueOnce(false);await c.ajustarStockProducto();expect(router.navigate).not.toHaveBeenCalled();
+    confirmarApertura.mockImplementationOnce(async()=>{permisoAjuste.set(false);return true;});
+    await c.ajustarStockProducto();expect(router.navigate).not.toHaveBeenCalled();expect(api.ajustarStockProducto).not.toHaveBeenCalled();
+  });
+
 });

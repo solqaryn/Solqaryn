@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -199,6 +200,10 @@ export class ConteoInventarioFormComponent implements OnInit {
       },
       error: () => this.invalidarGuardado()
     });
+  }
+
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving&&this.id!==null,()=>JSON.stringify([this.id,this.model]));
   }
 
   async volver(): Promise<void> {

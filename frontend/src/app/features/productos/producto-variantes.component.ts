@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -462,6 +463,12 @@ export class ProductoVariantesComponent implements OnInit {
     } finally {
       if(this.vigente(id,revision))this.ajustandoId.set(null);
     }
+  }
+
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>this.puedeOperar()&&!this.operando(),
+      ()=>JSON.stringify([this.productoId,this.revision,this.editandoId(),this.form.getRawValue(),
+        this.imagenVariante()?.id,this.imagenesVariante().map(x=>[x.id,x.url,x.esPrincipal])]));
   }
 
   async volverProducto(): Promise<void> {

@@ -196,7 +196,10 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
     await this.apertura.abrir('Editar',()=>this.puedeEditar()&&!this.loading()&&!this.error()&&this.existencias().includes(item),
       ()=>this.router.navigate(['/inventario/existencias',item.id,'editar']));
   }
-  trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar() && !this.loading() && !this.error() && this.existencias().some(x => x.id === item.id && x.productoVarianteId === item.productoVarianteId)) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
+  async trazabilidad(item: ExistenciaVariante): Promise<void> {
+    await this.apertura.abrir('Editar',()=>this.puedeEditar()&&!this.loading()&&!this.error()&&this.existencias().includes(item),
+      ()=>this.router.navigate(['/inventario/trazabilidad',item.productoVarianteId]));
+  }
   aplicarFiltros(): void { this.page=1; this.cargar(); }
   limpiarFiltros(): void { this.productoVarianteId=null; this.almacenId=null; this.ubicacionAlmacenId=null; this.estadoStock=''; this.page=1; this.cargar(); }
   onPageChange(event: PageEvent): void { if (this.loading() || this.error()) return; this.page=event.pageIndex+1; this.pageSize=event.pageSize; this.cargar(); }

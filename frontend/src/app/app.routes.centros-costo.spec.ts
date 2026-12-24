@@ -40,13 +40,14 @@ describe('N4.11.G CentroCosto application route registration', () => {
 
 // Comprueba la configuración efectiva, incluidos los arrays agregados en appConfig.
 describe('QA — Registro único de rutas institucionales', () => {
-  it('limita la protección de cambio de identidad a los 21 editores acreditados',()=>{
+  it('limita la protección de cambio de identidad a los 27 editores directos acreditados',()=>{
     TestBed.configureTestingModule({providers:appConfig.providers});
     const router=TestBed.inject(Router);
     const marcadas=router.config.filter(r=>r.data?.['recrearPorIdentidad']);
-    const esperadas=['compras','ventas','productos','categorias','roles','almacenes','clientes','impuestos','proveedores','sucursales','tipo-clientes','ubicaciones-almacen','usuarios','ordenes-compra','inventario/existencias','inventario/ajustes','cotizaciones','pedidos-venta','facturas-proveedor','devoluciones-proveedor','notas-credito-proveedor'].map(r=>r+'/:id/editar').sort();
+    const esperadas=['compras','ventas','productos','categorias','roles','almacenes','clientes','impuestos','proveedores','sucursales','tipo-clientes','ubicaciones-almacen','usuarios','ordenes-compra','inventario/existencias','inventario/ajustes','cotizaciones','pedidos-venta','facturas-proveedor','devoluciones-proveedor','notas-credito-proveedor','inventario/conteos','inventario/reservas','inventario/transferencias','descuentos'].map(r=>r+'/:id/editar').concat('productos/:id/variantes','inventario/trazabilidad/:varianteId').sort();
     expect(marcadas.map(r=>r.path).sort()).toEqual(esperadas);
     for(const ruta of marcadas){expect(ruta.canActivate).toEqual([authGuard,permisoGuard]);expect(ruta.canDeactivate).toEqual([cambioIdentidadEditorGuard]);}
+    expect(router.config.find(r=>r.path==='inventario/trazabilidad/:varianteId')?.data?.['parametroIdentidad']).toBe('varianteId');
     const solicitud=router.config.find(r=>r.path==='solicitudes-compra');
     expect(solicitud?.canActivate).toEqual([authGuard,permisoGuard]);
     expect(solicitud?.canDeactivate).toEqual([cambioIdentidadSolicitudGuard]);

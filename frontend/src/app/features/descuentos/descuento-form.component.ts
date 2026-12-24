@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -37,6 +38,10 @@ export class DescuentoFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Descuentos');
   readonly loading = signal(false);
   readonly errorCarga = signal(false);
+  confirmarCambioIdentidad(): Promise<boolean> {
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit()&&this.descuentoId!==null,
+      ()=>JSON.stringify([this.descuentoId,this.generacion,this.guardadoIncierto(),this.form.getRawValue()]));
+  }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editor.pendiente()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';

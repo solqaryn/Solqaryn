@@ -17,8 +17,9 @@ function buscarRuta(actual: ActivatedRouteSnapshot, referencia: ActivatedRouteSn
 
 export const cambioIdentidadEditorGuard: CanDeactivateFn<EditorConIdentidad> = (editor,actual,_estado,siguiente)=>{
   const destino=buscarRuta(siguiente.root,actual);
-  if(!destino||destino.paramMap.get('id')===actual.paramMap.get('id'))return true;
-  const id=destino.paramMap.get('id')??'';
+  const parametro=actual.routeConfig?.data?.['parametroIdentidad']==='varianteId'?'varianteId':'id';
+  if(!destino||destino.paramMap.get(parametro)===actual.paramMap.get(parametro))return true;
+  const id=destino.paramMap.get(parametro)??'';
   if(!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||Number(id)<=0||Number(id)>2147483647)return false;
   return !!editor && editor.confirmarCambioIdentidad();
 };

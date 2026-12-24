@@ -1,3 +1,4 @@
+import { confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -226,6 +227,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   readonly loading = signal(false);
   readonly saving = signal(false);
   private readonly alerts = inject(AppAlertService);
+  readonly descartando = signal(false);
   readonly savingLote = signal(false);
   readonly savingSerie = signal(false);
   readonly error = signal('');
@@ -251,7 +253,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   }
 
   get lotesActivos(): LoteInventario[] { return this.lotes().filter(l => l.activo); }
-  ocupado(): boolean { return this.saving() || this.savingLote() || this.savingSerie(); }
+  ocupado(): boolean { return this.descartando() || this.saving() || this.savingLote() || this.savingSerie(); }
   puede(accion: string): boolean {
     return this.contexto.vigente(accion) && this.configuracion()?.productoVarianteId === this.productoVarianteId && !this.loading();
   }
@@ -260,7 +262,26 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
     return this.contexto.vigente(accion) && this.productoVarianteId === id && this.version === version;
   }
 
-  recargar(): void { if (!this.ocupado()) this.cargar(); }
+  async confirmarDescarte(): Promise<boolean> {
+    const id=this.productoVarianteId,version=this.version;
+    const disponible=()=>!this.saving()&&!this.savingLote()&&!this.savingSerie()&&this.vigente(id,version);
+    if(!disponible()||this.descartando())return false;
+    if(!this.hayBorrador())return true;
+    return confirmarCambioIdentidadRuta(this.descartando,disponible,()=>JSON.stringify([id,version,this.controlaLote,
+      this.controlaNumeroSerie,this.controlaFechaVencimiento,this.diasAlertaVencimiento,this.nuevoLoteCodigo,
+      this.nuevoLoteFabricacion,this.nuevoLoteVencimiento,this.nuevaSerieNumero,this.nuevaSerieLoteId]),this.alerts);
+  }
+  private hayBorrador(): boolean {
+    const actual=this.configuracion();
+    return !!actual&&(this.controlaLote!==actual.controlaLote||
+      this.controlaNumeroSerie!==actual.controlaNumeroSerie||this.controlaFechaVencimiento!==actual.controlaFechaVencimiento||
+      (this.diasAlertaVencimiento??null)!==(actual.diasAlertaVencimiento??null))||
+      !!(this.nuevoLoteCodigo||this.nuevoLoteFabricacion||this.nuevoLoteVencimiento||this.nuevaSerieNumero||this.nuevaSerieLoteId);
+  }
+  async recargar(): Promise<void> {
+    if(this.ocupado())return;
+    if(!this.hayBorrador()||await this.confirmarDescarte())this.cargar();
+  }
 
   private fecha(value?: string | null): string | null {
     if (typeof value !== 'string' || !value) return null;

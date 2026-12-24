@@ -1,3 +1,4 @@
+import { cambioIdentidadEditorGuard } from '../../core/guards/identidad-editor.guard';
 import { Routes } from '@angular/router';
 import { authGuard } from '../../core/guards/auth.guard';
 import { permisoGuard } from '../../core/guards/permiso.guard';
@@ -18,7 +19,8 @@ export const RESERVAS_INVENTARIO_ROUTES: Routes = [
   {
     path: 'inventario/reservas/:id/editar',
     canActivate: [authGuard, permisoGuard],
-    data: { modulo: 'MovimientosInventario', accion: 'Editar' },
+    canDeactivate: [cambioIdentidadEditorGuard],
+    data: { recrearPorIdentidad: true, modulo: 'MovimientosInventario', accion: 'Editar' },
     loadComponent: () => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent)
   },
   {
