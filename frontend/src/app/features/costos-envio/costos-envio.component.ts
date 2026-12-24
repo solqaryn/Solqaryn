@@ -1,8 +1,10 @@
+import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { Component, ChangeDetectionStrategy, DestroyRef, computed, effect, inject, signal, untracked, TemplateRef, ViewChild, ViewContainerRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defaultIfEmpty } from 'rxjs';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -33,6 +35,8 @@ export class CostosEnvioComponent {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenant = inject(TenantContextService);
+  private readonly permisos = inject(PermisosRuntimeService);
+  private readonly documento = inject(DOCUMENT);
   private readonly service = inject(CostoEnvioService);
   private readonly alerts = inject(AppAlertService);
   private readonly dialog = inject(MatDialog);
@@ -103,21 +107,23 @@ export class CostosEnvioComponent {
     });
     effect(() => {
       const empresa = this.tenant.contextoVerificado();
+      const autorizado = this.permisos.puede('Facturacion', 'Administrar');
       untracked(() => {
         ++this.listadoRequest;
         this.items.set([]); this.ready.set(false); this.error.set(null); this.notice.set(null);
         this.saving.set(false); this.simulando.set(false); this.simulacion.set(null); this.simulacionError.set(null);
         this.invalidarModal();
         this.reiniciarEditor(); this.reiniciarSimulador(); this.reiniciarHistorial();
-        if (empresa) this.cargar(); else this.loading.set(false);
+        if (empresa && autorizado) this.cargar(); else this.loading.set(false);
       });
     });
   }
   private vigente(empresa: ReturnType<TenantContextService['contextoVerificado']>): boolean {
-    return !this.destroyRef.destroyed && empresa !== null && this.tenant.contextoVerificado() === empresa;
+    return !this.destroyRef.destroyed && empresa !== null && this.tenant.contextoVerificado() === empresa && this.permisos.puede('Facturacion', 'Administrar');
   }
 
-  private abrirModal(tipo: 'editor' | 'simulador' | 'historial', plantilla: TemplateRef<unknown>, tamano: TamanoModal, titulo: string): void {
+  private abrirModal(tipo: 'editor' | 'simulador' | 'historial', plantilla: TemplateRef<unknown>, tamano: TamanoModal, titulo: string, origen?: HTMLElement): void {
+    const empresa = this.tenant.contextoVerificado(), contenedor = origen?.closest('mat-dialog-container') ?? null;
     // No aceptar entradas mientras Material adjunta el formulario y estabiliza el foco.
     this.modalListo.set(false);
     const controles = tipo === 'editor' ? this.form : tipo === 'simulador' ? this.simulador : null;
@@ -138,6 +144,7 @@ export class CostosEnvioComponent {
       if (tipo === 'editor') this.reiniciarEditor();
       if (tipo === 'simulador') this.reiniciarSimulador();
       if (tipo === 'historial') this.reiniciarHistorial();
+      if (origen) restaurarFocoInstitucional(this.documento, origen, contenedor, () => this.vigente(empresa) && !this.modalRef && !this.saving());
     });
   }
 
@@ -189,7 +196,7 @@ export class CostosEnvioComponent {
   }
   cargar(): void {
     const empresa = this.tenant.contextoVerificado();
-    if (!empresa) return;
+    if (!this.vigente(empresa)) return;
     const request = ++this.listadoRequest;
     this.loading.set(true); this.ready.set(false);
     this.error.set(null);
@@ -209,13 +216,31 @@ export class CostosEnvioComponent {
         this.error.set(err.status === 404 ? 'La gestión empresarial de tarifas todavía no está disponible en el servidor.' : err.error?.message ?? 'No se pudieron cargar las tarifas.'); this.loading.set(false); }
     });
   }
-  nuevo(): void {
-    if (!this.ready() || this.saving() || this.modalRef || !this.tenant.contextoVerificado()) return;
+  async nuevo(): Promise<void> {
+    const empresa = this.tenant.contextoVerificado();
+    if (!this.ready() || this.saving() || this.modalRef || !this.vigente(empresa)) return;
+    const origen = this.documento.activeElement;
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta',
+      mensaje: '¿Crear una tarifa de envío?', detalle: 'Todavía no se guardará ninguna tarifa.',
+      confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
+    if (!this.vigente(empresa)) return;
+    this.saving.set(false);
+    if (aceptado !== true || !this.ready() || this.modalRef) return;
     this.reiniciarEditor(); this.editor.set(true);
-    this.abrirModal('editor', this.editorModal, 'l', 'Nuevo costo de envío');
+    this.abrirModal('editor', this.editorModal, 'l', 'Nuevo costo de envío', origen instanceof HTMLElement ? origen : undefined);
   }
-  editar(item: CostoEnvio): void {
-    if (!this.ready() || this.saving() || this.modalRef || !this.tenant.contextoVerificado()) return;
+  async editar(item: CostoEnvio): Promise<void> {
+    const empresa = this.tenant.contextoVerificado();
+    if (!this.ready() || this.saving() || this.modalRef || !this.vigente(empresa) || !this.items().includes(item)) return;
+    const origen = this.documento.activeElement;
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir edición',
+      mensaje: '¿Editar esta tarifa de envío?', detalle: 'Todavía no se guardará ningún cambio.',
+      confirmarTexto: 'Editar', cancelarTexto: 'Volver' }).catch(() => false);
+    if (!this.vigente(empresa)) return;
+    this.saving.set(false);
+    if (aceptado !== true || !this.ready() || this.modalRef || !this.items().includes(item)) return;
     this.reiniciarEditor();
     this.editandoId.set(item.id);
     this.form.reset({ nombre: item.nombre, descripcion: item.descripcion ?? '', departamento: item.departamento ?? '',
@@ -223,10 +248,19 @@ export class CostosEnvioComponent {
       vigenteDesde: this.fechaInput(item.vigenteDesde), vigenteHasta: this.fechaInput(item.vigenteHasta),
       prioridad: item.prioridad, esPredeterminado: item.esPredeterminado, activo: item.activo });
     this.editor.set(true);
-    this.abrirModal('editor', this.editorModal, 'l', 'Editar costo de envío');
+    this.abrirModal('editor', this.editorModal, 'l', 'Editar costo de envío', origen instanceof HTMLElement ? origen : undefined);
   }
-  cancelar(): void {
-    if (this.modalTipo === 'editor' && !this.saving()) this.modalRef?.close();
+  async cancelar(): Promise<void> {
+    const empresa = this.tenant.contextoVerificado(), ref = this.modalRef;
+    if (this.modalTipo !== 'editor' || this.saving() || !this.vigente(empresa) || !ref) return;
+    const id = this.editandoId(), datos = JSON.stringify(this.form.getRawValue());
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios',
+      mensaje: '¿Cerrar el formulario de la tarifa?', detalle: 'Solo se descartarán los cambios sin guardar.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
+    if (!this.vigente(empresa) || ref !== this.modalRef) return;
+    this.saving.set(false);
+    if (aceptado === true && id === this.editandoId() && datos === JSON.stringify(this.form.getRawValue())) ref.close();
   }
   private reiniciarEditor(): void {
     this.editor.set(false); this.editandoId.set(null); this.editorError.set(null); this.editorIncierto.set(false);
@@ -238,9 +272,9 @@ export class CostosEnvioComponent {
     return campos.every(campo => typeof datos.get(campo) === 'string') ? datos : null;
   }
 
-  guardar(formulario: HTMLFormElement): void {
+  async guardar(formulario: HTMLFormElement): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
-    if (!empresa || !this.ready() || this.saving() || this.editorIncierto() || this.modalTipo !== 'editor' || !this.editor() || !this.modalListo() || this.form.disabled) return;
+    if (!this.vigente(empresa) || !this.ready() || this.saving() || this.editorIncierto() || this.modalTipo !== 'editor' || !this.editor() || !this.modalListo() || this.form.disabled) return;
     // Capturar los valores actuales del formulario enviado, también si el navegador
     // cambió un control nativo sin emitir el evento input al modelo reactivo.
     const datos = this.datosNativos(formulario, ['nombre','descripcion','departamento','ciudad','zona','modalidad','monto','prioridad','vigenteDesde','vigenteHasta']);
@@ -279,8 +313,25 @@ export class CostosEnvioComponent {
       vigenteDesde:raw.vigenteDesde ? new Date(raw.vigenteDesde).toISOString() : null,
       vigenteHasta:raw.vigenteHasta ? new Date(raw.vigenteHasta).toISOString() : null
     };
-    this.saving.set(true); this.editorError.set(null); this.error.set(null); this.notice.set(null);
-    const id = this.editandoId();
+    const id = this.editandoId(), ref = this.modalRef, anterior = JSON.stringify(raw);
+    const campos = ['nombre','descripcion','departamento','ciudad','zona','modalidad','monto','prioridad','vigenteDesde','vigenteHasta'];
+    const huellaNativa = (d: FormData) => JSON.stringify(campos.map(campo => d.get(campo)));
+    const nativo = huellaNativa(datos);
+    this.saving.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: id === null ? 'Confirmar creación' : 'Confirmar cambios',
+      mensaje: '¿Guardar esta tarifa de envío?', detalle: 'Se actualizará la tarifa de la empresa activa.',
+      confirmarTexto: id === null ? 'Crear' : 'Guardar cambios'
+    }).catch(() => false);
+    if (!this.vigente(empresa) || ref !== this.modalRef) return;
+    const actuales = this.datosNativos(formulario, campos);
+    if (aceptado !== true || id !== this.editandoId() || !this.ready() || !this.editor() ||
+        !this.modalListo() || this.form.disabled || this.form.invalid || this.editorIncierto() ||
+        anterior !== JSON.stringify(this.form.getRawValue()) || !formulario.isConnected || !actuales || huellaNativa(actuales) !== nativo ||
+        predeterminado.checked !== raw.esPredeterminado || activo.checked !== raw.activo) {
+      this.saving.set(false); return;
+    }
+    this.editorError.set(null); this.error.set(null); this.notice.set(null);
     (id === null ? this.service.create(value) : this.service.update(id,value)).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         if (!this.vigente(empresa)) return;

@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -29,6 +30,7 @@ const KPI_KEYS = new Set([
 export class DashboardComponent implements OnInit {
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly tenant = inject(TenantContextService);
+  private readonly alerts = inject(AppAlertService);
   private readonly destroyRef = inject(DestroyRef);
   private inicializado = false;
   private contextoCarga: TenantContextoVerificado | null = null;
@@ -240,27 +242,37 @@ export class DashboardComponent implements OnInit {
       new Set(productos.map(x => x.id)).size === productos.length;
   }
 
-  actualizarVisibilidad(metricKey: string, habilitado: boolean): void {
+  cambiarVisibilidadDesdeControl(metricKey: string, event: Event): Promise<void> {
+    const control = event.target;
+    const actual = this.kpiConfiguracion().find(item => item.metricKey === metricKey);
+    if (!(control instanceof HTMLInputElement) || !actual) return Promise.resolve();
+    const solicitado = control.checked;
+    // La casilla muestra el último valor persistido, incluso si se rechaza el diálogo.
+    control.checked = actual.habilitado;
+    return this.actualizarVisibilidad(metricKey, solicitado);
+  }
+
+  async actualizarVisibilidad(metricKey: string, habilitado: boolean): Promise<void> {
     if (!this.kpiConfiguracion().some(item => item.metricKey === metricKey)) return;
-    this.persistirConfiguracion(this.kpiConfiguracion().map((item) =>
+    await this.persistirConfiguracion(this.kpiConfiguracion().map((item) =>
       item.metricKey === metricKey ? { ...item, habilitado } : item
     ));
   }
 
-  actualizarEtiqueta(metricKey: string, etiquetaVisible: string): void {
+  async actualizarEtiqueta(metricKey: string, etiquetaVisible: string): Promise<void> {
     if (etiquetaVisible.trim().length > 150 || !this.kpiConfiguracion().some(item => item.metricKey === metricKey)) return;
-    this.persistirConfiguracion(this.kpiConfiguracion().map((item) =>
+    await this.persistirConfiguracion(this.kpiConfiguracion().map((item) =>
       item.metricKey === metricKey ? { ...item, etiquetaVisible: etiquetaVisible.trim() || null } : item
     ));
   }
 
-  moverKpi(metricKey: string, delta: -1 | 1): void {
+  async moverKpi(metricKey: string, delta: -1 | 1): Promise<void> {
     const items = [...this.kpiConfiguracion()].sort((a, b) => a.orden - b.orden || a.metricKey.localeCompare(b.metricKey));
     const index = items.findIndex((item) => item.metricKey === metricKey);
     const target = index + delta;
     if (index < 0 || target < 0 || target >= items.length) return;
     [items[index], items[target]] = [items[target], items[index]];
-    this.persistirConfiguracion(items.map((item, orden) => ({ ...item, orden })));
+    await this.persistirConfiguracion(items.map((item, orden) => ({ ...item, orden })));
   }
 
   etiquetaKpi(item: DashboardKpiResuelto): string {
@@ -287,13 +299,25 @@ export class DashboardComponent implements OnInit {
     } as Record<string, string>)[metricKey] ?? 'analytics';
   }
 
-  private persistirConfiguracion(configuracion: DashboardKpiConfiguracion[]): void {
+  private async persistirConfiguracion(configuracion: DashboardKpiConfiguracion[]): Promise<void> {
     if (!this.datosVigentes() || !this.esAdministrador() || this.savingKpis() ||
         this.loadingKpis() || this.errorKpis() || !this.configuracionValida(configuracion) ||
         this.mismaConfiguracion(configuracion, this.kpiConfiguracion())) return;
+    const anterior = this.kpiConfiguracion();
     const carga = this.carga, consulta = ++this.consultaKpis;
     const actual = () => this.vigente(carga) && consulta === this.consultaKpis && this.esAdministrador();
     this.savingKpis.set(true);
+    const aceptado = await this.alerts.confirmar({
+      titulo: 'Confirmar cambios', mensaje: '¿Guardar la configuración de los indicadores?',
+      detalle: 'Solo se actualizarán las preferencias de visualización de tu cuenta en la empresa activa.',
+      confirmarTexto: 'Guardar cambios'
+    }).catch(() => false);
+    if (!actual()) return;
+    if (aceptado !== true || !this.mismaConfiguracion(anterior, this.kpiConfiguracion()) ||
+        this.loadingKpis() || this.errorKpis()) {
+      this.savingKpis.set(false);
+      return;
+    }
     this.errorKpis.set(false);
     this.exitoKpis.set(false);
     const fallo = () => {

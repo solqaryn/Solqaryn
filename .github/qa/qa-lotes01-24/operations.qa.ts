@@ -103,12 +103,12 @@ test('dashboard preferencias persistidas y aislamiento',async({page})=>{
     const settings=page.locator('.dashboard-settings');await expect(settings).toBeVisible();await settings.locator('summary').click();
     const items=settings.locator('.setting-item');await expect(items).toHaveCount(11);
     const first=items.first().locator('input[type="checkbox"]');await expect(first).toBeEnabled();
-    const [save]=await Promise.all([reply(page,'/dashboard/kpis/configuracion','PUT'),first.click()]);expect(save.ok(),'KPI HTTP '+save.status()).toBe(true);
+    const guardado=reply(page,'/dashboard/kpis/configuracion','PUT');await first.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios',exact:true}).click();const save=await guardado;expect(save.ok(),'KPI HTTP '+save.status()).toBe(true);
     await expect(settings.getByText('Configuración guardada y verificada.',{exact:true})).toBeVisible();
     let persisted=await config(admin);
     expect(persisted.find(x=>x.metricKey===initial[0].metricKey)?.habilitado).toBe(!initial[0].habilitado);
     expect(await config(reader)).toEqual(foreign);
-    const [reorder]=await Promise.all([reply(page,'/dashboard/kpis/configuracion','PUT'),items.first().getByRole('button',{name:'Bajar indicador'}).click()]);expect(reorder.ok(),'KPI order HTTP '+reorder.status()).toBe(true);
+    const ordenado=reply(page,'/dashboard/kpis/configuracion','PUT');await items.first().getByRole('button',{name:'Bajar indicador'}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios',exact:true}).click();const reorder=await ordenado;expect(reorder.ok(),'KPI order HTTP '+reorder.status()).toBe(true);
     await expect(settings.getByText('Configuración guardada y verificada.',{exact:true})).toBeVisible();
     persisted=await config(admin);expect(persisted[0].metricKey).toBe(initial[1].metricKey);
     expect(await config(reader)).toEqual(foreign);

@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { EMPTY, Subject, of, throwError } from 'rxjs';
@@ -39,8 +40,10 @@ describe('Dashboard: recuperacion, contexto y confirmacion de preferencias', () 
   const ventas = signal(true);
   const api = {getResumen: vi.fn(), getKpiConfiguracion: vi.fn(), getKpisResueltos: vi.fn(), guardarKpiConfiguracion: vi.fn()};
   const assistant = {getSugerencias: vi.fn()};
+  const confirmar = vi.fn(async () => true);
   beforeEach(() => {
     vi.resetAllMocks();
+    confirmar.mockResolvedValue(true);
     ctx.set(empresa(1)); read.set(true); admin.set(true); ventas.set(true);
     api.getResumen.mockReturnValue(of(ok(summary)));
     api.getKpiConfiguracion.mockReturnValue(of(config));
@@ -48,6 +51,7 @@ describe('Dashboard: recuperacion, contexto y confirmacion de preferencias', () 
     assistant.getSugerencias.mockReturnValue(of(ok(suggestions)));
     TestBed.configureTestingModule({providers: [
       {provide: DashboardService, useValue: api},
+      {provide: AppAlertService, useValue: {confirmar}},
       {provide: AutomatizacionService, useValue: assistant},
       {provide: TenantContextService, useValue: {contextoVerificado: ctx}},
       {provide: PermisosRuntimeService, useValue: {esAdministrador: admin,
@@ -76,7 +80,7 @@ describe('Dashboard: recuperacion, contexto y confirmacion de preferencias', () 
     expect(c.loading()).toBe(false);
     expect(c.errorResumen()).toBe(true);
   });
-  it('oculta datos previos inmediatamente al cambiar empresa o autoridad', () => {
+  it('oculta datos previos inmediatamente al cambiar empresa o autoridad', async () => {
     const pending = new Subject<ApiResponse<DashboardResumen>>();
     api.getResumen.mockReturnValueOnce(pending);
     c.cargarTodo();
@@ -89,15 +93,15 @@ describe('Dashboard: recuperacion, contexto y confirmacion de preferencias', () 
     admin.set(false);
     expect(c.resumen()).toBeNull();
     read.set(false);
-    c.actualizarVisibilidad(config[0].metricKey, false);
+    await c.actualizarVisibilidad(config[0].metricKey, false);
     expect(api.guardarKpiConfiguracion).not.toHaveBeenCalled();
   });
-  it('recalcula enlaces y no permite guardar por invocacion directa de un lector', () => {
+  it('recalcula enlaces y no permite guardar por invocacion directa de un lector', async () => {
     ventas.set(false);
     expect(c.puedeVerVentas()).toBe(false);
     admin.set(false);
     c.cargarTodo();
-    c.actualizarVisibilidad(config[0].metricKey, false);
+    await c.actualizarVisibilidad(config[0].metricKey, false);
     expect(api.guardarKpiConfiguracion).not.toHaveBeenCalled();
   });
   it('distingue error de sugerencias de una lista realmente vacia', () => {
@@ -122,39 +126,62 @@ describe('Dashboard: recuperacion, contexto y confirmacion de preferencias', () 
     expect(c.errorKpis()).toBe(false);
     expect(c.kpisResueltos()).toHaveLength(11);
   });
-  it('confirma una preferencia mediante acuse y lectura independiente', () => {
+  it('confirma una preferencia mediante acuse y lectura independiente', async () => {
     const updated = config.map((x,i) => i === 0 ? {...x, habilitado: false} : x);
     api.guardarKpiConfiguracion.mockReturnValue(of(updated));
     api.getKpiConfiguracion.mockReturnValue(of(updated));
     api.getKpisResueltos.mockReturnValue(of(resolved(updated)));
-    c.actualizarVisibilidad(config[0].metricKey, false);
+    await c.actualizarVisibilidad(config[0].metricKey, false);
     expect(api.guardarKpiConfiguracion).toHaveBeenCalledTimes(1);
     expect(c.exitoKpis()).toBe(true);
     expect(c.savingKpis()).toBe(false);
     expect(c.kpisResueltos()).toHaveLength(10);
   });
-  it('bloquea otro guardado tras un readback que no confirma la preferencia', () => {
+  it('bloquea otro guardado tras un readback que no confirma la preferencia', async () => {
     const updated = config.map((x,i) => i === 0 ? {...x, habilitado: false} : x);
     api.guardarKpiConfiguracion.mockReturnValue(of(updated));
-    c.actualizarVisibilidad(config[0].metricKey, false);
+    await c.actualizarVisibilidad(config[0].metricKey, false);
     expect(c.exitoKpis()).toBe(false);
     expect(c.errorKpis()).toBe(true);
     expect(c.kpisResueltos()).toEqual([]);
-    c.actualizarVisibilidad(config[1].metricKey, false);
+    await c.actualizarVisibilidad(config[1].metricKey, false);
     expect(api.guardarKpiConfiguracion).toHaveBeenCalledTimes(1);
     c.cargarKpis();
     expect(c.errorKpis()).toBe(false);
   });
-  it('no procesa el acuse de una empresa anterior ni solicita su readback', () => {
+  it('no procesa el acuse de una empresa anterior ni solicita su readback', async () => {
     const updated = config.map((x,i) => i === 0 ? {...x, habilitado: false} : x);
     const ack = new Subject<DashboardKpiConfiguracion[]>();
     api.guardarKpiConfiguracion.mockReturnValue(ack);
-    c.actualizarVisibilidad(config[0].metricKey, false);
+    await c.actualizarVisibilidad(config[0].metricKey, false);
     const reads = api.getKpiConfiguracion.mock.calls.length;
     ctx.set(empresa(2));
     ack.next(updated); ack.complete();
     expect(api.getKpiConfiguracion).toHaveBeenCalledTimes(reads);
     expect(c.kpiConfiguracion()).toEqual([]);
     expect(c.exitoKpis()).toBe(false);
+  });
+
+  it('rechaza visibilidad y orden sin escritura y restaura la casilla a su valor persistido', async () => {
+    const input=document.createElement('input');
+    input.type='checkbox';input.checked=false;
+    const e=new Event('change');Object.defineProperty(e,'target',{value:input});
+    confirmar.mockResolvedValue(false);
+    await c.cambiarVisibilidadDesdeControl(config[0].metricKey,e);
+    expect(input.checked).toBe(true);
+    await c.moverKpi(config[0].metricKey,1);
+    expect(confirmar).toHaveBeenCalledTimes(2);
+    expect(api.guardarKpiConfiguracion).not.toHaveBeenCalled();
+    expect(c.kpiConfiguracion()).toEqual(config);
+    expect(c.savingKpis()).toBe(false);
+  });
+
+  it('rechaza autorización tardía de otra empresa al modificar preferencias', async () => {
+    let resolver!: (v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>resolver=r));
+    const pendiente=c.actualizarVisibilidad(config[0].metricKey,false);
+    ctx.set(empresa(2));TestBed.tick();resolver(true);await pendiente;
+    expect(api.guardarKpiConfiguracion).not.toHaveBeenCalled();
+    expect(c.kpiConfiguracion()).toEqual(config);
   });
 });

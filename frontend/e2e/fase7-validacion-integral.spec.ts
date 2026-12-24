@@ -264,10 +264,12 @@ test.describe('Fase 7 — pruebas, validación integral y cierre', () => {
     const fila = page.locator('tr', { hasText: nombres.envio });
     await expect(fila).toBeVisible();
     await fila.getByRole('button', { name: 'Editar costo de envío' }).click();
+    await page.locator('app-alert-dialog').getByRole('button', { name: 'Editar', exact: true }).click();
     await page.locator('input[formcontrolname="monto"]').fill('90');
     const actualizacion = page.waitForResponse(response =>
       response.url().endsWith(`/costos-envio/${envioAlternativo.id}`) && response.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Actualizar' }).click();
+    await page.locator('app-alert-dialog').getByRole('button', { name: 'Guardar cambios', exact: true }).click();
     expect((await actualizacion).status()).toBe(200);
 
     let detalle = await request.get(`${API_URL}/costos-envio/${envioAlternativo.id}`, { headers: headers() });

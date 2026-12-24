@@ -119,7 +119,7 @@
             <div class="settings-grid">
               @for (item of kpiConfiguracion(); track item.metricKey; let first = $first; let last = $last) {
                 <div class="setting-item">
-                  <label><input type="checkbox" [checked]="item.habilitado" [disabled]="savingKpis()" (change)="actualizarVisibilidad(item.metricKey, $any($event.target).checked)"> <span>{{ etiquetaKpiConfiguracion(item.metricKey) }}</span></label>
+                  <label><input type="checkbox" [checked]="item.habilitado" [disabled]="savingKpis()" (change)="cambiarVisibilidadDesdeControl(item.metricKey, $event)"> <span>{{ etiquetaKpiConfiguracion(item.metricKey) }}</span></label>
                   <span class="setting-actions">
                     <button type="button" [disabled]="first || savingKpis()" (click)="moverKpi(item.metricKey, -1)" aria-label="Subir indicador"><mat-icon>arrow_upward</mat-icon></button>
                     <button type="button" [disabled]="last || savingKpis()" (click)="moverKpi(item.metricKey, 1)" aria-label="Bajar indicador"><mat-icon>arrow_downward</mat-icon></button>
