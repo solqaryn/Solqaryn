@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-05, prueba de lectura de auditoría empresarial
+
+- Revalidación 51622495791 comprobó reversión única, saldo cero, ingreso original anulado y auditoría única. La última aserción interrogaba directamente el DbSet de bitácora física compartida con auditoría de plataforma; no representaba la frontera empresarial. Se conserva el conteo físico y se verifica `AuditoriaRepository.GetFilteredAsync` en A y B, incluyendo propiedad, conteo y paginación, sin cambiar repositorio, seguridad ni runtime. Única revalidación del fixture.
+
 ## 2026-12-24 Honduras — QA TEC-05, concurrencia de anulación con autoridad empresarial
 
 - Corrida 51620848182: 48/49 casos; un fixture histórico no acreditaba EmpresaId al consultar créditos, antes de la reversión. Se conserva el control de seguridad. El escenario crea dos empresas, usuario y catálogo reales descartables; cada solicitud tiene contexto independiente; rechaza acceso B, comprueba dos respuestas idempotentes de la misma solicitud, una reposición por causa/venta, ingreso original anulado sin reembolso ficticio, auditoría una vez y B intacta. No modifica código de negocio ni relaja restricciones. Revalidación dirigida de la única prueba fallida, equivalencia de runtime comprobada.

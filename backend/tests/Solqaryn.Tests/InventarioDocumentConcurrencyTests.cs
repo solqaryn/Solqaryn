@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
@@ -565,7 +566,16 @@ public class InventarioDocumentConcurrencyTests
             await using var verifyB = new AppDbContext(options, httpContextAccessor: verifyBAuth);
             Assert.Equal(9, await verifyB.Productos.Where(x => x.Id == otroId).Select(x => x.Cantidad).SingleAsync());
             Assert.False(await verifyB.Ventas.AnyAsync(x => x.Id == ventaId));
-            Assert.False(await verifyB.RegistrosAuditoria.AnyAsync(x => x.ReferenciaId == ventaId && x.Modulo == ModuloSistema.Ventas));
+            // La tabla física también sirve a la auditoría de plataforma. La
+            // frontera de lectura empresarial es el repositorio autorizado.
+            var filtro = new AuditoriaFiltroDto { Modulo = "Ventas", Accion = "Anular", ReferenciaId = ventaId, Page = 1, PageSize = 25 };
+            var lecturaA = await new AuditoriaRepository(verify).GetFilteredAsync(filtro);
+            var registroA = Assert.Single(lecturaA.Items);
+            Assert.Equal(1, lecturaA.TotalCount);
+            Assert.Equal(empresaA, registroA.EmpresaId);
+            var lecturaB = await new AuditoriaRepository(verifyB).GetFilteredAsync(filtro);
+            Assert.Empty(lecturaB.Items);
+            Assert.Equal(0, lecturaB.TotalCount);
         }
         finally
         {
