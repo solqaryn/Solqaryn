@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C1 fixture local para notas
+- La corrida 51650391101 aprobó las dos facturas, las dos devoluciones y la recuperación sin duplicados. Las tres notas no alcanzaron su formulario: la devolución de preparación recibió 403.
+- Habilitar únicamente el fixture de devolución física del barrido, ya restringido por el backend a Development, CI, repositorio y rama QA, MySQL descartable local; nunca en un despliegue. Revalidar solo las tres notas, conservar las cinco pruebas aprobadas. No cambiar autorización, código funcional ni esquema.
+
 ## 2026-12-24 — QA UX-03C1 ajuste de formato del ensayo
 - La primera corrida (51650044240) se detuvo en git diff --check por una línea vacía al final del ensayo general. Quitar solamente esa línea y declarar su ruta para revalidar el flujo dirigido. Ningún cambio funcional ni de seguridad.
 
