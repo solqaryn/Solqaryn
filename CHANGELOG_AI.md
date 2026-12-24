@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03 regresión histórica de confirmaciones
+- Reintento causal E 51670230629 y 51670230613 aprobados: 5/5 Chromium real + 3/3 unitarias dirigidas; agregado E 31/31, 138 unitarias anteriores y controles previos conservados.
+- Integral anterior 51665458881 detectó 12 pruebas históricas de navegación/galerías/edición que no aceptaban la nueva confirmación y dos escenarios de proveedor/ajuste formal que esperaban transición/escritura directa. Ajustar exclusivamente esas expectativas, conservar verificaciones de identidad, fotos, payload, persistencia, stock y no escritura indebida.
+- Las 12 visuales afectadas pasan con Chromium local y transporte simulado (26.2 s); pruebas históricas proveedor/ajuste se validan en MySQL aislado dirigido. Sin modificación runtime, esquema ni despliegue. Cierre pendiente del barrido automático final.
+
 ## 2026-12-24 — QA UX-03E reintento causal
 - Corregir apertura directa de edición en detalles de conteo, reserva y transferencia con confirmación institucional, permiso/contexto e identidad vigentes; conservar apertura modal existente.
 - Corregir identificación del almacén por código y lectura de cantidadReservada en la prueba; sin cambios de API, esquema, producción o datos activos.

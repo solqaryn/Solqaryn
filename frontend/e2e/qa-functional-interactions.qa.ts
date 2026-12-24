@@ -4791,6 +4791,7 @@ test('QA-UI-01 lote 05 navegación entre proveedores', async ({ page }) => {
         history.pushState({},'',path);
         window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
       },otherPath+'/editar');
+      await aceptarDescarteInstitucional(page);
       const response=await next;
       expect((await data<Proveedor>(response)).id).toBe(other.id);
       await expect(name).toHaveValue(other.nombre);
@@ -6180,6 +6181,7 @@ test('QA-UI-01 lote 11: ajuste formal desde el detalle de un producto simple', a
     await expect(save).toBeEnabled();
     const respuesta = responseFor(page, '/inventario/ajustes', {}, 'POST');
     await save.click();
+    await aceptarGuardadoC4(page, false);
     const borrador = await data<Ajuste>(await respuesta);
     await page.waitForURL(url => url.pathname === '/inventario/ajustes');
     expect(borrador.estado).toBe('Borrador');

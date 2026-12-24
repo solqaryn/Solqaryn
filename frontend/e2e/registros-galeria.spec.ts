@@ -63,6 +63,9 @@ for (const {tipo, item, titulo} of [
       if(viewport.width>600) {
         await page.goto('/'+tipo);
         await page.getByRole('button',{name:'Editar '+base.nombre,exact:true}).click();
+        await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
+        await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+        await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       } else await page.goto('/'+tipo+'/41/editar');
       const galeria=page.getByRole('region',{name:titulo,exact:true});
       await expect(galeria.getByText('2 de 5',{exact:true})).toBeVisible();

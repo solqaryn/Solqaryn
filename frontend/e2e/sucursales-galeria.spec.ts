@@ -45,6 +45,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     if (viewport.width > 600) {
       await page.goto('/sucursales');
       await page.getByRole('button', { name: 'Editar Sucursal QA', exact: true }).click();
+      await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
+      await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+      await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Editar sucursal', exact: true })).toBeVisible();
     } else {
       await page.goto('/sucursales/41/editar');
