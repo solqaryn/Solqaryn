@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03E reintento causal
+- Corregir apertura directa de edición en detalles de conteo, reserva y transferencia con confirmación institucional, permiso/contexto e identidad vigentes; conservar apertura modal existente.
+- Corregir identificación del almacén por código y lectura de cantidadReservada en la prueba; sin cambios de API, esquema, producción o datos activos.
+- Tres verificaciones unitarias dirigidas aprobadas localmente. Revalidación CI limitada a cinco casos visuales afectados; controles anteriores conservados, barrido integral automático al cierre. Aún no certificado.
+
 ## 2026-12-24 — QA UX-03E controles residuales de identidad y apertura
 - D3 51668076641 gate159715659629 SUCCESS: 27/27 Chromium en tres jobs, 135 unitarias por job; regresión ventas 51668076709 íntegra. Se conservan sus resultados.
 - Protege las 27 rutas directas de edición, incluida trazabilidad parametrizada por variante, y solicitud por query. Conteos, reservas, transferencias, descuento y mantenimiento de variantes conservan borrador al rechazar cambio de identidad. La entrada a trazabilidad requiere confirmación de edición; su salida/recarga distingue consulta limpia de descarte de borrador. Ajuste desde producto simple requiere confirmación y revalida variante técnica/permiso, sin mutar inventario. Cambios exclusivamente frontend. Build combinado, 111 unitarias y 11 adicionales del detalle de producto aprobadas; ensayo real dirigido de 12 residuales y 19 aperturas modal/detalle no acreditadas individualmente antes; dos casos de categoría/rol se conservan de B4, no se relanzan. El histórico de ajuste de producto sólo incorpora la aceptación de entrada. Matriz se actualiza únicamente tras cierre completo; sin producción.

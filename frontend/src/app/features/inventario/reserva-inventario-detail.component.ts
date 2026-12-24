@@ -1,5 +1,6 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -194,7 +195,16 @@ export class ReservaInventarioDetailComponent implements OnInit {
     });
     if (motivo && (!!this.reserva && ['Borrador', 'Activa'].includes(this.reserva.estado))) this.ejecutar(() => this.service.cancelar(this.id, motivo), 'Reserva cancelada.', 'Cancelada', 'Anular');
   }
-  async editar(): Promise<void> { if (this.procesando || this.loading || this.editor.pendiente() || this.reserva?.estado !== 'Borrador' || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else void this.router.navigate(['/inventario/reservas', this.id, 'editar']); }
+  async editar(): Promise<void> { if (this.procesando || this.loading || this.editor.pendiente() || this.reserva?.estado !== 'Borrador' || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else {
+      const actual = this.reserva;
+      const id = this.id;
+      const confirmado = await this.editor.confirmar('Editar', datosConfirmacionInstitucional(
+        'editar', 'Registro seleccionado', 'Se abrirá la edición sin registrar cambios.'));
+      if (!confirmado || this.procesando || this.loading || this.editor.pendiente() ||
+        this.id !== id || this.reserva !== actual || actual?.estado !== 'Borrador' || !this.editor.valido('Editar')) return;
+      void this.router.navigate(['/inventario/reservas', id, 'editar']);
+    }
+  }
   volver(): void { if (this.procesando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/reservas']); }
   descripcionProducto(d: ReservaInventario['detalles'][number]): string { return [d.productoMarca, d.productoModelo, d.productoColor, d.productoTalla].filter(Boolean).join(' · '); }
   private ejecutar(factory: () => ReturnType<ReservaInventarioService['activar']>, ok: string, estado: string, permiso: string): void {

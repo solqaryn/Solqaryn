@@ -285,6 +285,26 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     ] });
   });
 
+  it.each(['conteos', 'reservas', 'transferencias'] as const)('UX03E edición directa %s exige aceptación y contexto vigente', async ruta => {
+    const documento = { id: 1, numero: 'QA', estado: ruta === 'conteos' ? EstadoConteoInventario.Borrador : 'Borrador', detalles: [] };
+    const servicio = { getById: vi.fn(() => of(ok(documento))) };
+    const c = TestBed.runInInjectionContext(() => ruta === 'conteos'
+      ? new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService)
+      : ruta === 'reservas'
+        ? new ReservaInventarioDetailComponent(route, router, servicio as unknown as ReservaInventarioService, permisos as unknown as PermisosRuntimeService)
+        : new TransferenciaDetailComponent(route, router, servicio as unknown as TransferenciaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    alertas.confirmar.mockResolvedValueOnce(false);
+    await c.editar();
+    expect(router.navigate).not.toHaveBeenCalled();
+    alertas.confirmar.mockImplementationOnce(async () => { permisos.puede.mockReturnValue(false); return true; });
+    await c.editar();
+    expect(router.navigate).not.toHaveBeenCalled();
+    permisos.puede.mockReturnValue(true);
+    await c.editar();
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/inventario/' + ruta, 1, 'editar']);
+  });
+
   it('Transferencia descarta la respuesta ajena y exige lectura antes de otra solicitud', async () => {
     const documento = { id: 1, numero: 'TR-QA', estado: 'Borrador', detalles: [] };
     const servicio = {

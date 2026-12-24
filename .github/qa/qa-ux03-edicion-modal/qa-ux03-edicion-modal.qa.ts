@@ -70,7 +70,7 @@ async function confirmarApertura(page:Page,accion:Locator,editor:Locator,endpoin
  await expect(editor).toBeVisible();expect(reads.length).toBeGreaterThan(0);expect(writes).toEqual([]);
 }
 const listas=[
- ['/almacenes','/almacenes','nombre','app-almacen-form','Editar'],
+ ['/almacenes','/almacenes','codigo','app-almacen-form','Editar'],
  ['/clientes','/clientes','nombre','app-cliente-form','Editar'],
  ['/compras','/compras','numeroCompra','app-compra-form','Editar borrador'],
  ['/descuentos','/descuentos','nombre','app-descuento-form','Editar'],

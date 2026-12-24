@@ -76,7 +76,7 @@ async function productoIdentidad(a:APIRequestContext,tag:string){
  return {productoId:p.id,productoVarianteId:propia[0].id,almacenId};
 }
 
-type RegistroFisico=Doc & {tipo?:number;almacenId?:number;almacenOrigenId?:number;almacenDestinoId?:number;ubicacionAlmacenId?:number;categoriaId?:number;esCiego?:boolean;observaciones?:string;detalles:{productoVarianteId:number;almacenId?:number;ubicacionAlmacenId?:number;cantidad?:number;cantidadSolicitada?:number;ubicacionOrigenId?:number;ubicacionDestinoId?:number}[]};
+type RegistroFisico=Doc & {tipo?:number;almacenId?:number;almacenOrigenId?:number;almacenDestinoId?:number;ubicacionAlmacenId?:number;categoriaId?:number;esCiego?:boolean;observaciones?:string;detalles:{productoVarianteId:number;almacenId?:number;ubicacionAlmacenId?:number;cantidad?:number;cantidadReservada?:number;cantidadSolicitada?:number;ubicacionOrigenId?:number;ubicacionDestinoId?:number}[]};
 const familias=[
  ['conteos','nuevo','/conteos-inventario','app-conteo-inventario-form','[name="observaciones"]'],
  ['reservas','nueva','/reservas-inventario','app-reserva-inventario-form','input[formcontrolname="cantidad"]'],
@@ -89,11 +89,11 @@ for(const [i,[nombre,alta,endpoint,host,selector]] of familias.entries())test('U
   const tag='QA identidad '+nombre+' '+process.env.GITHUB_RUN_ID;
   let cuerpo:Record<string,unknown>;
   if(nombre==='conteos')cuerpo={tipo:rA.tipo,almacenId:rA.almacenId,ubicacionAlmacenId:rA.ubicacionAlmacenId,categoriaId:rA.categoriaId,esCiego:rA.esCiego,observaciones:tag,productoVarianteIds:rA.detalles.map(d=>d.productoVarianteId)};
-  else if(nombre==='reservas')cuerpo={detalles:rA.detalles.map(d=>({productoVarianteId:d.productoVarianteId,almacenId:d.almacenId,ubicacionAlmacenId:d.ubicacionAlmacenId,cantidad:Number(d.cantidad??1)+1}))};
+  else if(nombre==='reservas')cuerpo={detalles:rA.detalles.map(d=>({productoVarianteId:d.productoVarianteId,almacenId:d.almacenId,ubicacionAlmacenId:d.ubicacionAlmacenId,cantidad:Number(d.cantidadReservada)+1}))};
   else cuerpo={almacenOrigenId:rA.almacenOrigenId,almacenDestinoId:rA.almacenDestinoId,observaciones:tag,detalles:rA.detalles.map(d=>({productoVarianteId:d.productoVarianteId,cantidadSolicitada:d.cantidadSolicitada,ubicacionOrigenId:d.ubicacionOrigenId,ubicacionDestinoId:d.ubicacionDestinoId}))};
   const b=await post(a,endpoint,cuerpo,'QA-ID-'+nombre+'-'+process.env.GITHUB_RUN_ID);expect(b.id).not.toBe(idA);
   const rB=await data<RegistroFisico>(await a.get(endpoint+'/'+b.id),'B');
-  const valor=(r:RegistroFisico)=>nombre==='reservas'?String(r.detalles[0].cantidad):r.observaciones??'';
+  const valor=(r:RegistroFisico)=>nombre==='reservas'?String(r.detalles[0].cantidadReservada):r.observaciones??'';
   expect(valor(rA)).not.toBe(valor(rB));
   await start(page);await ancho(page,[320,390,1280][i]);const writes:string[]=[];
   page.on('request',r=>{const u=new URL(r.url());if(u.port==='5005'&&['POST','PUT','PATCH','DELETE'].includes(r.method())&&u.pathname!=='/auth/renovar')writes.push(r.method()+' '+u.pathname);});

@@ -1,5 +1,6 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
@@ -337,7 +338,16 @@ export class TransferenciaDetailComponent implements OnInit {
     this.runAction(() => this.service.cancelar(this.id, { motivo }), 'Cancelada', 'Anular');
   }
 
-  async editar(): Promise<void> { if (this.busy || this.loading || this.editor.pendiente() || this.item?.estado !== 'Borrador' || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else void this.router.navigate(['/inventario/transferencias', this.id, 'editar']); }
+  async editar(): Promise<void> { if (this.busy || this.loading || this.editor.pendiente() || this.item?.estado !== 'Borrador' || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else {
+      const actual = this.item;
+      const id = this.id;
+      const confirmado = await this.editor.confirmar('Editar', datosConfirmacionInstitucional(
+        'editar', 'Registro seleccionado', 'Se abrirá la edición sin registrar cambios.'));
+      if (!confirmado || this.busy || this.loading || this.editor.pendiente() ||
+        this.id !== id || this.item !== actual || actual?.estado !== 'Borrador' || !this.editor.valido('Editar')) return;
+      void this.router.navigate(['/inventario/transferencias', id, 'editar']);
+    }
+  }
   volver(): void { if (this.busy || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/transferencias']); }
 
   private prepararRecepcion(transferencia: TransferenciaInventario): void {

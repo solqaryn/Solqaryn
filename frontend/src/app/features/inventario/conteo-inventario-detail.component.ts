@@ -1,5 +1,6 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
@@ -270,7 +271,16 @@ export class ConteoInventarioDetailComponent implements OnInit {
     });
     if (motivo && (!!this.conteo && ![EstadoConteoInventario.Aprobado, EstadoConteoInventario.Cancelado].includes(this.conteo.estado))) this.ejecutar(() => this.service.cancelar(this.id, motivo), EstadoConteoInventario.Cancelado, 'Anular');
   }
-  async editar(): Promise<void> { if (this.accionando || this.loading || this.editor.pendiente() || this.conteo?.estado !== EstadoConteoInventario.Borrador || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else void this.router.navigate(['/inventario/conteos', this.id, 'editar']); }
+  async editar(): Promise<void> { if (this.accionando || this.loading || this.editor.pendiente() || this.conteo?.estado !== EstadoConteoInventario.Borrador || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else {
+      const actual = this.conteo;
+      const id = this.id;
+      const confirmado = await this.editor.confirmar('Editar', datosConfirmacionInstitucional(
+        'editar', 'Registro seleccionado', 'Se abrirá la edición sin registrar cambios.'));
+      if (!confirmado || this.accionando || this.loading || this.editor.pendiente() ||
+        this.id !== id || this.conteo !== actual || actual?.estado !== EstadoConteoInventario.Borrador || !this.editor.valido('Editar')) return;
+      void this.router.navigate(['/inventario/conteos', id, 'editar']);
+    }
+  }
   volver(): void { if (this.accionando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/conteos']); }
   verAjuste(id: number): void {
     if (this.accionando || this.loading || this.editor.pendiente() || !Number.isSafeInteger(id) || id <= 0 ||
