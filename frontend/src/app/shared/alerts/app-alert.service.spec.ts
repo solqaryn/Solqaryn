@@ -19,7 +19,7 @@ describe('Alerta institucional y rechazo seguro', () => {
   });
   it('sólo aceptación explícita y diálogo accesible, con descripción única y foco seguro',async()=>{
     const open=vi.fn((_c:unknown,_cfg:unknown)=>({afterClosed:()=>of(true)}));
-    const s=new AppAlertService({open} as unknown as MatDialog);expect(await s.confirmar(base)).toBe(true);
+    const s=new AppAlertService({open} as unknown as MatDialog,document);expect(await s.confirmar(base)).toBe(true);
     const cfg=open.mock.calls[0][1] as {id:string;ariaDescribedBy:string;autoFocus:string;disableClose:boolean;restoreFocus:boolean};
     expect(cfg.ariaDescribedBy).toBe(cfg.id+'-mensaje '+cfg.id+'-detalle');
     expect(cfg.autoFocus).toBe('.app-alert__cancel');expect(cfg.disableClose).toBe(true);expect(cfg.restoreFocus).toBe(true);
@@ -27,7 +27,25 @@ describe('Alerta institucional y rechazo seguro', () => {
   });
   it('cierre sin emisión o sin valor no equivale a consentimiento',async()=>{
     const open=vi.fn().mockReturnValueOnce({afterClosed:()=>EMPTY}).mockReturnValueOnce({afterClosed:()=>of(' ')});
-    const s=new AppAlertService({open} as unknown as MatDialog);
+    const s=new AppAlertService({open} as unknown as MatDialog,document);
     expect(await s.confirmar(base)).toBe(false);expect(await s.solicitarTexto({...base,entrada:{etiqueta:'Motivo'}})).toBeNull();
+  });
+  it('restaura foco al reactivarse el control después del rechazo',async()=>{
+    const boton=document.createElement('button');document.body.appendChild(boton);boton.focus();
+    const open=vi.fn(()=>{boton.disabled=true;return{afterClosed:()=>of(null)}});
+    const s=new AppAlertService({open} as unknown as MatDialog,document);
+    expect(await s.confirmar(base)).toBe(false);
+    boton.disabled=false;
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    expect(document.activeElement).toBe(boton);boton.remove();
+  });
+  it('no roba foco después de nueva interacción del usuario',async()=>{
+    const origen=document.createElement('button'),otro=document.createElement('button');document.body.append(origen,otro);origen.focus();
+    const open=vi.fn(()=>{origen.disabled=true;return{afterClosed:()=>of(null)}});
+    const s=new AppAlertService({open} as unknown as MatDialog,document);
+    await s.confirmar(base);origen.disabled=false;
+    otro.dispatchEvent(new Event('pointerdown',{bubbles:true}));otro.focus();
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    expect(document.activeElement).toBe(otro);origen.remove();otro.remove();
   });
 });

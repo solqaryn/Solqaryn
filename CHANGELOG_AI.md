@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA UX-02, revalidación de foco y preparación empresarial
+
+- La primera prueba Chromium aislada rechazó correctamente la ausencia de membresía de la identidad de ensayo. Se utiliza exclusivamente el bootstrap de membresía existente bajo el mismo gate estricto CI/MySQL descartable; no cambia ningún permiso del servidor ni una cuenta activa.
+- La regresión detectó que Material restaura foco antes de que el editor vuelva a habilitar Guardar. Tras rechazo, se recupera el elemento de origen en la misma superficie conectada, tras render y sin robar foco ante nueva interacción, cambio de vista/modal o control no disponible. Se preserva la aserción física de Escape, foco y cero escrituras; 35/35 pruebas locales, dos nuevas de foco.
+
 ## 2026-12-24 Honduras — QA UX-02, contrato institucional de confirmación
 
 - Reutiliza AppAlertService y modal institucional: descripción accesible por instancia, foco inicial seguro, Escape rechaza sin acción, resultado explícito y botón único. Se distinguen apertura, guardar, descarte de cambios locales y cancelación/anulación persistente.

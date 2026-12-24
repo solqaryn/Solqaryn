@@ -1,5 +1,6 @@
 import { Injectable, Component, Inject, ChangeDetectionStrategy, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DOCUMENT } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -263,16 +264,56 @@ export class AppAlertDialogComponent {
 @Injectable({ providedIn: 'root' })
 export class AppAlertService {
   private secuencia = 0;
-  constructor(private dialog: MatDialog) {}
+  constructor(private dialog: MatDialog, @Inject(DOCUMENT) private document: Document) {}
 
-  private abrir(data: AppAlertData) {
+  private async abrir(data: AppAlertData) {
+    const origen = this.document.activeElement;
+    const contenedor = origen?.closest('mat-dialog-container') ?? null;
     const id = 'solqaryn-alerta-' + (++this.secuencia);
-    return firstValueFrom(this.dialog.open(AppAlertDialogComponent, modalInstitucional('s', {
+    const resultado = await firstValueFrom(this.dialog.open(AppAlertDialogComponent, modalInstitucional('s', {
       id, role: 'dialog',
       ariaDescribedBy: id + '-mensaje' + (data.detalle ? ' ' + id + '-detalle' : ''),
       data: { ...data, tipo: data.tipo ?? 'confirm' },
       autoFocus: data.entrada ? 'first-tabbable' : '.app-alert__cancel'
     })).afterClosed(), { defaultValue: null });
+    // Material restores focus as the overlay closes. A caller may still have
+    // its opener disabled until the awaited rejection releases its busy state.
+    // Retry focus only on rejection, only on the same surviving surface,
+    // and never steal focus after a new user interaction.
+    if (resultado !== true && !(typeof resultado === 'string' && resultado.trim()) && origen instanceof HTMLElement) {
+      this.restaurarFocoRechazado(origen, contenedor);
+    }
+    return resultado;
+  }
+
+  private restaurarFocoRechazado(origen: HTMLElement, contenedor: Element | null): void {
+    const vista = this.document.defaultView;
+    if (!vista || origen === this.document.body || origen === this.document.documentElement) return;
+    let detenido = false;
+    const terminar = () => {
+      detenido = true;
+      this.document.removeEventListener('pointerdown', terminar, true);
+      this.document.removeEventListener('keydown', terminar, true);
+    };
+    this.document.addEventListener('pointerdown', terminar, true);
+    this.document.addEventListener('keydown', terminar, true);
+    const intentar = (intento: number) => {
+      if (detenido) return;
+      const modales = this.document.querySelectorAll('mat-dialog-container');
+      const actual = modales.length ? modales[modales.length - 1] : null;
+      if (!origen.isConnected || actual !== contenedor || origen.closest('[inert]') || intento >= 10) {
+        terminar(); return;
+      }
+      if (origen.matches(':disabled,[aria-disabled="true"]')) {
+        vista.requestAnimationFrame(() => intentar(intento + 1));
+        return;
+      }
+      if (this.document.activeElement !== origen) origen.focus({ preventScroll: true });
+      terminar();
+    };
+    // Two frames give the calling async continuation and Angular rendering a turn
+    // to restore the button without introducing a long user-visible delay.
+    vista.requestAnimationFrame(() => vista.requestAnimationFrame(() => intentar(0)));
   }
 
   async confirmar(data: AppAlertData): Promise<boolean> {

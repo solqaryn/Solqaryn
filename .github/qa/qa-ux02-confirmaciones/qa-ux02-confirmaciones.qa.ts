@@ -1,5 +1,6 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { ensureSeedAdminTenantMembershipForCi } from './tenant-bootstrap';
 import { RESPONSIVE_VIEWPORTS } from '../src/app/testing/qa-responsive-catalog';
 const api='http://127.0.0.1:5005',front='http://127.0.0.1:4200';
 if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_RUN_ATTEMPT!=='1'||process.env.E2E_TENANT_ID!=='1'||process.env.PHASE7_API_URL!==api||process.env.PLAYWRIGHT_TEST_BASE_URL!==front||!/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=[^;]+;SslMode=Required;$/.test(process.env.ConnectionStrings__DefaultConnection||''))throw Error('QA local only');
@@ -55,6 +56,8 @@ async function login(page:Page,user:string){
 
 test('confirmación institucional real con rechazo y efecto único',async({page},testInfo)=>{
  test.setTimeout(240000);
+ // Test-only membership, inside the exact disposable connection guard above.
+ ensureSeedAdminTenantMembershipForCi('1');
  const auth=await apiRequest.newContext({baseURL:api});
  const a=await data<{token:string}>(await auth.post('/auth/login',{data:{nombreUsuario:'e2e_admin',password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login de fixture');
  const ctx=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':'1'}});
