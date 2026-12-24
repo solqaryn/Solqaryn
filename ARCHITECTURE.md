@@ -1,5 +1,10 @@
 # ARCHITECTURE — Solqaryn
 
+## 2026-12-24 Honduras — Vitrina visual P6 certificada QA
+
+Validación integral sobre runtime equivalente al candidato P5: dos empresas, cuatro entradas, galerías, geometría, carrito y ERP con rol efectivo; sin cambios de arquitectura, runtime, DNS ni esquema. Restauración verificada y secreto sintético retirado. [Contrato P6](docs/adr/QA_VITRINA_VISUAL_P6.md) y [acta](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).
+
+
 ## 2026-12-23 Honduras — Vitrina visual P5 certificada QA
 
 El bootstrap de publicación verificada distingue fallas de cada sección y vacío legítimo, sin cambio de autoridad empresarial; reintento de lectura por operación, espera acotada y foco local sin perder la ruta. DTO aditivo, sin DDL. [Contrato P5](docs/adr/QA_VITRINA_VISUAL_P5.md) y [acta definitiva](docs/evidencias/QA_VITRINA_VISUAL_P5_VALIDACION_2026-12-23.md).

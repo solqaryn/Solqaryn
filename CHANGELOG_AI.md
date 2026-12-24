@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA vitrina visual P6, cierre integral
+
+- Certificación real mediante tres arneses LIVE complementarios sobre mismo runtime; dos empresas, cuatro entradas, 432 controles responsive (384 únicos), 32 ciclos de galería, rendimiento, carrito aislado, acceso ERP con rol efectivo y restauración completa. Retiro del secreto sintético verificado. Sin cambio de código de aplicación, DNS, esquema, producción ni matriz. [Acta P6](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).
+
+
 ## 2026-12-23 Honduras — QA vitrina visual P5, candidato
 
 - Separar errores de categorías y destacados en el bootstrap verificado; distinguir ausencia legítima, reintento explícito, resolver acotado a 18 s, imágenes inválidas y navegación por teclado que conserva ruta/empresa. Validación causal y LIVE pendientes. [Contrato P5](docs/adr/QA_VITRINA_VISUAL_P5.md).

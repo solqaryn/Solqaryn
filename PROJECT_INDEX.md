@@ -1,5 +1,8 @@
 # PROJECT_INDEX — Solqaryn
 
+- [QA vitrina visual P6: certificación integral](docs/adr/QA_VITRINA_VISUAL_P6.md), certificado y cerrado en QA; [acta definitiva y evidencia](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).
+
+
 - [Reconciliación visual P1–P5](docs/evidencias/QA_VITRINA_VISUAL_P1_P5_RECONCILIACION_2026-12-23.md): cinco puntos certificados y cerrados en QA, regresiones y despliegue cotejados.
 
 - [QA vitrina visual P5: carga y calidad](docs/adr/QA_VITRINA_VISUAL_P5.md), certificado y cerrado en QA; [acta definitiva](docs/evidencias/QA_VITRINA_VISUAL_P5_VALIDACION_2026-12-23.md).
