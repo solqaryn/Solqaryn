@@ -67,7 +67,7 @@ for (const required of [
   'CategoriaTienda',
   'EstadoConsultaPublica',
   'StorefrontService',
-  'obtenerCategorias()',
+  'obtenerCategorias(true)',
   'mapearCategoriaTienda',
   'StorefrontCarritoService',
   'this.carrito.hidratar(productos',
@@ -76,7 +76,7 @@ for (const required of [
   expect(categoriesTs.includes(required), `La página de categorías debe integrar ${required}.`);
 }
 expect(!categoriesTs.includes('localStorage'), 'La página de categorías no debe mantener una persistencia de carrito paralela.');
-expect(categoriesTs.includes("this.error.set('No pudimos cargar las categorías"), 'La página debe exponer un error real cuando falle la fuente de categorías.');
+expect(categoriesTs.includes("this.error.set('Reintenta. No se sustituyeron los datos reales por ejemplos.") && categoriesHtml.includes("No pudimos cargar las categorías"), 'La página debe exponer un error real cuando falle la fuente de categorías.');
 expect(categoriesTs.includes('this.paths.categoria(categoria.slug)'), 'El listado debe navegar a la ruta canónica de la categoría.');
 expect(!categoriesTs.includes("queryParams: { categoria: categoria.slug }"), 'El listado no debe seguir usando el home como sustituto de la URL canónica.');
 expect(!categoriesTs.includes('CategoriasListComponent'), 'La página pública no debe reutilizar el CRUD administrativo de categorías.');
@@ -134,7 +134,7 @@ expect(cartStore.includes('restaurarCarrito'), 'La rehidratación contra precio/
 expect(cartStore.includes('referenciasCarrito'), 'El carrito central debe persistir referencias mínimas.');
 expect(storefrontTs.includes('categoriasTienda'), 'El home debe consumir el estado canónico de categorías de Fase 2.');
 expect(storefrontTs.includes('cargarCategorias()'), 'El home debe cargar categorías mediante la fuente pública dedicada.');
-expect(storefrontTs.includes('this.servicio.obtenerCategorias()'), 'El home no debe inferir categorías reales desde productos.');
+expect(storefrontTs.includes('this.servicio.obtenerCategorias(true)'), 'El home no debe inferir categorías reales desde productos.');
 expect(!storefrontTs.includes('new Set(this.productos().map(p => p.categoria))'), 'Debe eliminarse la inferencia de categorías basada en texto de producto.');
 expect(storefrontHtml.includes('categoriasPortada()'), 'La sección visual del home debe consumir una proyección limitada del estado canónico CategoriaTienda.');
 expect(storefrontHtml.includes('estadoCategorias()'), 'La sección de categorías del home debe representar estados explícitos.');
@@ -142,7 +142,7 @@ expect(!storefrontHtml.includes('categoria.producto'), 'La imagen de categoría 
 expect(!storefrontHtml.includes('categoria.cantidad'), 'El conteo visual debe provenir de CategoriaTienda, no de un cálculo local de productos.');
 
 expect(headerTs.includes('categorias: this.paths.categorias'), 'El enlace principal de Categorías debe apuntar a la ruta pública canónica de Fase 2.');
-expect(headerHtml.includes('[href]="destinoSaltar"'), 'El skip link del header debe ser reutilizable fuera del home.');
+expect(headerHtml.includes('[href]="urlLocal(destinoSaltar)"') && headerHtml.includes('(click)="saltarContenido($event)"'), 'El skip link del header debe ser reutilizable fuera del home.');
 expect(headerTs.includes('totalUnidades: number | null'), 'El resumen de carrito compartido debe poder expresar un valor desconocido sin inventar cero.');
 
 if (failures.length) {

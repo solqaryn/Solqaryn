@@ -6,6 +6,9 @@ public sealed class TiendaBootstrapDto
     public TemaVisualDto Tema { get; init; } = new();
     public List<CategoriaCatalogoPublicoDto> Categorias { get; init; } = new();
     public List<TiendaProductoResumenDto> Destacados { get; init; } = new();
+    // Un fallo de lectura no es un resultado vacío. Sólo se informan banderas públicas.
+    public bool ErrorCategorias { get; init; }
+    public bool ErrorDestacados { get; init; }
 }
 
 public sealed class TiendaIdentidadPublicaDto

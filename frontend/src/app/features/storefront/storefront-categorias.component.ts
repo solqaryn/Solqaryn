@@ -142,7 +142,7 @@ export class StorefrontCategoriasComponent implements OnInit {
     this.categorias.set([]);
 
     const fuente: Observable<CategoriaTienda[]> = this.utilizarDatosBaseDatos()
-      ? this.servicio.obtenerCategorias().pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
+      ? this.servicio.obtenerCategorias(true).pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
       : of(crearCategoriasTiendaEjemplo());
 
     this.cargaCategorias = fuente.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -151,7 +151,7 @@ export class StorefrontCategoriasComponent implements OnInit {
         this.cargando.set(false);
       },
       error: () => {
-        this.error.set('No pudimos cargar las categorías. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
+        this.error.set('Reintenta. No se sustituyeron los datos reales por ejemplos.');
         this.cargando.set(false);
       }
     });

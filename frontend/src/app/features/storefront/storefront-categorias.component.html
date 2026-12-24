@@ -13,7 +13,7 @@
     (categoriaSeleccionada)="seleccionarCategoria($event)"
     (carritoSolicitado)="abrirCarrito()" />
 
-  <main id="contenido-categorias" tabindex="-1">
+  <main #contenidoPrincipal id="contenido-categorias" tabindex="-1">
     @if (controlesVistaPrevia) {
       <section class="container preview-panel" aria-label="Opciones de vista previa">
         <div class="preview-copy">
@@ -52,7 +52,7 @@
           <app-store-icon nombre="rejilla" />
           <h2>No pudimos cargar las categorías</h2>
           <p>{{ error() }}</p>
-          <button type="button" class="button primary" (click)="recargar()">Intentar de nuevo</button>
+          <button type="button" class="button primary" (click)="contenidoPrincipal.focus(); recargar()">Intentar de nuevo</button>
         </div>
       } @else if (estado() === 'empty') {
         <div class="state-card">

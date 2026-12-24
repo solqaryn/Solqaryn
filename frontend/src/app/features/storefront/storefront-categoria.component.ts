@@ -251,7 +251,7 @@ export class StorefrontCategoriaComponent implements OnInit {
           return;
         }
         this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
-        this.error.set('No pudimos cargar esta categoría. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
+        this.error.set('Reintenta. No se sustituyeron los datos reales por ejemplos.');
         this.estado.set('error');
       }
     });

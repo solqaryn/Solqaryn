@@ -2,6 +2,7 @@ import { Directive, computed, effect, input, signal } from '@angular/core';
 
 export function publicGalleryImages(images: readonly (string | null | undefined)[]): string[] {
   return [...new Set(images.map(item => typeof item === 'string' ? item.trim() : '').filter(value => {
+    if (!value || /[\x00-\x20\x7f\\]/.test(value)) return false;
     if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value)) return true;
     if (/^\/(?!\/)[^\\]*$/.test(value)) return true;
     try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password; }

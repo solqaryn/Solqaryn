@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 
 import {
   ChangeDetectionStrategy,
@@ -16,6 +17,7 @@ import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { telefonoWhatsapp } from './storefront.catalog';
 import { StorefrontNavigationPaths } from './storefront.paths';
 import { IconoTiendaComponent } from './storefront.visual';
+import { publicGalleryImages } from './storefront-gallery-state.directive';
 
 @Component({
   selector: 'app-storefront-header',
@@ -28,6 +30,20 @@ import { IconoTiendaComponent } from './storefront.visual';
 export class StorefrontHeaderComponent {
   readonly paths = inject(StorefrontNavigationPaths);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  urlLocal(fragmento: string): string {
+    // El <base href="/"> no debe resolver un fragmento contra la raíz del dominio.
+    const {pathname, search} = this.document.location;
+    return pathname + search + fragmento;
+  }
+  saltarContenido(evento: MouseEvent): void {
+    if (evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+    const destino = this.document.getElementById(this.destinoSaltar.slice(1));
+    if (!destino) return;
+    evento.preventDefault();
+    destino.focus();
+    destino.scrollIntoView({block:'start',behavior:'auto'});
+  }
   get retornoCuenta(){return this.paths.retornoSeguro(this.router.url);}
   readonly avisoCompartir=signal('');
   get enlaceCompartir():string|null {return this.paths.compartible(this.router.url)||this.paths.compartible(this.paths.inicio);}
@@ -60,7 +76,7 @@ export class StorefrontHeaderComponent {
   readonly telefono = computed(() => telefonoWhatsapp(this.identidad.config().whatsApp));
   readonly mostrarLogo = computed(() => {
     const logo = this.identidad.logoUrl();
-    return Boolean(logo && this.logoFallido() !== logo);
+    return Boolean(publicGalleryImages([logo]).length && this.logoFallido() !== logo);
   });
   readonly enlaceWhatsapp = computed(() => this.telefono() ? `https://wa.me/${this.telefono()}` : '');
 

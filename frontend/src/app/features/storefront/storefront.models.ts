@@ -147,6 +147,8 @@ export interface TiendaBootstrapPublico {
   tema: TiendaTemaPublico;
   categorias: CategoriaCatalogoPublico[];
   destacados: ProductoCatalogoResumenPublico[];
+  errorCategorias?: boolean;
+  errorDestacados?: boolean;
 }
 
 export interface CategoriaCatalogoPublico {

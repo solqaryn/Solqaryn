@@ -487,7 +487,7 @@ export class StorefrontProductoComponent implements OnInit {
           return;
         }
         this.seo.aplicarNoIndex(this.identidad.config().nombreComercial || 'Empresa');
-        this.error.set('No pudimos cargar este producto. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
+        this.error.set('Reintenta. No se sustituyeron los datos reales por ejemplos.');
         this.estado.set('error');
       }
     });
@@ -597,7 +597,7 @@ export class StorefrontProductoComponent implements OnInit {
   private cargarCategorias(): void {
     this.cargaCategorias?.unsubscribe(); this.categorias.set([]);
     const fuente: Observable<CategoriaTienda[]> = this.utilizarDatosBaseDatos()
-      ? this.servicio.obtenerCategorias().pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
+      ? this.servicio.obtenerCategorias(true).pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
       : of(crearCategoriasTiendaEjemplo());
     this.cargaCategorias = fuente.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: categorias => this.categorias.set(categorias),

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
@@ -15,6 +16,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly ICategoriaGaleriaService? _galerias;
     private readonly IEmpresaConfiguracionRepository? _configuracionesTenant;
     private readonly IEmpresaRepository? _empresas;
+    private readonly ILogger<TiendaBootstrapService>? _logger;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
@@ -25,7 +27,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         IPublicStoreTenantKeyProvider? tenantKeyProvider = null,
         ICategoriaGaleriaService? galerias = null,
         IEmpresaConfiguracionRepository? configuracionesTenant = null,
-        IEmpresaRepository? empresas = null)
+        IEmpresaRepository? empresas = null,
+        ILogger<TiendaBootstrapService>? logger = null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
@@ -36,6 +39,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         _galerias = galerias;
         _configuracionesTenant = configuracionesTenant;
         _empresas = empresas;
+        _logger = logger;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -87,8 +91,13 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             return null;
 
         var identidad = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson);
-        var categorias = await ObtenerCategoriasCoreAsync($"empresa:{empresaId}", cancellationToken);
-        var destacados = await _catalogo.ObtenerDestacadosAsync(4, cancellationToken);
+        // La identidad y el contexto empresarial ya se comprobaron. Las dos lecturas
+        // comerciales se mantienen secuenciales (DbContext no admite concurrencia).
+        // Si una falla, la otra conserva su resultado y la UI ofrece reintentar sólo esa sección.
+        var (categorias, errorCategorias) = await LeerSeccionAsync("categorias",
+            ct => ObtenerCategoriasCoreAsync($"empresa:{empresaId}", ct), cancellationToken);
+        var (destacados, errorDestacados) = await LeerSeccionAsync("destacados",
+            ct => _catalogo.ObtenerDestacadosAsync(4, ct), cancellationToken);
         return new TiendaBootstrapDto
         {
             Identidad = new()
@@ -102,8 +111,31 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             },
             Tema = identidad?.Tema ?? new TemaVisualDto(),
             Categorias = categorias.Take(6).ToList(),
-            Destacados = destacados
+            Destacados = destacados,
+            ErrorCategorias = errorCategorias,
+            ErrorDestacados = errorDestacados
         };
+    }
+
+    private async Task<(List<T> Datos, bool Error)> LeerSeccionAsync<T>(
+        string seccion, Func<CancellationToken, Task<List<T>>> leer, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            var datos = await leer(ct);
+            ct.ThrowIfCancellationRequested();
+            if (datos is null) throw new InvalidOperationException("Respuesta pública ausente.");
+            return (datos, false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested &&
+            ex is not OperationCanceledException && ex is not UnauthorizedAccessException &&
+            ex is not System.Security.SecurityException)
+        {
+            // No incluir la excepción ni valores de catálogo/credenciales en el registro.
+            _logger?.LogWarning("PUBLIC_CATALOG_SECTION_FAILURE {Section} {ErrorType}", seccion, ex.GetType().Name);
+            return (new List<T>(), true);
+        }
     }
 
     public async Task<List<CategoriaCatalogoPublicoDto>> ObtenerCategoriasAsync(

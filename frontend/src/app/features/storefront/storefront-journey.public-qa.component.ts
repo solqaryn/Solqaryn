@@ -1,6 +1,6 @@
 import {DOCUMENT} from '@angular/common';
 import {HttpBackend,HttpClient,HttpErrorResponse} from '@angular/common/http';
-import {ChangeDetectionStrategy,Component,DestroyRef,inject,signal} from '@angular/core';
+import {ChangeDetectionStrategy,Component,DestroyRef,Injector,afterNextRender,inject,signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {catchError,of} from 'rxjs';
@@ -47,17 +47,23 @@ interface Publication {slug:string;ambito:string;basePath:string;principal:strin
     @case ('pedido') { <app-storefront-pedido /> }
    }
  } @else {
-  <main id="contenido-principal" aria-live="polite">
+  <main id="contenido-principal" class="publication-state" tabindex="-1" #estadoPagina [attr.aria-busy]="estado()==='cargando'">
     @switch (estado()) {
-      @case ('cargando') { <h1>Cargando…</h1> }
+      @case ('cargando') { <div role="status"><h1>Cargando…</h1></div> }
       @case ('no-encontrada') { <h1>Dirección no disponible</h1> }
-      @case ('error') { <h1>No pudimos cargar esta dirección</h1> }
+      @case ('error') { <div role="alert"><h1>No pudimos cargar esta dirección</h1></div><button type="button" (click)="estadoPagina.focus(); resolver(true)">Reintentar</button> }
     }
   </main>
- }`
+ }`,
+ styles:[`
+   .publication-state { padding: 24px; max-width: 100%; overflow-wrap: anywhere; }
+   .publication-state button { min-height: 44px; padding: 8px 16px; cursor: pointer; }
+   .publication-state button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+ `]
 })
 export class StorefrontJourneyComponent {
  private readonly doc=inject(DOCUMENT);
+ private readonly injector=inject(Injector);
  private readonly destroy=inject(DestroyRef);
  private readonly scope=inject(StorefrontVerifiedScope);
  private readonly route=inject(ActivatedRoute);
@@ -72,8 +78,15 @@ export class StorefrontJourneyComponent {
    this.theme.aplicarTemaPlataforma();
    this.doc.title='Cargando…';
    this.seo.limpiarEntradaPublica();
-   const ruta=this.doc.location.pathname;
    this.destroy.onDestroy(()=>{this.scope.clear();this.seo.limpiarEntradaPublica();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
+   this.resolver();
+ }
+ resolver(reintento=false): void {
+   if(this.estado()==='lista')return;
+   this.scope.clear();
+   this.estado.set('cargando');
+   this.doc.title='Cargando…';
+   const ruta=this.doc.location.pathname;
    this.http.get<Publication>('/servicio-publicacion-direccion',{params:{ruta}}).pipe(
      catchError((err:HttpErrorResponse)=>{this.estado.set(err.status===404?'no-encontrada':'error');this.doc.title='Dirección no disponible';return of(null);}),
      takeUntilDestroyed(this.destroy)
@@ -87,6 +100,12 @@ export class StorefrontJourneyComponent {
         this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';
         this.seo.aplicarEntradaPublica(ruta);
         this.estado.set('lista');
+        if (reintento) afterNextRender(() => {
+          if (this.doc.activeElement === this.doc.body) {
+            (this.doc.querySelector<HTMLElement>('main[tabindex="-1"]') ||
+              this.doc.querySelector<HTMLElement>('.skip-link'))?.focus();
+          }
+        }, {injector:this.injector});
       }catch{this.scope.clear();this.doc.title='Dirección no disponible';this.estado.set('error');}
    });
  }

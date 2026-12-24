@@ -1,5 +1,7 @@
 # PROJECT_INDEX — Solqaryn
 
+- [QA vitrina visual P5: carga y calidad](docs/adr/QA_VITRINA_VISUAL_P5.md), candidato pendiente de validación causal y real.
+
 - [QA vitrina visual P4: tarjetas adaptables](docs/adr/QA_VITRINA_VISUAL_P4.md), certificado en QA. [Acta](docs/evidencias/QA_VITRINA_VISUAL_P4_VALIDACION_2026-12-23.md).
 
 - [QA vitrina visual P3: carruseles públicos](docs/adr/QA_VITRINA_VISUAL_P3.md), certificado en QA; [acta](docs/evidencias/QA_VITRINA_VISUAL_P3_VALIDACION_2026-12-23.md).

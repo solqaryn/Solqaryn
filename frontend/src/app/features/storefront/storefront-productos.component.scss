@@ -120,7 +120,7 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
 .skeleton span { height: 12px; margin: 16px 18px 0; display: block; border-radius: 999px; background: var(--store-soft); }
 .skeleton span:nth-child(3) { width: 70%; }
 .skeleton span:nth-child(4) { width: 45%; }
-.state-card { min-height: 360px; padding: 48px 24px; display: grid; place-items: center; align-content: center; text-align: center; border: 1px dashed var(--store-line); border-radius: calc(var(--radius) * 1.05); background: var(--color-surface); }
+.state-card { min-height: 0; padding: 24px 16px; display: grid; place-items: center; align-content: center; text-align: center; border: 1px dashed var(--store-line); border-radius: calc(var(--radius) * 1.05); background: var(--color-surface); }
 .state-card > app-store-icon { color: var(--color-primary); font-size: 2.5rem; }
 .state-card h2 { margin-top: 15px; font-size: 1.15rem; }
 .state-card p { max-width: 560px; margin: 10px auto 18px; color: var(--color-text-muted); font-size: .76rem; line-height: 1.7; }

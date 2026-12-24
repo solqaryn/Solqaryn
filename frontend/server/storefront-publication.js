@@ -27,7 +27,7 @@ async function resolvePublication(req, pathname, options = {}) {
       headers: { accept: 'application/json' },
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(18000),
     });
     if (res.status === 404) return { status: 404 };
     if (!res.ok) return { status: 503 };
@@ -39,7 +39,9 @@ async function resolvePublication(req, pathname, options = {}) {
     const portada = data.portada;
     if (!portada || typeof portada.identidad?.nombreComercial !== 'string' ||
         !portada.identidad.nombreComercial.trim() || !portada.tema ||
-        !Array.isArray(portada.categorias) || !Array.isArray(portada.destacados))
+        !Array.isArray(portada.categorias) || !Array.isArray(portada.destacados) ||
+        (portada.errorCategorias !== undefined && typeof portada.errorCategorias !== 'boolean') ||
+        (portada.errorDestacados !== undefined && typeof portada.errorDestacados !== 'boolean'))
       return { status: 503 };
     const isPublicQa=binding.environment==='QA' && binding.publicOrigin==='https://solqarynqa.cloud';
     const principal=isPublicQa?canonicalBase(data,customHosts):undefined;

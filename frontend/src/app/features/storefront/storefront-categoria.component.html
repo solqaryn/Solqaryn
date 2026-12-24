@@ -13,7 +13,7 @@
     (categoriaSeleccionada)="seleccionarCategoria($event)"
     (carritoSolicitado)="abrirCarrito()" />
 
-  <main id="contenido-categoria" tabindex="-1">
+  <main #contenidoPrincipal id="contenido-categoria" tabindex="-1">
     @if (controlesVistaPrevia) {
       <section class="container preview-panel" aria-label="Opciones de vista previa">
         <div class="preview-copy">
@@ -46,7 +46,6 @@
         <div class="state-card" role="status" aria-live="polite">
           <app-store-icon nombre="rejilla" />
           <h1>Cargando categoría…</h1>
-          <p>Estamos consultando la información pública configurada por la empresa.</p>
         </div>
       } @else if (estado() === 'error') {
         <div class="state-card" role="alert">
@@ -54,7 +53,7 @@
           <h1>No pudimos cargar esta categoría</h1>
           <p>{{ error() }}</p>
           <div class="state-actions">
-            <button type="button" class="button primary" (click)="recargar()">Intentar de nuevo</button>
+            <button type="button" class="button primary" (click)="contenidoPrincipal.focus(); recargar()">Intentar de nuevo</button>
             <a class="button ghost" [href]="enlaces.categorias">Ver todas las categorías</a>
           </div>
         </div>
@@ -99,7 +98,7 @@
                 </div>
               }
             } @else {
-              <div class="category-circle"><app-store-art tipo="paquete" aria-hidden="true" /></div>
+              <div class="category-circle" role="img" aria-label="Imagen de la categoría no disponible"><app-store-art tipo="paquete" aria-hidden="true" /></div>
             }
           </div>
         </section>
@@ -124,7 +123,7 @@
               <app-store-icon nombre="escudo" />
               <strong>No pudimos cargar los productos</strong>
               <p>{{ errorProductos() }}</p>
-              <button type="button" class="button ghost" (click)="recargarProductos()">Intentar de nuevo</button>
+              <button type="button" class="button ghost" (click)="contenidoPrincipal.focus(); recargarProductos()">Intentar de nuevo</button>
             </div>
           } @else if (estadoProductos() === 'empty') {
             <div class="products-state">
@@ -142,7 +141,7 @@
                     @if (gallery.current(); as imagen) {
                       @for (frame of [imagen]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, 300px" [alt]="producto.nombre" width="640" height="480" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                     } @else {
-                      <app-store-art [tipo]="producto.ilustracion || 'paquete'" />
+                      <app-store-art [tipo]="producto.ilustracion || 'paquete'" role="img" aria-label="Imagen no disponible" />
                     }
                     <span class="availability" [class.off]="!modelo.disponible" [class.low]="modelo.estadoDisponibilidad === 'lowStock'">
                       {{ disponibilidadProducto(producto) }}

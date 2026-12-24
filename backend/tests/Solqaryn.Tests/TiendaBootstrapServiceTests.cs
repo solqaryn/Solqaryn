@@ -135,4 +135,60 @@ public sealed class TiendaBootstrapServiceTests
         configs.Verify(x => x.GetTenantAsync(11, It.IsAny<CancellationToken>()), Times.Exactly(4));
         configs.Verify(x => x.GetTenantAsync(12, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Publicacion_SeparaFalloDeCadaSeccionSinDarDatosDeOtraEmpresa(bool fallaCategorias, bool fallaDestacados)
+    {
+        var categorias = new Mock<ICategoriaService>(MockBehavior.Strict);
+        var cat = categorias.Setup(x => x.GetActivasAsync());
+        if (fallaCategorias) cat.ThrowsAsync(new InvalidOperationException("lectura interrumpida"));
+        else cat.ReturnsAsync(new List<CategoriaDto> { new() { Id=12, Nombre="Categoría QA", Activa=true } });
+        var catalogo = new Mock<ICatalogoPublicoService>(MockBehavior.Strict);
+        var dest = catalogo.Setup(x => x.ObtenerDestacadosAsync(4, It.IsAny<CancellationToken>()));
+        if (fallaDestacados) dest.ThrowsAsync(new InvalidOperationException("lectura interrumpida"));
+        else dest.ReturnsAsync(new List<TiendaProductoResumenDto> { new() { Id=21, Slug="articulo-21", Nombre="Producto QA", EsDestacado=true } });
+        var resolver = new Mock<IPublicStoreTenantKeyProvider>();
+        resolver.Setup(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>())).ReturnsAsync("empresa:11");
+        var empresas = new Mock<IEmpresaRepository>(MockBehavior.Strict);
+        empresas.Setup(x => x.GetByIdAsync(11, It.IsAny<CancellationToken>())).ReturnsAsync(new Empresa("Empresa QA"));
+        var configs = new Mock<IEmpresaConfiguracionRepository>(MockBehavior.Strict);
+        configs.Setup(x => x.GetTenantAsync(11, It.IsAny<CancellationToken>())).ReturnsAsync(new ConfigEmpresa(11));
+        var sut = new TiendaBootstrapService(Mock.Of<IEmpresaConfiguracionService>(MockBehavior.Strict),
+            Mock.Of<ITemaVisualService>(MockBehavior.Strict), categorias.Object, catalogo.Object,
+            tenantKeyProvider: resolver.Object, configuracionesTenant: configs.Object, empresas: empresas.Object);
+        Assert.Null(await sut.ObtenerPublicacionAsync(12));
+        var result = Assert.IsType<TiendaBootstrapDto>(await sut.ObtenerPublicacionAsync(11));
+        Assert.Equal("Empresa QA", result.Identidad.NombreComercial);
+        Assert.Equal(fallaCategorias, result.ErrorCategorias);
+        Assert.Equal(fallaDestacados, result.ErrorDestacados);
+        Assert.Equal(fallaCategorias ? 0 : 1, result.Categorias.Count);
+        Assert.Equal(fallaDestacados ? 0 : 1, result.Destacados.Count);
+        categorias.Verify(x => x.GetActivasAsync(), Times.Once);
+        catalogo.Verify(x => x.ObtenerDestacadosAsync(4, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Publicacion_NoConvierteCancelacionOAccesoDenegadoEnSeccionVacia()
+    {
+        var categorias = new Mock<ICategoriaService>(MockBehavior.Strict);
+        var catalogo = new Mock<ICatalogoPublicoService>(MockBehavior.Strict);
+        var resolver = new Mock<IPublicStoreTenantKeyProvider>();
+        resolver.Setup(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>())).ReturnsAsync("empresa:11");
+        var empresas = new Mock<IEmpresaRepository>();
+        empresas.Setup(x => x.GetByIdAsync(11, It.IsAny<CancellationToken>())).ReturnsAsync(new Empresa("Empresa QA"));
+        var configs = new Mock<IEmpresaConfiguracionRepository>();
+        configs.Setup(x => x.GetTenantAsync(11, It.IsAny<CancellationToken>())).ReturnsAsync(new ConfigEmpresa(11));
+        var sut = new TiendaBootstrapService(Mock.Of<IEmpresaConfiguracionService>(),
+            Mock.Of<ITemaVisualService>(), categorias.Object, catalogo.Object,
+            tenantKeyProvider: resolver.Object, configuracionesTenant: configs.Object, empresas: empresas.Object);
+        categorias.Setup(x => x.GetActivasAsync()).ThrowsAsync(new OperationCanceledException());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sut.ObtenerPublicacionAsync(11));
+        categorias.Setup(x => x.GetActivasAsync()).ThrowsAsync(new UnauthorizedAccessException());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.ObtenerPublicacionAsync(11));
+        catalogo.VerifyNoOtherCalls();
+    }
 }

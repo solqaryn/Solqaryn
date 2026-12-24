@@ -138,7 +138,7 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await abrirHome(page);
 
-    await expect(page.locator('app-storefront-header .skip-link')).toHaveAttribute('href', '#contenido-principal');
+    await expect(page.locator('app-storefront-header .skip-link')).toHaveAttribute('href', new URL(page.url()).pathname + new URL(page.url()).search + '#contenido-principal');
     await expect(page.locator('.category-card')).toHaveCount(6);
     await expect(page.locator('.hero')).toHaveCount(1);
     await expect(page.locator('.filters')).toHaveCount(0);

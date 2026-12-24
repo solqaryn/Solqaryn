@@ -1,0 +1,92 @@
+name: QA - Vitrina pública P5 carga y calidad
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-brand-p5.yml']
+permissions:
+  contents: read
+jobs:
+  public:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm audit --audit-level=moderate
+          node --test public-qa/test/*.test.js
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/brand-quality-p5-browser.cjs
+          node public-qa/test/brand-cards-p4-browser.cjs
+          node public-qa/test/brand-carousel-p3-browser.cjs
+          node public-qa/test/brand-circle-p2-browser.cjs
+          node public-qa/test/brand-home-browser.cjs
+          node public-qa/test/public-browser.cjs
+          node public-qa/test/public-journey-browser.cjs
+          node public-qa/test/p6-directory-browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-brand-p5-public-package
+          path: frontend/dist/public-qa-deployment
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-brand-p5-browser-evidence
+          path: |
+            frontend/test-results/brand-quality-p5
+            frontend/test-results/brand-cards-p4
+            frontend/test-results/brand-carousel-p3
+            frontend/test-results/brand-circle-p2
+          retention-days: 14
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_p5_visual_design_only;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.401
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - working-directory: backend
+        run: |
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPublicErpIntegrationMySqlTests|FullyQualifiedName~QaDirectorioPublicoMySqlTests|FullyQualifiedName~PublicStoreAddressBindingTests|FullyQualifiedName~PublicStoreCacheInvalidationTests|FullyQualifiedName~TiendaBootstrapServiceTests|FullyQualifiedName~TiendaPublicaTests|FullyQualifiedName~PublicStoreMemoryCacheTests|FullyQualifiedName~PublicStoreTenantKeyProviderTests|FullyQualifiedName~PublicHttpCacheAttributeTests|FullyQualifiedName~CatalogoPublicoCacheTests'

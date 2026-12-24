@@ -61,7 +61,7 @@ for (const required of [
   'telefonoWhatsapp',
   'crearCatalogoEjemplo',
   'this.servicio.obtenerProductosContexto(idsPersistidos)',
-  'this.servicio.obtenerCategorias()',
+  'this.servicio.obtenerCategorias(true)',
   'stockRestante',
   'reiniciarCantidad()',
   'cancelarSwipe()'
@@ -70,7 +70,7 @@ for (const required of [
 }
 
 expect(productTs.includes('EstadoRecursoPublico') && models.includes("EstadoRecursoPublico = EstadoConsultaPublica | 'not-found'"), 'El detalle debe usar el contrato compartido loading/error/empty/success + not-found.');
-expect(productTs.includes("this.error.set('No pudimos cargar este producto"), 'Una falla real debe quedar visible y no sustituirse por demo.');
+expect(productTs.includes("this.error.set('Reintenta. No se sustituyeron los datos reales por ejemplos.") && productHtml.includes("No pudimos cargar este producto"), 'Una falla real debe quedar visible y no sustituirse por demo.');
 expect(productTs.includes("if (!this.utilizarDatosBaseDatos())"), 'Demo y fuente real deben estar separados de forma explícita.');
 expect(productTs.includes('this.stockSeleccionado()'), 'La cantidad debe depender del stock de la variante seleccionada.');
 expect(productTs.includes('Math.min(this.stockRestante()'), 'La cantidad debe quedar acotada al stock que resta después de considerar el carrito.');

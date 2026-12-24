@@ -22,7 +22,7 @@
     <p class="container demo-note"><strong>Modo demostración:</strong> este catálogo usa fixtures de vista previa. No sustituye silenciosamente una falla de la fuente real.</p>
   }
 
-  <main id="catalogo-productos" class="container products-page" [attr.aria-busy]="estadoCatalogo() === 'loading'">
+  <main #contenidoPrincipal id="catalogo-productos" class="container products-page" tabindex="-1" [attr.aria-busy]="estadoCatalogo() === 'loading'">
     <header class="page-heading">
       <div>
         <p class="eyebrow">{{ soloOfertasPagina() ? 'PROMOCIONES VIGENTES' : 'CATÁLOGO PÚBLICO' }}</p>
@@ -57,7 +57,7 @@
             <p class="filter-note" role="status">Cargando categorías…</p>
           } @else if (errorCategorias()) {
             <p class="filter-note error" role="alert">{{ errorCategorias() }}</p>
-            <button type="button" class="text-link" (click)="recargar()">Reintentar categorías</button>
+            <button type="button" class="text-link" (click)="contenidoPrincipal.focus(); recargar()">Reintentar categorías</button>
           } @else {
             @for (categoria of categorias(); track categoria.id) {
               <button type="button" [class.active]="categoriaSlug() === categoria.slug" (click)="seleccionarCategoriaPorSlug(categoria.slug)">
@@ -133,7 +133,7 @@
             <app-store-icon nombre="envio" />
             <h2>No pudimos cargar el catálogo</h2>
             <p>{{ errorCatalogo() }}</p>
-            <button type="button" class="button primary" (click)="cargarCatalogo()">Intentar de nuevo</button>
+            <button type="button" class="button primary" (click)="contenidoPrincipal.focus(); cargarCatalogo()">Intentar de nuevo</button>
           </div>
         } @else if (estadoCatalogo() === 'empty') {
           <div class="state-card">
@@ -163,7 +163,7 @@
                   @if (gallery.current(); as foto) {
                     @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, (max-width: 1180px) 44vw, 280px" [alt]="producto.nombre" width="800" height="600" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                   } @else {
-                    <app-store-art [tipo]="producto.ilustracion || 'paquete'" />
+                    <app-store-art [tipo]="producto.ilustracion || 'paquete'" role="img" aria-label="Imagen no disponible" />
                   }
                 </div><app-storefront-gallery-controls [label]="producto.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                 <div class="product-body">

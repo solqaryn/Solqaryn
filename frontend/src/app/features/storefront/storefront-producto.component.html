@@ -22,7 +22,7 @@
     <p class="container demo-note"><strong>Modo demostración:</strong> el producto y cualquier mensaje de WhatsApp son solo una vista previa; no se envían pedidos.</p>
   }
 
-  <main id="detalle-producto" class="container product-page" tabindex="-1" [attr.aria-busy]="estado() === 'loading'">
+  <main #contenidoPrincipal id="detalle-producto" class="container product-page" tabindex="-1" [attr.aria-busy]="estado() === 'loading'">
     <div class="detail-trail">
       <button type="button" class="back-button" aria-label="Volver a la pantalla anterior" (click)="volverAlOrigen()">
         <app-store-icon nombre="volver" />
@@ -52,11 +52,10 @@
     } @else if (estado() === 'error') {
       <section class="state-card" role="alert">
         <app-store-icon nombre="envio" />
-        <p class="eyebrow">NO PUDIMOS CARGAR EL PRODUCTO</p>
-        <h1>Hagamos otro intento</h1>
+        <h1>No pudimos cargar este producto</h1>
         <p>{{ error() }}</p>
         <div class="state-actions">
-          <button type="button" class="button primary" (click)="recargar()">Intentar de nuevo</button>
+          <button type="button" class="button primary" (click)="contenidoPrincipal.focus(); recargar()">Intentar de nuevo</button>
           <a class="button ghost" [href]="enlaces.productos">Volver al catálogo</a>
         </div>
       </section>
@@ -111,7 +110,7 @@
                   @for (frame of [imagenActual()]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 800)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 900px) 94vw, 620px" [alt]="detalle.nombre + (modelo?.nombre && modelo?.nombre !== 'Modelo general' ? ', ' + $safeNavigationMigration(modelo?.nombre) : '')" width="800" height="600" decoding="async" fetchpriority="high" (error)="errorImagen(frame)"> }
                 </button>
               } @else {
-                <div class="image-fallback" aria-label="Imagen del producto no disponible">
+                <div class="image-fallback" role="img" aria-label="Imagen del producto no disponible">
                   <app-store-art [tipo]="detalle.ilustracion || 'paquete'" />
                 </div>
               }
@@ -248,7 +247,7 @@
                   @if (gallery.current(); as foto) {
                     @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, 280px" [alt]="relacionado.nombre" width="600" height="450" loading="lazy" decoding="async" (error)="gallery.reject(frame)"> }
                   } @else {
-                    <app-store-art [tipo]="relacionado.ilustracion || 'paquete'" />
+                    <app-store-art [tipo]="relacionado.ilustracion || 'paquete'" role="img" aria-label="Imagen no disponible" />
                   }
                 </a><app-storefront-gallery-controls [label]="relacionado.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                 <div class="related-body">

@@ -382,7 +382,7 @@ export class StorefrontProductosComponent implements OnInit {
         this.intentarRestaurarScroll();
       },
       error: () => {
-        this.errorCatalogo.set('No pudimos cargar el catálogo. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
+        this.errorCatalogo.set('Reintenta. No se sustituyeron los datos reales por ejemplos.');
         this.cargando.set(false);
       }
     });
@@ -395,7 +395,7 @@ export class StorefrontProductosComponent implements OnInit {
     this.categorias.set([]);
     this.categoriaActiva.set('');
     const fuente: Observable<CategoriaTienda[]> = this.utilizarDatosBaseDatos()
-      ? this.servicio.obtenerCategorias().pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
+      ? this.servicio.obtenerCategorias(true).pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
       : of(crearCategoriasTiendaEjemplo());
     this.cargaCategorias = fuente.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: categorias => {

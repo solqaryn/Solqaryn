@@ -1,8 +1,8 @@
 @if (soloPortada) {
-  <a class="skip-link" [href]="destinoSaltar">{{ etiquetaSaltar }}</a>
+  <a class="skip-link" [href]="urlLocal(destinoSaltar)" (click)="saltarContenido($event)">{{ etiquetaSaltar }}</a>
   <header class="store-header">
     <div class="container header-main">
-      <a class="brand" href="#inicio" [attr.aria-label]="identidad.nombreSistema() + ', inicio'">
+      <a class="brand" [href]="urlLocal('#inicio')" [attr.aria-label]="identidad.nombreSistema() + ', inicio'">
         @if (mostrarLogo()) {
           <img [src]="identidad.logoUrl()" alt="" width="46" height="46" (error)="reportarErrorLogo(identidad.logoUrl())">
         } @else {
@@ -12,11 +12,11 @@
       </a>
     </div>
     <nav class="container store-nav" aria-label="Navegación del catálogo">
-      <a href="#catalogo">Productos</a><a href="#categorias">Categorías</a><a href="#contacto">Contacto</a>
+      <a [href]="urlLocal('#catalogo')">Productos</a><a [href]="urlLocal('#categorias')">Categorías</a><a [href]="urlLocal('#contacto')">Contacto</a>
     </nav>
   </header>
 } @else {
-<a class="skip-link" [href]="destinoSaltar">{{ etiquetaSaltar }}</a>
+<a class="skip-link" [href]="urlLocal(destinoSaltar)" (click)="saltarContenido($event)">{{ etiquetaSaltar }}</a>
 
 @if (identidad.config().encabezadoActivo) {
   <div class="utility-bar">

@@ -171,22 +171,29 @@ export class StorefrontComponent implements OnInit {
   }
 
   private mostrarBootstrap(bootstrap: TiendaBootstrapPublico): void {
-  try {
-    this.categoriasTienda.set(bootstrap.categorias.map(mapearCategoriaTienda));
-    this.destacados.set(
-      bootstrap.destacados
+    this.errorCategorias.set('');
+    this.errorDestacados.set('');
+    try {
+      if (bootstrap.errorCategorias === true) throw new Error('Categorías no disponibles');
+      this.categoriasTienda.set(bootstrap.categorias.map(mapearCategoriaTienda));
+    } catch {
+      this.categoriasTienda.set([]);
+      this.errorCategorias.set('Reintenta. No se sustituyeron los datos reales por ejemplos.');
+    } finally {
+      this.cargandoCategorias.set(false);
+    }
+    try {
+      if (bootstrap.errorDestacados === true) throw new Error('Destacados no disponibles');
+      this.destacados.set(bootstrap.destacados
         .map(mapearProductoResumen)
         .filter(producto => producto.activo && producto.destacado && Boolean(producto.slug))
-        .slice(0, 1)
-    );
-    this.cargandoCategorias.set(false);
-    this.cargandoDestacados.set(false);
-  } catch {
-    this.errorCategorias.set('El catálogo devolvió categorías con un formato no válido.');
-    this.errorDestacados.set('El catálogo devolvió destacados con un formato no válido.');
-    this.cargandoCategorias.set(false);
-    this.cargandoDestacados.set(false);
-  }
+        .slice(0, 1));
+    } catch {
+      this.destacados.set([]);
+      this.errorDestacados.set('Revisa la conexión e intenta de nuevo.');
+    } finally {
+      this.cargandoDestacados.set(false);
+    }
   }
 
   cargarCategorias(): void {
@@ -197,7 +204,7 @@ export class StorefrontComponent implements OnInit {
     this.categoriasTienda.set([]);
 
     const fuente: Observable<CategoriaTienda[]> = this.utilizarDatosBaseDatos()
-      ? this.servicio.obtenerCategorias().pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
+      ? this.servicio.obtenerCategorias(true).pipe(map(categorias => categorias.map(mapearCategoriaTienda)))
       : of(crearCategoriasTiendaEjemplo());
 
     this.cargaCategoriasActual = fuente.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -206,7 +213,7 @@ export class StorefrontComponent implements OnInit {
         this.cargandoCategorias.set(false);
       },
       error: () => {
-        this.errorCategorias.set('No pudimos cargar las categorías. Revisa la conexión e intenta de nuevo. No se sustituyeron los datos reales por ejemplos.');
+        this.errorCategorias.set('Reintenta. No se sustituyeron los datos reales por ejemplos.');
         this.cargandoCategorias.set(false);
       }
     });

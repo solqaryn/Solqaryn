@@ -64,7 +64,7 @@ for (const required of [
   'filtrarProductos',
   'this.servicio.obtenerProductos(this.pagina(), this.tamanoPagina',
   'datos.items.map(mapearProductoResumen)',
-  'this.servicio.obtenerCategorias()',
+  'this.servicio.obtenerCategorias(true)',
   'mapearCategoriaTienda',
   'StorefrontCarritoService',
   'this.carritoStore.hidratar(productos',
