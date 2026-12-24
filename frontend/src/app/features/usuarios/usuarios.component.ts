@@ -1,3 +1,5 @@
+import { DOCUMENT } from '@angular/common';
+import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
@@ -54,6 +56,7 @@ interface MutacionUsuario {
 })
 export class UsuariosComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly documento = inject(DOCUMENT);
   private readonly acciones = crearAccionesInstitucionales('Usuarios');
   readonly confirmacionPendiente = this.acciones.pendiente;
   private readonly dialog = inject(MatDialog);
@@ -107,12 +110,13 @@ export class UsuariosComponent implements OnInit {
       !this.cambiandoEstado() && this.puedeCrear() && this.puedeVerRoles() &&
       this.acciones.vigente(contexto, 'Ver') && this.acciones.vigente(contexto, 'Crear');
     if (!vigente() || this.confirmacionPendiente()) return;
+    const origen = this.documento.activeElement, superficie = origen?.closest('mat-dialog-container') ?? null;
     await this.acciones.ejecutarConfirmada('Crear',
       datosConfirmacionInstitucional('abrirAlta','Usuario','Se abrirá un formulario nuevo. Todavía no se creará ninguna cuenta.'),
-      async () => this.abrirCreacionConfirmada(contexto), vigente);
+      async () => this.abrirCreacionConfirmada(contexto, origen, superficie), vigente);
   }
 
-  private abrirCreacionConfirmada(contexto: TenantContextoVerificado | null): void {
+  private abrirCreacionConfirmada(contexto: TenantContextoVerificado | null, origen: Element | null, superficie: Element | null): void {
     if (!this.crearUsuarioModal) return;
     this.contextoEditor = contexto;
     if (this.roles().length === 0) this.cargarRoles();
@@ -122,7 +126,7 @@ export class UsuariosComponent implements OnInit {
     this.mostrarFormulario.set(true);
     const ref = this.dialog.open(this.crearUsuarioModal, modalInstitucional('l', { ariaLabel: 'Nuevo usuario' }));
     this.crearRef = ref;
-    ref.afterClosed().pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    ref.afterClosed().pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe(resultado => {
       if (this.crearRef !== ref) return;
       this.crearRef = undefined;
       this.contextoEditor = null;
@@ -131,6 +135,10 @@ export class UsuariosComponent implements OnInit {
       this.creacionIncierta.set(false);
       this.errorMessage.set(null);
       this.form.reset();
+      if (resultado !== true && origen instanceof HTMLElement)
+        restaurarFocoInstitucional(this.documento, origen, superficie, () =>
+          !this.crearRef && !this.empresasRef && !this.confirmacionPendiente() && !this.cambiandoEstado() &&
+          this.puedeCrear() && this.puedeVerRoles() && this.acciones.vigente(contexto,'Crear') && this.acciones.vigente(contexto,'Ver'));
     });
   }
 
@@ -379,12 +387,13 @@ export class UsuariosComponent implements OnInit {
     const vigente = () => this.filaVigente(usuario) && !!this.gestionEmpresasModal && !this.empresasRef &&
       !this.crearRef && !this.cambiandoEstado() && this.puedeGestionarEmpresas() && this.acciones.vigente(contexto,'AsignarRol');
     if (!vigente() || this.confirmacionPendiente()) return;
+    const origen = this.documento.activeElement, superficie = origen?.closest('mat-dialog-container') ?? null;
     await this.acciones.ejecutarConfirmada('AsignarRol',
       datosConfirmacionInstitucional('editar','Empresas y roles','Se abrirá la gestión del usuario seleccionado. Todavía no cambiará ninguna membresía.'),
-      async () => this.abrirGestionConfirmada(usuario,contexto), vigente);
+      async () => this.abrirGestionConfirmada(usuario,contexto,origen,superficie), vigente);
   }
 
-  private abrirGestionConfirmada(usuario: Usuario, contexto: TenantContextoVerificado | null): void {
+  private abrirGestionConfirmada(usuario: Usuario, contexto: TenantContextoVerificado | null, origen: Element | null, superficie: Element | null): void {
     if (!this.gestionEmpresasModal) return;
     this.contextoEmpresas = contexto;
     this.usuarioGestionado.set(usuario);
@@ -398,6 +407,9 @@ export class UsuariosComponent implements OnInit {
       this.loadingMembresias.set(false);
       this.savingMembresia.set(false);
       this.usuarioGestionado.set(null); this.membresias.set([]); this.empresaForm.reset(); this.mensajeMembresias.set(null);
+      if (origen instanceof HTMLElement) restaurarFocoInstitucional(this.documento, origen, superficie, () =>
+        !this.empresasRef && !this.crearRef && !this.confirmacionPendiente() && !this.cambiandoEstado() &&
+        this.puedeGestionarEmpresas() && this.acciones.vigente(contexto,'AsignarRol') && this.filaVigente(usuario));
     });
     this.empresaForm.reset();
     this.mensajeMembresias.set(null);

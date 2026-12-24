@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03B4 retorno de foco en editores de usuarios
+- Ensayo 51648261522: los nueve recorridos de productos, categorías y roles pasan; el primero de usuario no restaura el foco al botón Nuevo usuario luego de descartar, sin escrituras.
+- Guardar el origen antes del diálogo de decisión para alta y gestión de empresas/roles; recuperar foco después del cierre únicamente con permiso, empresa y superficie vigentes, sin interferir con nueva interacción. Reforzar la prueba de foco de gestión y añadir unidad causal. No modificar validación de acceso ni persistencia.
+
 ## 2026-12-24 — QA UX-03B4 editores específicos y alta de usuario
 - B3 aprobado: 46 unitarias, quince recorridos reales y dos ediciones con lectura independiente y cero escrituras al descartar (51647442248).
 - Apertura explícita de alta/edición de producto y gestión de variantes; detalle de solo lectura permanece directo. Descarte de producto, categoría y rol confirma con contexto, permiso, borrador y galería vigentes. Alta de usuario y apertura de gestión empresarial confirmadas; rechazo conserva datos y no crea cuentas ni cambia membresías.

@@ -478,4 +478,18 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     await c.abrirGestionEmpresas(c.usuarios().find(u=>u.id===8)!);
     expect(dialog.open).not.toHaveBeenCalled();expect(api.getEmpresas).not.toHaveBeenCalled();
   });
+
+  it('restaura al botón original de alta tras cerrar el borrador sin guardarlo',async()=>{
+    const origen=document.createElement('button'),otro=document.createElement('button');
+    document.body.append(origen,otro);origen.focus();
+    try {
+      const {ref,cerrado}=await abrirAlta();
+      otro.focus();
+      await c.cancelarCreacion();
+      expect(ref.close).toHaveBeenCalledTimes(1);
+      cerrado.next(false);cerrado.complete();
+      await new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      expect(document.activeElement).toBe(origen);expect(api.create).not.toHaveBeenCalled();
+    } finally {origen.remove();otro.remove();}
+  });
 });

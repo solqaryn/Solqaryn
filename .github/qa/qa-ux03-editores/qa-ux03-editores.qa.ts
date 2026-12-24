@@ -142,7 +142,7 @@ test('UX03-B4 producto, categoría, rol y usuario: apertura y descarte real',asy
   const panel=page.locator('.solqaryn-modal--xl').filter({has:page.getByRole('heading',{name:/^Empresas de /})});
   await abrir(gestion,panel,true);
   await panel.getByRole('button',{name:'Cerrar',exact:true}).click();
-  await expect(panel).toHaveCount(0);await expect(alerta).toHaveCount(0);expect(writes).toHaveLength(0);
+  await expect(panel).toHaveCount(0);await expect(alerta).toHaveCount(0);expect(writes).toHaveLength(0);await expect(gestion).toBeFocused();
   console.log('QA_UX03B4_MEMBRESIA=PASS');
   await page.screenshot({path:testInfo.outputPath('resultado.png')});
  }finally{await ctx.dispose();await auth.dispose();}
