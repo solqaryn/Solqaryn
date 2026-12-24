@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/qa-ux03-proveedor.yml'
       - '.github/qa/qa-ux03-proveedor/**'
+      - '.github/qa/qa-ui01-supplier-forms/qa-supplier-forms.qa.ts'
 
 permissions:
   contents: read

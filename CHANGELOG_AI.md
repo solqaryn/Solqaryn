@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-03C1 ajuste de formato del ensayo
+- La primera corrida (51650044240) se detuvo en git diff --check por una línea vacía al final del ensayo general. Quitar solamente esa línea y declarar su ruta para revalidar el flujo dirigido. Ningún cambio funcional ni de seguridad.
+
 ## 2026-12-24 — QA UX-03C1 confirmación de borradores de proveedores
 - B4 aprobado: 72 unitarias, doce descartes reales y tres ediciones, variantes/consulta y empresas/roles del usuario; foco recuperado y cero escrituras al descartar (51649137866).
 - Factura, devolución y nota de crédito de proveedor: bloquear desde antes de pedir una decisión explícita, revalidar contexto, permiso, revisión y contenido del borrador antes de realizar la petición. No generar una clave de idempotencia nueva antes de aceptar; preservar reintentos y lecturas de estado incierto. No registrar documentos ni cobros por guardar borrador.
