@@ -59,14 +59,25 @@ export class StorefrontImageRotationDirective {
       if (!eligible) return;
       let interval: number | undefined;
       const timeout = view.setTimeout(() => {
-        if (!this.rotationPaused() && this.visible() && this.documentVisible() && !this.reducedMotion() && !this.hover() && !this.focused()) this.rotationAdvance.emit();
-        interval = view.setInterval(() => { if (!this.rotationPaused() && this.visible() && this.documentVisible() && !this.reducedMotion() && !this.hover() && !this.focused()) this.rotationAdvance.emit(); }, STOREFRONT_IMAGE_DURATION_MS);
+        if (this.canAdvanceNow()) this.rotationAdvance.emit();
+        interval = view.setInterval(() => { if (this.canAdvanceNow()) this.rotationAdvance.emit(); }, STOREFRONT_IMAGE_DURATION_MS);
       }, STOREFRONT_IMAGE_DURATION_MS);
       onCleanup(() => {
         view.clearTimeout(timeout);
         if (interval !== undefined) view.clearInterval(interval);
       });
     });
+  }
+
+  private canAdvanceNow(): boolean {
+    const view = this.document.defaultView;
+    if (!view || this.rotationCount() < 2 || this.rotationPaused() || !this.visible() ||
+        this.document.hidden || this.reducedMotion() || this.hover() || this.focused()) return false;
+    // The observer can report one frame late after a resize or a scroll.
+    // Recheck the actual viewport only at a scheduled advance, not on every frame.
+    const rect = this.element.nativeElement.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 &&
+      rect.right > 0 && rect.top < view.innerHeight && rect.left < view.innerWidth;
   }
 
   pointerEnter(event: PointerEvent): void { this.hover.set(event.pointerType === 'mouse' || event.pointerType === 'pen'); }
