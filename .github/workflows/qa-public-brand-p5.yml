@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   public:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a281bd165fef2f592ec03ce3ba6d52f1b0f2db79'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -20,7 +20,7 @@ jobs:
           node-version: 24.21.0
       - run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+          test "$(git rev-parse HEAD^)" = 'a281bd165fef2f592ec03ce3ba6d52f1b0f2db79'
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - working-directory: frontend
@@ -57,7 +57,7 @@ jobs:
             frontend/test-results/brand-circle-p2
           retention-days: 14
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a281bd165fef2f592ec03ce3ba6d52f1b0f2db79'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -84,7 +84,7 @@ jobs:
           dotnet-version: 10.0.401
       - run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'd719fc6399aa7ca99b7f6d09f8dcfcb9b50cff92'
+          test "$(git rev-parse HEAD^)" = 'a281bd165fef2f592ec03ce3ba6d52f1b0f2db79'
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - working-directory: backend
