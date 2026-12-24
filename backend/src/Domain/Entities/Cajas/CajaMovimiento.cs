@@ -14,6 +14,7 @@ public class CajaMovimiento : BaseEntity
     public TipoMovimientoCaja Tipo { get; private set; }
     public decimal Monto { get; private set; }
     public string Referencia { get; private set; } = null!;
+    public string? ClaveIdempotencia { get; private set; }
     public DateTime FechaOperacion { get; private set; }
 
     public decimal ImpactoSaldo => Tipo switch
@@ -28,7 +29,7 @@ public class CajaMovimiento : BaseEntity
 
     protected CajaMovimiento() { }
 
-    public CajaMovimiento(int cajaSesionId, int usuarioId, TipoMovimientoCaja tipo, decimal monto, string referencia)
+    public CajaMovimiento(int cajaSesionId, int usuarioId, TipoMovimientoCaja tipo, decimal monto, string referencia, string? claveIdempotencia = null)
     {
         if (cajaSesionId <= 0)
             throw new ArgumentOutOfRangeException(nameof(cajaSesionId), "La sesión de caja debe estar persistida.");
@@ -46,6 +47,9 @@ public class CajaMovimiento : BaseEntity
         Tipo = tipo;
         Monto = monto;
         Referencia = referencia.Trim();
+        if (claveIdempotencia is not null && (!Guid.TryParseExact(claveIdempotencia, "D", out var clave) || clave == Guid.Empty))
+            throw new ArgumentException("Clave de idempotencia inválida.", nameof(claveIdempotencia));
+        ClaveIdempotencia = claveIdempotencia is null ? null : Guid.Parse(claveIdempotencia).ToString("D");
         FechaOperacion = DateTime.UtcNow;
     }
 }

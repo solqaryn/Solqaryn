@@ -53,6 +53,7 @@ public sealed class AbrirCajaSesionDto
 
 public sealed class RegistrarMovimientoCajaDto
 {
+    public string? ClaveIdempotencia { get; init; }
     public TipoMovimientoCaja Tipo { get; init; }
     public decimal Monto { get; init; }
     public string Referencia { get; init; } = string.Empty;

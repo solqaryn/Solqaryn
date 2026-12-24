@@ -77,6 +77,40 @@ public sealed class CajaServiceTests
     }
 
     [Fact]
+    public async Task RegistrarMovimientoAsync_replay_exacto_solo_registra_y_audita_una_vez()
+    {
+        var sesion = new CajaSesion(1, 7, 100m) { Id = 1 };
+        sesion.IniciarOperaciones();
+        var (service, repository, unitOfWork, _, auditoria, _) = CrearServicio();
+        repository.Setup(x => x.GetSesionByIdForUpdateAsync(1)).ReturnsAsync(sesion);
+        repository.Setup(x => x.UpdateSesion(sesion));
+        repository.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+        repository.Setup(x => x.GetSesionByIdAsync(1, false)).ReturnsAsync(sesion);
+        PrepararTransaccion(unitOfWork);
+        var clave = Guid.NewGuid().ToString("D");
+        var dto = new RegistrarMovimientoCajaDto { Tipo = TipoMovimientoCaja.Ingreso, Monto = 50m, Referencia = "Ingreso QA", ClaveIdempotencia = clave };
+
+        await service.RegistrarMovimientoAsync(1, dto);
+        await service.RegistrarMovimientoAsync(1, dto);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.RegistrarMovimientoAsync(1,
+            new RegistrarMovimientoCajaDto { Tipo = TipoMovimientoCaja.Ingreso, Monto = 51m, Referencia = "Ingreso QA", ClaveIdempotencia = clave }));
+        Assert.Single(sesion.Movimientos);
+        Assert.Equal(50m, sesion.TotalIngresos);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Once);
+        auditoria.Verify(x => x.RegistrarEstrictoAsync(ModuloSistema.Caja, AccionPermiso.Crear,
+            It.IsAny<string>(), 1, "CajaSesion", null, null, null, "Exito", null), Times.Once);
+    }
+
+    [Fact]
+    public async Task RegistrarMovimientoAsync_rechaza_clave_ausente_antes_de_mutar()
+    {
+        var (service, repository, _, _, _, _) = CrearServicio();
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.RegistrarMovimientoAsync(1,
+            new RegistrarMovimientoCajaDto { Tipo = TipoMovimientoCaja.Ingreso, Referencia = "QA", Monto = 1m }));
+        repository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task IniciarOperacionesAsync_no_requiere_permiso_ver_tras_mutacion()
     {
         var sesion = new CajaSesion(1, 7, 100m) { Id = 1 };
@@ -101,7 +135,7 @@ public sealed class CajaServiceTests
     {
         var sesion = new CajaSesion(1, 7, 100m) { Id = 1 };
         sesion.IniciarOperaciones();
-        var dto = new RegistrarMovimientoCajaDto { Tipo = TipoMovimientoCaja.Ingreso, Monto = 50m, Referencia = "Ingreso" };
+        var dto = new RegistrarMovimientoCajaDto { Tipo = TipoMovimientoCaja.Ingreso, Monto = 50m, Referencia = "Ingreso", ClaveIdempotencia = Guid.NewGuid().ToString("D") };
         var (service, repository, unitOfWork, _, _, permisos) = CrearServicio();
         permisos
             .Setup(x => x.VerificarPermisoAsync(ModuloSistema.Caja, AccionPermiso.Ver))
@@ -288,7 +322,8 @@ public sealed class CajaServiceTests
             {
                 Tipo = TipoMovimientoCaja.DiferenciaFaltante,
                 Monto = 5m,
-                Referencia = "No permitido durante operaciones"
+                Referencia = "No permitido durante operaciones",
+                ClaveIdempotencia = Guid.NewGuid().ToString("D")
             }));
 
         Assert.Empty(sesion.Movimientos);

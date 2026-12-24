@@ -50,7 +50,7 @@ public class CajaSesion : BaseEntity
         FechaActualizacion = DateTime.UtcNow;
     }
 
-    public CajaMovimiento RegistrarMovimiento(TipoMovimientoCaja tipo, decimal monto, string referencia)
+    public CajaMovimiento RegistrarMovimiento(TipoMovimientoCaja tipo, decimal monto, string referencia, string? claveIdempotencia = null)
     {
         if (Estado != EstadoCajaSesion.Operaciones)
             throw new InvalidOperationException("Solo se registran movimientos durante Operaciones.");
@@ -65,7 +65,7 @@ public class CajaSesion : BaseEntity
             and not TipoMovimientoCaja.DepositoBanco)
             throw new InvalidOperationException("Tipo de movimiento no soportado.");
 
-        var movimiento = new CajaMovimiento(Id, UsuarioId, tipo, monto, referencia);
+        var movimiento = new CajaMovimiento(Id, UsuarioId, tipo, monto, referencia, claveIdempotencia);
         _movimientos.Add(movimiento);
 
         switch (tipo)

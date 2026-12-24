@@ -134,7 +134,7 @@ VALUES (@usuario,{A},@rol,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
 COMMIT;""")
 lk=request("/auth/login","LOGIN",{"nombreUsuario":lector,"password":clave})["token"]
 assert [x["id"] for x in request("/cajas","LECTOR_CAJA",token=lk,tenant=A)]==[a]
-request(f"/cajas/sesiones/{s}/movimientos","LECTOR_NO_REGISTRA",{"tipo":1,"monto":10,"referencia":"No se registra"},
+request(f"/cajas/sesiones/{s}/movimientos","LECTOR_NO_REGISTRA",{"tipo":1,"monto":10,"referencia":"No se registra","claveIdempotencia":"eb70f449-540e-4d83-9a7a-7d4eba0de36a"},
     token=lk,tenant=A,codes=(403,))
 assert not c(A,f"/cajas/sesiones/{s}","SALDO_INTACTO_LECTOR")["movimientos"]
 sql(f"INSERT INTO Bancos (Codigo,Nombre,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES ('{tag}BAN','Banco interno ficticio',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));")
@@ -169,5 +169,5 @@ final=c(A,f"/cajas/sesiones/{s}/cierre","CIERRE_HTTP",{"saldoContado":100})
 assert final["saldoContado"]==100 and len(final["movimientos"])==2
 assert [x["id"] for x in c(A,f"/cajas/{a}/historial","HISTORIAL_A")]==[s]
 c(B,f"/cajas/{a}/historial","HISTORIAL_AISLADO",codes=(404,))
-c(A,f"/cajas/sesiones/{s}/movimientos","CIERRE_NO_RECIBE",{"tipo":1,"monto":1,"referencia":"No se registra"},(400,409,422))
+c(A,f"/cajas/sesiones/{s}/movimientos","CIERRE_NO_RECIBE",{"tipo":1,"monto":1,"referencia":"No se registra","claveIdempotencia":str(uuid4())},(400,409,422))
 print("QA_FN02_P5_HTTP_CAJA=PASS lista_aislada lector_403 traslado_replay saldo_100",flush=True)

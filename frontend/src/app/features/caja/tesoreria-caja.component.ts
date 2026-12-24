@@ -7,12 +7,14 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CajaAccionUi, CajaFlujoShellComponent, CajaSesionVista, CajaVista, MovimientoCajaUi,
   ArqueoCajaUi, AperturaCajaUi } from './caja-flujo-shell.component';
 
 type Api<T> = { success: boolean; data: T };
 type CuentaTraslado = {id:number;nombre:string;moneda:string};
 type SolicitudTraslado = {cajaSesionId:number;cuentaId:number;haciaBanco:boolean;monto:number;referencia:string;clave:string};
+type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdempotencia:string};
 
 
 @Component({
@@ -27,38 +29,42 @@ type SolicitudTraslado = {cajaSesionId:number;cuentaId:number;haciaBanco:boolean
   <section aria-label="Cajas de la empresa">
     <div class="controls">
       <label>Caja
-        <select aria-label="Seleccionar caja" [ngModel]="caja()?.id ?? null" [disabled]="busy()" (ngModelChange)="seleccionar($event)">
+        <select aria-label="Seleccionar caja" [ngModel]="caja()?.id ?? null" [disabled]="busy() || confirmando()" (ngModelChange)="seleccionar($event)">
           <option [ngValue]="null">Seleccionar caja</option>
           @for (item of cajas(); track item.id) { <option [ngValue]="item.id">{{item.nombre}}</option> }
         </select>
       </label>
       @if (ver() && crear()) {
         <label>Nueva caja <input maxlength="150" [(ngModel)]="nombre" placeholder="Nombre de la caja"></label>
-        <button type="button" [disabled]="busy() || !nombre.trim()" (click)="crearCaja()">Crear caja</button>
+        <button type="button" [disabled]="busy() || confirmando() || !nombre.trim() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro()" (click)="crearCaja()">Crear caja</button>
       }
       @if (caja(); as c) {
         @if (actualizar()) {
-          <button type="button" [disabled]="busy() || !!sesion() && sesion()?.estado !== 4"
+          <button type="button" [disabled]="busy() || confirmando() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro() || (!!sesion() && sesion()?.estado !== 4)"
             (click)="cambiarEstado(c)">{{c.estado === 2 ? 'Desactivar caja' : 'Activar caja'}}</button>
         }
       }
-      <button type="button" [disabled]="busy() || !ver()" (click)="cargar()">Actualizar cajas</button>
+      <button type="button" [disabled]="busy() || confirmando() || !ver()" (click)="cargar()">Actualizar cajas</button>
     </div>
     @if (error()) { <p role="alert">{{error()}}</p> }
     @if (aviso()) { <p role="status">{{aviso()}}</p> }
     @if (caja()) {
-      <app-caja-flujo-shell [caja]="caja()" [sesion]="sesion()" [puedeOperar]="ver() && !busy()"
+      <app-caja-flujo-shell [caja]="caja()" [sesion]="sesion()" [puedeOperar]="ver() && !busy() && !confirmando() && !movimientoPendiente() && movimientoSeguro() && !trasladoPendiente()"
         [permisoCrear]="crear()" [permisoActualizar]="actualizar()" [permisoCerrar]="cerrar()"
         (aperturaSolicitada)="abrir($event)" (movimientoSolicitado)="registrar($event)"
         (arqueoSolicitado)="cerrarSesion($event)" (accion)="cambiarPaso($event)" />
+      @if (movimientoPendiente()) {
+        <p role="status">Existe un movimiento de caja pendiente de confirmar. Recupera el resultado mediante su misma solicitud.</p>
+        <button type="button" [disabled]="busy() || confirmando() || !crear() || !movimientoSeguro()" (click)="reintentarMovimiento()">Reintentar movimiento pendiente</button>
+      }
       <details (toggle)="historialAbierto($event)">
         <summary>Historial de la caja</summary>
         @if (historial().length === 0) { <p>No hay sesiones cargadas para esta caja.</p> }
         @for (h of historial(); track h.id) {
-          <button type="button" [disabled]="busy()" (click)="leerSesion(h.id)">Turno {{h.id}} · {{etiquetaSesion(h.estado)}}</button>
+          <button type="button" [disabled]="busy() || confirmando()" (click)="leerSesion(h.id)">Turno {{h.id}} · {{etiquetaSesion(h.estado)}}</button>
         }
         @if (hayMas()) {
-          <button type="button" [disabled]="busy()" (click)="cargarHistorial(false)">Ver sesiones anteriores</button>
+          <button type="button" [disabled]="busy() || confirmando()" (click)="cargarHistorial(false)">Ver sesiones anteriores</button>
         }
       </details>
       @if (puedeTrasladar() && sesion()?.estado === 2) {
@@ -66,27 +72,27 @@ type SolicitudTraslado = {cajaSesionId:number;cuentaId:number;haciaBanco:boolean
           <summary>Traslado entre caja y banco</summary>
           <div class="controls">
             <label>Sentido
-              <select [ngModel]="haciaBanco" (ngModelChange)="haciaBanco=$event" [disabled]="busy() || trasladoPendiente() !== null">
+              <select [ngModel]="haciaBanco" (ngModelChange)="haciaBanco=$event" [disabled]="busy() || confirmando() || trasladoPendiente() !== null">
                 <option [ngValue]="true">De caja a banco</option>
                 <option [ngValue]="false">De banco a caja</option>
               </select>
             </label>
             <label>Cuenta
-              <select aria-label="Cuenta para traslado" [(ngModel)]="cuentaBanco" [disabled]="busy() || trasladoPendiente() !== null">
+              <select aria-label="Cuenta para traslado" [(ngModel)]="cuentaBanco" [disabled]="busy() || confirmando() || trasladoPendiente() !== null">
                 <option [ngValue]="null">Seleccionar cuenta</option>
                 @for (c of cuentasBanco(); track c.id) { <option [ngValue]="c.id">{{c.nombre}} ({{c.moneda}})</option> }
               </select>
             </label>
             @if (!busy() && cuentasBanco().length === 0) { <p role="status">No hay cuentas activas para el traslado.</p> }
-            <label>Importe <input type="number" min=".01" step=".01" [(ngModel)]="montoTraslado" [disabled]="busy() || trasladoPendiente() !== null"></label>
-            <label>Referencia <input maxlength="100" [(ngModel)]="refTraslado" [disabled]="busy() || trasladoPendiente() !== null"></label>
-            <button type="button" [disabled]="busy() || !trasladoPendiente() && (!cuentaBanco || !montoTraslado || !refTraslado.trim())"
+            <label>Importe <input type="number" min=".01" step=".01" [(ngModel)]="montoTraslado" [disabled]="busy() || confirmando() || trasladoPendiente() !== null"></label>
+            <label>Referencia <input maxlength="100" [(ngModel)]="refTraslado" [disabled]="busy() || confirmando() || trasladoPendiente() !== null"></label>
+            <button type="button" [disabled]="busy() || confirmando() || !trasladoPendiente() && (!cuentaBanco || !montoTraslado || !refTraslado.trim())"
               (click)="trasladar()">{{trasladoPendiente() ? 'Reintentar el mismo traslado' : 'Registrar traslado'}}</button>
           </div>
         </details>
       }
       @if (sesion()?.estado === 4) {
-        <button type="button" [disabled]="busy()" (click)="seleccionar(caja()?.id ?? null)">Volver a sesión activa</button>
+        <button type="button" [disabled]="busy() || confirmando()" (click)="seleccionar(caja()?.id ?? null)">Volver a sesión activa</button>
       }
     } @else if (!busy() && cajas().length === 0 && !error()) {
       <p role="status">No hay cajas disponibles para esta empresa.</p>
@@ -98,6 +104,7 @@ export class TesoreriaCajaComponent {
   private readonly permisos=inject(PermisosRuntimeService);
   private readonly tenant=inject(TenantContextService);
   private readonly destroy=inject(DestroyRef);
+  private readonly alerts=inject(AppAlertService);
   private readonly api=`${environment.apiUrl}/cajas`;
   readonly cajas=signal<CajaVista[]>([]);
   readonly historial=signal<CajaSesionVista[]>([]);
@@ -115,6 +122,9 @@ export class TesoreriaCajaComponent {
   readonly error=signal('');
   readonly aviso=signal('');
   readonly busy=signal(false);
+  readonly confirmando=signal(false);
+  readonly movimientoPendiente=signal<SolicitudMovimientoCaja|null>(null);
+  readonly movimientoSeguro=signal(true);
   readonly ver=computed(()=>this.permisos.puede('Caja','Ver') && this.tenant.contextoVerificado()!==null);
   readonly crear=computed(()=>this.permisos.puede('Caja','Crear'));
   readonly actualizar=computed(()=>this.permisos.puede('Caja','Actualizar'));
@@ -128,7 +138,7 @@ export class TesoreriaCajaComponent {
       this.turno++; this.busy.set(false);
       this.cajas.set([]); this.caja.set(null); this.sesion.set(null);
       this.error.set('');this.aviso.set('');this.nombre='';
-      this.historial.set([]);this.hayMas.set(false);this.cuentasBanco.set([]);this.trasladoPendiente.set(null);
+      this.historial.set([]);this.hayMas.set(false);this.cuentasBanco.set([]);this.trasladoPendiente.set(null);this.movimientoPendiente.set(null);this.movimientoSeguro.set(true);
       this.cuentaBanco=null;this.montoTraslado=null;this.refTraslado='';
       if(contexto && autorizado) untracked(()=>this.cargar());
     });
@@ -147,38 +157,113 @@ export class TesoreriaCajaComponent {
     this.caja.set(caja);this.mostrarTurno(null);this.historial.set([]);this.hayMas.set(false);
     if(caja) this.ejecutar(this.http.get<Api<CajaSesionVista|null>>(`${this.api}/${caja.id}/sesiones/activa`),s=>this.mostrarTurno(s));
   }
-  crearCaja(): void {
-    if(!this.crear()||!this.nombre.trim()) return;
-    this.ejecutar(this.http.post<Api<CajaVista>>(this.api,{nombre:this.nombre.trim()}),c=>{
-      this.cajas.set([...this.cajas(),c]);this.nombre='';this.seleccionar(c.id);
-    },'Caja creada.');
+  private async confirmarCaja(titulo:string,mensaje:string,detalle:string,validar:()=>boolean,ejecutar:()=>void):Promise<void>{
+    const ctx=this.tenant.contextoVerificado(),caja=this.caja(),sesion=this.sesion(),turno=this.turno;
+    if(!ctx||!this.ver()||this.busy()||this.confirmando()||!validar())return;
+    this.confirmando.set(true);
+    let aceptado=false;
+    try{aceptado=await this.alerts.confirmar({titulo,mensaje,detalle,confirmarTexto:'Confirmar',cancelarTexto:'Volver'});}
+    catch{aceptado=false;}
+    finally{this.confirmando.set(false);}
+    if(aceptado!==true||this.destroy.destroyed||ctx!==this.tenant.contextoVerificado()||
+      caja!==this.caja()||sesion!==this.sesion()||turno!==this.turno||!this.ver()||this.busy()||!validar())return;
+    ejecutar();
   }
-  cambiarEstado(c: CajaVista): void {
-    if(!this.actualizar()||c.id!==this.caja()?.id) return;
+  private dinero(valor:number,positivo:boolean):boolean{
+    return Number.isFinite(valor)&&(positivo?valor>0:valor>=0)&&Math.abs(valor*10000-Math.round(valor*10000))<0.000001;
+  }
+  private sinPendientes():boolean{
+    return this.movimientoSeguro()&&!this.movimientoPendiente()&&!this.trasladoPendiente();
+  }
+  async crearCaja():Promise<void>{
+    const nombre=this.nombre.trim(),valido=()=>this.crear()&&this.sinPendientes()&&nombre.length>0&&nombre.length<=150&&this.nombre.trim()===nombre;
+    await this.confirmarCaja('Confirmar creación de caja',nombre,'Se creará una caja de la empresa.',valido,()=>{
+      this.ejecutar(this.http.post<Api<CajaVista>>(this.api,{nombre}),c=>{
+        this.cajas.set([...this.cajas(),c]);this.nombre='';this.seleccionar(c.id);
+      },'Caja creada.');
+    });
+  }
+  async cambiarEstado(c:CajaVista):Promise<void>{
     const accion=c.estado===2?'desactivar':'activar';
-    this.ejecutar(this.http.post<Api<CajaVista>>(`${this.api}/${c.id}/${accion}`,{}),r=>{
-      this.cajas.set(this.cajas().map(x=>x.id===r.id?r:x)); this.seleccionar(r.id);
-    },'Estado de la caja actualizado.');
+    const valido=()=>this.actualizar()&&this.sinPendientes()&&c===this.caja()&&(!this.sesion()||this.sesion()?.estado===4);
+    await this.confirmarCaja(accion==='activar'?'Confirmar activación de caja':'Confirmar desactivación de caja',c.nombre,
+      'Se actualizará el estado de esta caja.',valido,()=>{
+        this.ejecutar(this.http.post<Api<CajaVista>>(`${this.api}/${c.id}/${accion}`,{}),r=>{
+          this.cajas.set(this.cajas().map(x=>x.id===r.id?r:x));this.seleccionar(r.id);
+        },'Estado de la caja actualizado.');
+      });
   }
-  abrir(d:AperturaCajaUi): void {
-    const c=this.caja(); if(!c||!this.crear()||c.estado!==2||this.sesion()) return;
-    this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/${c.id}/sesiones`,d),s=>this.sesion.set(s),'Sesión abierta.');
+  async abrir(d:AperturaCajaUi):Promise<void>{
+    const c=this.caja();if(!c)return;
+    const dto={fondoInicial:d.fondoInicial};
+    const valido=()=>c===this.caja()&&this.crear()&&this.sinPendientes()&&c.estado===2&&!this.sesion()&&this.dinero(dto.fondoInicial,false)&&dto.fondoInicial===d.fondoInicial;
+    await this.confirmarCaja('Confirmar apertura de sesión',c.nombre,'Fondo inicial: '+dto.fondoInicial.toString(),valido,()=>{
+      this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/${c.id}/sesiones`,dto),s=>this.mostrarTurno(s),'Sesión abierta.');
+    });
   }
-  registrar(d:MovimientoCajaUi): void {
-    if(!this.crear()||this.sesion()?.estado!==2||![1,2].includes(d.tipo)||!d.referencia) return;
-    this.accionSesion('movimientos',d,'Movimiento registrado.');
+  async registrar(d:MovimientoCajaUi):Promise<void>{
+    const sesion=this.sesion(),ctx=this.tenant.contextoVerificado();
+    if(!sesion||!ctx||sesion.estado!==2||!this.sinPendientes())return;
+    const copia={tipo:d.tipo,monto:d.monto,referencia:d.referencia.trim()};
+    const valido=()=>this.crear()&&this.sinPendientes()&&this.sesion()===sesion&&sesion.estado===2&&
+      [1,2].includes(copia.tipo)&&this.dinero(copia.monto,true)&&!!copia.referencia&&
+      copia.tipo===d.tipo&&copia.monto===d.monto&&copia.referencia===d.referencia.trim();
+    await this.confirmarCaja('Confirmar movimiento de caja',this.caja()?.nombre??'Caja seleccionada',
+      (copia.tipo===1?'Ingreso: ':'Retiro: ')+copia.monto.toString()+'. Referencia ingresada.',valido,()=>{
+      this.enviarMovimiento({...copia,cajaSesionId:sesion.id,claveIdempotencia:globalThis.crypto.randomUUID()},null);
+    });
   }
-  cambiarPaso(a:CajaAccionUi): void {
-    if(!this.actualizar()) return;
-    if(a==='INICIAR_OPERACIONES'&&this.sesion()?.estado===1) this.accionSesion('operaciones',{},'Operaciones iniciadas.');
-    if(a==='INICIAR_ARQUEO'&&this.sesion()?.estado===2) this.accionSesion('arqueo',{},'Arqueo iniciado.');
+  async reintentarMovimiento():Promise<void>{
+    const pendiente=this.movimientoPendiente(),s=this.sesion();
+    if(!pendiente||!s||pendiente.cajaSesionId!==s.id)return;
+    const valido=()=>this.crear()&&this.movimientoSeguro()&&this.movimientoPendiente()===pendiente&&this.sesion()===s;
+    await this.confirmarCaja('Confirmar recuperación de movimiento',this.caja()?.nombre??'Caja seleccionada',
+      'Se recuperará la misma solicitud por '+pendiente.monto.toString()+' sin duplicar el movimiento.',valido,()=>{
+      this.enviarMovimiento(pendiente,pendiente.claveIdempotencia);
+    });
   }
-  cerrarSesion(d:ArqueoCajaUi): void {
-    if(!this.cerrar()||this.sesion()?.estado!==3) return;
-    if(this.sesion()?.saldoEsperado!==d.saldoContado&&!d.observacionesArqueo.trim()){
-      this.error.set('Indica el motivo del faltante o sobrante antes de cerrar.');return;
-    }
-    this.accionSesion('cierre',{saldoContado:d.saldoContado,observaciones:d.observacionesArqueo},'Sesión cerrada.');
+  private claveMovimiento(empresa:number,sesion:number):string{
+    return `solqaryn.caja-movimiento.v1:${empresa}:${sesion}`;
+  }
+  private enviarMovimiento(dto:SolicitudMovimientoCaja,claveAnterior:string|null):void{
+    const ctx=this.tenant.contextoVerificado(),s=this.sesion();
+    if(!ctx||!s||s.id!==dto.cajaSesionId||!this.crear()||!this.movimientoSeguro())return;
+    const key=this.claveMovimiento(ctx.empresaId,s.id);
+    try{
+      const previo=sessionStorage.getItem(key);
+      if(claveAnterior===null&&previo!==null)return;
+      if(claveAnterior!==null&&(!previo||JSON.parse(previo).claveIdempotencia!==claveAnterior||previo!==JSON.stringify(dto)))return;
+      sessionStorage.setItem(key,JSON.stringify(dto));
+      this.movimientoPendiente.set(dto);
+    }catch{this.movimientoSeguro.set(false);this.error.set('No se pudo conservar la solicitud. No se envió el movimiento.');return;}
+    this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/sesiones/${s.id}/movimientos`,
+      {tipo:dto.tipo,monto:dto.monto,referencia:dto.referencia,claveIdempotencia:dto.claveIdempotencia}),r=>{
+      if(r.id!==s.id||r.cajaId!==s.cajaId){this.error.set('No se pudo comprobar el resultado del movimiento.');return;}
+      try{if(sessionStorage.getItem(key)===JSON.stringify(dto))sessionStorage.removeItem(key);}
+      catch{this.movimientoSeguro.set(false);}
+      this.mostrarTurno(r);
+    },'Movimiento registrado.');
+  }
+  async cambiarPaso(a:CajaAccionUi):Promise<void>{
+    const s=this.sesion();if(!s)return;
+    const iniciar=a==='INICIAR_OPERACIONES',arqueo=a==='INICIAR_ARQUEO';
+    const valido=()=>this.actualizar()&&this.sinPendientes()&&this.sesion()===s&&
+      (iniciar&&s.estado===1||arqueo&&s.estado===2);
+    if(!iniciar&&!arqueo)return;
+    await this.confirmarCaja(iniciar?'Confirmar inicio de operaciones':'Confirmar inicio de arqueo',
+      this.caja()?.nombre??'Caja seleccionada',iniciar?'Se habilitarán los movimientos de esta sesión.':'Se cerrará la etapa de operaciones para realizar el arqueo.',valido,
+      ()=>this.accionSesion(iniciar?'operaciones':'arqueo',{},iniciar?'Operaciones iniciadas.':'Arqueo iniciado.'));
+  }
+  async cerrarSesion(d:ArqueoCajaUi):Promise<void>{
+    const s=this.sesion();if(!s||!this.cerrar()||s.estado!==3)return;
+    const dto={saldoContado:d.saldoContado,observaciones:d.observacionesArqueo.trim()};
+    if(s.saldoEsperado!==dto.saldoContado&&!dto.observaciones){this.error.set('Indica el motivo del faltante o sobrante antes de cerrar.');return;}
+    const valido=()=>this.cerrar()&&this.sinPendientes()&&this.sesion()===s&&s.estado===3&&this.dinero(dto.saldoContado,false)&&
+      dto.saldoContado===d.saldoContado&&dto.observaciones===d.observacionesArqueo.trim()&&
+      (s.saldoEsperado===dto.saldoContado||!!dto.observaciones);
+    await this.confirmarCaja('Confirmar cierre de sesión',this.caja()?.nombre??'Caja seleccionada',
+      'Saldo contado: '+dto.saldoContado.toString()+'. Se cerrará definitivamente esta sesión de caja.',valido,
+      ()=>this.accionSesion('cierre',dto,'Sesión cerrada.'));
   }
   etiquetaSesion(estado:number):string{
     return ['','Apertura','Operaciones','Arqueo','Cerrada'][estado]||'Estado no disponible';
@@ -207,6 +292,22 @@ export class TesoreriaCajaComponent {
     const anterior=this.sesion()?.id;
     this.sesion.set(s);
     this.trasladoPendiente.set(null);
+    this.movimientoPendiente.set(null);this.movimientoSeguro.set(true);
+    const contexto=this.tenant.contextoVerificado();
+    if(contexto&&s){
+      try{
+        const raw=sessionStorage.getItem(this.claveMovimiento(contexto.empresaId,s.id));
+        if(raw){
+          const dto=JSON.parse(raw) as SolicitudMovimientoCaja;
+          if(dto.cajaSesionId!==s.id||![1,2].includes(dto.tipo)||!this.dinero(dto.monto,true)||
+             typeof dto.referencia!=='string'||!dto.referencia.trim()||
+             typeof dto.claveIdempotencia!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dto.claveIdempotencia)){
+            this.movimientoSeguro.set(false);this.error.set('La solicitud pendiente no coincide con esta sesión.');return;
+          }
+          this.movimientoPendiente.set(dto);
+        }
+      }catch{this.movimientoSeguro.set(false);this.error.set('No se pudo recuperar la solicitud de movimiento.');}
+    }
     if(anterior!==s?.id){
       this.cuentaBanco=null;this.montoTraslado=null;this.refTraslado='';
     }
@@ -224,30 +325,41 @@ export class TesoreriaCajaComponent {
       this.haciaBanco=dto.haciaBanco;this.montoTraslado=dto.monto;this.refTraslado=dto.referencia;
     }catch{this.error.set('No se pudo recuperar la misma solicitud de traslado.');}
   }
-  trasladar():void{
-    const s=this.sesion(),ctx=this.tenant.contextoVerificado();
-    if(!s||s.estado!==2||!ctx||!this.puedeTrasladar()||this.busy())return;
-    const key=`qa-tesoreria-traslado:${ctx.empresaId}:${s.id}`;
-    let dto:SolicitudTraslado|null=this.trasladoPendiente();
+  async trasladar():Promise<void>{
+    const sesion=this.sesion(),ctx=this.tenant.contextoVerificado();
+    if(!sesion||sesion.estado!==2||!ctx||!this.puedeTrasladar()||this.busy()||this.confirmando()||this.movimientoPendiente()||!this.movimientoSeguro())return;
+    const key=`qa-tesoreria-traslado:${ctx.empresaId}:${sesion.id}`;
+    let anterior:string|null,dto:SolicitudTraslado|null=this.trasladoPendiente();
     try{
-      const anterior=sessionStorage.getItem(key);
+      anterior=sessionStorage.getItem(key);
       if(!dto&&anterior)dto=JSON.parse(anterior) as SolicitudTraslado;
-      if(!dto){
-        if(!this.cuentaBanco||!this.cuentasBanco().some(x=>x.id===this.cuentaBanco)||!this.montoTraslado||
-          this.montoTraslado<=0||!this.refTraslado.trim())return;
-        dto={cajaSesionId:s.id,cuentaId:this.cuentaBanco,haciaBanco:this.haciaBanco,monto:this.montoTraslado,referencia:this.refTraslado.trim(),
-          clave:globalThis.crypto.randomUUID()};
-        sessionStorage.setItem(key,JSON.stringify(dto));
-      }
     }catch{this.error.set('No se pudo recuperar la misma solicitud de traslado.');return;}
-    if(dto.cajaSesionId!==s.id)return;
-    this.trasladoPendiente.set(dto);
-    this.ejecutar(this.http.post<{movimientoBancarioId:number}>(`${environment.apiUrl}/operaciones-bancarias/traslados-caja`,dto)
-      .pipe(map(data=>({success:Number.isSafeInteger(data.movimientoBancarioId)&&data.movimientoBancarioId>0,data}))),()=>{
-        try{sessionStorage.removeItem(key);}catch{/* El reintento exacto es seguro en el servidor. */}
-        this.trasladoPendiente.set(null);this.montoTraslado=null;this.refTraslado='';
-        this.ejecutar(this.http.get<Api<CajaSesionVista>>(`${this.api}/sesiones/${s.id}`),x=>this.sesion.set(x));
-      },'Traslado confirmado.');
+    const pendiente=dto;
+    const datos=pendiente??{cajaSesionId:sesion.id,cuentaId:this.cuentaBanco??0,haciaBanco:this.haciaBanco,
+      monto:this.montoTraslado??0,referencia:this.refTraslado.trim(),clave:''};
+    if(datos.cajaSesionId!==sesion.id||!Number.isSafeInteger(datos.cuentaId)||datos.cuentaId<1||
+      !this.dinero(datos.monto,true)||typeof datos.haciaBanco!=='boolean'||typeof datos.referencia!=='string'||!datos.referencia.trim()||
+      (!pendiente&&!this.cuentasBanco().some(x=>x.id===datos.cuentaId))||
+      (pendiente!==null&&(typeof pendiente.clave!=='string'||!pendiente.clave)))return;
+    const valido=()=>this.puedeTrasladar()&&this.sesion()===sesion&&sesion.estado===2&&!this.movimientoPendiente()&&this.movimientoSeguro()&&
+      (pendiente?this.trasladoPendiente()===pendiente||this.trasladoPendiente()===null:
+      this.cuentaBanco===datos.cuentaId&&this.haciaBanco===datos.haciaBanco&&this.montoTraslado===datos.monto&&this.refTraslado.trim()===datos.referencia&&this.cuentasBanco().some(x=>x.id===datos.cuentaId));
+    await this.confirmarCaja(pendiente?'Confirmar recuperación de traslado':'Confirmar traslado entre caja y banco',
+      this.caja()?.nombre??'Caja seleccionada',
+      (datos.haciaBanco?'De caja a banco: ':'De banco a caja: ')+datos.monto.toString()+'. Cuenta '+(this.cuentasBanco().find(x=>x.id===datos.cuentaId)?.nombre??'seleccionada')+'.',valido,()=>{
+      const solicitud={...datos,clave:pendiente?.clave??globalThis.crypto.randomUUID()};
+      try{
+        if(sessionStorage.getItem(key)!==anterior)return;
+        sessionStorage.setItem(key,JSON.stringify(solicitud));
+      }catch{this.error.set('No se conservó la solicitud. No se envió el traslado.');return;}
+      this.trasladoPendiente.set(solicitud);
+      this.ejecutar(this.http.post<{movimientoBancarioId:number}>(`${environment.apiUrl}/operaciones-bancarias/traslados-caja`,solicitud)
+        .pipe(map(data=>({success:Number.isSafeInteger(data.movimientoBancarioId)&&data.movimientoBancarioId>0,data}))),()=>{
+          try{sessionStorage.removeItem(key);}catch{/* El reintento exacto es seguro en el servidor. */}
+          this.trasladoPendiente.set(null);this.montoTraslado=null;this.refTraslado='';
+          this.ejecutar(this.http.get<Api<CajaSesionVista>>(`${this.api}/sesiones/${sesion.id}`),x=>this.sesion.set(x));
+        },'Traslado confirmado.');
+    });
   }
 
   private accionSesion(ruta:string,datos:object,aviso:string):void {

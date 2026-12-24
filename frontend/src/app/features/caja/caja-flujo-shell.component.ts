@@ -131,7 +131,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
             </div>
             <mat-form-field appearance="outline">
               <mat-label>Fondo inicial</mat-label>
-              <input matInput type="number" name="fondoInicial" [(ngModel)]="fondoInicial" min="0" step="0.01" required autocomplete="off">
+              <input matInput type="number" name="fondoInicial" [disabled]="!crearHabilitado" [(ngModel)]="fondoInicial" min="0" step="0.01" required autocomplete="off">
               <span matTextPrefix>L&nbsp;</span>
             </mat-form-field>
             <div class="form-actions">
@@ -172,7 +172,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
               <div class="form-grid">
                 <mat-form-field appearance="outline">
                   <mat-label>Tipo de movimiento</mat-label>
-                  <mat-select name="tipoMovimientoSeleccionado" [(ngModel)]="tipoMovimientoSeleccionado" required>
+                  <mat-select name="tipoMovimientoSeleccionado" [disabled]="!crearHabilitado" [(ngModel)]="tipoMovimientoSeleccionado" required>
                     @for (tipo of tiposMovimiento.slice(0, 2); track tipo) {
                       <mat-option [value]="tipo.id">{{ tipo.label }}</mat-option>
                     }
@@ -180,12 +180,12 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                 </mat-form-field>
                 <mat-form-field appearance="outline">
                   <mat-label>Monto</mat-label>
-                  <input matInput type="number" name="montoMovimiento" [(ngModel)]="montoMovimiento" min="0.01" step="0.01" required autocomplete="off">
+                  <input matInput type="number" name="montoMovimiento" [disabled]="!crearHabilitado" [(ngModel)]="montoMovimiento" min="0.01" step="0.01" required autocomplete="off">
                   <span matTextPrefix>L&nbsp;</span>
                 </mat-form-field>
                 <mat-form-field appearance="outline" class="wide-field">
                   <mat-label>Referencia</mat-label>
-                  <input matInput name="referenciaMovimiento" [(ngModel)]="referenciaMovimiento" maxlength="160" autocomplete="off">
+                  <input matInput name="referenciaMovimiento" [disabled]="!crearHabilitado" [(ngModel)]="referenciaMovimiento" maxlength="160" autocomplete="off">
                 </mat-form-field>
               </div>
               <div class="form-actions">
@@ -202,12 +202,12 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
               <div class="form-grid">
                 <mat-form-field appearance="outline">
                   <mat-label>Saldo contado</mat-label>
-                  <input matInput type="number" name="saldoContado" [(ngModel)]="saldoContado" min="0" step="0.01" required autocomplete="off">
+                  <input matInput type="number" name="saldoContado" [disabled]="!cerrarHabilitado" [(ngModel)]="saldoContado" min="0" step="0.01" required autocomplete="off">
                   <span matTextPrefix>L&nbsp;</span>
                 </mat-form-field>
                 <mat-form-field appearance="outline" class="wide-field">
                   <mat-label>Observaciones de arqueo</mat-label>
-                  <textarea matInput name="observacionesArqueo" [(ngModel)]="observacionesArqueo" maxlength="500" rows="3"></textarea>
+                  <textarea matInput name="observacionesArqueo" [disabled]="!cerrarHabilitado" [(ngModel)]="observacionesArqueo" maxlength="500" rows="3"></textarea>
                 </mat-form-field>
               </div>
               <div class="form-actions">

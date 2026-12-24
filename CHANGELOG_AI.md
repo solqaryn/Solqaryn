@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-04B candidato caja y movimiento manual idempotente
+- UX04A 51683519712 SUCCESS: 17 unitarias y Chromium real/API/MySQL aislado 1/1; rechazo sin marcador, cobro único, recuperación tras pérdida. No repetir el ensayo dirigido.
+- Caja: confirmación antes de crear, activar/desactivar, abrir sesión, iniciar operaciones, registrar movimiento, iniciar arqueo, cerrar y trasladar. Validar contexto/identidad/saldo/permiso, bloquear solicitudes concurrentes; crear marcador sólo al aceptar y recuperar misma clave. No exponer referencias sensibles en diálogo.
+- Hallazgo: movimiento manual no poseía identidad persistida. Columna nullable de clave en CajaMovimientos para preservar histórico y movimientos automáticos; único índice por sesión, nuevo movimiento manual requiere UUID, bloqueo existente del agregado, replay exacto sin segundo asiento/auditoría, payload diferente rechazado. Migración Oracle candidata 20261224233000 únicamente en runner descartable hasta ensayo/respaldo/autorización QA. Rollback aplicativo conserva columna e índice si hay claves persistidas; no deshacer DDL de claves en uso. Sin cambios de base activa, Aiven, producción, banco externo o servicios.
+- Ensayos unitarios de servicio y de flujo y recorrido Chromium/real MySQL del ciclo de caja, rechazo, cambio de estado, recuperación perdida, traslado y cierre. Candidato no certificado todavía.
+
 ## 2026-12-24 — QA UX-04A cobro interno confirmado
 - UX03 cerrado, matriz 13/83. UX04 inicia por el cobro interno: solicitar decisión explícita antes de persistir el marcador de idempotencia de sesión o iniciar el HTTP. Capturar factura/empresa/contexto/método y payload exacto; revalidar permiso, saldo, destino y estado del formulario tras aceptar, impedir doble diálogo; mantener recuperación y contrato servidor sin cambios.
 - Pruebas unitarias de rechazo, concurrencia, cambio de destino/identidad/permiso/importe y respuesta perdida. Ensayo dirigido Chromium API/MySQL descartable: rechazo cero solicitud y marcador, recarga, aceptación y pérdida inducida de respuesta después de cobro real en copia, recuperación única sin duplicación. No realizar cobros externos ni despliegue. Pendiente validación.

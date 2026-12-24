@@ -229,12 +229,25 @@ public sealed class CajaService : ICajaService
         ArgumentNullException.ThrowIfNull(dto);
         RequerirUsuarioId();
         await AutorizarAsync(AccionPermiso.Crear);
+        if (!Guid.TryParseExact(dto.ClaveIdempotencia, "D", out var idempotencia) || idempotencia == Guid.Empty)
+            throw new BusinessRuleException("El movimiento de caja requiere una clave de idempotencia válida.");
+        if (dto.Monto <= 0 || decimal.Round(dto.Monto, 4) != dto.Monto)
+            throw new BusinessRuleException("El importe del movimiento debe ser positivo y compatible con la precisión almacenada.");
+        var clave = idempotencia.ToString("D");
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var sesion = await ObtenerSesionParaActualizarAsync(sesionId);
+            var previo = sesion.Movimientos.SingleOrDefault(m => m.ClaveIdempotencia == clave);
+            if (previo is not null)
+            {
+                if (previo.Tipo != dto.Tipo || previo.Monto != dto.Monto ||
+                    !string.Equals(previo.Referencia, dto.Referencia?.Trim(), StringComparison.Ordinal))
+                    throw new BusinessRuleException("La clave de movimiento ya corresponde a otros datos.");
+                return;
+            }
             try
             {
-                sesion.RegistrarMovimiento(dto.Tipo, dto.Monto, dto.Referencia);
+                sesion.RegistrarMovimiento(dto.Tipo, dto.Monto, dto.Referencia, clave);
             }
             catch (Exception ex) when (ex is ArgumentException or ArgumentOutOfRangeException or InvalidOperationException)
             {
