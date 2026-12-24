@@ -1,0 +1,12 @@
+name: QA - Vitrina P5 barridos responsive
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-public-brand-p5-sweep.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sweep:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2eeab7de7b335fce2f390c7d2d97d1e654318f92'
+    uses: ./.github/workflows/qa-responsive-audit.yml
