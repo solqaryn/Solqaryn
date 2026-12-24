@@ -37,15 +37,16 @@ public static class QaAccountingOwnershipV11
             new("ConfiguracionesContables", new[] { "EmpresaId", "CuentaHaberId" }, "CuentasContables", new[] { "EmpresaId", "Id" }, "IX_QAC11_05", "FK_QAC11_05", false),
         };
 
-    private static string Quote(string identifier) => "`" + identifier + "`";
-    private static string Columns(IEnumerable<string> columns) => string.Join(", ", columns.Select(Quote));
+    internal static QaFreshOwnershipScopeSql FreshScopeSql { get; } = QaFreshOwnershipScopeSql.Create(
+        NaturalKeys.Select(key => (key.Table, key.Index, (IEnumerable<string>)key.Columns)),
+        Tables.Select(table => table.Table));
 
     public static async Task InstallFreshPhysicalAsync(AppDbContext db, CancellationToken ct = default)
     {
         // This path is exclusively for an empty EnsureCreated schema, never repair of LIVE.
         foreach (var table in Tables)
         {
-            if (await db.Database.SqlQueryRaw<long>($"SELECT COUNT(*) AS Value FROM {Quote(table.Table)}").SingleAsync(ct) != 0)
+            if (await db.Database.SqlQueryRaw<long>(FreshScopeSql.CountRowsForTable(table.Table)).SingleAsync(ct) != 0)
                 throw new InvalidOperationException("Fresh accounting bootstrap requires empty tables.");
         }
         foreach (var key in NaturalKeys)
@@ -53,10 +54,7 @@ public static class QaAccountingOwnershipV11
             if (await HasExactScopeAsync(db, key.Table, ct)) continue;
             await VerifyIndexAsync(db, key.Table, key.Index,
                 new[] { QaCommercialOwnershipV1.ScopeColumn }.Concat(key.Columns).ToArray(), true, ct);
-            await db.Database.ExecuteSqlRawAsync(
-                $"ALTER TABLE {Quote(key.Table)} DROP INDEX {Quote(key.Index)}, " +
-                $"DROP COLUMN {Quote(QaCommercialOwnershipV1.ScopeColumn)}, ADD COLUMN {QaCommercialOwnershipV1.ScopeColumnDefinition}, " +
-                $"ADD UNIQUE INDEX {Quote(key.Index)} ({Columns(new[] { QaCommercialOwnershipV1.ScopeColumn }.Concat(key.Columns))})", ct);
+            await db.Database.ExecuteSqlRawAsync(FreshScopeSql.ForTable(key.Table).NormalizeEmptyTable, ct);
         }
         foreach (var edge in Relations)
         {

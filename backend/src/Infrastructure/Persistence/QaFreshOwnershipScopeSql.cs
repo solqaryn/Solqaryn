@@ -2,7 +2,7 @@ namespace Solqaryn.Infrastructure.Persistence;
 
 /// <summary>
 /// Immutable, fail-closed SQL plan for normalization of a fresh empty MySQL schema.
-/// SQL identifiers cannot be bound as values. Only the fixed, versioned V1/V3
+/// SQL identifiers cannot be bound as values. Only the fixed, versioned V1/V3/V11/V12
 /// manifests create these plans; no request or database-sourced identifiers enter DDL.
 /// </summary>
 internal sealed class QaFreshOwnershipScopeSql
@@ -11,11 +11,18 @@ internal sealed class QaFreshOwnershipScopeSql
 
     private readonly IReadOnlyDictionary<string, Statement> _statements;
 
-    private QaFreshOwnershipScopeSql(IReadOnlyDictionary<string, Statement> statements) =>
+    private readonly IReadOnlyDictionary<string, string> _countRows;
+
+    private QaFreshOwnershipScopeSql(IReadOnlyDictionary<string, Statement> statements,
+        IReadOnlyDictionary<string, string> countRows)
+    {
         _statements = statements;
+        _countRows = countRows;
+    }
 
     internal static QaFreshOwnershipScopeSql Create(
-        IEnumerable<(string Table, string Index, IEnumerable<string> Columns)> manifest)
+        IEnumerable<(string Table, string Index, IEnumerable<string> Columns)> manifest,
+        IEnumerable<string>? emptyTableManifest = null)
     {
         var scope = Quote(QaCommercialOwnershipV1.ScopeColumn);
         var statements = new Dictionary<string, Statement>(StringComparer.Ordinal);
@@ -42,13 +49,24 @@ internal sealed class QaFreshOwnershipScopeSql
                 $"SELECT COUNT(*) AS Value FROM {table}",
                 $"ALTER TABLE {table} {string.Join(", ", clauses)};"));
         }
-        return new QaFreshOwnershipScopeSql(statements);
+        var countRows = emptyTableManifest is null
+            ? statements.ToDictionary(k => k.Key, k => k.Value.CountRows, StringComparer.Ordinal)
+            : emptyTableManifest.ToDictionary(table => table,
+                table => $"SELECT COUNT(*) AS Value FROM {Quote(table)}", StringComparer.Ordinal);
+        if (statements.Keys.Any(table => !countRows.ContainsKey(table)))
+            throw new InvalidOperationException("Fresh ownership DDL table is not in the empty-table manifest.");
+        return new QaFreshOwnershipScopeSql(statements, countRows);
     }
 
     internal Statement ForTable(string table) =>
         _statements.TryGetValue(table, out var statement)
             ? statement
             : throw new InvalidOperationException("Table is not in the fresh ownership manifest.");
+
+    internal string CountRowsForTable(string table) =>
+        _countRows.TryGetValue(table, out var sql)
+            ? sql
+            : throw new InvalidOperationException("Table is not in the fresh empty-table manifest.");
 
     private static string Quote(string value)
     {

@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-02, candidato SQL dinámico contable y cargas masivas
+
+- Reutiliza el plan cerrado de SQL TEC-01 para V11/V12, con manifiesto explícito de todas las tablas que deben estar vacías, incluida AsientoDetalles (sólo consulta, sin DDL). Se preservan expresiones generadas, claves, índices, relaciones, guardas y marcadores; las consultas de metadatos continúan parametrizadas. Sin migración nueva ni cambios en datos activos.
+- Pruebas exactas del plan, de identificadores y de rechazo de tablas no autorizadas; CI MySQL descartable V11/V12 con fixtures y filtros originales, paridad de modelo y SQL histórico generado sin aplicar. TEC-01: corrida coordinada 51598004222 completada con éxito, 2993 pruebas y 16 anchos, 4 avisos eliminados; auditoría Hostinger y MySQL aislado aprobados. TEC-02 aún en validación.
+
 ## 2026-12-24 Honduras — QA TEC-01, retirar ensayo histórico de proveedor retirado
 
 - La corrida 51598003824 falló la guarda de identidad antes de cualquier conexión o respaldo; las etapas de acceso a base fueron omitidas. Se retira el workflow histórico V3 del conjunto ejecutable QA: el ensayo de esa migración ya aplicada permanece trazable en Git y no se repite sobre el entorno activo. La validación vigente se conserva en propiedad comercial MySQL A/B descartable y auditoría Hostinger de solo lectura; se añade el nuevo plan y sus pruebas a los triggers/filtro de propiedad comercial. Sin cambio de runtime, esquema o datos. El candidato TEC-01 sigue pendiente de CI causal.

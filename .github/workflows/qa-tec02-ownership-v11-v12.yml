@@ -1,0 +1,105 @@
+name: QA - TEC-02 propiedad contable y cargas aisladas
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-tec02-ownership-v11-v12.yml'
+      - 'backend/src/Infrastructure/Persistence/QaAccountingOwnershipV11.cs'
+      - 'backend/src/Infrastructure/Persistence/QaCargaMasivaOwnershipV12.cs'
+      - 'backend/src/Infrastructure/Persistence/QaFreshOwnershipScopeSql.cs'
+      - 'backend/tests/Solqaryn.Tests/QaFreshOwnershipScopeSqlTests.cs'
+      - 'backend/tests/Solqaryn.Tests/QaAccountingOwnershipV11Tests.cs'
+      - 'backend/tests/Solqaryn.Tests/QaCargaMasivaOwnershipV12Tests.cs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: qa-tec02-ownership-v11-v12
+  cancel-in-progress: false
+jobs:
+  ownership:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: V11
+            fixture: qa-local-fixture-only
+            filter: 'FullyQualifiedName~QaAccountingOwnershipV11Tests|FullyQualifiedName~QaFreshOwnershipScopeSqlTests|FullyQualifiedName~N49CAccountingPersistenceModelTests|FullyQualifiedName~N49GPeriodoContableMigrationRegressionTests|FullyQualifiedName~AsientoContableWriterTests|FullyQualifiedName~ContabilizacionServiceTests'
+            required_case: MySql_ClavesNaturalesYRelacionesEmpresarialesFisicas
+            from: 20261201124500_QaCentroCostoOwnershipV10
+            to: 20261210190000_QaAccountingOwnershipV11
+          - scope: V12
+            fixture: root
+            filter: 'FullyQualifiedName~QaCargaMasivaOwnershipV12Tests|FullyQualifiedName~QaFreshOwnershipScopeSqlTests|FullyQualifiedName~CargaMasivaConcurrencyTests|FullyQualifiedName~M9CargaMasivaProfesionalTests'
+            required_case: MySql_OwnerScopedHash_Errors_AndHistoricalIsolation
+            from: 20261210190000_QaAccountingOwnershipV11
+            to: 20261213140000_QaCargaMasivaOwnershipV12
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ${{ matrix.fixture }}
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=${{ matrix.fixture }};SslMode=Required;'
+      REQUIRED_CASE: ${{ matrix.required_case }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Scope QA y MySQL descartable
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Propiedad física y regresión causal
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter '${{ matrix.filter }}' --logger "trx;LogFileName=tec02.trx" --results-directory "$RUNNER_TEMP/tec02"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root=ET.parse(os.environ['RUNNER_TEMP']+'/tec02/tec02.trx').getroot()
+          cases=[e for e in root.iter() if e.tag.split('}')[-1]=='UnitTestResult']
+          assert cases and all(e.attrib['outcome']=='Passed' for e in cases)
+          assert any(os.environ['REQUIRED_CASE'] in e.attrib['testName'] for e in cases)
+          print('QA_TEC02_PHYSICAL_PASS cases='+str(len(cases)))
+          PY
+      - name: Paridad del modelo y SQL de migración histórico sin aplicar
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script '${{ matrix.from }}' '${{ matrix.to }}' --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/tec02.sql"
+          test -s "$RUNNER_TEMP/tec02.sql"
+          sha256sum "$RUNNER_TEMP/tec02.sql"
+          echo QA_TEC02_MODEL_PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: tec02-${{ matrix.scope }}-evidence
+          path: |
+            ${{ runner.temp }}/tec02/tec02.trx
+            ${{ runner.temp }}/tec02.sql
+          if-no-files-found: error
+          retention-days: 14

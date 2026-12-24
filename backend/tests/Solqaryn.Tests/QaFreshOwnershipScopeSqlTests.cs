@@ -14,6 +14,29 @@ public sealed class QaFreshOwnershipScopeSqlTests
             (k.Table, k.Index, Columns: (IEnumerable<string>)k.Columns)));
     }
 
+    [Fact]
+    public void V11_and_V12_match_the_versioned_ddl_and_guard_every_owned_table()
+    {
+        Check(QaAccountingOwnershipV11.FreshScopeSql, QaAccountingOwnershipV11.NaturalKeys.Select(k =>
+            (k.Table, k.Index, Columns: (IEnumerable<string>)k.Columns)));
+        Check(QaCargaMasivaOwnershipV12.FreshScopeSql, QaCargaMasivaOwnershipV12.NaturalKeys.Select(k =>
+            (k.Table, k.Index, Columns: (IEnumerable<string>)k.Columns)));
+        foreach (var table in QaAccountingOwnershipV11.Tables)
+            Assert.Equal($"SELECT COUNT(*) AS Value FROM `{table.Table}`", QaAccountingOwnershipV11.FreshScopeSql.CountRowsForTable(table.Table));
+        foreach (var table in QaCargaMasivaOwnershipV12.Tables)
+            Assert.Equal($"SELECT COUNT(*) AS Value FROM `{table.Table}`", QaCargaMasivaOwnershipV12.FreshScopeSql.CountRowsForTable(table.Table));
+        Assert.Throws<InvalidOperationException>(() => QaAccountingOwnershipV11.FreshScopeSql.ForTable("AsientoDetalles"));
+        Assert.Throws<InvalidOperationException>(() => QaAccountingOwnershipV11.FreshScopeSql.CountRowsForTable("UnknownTable"));
+    }
+
+    [Fact]
+    public void explicit_empty_table_manifest_rejects_missing_ddl_table_and_invalid_identifier()
+    {
+        var keys = new[] { ("Table", "Index", (IEnumerable<string>)new[] { "Column" }) };
+        Assert.Throws<InvalidOperationException>(() => QaFreshOwnershipScopeSql.Create(keys, new[] { "Other" }));
+        Assert.Throws<InvalidOperationException>(() => QaFreshOwnershipScopeSql.Create(keys, new[] { "Table", "Bad;Name" }));
+    }
+
     private static void Check(QaFreshOwnershipScopeSql plan,
         IEnumerable<(string Table, string Index, IEnumerable<string> Columns)> manifest)
     {
