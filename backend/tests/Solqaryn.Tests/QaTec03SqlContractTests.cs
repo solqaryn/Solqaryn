@@ -7,7 +7,7 @@ namespace Solqaryn.Tests;
 public sealed class QaTec03SqlContractTests
 {
     [Fact]
-    public void Versioned_inventory_check_ddl_preserves_previous_expressions()
+    public void Contrato_origen_tipado_conserva_expresiones_versionadas()
     {
         const string prefix = "ALTER TABLE MovimientosInventario ADD CONSTRAINT CK_MovimientosInventario_OrigenTipado_Exclusivo_N06 CHECK (";
         Assert.Equal(prefix + QaDevolucionProveedorPhysicalContract.ExclusividadOrigen + ");",

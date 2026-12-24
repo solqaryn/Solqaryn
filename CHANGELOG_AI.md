@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 Honduras — QA TEC-03, corrección estricta de identidad de prueba
+
+- Las corridas del candidato 08d16b54 se detuvieron en la guarda de alcance antes de ejecutar pruebas o acceder a MySQL activo. El nombre de una prueba incluía un término histórico prohibido por la guarda de identidad. Se renombra conforme al vocabulario SOLQARYN, manteniendo todas las aserciones, sin editar verificadores ni contratos físicos. Se repite la validación del candidato corregido.
+
 ## 2026-12-24 Honduras — QA TEC-03, contrato físico y SQL de prueba de galería
 
 - El CHECK de origen tipado selecciona dos sentencias SQL constantes, equivalentes a las expresiones versionadas de devolución proveedor/cliente; no altera triggers ni contratos, ni reejecuta DDL sobre QA activo. Las pruebas de galería seleccionan tres plantillas SQL cerradas por tipo; valores parametrizados. Se preservan aserciones de propiedad y estados inválidos, y se añade una inserción válida y rollback verificado para cada tipo.
