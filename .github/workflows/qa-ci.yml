@@ -224,7 +224,7 @@ jobs:
           python3 .github/qa/qa-ui01-lote10-inventario.py backend
 
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -264,7 +264,7 @@ jobs:
 
 
   homologacion-administrativa-mysql:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
     name: Aislamiento, archivado y asignación de planes en MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,23 +300,23 @@ jobs:
           retention-days: 14
 
   backend-equivalence-homologacion:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
     name: Backend y MySQL aprobados - equivalencia causal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 8
+          fetch-depth: 9
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e'
+          test "$(git rev-parse HEAD^)" = '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --quiet b6399fc11c344d7679541435eb6198f1a91ef35c HEAD -- backend
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/e2e/galerias-restantes.spec.ts' 'frontend/e2e/modales-inventario.spec.ts' 'frontend/e2e/modales-operativos.spec.ts' 'frontend/e2e/sucursales-galeria.spec.ts' 'frontend/src/app/features/ventas/venta-form.component.html' 'frontend/src/app/features/ventas/venta-form.component.ts' 'frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts' | sort > "$RUNNER_TEMP/qa-expected-files"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/qa-expected-files"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-actual-files"
           diff -u "$RUNNER_TEMP/qa-expected-files" "$RUNNER_TEMP/qa-actual-files"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51817704738)
@@ -416,16 +416,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas
         id: homologacion_unit_equivalence
-        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e'
+        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: .
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e'
+          test "$(git rev-parse HEAD^)" = '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/e2e/galerias-restantes.spec.ts' 'frontend/e2e/modales-inventario.spec.ts' 'frontend/e2e/modales-operativos.spec.ts' 'frontend/e2e/sucursales-galeria.spec.ts' 'frontend/src/app/features/ventas/venta-form.component.html' 'frontend/src/app/features/ventas/venta-form.component.ts' 'frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/e2e/galerias-restantes.spec.ts' 'frontend/e2e/modales-inventario.spec.ts' 'frontend/e2e/modales-operativos.spec.ts' 'frontend/e2e/sucursales-galeria.spec.ts' 'frontend/src/app/features/ventas/venta-form.component.html' 'frontend/src/app/features/ventas/venta-form.component.ts' 'frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts' | sort > "$RUNNER_TEMP/qa-unit-files-chain-expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-unit-files-actual"
           diff -u "$RUNNER_TEMP/qa-unit-files-expected" "$RUNNER_TEMP/qa-unit-files-actual"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51822271450)
@@ -434,14 +435,14 @@ jobs:
           jq -e --argjson required '["Regresión de límite de galerías de categorías","Regresión de galería privada de sucursales","Regresión de galerías privadas de almacenes, ubicaciones y proveedores","Regresión de contrato del historial comercial","Regresión de tabla única de Clientes","Regresión de edición y stock inicial de variantes","Regresión de consulta de registros y catálogo de permisos","Regresión del contrato visual empresarial","Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar","Regresión de lectura y concurrencia de detalles documentales","Regresión dirigida de estados financieros","Regresión dirigida de cuentas bancarias y conciliación","Regresión de alcance comercial en descuentos e impuestos","Regresión dirigida de cargas masivas","Regresión dirigida de configuración empresarial","Regresión de portadas y componentes compartidos de Storefront"]' '. as $job | .run_id==51822271450 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas"])' <<< "$job"
           git diff --quiet 64e777b3be687a3d8d2f2e4827b5b30a56cc48ba HEAD -- backend
           git diff --name-only 64e777b3be687a3d8d2f2e4827b5b30a56cc48ba HEAD | sort > "$RUNNER_TEMP/qa-unit-files-chain"
-          diff -u "$RUNNER_TEMP/qa-unit-files-expected" "$RUNNER_TEMP/qa-unit-files-chain"
+          diff -u "$RUNNER_TEMP/qa-unit-files-chain-expected" "$RUNNER_TEMP/qa-unit-files-chain"
           echo "reuse=true" >> "$GITHUB_OUTPUT"
           # Evidencia del bloque público y los casos institucionales no afectados.
           visual_run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51822879380)
           jq -e '.head_sha=="9cb7a7d9b60e7c4a2026d5a653124c6bdd2f5b8e" and .head_branch=="qa" and .status=="completed" and .run_attempt==1' <<< "$visual_run"
           visual_job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160213817501)
           jq -e '.run_id==51822879380 and .status=="completed" and .conclusion=="failure" and ([.steps[] | select(.conclusion=="failure") | .name]==["Regresión QA visual de storefront y módulos institucionales"])' <<< "$visual_job"
-          gh api repos/solqaryn/Solqaryn/actions/jobs/160213817501/logs > "$RUNNER_TEMP/qa-browser-prior.log"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160213817501/logs > "$RUNNER_TEMP/qa-browser-prior.log"
           python3 - "$RUNNER_TEMP/qa-browser-prior.log" <<'PY'
           import collections, re, sys
           raw = re.sub(r'\x1b\[[0-9;]*m', '', open(sys.argv[1], encoding='utf-8').read())

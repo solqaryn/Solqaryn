@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA lectura segura de evidencia visual
+- El controlador de GitHub CLI rechazó códigos de color del registro anterior; la descarga se admite únicamente a archivo temporal, se eliminan secuencias de color al analizarlo y se conservan SHA, pasos, conteos y lista exacta de fallos. No cambia ninguna regla de acceso ni aserción.
+
 ## 2026-12-25 — QA recuperación visual de galerías y formularios
 - 73 casos públicos y 83 institucionales aprobaron. Las pruebas de galerías verifican nombre accesible y ayuda de formatos, y los formularios prueban cierre limpio y descarte con cambios efectivos. Venta reconcilia en la huella inicial sólo la normalización automática del catálogo de pagos, no elecciones manuales ni otros datos: no modifica cálculo, tasa, precio, permiso ni contrato de escritura.
 - Recuperación causal de cuatro archivos visuales, los grupos unitarios relacionados y la prueba de usuarios de plataforma todavía no ejecutada. Se mantienen evidencia previa exacta, compilación, routing, auditorías y único barrido final obligatorios.
