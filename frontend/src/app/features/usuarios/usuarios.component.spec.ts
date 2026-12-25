@@ -183,8 +183,8 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
       expect(c.usuarios()).toHaveLength(2);
     } finally { vi.useRealTimers(); }
   });
-  it('mantiene lectura pero oculta operaciones que requieren administrador empresarial', () => {
-    admin.set(false);
+  it('mantiene lectura pero oculta operaciones cuando faltan permisos efectivos', () => {
+    edit.set(false);
     expect(c.usuarios()).toHaveLength(2);
     expect(c.puedeCrear()).toBe(false);
     expect(c.puedeEditar()).toBe(false);
@@ -192,6 +192,16 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(c.puedeBloquearUsuario(row(8))).toBe(false);
     expect(c.puedeGestionarEmpresas()).toBe(false);
     expect(c.puedeEliminar()).toBe(false);
+  });
+  it('permite controles delegados sin depender de la etiqueta de administrador', () => {
+    admin.set(false);
+    expect(c.puedeCrear()).toBe(true);
+    expect(c.puedeEditar()).toBe(true);
+    expect(c.puedeGestionarEmpresas()).toBe(true);
+    edit.set(false);
+    expect(c.puedeCrear()).toBe(false);
+    expect(c.puedeEditar()).toBe(false);
+    expect(c.puedeGestionarEmpresas()).toBe(false);
   });
   it('identifica la propia cuenta por id y revoca controles al retirar permisos', () => {
     expect(c.esUsuarioActual({...row(7),nombreUsuario:'renombrado'})).toBe(true);
@@ -254,12 +264,12 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(api.create).toHaveBeenCalledTimes(1);
   });
 
-  it('no envia el alta si se pierde autoridad administrativa durante confirmacion', async () => {
+  it('no envia el alta si se revoca el permiso efectivo durante confirmacion', async () => {
     await abrirAlta();
     let confirmar!: (valor: boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar = r));
     const pendiente = c.crear();
-    admin.set(false);
+    edit.set(false);
     confirmar(true);
     await pendiente;
     expect(api.create).not.toHaveBeenCalled();
@@ -357,7 +367,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     let confirmar!: (valor:boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar=r));
     const pendiente = c.toggleMembresia(membresia);
-    admin.set(false);
+    edit.set(false);
     confirmar(true);
     await pendiente;
     expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
@@ -453,7 +463,7 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     let confirmar!: (valor:boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar=r));
     const pendiente = c.toggleEstado(row(8),cambioEstado());
-    admin.set(false);
+    edit.set(false);
     confirmar(true);
     await pendiente;
     expect(api.updateEstado).not.toHaveBeenCalled();

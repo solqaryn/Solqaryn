@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, Injector, Optional } from '@angular/core';
 import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
@@ -13,8 +13,6 @@ import { esPortadaPublicada } from './features/storefront/storefront-publicacion
 import { StorefrontSeoService } from './features/storefront/storefront-seo.service';
 import { StorefrontIdentidadService } from './features/storefront/storefront-identidad.service';
 import { firstValueFrom } from 'rxjs';
-import { AppAlertService } from './shared/alerts/app-alert.service';
-import { datosConfirmacionInstitucional } from './shared/modal-institucional/confirmacion-institucional';
 import { PerformanceBaselineService } from './core/performance/performance-baseline.service';
 
 @Component({
@@ -115,7 +113,6 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
   styleUrl: './app.component.scss'
 })
 export class AppComponent implements OnDestroy {
-  private readonly alerts=inject(AppAlertService,{optional:true});
   sidebarAbierto = false;
   routeAnnouncement = '';
 
@@ -130,7 +127,8 @@ export class AppComponent implements OnDestroy {
     private seo: StorefrontSeoService,
     private tiendaIdentidad: StorefrontIdentidadService,
     private performanceBaseline: PerformanceBaselineService,
-    @Inject(DOCUMENT) private document: Document
+    @Inject(DOCUMENT) private document: Document,
+    @Optional() private injector?: Injector
   ) {
     this.performanceBaseline.start();
     this.aplicarContextoRuta(this.router.url);
@@ -207,7 +205,14 @@ export class AppComponent implements OnDestroy {
   async volverPlataforma():Promise<void>{
     if(!this.auth.esRevisionPlataforma?.()||this.auth.cambioAmbitoEnCurso?.())return;
     const gen=this.auth.generacionSesion();
-    if(!this.alerts || !await this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Revisión de plataforma','Se revocará la sesión temporal de la empresa y se volverá a la plataforma.'))||
+    if(!this.injector)return;
+    const [{AppAlertService},{datosConfirmacionInstitucional}]=await Promise.all([
+      import('./shared/alerts/app-alert.service'),
+      import('./shared/modal-institucional/confirmacion-institucional')
+    ]);
+    if(gen!==this.auth.generacionSesion()||!this.auth.esRevisionPlataforma?.())return;
+    const alerts=this.injector.get(AppAlertService,null);
+    if(!alerts || !await alerts.confirmar(datosConfirmacionInstitucional('cancelar','Revisión de plataforma','Se revocará la sesión temporal de la empresa y se volverá a la plataforma.'))||
       gen!==this.auth.generacionSesion()||!this.auth.esRevisionPlataforma?.())return;
     try{await firstValueFrom(this.auth.cerrarRevision());this.tenantContext.limpiar();this.permisosRuntime.limpiar();await this.router.navigate(['/plataforma']);}
     catch{this.sessionActivity.cerrarManual();}
