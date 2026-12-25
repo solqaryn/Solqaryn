@@ -36,17 +36,18 @@ async function post(ctx:APIRequestContext,path:string,body:Record<string,unknown
 }
 
 
-async function start(p:Page,user='e2e_admin'){
+async function start(p:Page){
+ const user=process.env.PHASE7_BROWSER_ADMIN_USERNAME;
+ if(!user || user===process.env.PHASE7_ADMIN_USERNAME || user===process.env.SeedAdmin__Username)throw Error('Identidad empresarial de navegador requerida');
  await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);
  await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
+ const signed=p.waitForResponse(r=>match(new URL(r.url()),'/auth/login')&&r.request().method()==='POST',{timeout:45000});
  await p.locator('button[type="submit"]').click();
- const selector=p.locator('app-tenant-selector');
- await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
- if(await selector.isVisible()){
-  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
-  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
- }
- await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});
+ const login=await data<{empresaEntradaId:number;token:string}>(await signed,'acceso empresarial directo');
+ expect(login.empresaEntradaId).toBe(1);
+ expect(login.token).toBeTruthy();
+ await p.waitForURL(u=>u.pathname!=='/login',{timeout:45000});
+ await expect(p.locator('app-tenant-selector')).toHaveCount(0);
 }
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
 async function ancho(p:Page,width:number){
@@ -78,7 +79,7 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   const created=response(page,'/cajas','POST');await dialog(crear,'Confirmar creación de caja',true);
   const caja=await data<Caja>(await created,'caja creada');expect(caja.nombre).toBe(cajaName);
   expect([403,404]).toContain((await b.get('/cajas/'+caja.id)).status());
-  const cp='/cajas/'+caja.id,activar=host.getByRole('button',{name:'Activar caja',exact:true});
+  const cp='/cajas/'+caja.id,activar=host.getByRole('switch',{name:'Activar caja',exact:true});
   await dialog(activar,'Confirmar activación de caja',false);expect((await data<Caja>(await a.get(cp),'rechazo estado')).estado).toBe(1);
   const act=response(page,cp+'/activar','POST');await dialog(activar,'Confirmar activación de caja',true);expect((await data<Caja>(await act,'activa')).estado).toBe(2);
   await host.getByLabel('Fondo inicial',{exact:true}).fill('100');
@@ -139,7 +140,7 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   await host.locator('input[name="saldoContado"]').fill(String(av.saldoEsperado));
   const cierre=host.getByRole('button',{name:'Confirmar cierre de sesión',exact:true});await dialog(cierre,'Confirmar cierre de sesión',false);
   const closed=response(page,sp+'/cierre','POST');await dialog(cierre,'Confirmar cierre de sesión',true);const fin=await data<Sesion>(await closed,'cierre');expect(fin.estado).toBe(4);expect(fin.saldoContado).toBe(110);
-  const desactivar=host.getByRole('button',{name:'Desactivar caja',exact:true});await dialog(desactivar,'Confirmar desactivación de caja',false);
+  const desactivar=host.getByRole('switch',{name:'Desactivar caja',exact:true});await dialog(desactivar,'Confirmar desactivación de caja',false);
   const des=response(page,cp+'/desactivar','POST');await dialog(desactivar,'Confirmar desactivación de caja',true);expect((await data<Caja>(await des,'desactiva')).estado).toBe(1);
   const final=await data<Sesion>(await a.get(sp),'final');expect(final.movimientos).toHaveLength(2);expect(final.totalIngresos).toBe(20);expect(final.totalDepositos).toBe(10);
  }finally{await Promise.all([a.dispose(),b.dispose()]);}

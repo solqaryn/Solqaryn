@@ -70,6 +70,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Scope y credenciales desechables
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
@@ -90,6 +93,17 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
+          if [ "$GITHUB_EVENT_BEFORE" = "a74a1e3044dfb1bb6e6bd002c3d3ebc7f7fb3719" ]; then
+            test "$(git rev-parse HEAD^)" = "a74a1e3044dfb1bb6e6bd002c3d3ebc7f7fb3719"
+            git diff --exit-code fa3e5612e504ee70ec4672b6c579c70a04c97e51 HEAD -- backend frontend scripts render.yaml
+            printf '%s\n' '.github/qa/qa-ux04-caja/qa-ux04-caja.qa.ts' '.github/workflows/qa-ux04-caja.yml' | sort > "$RUNNER_TEMP/qa-caja-expected"
+            git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-caja-actual"
+            diff -u "$RUNNER_TEMP/qa-caja-expected" "$RUNNER_TEMP/qa-caja-actual"
+            previous=$(gh api repos/solqaryn/Solqaryn/actions/runs/51852449591)
+            jq -e '.head_sha=="22721ee2cae4f57bdafafd6e5db7981d381f8416" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' <<< "$previous"
+            gh api repos/solqaryn/Solqaryn/actions/jobs/160308237803 | jq -e '.run_id==51852449591 and .conclusion=="failure" and ([.steps[]|select(.name=="Unitarias de Caja y contrato idempotente" or .name=="Unitarias del flujo de Caja")]|length==2 and all(.conclusion=="success")) and ([.steps[]|select(.conclusion=="failure")]|length==1 and .[0].name=="Recorrido Chromium/API/MySQL real")'
+            echo QA_CAJA_UNITARIAS_PREVIAS=PASS
+          fi
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
@@ -219,9 +233,11 @@ jobs:
           test -s dist/solqaryn-frontend/browser/index.html
           echo QA_RESIDUAL_FRONTEND=PASS
       - name: Unitarias de Caja y contrato idempotente
+        if: github.event.before != 'a74a1e3044dfb1bb6e6bd002c3d3ebc7f7fb3719'
         working-directory: backend
         run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~CajaServiceTests|FullyQualifiedName~CajaDomainTests'
       - name: Unitarias del flujo de Caja
+        if: github.event.before != 'a74a1e3044dfb1bb6e6bd002c3d3ebc7f7fb3719'
         working-directory: frontend
         run: ./node_modules/.bin/ng test --watch=false --no-progress --include=src/app/features/caja/caja-flujo-shell.component.spec.ts
       - name: Banco sintético y verificación del esquema aislado
