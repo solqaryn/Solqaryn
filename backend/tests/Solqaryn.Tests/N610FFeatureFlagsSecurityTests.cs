@@ -22,7 +22,7 @@ public sealed class N610FFeatureFlagsSecurityTests
     }
 
     [Theory]
-    [InlineData(nameof(SuscripcionesSaaSController.Onboarding), AccionPermiso.Crear)]
+    [InlineData(nameof(SuscripcionesSaaSController.Onboarding), AccionPermiso.Editar)]
     [InlineData(nameof(SuscripcionesSaaSController.ObtenerActual), AccionPermiso.Ver)]
     [InlineData(nameof(SuscripcionesSaaSController.ObtenerLimites), AccionPermiso.Ver)]
     [InlineData(nameof(SuscripcionesSaaSController.EvaluarModulo), AccionPermiso.Ver)]

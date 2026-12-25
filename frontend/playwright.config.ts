@@ -34,7 +34,12 @@ function enableTenantAwareFixtureForCi(): void {
   }
 }
 
-ensureSeedAdminTenantMembershipForCi(tenantId);
+// Los tests visuales con API simulada no tienen ni necesitan un MySQL real.
+// Si se declara una conexión de CI, exigir siempre identidad y bootstrap completos.
+if (hasTenantBootstrapContext) ensureSeedAdminTenantMembershipForCi(tenantId);
+else if (process.env.CI === 'true' && connectionString) {
+  throw new Error('Conexión E2E real sin contexto de autenticación completo.');
+}
 enableTenantAwareFixtureForCi();
 
 export default defineConfig({
