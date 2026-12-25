@@ -25,7 +25,7 @@ public class HistorialEnvioFacturaConfiguration : IEntityTypeConfiguration<Histo
         builder.HasKey(h => h.Id);
         builder.Property(h => h.Canal).IsRequired().HasMaxLength(20);
         builder.Property(h => h.Destinatario).IsRequired().HasMaxLength(150);
-        builder.Property(h => h.Resultado).IsRequired().HasMaxLength(20);
+        builder.Property(h => h.Resultado).IsRequired().HasMaxLength(50);
         builder.Property(h => h.Error).HasMaxLength(500);
         builder.HasIndex(h => h.FacturaId);
     }

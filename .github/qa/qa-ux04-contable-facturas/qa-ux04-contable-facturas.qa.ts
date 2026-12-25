@@ -109,9 +109,14 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   await page.evaluate(()=>{window.open=()=>null;});
   const tel=wha.locator('input').first();await tel.fill('50499999999');
   const wa=wha.getByRole('button',{name:'Abrir WhatsApp',exact:true});
-  await decision(page,wa,'Abrir WhatsApp','Abrir WhatsApp',false,writes);
+  expect(sql("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='HistorialEnviosFactura' AND COLUMN_NAME='Resultado';")).toBe('50');
+  const intentos=()=>Number(sql(`SELECT COUNT(*) FROM HistorialEnviosFactura WHERE FacturaId=${id} AND Canal='WhatsApp' AND Resultado='WHATSAPP_CLIENT_OPEN_REQUESTED';`));
+  const anteriores=intentos();
+  await decision(page,wa,'Abrir WhatsApp','Abrir WhatsApp',false,writes);expect(intentos()).toBe(anteriores);
   const audit=response(page,base+'/compartir/registrar','POST');await decision(page,wa,'Abrir WhatsApp','Abrir WhatsApp',true,writes);
-  expect((await audit).ok()).toBe(true);await expect(wha.getByRole('link',{name:'Abrir el enlace seguro de WhatsApp'})).toBeVisible();
+  await data<object>(await audit,'registro real de intento WhatsApp');expect(intentos()).toBe(anteriores+1);
+  const registro=sql(`SELECT Destinatario FROM HistorialEnviosFactura WHERE FacturaId=${id} AND Canal='WhatsApp' AND Resultado='WHATSAPP_CLIENT_OPEN_REQUESTED' ORDER BY Id DESC LIMIT 1;`);
+  expect(registro).toMatch(/^\*+9999$/);expect(registro).not.toContain('50499999999');await expect(wha.getByRole('link',{name:'Abrir el enlace seguro de WhatsApp'})).toBeVisible();await expect(wha.getByText('Si WhatsApp no se abrió, usa este enlace:',{exact:false})).toBeVisible();
   const revoke=invoice.getByRole('button',{name:'Revocar enlaces',exact:true});
   await decision(page,revoke,'Revocar enlaces de factura','Revocar enlaces',false,writes);await expect(wha).toBeVisible();
   const rp=response(page,base+'/compartir/revocar','POST');await decision(page,revoke,'Revocar enlaces de factura','Revocar enlaces',true,writes);

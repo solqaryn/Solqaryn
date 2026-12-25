@@ -5889,8 +5889,8 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<string>("Resultado")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)");
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<int?>("UsuarioId")
                         .HasColumnType("int");

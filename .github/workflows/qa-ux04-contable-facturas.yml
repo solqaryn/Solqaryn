@@ -82,7 +82,11 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - UX-04I contabilidad y facturas'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          git diff --quiet e8a2712f0189649fdb40636ff434392a19da7dc2 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          expected='backend/src/Infrastructure.Migrations/Migrations/20261225023700_QaHistorialEnvioFacturaResultado.cs
+          backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+          backend/src/Infrastructure/Persistence/Configurations/EnlacePublicoFacturaConfiguration.cs'
+          test "$(git diff --name-only e8a2712f0189649fdb40636ff434392a19da7dc2 HEAD -- backend | sort)" = "$expected"
+          git diff --quiet e8a2712f0189649fdb40636ff434392a19da7dc2 HEAD -- scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200

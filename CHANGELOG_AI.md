@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04I longitud del estado de intento WhatsApp
+- Run 51709935433: compilación y 71/71 unitarias PASS; Chromium acreditó contabilización y enlace temporal real, detuvo auditoría WhatsApp HTTP no exitoso. Contrato de estado WHATSAPP_CLIENT_OPEN_REQUESTED excede varchar(20) en configuración y snapshot; ampliar a varchar(50) preservando historial, sin reenviar ni modificar estados. Down no permite truncar. UI indica intento de apertura y enlace alternativo condicional, no bloqueo ni entrega inferidos. Prueba verifica longitud física, una fila en aceptación y cero al rechazar, destino enmascarado, no tráfico externo. Sólo QA; migración aún no aplicada a QA activa.
+
 ## 2026-12-24 — QA UX04I contexto de anulación de pago
 - Run 51709305724 detuvo compilación TS2304 en factura-pagos: la guardia de lectura posterior de anulación no capturaba su contexto. Capturar contexto verificado y revalidarlo antes de solicitar anulación y al recibir la respuesta; probar cambio de actor durante confirmación. Sin cambio de backend, esquema o controles previos.
 

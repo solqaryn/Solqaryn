@@ -474,7 +474,7 @@ export class FacturaViewComponent implements OnInit {
     const aperturaAceptada = resultado.aperturaAceptada;
     if (!aperturaAceptada) {
       this.enlaceWhatsAppFallback.set(resultado.url);
-      this.snackBar.open('No se pudo abrir WhatsApp automáticamente. Usa el enlace generado desde el navegador.', 'Cerrar', { duration: 5000 });
+      this.snackBar.open('Se solicitó abrir WhatsApp. Si no se abrió, usa el enlace seguro.', 'Cerrar', { duration: 5000 });
       return;
     }
     this.enlaceWhatsAppFallback.set('');
