@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -21,8 +22,9 @@ describe('N7.7.E correo empresarial UX', () => {
     puede: vi.fn((_modulo: string, accion: string) => accion === 'Ver' ? permisoVer() : permisoCrear())
   };
 
+  const alerts={confirmar:vi.fn()};
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();alerts.confirmar.mockResolvedValue(true);
     empresaVerificada.set(7); usuario.set(1);
     permisoVer.set(true);
     permisoCrear.set(true);
@@ -30,7 +32,7 @@ describe('N7.7.E correo empresarial UX', () => {
       imports: [HttpClientTestingModule],
       providers: [
         { provide: TenantContextService, useValue: tenantContext },
-        { provide: PermisosRuntimeService, useValue: permisos }
+        { provide: PermisosRuntimeService, useValue: permisos }, {provide:AppAlertService,useValue:alerts}
       ]
     });
     httpMock = TestBed.inject(HttpTestingController);
@@ -42,7 +44,7 @@ describe('N7.7.E correo empresarial UX', () => {
     return TestBed.runInInjectionContext(() => new EmailEmpresarialCardComponent());
   }
 
-  it('queries only the verified tenant and ignores a requested tenant from localStorage', () => {
+  it('queries only the verified tenant and ignores a requested tenant from localStorage', async () => {
     localStorage.setItem('solqaryn_empresa_solicitada_id', '999');
     const component = createComponent();
 
@@ -60,7 +62,7 @@ describe('N7.7.E correo empresarial UX', () => {
     localStorage.removeItem('solqaryn_empresa_solicitada_id');
   });
 
-  it('sends Idempotency-Key and preserves it after a failed retryable request', () => {
+  it('sends Idempotency-Key and preserves it after a failed retryable request', async () => {
     const component = createComponent();
     component.destinatario = 'cliente@example.com';
     component.asunto = 'Factura lista';
@@ -68,7 +70,7 @@ describe('N7.7.E correo empresarial UX', () => {
     component.cuerpoTexto = 'Su factura está disponible.';
     const originalKey = component.claveIdempotencia();
 
-    component.registrar();
+    await component.registrar();
 
     const req = httpMock.expectOne(`${environment.apiUrl}/email-empresarial/tenants/7`);
     expect(req.request.method).toBe('POST');
@@ -91,7 +93,7 @@ describe('N7.7.E correo empresarial UX', () => {
     ['GET', 'EMAIL_TENANT_FORBIDDEN', 'No tienes acceso a la empresa solicitada.'],
     ['POST', 'EMAIL_TENANT_CONTEXT_MISMATCH', 'La empresa activa no coincide con la de la solicitud.'],
     ['POST', 'EMAIL_TENANT_FORBIDDEN', 'No tienes acceso a la empresa solicitada.']
-  ])('muestra el mensaje de empresa por código en %s / %s', (metodo, code, mensaje) => {
+  ])('muestra el mensaje de empresa por código en %s / %s', async (metodo, code, mensaje) => {
     const component = createComponent();
     if (metodo === 'GET') component.cargar();
     else {
@@ -99,7 +101,7 @@ describe('N7.7.E correo empresarial UX', () => {
       component.asunto = 'Fixture';
       component.cuerpoTexto = 'Fixture';
       component.cuerpoHtml = '<p>Fixture</p>';
-      component.registrar();
+      await component.registrar();
     }
     const req = httpMock.expectOne(r => r.url === `${environment.apiUrl}/email-empresarial/tenants/7` && r.method === metodo);
     const key = component.claveIdempotencia();
@@ -109,14 +111,14 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(component.items()).toEqual([]);
   });
 
-  it('rotates Idempotency-Key only after a successful durable registration', () => {
+  it('rotates Idempotency-Key only after a successful durable registration', async () => {
     const component = createComponent();
     component.destinatario = 'cliente@example.com';
     component.asunto = 'Factura lista';
     component.cuerpoHtml = '<p>Lista</p>';
     const originalKey = component.claveIdempotencia();
 
-    component.registrar();
+    await component.registrar();
 
     const post = httpMock.expectOne(`${environment.apiUrl}/email-empresarial/tenants/7`);
     post.flush({
@@ -148,14 +150,14 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(component.success()).toContain('11111111-1111-1111-1111-111111111111');
   });
 
-  it('fails closed without a verified tenant and emits no HTTP request', () => {
+  it('fails closed without a verified tenant and emits no HTTP request', async () => {
     empresaVerificada.set(null);
     const component = createComponent();
     component.destinatario = 'cliente@example.com';
     component.asunto = 'Factura';
     component.cuerpoTexto = 'Contenido';
 
-    component.registrar();
+    await component.registrar();
     component.cargar();
 
     httpMock.expectNone(request => request.url.includes('/email-empresarial/'));
@@ -164,7 +166,7 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(component.error()).toBe('Verifica que estés en la empresa correcta, que tengas permiso y que el borrador sea válido.');
   });
 
-  it('maps queue state labels and applies bounded filters', () => {
+  it('maps queue state labels and applies bounded filters', async () => {
     const component = createComponent();
     component.estadoFiltro = 2;
     component.correlationFiltro = ' corr-77 ';
@@ -192,7 +194,7 @@ describe('N7.7.E correo empresarial UX', () => {
     c.destinatario = 'fixture@example.invalid'; c.asunto = 'Fixture'; c.cuerpoHtml = '<p>Fixture</p>';
   };
 
-  it('oculta datos anteriores inmediatamente y descarta respuestas tardías al cambiar de empresa', () => {
+  it('oculta datos anteriores inmediatamente y descarta respuestas tardías al cambiar de empresa', async () => {
     const c = createComponent();
     c.cargar(); httpMock.expectOne(r => r.url === endpoint(7)).flush(page([row(7)]));
     expect(c.items()).toHaveLength(1);
@@ -207,9 +209,9 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(c.destinatario).toBe('');
   });
 
-  it('no acepta una respuesta de la misma empresa cuando cambió el usuario', () => {
+  it('no acepta una respuesta de la misma empresa cuando cambió el usuario', async () => {
     const c = createComponent();
-    draft(c); c.registrar();
+    draft(c); await c.registrar();
     const post = httpMock.expectOne(endpoint(7));
     usuario.set(2);
     post.flush(envelope(row(7)));
@@ -218,7 +220,7 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(c.destinatario).toBe('');
   });
 
-  it('rechaza sobres fallidos, filas de otra empresa y consultas superadas', () => {
+  it('rechaza sobres fallidos, filas de otra empresa y consultas superadas', async () => {
     const c = createComponent();
     c.cargar(); const old = httpMock.expectOne(r => r.url === endpoint(7));
     c.cargar(); const latest = httpMock.expectOne(r => r.url === endpoint(7));
@@ -228,35 +230,45 @@ describe('N7.7.E correo empresarial UX', () => {
     expect(c.items()).toEqual([]);
   });
 
-  it('bloquea doble registro y conserva borrador y clave ante respuesta discordante', () => {
+  it('bloquea doble registro y conserva borrador y clave ante respuesta discordante', async () => {
     const c = createComponent(); draft(c);
     const key = c.claveIdempotencia();
-    c.registrar(); c.registrar(); c.limpiarBorrador();
+    await c.registrar(); await c.registrar(); c.limpiarBorrador();
     const post = httpMock.expectOne(endpoint(7));
     post.flush(envelope(row(8)));
     expect(c.success()).toBeNull(); expect(c.error()).toBeTruthy();
     expect(c.claveIdempotencia()).toBe(key); expect(c.destinatario).toBe('fixture@example.invalid');
-    c.registrar(); const retry = httpMock.expectOne(endpoint(7));
+    await c.registrar(); const retry = httpMock.expectOne(endpoint(7));
     expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
     retry.flush({ title: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
   });
 
-  it('no reutiliza una clave para un payload modificado tras un error', () => {
+  it('no reutiliza una clave para un payload modificado tras un error', async () => {
     const c = createComponent(); draft(c);
-    c.registrar(); const first = httpMock.expectOne(endpoint(7));
+    await c.registrar(); const first = httpMock.expectOne(endpoint(7));
     const key = first.request.headers.get('Idempotency-Key');
     first.flush({ title: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
     c.asunto = 'Otro fixture';
-    c.registrar(); const second = httpMock.expectOne(endpoint(7));
+    await c.registrar(); const second = httpMock.expectOne(endpoint(7));
     expect(second.request.headers.get('Idempotency-Key')).not.toBe(key);
     second.flush({ title: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
   });
 
-  it('bloquea registro cuando se revoca lectura aunque se conserve Crear', () => {
+  it('bloquea registro cuando se revoca lectura aunque se conserve Crear', async () => {
     const c = createComponent(); permisoVer.set(false);
-    draft(c); c.registrar();
+    draft(c); await c.registrar();
     httpMock.expectNone(r => r.url.includes('/email-empresarial/'));
     expect(c.items()).toEqual([]); expect(c.error()).toBeTruthy();
   });
 
+
+  it('rechaza registro sin enviar y revalida destinatario e identidad tras diálogo',async()=>{
+    const c=createComponent();draft(c);const clave=c.claveIdempotencia();
+    alerts.confirmar.mockResolvedValueOnce(false);await c.registrar();httpMock.expectNone(r=>r.method==='POST');expect(c.claveIdempotencia()).toBe(clave);
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));let op=c.registrar();
+    c.destinatario='otro@example.invalid';aceptar(true);await op;httpMock.expectNone(r=>r.method==='POST');
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));op=c.registrar();
+    usuario.set(2);aceptar(true);await op;httpMock.expectNone(r=>r.method==='POST');
+  });
 });

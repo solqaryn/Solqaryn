@@ -40,7 +40,7 @@ describe('N6.1.E Empresa administration UX', () => {
     return component;
   }
 
-  it('loads the list and settles the loading state', () => {
+  it('loads the list and settles the loading state', async () => {
     const component = createComponent();
     component.ngOnInit();
 
@@ -54,7 +54,7 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(component.puedeDesactivar()).toBe(true);
   });
 
-  it('preserves an explicit inactive filter', () => {
+  it('preserves an explicit inactive filter', async () => {
     const component = createComponent();
     component.cambiarEstado('inactivas');
 
@@ -67,7 +67,7 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(component.empresas()).toEqual([]);
   });
 
-  it('keeps the newest filter result when responses arrive out of order', () => {
+  it('keeps the newest filter result when responses arrive out of order', async () => {
     const component = createComponent();
     component.cargar();
     const older = httpMock.expectOne(request => request.url === `${environment.apiUrl}/empresas/plataforma` && !request.params.has('activa'));
@@ -97,10 +97,10 @@ describe('N6.1.E Empresa administration UX', () => {
     httpMock.expectNone(`${environment.apiUrl}/empresas/plataforma`);
   });
 
-  it('uses the canonical state endpoint and updates the local row', () => {
+  it('uses the canonical state endpoint and updates the local row', async () => {
     const component = createComponent();
     cargarValida(component, [fila(7)]);
-    component.cambiarActivo(component.empresas()[0], false);
+    await component.cambiarActivo(component.empresas()[0], false);
 
     const req = httpMock.expectOne(`${environment.apiUrl}/empresas/7/desactivar`);
     expect(req.request.method).toBe('PATCH');
@@ -117,30 +117,30 @@ describe('N6.1.E Empresa administration UX', () => {
     c.cargar(); httpMock.expectOne(r => r.url === endpoint+'/plataforma').flush(ok(rows));
   }
 
-  it('bloquea consultas y mutaciones directas sin autorización de lectura de plataforma', () => {
+  it('bloquea consultas y mutaciones directas sin autorización de lectura de plataforma', async () => {
     const c = createComponent(); c.capacidades = { ...caps, ver: false };
-    c.ngOnInit(); c.cargar(); c.ver(7); c.nueva(); c.editar(fila()); c.guardar(); c.cambiarActivo(fila(), false);
+    c.ngOnInit(); c.cargar(); c.ver(7); c.nueva(); c.editar(fila()); c.guardar(); await c.cambiarActivo(fila(), false);
     httpMock.expectNone(r => r.url.startsWith(endpoint));
     expect(c.empresas()).toEqual([]); expect(c.formVisible()).toBe(false);
   });
 
   it('no confunde permiso Crear con Editar o Desactivar', async () => {
     const c = createComponent(); c.capacidades = { ...caps, editar: false, desactivar: false };
-    cargarValida(c); c.editar(fila()); c.cambiarActivo(fila(), false);
+    cargarValida(c); c.editar(fila()); await c.cambiarActivo(fila(), false);
     expect(c.formVisible()).toBe(false);
     httpMock.expectNone(r => r.method !== 'GET' && r.url.startsWith(endpoint));
     await c.nueva(); expect(c.formVisible()).toBe(true);
   });
 
-  it('rechaza un sobre fallido y no habilita operaciones con datos no verificados', () => {
+  it('rechaza un sobre fallido y no habilita operaciones con datos no verificados', async () => {
     const c = createComponent(); c.cargar();
     httpMock.expectOne(endpoint+'/plataforma').flush({ ...ok([fila()]), success: false });
     expect(c.empresas()).toEqual([]); expect(c.directorioVerificado()).toBe(false);
-    c.nueva(); c.cambiarActivo(fila(), false);
+    c.nueva(); await c.cambiarActivo(fila(), false);
     expect(c.formVisible()).toBe(false); httpMock.expectNone(r => r.url.startsWith(endpoint));
   });
 
-  it('sólo conserva el detalle de la última consulta y no acepta un ID discordante', () => {
+  it('sólo conserva el detalle de la última consulta y no acepta un ID discordante', async () => {
     const c = createComponent(); cargarValida(c, [fila(7),fila(8)]);
     c.ver(7); const old = httpMock.expectOne(endpoint+'/plataforma/7');
     c.ver(8); const current = httpMock.expectOne(endpoint+'/plataforma/8');
@@ -152,13 +152,13 @@ describe('N6.1.E Empresa administration UX', () => {
 
   it('serializa escrituras, exige respuesta exacta y bloquea un reintento incierto', async () => {
     const c = createComponent(); cargarValida(c);
-    await c.nueva(); c.form.setValue({ nombre: 'Nueva' }); const op=c.guardar(); c.guardar(); c.cambiarActivo(fila(), false);
+    await c.nueva(); c.form.setValue({ nombre: 'Nueva' }); const op=c.guardar(); c.guardar(); await c.cambiarActivo(fila(), false);
     await Promise.resolve();
     const request = httpMock.expectOne(endpoint);
     request.flush({ ...ok(fila(8,true,'Nueva')), success: false }); await op;
     expect(snackBar.open).not.toHaveBeenCalled();
     expect(c.directorioVerificado()).toBe(false);
-    c.guardar(); c.cambiarActivo(fila(), false);
+    c.guardar(); await c.cambiarActivo(fila(), false);
     httpMock.expectNone(r => r.url.startsWith(endpoint));
     expect(c.error()).toContain('Actualiza el directorio');
   });
@@ -173,19 +173,19 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(c.saving()).toBe(false); expect(c.formVisible()).toBe(false);
   });
 
-  it('una nueva sesión no reutiliza las capacidades ni el directorio anterior', () => {
+  it('una nueva sesión no reutiliza las capacidades ni el directorio anterior', async () => {
     const c = createComponent(); cargarValida(c);
     c.ver(7); const pending = httpMock.expectOne(endpoint+'/plataforma/7');
     generacionSesion.set(2);
     expect(c.empresas()).toEqual([]); expect(c.puedeEditar()).toBe(false);
-    pending.flush(ok(fila(7))); c.cargar(); c.nueva(); c.cambiarActivo(fila(), false);
+    pending.flush(ok(fila(7))); c.cargar(); c.nueva(); await c.cambiarActivo(fila(), false);
     expect(c.detalle()).toBeNull(); httpMock.expectNone(r => r.url.startsWith(endpoint));
   });
 
-  it('actualiza correctamente el filtro después de desactivar y no procesa una segunda mutación', () => {
+  it('actualiza correctamente el filtro después de desactivar y no procesa una segunda mutación', async () => {
     const c = createComponent(); c.cambiarEstado('activas');
     httpMock.expectOne(r => r.url === endpoint+'/plataforma').flush(ok([fila(7),fila(8)]));
-    c.cambiarActivo(fila(7), false); c.cambiarActivo(fila(8), false);
+    await c.cambiarActivo(fila(7), false); await c.cambiarActivo(fila(8), false);
     httpMock.expectOne(endpoint+'/7/desactivar').flush(ok(fila(7,false)));
     httpMock.expectNone(endpoint+'/8/desactivar');
     expect(c.empresas().map(item=>item.id)).toEqual([8]);
@@ -209,4 +209,13 @@ describe('N6.1.E Empresa administration UX', () => {
     httpMock.expectNone(r=>r.method!=='GET');
   });
 
+
+  it('rechaza cambio de estado de empresa y descarta confirmación de sesión anterior',async()=>{
+    const c=createComponent();cargarValida(c);
+    alerts.confirmar.mockResolvedValueOnce(false);await c.cambiarActivo(fila(),false);
+    httpMock.expectNone(r=>r.method==='PATCH');
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));const pending=c.cambiarActivo(fila(),false);
+    generacionSesion.set(2);aceptar(true);await pending;httpMock.expectNone(r=>r.method==='PATCH');
+  });
 });

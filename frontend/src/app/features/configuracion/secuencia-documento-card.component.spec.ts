@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { FormBuilder } from '@angular/forms';
 import { computed, signal } from '@angular/core';
@@ -20,8 +21,9 @@ describe('N6.6.E Numeraciones frontend UX', () => {
   const permisos = { puede: vi.fn((_modulo: string, accion: string) => accion === 'Ver' ? lectura() : edicion()) };
   const snackBar = { open: vi.fn() };
 
+  const alerts={confirmar:vi.fn()};
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();alerts.confirmar.mockResolvedValue(true);
     empresaIdVerificada.set(7); usuario.set(1); lectura.set(true); edicion.set(true);
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
@@ -29,7 +31,7 @@ describe('N6.6.E Numeraciones frontend UX', () => {
         FormBuilder,
         { provide: TenantContextService, useValue: tenant },
         { provide: PermisosRuntimeService, useValue: permisos },
-        { provide: MatSnackBar, useValue: snackBar }
+        { provide: MatSnackBar, useValue: snackBar }, {provide:AppAlertService,useValue:alerts}
       ]
     });
     httpMock = TestBed.inject(HttpTestingController);
@@ -41,7 +43,7 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     return TestBed.runInInjectionContext(() => new SecuenciaDocumentoCardComponent());
   }
 
-  it('queries the sequence using the verified tenant and selected document scope', () => {
+  it('queries the sequence using the verified tenant and selected document scope', async () => {
     const component = createComponent();
     component.ngOnInit();
     component.form.setValue({ tipoDocumento: 'FACTURA', sucursalId: 3 });
@@ -73,7 +75,7 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     expect(component.secuencia()?.ultimoNumeroFormateado).toBe('FAC-00000012');
   });
 
-  it('fails closed without a verified tenant and sends no request', () => {
+  it('fails closed without a verified tenant and sends no request', async () => {
     empresaIdVerificada.set(null);
     const component = createComponent();
     component.consultar();
@@ -82,7 +84,7 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     httpMock.expectNone(`${environment.apiUrl}/secuencias-documento`);
   });
 
-  it('no utiliza una secuencia de otra empresa ni una consulta rechazada', () => {
+  it('no utiliza una secuencia de otra empresa ni una consulta rechazada', async () => {
     const component = createComponent();
     component.ngOnInit();
     component.consultar();
@@ -90,7 +92,7 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     empresaIdVerificada.set(8);
     req.flush({ success: true, data: { empresaId: 7, sucursalId: null, tipoDocumento: 'FACTURA', activa: true } });
     expect(component.secuenciaVigente()).toBeNull();
-    component.reservarSiguiente();
+    await component.reservarSiguiente();
     httpMock.expectNone(`${environment.apiUrl}/secuencias-documento/siguiente`);
     component.consultar();
     httpMock.expectOne(request => request.url === `${environment.apiUrl}/secuencias-documento`).flush({ success: false, message: 'Consulta rechazada.', data: null });
@@ -98,12 +100,12 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     expect(component.secuenciaVigente()).toBeNull();
   });
 
-  it('reserves the next number inside the same verified scope and refreshes the query', () => {
+  it('reserves the next number inside the same verified scope and refreshes the query', async () => {
     const component = createComponent();
     component.ngOnInit();
     consultarValida(component);
 
-    component.reservarSiguiente();
+    await component.reservarSiguiente();
 
     const reserve = httpMock.expectOne(`${environment.apiUrl}/secuencias-documento/siguiente`);
     expect(reserve.request.method).toBe('POST');
@@ -148,26 +150,26 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     c.consultar(); httpMock.expectOne(r => r.url === endpoint).flush(ok(fila()));
   }
 
-  it('una reserva incierta exige consulta nueva y nunca se reenvía automáticamente', () => {
+  it('una reserva incierta exige consulta nueva y nunca se reenvía automáticamente', async () => {
     const c = createComponent(); c.ngOnInit(); consultarValida(c);
-    c.reservarSiguiente(); c.reservarSiguiente();
+    await c.reservarSiguiente(); await c.reservarSiguiente();
     const post = httpMock.expectOne(endpoint+'/siguiente');
     post.flush({ message: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
     expect(c.secuencia()).toBeNull(); expect(c.errorMessage()).toContain('Consulta la numeración vigente');
-    c.reservarSiguiente(); httpMock.expectNone(endpoint+'/siguiente');
+    await c.reservarSiguiente(); httpMock.expectNone(endpoint+'/siguiente');
     consultarValida(c); expect(c.secuencia()?.ultimoValor).toBe(12);
   });
 
-  it('rechaza una reserva con valor o formato discordante y no anuncia éxito', () => {
+  it('rechaza una reserva con valor o formato discordante y no anuncia éxito', async () => {
     const c = createComponent(); c.ngOnInit(); consultarValida(c);
-    c.reservarSiguiente();
+    await c.reservarSiguiente();
     httpMock.expectOne(endpoint+'/siguiente').flush(ok({ empresaId: 7, sucursalId: null, tipoDocumento: 'FACTURA', valor: 12, numero: 'FAC-00000012' }));
     expect(c.secuencia()).toBeNull(); expect(snackBar.open).not.toHaveBeenCalled();
     expect(c.errorMessage()).toContain('Consulta la numeración vigente');
-    c.reservarSiguiente(); httpMock.expectNone(endpoint+'/siguiente');
+    await c.reservarSiguiente(); httpMock.expectNone(endpoint+'/siguiente');
   });
 
-  it('el cambio de usuario en la misma empresa oculta inmediatamente el contador y descarta respuestas tardías', () => {
+  it('el cambio de usuario en la misma empresa oculta inmediatamente el contador y descarta respuestas tardías', async () => {
     const c = createComponent(); c.ngOnInit(); consultarValida(c);
     c.consultar(); const old = httpMock.expectOne(r => r.url === endpoint);
     usuario.set(2); expect(c.secuencia()).toBeNull();
@@ -176,8 +178,8 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     expect(c.secuencia()?.ultimoValor).toBe(30);
   });
 
-  it('ignora una reserva tardía de la sesión anterior incluso en la misma empresa', () => {
-    const c = createComponent(); c.ngOnInit(); consultarValida(c); c.reservarSiguiente();
+  it('ignora una reserva tardía de la sesión anterior incluso en la misma empresa', async () => {
+    const c = createComponent(); c.ngOnInit(); consultarValida(c); await c.reservarSiguiente();
     const old = httpMock.expectOne(endpoint+'/siguiente');
     usuario.set(2);
     c.consultar(); httpMock.expectOne(r => r.url === endpoint).flush(ok(fila(7, 20)));
@@ -186,23 +188,23 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     expect(c.reserving()).toBe(false);
   });
 
-  it('revocar lectura oculta datos y bloquea tanto consulta como reserva', () => {
+  it('revocar lectura oculta datos y bloquea tanto consulta como reserva', async () => {
     const c = createComponent(); c.ngOnInit(); consultarValida(c);
     lectura.set(false); expect(c.secuencia()).toBeNull();
-    c.consultar(); c.reservarSiguiente(); httpMock.expectNone(r => r.url.startsWith(endpoint));
+    c.consultar(); await c.reservarSiguiente(); httpMock.expectNone(r => r.url.startsWith(endpoint));
     expect(c.puedeEditar()).toBe(false);
   });
 
-  it('invalida el contador al cambiar el tipo e ignora la consulta del ámbito anterior', () => {
+  it('invalida el contador al cambiar el tipo e ignora la consulta del ámbito anterior', async () => {
     const c = createComponent(); c.ngOnInit(); consultarValida(c);
     c.consultar(); const old = httpMock.expectOne(r => r.url === endpoint);
     c.form.controls.tipoDocumento.setValue('RECIBO');
     expect(c.secuencia()).toBeNull(); old.flush(ok(fila()));
-    c.reservarSiguiente(); httpMock.expectNone(endpoint+'/siguiente');
+    await c.reservarSiguiente(); httpMock.expectNone(endpoint+'/siguiente');
     expect(c.secuencia()).toBeNull();
   });
 
-  it('rechaza sobres incompletos y valores que no se pueden representar sin pérdida de precisión', () => {
+  it('rechaza sobres incompletos y valores que no se pueden representar sin pérdida de precisión', async () => {
     const c = createComponent(); c.ngOnInit(); c.consultar();
     httpMock.expectOne(r => r.url === endpoint).flush(ok(null));
     expect(c.errorMessage()).toBeTruthy();
@@ -210,4 +212,13 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     expect(c.secuencia()).toBeNull(); expect(c.errorMessage()).toBeTruthy();
   });
 
+
+  it('rechaza reserva sin consumir secuencia y no usa autorización anterior tras cambiar ámbito',async()=>{
+    const c=createComponent();c.ngOnInit();consultarValida(c);
+    alerts.confirmar.mockResolvedValueOnce(false);await c.reservarSiguiente();httpMock.expectNone(endpoint+'/siguiente');
+    expect(c.secuenciaVigente()).toBeTruthy();
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));const pending=c.reservarSiguiente();
+    c.form.controls.tipoDocumento.setValue('OTRO');aceptar(true);await pending;httpMock.expectNone(endpoint+'/siguiente');
+  });
 });

@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
@@ -255,6 +256,7 @@ interface EstadoOpcion {
 })
 export class EmailEmpresarialCardComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly alerts = inject(AppAlertService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly apiBase = `${environment.apiUrl}/email-empresarial/tenants`;
@@ -354,7 +356,7 @@ export class EmailEmpresarialCardComponent implements OnInit {
     this.error.set(null);
   }
 
-  registrar(): void {
+  async registrar(): Promise<void> {
     this.sincronizarContexto();
     const contexto = this.contexto();
     if (this.sending()) return;
@@ -365,6 +367,11 @@ export class EmailEmpresarialCardComponent implements OnInit {
     const generacion = this.generacion;
     const request = this.crearRequest();
     const payload = JSON.stringify(request);
+    const pendiente=this.payloadPendiente,clave=this.claveIdempotencia();
+    this.sending.set(true);
+    const aceptado=await this.alerts.confirmar({titulo:'Confirmar registro de correo',mensaje:'Se registrará este correo para procesamiento de la empresa activa. Comprueba el destinatario y el contenido.',tipo:'advertencia',confirmarTexto:'Registrar correo',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed||!this.vigente(contexto,generacion))return;
+    if(aceptado!==true||!this.puedeCrear()||!this.envioValido()||JSON.stringify(this.crearRequest())!==payload||this.payloadPendiente!==pendiente||this.claveIdempotencia()!==clave){this.sending.set(false);return;}
     if (this.payloadPendiente !== null && this.payloadPendiente !== payload)
       this.claveIdempotencia.set(this.nuevaClaveIdempotencia());
     this.payloadPendiente = payload;

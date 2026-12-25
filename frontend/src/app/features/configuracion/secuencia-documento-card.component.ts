@@ -1,4 +1,5 @@
 
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, OnInit, computed, inject, signal, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -123,6 +124,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
 })
 export class SecuenciaDocumentoCardComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly alerts=inject(AppAlertService);
   private readonly service = inject(SecuenciaDocumentoService);
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -244,13 +246,18 @@ export class SecuenciaDocumentoCardComponent implements OnInit {
       });
   }
 
-  reservarSiguiente(): void {
+  async reservarSiguiente(): Promise<void> {
     this.sincronizarContexto();
     const contexto = this.contexto(), ambito = this.ambito(), item = this.secuenciaVigente();
     if (!contexto || !ambito || !item || !item.activa || !this.puedeEditar() || this.reserving() || this.loading() ||
         !this.coincide(item, contexto.empresaId, ambito) || item.ultimoValor >= Number.MAX_SAFE_INTEGER) return;
-    const generacion = this.generacion, revision = ++this.revisionConsulta;
-    this.reserving.set(true); this.errorMessage.set(null); this.resultado.set(null); this.consulted.set(false);
+    const generacion=this.generacion, revisionInicial=this.revisionConsulta, formulario=JSON.stringify(this.form.getRawValue());
+    this.reserving.set(true);
+    const aceptado=await this.alerts.confirmar({titulo:'Confirmar reserva de número',mensaje:'Se reservará el siguiente número documental del ámbito seleccionado. Esta acción consume la secuencia.',tipo:'advertencia',confirmarTexto:'Reservar número',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed||!this.vigente(contexto,generacion))return;
+    if(aceptado!==true||!this.puedeEditar()||this.revisionConsulta!==revisionInicial||this.secuenciaVigente()!==item||JSON.stringify(this.form.getRawValue())!==formulario||!this.coincide(item,contexto.empresaId,ambito)||!item.activa){this.reserving.set(false);return;}
+    const revision=++this.revisionConsulta;
+    this.errorMessage.set(null);this.resultado.set(null);this.consulted.set(false);
     this.form.disable({ emitEvent: false });
     const finalizar = () => {
       if (!this.vigente(contexto, generacion)) return false;

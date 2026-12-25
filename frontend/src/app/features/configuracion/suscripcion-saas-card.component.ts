@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -183,6 +184,7 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
 })
 export class SuscripcionSaaSCardComponent implements OnInit {
   private readonly service = inject(SuscripcionSaaSService);
+  private readonly alerts=inject(AppAlertService);
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly fb = inject(FormBuilder);
@@ -366,7 +368,7 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       });
   }
 
-  iniciarOnboarding(): void {
+  async iniciarOnboarding(): Promise<void> {
     const contexto = this.contexto();
     const planCodigo = this.onboardingForm.controls.planCodigo.value?.trim().toUpperCase() ?? '';
     const inicioLocal = this.onboardingForm.controls.inicioLocal.value;
@@ -382,6 +384,11 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       return;
     }
     const request = { planCodigo, inicioUtc: inicio.toISOString() };
+    const generation=this.loadGeneration,formulario=JSON.stringify(this.onboardingForm.getRawValue()),pendiente=this.pendingPayload,claveAnterior=this.pendingKey;
+    this.onboarding.set(true);
+    const aceptado=await this.alerts.confirmar({titulo:'Confirmar inicio de suscripción',mensaje:'Se registrará la suscripción del plan seleccionado para la empresa activa. No se efectuará un cobro externo.',tipo:'advertencia',confirmarTexto:'Iniciar suscripción',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed||!this.vigente(contexto,generation))return;
+    if(aceptado!==true||!this.contextoCargado()||this.suscripcion()||this.loading()||this.error()||!this.puedeCrear()||this.onboardingForm.invalid||JSON.stringify(this.onboardingForm.getRawValue())!==formulario||this.pendingPayload!==pendiente||this.pendingKey!==claveAnterior){this.onboarding.set(false);return;}
     // Reuse a retry key only for the same authenticated user, tenant and payload.
     const payload = JSON.stringify([contexto.empresaId, contexto.usuarioId, request]);
     if (payload !== this.pendingPayload || !this.pendingKey) {
@@ -389,8 +396,7 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       this.pendingKey = this.nuevaIdempotencyKey();
     }
     const key = this.pendingKey;
-    if (!key) return;
-    const generation = this.loadGeneration;
+    if (!key) {this.onboarding.set(false);return;}
     const fallback = 'No se pudo iniciar la suscripción. Puedes reintentar de forma segura.';
     let recibida = false;
     this.onboarding.set(true);

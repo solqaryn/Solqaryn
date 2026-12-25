@@ -394,15 +394,20 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     if (guardado && autorizada()) this.cargar();
   }
 
-  cambiarActivo(empresa: EmpresaRaiz, activa: boolean): void {
+  async cambiarActivo(empresa: EmpresaRaiz, activa: boolean): Promise<void> {
     if (!this.directorioVerificado() || this.ocupada() || typeof activa !== 'boolean' ||
         !(activa ? this.puedeActivar() : this.puedeDesactivar())) return;
     const actual = this.empresas().find(item => item.id === empresa.id);
     if (!actual || actual.activa === activa) return;
     const revision = this.revision, id = actual.id;
     const autorizada = () => this.vigente(revision) && (activa ? this.puedeActivar() : this.puedeDesactivar());
-    this.operandoId.set(id); this.error.set(null); ++this.detalleRequestId;
+    this.operandoId.set(id);
     const accion = activa ? 'activar' : 'desactivar';
+    const aceptado=await this.alerts.confirmar({titulo:activa?'Activar empresa':'Desactivar empresa',mensaje:activa?'Se habilitará la empresa seleccionada según su configuración.':'La empresa seleccionada dejará de estar activa.',tipo:'advertencia',confirmarTexto:activa?'Activar':'Desactivar',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed)return;
+    if(!autorizada()){if(this.vigente(revision)&&this.operandoId()===id)this.operandoId.set(null);return;}
+    if(aceptado!==true||!this.directorioVerificado()||this.operandoId()!==id||!this.empresas().includes(actual)||actual.activa===activa){if(this.operandoId()===id)this.operandoId.set(null);return;}
+    this.error.set(null);++this.detalleRequestId;
     this.http.patch<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}/${accion}`, {}).pipe(
       defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
       finalize(() => { if (autorizada()) this.operandoId.set(null); })

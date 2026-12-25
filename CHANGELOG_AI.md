@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04H transiciones de configuración
+- UX04G 51706008173 SUCCESS: 55/55 unitarias y Chromium 1/1 20,5 s, coste/versiones, centros y expediente de carga; rechazo sin escritura y aislamiento.
+- Correo empresarial confirma ante registro de expediente, revalida borrador y contexto antes de clave/HTTP. Administración plataforma confirma activar/desactivar empresa exacta y sesión. Secuencia confirma consumir número, conserva ámbito/contador al rechazar. Suscripción confirma plan y fecha antes de clave idempotente. Pruebas de rechazo, cambios de identidad y datos, y flujo aislado dos empresas. SMTP loopback y credenciales ficticias; no cobros ni mensajes externos. Sin backend/esquema; candidato no certificado.
+
 ## 2026-12-24 — QA UX04G precisión temporal en readback
 - 51704740431 55/55 unitarias; costeo aceptó y releyó política real (UI verificada); el ensayo comparó representación .NET de 7 decimales/Z con MySQL 6 decimales/UTC implícito. Comparar UTC a precisión física de 6 decimales conservando el resto de campos; estado del centro ajeno se coteja con su propia lectura persistida. Solo prueba, sin aplicación ni esquema.
 
