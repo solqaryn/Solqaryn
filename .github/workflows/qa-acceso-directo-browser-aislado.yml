@@ -21,6 +21,8 @@ jobs:
     env:
       ASPNETCORE_ENVIRONMENT: Development
       PORT: '5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
       ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_direct_local;User=root;Password=qa-local-fixture-only;SslMode=Required;'
       Database__ServerVersion: '8.4.0'
       Database__ApplyMigrationsOnStartup: 'true'
@@ -112,7 +114,9 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$QA_DIRECT_LOCAL_FIXTURE"' EXIT
           for i in $(seq 1 30); do
-            if curl --fail --silent --max-time 3 http://127.0.0.1:4200/login >/dev/null; then break; fi
+            kill -0 "$pid" || { cat "$RUNNER_TEMP/direct-frontend.log"; exit 1; }
+            if curl --fail --silent --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login >/dev/null; then break; fi
             sleep 2
           done
+          curl --fail --silent --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login >/dev/null
           node .github/qa/qa-direct-login-isolated/qa-direct-login-isolated.mjs

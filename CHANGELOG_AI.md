@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA Chromium local: arranque seguro de frontend
+- 51724651162 llegó a MySQL y falló antes de abrir login por las variables obligatorias del servidor estático local. Fijar las dos URLs de loopback ya exigidas y verificar readiness HTML. Sin cambios de aplicación ni permisos.
+
 ## 2026-12-24 — QA ingreso directo, Chromium descartable
 - Ensayo específico del nuevo ámbito global, dieciséis anchos, empresa única y rechazo de ambigüedad sobre MySQL local, sin credenciales ni datos reales. Complementa, no sustituye, la prueba desplegada. Sin cambios de runtime.
 
