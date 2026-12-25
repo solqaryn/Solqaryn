@@ -25,7 +25,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   // The header is only a requested tenant; the backend verifies membership/RBAC.
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (token && tenantSolicitado) headers[TENANT_HEADER] = tenantSolicitado;
+  if (token && tenantSolicitado && !authService.sesionPlataforma?.()) headers[TENANT_HEADER] = tenantSolicitado;
   const authReq = Object.keys(headers).length > 0 ? req.clone({ setHeaders: headers }) : req;
   return next(authReq).pipe(
     catchError(error => {

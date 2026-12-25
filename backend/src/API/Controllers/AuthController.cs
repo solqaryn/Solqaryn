@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Solqaryn.Application.Common;
+using Solqaryn.API.Middleware;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Enums;
@@ -26,9 +27,13 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("AuthLogin")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
-        var resultado = await _authService.LoginAsync(dto);
+        var directo = dto.AccesoDirecto
+            ? await HttpContext.RequestServices.GetRequiredService<AccesoAdministrativoDirectoService>().LoginAsync(dto, HttpContext.RequestAborted)
+            : (Sesion: await _authService.LoginAsync(dto), CredencialesValidas: false);
+        var resultado = directo.Sesion;
 
         if (resultado is null)
         {
@@ -38,9 +43,11 @@ public class AuthController : ControllerBase
                 $"Intento fallido de inicio de sesion para '{dto.NombreUsuario}'.",
                 entidad: "Sesion",
                 resultado: "Rechazado",
-                error: "Credenciales invalidas");
+                error: dto.AccesoDirecto && directo.CredencialesValidas ? "Contexto administrativo no resoluble" : "Credenciales invalidas");
 
-            return Unauthorized(ApiResponse<object>.Fail("Usuario o contrasena incorrectos."));
+            if (dto.AccesoDirecto && directo.CredencialesValidas)
+                return StatusCode(403, ApiResponse<object>.Fail("No fue posible resolver un acceso autorizado. Si trabajas en una empresa, ingresa desde su dirección verificada."));
+            return Unauthorized(ApiResponse<object>.Fail("Usuario o contraseña incorrectos."));
         }
 
         await _auditoria.RegistrarAsync(
@@ -79,13 +86,16 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpPost("renovar")]
+    [PermiteSesionPlataforma]
     public async Task<IActionResult> Renovar()
     {
         var idClaim = User.FindFirstValue("id");
         if (!int.TryParse(idClaim, out var usuarioId))
             return Unauthorized(ApiResponse<object>.Fail("No fue posible identificar la sesión."));
 
-        var resultado = int.TryParse(User.FindFirstValue("empresaEntrada"), out var empresa) && empresa > 0
+        var resultado = User.FindFirstValue("sesionPlataforma") == "true"
+            ? await HttpContext.RequestServices.GetRequiredService<AccesoAdministrativoDirectoService>().RenovarPlataformaAsync(usuarioId, HttpContext.RequestAborted)
+            : int.TryParse(User.FindFirstValue("empresaEntrada"), out var empresa) && empresa > 0
             ? await HttpContext.RequestServices.GetRequiredService<AccesoEmpresaPublicaService>().RenovarAsync(usuarioId, empresa, HttpContext.RequestAborted)
             : await _authService.RenovarAsync(usuarioId);
         if (resultado is null)

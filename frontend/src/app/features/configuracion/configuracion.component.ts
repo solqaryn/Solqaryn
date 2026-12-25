@@ -147,6 +147,8 @@ export class ConfiguracionComponent implements OnInit {
     });
   }
 
+  esSesionPlataforma(): boolean { return this.auth.sesionPlataforma?.() === true; }
+
   private temaVacio(): TemaVisual {
     return Object.fromEntries(this.campos?.map((c) => [c.clave, '']) ?? []) as unknown as TemaVisual;
   }

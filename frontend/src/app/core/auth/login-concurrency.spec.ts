@@ -17,6 +17,8 @@ describe('QA login: una redirección por membresía verificada', () => {
   const contexto = (empresaId: number) => respuesta({
     empresaId, usuarioId: 3, rolId: 4, rolNombre: 'Operador', esAdministrador: false
   });
+  const tokenEmpresa = (id: number) => 'e30.'+btoa(JSON.stringify({empresaEntrada:String(id)}))+'.fixture';
+  const tokenPlataforma = 'e30.'+btoa(JSON.stringify({sesionPlataforma:'true'}))+'.fixture';
   const permisos = (keys: string[]) => respuesta({ permisos: keys, esAdministrador: false });
   const navegar = vi.fn(async () => true);
   let http: HttpTestingController;
@@ -89,13 +91,15 @@ describe('QA login: una redirección por membresía verificada', () => {
     expect(rechazado).toHaveBeenCalled();http.expectNone('/entrada-empresa');
   });
 
-  it('la confirmación automática y la del selector no invalidan Dashboard:Ver', () => {
+  it('la confirmación automática del contexto no duplica Dashboard:Ver', () => {
     auth.logout();
     const login = componente();
     login.form.setValue({ nombreUsuario: 'operador-qa', password: 'fixture-only' });
     login.submit();
-    http.expectOne(base + '/auth/login').flush(respuesta({
-      token: 'fixture-new', nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
+    const solicitud=http.expectOne(base + '/auth/login');
+    expect(solicitud.request.body).toEqual({nombreUsuario:'operador-qa',password:'fixture-only',accesoDirecto:true});
+    solicitud.flush(respuesta({
+      token: tokenEmpresa(7), empresaEntradaId:7, nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
       rol: 'Operador', expiraEn: new Date(Date.now() + 3600000).toISOString()
     }));
     const verificacion = http.expectOne(base + '/tenant-context/7');
@@ -128,7 +132,7 @@ describe('QA login: una redirección por membresía verificada', () => {
 
     login.submit();
     http.expectOne(base + '/auth/login').flush(respuesta({
-      token: 'fixture-new', nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
+      token: tokenEmpresa(7), empresaEntradaId:7, nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
       rol: 'Operador', expiraEn: new Date(Date.now() + 3600000).toISOString()
     }));
     http.expectOne(base + '/tenant-context/7').flush(contexto(7));
@@ -155,14 +159,33 @@ describe('QA login: una redirección por membresía verificada', () => {
     expect(navegar).not.toHaveBeenCalled();
   });
 
-  it('la selección manual conserva el acceso y no duplica consultas', () => {
-    const login = componente();
+  it('un contexto previamente verificado conserva el acceso y no duplica consultas', () => {
     verificar();
+    const login = componente();
     login.tenantConfirmado();
     login.tenantConfirmado();
     http.expectOne(url(7)).flush(permisos(['Dashboard:Ver']));
     expect(navegar).toHaveBeenCalledTimes(1);
     expect(navegar).toHaveBeenCalledWith('/dashboard', { replaceUrl: true });
+  });
+
+  it('la plataforma entra sin empresa aunque exista una preferencia anterior', async () => {
+    auth.logout();
+    const login=componente();
+    login.form.setValue({nombreUsuario:'global-qa',password:'fixture-only'});login.submit();
+    http.expectOne(base+'/auth/login').flush(respuesta({token:tokenPlataforma, nombreUsuario:'global-qa', nombreCompleto:'QA',rol:'Plataforma',sesionPlataforma:true,expiraEn:new Date(Date.now()+3600000).toISOString()}));
+    await Promise.resolve();
+    expect(auth.sesionPlataforma()).toBe(true);expect(tenant.empresaSolicitadaId()).toBeNull();
+    expect(navegar).toHaveBeenCalledOnce();expect(navegar).toHaveBeenCalledWith('/plataforma',{replaceUrl:true});
+    http.expectNone(base+'/tenant-context/7');
+    const rechazo=vi.fn();tenant.seleccionarEmpresa(7).subscribe({error:rechazo});expect(rechazo).toHaveBeenCalled();
+  });
+
+  it('un acceso ambiguo no conserva ni solicita empresa', () => {
+    auth.logout();const login=componente();login.form.setValue({nombreUsuario:'multi-qa',password:'fixture-only'});login.submit();
+    http.expectOne(base+'/auth/login').flush({message:'Ingresa desde la dirección de tu empresa.'},{status:403,statusText:'Forbidden'});
+    expect(auth.isAuthenticated()).toBe(false);expect(tenant.empresaSolicitadaId()).toBeNull();expect(navegar).not.toHaveBeenCalled();
+    expect(login.errorMessage()).toBeTruthy();expect(login.loading()).toBe(false);
   });
 
   it('la respuesta de una empresa sustituida no navega ni concede permisos', () => {

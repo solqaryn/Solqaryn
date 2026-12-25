@@ -1,3 +1,4 @@
+using Solqaryn.API.Middleware;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
@@ -12,6 +13,7 @@ namespace Solqaryn.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("perfil")]
+[PermiteSesionPlataforma]
 public class PerfilController : ControllerBase
 {
     private readonly IPerfilService _service;

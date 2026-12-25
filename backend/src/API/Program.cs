@@ -187,6 +187,7 @@ builder.Services.AddScoped<IUsuarioAdministracionEmpresaService, UsuarioAdminist
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<EntradasEmpresaPublica>();
 builder.Services.AddScoped<AccesoEmpresaPublicaService>();
+builder.Services.AddScoped<AccesoAdministrativoDirectoService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
@@ -476,7 +477,7 @@ app.UseAuthentication();
 // Do not allow a missing/forged X-Empresa-Id to fall back to a different membership.
 app.Use(async (context, next) =>
 {
-    if (context.User.HasClaim(c => c.Type == "empresaEntrada") &&
+    if ((context.User.HasClaim(c => c.Type == "empresaEntrada" || c.Type == "sesionPlataforma")) &&
         !await EntradaEmpresaBinding.AplicarAsync(context, context.RequestServices.GetRequiredService<IUsuarioScopeService>()))
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;

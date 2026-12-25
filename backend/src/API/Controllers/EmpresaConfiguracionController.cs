@@ -1,4 +1,5 @@
 using Solqaryn.API.Filters;
+using Solqaryn.API.Middleware;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
@@ -68,6 +69,7 @@ public class EmpresaConfiguracionController : ControllerBase
     }
 
     [HttpGet("plataforma/capacidades")]
+    [PermiteSesionPlataforma]
     [Authorize]
     public async Task<IActionResult> CapacidadesPlataforma(
         [FromServices] IUsuarioScopeService scope, CancellationToken cancellationToken)

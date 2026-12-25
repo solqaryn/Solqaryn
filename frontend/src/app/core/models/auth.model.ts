@@ -11,4 +11,5 @@ export interface LoginResponse {
   fotoPerfilUrl?: string;
   expiraEn: string;
   empresaEntradaId?: number | null;
+  sesionPlataforma?: boolean;
 }

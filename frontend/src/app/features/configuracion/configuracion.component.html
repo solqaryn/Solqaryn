@@ -1,5 +1,5 @@
-<h1 class="page-title">Configuración de la empresa</h1>
-<p class="subtitle">Administra la configuración de tu empresa. Los ajustes globales requieren autorización independiente de plataforma.</p>
+<h1 class="page-title">{{ esSesionPlataforma() ? 'Administración de plataforma' : 'Configuración de la empresa' }}</h1>
+<p class="subtitle">{{ esSesionPlataforma() ? 'Administra las empresas y los ajustes globales de SOLQARYN.' : 'Administra la configuración de tu empresa. Los ajustes globales requieren autorización independiente de plataforma.' }}</p>
 
 @if (loading()) {
   <div class="loading"><mat-spinner></mat-spinner></div>
@@ -91,6 +91,7 @@
 
   <app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card>
   }
+  @if (!esSesionPlataforma()) {
   <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
   <app-tienda-publicacion-card></app-tienda-publicacion-card>
   <app-empresa-configuracion-plantillas-tenant-card></app-empresa-configuracion-plantillas-tenant-card>
@@ -98,6 +99,7 @@
   <app-email-empresarial-card></app-email-empresarial-card>
   <app-suscripcion-saas-card></app-suscripcion-saas-card>
   <app-secuencia-documento-card></app-secuencia-documento-card>
+  }
   @if (capacidadesPlataforma().ver) {
     <app-automatizacion-configuracion-card [edicionAutorizada]="capacidadesPlataforma().editar"></app-automatizacion-configuracion-card>
   }

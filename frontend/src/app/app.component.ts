@@ -37,7 +37,11 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
             </button>
           </div>
           <nav aria-label="Navegación principal">
-            <app-navigation-menu (enlaceActualSeleccionado)="cerrarSidebar(true)" />
+            @if (auth.sesionPlataforma?.()) {
+              <a routerLink="/plataforma" (click)="cerrarSidebar(true)">Administración de plataforma</a>
+            } @else {
+              <app-navigation-menu (enlaceActualSeleccionado)="cerrarSidebar(true)" />
+            }
           </nav>
         </aside>
         <div class="main">
@@ -195,7 +199,7 @@ export class AppComponent implements OnDestroy {
    * Switching outlets earlier destroys the login and can consume a second entry.
    */
   mostrarShellAdministrativo(): boolean {
-    return this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado() &&
+    return this.auth.isAuthenticated() && (this.auth.sesionPlataforma?.() || this.tenantContext.tieneContextoVerificado()) &&
       rutaSinParametros(this.router.url) !== '/login' && !this.esPortadaTiendaPublicada();
   }
 

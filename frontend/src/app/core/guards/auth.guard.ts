@@ -5,13 +5,14 @@ import { AuthService } from '../auth/auth.service';
 import { SessionActivityService } from '../auth/session-activity.service';
 import { TenantContextService } from '../auth/tenant-context.service';
 
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = (_route, state) => {
   const authService = inject(AuthService);
   const sessionActivity = inject(SessionActivityService);
   const tenantContext = inject(TenantContextService);
   const router = inject(Router);
 
   if (authService.isAuthenticated()) {
+    if (authService.sesionPlataforma?.()) return state?.url === '/perfil' ? true : router.parseUrl('/plataforma');
     // Autenticación por sí sola no autoriza el shell ERP. Cada navegación
     // protegida exige un contexto tenant materializado por el backend.
     if (tenantContext.tieneContextoVerificado()) return true;

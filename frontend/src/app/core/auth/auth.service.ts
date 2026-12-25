@@ -42,6 +42,12 @@ export class AuthService {
     } catch { return null; }
   });
 
+  private claims(token: string | null): Record<string, unknown> {
+    try { const raw=token?.split('.')[1]; const data=raw ? JSON.parse(atob(raw.replace(/-/g,'+').replace(/_/g,'/'))) : {}; return data && typeof data==='object' && !Array.isArray(data) ? data : {}; }
+    catch { return {}; }
+  }
+  readonly sesionPlataforma = computed(() => this.claims(this._token()).sesionPlataforma === 'true');
+
   private entradaEnCurso: Observable<ApiResponse<LoginResponse>> | null = null;
 
   loginDesdeEmpresa(): Observable<ApiResponse<LoginResponse>> {
@@ -56,7 +62,7 @@ export class AuthService {
       return this.http.post<ApiResponse<LoginResponse>>('/entrada-empresa',{canjear:true,prueba}).pipe(
         defaultIfEmpty(null),filter(vigente),map(res=>this.validarRespuesta(res)),
         tap(res=>{
-          if (!Number.isSafeInteger(res.data.empresaEntradaId)||!res.data.empresaEntradaId||res.data.empresaEntradaId<=0) throw new HttpErrorResponse({status:401});
+          if (res.data.sesionPlataforma === true || this.claims(res.data.token).sesionPlataforma === 'true' || !Number.isSafeInteger(res.data.empresaEntradaId)||!res.data.empresaEntradaId||res.data.empresaEntradaId<=0) throw new HttpErrorResponse({status:401});
           this.aplicarSesion(res.data);
           if (this.empresaEntradaId()!==res.data.empresaEntradaId) {this.logout();throw new HttpErrorResponse({status:401});}
         }),catchError(e=>vigente()?throwError(()=>e):EMPTY)
@@ -68,16 +74,26 @@ export class AuthService {
 
   constructor(private http: HttpClient) {}
 
-  login(request: LoginRequest): Observable<ApiResponse<LoginResponse>> {
+  login(request: LoginRequest, directo = false): Observable<ApiResponse<LoginResponse>> {
     return defer(() => {
       this.logout();
       const version = this.generacionSesion();
       const vigente = () => version === this.generacionSesion();
-      return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, request).pipe(
+      return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, directo ? {...request, accesoDirecto: true} : request).pipe(
         defaultIfEmpty(null),
         filter(vigente),
         map(res => this.validarRespuesta(res)),
-        tap(res => this.aplicarSesion(res.data)),
+        tap(res => {
+          if (directo) {
+            const claims=this.claims(res.data.token);
+            const empresa=Number(claims.empresaEntrada);
+            const global=claims.sesionPlataforma === 'true';
+            if (global ? res.data.sesionPlataforma !== true || claims.empresaEntrada != null || res.data.empresaEntradaId != null
+                       : res.data.sesionPlataforma === true || !Number.isSafeInteger(empresa) || empresa<=0 || empresa>2147483647 || empresa!==res.data.empresaEntradaId)
+              throw new HttpErrorResponse({status:502,statusText:'Invalid direct session'});
+          }
+          this.aplicarSesion(res.data);
+        }),
         catchError(error => vigente() ? throwError(() => error) : EMPTY)
       );
     });
@@ -88,6 +104,7 @@ export class AuthService {
       const version = this.generacionSesion();
       const token = this.getToken();
       const empresa = this.empresaEntradaId();
+      const plataforma = this.sesionPlataforma();
       if (!token) return EMPTY;
       const vigente = () => version === this.generacionSesion() && token === this.getToken();
       return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
@@ -95,7 +112,7 @@ export class AuthService {
         filter(vigente),
         map(res => this.validarRespuesta(res)),
         tap(res => {
-          if (empresa !== (res.data.empresaEntradaId ?? null)) throw new HttpErrorResponse({status:401});
+          if (empresa !== (res.data.empresaEntradaId ?? null) || plataforma !== (res.data.sesionPlataforma === true) || plataforma !== (this.claims(res.data.token).sesionPlataforma === 'true')) throw new HttpErrorResponse({status:401});
           this.aplicarSesion(res.data);
         }),
         catchError(error => vigente() ? throwError(() => error) : EMPTY)

@@ -28,7 +28,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
     /// </summary>
     public async Task<UsuarioScopeActual?> ObtenerActualAsync()
     {
-        if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue)
+        if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue || _currentUser.EsSesionPlataforma)
             return null;
 
         if ((_currentUser.EmpresaEntradaId ?? _context.AuthorizedEmpresaId) is int empresaAutorizada)
@@ -63,7 +63,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         int empresaId,
         CancellationToken cancellationToken = default)
     {
-        if (empresaId <= 0 || (_currentUser.EmpresaEntradaId is int entrada && entrada != empresaId) ||
+        if (_currentUser.EsSesionPlataforma || empresaId <= 0 || (_currentUser.EmpresaEntradaId is int entrada && entrada != empresaId) ||
             !_currentUser.EstaAutenticado ||
             !_currentUser.UsuarioId.HasValue)
         {
@@ -78,7 +78,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
     public async Task<UsuarioTenantScopeActual?> ObtenerUnicoActualAsync(
         CancellationToken cancellationToken = default)
     {
-        if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue)
+        if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue || _currentUser.EsSesionPlataforma)
             return null;
 
         var candidatos = await ContextosTenantValidos(_context, _currentUser.UsuarioId.Value, _currentUser.EmpresaEntradaId)

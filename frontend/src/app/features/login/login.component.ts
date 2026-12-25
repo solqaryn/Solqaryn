@@ -14,7 +14,6 @@ import { AuthService } from '../../core/auth/auth.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { SessionActivityService } from '../../core/auth/session-activity.service';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
-import { TenantSelectorComponent } from '../../core/auth/tenant-selector.component';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 
 @Component({
@@ -26,8 +25,7 @@ import { EmpresaIdentidadService } from '../../services/empresa-identidad.servic
     MatInputModule,
     MatButtonModule,
     MatIconModule,
-    MatProgressSpinnerModule,
-    TenantSelectorComponent
+    MatProgressSpinnerModule
 ],
   templateUrl: './login.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -66,6 +64,9 @@ export class LoginComponent {
       });
       return;
     }
+    if (this.authService.isAuthenticated() && this.authService.sesionPlataforma()) {
+      this.entrarPlataforma(); return;
+    }
     const entrada = this.authService.empresaEntradaId?.();
     if (this.authService.isAuthenticated() && entrada) {
       this.loading.set(true);this.confirmarEntrada(entrada);return;
@@ -75,9 +76,8 @@ export class LoginComponent {
       if (this.tenantContext.tieneContextoVerificado()) {
         this.redirigirSegunPermisos();
       } else {
-        // Sesión válida sin tenant verificado: permanecer en el gate de empresa.
-        // No cargar permisos ni navegar al ERP hasta validar la membresía server-side.
-        this.permisosRuntime.limpiar();
+        // Nunca reutilizar una empresa elegida por una sesión antigua.
+        this.authService.logout(); this.tenantContext.limpiar(); this.permisosRuntime.limpiar();
       }
       return;
     }
@@ -96,16 +96,16 @@ export class LoginComponent {
     this.loading.set(true);
     this.errorMessage.set(null);
 
+    this.tenantContext.limpiar(); this.permisosRuntime.limpiar();
     const valor = this.form.getRawValue();
     let emitido = false;
     this.authService.login({
       nombreUsuario: valor.nombreUsuario!.trim(),
       password: valor.password!
-    }).subscribe({
-      next: () => {
+    }, true).subscribe({
+      next: res => {
         emitido = true;
         if (this.destroyRef.destroyed) return;
-        const empresaSolicitada = this.tenantContext.empresaSolicitadaId();
         this.sessionActivity.limpiarMensajePendiente();
         this.sessionActivity.iniciar();
         this.permisosRuntime.limpiar();
@@ -115,30 +115,14 @@ export class LoginComponent {
           return;
         }
 
-        // Una empresa persistida sigue siendo sólo una solicitud. Tras autenticar,
-        // la revalidamos contra UsuarioEmpresa antes de navegar. Esto conserva la
-        // continuidad del tenant sin convertir localStorage en autoridad.
-        if (empresaSolicitada) {
-          let seleccionEmitida = false;
-          this.tenantContext.seleccionarEmpresa(empresaSolicitada).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-            next: () => { seleccionEmitida = true; this.redirigirSegunPermisos(); },
-            error: () => {
-              this.loading.set(false);
-              // TenantContextService ya revocó la solicitud/contexto inválido.
-              // La sesión permanece autenticada y el usuario puede seleccionar
-              // manualmente otra empresa autorizada desde el gate.
-            },
-            complete: () => {
-              if (!seleccionEmitida && !this.destroyRef.destroyed && !this.contextoRedireccion) this.loading.set(false);
-            }
-          });
-          return;
+        if (res.data.sesionPlataforma === true && this.authService.sesionPlataforma()) {
+          this.entrarPlataforma(); return;
         }
-
-        this.tenantContext.limpiar();
-        this.loading.set(false);
-        // Sin empresa solicitada, el template permanece en el gate de empresa.
-        // No existe navegación ERP antes de una confirmación server-side válida.
+        const empresa = res.data.empresaEntradaId;
+        if (empresa && empresa === this.authService.empresaEntradaId()) {
+          this.confirmarEntrada(empresa); return;
+        }
+        this.fallarEntrada();
       },
       error: (err: HttpErrorResponse) => {
         if (this.destroyRef.destroyed) return;
@@ -149,6 +133,14 @@ export class LoginComponent {
         // Una respuesta obsoleta puede completar sin emitir tras otro login/logout.
         if (!emitido && !this.destroyRef.destroyed) this.loading.set(false);
       }
+    });
+  }
+
+  private entrarPlataforma(): void {
+    this.tenantContext.limpiar(); this.permisosRuntime.limpiar();
+    this.loading.set(true);
+    void this.router.navigateByUrl('/plataforma', { replaceUrl: true }).finally(() => {
+      if (!this.destroyRef.destroyed) this.loading.set(false);
     });
   }
 

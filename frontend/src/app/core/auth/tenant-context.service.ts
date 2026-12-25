@@ -41,7 +41,7 @@ export class TenantContextService {
 
   seleccionarEmpresa(empresaId: number): Observable<ApiResponse<TenantContextoVerificado>> {
     return defer(() => {
-      if (!this.esId(empresaId) || (this.auth.empresaEntradaId?.() != null && this.auth.empresaEntradaId()!==empresaId)) {
+      if (this.auth.sesionPlataforma?.() || !this.esId(empresaId) || (this.auth.empresaEntradaId?.() != null && this.auth.empresaEntradaId()!==empresaId)) {
         this.limpiar();
         return throwError(() => new Error('El identificador de empresa no es válido.'));
       }

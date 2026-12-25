@@ -1,5 +1,7 @@
 # PROJECT_INDEX — Solqaryn
 
+- QA acceso administrativo neutral: [contrato candidato](docs/adr/QA_ACCESO_ADMINISTRATIVO_DIRECTO.md). Separación del ámbito global y la empresa sin selector, pendiente de certificación.
+
 - [QA vitrina visual P6: certificación integral](docs/adr/QA_VITRINA_VISUAL_P6.md), certificado y cerrado en QA; [acta definitiva y evidencia](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).
 
 

@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA acceso administrativo directo, candidato
+- Separar acceso neutral de plataforma (asignaciones y grants vigentes) del contexto empresarial único o por dirección verificada. Sin selector ni ID manual, sin membresías ficticias, sin cambio de esquema. Sesión global limitada a endpoints globales verificados y perfil propio; conservar binding empresarial y renovación sin cambio de ámbito. Pruebas dirigidas pendientes de certificación.
+
 ## 2026-12-24 — UX-04 certificado en QA
 - Cierre integral 51713099128 y Chromium desplegado 51720234393 aprobados. Permiso único Clientes.Exportar autorizado y conciliado, dos fixtures retirados, secreto temporal eliminado; base y roles previos preservados. Acta y anexo de trazabilidad; sin cambios de aplicación ni producción.
 

@@ -31,7 +31,15 @@ public class JwtService : IJwtService
         return Generar(usuario, contexto.RolId, contexto.RolNombre, contexto.EsAdministrador, contexto.EmpresaId);
     }
 
-    private (string Token, DateTime ExpiraEn) Generar(Usuario usuario, int rolId, string nombreRol, bool esAdministrador, int? empresaEntradaId)
+    public (string Token, DateTime ExpiraEn) GenerarTokenPlataforma(Usuario usuario, UsuarioScopeActual contexto)
+    {
+        if (contexto.UsuarioId != usuario.Id || contexto.RolId <= 0 || string.IsNullOrWhiteSpace(contexto.RolNombre))
+            throw new InvalidOperationException("Contexto de plataforma inválido.");
+        // El administrador de plataforma no se convierte en administrador empresarial.
+        return Generar(usuario, contexto.RolId, contexto.RolNombre, false, null, true);
+    }
+
+    private (string Token, DateTime ExpiraEn) Generar(Usuario usuario, int rolId, string nombreRol, bool esAdministrador, int? empresaEntradaId, bool sesionPlataforma = false)
     {
         var jwtSettings = _configuration.GetSection("Jwt");
         var secret = jwtSettings["Secret"]
@@ -57,6 +65,7 @@ public class JwtService : IJwtService
         };
 
         if (empresaEntradaId.HasValue) claims.Add(new("empresaEntrada", empresaEntradaId.Value.ToString()));
+        if (sesionPlataforma) claims.Add(new("sesionPlataforma", "true"));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

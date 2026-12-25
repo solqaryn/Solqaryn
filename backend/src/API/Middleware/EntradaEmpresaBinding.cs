@@ -1,7 +1,13 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Solqaryn.API.Filters;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Application.Interfaces;
 
 namespace Solqaryn.API.Middleware;
+
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class PermiteSesionPlataformaAttribute : Attribute { }
 
 /// <summary>A JWT issued from an enterprise address is never accepted for another tenant.</summary>
 public static class EntradaEmpresaBinding
@@ -9,7 +15,17 @@ public static class EntradaEmpresaBinding
     public static async Task<bool> AplicarAsync(HttpContext context, IUsuarioScopeService scope)
     {
         var claims = context.User.FindAll("empresaEntrada").ToArray();
-        if (context.User.Identity?.IsAuthenticated != true || claims.Length == 0) return true;
+        if (context.User.Identity?.IsAuthenticated != true) return true;
+        var plataforma = context.User.FindAll("sesionPlataforma").ToArray();
+        if (plataforma.Length > 0)
+        {
+            if (plataforma.Length != 1 || plataforma[0].Value != "true" || claims.Length != 0 || context.Request.Headers.ContainsKey("X-Empresa-Id")) return false;
+            var metadata = context.GetEndpoint()?.Metadata;
+            if (metadata?.GetMetadata<IAllowAnonymous>() is not null) return true;
+            if (metadata?.GetMetadata<PermiteSesionPlataformaAttribute>() is null && metadata?.GetMetadata<RequierePermisoAttribute>()?.Plataforma != true) return false;
+            return await scope.TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Ver, context.RequestAborted);
+        }
+        if (claims.Length == 0) return true;
         var requested = context.Request.Headers["X-Empresa-Id"];
         if (claims.Length != 1 || !int.TryParse(claims[0].Value, out var empresa) || empresa <= 0 ||
             (requested.Count > 0 && (requested.Count != 1 || requested[0] != empresa.ToString()))) return false;

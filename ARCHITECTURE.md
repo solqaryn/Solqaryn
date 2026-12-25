@@ -1,5 +1,7 @@
 # ARCHITECTURE — Solqaryn
 
+- QA acceso administrativo neutral: [contrato candidato](docs/adr/QA_ACCESO_ADMINISTRATIVO_DIRECTO.md). Separación del ámbito global y la empresa sin selector, pendiente de certificación.
+
 ## 2026-12-24 Honduras — Vitrina visual P6 certificada QA
 
 Validación integral sobre runtime equivalente al candidato P5: dos empresas, cuatro entradas, galerías, geometría, carrito y ERP con rol efectivo; sin cambios de arquitectura, runtime, DNS ni esquema. Restauración verificada y secreto sintético retirado. [Contrato P6](docs/adr/QA_VITRINA_VISUAL_P6.md) y [acta](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).

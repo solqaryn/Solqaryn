@@ -121,7 +121,7 @@ export class SessionActivityService {
             localStorage.setItem(LAST_RENEW_KEY, String(Date.now()));
         },
         error: error => {
-          if (error?.status === 401 && version === this.authService.generacionSesion() &&
+          if ((error?.status === 401 || (error?.status === 403 && this.authService.sesionPlataforma?.())) && version === this.authService.generacionSesion() &&
               token === this.authService.getToken()) this.cerrarPor401();
         }
       });
