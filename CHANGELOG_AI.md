@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA presentación institucional de configuración global
+- Tarjetas independientes de identidad, logo, contacto, redes, encabezado/pie y textos; campos adaptables y explicación de las acciones de guardado. Gestión de empresas en modal XL existente; iconos de activar/desactivar inequívocos con estado separado. Agrupa y explica los umbrales de automatización operativa sin cambiar sus reglas, valores ni servicios. Ajusta selector visual de plan para coincidencia exacta. TikTok requiere persistencia física y validación propia; aún no se habilita como falso campo. Sin DDL, datos, permisos ni producción.
+
 ## 2026-12-25 — QA continuidad de consola institucional
 - Fix de tipado del modal de empresas. Ajuste únicamente de fixtures históricos: cuenta de navegador única por empresa en MySQL aislado, preferencia local falsa no sustituye el ámbito firmado; rutas de usuario consultan registro empresarial acreditado; el rol maestro no es opción de alta. No se modifican permisos, datos activos ni contratos de backend.
 

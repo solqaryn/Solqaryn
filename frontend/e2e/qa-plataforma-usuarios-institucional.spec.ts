@@ -97,8 +97,8 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await roles.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
   const planes=page.getByRole('dialog',{name:'Empresas y módulos',exact:true});
-  await expect(planes.getByRole('region',{name:'Tabla de planes de módulos'}).getByRole('cell',{name:'Plan QA'})).toBeVisible();
-  await expect(planes.getByRole('region',{name:'Empresas para asignación de módulos'}).getByRole('cell',{name:'Empresa QA'})).toBeVisible();
+  await expect(planes.getByRole('region',{name:'Tabla de planes de módulos'}).getByRole('cell',{name:'Plan QA',exact:true})).toBeVisible();
+  await expect(planes.getByRole('region',{name:'Empresas para asignación de módulos'}).getByRole('cell',{name:'Empresa QA',exact:true})).toBeVisible();
   await planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Asignar módulos a empresa'})).toBeVisible();
 });

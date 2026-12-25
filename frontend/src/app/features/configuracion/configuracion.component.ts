@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, TemplateRef, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,6 +7,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatDialog, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
+import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { EmpresaConfiguracionService, CapacidadesConfiguracionPlataforma } from '../../services/empresa-configuracion.service';
 import { TemaVisualService } from '../../services/tema-visual.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
@@ -41,6 +43,7 @@ import { WhatsappBusinessCardComponent } from './whatsapp-business-card.componen
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatDialogModule,
     AutomatizacionConfiguracionCardComponent,
     EmailEmpresarialCardComponent,
     EmpresaAdministracionCardComponent,
@@ -59,6 +62,16 @@ export class ConfiguracionComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly tenantContext = inject(TenantContextService);
   private readonly muestraTema = viewChild<ElementRef<HTMLElement>>('muestraTema');
+  private readonly empresasConfiguracionModal = viewChild<TemplateRef<unknown>>('empresasConfiguracionModal');
+  private readonly dialog = inject(MatDialog);
+  private empresasRef?:MatDialogRef<unknown>;
+  abrirEmpresas():void{
+    const template=this.empresasConfiguracionModal();
+    if(!template||this.empresasRef||!this.esSesionPlataforma()||!this.capacidadesPlataforma().ver||this.confirmando()||this.loading())return;
+    const ref=this.dialog.open(template,modalInstitucional('xl',{ariaLabel:'Gestionar empresas'}));this.empresasRef=ref;
+    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(()=>{if(this.empresasRef===ref)this.empresasRef=undefined;});
+  }
+  cerrarEmpresas():void{this.empresasRef?.close(false);}
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly confirmando = signal(false);
@@ -137,6 +150,7 @@ export class ConfiguracionComponent implements OnInit {
         this.form.reset();
         this.form.disable();
         this.limpiarLogoSeleccionado();
+        this.empresasRef?.close(false);
         this.logoUrl.set(undefined);
         this.tema = this.temaVacio();
         this.temaOriginal = this.temaVacio();
@@ -155,7 +169,7 @@ export class ConfiguracionComponent implements OnInit {
 
   ngOnInit(): void {
     this.form.disable();
-    this.destroyRef.onDestroy(() => this.limpiarLogoSeleccionado());
+    this.destroyRef.onDestroy(() => {this.limpiarLogoSeleccionado();this.empresasRef?.close(false);});
     const sesion = this.auth.generacionSesion();
     this.empresaService.capacidadesPlataforma().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {

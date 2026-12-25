@@ -101,10 +101,10 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
                       <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon>edit</mat-icon></button>
                     }
                     @if (empresa.activa && puedeDesactivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="ocupada()" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon>toggle_off</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="ocupada()" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon>block</mat-icon></button>
                     }
                     @if (!empresa.activa && puedeActivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="ocupada()" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon>toggle_on</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="ocupada()" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon>check_circle</mat-icon></button>
                     }
                   </td>
                 </tr>

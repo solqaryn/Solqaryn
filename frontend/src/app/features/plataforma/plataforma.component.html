@@ -44,7 +44,7 @@
       <button mat-icon-button class="action-view" title="Ver rol" [attr.aria-label]="'Ver '+r.nombre" (click)="verRol(r)"><mat-icon>visibility</mat-icon></button>
       <button mat-icon-button title="Ver o asignar permisos" [attr.aria-label]="'Permisos '+r.nombre" (click)="cargarMatriz(r)" [disabled]="ocupado()"><mat-icon>security</mat-icon></button>
       @if(!r.esSistema&&!r.esAdministrador&&puede('RolesPlataforma','Editar')){<button mat-icon-button title="Editar rol" [attr.aria-label]="'Editar '+r.nombre" (click)="editarRol(r)" [disabled]="ocupado()||requiereRecarga()"><mat-icon>edit</mat-icon></button>}
-      @if(!r.esSistema&&!r.esAdministrador&&puede('RolesPlataforma',r.activo?'Desactivar':'Activar')){<button mat-icon-button [title]="r.activo?'Desactivar rol':'Activar rol'" [attr.aria-label]="(r.activo?'Desactivar ':'Activar ')+r.nombre" (click)="estadoRol(r)" [disabled]="ocupado()||requiereRecarga()"><mat-icon>{{r.activo?'toggle_on':'toggle_off'}}</mat-icon></button>}
+      @if(!r.esSistema&&!r.esAdministrador&&puede('RolesPlataforma',r.activo?'Desactivar':'Activar')){<button mat-icon-button [title]="r.activo?'Desactivar rol':'Activar rol'" [attr.aria-label]="(r.activo?'Desactivar ':'Activar ')+r.nombre" (click)="estadoRol(r)" [disabled]="ocupado()||requiereRecarga()"><mat-icon>{{r.activo?'block':'check_circle'}}</mat-icon></button>}
     </td></tr>}@empty{<tr><td colspan="6" class="empty">No hay roles globales que coincidan.</td></tr>}
     </tbody></table></div><footer class="app-table-footer">{{rolesFiltrados().length}} de {{roles.length}} registros</footer>
   </section>
@@ -71,7 +71,7 @@
             <button mat-icon-button class="action-view" type="button" title="Ver detalle" [attr.aria-label]="'Ver '+u.nombreCompleto" (click)="verUsuario(u)"><mat-icon>visibility</mat-icon></button>
             @if(!esMaestro(u)){
               @if(puede('UsuariosPlataforma','Editar')){<button mat-icon-button type="button" title="Editar usuario" [attr.aria-label]="'Editar '+u.nombreCompleto" [disabled]="ocupado()||requiereRecarga()" (click)="editarUsuario(u)"><mat-icon>edit</mat-icon></button>}
-              @if(puede('UsuariosPlataforma',u.activo?'Desactivar':'Activar')){<button mat-icon-button type="button" [title]="u.activo?'Desactivar usuario':'Activar usuario'" [attr.aria-label]="(u.activo?'Desactivar ':'Activar ')+u.nombreCompleto" [disabled]="ocupado()||requiereRecarga()" (click)="estadoUsuario(u)"><mat-icon>{{u.activo?'toggle_on':'toggle_off'}}</mat-icon></button>}
+              @if(puede('UsuariosPlataforma',u.activo?'Desactivar':'Activar')){<button mat-icon-button type="button" [title]="u.activo?'Desactivar usuario':'Activar usuario'" [attr.aria-label]="(u.activo?'Desactivar ':'Activar ')+u.nombreCompleto" [disabled]="ocupado()||requiereRecarga()" (click)="estadoUsuario(u)"><mat-icon>{{u.activo?'block':'check_circle'}}</mat-icon></button>}
               @if(u.activo&&puede('UsuariosPlataforma','AsignarRol')&&puede('ConfiguracionPlataforma','Editar')){<button mat-icon-button type="button" title="Convertir a empresa" [attr.aria-label]="'Convertir a empresa '+u.nombreCompleto" [disabled]="ocupado()||requiereRecarga()" (click)="prepararConversion(u)"><mat-icon>business</mat-icon></button>}
             }@else if(u.nombreUsuario===auth.nombreUsuario()){<a mat-icon-button routerLink="/perfil" title="Editar mi perfil" aria-label="Editar mi perfil"><mat-icon>person</mat-icon></a>}
           </td></tr>

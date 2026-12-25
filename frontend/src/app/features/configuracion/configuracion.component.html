@@ -1,5 +1,5 @@
 <h1 class="page-title">{{ esSesionPlataforma() ? 'Administración de plataforma' : 'Configuración de la empresa' }}</h1>
-<p class="subtitle">{{ esSesionPlataforma() ? 'Administra las empresas y los ajustes globales de SOLQARYN.' : 'Administra la configuración de tu empresa. Los ajustes globales requieren autorización independiente de plataforma.' }}</p>
+<p class="subtitle">{{ esSesionPlataforma() ? 'Administra la identidad y las preferencias propias de SOLQARYN. La gestión de empresas se encuentra en Administración de plataforma.' : 'Administra la configuración de tu empresa. Los ajustes globales requieren autorización independiente de plataforma.' }}</p>
 
 @if (loading()) {
   <div class="loading"><mat-spinner></mat-spinner></div>
@@ -12,9 +12,9 @@
     </p>
   }
 
-  <form [formGroup]="form" (ngSubmit)="guardar()" class="card form-card">
-    <section class="settings-section">
-      <h2>Información general</h2>
+  <form [formGroup]="form" (ngSubmit)="guardar()" class="form-card identity-settings-grid">
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">badge</mat-icon> Información general</h2><p class="section-description">Nombre, descripción e identidad institucional de la plataforma.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>Nombre comercial</mat-label><input matInput formControlName="nombreComercial"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Razón social</mat-label><input matInput formControlName="razonSocial"></mat-form-field>
@@ -24,10 +24,10 @@
       </div>
     </section>
 
-    <section class="settings-section">
-      <h2>Logo e identidad visual</h2>
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">image</mat-icon> Logo e identidad visual</h2><p class="section-description">Logo exclusivo de SOLQARYN, independiente de las empresas.</p>
       <div class="logo-row">
-        @if (logoPreview() || logoUrl()) { <img [src]="logoPreview() || logoUrl()" class="logo-preview" alt="Logo de la empresa"> }
+        @if (logoPreview() || logoUrl()) { <img [src]="logoPreview() || logoUrl()" class="logo-preview" alt="Logo de la plataforma"> }
         @else { <div class="logo-preview placeholder"><mat-icon>store</mat-icon></div> }
         <div class="logo-actions">
           <label for="logo-file" class="hint">Seleccionar archivo del logo</label>
@@ -43,22 +43,27 @@
       </div>
     </section>
 
-    <section class="settings-section">
-      <h2>Datos de contacto y redes</h2>
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">contact_mail</mat-icon> Datos de contacto</h2><p class="section-description">Identificación y canales institucionales de contacto.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="telefono"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>WhatsApp</mat-label><input matInput formControlName="whatsApp"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput formControlName="correo">@if (form.get('correo')?.hasError('email')) { <mat-error>Correo no válido.</mat-error> }</mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Sitio web</mat-label><input matInput formControlName="sitioWeb"></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Facebook</mat-label><input matInput formControlName="facebook"></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Instagram</mat-label><input matInput formControlName="instagram"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2"></textarea></mat-form-field>
       </div>
     </section>
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">public</mat-icon> Redes sociales</h2><p class="section-description">Perfiles oficiales de la plataforma.</p>
+      <div class="fields-grid">
+        <mat-form-field appearance="outline" class="full-width"><mat-label>Facebook</mat-label><input matInput formControlName="facebook"></mat-form-field>
+        <mat-form-field appearance="outline" class="full-width"><mat-label>Instagram</mat-label><input matInput formControlName="instagram"></mat-form-field>
+      </div>
+    </section>
 
-    <section class="settings-section">
-      <h2>Encabezado, pie y copyright</h2>
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">view_agenda</mat-icon> Encabezado, pie de página y copyright</h2><p class="section-description">Configura los textos y la visibilidad institucionales.</p>
       <div class="fields-grid">
         <label class="check-row"><input type="checkbox" formControlName="encabezadoActivo"> Mostrar encabezado</label>
         <label class="check-row"><input type="checkbox" formControlName="piePaginaActivo"> Mostrar pie de página</label>
@@ -70,8 +75,8 @@
       </div>
     </section>
 
-    <section class="settings-section">
-      <h2>Facturación y textos del sistema</h2>
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">description</mat-icon> Facturación y textos del sistema</h2><p class="section-description">Preferencias globales y textos institucionales.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput formControlName="moneda"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Zona horaria</mat-label><input matInput formControlName="zonaHoraria"></mat-form-field>
@@ -84,12 +89,18 @@
       </div>
     </section>
 
-    @if (successMessage()) { <p class="success">{{ successMessage() }}</p> }
-    @if (errorMessage()) { <p class="error">{{ errorMessage() }}</p> }
-    @if (puedeEditar()) { <div class="form-actions"><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || requiereRecarga()">{{ saving() ? 'Guardando...' : 'Guardar configuración' }}</button></div> }
+    <div class="card settings-footer">
+      <p class="hint">Guardar datos de identidad actualiza información general, contacto, redes, textos y formatos. El logo, los colores y los recordatorios se guardan por separado.</p>
+      @if (successMessage()) { <p class="success" role="status">{{ successMessage() }}</p> }
+      @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
+      @if (puedeEditar()) { <div class="form-actions"><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || requiereRecarga()"><mat-icon>save</mat-icon>{{ saving() ? 'Guardando...' : 'Guardar configuración' }}</button></div> }
+    </div>
   </form>
 
-  <app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card>
+  <section class="card settings-entry">
+    <div><h2><mat-icon aria-hidden="true">business</mat-icon> Empresas registradas</h2><p>Consulta y administra las empresas desde el gestor institucional, sin mezclar sus datos con los ajustes globales.</p></div>
+    <button mat-flat-button color="primary" type="button" (click)="abrirEmpresas()" [disabled]="confirmando()||loading()"><mat-icon>business</mat-icon>Gestionar empresas</button>
+  </section>
   }
   @if (!esSesionPlataforma()) {
   <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
@@ -137,3 +148,5 @@
   </div>
   }
 }
+
+<ng-template #empresasConfiguracionModal><div class="app-dialog-layout"><h2 mat-dialog-title>Gestionar empresas</h2><mat-dialog-content class="app-dialog-layout__body"><app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card></mat-dialog-content><mat-dialog-actions align="end"><button mat-button type="button" (click)="cerrarEmpresas()">Cerrar</button></mat-dialog-actions></div></ng-template>

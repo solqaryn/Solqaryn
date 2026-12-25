@@ -22,8 +22,8 @@ import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.mo
   template: `
     <section class="card automation-settings" aria-labelledby="m12-config-title">
       <div class="heading">
-        <div><h2 id="m12-config-title">Automatización transversal</h2><p>Umbrales globales de plataforma para recordatorios, sugerencias y autocompletado. Ninguna regla modifica inventario o finanzas automáticamente.</p></div>
-        @if (version()) { <span>{{ version() }}</span> }
+        <div><h2 id="m12-config-title">Automatización transversal</h2><p>Configura cuándo SOLQARYN recuerda pendientes y cuántos resultados propone. Estas reglas no ejecutan operaciones por sí solas.</p></div>
+        @if (version()) { <span class="version-label" title="Identificador técnico de la política vigente">Versión: {{ version() }}</span> }
       </div>
       @if (loading()) { <div class="loading"><mat-spinner diameter="32"></mat-spinner></div> }
       @else if (!cargada()) {
@@ -32,16 +32,16 @@ import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.mo
       }
       @else {
         <form [formGroup]="form" (ngSubmit)="guardar()">
-          <div class="grid">
-            <mat-form-field appearance="outline"><mat-label>Días alerta venta en borrador</mat-label><input matInput type="number" min="1" max="90" formControlName="diasBorradorVentaAlerta"></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Días alerta compra en borrador</mat-label><input matInput type="number" min="1" max="180" formControlName="diasBorradorCompraAlerta"></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Días alerta carga pendiente</mat-label><input matInput type="number" min="1" max="30" formControlName="diasCargaPendienteAlerta"></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Días alerta finanzas pendientes</mat-label><input matInput type="number" min="1" max="180" formControlName="diasMovimientoFinancieroPendienteAlerta"></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Máximo de sugerencias</mat-label><input matInput type="number" min="5" max="100" formControlName="limiteSugerencias"></mat-form-field>
+          <div class="automation-group"><h3><mat-icon aria-hidden="true">notifications</mat-icon> Recordatorios de pendientes</h3><p class="hint">Días transcurridos antes de mostrar un aviso de seguimiento.</p><div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Ventas en borrador (días)</mat-label><input matInput type="number" min="1" max="90" formControlName="diasBorradorVentaAlerta"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Compras en borrador (días)</mat-label><input matInput type="number" min="1" max="180" formControlName="diasBorradorCompraAlerta"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Cargas pendientes (días)</mat-label><input matInput type="number" min="1" max="30" formControlName="diasCargaPendienteAlerta"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Movimientos financieros pendientes (días)</mat-label><input matInput type="number" min="1" max="180" formControlName="diasMovimientoFinancieroPendienteAlerta"></mat-form-field>
+            </div></div><div class="automation-group"><h3><mat-icon aria-hidden="true">search</mat-icon> Sugerencias y autocompletado</h3><p class="hint">Límites de resultados que se ofrecen en las ayudas de búsqueda y captura de datos.</p><div class="grid"><mat-form-field appearance="outline"><mat-label>Máximo de sugerencias</mat-label><input matInput type="number" min="5" max="100" formControlName="limiteSugerencias"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Máximo de autocompletado</mat-label><input matInput type="number" min="5" max="50" formControlName="limiteAutocompletado"></mat-form-field>
-          </div>
-          <label class="toggle"><input type="checkbox" formControlName="mostrarRecordatoriosDashboard"> Mostrar recordatorios operativos en Dashboard</label>
-          <p class="hint">Las acciones masivas M12 son únicamente vistas previas y siempre requieren confirmación mediante el flujo transaccional correspondiente.</p>
+          </div></div>
+          <div class="automation-group"><h3><mat-icon aria-hidden="true">dashboard</mat-icon> Panel de seguimiento</h3><label class="toggle"><input type="checkbox" formControlName="mostrarRecordatoriosDashboard"> Mostrar recordatorios operativos en Dashboard</label></div>
+          <p class="hint">Las operaciones masivas solo presentan una vista previa; cualquier operación real requiere confirmación en su módulo.</p>
           @if (!puedeEditar()) { <p class="readonly"><mat-icon>info</mat-icon> Necesitas autorización de plataforma para modificar estos valores globales.</p> }
           @if (error()) { <p class="error">{{ error() }}</p> }
           @if (puedeEditar()) {
@@ -56,7 +56,7 @@ import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.mo
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .automation-settings{margin:24px 0;padding:24px}.heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.heading h2{margin:0 0 6px}.heading p{margin:0;max-width:760px}.heading>span{font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:20px}.toggle{display:flex;gap:10px;align-items:center;margin:4px 0 14px}.hint{opacity:.78}.readonly{display:flex;gap:8px;align-items:center}.error{color:var(--color-danger)}button{min-height:44px}.loading{display:flex;justify-content:center;padding:24px}@media(max-width:600px){.automation-settings{padding:18px}.heading{flex-direction:column}}
+    .automation-settings{margin:24px 0;padding:24px}.heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.heading h2{margin:0 0 6px}.heading p{margin:0;max-width:760px}.heading>span{font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:12px}.grid mat-form-field{min-width:0;width:100%}.automation-group{padding:14px;border:1px solid var(--color-border);border-radius:10px;margin:14px 0;min-width:0}.automation-group h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--color-heading);font-size:15px}.automation-group h3 mat-icon{flex:0 0 24px;color:var(--color-primary)}.version-label{font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere}.toggle{display:flex;gap:10px;align-items:center;margin:4px 0 14px}.hint{opacity:.78}.readonly{display:flex;gap:8px;align-items:center}.error{color:var(--color-danger)}button{min-height:44px}.loading{display:flex;justify-content:center;padding:24px}@media(max-width:600px){.automation-settings{padding:18px}.heading{flex-direction:column}}
   `]
 })
 export class AutomatizacionConfiguracionCardComponent implements OnInit {
