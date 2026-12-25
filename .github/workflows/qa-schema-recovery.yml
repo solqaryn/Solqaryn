@@ -51,7 +51,7 @@ jobs:
           ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=10 -i "$d/key" solqaryn-github-qa-audit@srv2124141.hstgr.cloud audit </dev/null > "$d/result"
           expected="$(sha256sum .github/qa/qa-hostinger-schema-audit.sh | cut -d' ' -f1)"
           grep -Fx "QA_HOSTINGER_AUDITOR_SHA256=$expected" "$d/result"
-          grep -Fx 'QA_HOSTINGER_SCHEMA_SHA256=b49d81727afec65c86e75ddcefcaf34d64da750564e946202b4547be036dccc' "$d/result"
+          grep -Fx 'QA_HOSTINGER_SCHEMA_SHA256=b49d81727afec65c86e75ddcefcaff34d64da750564e946202b4547be036dccc' "$d/result"
           grep -Fx 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=153 history=137 triggers=35 accounting_fks=5' "$d/result"
           grep -Fx 'QA_HOSTINGER_CAJA_IDEMPOTENCIA=PASS' "$d/result"
           grep -Fx 'QA_HOSTINGER_HISTORIAL_ENVIO_RESULTADO=PASS' "$d/result"
