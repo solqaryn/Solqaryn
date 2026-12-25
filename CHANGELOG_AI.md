@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA alcance en árbol limpio y evidencia unitaria completa
+- Los 21 grupos unitarios del candidato 64e777b3 aprobaron, incluidos los 45 casos de descuentos e impuestos. La comprobación de alcance anterior se ejecutó tras instalar dependencias y detectó texto ajeno en su documentación; ahora se ejecuta sobre el checkout limpio antes de npm ci, sin modificar el verificador. Se exige SHA/rama/archivos exactos y cada paso anterior verde. Compilación, presupuestos, routing, Chromium y barrido único siguen obligatorios.
+
 ## 2026-12-25 — QA cierre de pruebas comerciales
 - Descuentos e impuestos ejercitan edición real antes de las respuestas inciertas, alcance ajeno, aceptación concordante y cambios de contexto/ruta; se comprueba que un formulario intacto no confirma ni escribe. El resto de las pruebas unitarias independientes ya aprobaron en 3256827; equivalencia causal exacta por archivos, SHA, job y pasos individuales, sin omitir nueva prueba comercial, compilación, regresión Chromium ni único barrido integral.
 

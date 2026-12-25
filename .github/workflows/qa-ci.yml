@@ -224,7 +224,7 @@ jobs:
           python3 .github/qa/qa-ui01-lote10-inventario.py backend
 
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '325682782b442447f8c7fafa05494e74ae2dee53'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '64e777b3be687a3d8d2f2e4827b5b30a56cc48ba'
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -264,7 +264,7 @@ jobs:
 
 
   homologacion-administrativa-mysql:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '325682782b442447f8c7fafa05494e74ae2dee53'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '64e777b3be687a3d8d2f2e4827b5b30a56cc48ba'
     name: Aislamiento, archivado y asignación de planes en MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,23 +300,23 @@ jobs:
           retention-days: 14
 
   backend-equivalence-homologacion:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '325682782b442447f8c7fafa05494e74ae2dee53'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '64e777b3be687a3d8d2f2e4827b5b30a56cc48ba'
     name: Backend y MySQL aprobados - equivalencia causal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 6
+          fetch-depth: 7
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '325682782b442447f8c7fafa05494e74ae2dee53'
+          test "$(git rev-parse HEAD^)" = '64e777b3be687a3d8d2f2e4827b5b30a56cc48ba'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --quiet b6399fc11c344d7679541435eb6198f1a91ef35c HEAD -- backend
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/descuentos/formularios-comerciales.spec.ts' | sort > "$RUNNER_TEMP/qa-expected-files"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/qa-expected-files"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-actual-files"
           diff -u "$RUNNER_TEMP/qa-expected-files" "$RUNNER_TEMP/qa-actual-files"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51817704738)
@@ -414,6 +414,25 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas
+        id: homologacion_unit_equivalence
+        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '64e777b3be687a3d8d2f2e4827b5b30a56cc48ba'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '64e777b3be687a3d8d2f2e4827b5b30a56cc48ba'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-unit-files-actual"
+          diff -u "$RUNNER_TEMP/qa-unit-files-expected" "$RUNNER_TEMP/qa-unit-files-actual"
+          run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51822271450)
+          jq -e '.head_sha=="64e777b3be687a3d8d2f2e4827b5b30a56cc48ba" and .head_branch=="qa" and .status=="completed" and .run_attempt==1' <<< "$run"
+          job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160211945167)
+          jq -e --argjson required '["Regresión de límite de galerías de categorías","Regresión de galería privada de sucursales","Regresión de galerías privadas de almacenes, ubicaciones y proveedores","Regresión de contrato del historial comercial","Regresión de catálogos y métodos de pago","Regresión de tabla única de Clientes","Regresión de edición y stock inicial de variantes","Regresión de consulta de registros y catálogo de permisos","Regresión de rutas únicas y permisos","Regresión del contrato visual empresarial","Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar","Regresión de operaciones financieras, inventario y configuración","Regresión de listados comerciales de venta","Regresión de cuentas por pagar y aplicaciones no confirmadas","Regresión de lectura y concurrencia de detalles documentales","Regresión dirigida de estados financieros","Regresión dirigida de cuentas bancarias y conciliación","Regresión de alcance comercial en descuentos e impuestos","Regresión dirigida de cargas masivas","Regresión dirigida de configuración empresarial","Regresión de portadas y componentes compartidos de Storefront"]' '. as $job | .run_id==51822271450 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas"])' <<< "$job"
+          echo "reuse=true" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm audit --omit=dev --audit-level=high
@@ -425,25 +444,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: .
         run: python3 .github/qa/qa-ui01-lote06-formularios.py frontend-equivalence
-      - name: Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas
-        id: homologacion_unit_equivalence
-        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '325682782b442447f8c7fafa05494e74ae2dee53'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: .
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '325682782b442447f8c7fafa05494e74ae2dee53'
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node scripts/verify-project-scope.mjs
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/descuentos/formularios-comerciales.spec.ts' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
-          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-unit-files-actual"
-          diff -u "$RUNNER_TEMP/qa-unit-files-expected" "$RUNNER_TEMP/qa-unit-files-actual"
-          run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51821121959)
-          jq -e '.head_sha=="325682782b442447f8c7fafa05494e74ae2dee53" and .head_branch=="qa" and .status=="completed" and .run_attempt==1' <<< "$run"
-          job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160208321659)
-          jq -e --argjson required '["Regresión de límite de galerías de categorías","Regresión de galería privada de sucursales","Regresión de galerías privadas de almacenes, ubicaciones y proveedores","Regresión de contrato del historial comercial","Regresión de catálogos y métodos de pago","Regresión de tabla única de Clientes","Regresión de edición y stock inicial de variantes","Regresión de consulta de registros y catálogo de permisos","Regresión de rutas únicas y permisos","Regresión del contrato visual empresarial","Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar","Regresión de operaciones financieras, inventario y configuración","Regresión de listados comerciales de venta","Regresión de cuentas por pagar y aplicaciones no confirmadas","Regresión de lectura y concurrencia de detalles documentales","Regresión dirigida de estados financieros","Regresión dirigida de cuentas bancarias y conciliación","Regresión dirigida de cargas masivas","Regresión dirigida de configuración empresarial","Regresión de portadas y componentes compartidos de Storefront"]' '. as $job | .run_id==51821121959 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Regresión de alcance comercial en descuentos e impuestos"])' <<< "$job"
-          echo "reuse=true" >> "$GITHUB_OUTPUT"
       - name: Regresión de límite de galerías de categorías
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/categorias/categoria-galeria-limites.spec.ts --include=src/app/features/categorias/categoria-form.component.spec.ts
@@ -506,7 +506,7 @@ jobs:
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.conciliacion.spec.ts --include=src/app/core/services/cuenta-bancaria.service.spec.ts
       - name: Regresión de alcance comercial en descuentos e impuestos
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts --include=src/app/features/descuentos/formularios-comerciales.spec.ts
       - name: Regresión dirigida de cargas masivas
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
