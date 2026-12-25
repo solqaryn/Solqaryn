@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+
+test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y escritura confirmada', async ({page}) => {
+  const api='http://localhost:5005';
+  const ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
+  const caps=['UsuariosPlataforma:Ver','UsuariosPlataforma:Crear','UsuariosPlataforma:Editar','UsuariosPlataforma:AsignarRol','UsuariosPlataforma:RestablecerContrasena','UsuariosPlataforma:Activar','UsuariosPlataforma:Desactivar','RolesPlataforma:Ver'];
+  const usuarios=[{id:1,nombreUsuario:'admin',nombreCompleto:'Maestro QA',rol:'Superadministrador',rolId:1,activo:true,bloqueado:false},{id:9,nombreUsuario:'qa.usuario',nombreCompleto:'Usuario QA',rol:'Operador QA',rolId:9,activo:true,bloqueado:false}];
+  const roles=[{id:1,nombre:'Superadministrador',activo:true,esSistema:true,esAdministrador:true},{id:9,nombre:'Operador QA',activo:true,esSistema:false,esAdministrador:false}];
+  let writes=0;
+  await page.addInitScript(()=>{
+    localStorage.setItem('solqaryn_token','fixture.'+btoa(JSON.stringify({id:1,sesionPlataforma:'true'}))+'.fixture');
+    localStorage.setItem('solqaryn_user','admin');
+    localStorage.setItem('solqaryn_nombre_completo','Maestro QA');
+    localStorage.setItem('solqaryn_rol','Administrador');
+    localStorage.setItem('solqaryn_expira_en','2099-12-31T23:59:59Z');
+  });
+  await page.route(url=>url.origin===api, async route=>{
+    const request=route.request(),path=new URL(request.url()).pathname;
+    if(path==='/auth/plataforma/capacidades')return route.fulfill({json:ok(caps)});
+    if(path==='/roles/plataforma')return route.fulfill({json:ok(roles)});
+    if(path==='/usuarios/plataforma'&&request.method()==='GET')return route.fulfill({json:ok(usuarios)});
+    if(path==='/usuarios/plataforma/9'&&request.method()==='PUT'){
+      writes++;const body=request.postDataJSON();expect(body.rolId).toBe(9);expect(body.nombreCompleto).toBe('Usuario QA editado');
+      usuarios[1]={...usuarios[1],nombreCompleto:body.nombreCompleto};return route.fulfill({json:ok(usuarios[1])});
+    }
+    if(path==='/empresa-configuracion/publica')return route.fulfill({json:ok({nombreVisibleSistema:'SOLQARYN QA'})});
+    return route.fulfill({json:ok({})});
+  });
+  await page.goto('/plataforma');
+  await page.getByRole('button',{name:'Usuarios',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Usuarios de plataforma',exact:true})).toBeVisible();
+  const tabla=page.getByRole('region',{name:'Tabla de usuarios de plataforma'});
+  await expect(tabla.locator('table.app-data-table')).toBeVisible();
+  await expect(tabla.getByRole('button',{name:'Editar Maestro QA'})).toHaveCount(0);
+  await expect(tabla.getByRole('link',{name:'Editar mi perfil'})).toBeVisible();
+  const editar=tabla.getByRole('button',{name:'Editar Usuario QA'});
+  await expect(editar).toHaveAttribute('title','Editar usuario');
+  await editar.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Editar usuario de plataforma'});
+  await expect(modal).toBeVisible();
+  await expect(modal.locator('input[name=nombreCompleto]')).toHaveValue('Usuario QA');
+  await modal.locator('input[name=nombreCompleto]').fill('Usuario QA editado');
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Continuar editando'}).click();
+  await expect(modal).toBeVisible();expect(writes).toBe(0);
+  await modal.getByRole('button',{name:'Guardar usuario'}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios'}).click();
+  await expect(modal).toHaveCount(0);await expect(tabla.getByRole('cell',{name:'Usuario QA editado',exact:true})).toBeVisible();expect(writes).toBe(1);
+  await page.getByRole('button',{name:'Nuevo usuario'}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario'}).click();
+  const nuevo=page.getByRole('dialog',{name:'Nuevo usuario de plataforma'});
+  await expect(nuevo).toBeVisible();await expect(nuevo.locator('input[name=usuario]')).toHaveValue('');
+  await nuevo.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios'}).click();
+  await expect(nuevo).toHaveCount(0);expect(writes).toBe(1);
+});
+
+
+test('QA consola global: revisión, roles y planes abren modal XL con tablas institucionales', async ({ page }) => {
+  const api='http://localhost:5005',ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
+  const caps=['RevisionPlataforma:Ver','RevisionPlataforma:Crear','RolesPlataforma:Ver','RolesPlataforma:Administrar','ConfiguracionPlataforma:Ver','ConfiguracionPlataforma:Editar','AuditoriaPlataforma:Ver'];
+  const rol={id:9,nombre:'Rol QA',activo:true,esSistema:false,esAdministrador:false,cantidadUsuarios:1,cantidadPermisos:2};
+  await page.addInitScript(()=>{
+    localStorage.setItem('solqaryn_token','fixture.'+btoa(JSON.stringify({id:1,sesionPlataforma:'true'}))+'.fixture');
+    localStorage.setItem('solqaryn_user','admin');
+    localStorage.setItem('solqaryn_nombre_completo','Maestro QA');
+    localStorage.setItem('solqaryn_rol','Administrador');
+    localStorage.setItem('solqaryn_expira_en','2099-12-31T23:59:59Z');
+  });
+  await page.route(url=>url.origin===api,async route=>{
+    const path=new URL(route.request().url()).pathname;
+    const data:Record<string,unknown>={
+      '/auth/plataforma/capacidades':caps,'/auth/plataforma/revision/catalogo':{empresas:[{id:9,nombre:'Empresa QA'}],permisos:['Dashboard:Ver']},
+      '/roles/plataforma':[rol],'/permisos/plataforma/matriz/9':{protegida:false,globales:[{modulo:'RolesPlataforma',accion:'Ver',permitido:true}],revision:[{modulo:'Dashboard',accion:'Ver',permitido:true}]},
+      '/empresas/plataforma':[{id:9,nombre:'Empresa QA',activa:true,fechaCreacion:'2026-01-01T00:00:00Z',fechaActualizacion:'2026-01-01T00:00:00Z'}],
+      '/saas/plataforma/planes':[{id:9,codigo:'QA',nombre:'Plan QA',activo:true,modulos:['USUARIOS','ROLES','PERMISOS']}],
+      '/saas/plataforma/catalogo-modulos':['USUARIOS','ROLES','PERMISOS'],'/auditoria/plataforma':[],
+      '/empresa-configuracion/publica':{nombreVisibleSistema:'SOLQARYN QA'}
+    };
+    return route.fulfill({json:ok(data[path]??[])});
+  });
+  await page.goto('/plataforma');
+  await page.getByRole('button',{name:'Revisión de módulos',exact:true}).click();
+  const revision=page.getByRole('dialog',{name:'Revisión de módulos del ERP'});
+  await expect(revision).toBeVisible();
+  await expect(page.locator('.solqaryn-modal--xl')).toHaveCount(1);
+  await expect(revision.getByText('Empresa a revisar')).toBeVisible();
+  await revision.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await page.getByRole('button',{name:'Roles y permisos',exact:true}).click();
+  const roles=page.getByRole('dialog',{name:'Roles y permisos',exact:true});
+  await expect(roles.locator('table.app-data-table')).toBeVisible();
+  await roles.getByRole('button',{name:'Permisos Rol QA'}).click();
+  const matriz=page.getByRole('dialog',{name:'Permisos del rol global'});
+  await expect(matriz.getByRole('region',{name:'Permisos globales'})).toBeVisible();
+  await expect(matriz.getByRole('region',{name:'Permisos de revisión empresarial'})).toBeVisible();
+  await matriz.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios'}).click();
+  await roles.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
+  const planes=page.getByRole('dialog',{name:'Empresas y módulos',exact:true});
+  await expect(planes.getByRole('region',{name:'Tabla de planes de módulos'}).getByRole('cell',{name:'Plan QA'})).toBeVisible();
+  await expect(planes.getByRole('region',{name:'Empresas para asignación de módulos'}).getByRole('cell',{name:'Empresa QA'})).toBeVisible();
+  await planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Asignar módulos a empresa'})).toBeVisible();
+});

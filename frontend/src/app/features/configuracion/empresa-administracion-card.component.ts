@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, OnInit, Input, inject, signal, computed, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, Input, inject, signal, computed, effect, untracked, DestroyRef, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,6 +10,8 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { defaultIfEmpty, defer, finalize, take } from 'rxjs';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
@@ -41,7 +43,8 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
-    MatTooltipModule
+    MatTooltipModule,
+    MatDialogModule
   ],
   template: `
     <section class="card empresa-card" aria-labelledby="empresa-admin-title">
@@ -83,8 +86,8 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
       } @else if (empresas().length === 0) {
         <div class="state" role="status"><mat-icon>domain_disabled</mat-icon><span>No hay empresas para el filtro seleccionado.</span></div>
       } @else {
-        <div class="table-wrap">
-          <table>
+        <div class="app-table-shell" role="region" aria-label="Tabla de empresas" tabindex="0">
+          <table class="app-data-table">
             <thead><tr><th>Nombre</th><th>Estado</th><th>Actualizada</th><th class="actions">Acciones</th></tr></thead>
             <tbody>
               @for (empresa of empresas(); track empresa.id) {
@@ -111,16 +114,21 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
         </div>
       }
 
-      @if (detalle()) {
-        <div class="detail" role="region" aria-label="Detalle de empresa">
-          <div><strong>{{ detalle()!.nombre }}</strong><span>{{ detalle()!.activa ? 'Activa' : 'Inactiva' }}</span></div>
-          <button mat-icon-button type="button" (click)="cerrarDetalle()" aria-label="Cerrar detalle"><mat-icon>close</mat-icon></button>
-        </div>
+      } @else {
+        <p class="state" role="status">Se requiere autorización explícita de plataforma para consultar empresas.</p>
       }
-
-      @if (formVisible()) {
-        <form [formGroup]="form" (ngSubmit)="guardar()" class="editor" aria-label="Formulario de empresa">
-          <h3>{{ editingId() ? 'Editar empresa' : 'Nueva empresa' }}</h3>
+    </section>
+    <ng-template #detalleEmpresaModal>
+      <div class="app-dialog-layout"><h2 mat-dialog-title>Detalle de empresa</h2>
+        <mat-dialog-content class="app-dialog-layout__body">
+          @if(detalle();as d){<div class="detail" role="region" aria-label="Detalle de empresa"><div><strong>{{d.nombre}}</strong><span>{{d.activa?'Activa':'Inactiva'}}</span><span>Actualizada: {{d.fechaActualizacion | date:'dd/MM/yyyy HH:mm'}}</span></div></div>}
+        </mat-dialog-content><mat-dialog-actions align="end"><button mat-button type="button" (click)="cerrarDetalle()">Cerrar</button></mat-dialog-actions>
+      </div>
+    </ng-template>
+    <ng-template #editorEmpresaModal>
+      <form [formGroup]="form" (ngSubmit)="guardar()" class="app-dialog-layout editor" aria-label="Formulario de empresa">
+        <h2 mat-dialog-title>{{ editingId() ? 'Editar empresa' : 'Nueva empresa' }}</h2>
+        <mat-dialog-content class="app-dialog-layout__body">
           <mat-form-field appearance="outline">
             <mat-label>Nombre</mat-label>
             <input matInput formControlName="nombre" maxlength="200" autocomplete="organization" />
@@ -128,19 +136,17 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
             @if (form.controls.nombre.hasError('required')) { <mat-error>El nombre es obligatorio.</mat-error> }
             @if (form.controls.nombre.hasError('whitespace')) { <mat-error>El nombre no puede contener solo espacios.</mat-error> }
           </mat-form-field>
-          <div class="editor-actions">
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado()">
-              @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-              {{ editingId() ? 'Guardar cambios' : 'Crear empresa' }}
-            </button>
-            <button mat-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()">Cancelar</button>
-          </div>
-        </form>
-      }
-      } @else {
-        <p class="state" role="status">Se requiere autorización explícita de plataforma para consultar empresas.</p>
-      }
-    </section>
+          @if(error()){<p class="state error" role="alert">{{error()}}</p>}
+        </mat-dialog-content>
+        <mat-dialog-actions align="end">
+          <button mat-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()">Cancelar</button>
+          <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado()">
+            @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
+            {{ editingId() ? 'Guardar cambios' : 'Crear empresa' }}
+          </button>
+        </mat-dialog-actions>
+      </form>
+    </ng-template>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
@@ -167,6 +173,17 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
   `]
 })
 export class EmpresaAdministracionCardComponent implements OnInit {
+  private readonly dialog = inject(MatDialog);
+  @ViewChild('detalleEmpresaModal') private detalleEmpresaModal?:TemplateRef<unknown>;
+  @ViewChild('editorEmpresaModal') private editorEmpresaModal?:TemplateRef<unknown>;
+  private detalleRef?:MatDialogRef<unknown>;
+  private editorRef?:MatDialogRef<unknown>;
+  private abrirEditor():void{
+    if(!this.editorEmpresaModal||this.editorRef)return;
+    const ref=this.dialog.open(this.editorEmpresaModal,modalInstitucional('l',{ariaLabel:this.editingId()?'Editar empresa':'Nueva empresa'}));
+    this.editorRef=ref;
+    ref.afterClosed().pipe(take(1),takeUntilDestroyed(this.destroyRef)).subscribe(()=>{if(this.editorRef===ref){this.editorRef=undefined;this.resetEditor();}});
+  }
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
@@ -229,12 +246,13 @@ export class EmpresaAdministracionCardComponent implements OnInit {
 
   ngOnInit(): void {
     this.iniciado = true;
+    this.destroyRef.onDestroy(()=>{this.detalleRef?.close(false);this.editorRef?.close(false);});
     if (this.puedeVer()) this.cargar();
   }
 
   private invalidar(): void {
     ++this.revision; ++this.cargaRequestId; ++this.detalleRequestId;
-    this.lecturaValida.set(false); this.filas.set([]); this.detalleActual.set(null);
+    this.lecturaValida.set(false); this.filas.set([]); this.cerrarDetalle();
     this.loading.set(false); this.saving.set(false); this.operandoId.set(null);
     this.error.set(null); this.resetEditor();
   }
@@ -299,12 +317,13 @@ export class EmpresaAdministracionCardComponent implements OnInit {
           this.error.set(res?.message || 'No se pudo verificar el detalle de la empresa.'); return;
         }
         this.detalleActual.set(res.data);
+        if(this.detalleEmpresaModal&&!this.detalleRef){const ref=this.dialog.open(this.detalleEmpresaModal,modalInstitucional('m',{ariaLabel:'Detalle de empresa'}));this.detalleRef=ref;ref.afterClosed().pipe(take(1),takeUntilDestroyed(this.destroyRef)).subscribe(()=>{if(this.detalleRef===ref){this.detalleRef=undefined;this.detalleActual.set(null);}});}
       },
       error: err => { if (vigente()) this.error.set(err.error?.message ?? 'No se pudo cargar el detalle de la empresa.'); }
     });
   }
 
-  cerrarDetalle(): void { ++this.detalleRequestId; this.detalleActual.set(null); }
+  cerrarDetalle(): void { ++this.detalleRequestId; this.detalleActual.set(null);const ref=this.detalleRef;this.detalleRef=undefined;ref?.close(false); }
 
   private async confirmarEdicion(accion: AccionConfirmacion, detalle: string, permiso: () => boolean,
       ejecutar: () => Promise<void>, adicional: () => boolean = () => true): Promise<void> {
@@ -328,7 +347,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
     return this.confirmarEdicion('abrirAlta', 'Se abrirá un nuevo formulario. Se descartará cualquier borrador anterior sin guardar.',
       () => this.puedeCrear(), async () => {
-        this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true);
+        this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true);this.abrirEditor();
       });
   }
 
@@ -338,11 +357,12 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     if (!actual) return;
     return this.confirmarEdicion('editar', 'Se abrirá la empresa seleccionada. Se descartará cualquier borrador anterior sin guardar.',
       () => this.puedeEditar(), async () => {
-        this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre }); this.formVisible.set(true);
+        this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre }); this.formVisible.set(true);this.abrirEditor();
       }, () => this.empresas().includes(actual));
   }
 
   private resetEditor(): void {
+    const ref=this.editorRef;this.editorRef=undefined;ref?.close(false);
     this.formVisible.set(false); this.editingId.set(null);
     this.form.reset({ nombre: '' }); this.form.enable({ emitEvent: false });
   }

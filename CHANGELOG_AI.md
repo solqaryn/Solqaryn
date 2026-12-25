@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA consola de plataforma con patrón institucional
+- Revisión del propietario en QA: centro global con accesos claros y diálogos institucionales XL para revisión temporal, roles, usuarios, empresas/planes y auditoría. Tablas canónicas, filtros, iconos con títulos y nombres accesibles, formularios/detalles/matrices en diálogos específicos, protección de cuenta maestra, confirmaciones y limpieza de borradores/contraseñas. Reutiliza la gestión de empresas existente; no cambia contratos backend, datos, permisos, ni automatización transversal. Pendiente pruebas y despliegue.
+
 ## 2026-12-25 — QA validación de alta por rol normalizado
 - Ensayo activo: POST /usuarios/plataforma rechazaba el DTO de la interfaz con RolId legítimo y Rol vacío (validador heredado). Validar formato de RolId, no dos textos hardcodeados; autoridad y asignación siguen en servicios que verifican grants, rol y ámbito. Alta del administrador empresarial deriva su rol institucional en servidor. Pruebas específicas y reensayo de QA pendientes.
 
