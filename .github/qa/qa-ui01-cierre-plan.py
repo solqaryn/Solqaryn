@@ -1519,7 +1519,10 @@ favicon_recovery_files = {'frontend/src/app/features/dashboard/dashboard.compone
 favicon_recovery = before == favicon_recovery_base and set(changed) == favicon_recovery_files
 favicon_circle_base = "0f90cb47f4ab9acf98b55609edf8b831621c4516"
 favicon_circle_files = {'frontend/src/app/features/storefront/storefront-header.component.ts', '.github/workflows/qa-favicon-dirigido.yml', 'frontend/src/app/core/ui/identity-favicon.spec.ts', 'frontend/src/app/core/ui/identity-favicon.ts', 'frontend/src/app/features/storefront/storefront-header.component.html', 'frontend/src/app/features/storefront/storefront-header.component.scss', 'frontend/public-qa/test/brand-home-browser.cjs', 'CHANGELOG_AI.md', 'frontend/e2e/qa-configuracion-tarjetas-aislamiento.spec.ts', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/public-qa/test/public-browser.cjs', '.github/workflows/qa-vercel-predeploy.yml'}
-favicon_circle = before == favicon_circle_base and set(changed) == favicon_circle_files
+favicon_circle_repair_base = "6d1e815fef78eb81b3ac1a4a50a99b27a1767bc4"
+favicon_circle_repair_files = {'.github/workflows/qa-vercel-predeploy.yml', '.github/qa/qa-ui01-cierre-plan.py', 'CHANGELOG_AI.md', '.github/workflows/qa-favicon-dirigido.yml'}
+favicon_circle_repair = before == favicon_circle_repair_base and set(changed) == favicon_circle_repair_files
+favicon_circle = (before == favicon_circle_base and set(changed) == favicon_circle_files) or favicon_circle_repair
 favicon_causal = (before == favicon_base and set(changed) == favicon_files) or favicon_recovery or favicon_circle
 if favicon_causal:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
@@ -1547,10 +1550,20 @@ if favicon_causal:
             raise SystemExit("QA favicon recovery unexpected failure")
         print("QA_FAVICON_UNIT_RECOVERY=PASS")
     if favicon_circle:
+        if favicon_circle_repair:
+            if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=favicon_circle_base:
+                raise SystemExit("QA circle recovery chain mismatch")
+            original=set(subprocess.check_output(["git","diff","--name-only",favicon_circle_base,before],text=True).splitlines())
+            if original!=favicon_circle_files:
+                raise SystemExit("QA circle recovery scope mismatch")
+            subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend","backend","scripts","render.yaml"])
+            run=favicon_api("actions/runs/51865724388")
+            if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",before,"completed","failure",1):
+                raise SystemExit("QA circle prior scope failure mismatch")
         subprocess.check_call(["git","diff","--exit-code",favicon_certified,before,"--","backend","scripts","render.yaml",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
         for rid in (51864382404,51864382130):
             run=favicon_api("actions/runs/"+str(rid))
-            if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",before,"completed","success",1):
+            if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",favicon_circle_base,"completed","success",1):
                 raise SystemExit("QA circular refinement prior evidence mismatch")
         print("QA_FAVICON_CIRCLE_REFINEMENT=PASS prior=51864382404 predeploy=51864382130")
     for rid,sha in ((51854615547,favicon_certified),(51854615193,favicon_certified),(51859978565,"1b92b9ba6e504b449bd791e044696cd7dd903ea7")):
