@@ -7,6 +7,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { CategoriaService } from '../../services/categoria.service';
@@ -20,6 +21,13 @@ export interface ConsultaRegistro {
   categoriaId?: number;
   galeriaPrivada?: TemplateRef<unknown>;
   historial?: RegistroHistorialComercial;
+}
+
+/** Sólo los campos binarios de activación declarados como booleanos son interruptores.
+ * Los estados comerciales, inventario, fechas y demás booleanos siguen siendo datos de consulta. */
+export function estadoBinarioConsulta(campo:readonly [string,ValorConsulta]):boolean|null {
+  const [nombre,valor]=campo;
+  return /^(Estado|Activo|Activa)$/i.test(nombre.trim())&&typeof valor==='boolean' ? valor : null;
 }
 
 export function mostrarValorConsulta(valor: ValorConsulta): string {
@@ -36,7 +44,7 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
 @Component({
   selector: 'app-consulta-registro-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, NgTemplateOutlet, GaleriaLecturaComponent, HistorialComercialButtonComponent],
+  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatSlideToggleModule, MatProgressSpinnerModule, NgTemplateOutlet, GaleriaLecturaComponent, HistorialComercialButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.titulo }}</h2>
@@ -59,7 +67,7 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
         }
       <dl class="consulta-campos">
         @for (campo of campos; track campo[0]) {
-          <div><dt>{{ campo[0] }}</dt><dd>{{ mostrar(campo[1]) }}</dd></div>
+          <div><dt>{{ campo[0] }}</dt><dd>@if(estadoBinario(campo)!==null){<mat-slide-toggle class="status-toggle" [checked]="estadoBinario(campo)===true" [disabled]="true" [aria-label]="estadoBinario(campo)?'Activo':'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle>}@else{ {{ mostrar(campo[1]) }} }</dd></div>
         }
       </dl>
       </div>
@@ -89,6 +97,7 @@ export class ConsultaRegistroDialog {
   readonly data = inject<ConsultaRegistro>(MAT_DIALOG_DATA);
   readonly campos = Object.entries(this.data.campos);
   readonly mostrar = mostrarValorConsulta;
+  readonly estadoBinario=estadoBinarioConsulta;
   readonly imagenes = signal<CategoriaImagen[]>([]);
   readonly cargando = signal(false);
   readonly errorGaleria = signal(false);

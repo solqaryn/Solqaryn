@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA homologación específica de estados binarios (continuación)
+- Se conserva el interruptor institucional de Productos en los estados de activación de tarifas, variantes, cuentas bancarias, cajas, clasificaciones y consultas de planes, roles, personas, permisos, secuencias y plantillas. Estados de inventario, vigencias, turnos y fases comerciales permanecen separados.
+- Los controles sin autoridad de modificación son de solo lectura; las acciones permitidas conservan confirmación, estado previo hasta respuesta y las guardas existentes. Las consultas representan únicamente valores booleanos de activación como interruptor; no cambian los datos ni la API.
+- Fallos de presentación anteriores cubiertos con unitarias y navegador dirigido; las pruebas de autorización conservan su semántica. Candidato pendiente de CI/QA. Este changeset no modifica los flujos de apertura, cancelación, textos de acciones, eliminación ni asignación de planes.
+
 ## 2026-12-25 — QA homologación institucional de estados y confirmaciones (primer tramo)
 - Consola global y gestor de empresas, usuarios y roles empresariales: `mat-slide-toggle` institucional para activación binaria, con permisos, protección y confirmación existentes. Catálogos que ya utilizan el mismo control muestran también su representación de solo lectura. No cambia la API ni la base de datos.
 - La alerta compartida conserva título, explicación, motivos requeridos, foco de rechazo y comportamiento; las dos acciones muestran únicamente iconos institucionales con tooltip y nombre accesible. Pruebas dirigidas de cancelación sin escritura, estado protegido, iconografía y accesibilidad. Pendiente CI, despliegue QA y restantes interfaces; no constituye homologación global cerrada.

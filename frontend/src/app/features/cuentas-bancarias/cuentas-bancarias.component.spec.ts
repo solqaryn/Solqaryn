@@ -118,6 +118,14 @@ describe('CuentasBancariasComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('representa estado binario con interruptores deshabilitados sin permiso', () => {
+    const switches=Array.from(fixture.nativeElement.querySelectorAll('mat-slide-toggle button[role="switch"]')) as HTMLButtonElement[];
+    expect(switches).toHaveLength(2);
+    expect(switches.map(x=>x.getAttribute('aria-checked'))).toEqual(['true','false']);
+    expect(switches.every(x=>x.disabled)).toBe(true);
+    expect(cuentaService.activar).not.toHaveBeenCalled();expect(cuentaService.desactivar).not.toHaveBeenCalled();
+  });
+
   it('crea el componente y carga la lista paginada con contrato canónico', () => {
     fixture.detectChanges();
 

@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
@@ -25,7 +26,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
 @Component({
   selector: 'app-trazabilidad-variante-panel',
   standalone: true,
-  imports: [
+  imports: [MatSlideToggleModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -146,7 +147,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                               }
                             </p>
                           </div>
-                          <span class="status" [class.off]="!lote.activo">{{ lote.activo ? 'Activo' : 'Inactivo' }}</span>
+                          <mat-slide-toggle class="status-toggle" [checked]="lote.activo" [disabled]="true" [aria-label]="lote.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle>
                         </article>
                       }
                     </div>

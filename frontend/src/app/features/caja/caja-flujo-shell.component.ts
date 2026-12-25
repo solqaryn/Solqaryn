@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
@@ -69,7 +70,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
 @Component({
   selector: 'app-caja-flujo-shell',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatSlideToggleModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -87,9 +88,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
           <h1 id="caja-title">{{ caja?.nombre || 'Operación de caja' }}</h1>
           <p class="subtitle">Apertura → Operaciones → Arqueo → Cierre</p>
         </div>
-        <span class="status" [class.active]="caja?.estado === 2">
-          {{ caja?.estado === 2 ? 'Activa' : 'Inactiva' }}
-        </span>
+        @if(caja){<mat-slide-toggle class="status-toggle" [checked]="caja.estado===2" [disabled]="true" [aria-label]="caja.estado===2?'Activa':'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle>}
       </header>
     
       @if (loading) {

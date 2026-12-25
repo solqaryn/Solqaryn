@@ -2,7 +2,7 @@ import { Component, TemplateRef, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
-import { ConsultaRegistroDialog, ConsultaRegistroDirective, mostrarValorConsulta } from './consulta-registro';
+import { ConsultaRegistroDialog, ConsultaRegistroDirective, mostrarValorConsulta, estadoBinarioConsulta } from './consulta-registro';
 
 @Component({
   standalone: true,
@@ -21,6 +21,15 @@ describe('Consulta de registros', () => {
     expect(mostrarValorConsulta(true)).toBe('Sí');
     expect(mostrarValorConsulta(0)).toBe('0');
     expect(mostrarValorConsulta(['A', 'B'])).toBe('A, B');
+  });
+
+  it('distingue activación binaria de estados comerciales y otros booleanos', () => {
+    expect(estadoBinarioConsulta(['Estado',true])).toBe(true);
+    expect(estadoBinarioConsulta(['Activa',false])).toBe(false);
+    expect(estadoBinarioConsulta(['Estado','Aprobado'])).toBeNull();
+    expect(estadoBinarioConsulta(['Estado','Activa'])).toBeNull();
+    expect(estadoBinarioConsulta(['Vigente',true])).toBeNull();
+    expect(estadoBinarioConsulta(['Predeterminado',false])).toBeNull();
   });
 
   it('abre únicamente con empresa verificada y transmite una copia de los campos declarados', () => {

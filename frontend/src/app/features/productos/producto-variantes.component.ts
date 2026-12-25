@@ -1,3 +1,4 @@
+import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -34,7 +35,7 @@ const MAX_IMAGENES_VARIANTE = 5;
 @Component({
   selector: 'app-producto-variantes',
   standalone: true,
-  imports: [ConsultaRegistroDirective, MatDialogModule,
+  imports: [MatSlideToggleModule, ConsultaRegistroDirective, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTableModule,
     ProductoImagenComponent
@@ -605,6 +606,7 @@ export class ProductoVariantesComponent implements OnInit {
     });
   }
 
+  cambiarEstadoSwitch(variante:ProductoVariante, evento:MatSlideToggleChange):void { evento.source.checked=variante.activo; void this.cambiarEstado(variante); }
   async cambiarEstado(variante: ProductoVariante): Promise<void> {
     if (!this.varianteVigente(variante) || variante.esTecnica || this.operando()) return;
     const id = this.productoId, revision = this.revision;

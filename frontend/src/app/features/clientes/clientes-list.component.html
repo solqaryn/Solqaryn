@@ -34,6 +34,7 @@
 
   <div class="segment-grid">
     @for (segmento of resumenSegmentos(); track segmento.id) {
+      <div class="segment-card-wrap">
       <button
         type="button"
         class="segment-card"
@@ -45,12 +46,13 @@
         <span class="segment-title">
           <span class="segment-dot" [style.background-color]="segmento.colorHex"></span>
           <strong>{{ segmento.nombre }}</strong>
-          @if (!segmento.activo) { <span class="segment-status">Inactivo</span> }
         </span>
         <span class="segment-value">{{ segmento.totalClientes }} cliente{{ segmento.totalClientes === 1 ? '' : 's' }}</span>
         <span class="segment-meta">{{ segmento.clientesActivos }} activo{{ segmento.clientesActivos === 1 ? '' : 's' }} · {{ segmento.totalVentas }} venta{{ segmento.totalVentas === 1 ? '' : 's' }}</span>
         <span class="segment-sales">{{ segmento.totalVendido | currency:'HNL':'symbol':'1.2-2' }}</span>
       </button>
+      <mat-slide-toggle class="status-toggle" [checked]="segmento.activo" [disabled]="true" [aria-label]="(segmento.activo ? 'Activo: ' : 'Inactivo: ') + segmento.nombre" title="Estado de solo lectura"></mat-slide-toggle>
+      </div>
     } @empty {
       <div class="segment-empty">Las métricas aparecerán cuando existan clasificaciones disponibles.</div>
     }
@@ -129,7 +131,7 @@
               }
             </td>
             <td class="actions">
-              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + c.nombre" [appConsultaRegistro]="{ historial: { tipo: 'clientes', id: c.id }, titulo: 'Cliente: ' + c.nombre, campos: { 'Nombre': c.nombre, 'Identidad/RTN': c.identidadORTN, 'Teléfono': c.telefono, 'Correo': c.correo, 'Dirección': c.direccion, 'Clasificación': c.tipoClienteNombre, 'Estado': c.activo ? 'Activo' : 'Inactivo', 'Ventas': c.totalVentas, 'Total vendido (HNL)': c.totalVendido, 'Creado por': c.creadoPorNombreUsuario, 'Fecha de creación': c.fechaCreacion } }"><mat-icon>visibility</mat-icon></button>
+              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + c.nombre" [appConsultaRegistro]="{ historial: { tipo: 'clientes', id: c.id }, titulo: 'Cliente: ' + c.nombre, campos: { 'Nombre': c.nombre, 'Identidad/RTN': c.identidadORTN, 'Teléfono': c.telefono, 'Correo': c.correo, 'Dirección': c.direccion, 'Clasificación': c.tipoClienteNombre, 'Estado': c.activo, 'Ventas': c.totalVentas, 'Total vendido (HNL)': c.totalVendido, 'Creado por': c.creadoPorNombreUsuario, 'Fecha de creación': c.fechaCreacion } }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
                 <button [disabled]="cambiandoEstado()" type="button"  (click)="abrirEditor(c.id)" mat-icon-button title="Editar"><mat-icon>edit</mat-icon></button>
               }

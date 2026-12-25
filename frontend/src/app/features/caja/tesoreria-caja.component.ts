@@ -1,3 +1,4 @@
+import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, ChangeDetectionStrategy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +21,7 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
 @Component({
   selector: 'app-tesoreria-caja',
   standalone: true,
-  imports: [FormsModule, CajaFlujoShellComponent],
+  imports: [MatSlideToggleModule, FormsModule, CajaFlujoShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`:host{display:block;margin-block:1rem}.controls{display:flex;flex-wrap:wrap;gap:.7rem;align-items:end}
   .controls label{display:grid;gap:.25rem;min-width:0}.controls select,.controls input{max-width:100%;min-height:2.5rem}
@@ -39,10 +40,7 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
         <button type="button" [disabled]="busy() || confirmando() || !nombre.trim() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro()" (click)="crearCaja()">Crear caja</button>
       }
       @if (caja(); as c) {
-        @if (actualizar()) {
-          <button type="button" [disabled]="busy() || confirmando() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro() || (!!sesion() && sesion()?.estado !== 4)"
-            (click)="cambiarEstado(c)">{{c.estado === 2 ? 'Desactivar caja' : 'Activar caja'}}</button>
-        }
+        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!actualizar() || busy() || confirmando() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro() || (!!sesion() && sesion()?.estado !== 4)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
       }
       <button type="button" [disabled]="busy() || confirmando() || !ver()" (click)="cargar()">Actualizar cajas</button>
     </div>
@@ -183,6 +181,7 @@ export class TesoreriaCajaComponent {
       },'Caja creada.');
     });
   }
+  cambiarEstadoSwitch(c:CajaVista,evento:MatSlideToggleChange):void{evento.source.checked=c.estado===2;void this.cambiarEstado(c);}
   async cambiarEstado(c:CajaVista):Promise<void>{
     const accion=c.estado===2?'desactivar':'activar';
     const valido=()=>this.actualizar()&&this.sinPendientes()&&c===this.caja()&&(!this.sesion()||this.sesion()?.estado===4);

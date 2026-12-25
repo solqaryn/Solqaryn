@@ -52,7 +52,7 @@
               }
             </td>
             <td class="actions">
-              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + r.nombre" [appConsultaRegistro]="{ titulo: 'Rol: ' + r.nombre, campos: { 'Nombre': r.nombre, 'Descripción': r.descripcion, 'Rol del sistema': r.esSistema, 'Administrador': r.esAdministrador, 'Estado': r.activo ? 'Activo' : 'Inactivo', 'Usuarios asignados': r.cantidadUsuarios, 'Permisos registrados': r.cantidadPermisos, 'Fecha de creación': r.fechaCreacion, 'Fecha de actualización': r.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
+              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + r.nombre" [appConsultaRegistro]="{ titulo: 'Rol: ' + r.nombre, campos: { 'Nombre': r.nombre, 'Descripción': r.descripcion, 'Rol del sistema': r.esSistema, 'Administrador': r.esAdministrador, 'Estado': r.activo, 'Usuarios asignados': r.cantidadUsuarios, 'Permisos registrados': r.cantidadPermisos, 'Fecha de creación': r.fechaCreacion, 'Fecha de actualización': r.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar() && !r.esSistema) {
                 <button type="button"  (click)="abrirRol(r.id)" mat-icon-button title="Editar" [disabled]="cambiandoEstado()" [attr.aria-label]="'Editar ' + r.nombre">
                   <mat-icon>edit</mat-icon>

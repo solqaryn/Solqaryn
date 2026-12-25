@@ -27,13 +27,8 @@
         <p class="subtitle">&#64;{{ u.nombreUsuario }}</p>
       </div>
       <div class="estado-badges">
-        @if (u.bloqueado) {
-          <span class="badge danger">Bloqueado</span>
-        } @else if (u.activo) {
-          <span class="badge success">Activo</span>
-        } @else {
-          <span class="badge">Inactivo</span>
-        }
+        <mat-slide-toggle class="status-toggle" [checked]="u.activo" [disabled]="true" [aria-label]="u.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle>
+        @if(u.bloqueado){<mat-icon aria-label="Bloqueado" title="Bloqueado">lock</mat-icon>}
       </div>
     </div>
 

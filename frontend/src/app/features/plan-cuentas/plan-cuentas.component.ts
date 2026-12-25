@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
@@ -25,7 +26,7 @@ interface CuentaRow extends CuentaContable {
 @Component({
   selector: 'app-plan-cuentas',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatSlideToggleModule, ConsultaRegistroDirective,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -101,7 +102,7 @@ interface CuentaRow extends CuentaContable {
             </div>
             <div class="checks">
               <mat-checkbox formControlName="aceptaMovimientos">Acepta movimientos directos</mat-checkbox>
-              <mat-checkbox formControlName="activa">Cuenta activa</mat-checkbox>
+              <mat-slide-toggle class="status-toggle" formControlName="activa" aria-label="Estado de cuenta" title="Cuenta activa">Cuenta activa</mat-slide-toggle>
             </div>
             <button mat-flat-button color="primary" type="submit" [attr.aria-busy]="saving() ? 'true' : null" [attr.aria-label]="saving() ? 'Guardando cuenta' : 'Guardar cuenta'" [disabled]="form.invalid || saving() || loading() || !!errorConsulta()">
               @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { Guardar cuenta }
@@ -139,9 +140,9 @@ interface CuentaRow extends CuentaContable {
                     <td><span class="tree-code" [style.padding-left.rem]="row.depth * 1.25">{{ row.depth ? '↳ ' : '' }}{{ row.codigo }}</span></td>
                     <td>{{ row.nombre }}</td>
                     <td>{{ tipoLabel(row.tipo) }}</td>
-                    <td><span class="status" [class.inactive]="!row.activa">{{ row.activa ? 'Activa' : 'Inactiva' }}</span></td>
+                    <td><mat-slide-toggle class="status-toggle" [checked]="row.activa" [disabled]="true" [aria-label]="row.activa ? 'Activa' : 'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle></td>
                     <td>{{ row.aceptaMovimientos ? 'Sí' : 'No' }}</td>
-                    <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver cuenta ' + row.nombre" [appConsultaRegistro]="{ titulo: 'Cuenta: ' + row.codigo + ' · ' + row.nombre, campos: { 'Código': row.codigo, 'Nombre': row.nombre, 'Descripción': row.descripcion, 'Tipo': tipoLabel(row.tipo), 'Cuenta padre ID': row.cuentaPadreId, 'Cuenta raíz': row.esRaiz, 'Acepta movimientos': row.aceptaMovimientos, 'Estado': row.activa ? 'Activa' : 'Inactiva' } }"><mat-icon>visibility</mat-icon></button>@if (puedeEditar()) { <button mat-icon-button type="button" (click)="editar(row)" [disabled]="saving()" [attr.aria-label]="'Editar ' + row.nombre" title="Editar"><mat-icon>edit</mat-icon></button> }</td>
+                    <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver cuenta ' + row.nombre" [appConsultaRegistro]="{ titulo: 'Cuenta: ' + row.codigo + ' · ' + row.nombre, campos: { 'Código': row.codigo, 'Nombre': row.nombre, 'Descripción': row.descripcion, 'Tipo': tipoLabel(row.tipo), 'Cuenta padre ID': row.cuentaPadreId, 'Cuenta raíz': row.esRaiz, 'Acepta movimientos': row.aceptaMovimientos, 'Estado': row.activa } }"><mat-icon>visibility</mat-icon></button>@if (puedeEditar()) { <button mat-icon-button type="button" (click)="editar(row)" [disabled]="saving()" [attr.aria-label]="'Editar ' + row.nombre" title="Editar"><mat-icon>edit</mat-icon></button> }</td>
                   </tr>
                 }
               </tbody>

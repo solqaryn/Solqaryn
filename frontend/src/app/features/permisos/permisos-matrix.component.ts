@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Component, OnInit, signal, computed, inject, DestroyRef, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -24,7 +25,7 @@ import { Rol } from '../../core/models/rol.model';
 @Component({
   selector: 'app-permisos-matrix',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatSlideToggleModule, ConsultaRegistroDirective,
     FormsModule,
     MatCheckboxModule,
     MatButtonModule,

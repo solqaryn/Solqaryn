@@ -1,3 +1,4 @@
+import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { MatIconModule } from '@angular/material/icon';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -66,7 +67,7 @@ type PeriodoConciliacionVista = {id:number; cuentaBancariaId:number; estado:stri
 @Component({
   selector: 'app-cuentas-bancarias',
   standalone: true,
-  imports: [ConsultaRegistroDirective, MatIconModule,
+  imports: [MatSlideToggleModule, ConsultaRegistroDirective, MatIconModule,
     FormsModule,
     ReactiveFormsModule,
     MatFormFieldModule,
@@ -402,6 +403,11 @@ export class CuentasBancariasComponent implements OnInit {
     this.mostrarFormulario.set(true);
   }
 
+  cambiarEstadoSwitch(cuenta:CuentaBancaria, evento:MatSlideToggleChange):void {
+    evento.source.checked=cuenta.estado===EstadoCuentaBancaria.Activa;
+    if(cuenta.estado===EstadoCuentaBancaria.Activa)void this.desactivar(cuenta);
+    else if(cuenta.estado===EstadoCuentaBancaria.Inactiva)void this.activar(cuenta);
+  }
   activar(cuenta: CuentaBancaria): Promise<void> {
     return this.cambiarEstado(cuenta, true);
   }

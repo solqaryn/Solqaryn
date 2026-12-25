@@ -87,6 +87,14 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     return component;
   }
 
+  it('devuelve el switch al estado persistido antes de la confirmación de variante',()=>{
+    const component=crearComponente();
+    const source={checked:false};
+    const cambio=vi.spyOn(component,'cambiarEstado').mockImplementation(async()=>{expect(source.checked).toBe(true);});
+    component.cambiarEstadoSwitch(variante,{source,checked:false} as unknown as import('@angular/material/slide-toggle').MatSlideToggleChange);
+    expect(cambio).toHaveBeenCalledExactlyOnceWith(variante);
+  });
+
   it('edita una variante existente sin reutilizar el almacén inicial ni habilitar cambios de stock', async () => {
     const component = crearComponente();
     component.form.controls.almacenInicialId.setValue(3);

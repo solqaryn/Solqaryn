@@ -111,6 +111,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       return getComputedStyle(h).backgroundColor === getComputedStyle(f).backgroundColor && getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)';
     })).toBe(true);
     await verificarCromo(consulta);
+    await expect(consulta.getByRole('switch',{name:'Activo',exact:true})).toBeChecked();
+    await expect(consulta.getByRole('switch',{name:'Activo',exact:true})).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath('consulta.png') });
     await consulta.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(consulta).toHaveCount(0);

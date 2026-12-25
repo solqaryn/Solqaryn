@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -22,7 +23,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [MatSlideToggleModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -123,7 +124,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
           } @else {
             <div class="templates" role="list">
               @for (plantilla of plantillas(); track plantilla.tipoPlantilla) {
-                <article role="listitem"><strong>{{ plantilla.tipoPlantilla }}</strong><span>{{ plantilla.activa ? 'Activa' : 'Inactiva' }}</span><small>{{ plantilla.asunto }}</small></article>
+                <article role="listitem"><strong>{{ plantilla.tipoPlantilla }}</strong><mat-slide-toggle class="status-toggle" [checked]="plantilla.activa" [disabled]="true" [aria-label]="plantilla.activa ? 'Activa' : 'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle><small>{{ plantilla.asunto }}</small></article>
               }
             </div>
           }

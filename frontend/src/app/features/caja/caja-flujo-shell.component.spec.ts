@@ -48,6 +48,13 @@ describe('CajaFlujoShellComponent', () => {
     fixture.detectChanges();
   });
 
+  it('representa el estado de la caja como switch de consulta, no como estado del turno',()=>{
+    const toggle=fixture.nativeElement.querySelector('mat-slide-toggle button[role="switch"]') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-checked')).toBe('true');expect(toggle.disabled).toBe(true);
+    component.caja={...cajaActiva,estado:1};fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('mat-slide-toggle button[role="switch"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('false');
+  });
+
   it('bloquea acciones operativas cuando no existe permiso UI', () => {
     component.puedeOperar = false;
     component.fondoInicial = 500;

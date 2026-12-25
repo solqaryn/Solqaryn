@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 
 import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -24,7 +25,7 @@ import {
 @Component({
   selector: 'app-empresa-configuracion-plantillas-tenant-card',
   standalone: true,
-  imports: [
+  imports: [MatSlideToggleModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -76,7 +77,7 @@ import {
                   (click)="editar(plantilla)" [disabled]="saving() || confirmando()"
                   [attr.aria-pressed]="tipoEditando() === plantilla.tipoPlantilla">
                   <span><strong>{{ plantilla.tipoPlantilla }}</strong><small>{{ plantilla.asunto }}</small></span>
-                  <span class="status" [class.inactive]="!plantilla.activa">{{ plantilla.activa ? 'Activa' : 'Inactiva' }}</span>
+                  <mat-slide-toggle class="status-toggle" [checked]="plantilla.activa" [disabled]="true" [aria-label]="plantilla.activa ? 'Activa' : 'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle>
                 </button>
               }
             }
@@ -100,7 +101,7 @@ import {
               <textarea matInput formControlName="cuerpo" rows="8" maxlength="10000"></textarea>
               <mat-error>El cuerpo es obligatorio.</mat-error>
             </mat-form-field>
-            <label class="check-row"><input type="checkbox" formControlName="activa"> Plantilla activa</label>
+            <mat-slide-toggle class="status-toggle" formControlName="activa" aria-label="Estado de plantilla" title="Plantilla activa">Plantilla activa</mat-slide-toggle>
 
             @if (conflict()) {
               <div class="conflict" role="alert">

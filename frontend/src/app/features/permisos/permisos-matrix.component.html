@@ -31,8 +31,8 @@
           @for (p of catalogoFiltrado(); track p.id) {
             <tr>
               <td>{{ nombreModulo(p.modulo) }}</td><td>{{ nombreAccion(p.accion) }}</td><td>{{ p.nombre }}</td>
-              <td>{{ p.activo ? 'Activo' : 'Inactivo' }}</td><td>{{ p.cantidadRolesAsignados }}</td>
-              <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver permiso ' + p.nombre" [appConsultaRegistro]="{ titulo: 'Permiso: ' + p.nombre, campos: { 'Nombre': p.nombre, 'Código': p.codigo, 'Descripción': p.descripcion, 'Módulo': nombreModulo(p.modulo), 'Acción': nombreAccion(p.accion), 'Estado': p.activo ? 'Activo' : 'Inactivo', 'Permiso del sistema': p.esSistema, 'Roles asignados': p.cantidadRolesAsignados, 'Fecha de creación': p.fechaCreacion, 'Fecha de actualización': p.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button></td>
+              <td><mat-slide-toggle class="status-toggle" [checked]="p.activo" [disabled]="true" [aria-label]="p.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle></td><td>{{ p.cantidadRolesAsignados }}</td>
+              <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver permiso ' + p.nombre" [appConsultaRegistro]="{ titulo: 'Permiso: ' + p.nombre, campos: { 'Nombre': p.nombre, 'Código': p.codigo, 'Descripción': p.descripcion, 'Módulo': nombreModulo(p.modulo), 'Acción': nombreAccion(p.accion), 'Estado': p.activo, 'Permiso del sistema': p.esSistema, 'Roles asignados': p.cantidadRolesAsignados, 'Fecha de creación': p.fechaCreacion, 'Fecha de actualización': p.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button></td>
             </tr>
           } @empty { <tr><td colspan="6">No hay permisos que coincidan con la búsqueda.</td></tr> }
         </tbody>

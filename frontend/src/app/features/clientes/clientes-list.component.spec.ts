@@ -95,8 +95,9 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
     expect(root.querySelector('.table-scroll .actions [title="Ver detalle"]')).toBeTruthy();
     expect(root.querySelector('.table-scroll .actions [title="Editar"]')).toBeNull();
     expect(root.querySelector('.table-scroll .actions [title="Eliminar"]')).toBeNull();
-    expect(root.querySelector('.table-scroll mat-slide-toggle')).toBeNull();
-    expect(root.querySelector('.table-scroll .badge.success')?.textContent).toContain('Activo');
+    const estado=root.querySelector('.table-scroll mat-slide-toggle button[role="switch"]') as HTMLButtonElement;
+    expect(estado).not.toBeNull();expect(estado.disabled).toBe(true);
+    expect(estado.getAttribute('aria-checked')).toBe('true');
   });
 
   it('limpia filas, métricas y exportación al recargar; distingue rechazo de vacío y recupera filtros', async () => {

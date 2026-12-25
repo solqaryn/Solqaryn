@@ -1,3 +1,4 @@
+import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -25,7 +26,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 @Component({
   selector: 'app-costos-envio',
   standalone: true,
-  imports: [ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
+  imports: [MatSlideToggleModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatTableModule, MatDialogModule],
   templateUrl: './costos-envio.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -279,9 +280,10 @@ export class CostosEnvioComponent {
     // cambió un control nativo sin emitir el evento input al modelo reactivo.
     const datos = this.datosNativos(formulario, ['nombre','descripcion','departamento','ciudad','zona','modalidad','monto','prioridad','vigenteDesde','vigenteHasta']);
     const predeterminado = formulario.elements.namedItem('esPredeterminado');
-    const activo = formulario.elements.namedItem('activo');
+    const activo = formulario.querySelector<HTMLButtonElement>('mat-slide-toggle[formcontrolname="activo"] button[role="switch"]');
+    const activoMarcado=()=>activo?.getAttribute('aria-checked')==='true';
     if (!datos || !(predeterminado instanceof HTMLInputElement) || predeterminado.type !== 'checkbox'
-      || predeterminado.disabled || !(activo instanceof HTMLInputElement) || activo.type !== 'checkbox' || activo.disabled) {
+      || predeterminado.disabled || !(activo instanceof HTMLButtonElement) || !['true','false'].includes(activo.getAttribute('aria-checked')??'') || activo.disabled) {
       this.editorError.set('El formulario no está listo. Vuelve a abrirlo antes de guardar.'); return;
     }
     const texto = (campo: string) => String(datos.get(campo));
@@ -290,7 +292,7 @@ export class CostosEnvioComponent {
       nombre: texto('nombre'), descripcion: texto('descripcion'), departamento: texto('departamento'),
       ciudad: texto('ciudad'), zona: texto('zona'), modalidad: texto('modalidad'),
       monto: numero('monto'), prioridad: numero('prioridad'), vigenteDesde: texto('vigenteDesde'),
-      vigenteHasta: texto('vigenteHasta'), esPredeterminado: predeterminado.checked, activo: activo.checked
+      vigenteHasta: texto('vigenteHasta'), esPredeterminado: predeterminado.checked, activo: activoMarcado()
     }, { emitEvent: false });
     if (this.form.invalid) {
       this.form.markAllAsTouched(); this.editorError.set('Revisa los campos de la tarifa.'); return;
@@ -328,7 +330,7 @@ export class CostosEnvioComponent {
     if (aceptado !== true || id !== this.editandoId() || !this.ready() || !this.editor() ||
         !this.modalListo() || this.form.disabled || this.form.invalid || this.editorIncierto() ||
         anterior !== JSON.stringify(this.form.getRawValue()) || !formulario.isConnected || !actuales || huellaNativa(actuales) !== nativo ||
-        predeterminado.checked !== raw.esPredeterminado || activo.checked !== raw.activo) {
+        predeterminado.checked !== raw.esPredeterminado || activoMarcado() !== raw.activo) {
       this.saving.set(false); return;
     }
     this.editorError.set(null); this.error.set(null); this.notice.set(null);
@@ -357,6 +359,7 @@ export class CostosEnvioComponent {
       }
     });
   }
+  cambiarEstadoSwitch(item:CostoEnvio, evento:MatSlideToggleChange):void { evento.source.checked=item.activo; void this.cambiarEstado(item); }
   async cambiarEstado(item: CostoEnvio): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
     if (!empresa || !this.ready() || this.saving()) return;

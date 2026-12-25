@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, OnInit, computed, inject, signal, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
@@ -18,7 +19,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
 @Component({
   selector: 'app-secuencia-documento-card',
   standalone: true,
-  imports: [
+  imports: [MatSlideToggleModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -78,7 +79,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
             <div><span>Prefijo</span><strong>{{ item.prefijo || '—' }}</strong></div>
             <div><span>Último valor</span><strong>{{ item.ultimoValor }}</strong></div>
             <div><span>Último número</span><strong>{{ item.ultimoNumeroFormateado || 'Sin reservas' }}</strong></div>
-            <div><span>Estado</span><strong>{{ item.activa ? 'Activa' : 'Inactiva' }}</strong></div>
+            <div><span>Estado</span><mat-slide-toggle class="status-toggle" [checked]="item.activa" [disabled]="true" [aria-label]="item.activa ? 'Activa' : 'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle></div>
           </div>
 
           @if (puedeEditar()) {

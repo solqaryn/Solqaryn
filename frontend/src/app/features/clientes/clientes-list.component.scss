@@ -114,3 +114,8 @@ mat-paginator { display: block; min-width: 0; max-width: 100%; }
 .segment-card > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
 .segment-status { flex: 0 0 auto; }
 .segment-value, .segment-meta, .segment-sales { white-space: normal; overflow-wrap: anywhere; }
+
+/* El estado visible del segmento es de consulta y queda fuera del botón de filtro. */
+.segment-card-wrap { display: grid; grid-template-rows: 1fr auto; gap: 4px; min-width: 0; }
+.segment-card-wrap .segment-card { width: 100%; min-width: 0; }
+.segment-card-wrap .status-toggle { justify-self: end; }
