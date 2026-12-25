@@ -114,13 +114,6 @@ public class PermisosController : ControllerBase
         throw new ForbiddenAccessException(
             "El catálogo de permisos es de solo lectura para las empresas. Administre las asignaciones desde la matriz de roles.");
     }
-}
-
-public class DuplicarPermisoRequest
-{
-    public string NuevoNombre { get; set; } = string.Empty;
-    public string NuevaAccion { get; set; } = string.Empty;
-
     [HttpGet("plataforma/matriz/{rolId:int}")]
     [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Ver,Plataforma=true)]
     public async Task<IActionResult> MatrizPlataforma(int rolId,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
@@ -129,5 +122,10 @@ public class DuplicarPermisoRequest
     [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Administrar,Plataforma=true)]
     public async Task<IActionResult> GuardarMatrizPlataforma(int rolId,[FromBody] MatrizPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
         => Ok(ApiResponse<MatrizPlataformaDto>.Ok(await servicio.GuardarMatrizAsync(rolId,dto,ct)));
+}
 
+public class DuplicarPermisoRequest
+{
+    public string NuevoNombre { get; set; } = string.Empty;
+    public string NuevaAccion { get; set; } = string.Empty;
 }

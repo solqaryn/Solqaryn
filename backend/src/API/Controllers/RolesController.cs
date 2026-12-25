@@ -97,12 +97,6 @@ public class RolesController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = copia.Id },
             ApiResponse<RolDto>.Ok(copia, "Rol duplicado correctamente."));
     }
-}
-
-public class DuplicarRolRequest
-{
-    public string NuevoNombre { get; set; } = string.Empty;
-
     [HttpGet("plataforma")]
     [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Ver,Plataforma=true)]
     public async Task<IActionResult> ListarPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
@@ -123,5 +117,9 @@ public class DuplicarRolRequest
     [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Desactivar,Plataforma=true)]
     public async Task<IActionResult> DesactivarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
         => Ok(ApiResponse<RolDto>.Ok(await servicio.EstadoRolAsync(id,false,ct)));
+}
 
+public class DuplicarRolRequest
+{
+    public string NuevoNombre { get; set; } = string.Empty;
 }
