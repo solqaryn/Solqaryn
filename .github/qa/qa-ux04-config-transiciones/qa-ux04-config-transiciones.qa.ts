@@ -144,8 +144,11 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   expect((await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan nuevo')).id).toBe(nuevo.id);
   const p2=await third.newPage();await guard(p2);await login(p2,clienteBrowser+'_2',2);await p2.goto('/configuracion');await ancho(p2,390);
   const subscription=p2.locator('app-suscripcion-saas-card');
-  await expect(subscription.getByText('La plataforma asigna los planes y módulos; la empresa solo los consulta.')).toBeVisible();
-  await expect(subscription.getByText(plan.codigo,{exact:true})).toBeVisible();
+  const actual=subscription.locator('article.subscription');
+  await expect(actual).toBeVisible();
+  await expect(actual.locator('.plan-code')).toHaveText(plan.codigo);
+  await expect(subscription.getByRole('heading',{name:'Módulos del plan',exact:true})).toBeVisible();
   await expect(subscription.getByRole('button',{name:'Iniciar suscripción'})).toHaveCount(0);
+  await expect(subscription.locator('.onboarding-form')).toHaveCount(0);
  }finally{await Promise.all([ctx.dispose(),other.dispose(),plat.dispose(),auth.dispose(),second.close(),third.close()]);}
 });
