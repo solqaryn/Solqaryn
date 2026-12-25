@@ -1,0 +1,51 @@
+name: QA - identidad y logo independientes de plataforma
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-identidad-logo-plataforma.yml'
+      - 'backend/src/Application/Interfaces/IImageStorageService.cs'
+      - 'backend/src/Infrastructure/Services/CloudinaryImageStorageService.cs'
+      - 'backend/src/Application/Services/EmpresaConfiguracionService.cs'
+      - 'backend/src/API/Controllers/TenantContextController.cs'
+      - 'backend/tests/Solqaryn.Tests/QaIdentidadLogoPlataformaTests.cs'
+      - 'frontend/src/app/services/empresa-identidad.service*'
+permissions:
+  contents: read
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaIdentidadLogoPlataformaTests'
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install --global npm@11.19.0
+          npm ci
+          npm run test:unit -- --include='src/app/services/empresa-identidad.service.spec.ts'
+          npm run build:prod

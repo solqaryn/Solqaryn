@@ -14,6 +14,17 @@ export interface CapacidadesConfiguracionPlataforma {
   desactivar: boolean;
 }
 
+export interface IdentidadShellEmpresa {
+  empresaId: number;
+  nombre: string;
+  logoUrl?: string | null;
+  moneda?: string | null;
+  zonaHoraria?: string | null;
+  facebook?: string | null;
+  instagram?: string | null;
+  whatsApp?: string | null;
+}
+
 export interface WhatsAppPublico {
   numeroTelefonoE164: string | null;
   disponible: boolean;
@@ -88,6 +99,10 @@ export class EmpresaConfiguracionService {
 
   getPublica(): Observable<ApiResponse<EmpresaConfiguracion>> {
     return this.http.get<ApiResponse<EmpresaConfiguracion>>(`${this.apiUrl}/publica`);
+  }
+
+  getIdentidadTenant(empresaId: number): Observable<ApiResponse<IdentidadShellEmpresa>> {
+    return this.http.get<ApiResponse<IdentidadShellEmpresa>>(`${environment.apiUrl}/tenant-context/${empresaId}/identidad`);
   }
 
   getWhatsAppPublico(): Observable<WhatsAppPublico> {

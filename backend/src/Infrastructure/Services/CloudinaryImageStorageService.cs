@@ -4,6 +4,7 @@ using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -52,6 +53,50 @@ public class CloudinaryImageStorageService : IImageStorageService
         _httpContextAccessor = httpContextAccessor;
         _usuarioScopeService = usuarioScopeService;
         _logger = logger;
+    }
+
+    private string PlataformaLogoFolder => $"{_folder.TrimEnd('/')}/plataforma/logo";
+
+    private async Task ExigirAutoridadLogoPlataformaAsync()
+    {
+        var http = _httpContextAccessor?.HttpContext;
+        if (http?.User.Identity?.IsAuthenticated != true ||
+            http.User.FindFirst("sesionPlataforma")?.Value != "true" ||
+            http.User.HasClaim(c => c.Type == "empresaEntrada" || c.Type == "revisionPlataforma") ||
+            _usuarioScopeService is null ||
+            !await _usuarioScopeService.TienePermisoPlataformaAsync(
+                ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar, RequestAborted))
+            throw new ForbiddenAccessException("Se requiere autorización del ámbito de plataforma para gestionar su logo.");
+    }
+
+    public bool EsLogoPlataformaAdministrado(string publicId)
+    {
+        var prefijo = $"{PlataformaLogoFolder}/";
+        if (string.IsNullOrWhiteSpace(publicId) ||
+            !publicId.StartsWith(prefijo, StringComparison.Ordinal) ||
+            !CloudinaryFolderResolver.CanDelete(_environmentPrefix, publicId))
+            return false;
+        var archivo = publicId[prefijo.Length..];
+        return archivo.Length > 0 && archivo.All(c =>
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '_' || c == '-');
+    }
+
+    public async Task<(string Url, string PublicId)> UploadPlataformaLogoAsync(IFormFile file)
+    {
+        await ExigirAutoridadLogoPlataformaAsync();
+        var resultado = await UploadInternalAsync(file, PlataformaLogoFolder, RequestAborted);
+        if (!EsLogoPlataformaAdministrado(resultado.PublicId))
+            throw new BusinessRuleException("El proveedor no confirmó el almacenamiento del logo en el ámbito de plataforma.");
+        return resultado;
+    }
+
+    public async Task DeletePlataformaLogoAsync(string publicId)
+    {
+        await ExigirAutoridadLogoPlataformaAsync();
+        if (!EsLogoPlataformaAdministrado(publicId))
+            throw new ForbiddenAccessException("El recurso no pertenece al almacenamiento de logo de plataforma.");
+        await DeleteInternalAsync(publicId);
     }
 
     public async Task<(string Url, string PublicId)> UploadAsync(IFormFile file)

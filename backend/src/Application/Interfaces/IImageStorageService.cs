@@ -9,6 +9,15 @@ public interface IImageStorageService
     /// que exige <see cref="StorageTenantContext"/>.
     Task<(string Url, string PublicId)> UploadAsync(IFormFile file);
 
+    /// Contrato independiente del logo de plataforma. No admite fallback tenant.
+    Task<(string Url, string PublicId)> UploadPlataformaLogoAsync(IFormFile file) =>
+        Task.FromException<(string Url, string PublicId)>(new NotSupportedException("Storage de plataforma no implementado."));
+
+    Task DeletePlataformaLogoAsync(string publicId) =>
+        Task.FromException(new NotSupportedException("Storage de plataforma no implementado."));
+
+    bool EsLogoPlataformaAdministrado(string publicId) => false;
+
     /// Elimina la imagen de Cloudinary usando su PublicId.
     /// Contrato legacy: los nuevos consumidores tenant-owned deben usar el overload
     /// que exige <see cref="StorageTenantContext"/>.

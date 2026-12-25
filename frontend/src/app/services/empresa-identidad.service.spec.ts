@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest';
+import { of, Subject, firstValueFrom } from 'rxjs';
+import { EmpresaIdentidadService } from './empresa-identidad.service';
+import { EmpresaConfiguracionService } from './empresa-configuracion.service';
+import { EmpresaConfiguracion } from '../core/models/empresa-configuracion.model';
+
+describe('Identidad exclusiva de empresa y plataforma', () => {
+  const plataforma = { success: true, data: { nombreVisibleSistema: 'SOLQARYN QA', logoUrl: 'global.png' } };
+  const empresa = { success: true, data: { empresaId: 9, nombre: 'Empresa QA', logoUrl: 'empresa.png' } };
+
+  it('carga marcas independientes y restaura plataforma sin conservar el logo empresarial', async () => {
+    const api = { getPublica: vi.fn(() => of(plataforma)), getIdentidadTenant: vi.fn(() => of(empresa)) };
+    const service = new EmpresaIdentidadService(api as unknown as EmpresaConfiguracionService);
+    await firstValueFrom(service.cargar());
+    expect(service.logoUrl()).toBe('global.png');
+    await firstValueFrom(service.cargar(false, 9));
+    expect(service.logoUrl()).toBe('empresa.png');
+    service.usarPlataforma();
+    expect(service.logoUrl()).toBe('');
+    await firstValueFrom(service.cargar());
+    expect(service.logoUrl()).toBe('global.png');
+    expect(api.getIdentidadTenant).toHaveBeenCalledWith(9);
+  });
+
+  it('descarta respuesta tardía de una empresa y mantiene el logo global recién guardado', async () => {
+    const pendiente = new Subject<typeof empresa>();
+    const api = { getPublica: vi.fn(() => of(plataforma)), getIdentidadTenant: vi.fn(() => pendiente) };
+    const service = new EmpresaIdentidadService(api as unknown as EmpresaConfiguracionService);
+    service.cargar(false, 9).subscribe();
+    service.usarPlataforma();
+    service.refrescarDespuesDeGuardar({ nombreVisibleSistema: 'SOLQARYN QA', logoUrl: 'nuevo.png' } as EmpresaConfiguracion);
+    pendiente.next(empresa);
+    expect(service.logoUrl()).toBe('nuevo.png');
+    await firstValueFrom(service.cargar());
+    expect(service.logoUrl()).toBe('nuevo.png');
+  });
+
+  it('rechaza una respuesta correspondiente a otra empresa en vez de mostrar su marca', async () => {
+    const api = { getPublica: vi.fn(() => of(plataforma)), getIdentidadTenant: vi.fn(() => of(empresa)) };
+    const service = new EmpresaIdentidadService(api as unknown as EmpresaConfiguracionService);
+    await firstValueFrom(service.cargar(false, 10));
+    expect(service.logoUrl()).toBe('');
+    expect(api.getPublica).not.toHaveBeenCalled();
+  });
+});

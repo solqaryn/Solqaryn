@@ -254,10 +254,11 @@ export class AppComponent implements OnDestroy {
 
     if (this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
       this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
-      this.identidad.cargar().subscribe();
+      this.identidad.cargar(false, this.tenantContext.empresaIdVerificada()).subscribe();
     } else {
       this.themeApplier.aplicarTemaPlataforma();
       this.identidad.usarPlataforma();
+      this.identidad.cargar().subscribe();
     }
 
     this.seo.aplicarNoIndex('SOLQARYN');

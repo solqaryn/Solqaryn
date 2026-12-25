@@ -1,5 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { catchError, map, of, switchMap, tap } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 import { EmpresaConfiguracion } from '../core/models/empresa-configuracion.model';
 import { EmpresaConfiguracionService } from './empresa-configuracion.service';
 
@@ -24,6 +24,8 @@ const DEFAULT_CONFIG: EmpresaConfiguracion = {
 export class EmpresaIdentidadService {
   private readonly _config = signal<EmpresaConfiguracion>(DEFAULT_CONFIG);
   private cargada = false;
+  private empresaId: number | null = null;
+  private generacion = 0;
 
   readonly config = this._config.asReadonly();
   readonly nombreSistema = computed(() => this._config().nombreVisibleSistema || this._config().nombreComercial || 'SOLQARYN');
@@ -39,40 +41,62 @@ export class EmpresaIdentidadService {
 
   constructor(private empresaService: EmpresaConfiguracionService) {}
 
-  cargar(force = false) {
+  cargar(force = false, empresaId: number | null = this.empresaId) {
+    if (this.empresaId !== empresaId) {
+      this.empresaId = empresaId;
+      this.cargada = false;
+      this._config.set({ ...DEFAULT_CONFIG });
+      ++this.generacion;
+    }
     if (this.cargada && !force) return of(this._config());
-    return this.empresaService.getPublica().pipe(
-      switchMap((res) => {
-        const config = { ...DEFAULT_CONFIG, ...res.data };
-        if (config.whatsApp?.trim()) return of(config);
-
-        return this.empresaService.getWhatsAppPublico().pipe(
-          map(contacto => ({
-            ...config,
-            whatsApp: contacto.disponible && contacto.numeroTelefonoE164
-              ? contacto.numeroTelefonoE164
-              : undefined
-          })),
-          catchError(() => of(config))
-        );
-      }),
-      tap((config) => {
+    const generacion = ++this.generacion;
+    const fuente = empresaId === null
+      ? this.empresaService.getPublica().pipe(map(res => {
+          if (!res.success || !res.data) throw new Error('Identidad de plataforma no disponible.');
+          return { ...DEFAULT_CONFIG, ...res.data };
+        }))
+      : this.empresaService.getIdentidadTenant(empresaId).pipe(map(res => {
+          const identidad = res.data;
+          if (!res.success || !identidad || identidad.empresaId !== empresaId)
+            throw new Error('Identidad de empresa no verificada.');
+          // No se heredan ni logo ni contactos de otra identidad.
+          return {
+            ...DEFAULT_CONFIG,
+            id: identidad.empresaId,
+            nombreComercial: identidad.nombre,
+            nombreVisibleSistema: identidad.nombre,
+            logoUrl: identidad.logoUrl ?? undefined,
+            moneda: identidad.moneda ?? '',
+            zonaHoraria: identidad.zonaHoraria ?? '',
+            facebook: identidad.facebook ?? undefined,
+            instagram: identidad.instagram ?? undefined,
+            whatsApp: identidad.whatsApp ?? undefined,
+            copyright: `© ${new Date().getFullYear()} ${identidad.nombre}. Todos los derechos reservados.`,
+            mensajeLogin: `Inicia sesión para administrar ${identidad.nombre}`
+          };
+        }));
+    return fuente.pipe(
+      tap(config => {
+        if (generacion !== this.generacion || empresaId !== this.empresaId) return;
         this._config.set(config);
         this.cargada = true;
       }),
-      catchError(() => {
-        this.cargada = true;
-        return of(this._config());
-      })
+      map(() => this._config()),
+      catchError(() => of(this._config()))
     );
   }
 
   usarPlataforma(): void {
+    if (this.empresaId === null) return;
+    ++this.generacion;
+    this.empresaId = null;
     this._config.set({ ...DEFAULT_CONFIG });
     this.cargada = false;
   }
 
   refrescarDespuesDeGuardar(config: EmpresaConfiguracion): void {
+    if (this.empresaId !== null) return;
+    ++this.generacion;
     this._config.set({ ...DEFAULT_CONFIG, ...config });
     this.cargada = true;
   }

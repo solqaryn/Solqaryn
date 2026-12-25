@@ -51,6 +51,38 @@ public sealed class TenantContextController : ControllerBase
             "Contexto tenant verificado."));
     }
 
+    // Identidad de shell, no la configuración privada de la empresa.
+    [HttpGet("{empresaId:int}/identidad")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ObtenerIdentidad(
+        int empresaId,
+        [FromServices] IEmpresaRepository empresas,
+        [FromServices] IEmpresaConfiguracionRepository configuraciones,
+        CancellationToken cancellationToken)
+    {
+        var contexto = empresaId > 0
+            ? await _usuarioScopeService.ObtenerActualAsync(empresaId, cancellationToken)
+            : null;
+        if (contexto is null || contexto.EmpresaId != empresaId)
+            return Forbid();
+
+        var empresa = await empresas.GetByIdAsync(contexto.EmpresaId, cancellationToken);
+        if (empresa is null) return Forbid();
+        var config = await configuraciones.GetTenantAsync(contexto.EmpresaId, cancellationToken);
+        var identidad = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson);
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            EmpresaId = contexto.EmpresaId,
+            Nombre = empresa.Nombre,
+            empresa.LogoUrl,
+            Moneda = config?.Moneda,
+            ZonaHoraria = config?.ZonaHoraria,
+            Facebook = identidad?.Facebook,
+            Instagram = identidad?.Instagram,
+            WhatsApp = identidad?.WhatsApp
+        }));
+    }
+
     [HttpGet("{empresaId:int}/tema")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> ObtenerTema(

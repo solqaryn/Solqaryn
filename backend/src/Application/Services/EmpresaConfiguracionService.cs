@@ -114,9 +114,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
         var nueva = ToDto(config);
         await _auditoria.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Editar,
-            "Configuracion empresarial actualizada.",
+            "Configuración de plataforma actualizada.",
             config.Id,
             entidad: "EmpresaConfiguracion",
             valoresAnteriores: anterior,
@@ -133,22 +133,26 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         var anterior = ToDto(config);
         var publicIdAnterior = config.LogoPublicId;
 
-        var (url, publicId) = await _imageStorage.UploadAsync(logo);
+        var (url, publicId) = await _imageStorage.UploadPlataformaLogoAsync(logo);
         config.LogoUrl = url;
         config.LogoPublicId = publicId;
         config.FechaActualizacion = DateTime.UtcNow;
 
         _repository.Update(config);
-        await _repository.SaveChangesAsync();
+        if (!await _repository.SaveChangesAsync())
+            throw new BusinessRuleException("No se pudo guardar la identidad de plataforma.");
 
-        if (!string.IsNullOrWhiteSpace(publicIdAnterior))
-            await _imageStorage.DeleteAsync(publicIdAnterior);
+        // El locator previo puede ser legado o pertenecer a una empresa.
+        // No se elimina ningún recurso que no sea inequívocamente de plataforma.
+        if (!string.IsNullOrWhiteSpace(publicIdAnterior) &&
+            _imageStorage.EsLogoPlataformaAdministrado(publicIdAnterior))
+            await _imageStorage.DeletePlataformaLogoAsync(publicIdAnterior);
 
         var nueva = ToDto(config);
         await _auditoria.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Editar,
-            "Logo empresarial actualizado.",
+            "Logo de plataforma actualizado.",
             config.Id,
             entidad: "EmpresaConfiguracion",
             valoresAnteriores: anterior,
@@ -167,16 +171,20 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         config.LogoPublicId = null;
         config.FechaActualizacion = DateTime.UtcNow;
         _repository.Update(config);
-        await _repository.SaveChangesAsync();
+        if (!await _repository.SaveChangesAsync())
+            throw new BusinessRuleException("No se pudo guardar la identidad de plataforma.");
 
-        if (!string.IsNullOrWhiteSpace(publicIdAnterior))
-            await _imageStorage.DeleteAsync(publicIdAnterior);
+        // El locator previo puede ser legado o pertenecer a una empresa.
+        // No se elimina ningún recurso que no sea inequívocamente de plataforma.
+        if (!string.IsNullOrWhiteSpace(publicIdAnterior) &&
+            _imageStorage.EsLogoPlataformaAdministrado(publicIdAnterior))
+            await _imageStorage.DeletePlataformaLogoAsync(publicIdAnterior);
 
         var nueva = ToDto(config);
         await _auditoria.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Editar,
-            "Logo empresarial restaurado al valor predeterminado.",
+            "Logo de plataforma restaurado al valor predeterminado.",
             config.Id,
             entidad: "EmpresaConfiguracion",
             valoresAnteriores: anterior,
