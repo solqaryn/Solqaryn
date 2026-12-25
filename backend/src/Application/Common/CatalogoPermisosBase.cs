@@ -188,7 +188,7 @@ public static class CatalogoPermisosBase
         (ModuloSistema.ConfiguracionPlataforma, new[]
         {
             AccionPermiso.Ver, AccionPermiso.Editar, AccionPermiso.Crear,
-            AccionPermiso.Activar, AccionPermiso.Desactivar
+            AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.EliminarLogico
         }),
         (ModuloSistema.UsuariosPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.AsignarRol, AccionPermiso.RestablecerContrasena }),
         (ModuloSistema.RolesPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.Administrar }),

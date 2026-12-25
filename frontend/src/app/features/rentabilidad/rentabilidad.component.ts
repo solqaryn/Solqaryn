@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { ReporteVentasFiltroDto } from '../../core/models/reporte-ventas.models';
@@ -13,7 +16,7 @@ import { RentabilidadResultadosTablaComponent } from './tabla/rentabilidad-resul
 @Component({
   selector: 'app-rentabilidad',
   standalone: true,
-  imports: [
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule,
     RentabilidadAgrupacionComponent,
     RentabilidadDisclosureComponent,
     RentabilidadFiltrosComponent,

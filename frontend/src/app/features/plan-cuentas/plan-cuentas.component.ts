@@ -1,4 +1,5 @@
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
@@ -26,7 +27,7 @@ interface CuentaRow extends CuentaContable {
 @Component({
   selector: 'app-plan-cuentas',
   standalone: true,
-  imports: [MatSlideToggleModule, ConsultaRegistroDirective,
+  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -46,9 +47,7 @@ interface CuentaRow extends CuentaContable {
           <p class="subtitle">Consulta y organiza las cuentas contables de la empresa.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || saving() || !!errorConsulta()">
-            <mat-icon>add</mat-icon> Nueva cuenta
-          </button>
+          <button mat-icon-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || saving() || !!errorConsulta()" aria-label="Nueva cuenta" title="Nueva cuenta" matTooltip="Nueva cuenta"><mat-icon aria-hidden="true">add</mat-icon></button>
         }
       </header>
 
@@ -66,7 +65,7 @@ interface CuentaRow extends CuentaContable {
         <section class="card form-card" aria-labelledby="form-title">
           <div class="section-heading">
             <h2 id="form-title">{{ editingId() === null ? 'Nueva cuenta' : 'Editar cuenta' }}</h2>
-            <button mat-button type="button" (click)="cancelar()" [disabled]="saving()">Cancelar</button>
+            <button mat-icon-button type="button" (click)="cancelar()" [disabled]="saving()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
           </div>
           <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
             <div class="form-grid">
@@ -104,9 +103,7 @@ interface CuentaRow extends CuentaContable {
               <mat-checkbox formControlName="aceptaMovimientos">Acepta movimientos directos</mat-checkbox>
               <mat-slide-toggle class="status-toggle" formControlName="activa" aria-label="Estado de cuenta" title="Cuenta activa">Cuenta activa</mat-slide-toggle>
             </div>
-            <button mat-flat-button color="primary" type="submit" [attr.aria-busy]="saving() ? 'true' : null" [attr.aria-label]="saving() ? 'Guardando cuenta' : 'Guardar cuenta'" [disabled]="form.invalid || saving() || loading() || !!errorConsulta()">
-              @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { Guardar cuenta }
-            </button>
+            <button mat-icon-button color="primary" type="submit" [attr.aria-busy]="saving() ? 'true' : null" [attr.aria-label]="saving() ? 'Guardando cuenta' : 'Guardar cuenta'" [disabled]="form.invalid || saving() || loading() || !!errorConsulta()" title="Guardar cuenta" matTooltip="Guardar cuenta">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
           </form>
         </section>
       }
@@ -117,16 +114,14 @@ interface CuentaRow extends CuentaContable {
             <h2 id="tree-title">Estructura contable</h2>
             <p class="muted">{{ rows().length }} cuentas visibles</p>
           </div>
-          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || saving()">
-            <mat-icon>refresh</mat-icon> Actualizar
-          </button>
+          <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading() || saving()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
 
         @if (loading()) {
           <app-feedback-state type="loading" title="Cargando cuentas contables"></app-feedback-state>
         } @else if (errorConsulta()) {
           <app-feedback-state type="error" title="No fue posible cargar las cuentas contables" [message]="errorConsulta() || ''">
-          <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </app-feedback-state>
         } @else if (rows().length === 0) {
           <div class="empty">No hay cuentas contables registradas.</div>
@@ -274,38 +269,30 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
     this.loading.set(false);
   }
 
+  private borradorInicial: string | null = null;
+  hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue());}
   async nuevo(): Promise<void> {
     if (!this.puedeCrear() || this.loading() || this.saving() || this.errorConsulta()) return;
-    const previo = this.editingId(), datos = JSON.stringify(this.form.getRawValue());
-    this.saving.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta',
-      mensaje: '¿Crear una cuenta contable?', detalle: 'Se abrirá el formulario sin guardar cambios.',
-      confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
-    this.saving.set(false);
-    if (aceptado !== true || !this.puedeCrear() || this.loading() || this.errorConsulta() ||
-        previo !== this.editingId() || datos !== JSON.stringify(this.form.getRawValue())) return;
+    if(this.mostrarFormulario()){await this.cancelar();if(this.mostrarFormulario())return;}
+    if (!this.puedeCrear() || this.loading() || this.errorConsulta()) return;
     this.editingId.set(null); this.form.reset({ codigo: '', nombre: '', descripcion: '', tipo: TipoCuentaContable.Activo, cuentaPadreId: null, aceptaMovimientos: true, activa: true });
-    this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
+    this.successMessage.set(null); this.errorMessage.set(null); this.borradorInicial=JSON.stringify(this.form.getRawValue());this.mostrarFormulario.set(true);
   }
 
   async editar(row: CuentaRow): Promise<void> {
     if (!this.puedeEditar() || this.loading() || this.saving() || this.errorConsulta() || !this.rows().includes(row)) return;
-    const previo = this.editingId(), datos = JSON.stringify(this.form.getRawValue());
-    this.saving.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir edición',
-      mensaje: '¿Editar esta cuenta contable?', detalle: 'Todavía no se guardará ningún cambio.',
-      confirmarTexto: 'Editar', cancelarTexto: 'Volver' }).catch(() => false);
-    this.saving.set(false);
-    if (aceptado !== true || !this.puedeEditar() || this.loading() || this.errorConsulta() ||
-        !this.rows().includes(row) || previo !== this.editingId() || datos !== JSON.stringify(this.form.getRawValue())) return;
+    if(this.mostrarFormulario()){await this.cancelar();if(this.mostrarFormulario())return;}
+    if (!this.puedeEditar() || this.loading() || this.errorConsulta() ||
+        !this.rows().includes(row)) return;
     this.editingId.set(row.id); this.form.reset({ codigo: row.codigo, nombre: row.nombre, descripcion: row.descripcion ?? '', tipo: row.tipo, cuentaPadreId: row.cuentaPadreId, aceptaMovimientos: row.aceptaMovimientos, activa: row.activa });
-    this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
+    this.successMessage.set(null); this.errorMessage.set(null); this.borradorInicial=JSON.stringify(this.form.getRawValue());this.mostrarFormulario.set(true);
   }
 
   async cancelar(): Promise<void> {
     const id = this.editingId(), permiso = () => id === null ? this.puedeCrear() : this.puedeEditar();
     if (this.saving() || !this.mostrarFormulario() || !permiso()) return;
     const datos = JSON.stringify(this.form.getRawValue());
+    if(!this.hayCambios()){this.mostrarFormulario.set(false);this.editingId.set(null);return;}
     this.saving.set(true);
     const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios',
       mensaje: '¿Cerrar el formulario de cuenta contable?', detalle: 'Solo se descartarán los cambios sin guardar.',
@@ -316,7 +303,7 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
     this.editingId.set(null);
   }
 
-  async guardar(): Promise<void> {
+  async guardar(): Promise<void> { if(!this.hayCambios())return;
     const id = this.editingId();
     if (!this.mostrarFormulario() || this.loading() || this.errorConsulta() || this.saving()) return;
     if (this.form.invalid || (id === null && !this.puedeCrear()) || (id !== null && !this.puedeEditar())) { this.form.markAllAsTouched(); return; }

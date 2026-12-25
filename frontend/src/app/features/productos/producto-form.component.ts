@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -41,7 +42,7 @@ const MAX_IMAGENES = 5;
 @Component({
   selector: 'app-producto-form',
   standalone: true,
-  imports: [MatDialogModule,
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     RouterLink,
     MatFormFieldModule,
@@ -67,7 +68,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   private readonly contextoModal = this.tenant.contextoVerificado();
   readonly editorDescarte = crearEditorInstitucional('Productos');
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.productoId,this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]));
+    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.productoId,this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]),()=>this.hayCambios());
   }
   async administrarVariantes(): Promise<void> {
     const id=this.productoId;
@@ -77,9 +78,9 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     const snapshot=()=>JSON.stringify([this.productoId,this.form.getRawValue(),
       this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]);
     const anterior=snapshot();
-    const aceptado=await this.editorDescarte.confirmar('Editar',{titulo:'Abrir edición',mensaje:'¿Administrar variantes?',
-      detalle:'Se abrirá el mantenimiento de variantes de este producto. Los cambios sin guardar de este formulario se descartarán; los datos registrados se conservan.',
-      confirmarTexto:'Editar',cancelarTexto:'Volver'});
+    const aceptado=!this.hayCambios()||await this.editorDescarte.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Administrar variantes?',
+      detalle:'Se descartarán solo los cambios sin guardar; los datos registrados se conservan.',
+      confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
     if(aceptado&&vigente()&&snapshot()===anterior)await this.router.navigate(['/productos',id,'variantes']);
   }
   async cancelarModal(): Promise<void> {
@@ -91,7 +92,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       void this.router.navigate(['/productos']); return;
     }
     await this.editorDescarte.descartar(accion,
-      () => !(this.saving()) && snapshot() === previo, () => this.router.navigate(['/productos']));
+      () => !(this.saving()) && snapshot() === previo, () => this.router.navigate(['/productos']),()=>this.hayCambios());
   }
 
   private readonly fb = inject(FormBuilder);
@@ -134,6 +135,10 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     almacenInicialId: [null as number | null],
     variantes: this.fb.array<any>([])
   });
+
+  private borradorInicial = this.firmaBorrador();
+  private firmaBorrador(): string { return JSON.stringify([this.form.getRawValue(),this.imagenes().map(x=>[x.id,x.url,x.esPrincipal]),this.imagenesAEliminarIds]); }
+  hayCambios(): boolean { return this.borradorInicial !== this.firmaBorrador(); }
 
   constructor(
     private productoService: ProductoService,
@@ -218,6 +223,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
           this.cargarProducto(this.productoId);
         } else {
           this.agregarVariante();
+          this.borradorInicial = this.firmaBorrador();
           this.cargarAlmacenesIniciales();
           this.loading.set(false);
         }
@@ -445,6 +451,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
         if (this.isEdit()) this.variantes.controls.forEach((control) => control.disable({ emitEvent: false }));
         this.imagenes.set((p.imagenes ?? []).filter(img => img.productoVarianteId == null).map((img: ProductoImagen) => ({ id: img.id, url: img.url, esPrincipal: img.esPrincipal })));
         this.auditoria.set({ creadoPor: p.creadoPorNombreUsuario, actualizadoPor: p.actualizadoPorNombreUsuario });
+        this.borradorInicial = this.firmaBorrador();
         this.loading.set(false);
       },
       error: () => {
@@ -519,6 +526,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   }
 
   async submit(): Promise<void> {
+    if(this.isEdit()&&!this.hayCambios())return;
     if (this.editorDescarte.pendiente()) return;
     if (this.saving() || this.loading() || this.resultadoIncierto() || this.cargaFallida()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';

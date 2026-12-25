@@ -12,7 +12,7 @@ public sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
 {
     public void Configure(EntityTypeBuilder<Plan> builder)
     {
-        builder.ToTable("Planes");
+        builder.ToTable("Planes", table => table.HasCheckConstraint("CK_Planes_Eliminado_Inactivo","NOT (`Eliminado` = 1 AND `Activo` = 1)"));
 
         builder.HasKey(x => x.Id);
 
@@ -27,6 +27,7 @@ public sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
         builder.Property(x => x.Activo)
             .IsRequired()
             .HasDefaultValue(true);
+        builder.Property(x => x.Eliminado).IsRequired().HasDefaultValue(false).IsConcurrencyToken();
 
         builder.Property(x => x.CreadoPorNombreUsuario).HasMaxLength(150);
         builder.Property(x => x.ActualizadoPorNombreUsuario).HasMaxLength(150);

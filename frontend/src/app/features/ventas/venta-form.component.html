@@ -134,7 +134,7 @@
         </div>
       }
     </div>
-    <button mat-button type="button" (click)="agregarDetalle()"><mat-icon>add</mat-icon> Agregar fila manual</button>
+    <button mat-icon-button type="button" (click)="agregarDetalle()" aria-label="Agregar fila manual" title="Agregar fila manual" matTooltip="Agregar fila manual"><mat-icon aria-hidden="true">add</mat-icon></button>
 
     <h2 class="section-title">Pago, envío y totales</h2>
     <div class="fields-grid">
@@ -171,12 +171,12 @@
     @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
     @if (errorGuardado()) { <p class="error" role="alert" data-testid="venta-error-guardado">{{ errorGuardado() }}</p> }
     @if (!editor.ref) {
-<div class="form-actions"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()">Guardar borrador</button></div>
+<div class="form-actions"><button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()" aria-label="Guardar borrador" title="Guardar borrador" matTooltip="Guardar borrador"><mat-icon aria-hidden="true">save</mat-icon></button></div>
 }
   </form>
 }
 </div>
 @if (editor.ref) {
-<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="venta-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
+<mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" form="venta-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || guardadoIncierto()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar borrador'" [title]="saving() ? 'Guardando…' : 'Guardar borrador'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar borrador'"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions>
 }
 </div>

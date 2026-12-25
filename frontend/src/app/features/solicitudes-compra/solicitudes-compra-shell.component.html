@@ -2,7 +2,7 @@
 @if (modoFormulario()) {
   <div class="header-row">
     <div>
-      <button class="back-button" mat-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()"><mat-icon>arrow_back</mat-icon> Volver a solicitudes</button>
+      <button class="back-button" mat-icon-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()" aria-label="Volver a solicitudes" title="Volver a solicitudes" matTooltip="Volver a solicitudes"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       <h1 class="page-title">{{ modoFormulario() === 'editar' ? 'Editar solicitud de compra' : 'Nueva solicitud de compra' }}</h1>
       <p class="page-subtitle">Prepara la solicitud sin modificar existencias ni registrar movimientos financieros.</p>
     </div>
@@ -15,7 +15,7 @@
 
     @if (catalogosError()) {
       <div class="form-alert" role="alert"><span>{{ catalogosError() }}</span>
-        <button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar catálogos</button>
+        <button mat-icon-button type="button" (click)="cargarCatalogos()" aria-label="Reintentar catálogos" title="Reintentar catálogos" matTooltip="Reintentar catálogos"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
     }
 
@@ -44,7 +44,7 @@
         <h2>Productos solicitados</h2>
         <p>Selecciona producto y, cuando aplique, su variante exacta.</p>
       </div>
-      <button mat-stroked-button type="button" (click)="agregarLinea()"><mat-icon>add</mat-icon> Agregar línea</button>
+      <button mat-icon-button type="button" (click)="agregarLinea()" aria-label="Agregar línea" title="Agregar línea" matTooltip="Agregar línea"><mat-icon aria-hidden="true">add</mat-icon></button>
     </div>
 
     <div class="lineas-list">
@@ -72,7 +72,7 @@
               @if (linea.errorVariantes) { <mat-hint>No se pudieron consultar las variantes.</mat-hint> }
             </mat-form-field>
             @if (linea.errorVariantes) {
-              <button mat-stroked-button type="button" (click)="reintentarVariantes(linea)" [attr.aria-label]="'Reintentar variantes de línea ' + (i + 1)">Reintentar variantes</button>
+              <button mat-icon-button type="button" (click)="reintentarVariantes(linea)" [attr.aria-label]="'Reintentar variantes de línea ' + (i + 1)" title="Reintentar variantes" matTooltip="Reintentar variantes"><mat-icon aria-hidden="true">refresh</mat-icon></button>
             }
 
             <mat-form-field appearance="outline">
@@ -98,18 +98,15 @@
     <div class="form-footer">
       <div class="estimate-total"><span>Total estimado</span><strong>L. {{ costoEstimadoFormulario() | number:'1.2-2' }}</strong></div>
       <div class="form-actions">
-        <button mat-stroked-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()">Cancelar</button>
-        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || !!catalogosError() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid">
-          @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
-          <mat-icon>save</mat-icon> Guardar borrador
-        </button>
+        <button mat-icon-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+        <button mat-icon-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || !!catalogosError() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid" aria-label="Guardar borrador" title="Guardar borrador" matTooltip="Guardar borrador">@if (guardando()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
       </div>
     </div>
   </form>
 } @else if (detalleId()) {
   <div class="header-row">
     <div>
-      <button class="back-button" mat-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()"><mat-icon>arrow_back</mat-icon> Volver a solicitudes</button>
+      <button class="back-button" mat-icon-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()" aria-label="Volver a solicitudes" title="Volver a solicitudes" matTooltip="Volver a solicitudes"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       <h1 class="page-title">Detalle de solicitud de compra</h1>
     </div>
   </div>
@@ -119,7 +116,7 @@
   } @else if (detalleError() && !detalle()) {
     <div class="state-panel error-panel" role="alert">
       <mat-icon>error_outline</mat-icon><span>{{ detalleError() }}</span>
-      <button mat-stroked-button type="button" (click)="recargarDetalle()" [disabled]="operacionEnCurso()">Reintentar</button>
+      <button mat-icon-button type="button" (click)="recargarDetalle()" [disabled]="operacionEnCurso()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   } @else if (detalle(); as solicitud) {
     <section class="detail-card" aria-labelledby="solicitud-numero">
@@ -136,16 +133,16 @@
 
       <div class="lifecycle-actions" aria-label="Acciones de la solicitud">
         @if (solicitud.estado === 'Borrador' && puede('Editar')) {
-          <button mat-stroked-button type="button" (click)="abrirEdicion(solicitud.id)" [disabled]="operacionEnCurso()"><mat-icon>edit</mat-icon> Editar borrador</button>
+          <button mat-icon-button type="button" (click)="abrirEdicion(solicitud.id)" [disabled]="operacionEnCurso()" aria-label="Editar borrador" title="Editar borrador" matTooltip="Editar borrador"><mat-icon aria-hidden="true">edit</mat-icon></button>
         }
         @if (solicitud.estado === 'Borrador' && puede('Confirmar')) {
-          <button mat-flat-button color="primary" type="button" [disabled]="accionando() || confirmando()" (click)="enviar(solicitud)"><mat-icon>send</mat-icon> Enviar</button>
+          <button mat-icon-button color="primary" type="button" [disabled]="accionando() || confirmando()" (click)="enviar(solicitud)" aria-label="Enviar" title="Enviar" matTooltip="Enviar"><mat-icon aria-hidden="true">send</mat-icon></button>
         }
         @if (solicitud.estado === 'Solicitada' && puede('Aprobar')) {
-          <button mat-flat-button color="primary" type="button" [disabled]="accionando() || confirmando()" (click)="aprobar(solicitud)"><mat-icon>check_circle</mat-icon> Aprobar</button>
+          <button mat-icon-button color="primary" type="button" [disabled]="accionando() || confirmando()" (click)="aprobar(solicitud)" aria-label="Aprobar" title="Aprobar" matTooltip="Aprobar"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
         }
         @if (solicitud.estado === 'Solicitada' && puede('Rechazar')) {
-          <button mat-stroked-button type="button" [disabled]="accionando() || confirmando()" (click)="rechazar(solicitud)"><mat-icon>cancel</mat-icon> Rechazar</button>
+          <button mat-icon-button type="button" [disabled]="accionando() || confirmando()" (click)="rechazar(solicitud)" aria-label="Rechazar" title="Rechazar" matTooltip="Rechazar"><mat-icon aria-hidden="true">cancel</mat-icon></button>
         }
       </div>
 
@@ -186,13 +183,13 @@
       <h1 class="page-title">Solicitudes de compra</h1>
       <p class="page-subtitle">Registra necesidades de compra y consulta su estado de aprobación antes de preparar una orden.</p>
     </div>
-    @if (puede('Crear')) { <button mat-flat-button color="primary" type="button" (click)="abrirNueva()"><mat-icon>add</mat-icon> Nueva solicitud</button> }
+    @if (puede('Crear')) { <button mat-icon-button color="primary" type="button" (click)="abrirNueva()" aria-label="Nueva solicitud" title="Nueva solicitud" matTooltip="Nueva solicitud"><mat-icon aria-hidden="true">add</mat-icon></button> }
   </div>
 
   <section class="card app-list-surface" aria-label="Listado de solicitudes de compra">
     @if (catalogosError()) {
       <div class="form-alert" role="alert"><span>{{ catalogosError() }}</span>
-        <button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar catálogos</button>
+        <button mat-icon-button type="button" (click)="cargarCatalogos()" aria-label="Reintentar catálogos" title="Reintentar catálogos" matTooltip="Reintentar catálogos"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
     }
     <div class="app-table-filters" role="search" aria-label="Filtros de solicitudes de compra">
@@ -201,12 +198,12 @@
       <mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><mat-select [(ngModel)]="proveedorId" [disabled]="catalogosLoading() || !!catalogosError()"><mat-option [value]="null">Todos</mat-option>@for (proveedor of proveedores(); track proveedor.id) { <mat-option [value]="proveedor.id">{{ proveedor.nombre }}</mat-option> }</mat-select></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Desde</mat-label><input matInput type="date" [(ngModel)]="desde"></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Hasta</mat-label><input matInput type="date" [(ngModel)]="hasta"></mat-form-field>
-      <div class="filter-actions"><button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()"><mat-icon>filter_alt</mat-icon> Aplicar filtros</button><button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar</button></div>
+      <div class="filter-actions"><button mat-icon-button color="primary" type="button" (click)="aplicarFiltros()" aria-label="Aplicar filtros" title="Aplicar filtros" matTooltip="Aplicar filtros"><mat-icon aria-hidden="true">filter_alt</mat-icon></button><button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button></div>
     </div>
     @if (loading()) {
       <div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="42"></mat-spinner><span>Cargando solicitudes…</span></div>
     } @else if (error()) {
-      <div class="state-panel error-panel" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-stroked-button type="button" (click)="cargar()">Reintentar</button></div>
+      <div class="state-panel error-panel" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
     } @else if (solicitudes().length === 0) {
       <div class="app-list-empty" role="status"><mat-icon aria-hidden="true">assignment</mat-icon><strong>No se encontraron solicitudes</strong><p>{{ numero || estado || proveedorId || desde || hasta ? 'Cambia los filtros para ampliar la búsqueda.' : 'Las solicitudes de compra aparecerán aquí cuando se registren.' }}</p></div>
     } @else {

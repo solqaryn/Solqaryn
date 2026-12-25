@@ -36,13 +36,8 @@ public sealed class Empresa : AuditableEntity
 
     public bool Activa { get; private set; } = true;
 
-    /// <summary>
-    /// La Empresa usa ciclo de vida activa/inactiva y no soft-delete persistido.
-    /// Esta proyección explícita mantiene compatibles los guards de aplicación
-    /// sin introducir una columna o migración fuera de N6.4.D.
-    /// </summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public bool Eliminado => false;
+    /// <summary>Archivado lógico irreversible desde la interfaz. Conserva relaciones e historial.</summary>
+    public bool Eliminado { get; private set; }
 
     public void CambiarNombre(string nombre)
     {
@@ -62,9 +57,19 @@ public sealed class Empresa : AuditableEntity
         LogoPublicId = NormalizarOpcional(logoPublicId);
     }
 
-    public void Activar() => Activa = true;
+    public void Activar()
+    {
+        if (Eliminado) throw new InvalidOperationException("Una empresa eliminada no puede reactivarse.");
+        Activa = true;
+    }
 
     public void Desactivar() => Activa = false;
+
+    public void EliminarLogicamente()
+    {
+        if (Activa) throw new InvalidOperationException("Desactive la empresa antes de archivarla.");
+        Eliminado = true;
+    }
 
     private static string? NormalizarRtn(string? rtn)
     {

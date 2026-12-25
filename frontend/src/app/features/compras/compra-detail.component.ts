@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { eliminacionRegistroConfirmada } from '../../shared/modal-institucional/mutacion-listado';
@@ -23,7 +24,7 @@ import { descargarBlobSeguro } from '../../shared/descarga-segura';
 @Component({
   selector: 'app-compra-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, ProductoImagenComponent],
+  imports: [MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, ProductoImagenComponent],
   templateUrl: './compra-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './compra-detail.component.scss'

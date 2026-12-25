@@ -32,7 +32,7 @@ public sealed class SuscripcionesSaaSRepository : ISuscripcionesSaaSRepository
         return _db.Set<Plan>()
             .AsNoTracking()
             .Include(x => x.Limites)
-            .SingleOrDefaultAsync(x => x.Activo && x.Codigo == normalizado, cancellationToken);
+            .SingleOrDefaultAsync(x => x.Activo && !x.Eliminado && x.Codigo == normalizado, cancellationToken);
     }
 
     public Task<Plan?> ObtenerPlanPorIdAsync(

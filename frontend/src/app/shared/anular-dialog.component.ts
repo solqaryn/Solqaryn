@@ -1,3 +1,5 @@
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -14,7 +16,7 @@ export interface AnularDialogData {
 @Component({
   selector: 'app-anular-dialog',
   standalone: true,
-  imports: [FormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [MatIconModule, MatTooltipModule, FormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>
@@ -26,8 +28,8 @@ export interface AnularDialogData {
       </mat-form-field>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button [mat-dialog-close]="undefined">Cancelar</button>
-      <button mat-flat-button color="warn" [mat-dialog-close]="motivo" [disabled]="!motivo.trim()">Anular</button>
+      <button mat-icon-button [mat-dialog-close]="undefined" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button color="warn" [mat-dialog-close]="motivo" [disabled]="!motivo.trim()" aria-label="Anular" title="Anular" matTooltip="Anular"><mat-icon aria-hidden="true">cancel</mat-icon></button>
     </mat-dialog-actions>
   `
 })

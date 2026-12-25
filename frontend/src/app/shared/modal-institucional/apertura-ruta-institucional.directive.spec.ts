@@ -25,22 +25,18 @@ describe('Apertura institucional de ruta',()=>{
     const button=fixture.nativeElement.querySelector('button') as HTMLButtonElement;
     return {contexto,permiso,confirmar,navigateByUrl,fixture,button};
   }
-  it('rechaza y luego abre una única ruta sin solicitudes duplicadas',async()=>{
-    const p=setup();p.confirmar.mockResolvedValueOnce(false);p.button.click();await p.fixture.whenStable();
-    expect(p.navigateByUrl).not.toHaveBeenCalled();
-    let decidir!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));
-    p.button.click();p.button.click();expect(p.confirmar).toHaveBeenCalledTimes(2);expect(p.navigateByUrl).not.toHaveBeenCalled();
-    decidir(true);await p.fixture.whenStable();expect(p.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/ordenes-compra/7/editar');
+  it('abre una única ruta directamente sin confirmación',async()=>{
+    const p=setup();p.button.click();p.button.click();await p.fixture.whenStable();
+    expect(p.confirmar).not.toHaveBeenCalled();
+    expect(p.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/ordenes-compra/7/editar');
   });
-  it('descarta decisiones obsoletas si cambian destino, empresa o permiso',async()=>{
-    const p=setup();let decidir!:(v:boolean)=>void;
-    p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));p.button.click();
-    p.fixture.componentInstance.ruta.set(['/ordenes-compra',8,'editar']);p.fixture.detectChanges();decidir(true);await p.fixture.whenStable();
+  it('descarta aperturas obsoletas si cambian destino, empresa o permiso',async()=>{
+    const p=setup();p.button.click();
+    p.fixture.componentInstance.ruta.set(['/ordenes-compra',8,'editar']);p.fixture.detectChanges();await p.fixture.whenStable();
     expect(p.navigateByUrl).not.toHaveBeenCalled();
-    p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));p.button.click();p.permiso.set(false);decidir(true);await p.fixture.whenStable();
-    expect(p.navigateByUrl).not.toHaveBeenCalled();p.permiso.set(true);
-    p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));p.button.click();p.contexto.set({empresaId:2,usuarioId:2,rolId:3});decidir(true);await p.fixture.whenStable();
+    p.button.click();p.permiso.set(false);await p.fixture.whenStable();expect(p.navigateByUrl).not.toHaveBeenCalled();p.permiso.set(true);
+    p.button.click();p.contexto.set({empresaId:2,usuarioId:2,rolId:3});await p.fixture.whenStable();
     expect(p.navigateByUrl).not.toHaveBeenCalled();p.button.click();await p.fixture.whenStable();
-    expect(p.confirmar).toHaveBeenCalledTimes(3);expect(p.navigateByUrl).not.toHaveBeenCalled();
+    expect(p.confirmar).not.toHaveBeenCalled();expect(p.navigateByUrl).not.toHaveBeenCalled();
   });
 });

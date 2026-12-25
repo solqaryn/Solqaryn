@@ -1,10 +1,7 @@
 <div class="header-row">
   <h1 class="page-title">Usuarios</h1>
   @if (puedeCrear() && puedeVerRoles()) {
-    <button mat-flat-button color="primary" type="button" [disabled]="confirmacionPendiente() || cambiandoEstado()" (click)="abrirCreacion()">
-      <mat-icon>add</mat-icon>
-      Nuevo usuario
-    </button>
+    <button mat-icon-button color="primary" type="button" [disabled]="confirmacionPendiente() || cambiandoEstado()" (click)="abrirCreacion()" aria-label="Nuevo usuario" title="Nuevo usuario" matTooltip="Nuevo usuario"><mat-icon aria-hidden="true">add</mat-icon></button>
   }
 </div>
 
@@ -15,7 +12,7 @@
   <mat-icon matSuffix>search</mat-icon>
 </mat-form-field>
 <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Estado de esta página</mat-label><mat-select [value]="estadoFiltro()" (selectionChange)="estadoFiltro.set($event.value)"><mat-option value="todos">Todos</mat-option><mat-option value="activos">Activos</mat-option><mat-option value="inactivos">Inactivos</mat-option><mat-option value="bloqueados">Bloqueados</mat-option></mat-select></mat-form-field>
-<button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+<button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
 </div>
 
 @if (errorMessage() && !mostrarFormulario()) {
@@ -69,11 +66,8 @@
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" [disabled]="saving() || confirmacionPendiente()" (click)="cancelarCreacion()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmacionPendiente() || creacionIncierta()">
-        @if (saving()) { <mat-spinner diameter="18"></mat-spinner> }
-        Crear usuario
-      </button>
+      <button mat-icon-button type="button" [disabled]="saving() || confirmacionPendiente()" (click)="cancelarCreacion()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmacionPendiente() || creacionIncierta()" aria-label="Crear usuario" title="Crear usuario" matTooltip="Crear usuario">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">person_add</mat-icon> }</button>
     </mat-dialog-actions>
   </form>
 </ng-template>
@@ -84,7 +78,7 @@
   } @else if (errorListado() || !datosVigentes()) {
     <div class="usuarios-recuperacion" role="alert">
       <p>{{ errorListado() || 'No hay un contexto autorizado para consultar usuarios.' }}</p>
-      <button mat-stroked-button type="button" (click)="cargar()">Reintentar consulta</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar consulta" title="Reintentar consulta" matTooltip="Reintentar consulta"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   } @else {
     <div class="app-table-shell" role="region" aria-label="Tabla de usuarios" tabindex="0"><table class="app-data-table">
@@ -138,7 +132,7 @@
     <footer class="app-table-footer usuarios-paginacion" aria-live="polite">
       <span>{{ usuariosVisibles().length }} de {{ usuarios().length }} en esta página · {{ total() }} en la consulta</span>
       <div class="usuarios-paginacion-controles">
-        <button mat-stroked-button type="button" [disabled]="pagina() <= 1" (click)="cambiarPagina(-1)" aria-label="Página anterior">Anterior</button>
+        <button mat-icon-button type="button" [disabled]="pagina() <= 1" (click)="cambiarPagina(-1)" aria-label="Página anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
         <span>Página {{ pagina() }} de {{ paginas() }}</span>
         <button mat-stroked-button type="button" [disabled]="pagina() >= paginas()" (click)="cambiarPagina(1)" aria-label="Página siguiente">Siguiente</button>
       </div>
@@ -189,10 +183,7 @@
         </mat-form-field>
 
         <div class="form-actions">
-          <button mat-flat-button color="primary" type="submit" [disabled]="empresaForm.invalid || savingMembresia()">
-            @if (savingMembresia()) { <mat-spinner diameter="18"></mat-spinner> }
-            Restaurar con rol
-          </button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="empresaForm.invalid || savingMembresia()" [attr.aria-label]="savingMembresia() ? 'Restaurando…' : 'Restaurar con rol'" [title]="savingMembresia() ? 'Restaurando…' : 'Restaurar con rol'" [matTooltip]="savingMembresia() ? 'Restaurando…' : 'Restaurar con rol'">@if (savingMembresia()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">restore</mat-icon> }</button>
         </div>
       </form>
     }
@@ -231,7 +222,7 @@
     }
   </section>
   </mat-dialog-content>
-  <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="savingMembresia()" (click)="cerrarGestionEmpresas()">Cerrar</button></mat-dialog-actions>
+  <mat-dialog-actions align="end"><button mat-icon-button type="button" [disabled]="savingMembresia()" (click)="cerrarGestionEmpresas()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions>
   </div>
 }
 </ng-template>

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { descartarRutaInstitucional } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -24,7 +25,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
 @Component({
   selector: 'app-recepcion-compra-form',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -42,7 +43,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           <h1 id="recepcion-form-title">Nueva recepción de mercancía</h1>
           <p>Registra una recepción total o parcial contra una orden aprobada. Las diferencias permanecen trazables y el stock cambia únicamente al confirmar.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="volver()" [disabled]="guardando()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-icon-button type="button" (click)="volver()" [disabled]="guardando()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       </header>
 
       @if (!puedeCrear()) {
@@ -50,7 +51,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
       } @else if (cargandoCatalogos()) {
         <div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando órdenes y almacenes…</span></div>
       } @else if (catalogosFallidos()) {
-        <div class="state-panel error" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span><button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar</button></div>
+        <div class="state-panel error" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span><button mat-icon-button type="button" (click)="cargarCatalogos()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
       } @else {
         <form [formGroup]="form" (ngSubmit)="guardar()" class="form-grid" novalidate>
           @if (!ordenes().length || !almacenes().length) {
@@ -80,7 +81,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           }
 
           @if (error()) {
-            <div class="state-panel error span-2" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span>@if (saldoFallido()) { <button mat-stroked-button type="button" (click)="reintentarSaldo()">Reintentar saldo</button> }</div>
+            <div class="state-panel error span-2" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span>@if (saldoFallido()) { <button mat-icon-button type="button" (click)="reintentarSaldo()" aria-label="Reintentar saldo" title="Reintentar saldo" matTooltip="Reintentar saldo"><mat-icon aria-hidden="true">refresh</mat-icon></button> }</div>
           }
 
           @if (!cargandoSaldo() && saldo()) {
@@ -123,11 +124,8 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           }
 
           <div class="actions span-2">
-            <button mat-button type="button" (click)="volver()" [disabled]="guardando()">Cancelar</button>
-            <button mat-flat-button type="submit" [disabled]="!puedeGuardar()" data-testid="guardar-recepcion">
-              @if (guardando()) { <mat-spinner diameter="20" aria-label="Guardando recepción"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-              Guardar borrador
-            </button>
+            <button mat-icon-button type="button" (click)="volver()" [disabled]="guardando()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button type="submit" [disabled]="!puedeGuardar()" data-testid="guardar-recepcion" aria-label="Guardar borrador" title="Guardar borrador" matTooltip="Guardar borrador">@if (guardando()) { <mat-spinner diameter="20" aria-label="Guardando recepción"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
           </div>
         </form>
       }
@@ -175,6 +173,8 @@ export class RecepcionCompraFormComponent implements OnInit {
     detalles: this.fb.array([])
   });
 
+  private borradorInicial=JSON.stringify(this.form.getRawValue());
+  hayCambios():boolean{return this.borradorInicial!==JSON.stringify(this.form.getRawValue());}
   get detalles(): FormArray { return this.form.controls.detalles; }
 
   ngOnInit(): void {
@@ -211,7 +211,9 @@ export class RecepcionCompraFormComponent implements OnInit {
         this.almacenes.set(listaAlmacenes);
         const preseleccionada = Number(this.route.snapshot.queryParamMap.get('ordenCompraId'));
         if (this.idValido(preseleccionada) && listaOrdenes.some(x => x.id === preseleccionada)) {
+          const limpio=!this.hayCambios();
           this.form.controls.ordenCompraId.setValue(preseleccionada);
+          if(limpio)this.borradorInicial=JSON.stringify(this.form.getRawValue());
           this.seleccionarOrden(preseleccionada);
         }
       },
@@ -318,8 +320,10 @@ export class RecepcionCompraFormComponent implements OnInit {
           this.falloSaldo();
           return;
         }
+        const limpio=!this.hayCambios();
         this.saldo.set(saldo);
         for (const linea of saldo.lineas) this.detalles.push(this.crearDetalle(linea));
+        if(limpio)this.borradorInicial=JSON.stringify(this.form.getRawValue());
         if (!saldo.lineas.length || saldo.completa) this.error.set('La orden seleccionada no tiene cantidades pendientes por recibir.');
       },
       error: () => {
@@ -412,7 +416,7 @@ export class RecepcionCompraFormComponent implements OnInit {
 
   async volver(): Promise<void> {
     await descartarRutaInstitucional(this.guardando, () => this.contextoVigente() && this.permisos.puede('Compras','Crear'),
-      () => JSON.stringify([this.secuenciaSaldo,this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/recepciones-compra']));
+      () => JSON.stringify([this.secuenciaSaldo,this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/recepciones-compra']),()=>this.hayCambios());
   }
 
   private crearDetalle(linea: RecepcionCompraSaldoLinea): FormGroup {

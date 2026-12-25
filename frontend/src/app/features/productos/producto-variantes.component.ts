@@ -1,4 +1,5 @@
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -35,7 +36,7 @@ const MAX_IMAGENES_VARIANTE = 5;
 @Component({
   selector: 'app-producto-variantes',
   standalone: true,
-  imports: [MatSlideToggleModule, ConsultaRegistroDirective, MatDialogModule,
+  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTableModule,
     ProductoImagenComponent
@@ -353,6 +354,11 @@ export class ProductoVariantesComponent implements OnInit {
     if (!marca && modelo.enabled) modelo.disable({ emitEvent: false });
   }
 
+  private varianteInicial = JSON.stringify(this.form.getRawValue());
+  private hayCambiosVariante(): boolean {
+    return this.varianteInicial !== JSON.stringify(this.form.getRawValue());
+  }
+
   async editar(variante: ProductoVariante): Promise<void> {
     if (!this.varianteVigente(variante) || this.operando() || !this.catalogosListos()) return;
     if (variante.esTecnica) {
@@ -361,10 +367,10 @@ export class ProductoVariantesComponent implements OnInit {
     }
     const id = this.productoId, revision = this.revision, anterior = this.editandoId();
     const datos = JSON.stringify(this.form.getRawValue());
-    const aceptado = await this.editor.confirmar('Editar', {
-      titulo: 'Abrir edición', mensaje: '¿Editar esta variante?',
-      detalle: 'Se abrirá su formulario. Los cambios sin guardar del formulario anterior se descartarán.',
-      confirmarTexto: 'Editar', cancelarTexto: 'Volver'
+    const aceptado = !this.hayCambiosVariante() || await this.editor.confirmar('Editar', {
+      titulo: 'Descartar cambios', mensaje: '¿Editar esta variante?',
+      detalle: 'Se descartarán solo los cambios sin guardar del formulario anterior.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
     });
     if (!aceptado || !this.vigente(id, revision) || !this.varianteVigente(variante) || !this.catalogosListos() ||
         anterior !== this.editandoId() || datos !== JSON.stringify(this.form.getRawValue())) return;
@@ -386,6 +392,7 @@ export class ProductoVariantesComponent implements OnInit {
     // Al cargar una variante histórica, conservar sus valores y sincronizar sólo la disponibilidad.
     this.sincronizarEstadoModelo();
     this.form.controls.cantidad.disable({ emitEvent: false });
+    this.varianteInicial = JSON.stringify(this.form.getRawValue());
     if (this.editor.ref) document.getElementById('editor-variante')?.scrollIntoView({ block: 'start' });
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -394,10 +401,10 @@ export class ProductoVariantesComponent implements OnInit {
     if (this.operando()) return;
     const id = this.productoId, revision = this.revision, editando = this.editandoId();
     const datos = JSON.stringify(this.form.getRawValue());
-    const aceptado = await this.editor.confirmar('Editar', {
-      titulo: 'Cerrar edición', mensaje: '¿Cerrar las variantes de este producto?',
+    const aceptado = !this.hayCambiosVariante() || await this.editor.confirmar('Editar', {
+      titulo: 'Descartar cambios', mensaje: '¿Cerrar las variantes de este producto?',
       detalle: 'Se descartarán los cambios sin guardar. Los cambios ya guardados se conservan.',
-      confirmarTexto: 'Cerrar edición', cancelarTexto: 'Continuar editando'
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
     });
     if (aceptado && this.vigente(id, revision) && editando === this.editandoId() &&
         datos === JSON.stringify(this.form.getRawValue())) this.editor.cerrar(true);
@@ -407,7 +414,7 @@ export class ProductoVariantesComponent implements OnInit {
     if (this.operando() || !this.puedeOperar()) return;
     const id = this.productoId, revision = this.revision, editando = this.editandoId();
     const datos = JSON.stringify(this.form.getRawValue());
-    const aceptado = await this.editor.confirmar('Editar', {
+    const aceptado = !this.hayCambiosVariante() || await this.editor.confirmar('Editar', {
       titulo: 'Descartar cambios', mensaje: '¿Descartar los cambios de esta variante?',
       detalle: 'Se conservan los datos ya guardados; no se modificará el registro.',
       confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
@@ -433,6 +440,7 @@ export class ProductoVariantesComponent implements OnInit {
       precio: 0
     });
     this.sincronizarEstadoModelo();
+    this.varianteInicial = JSON.stringify(this.form.getRawValue());
   }
 
   puedeAjustarVariante(variante: ProductoVariante): boolean {
@@ -453,6 +461,10 @@ export class ProductoVariantesComponent implements OnInit {
     const id=this.productoId, revision=this.revision, edicion=this.editandoId(), datos=JSON.stringify(this.form.getRawValue()), galeria=this.imagenVariante();
     this.ajustandoId.set(variante.id);
     try {
+      if(this.hayCambiosVariante()){
+        const aceptar=await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Abrir el ajuste de inventario?',detalle:'Se descartarán solo los cambios sin guardar de la variante.',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
+        if(!aceptar||!this.vigente(id,revision)||edicion!==this.editandoId()||datos!==JSON.stringify(this.form.getRawValue())||galeria!==this.imagenVariante())return;
+      }
       const resultado=await this.aperturaInventario.abrir('Crear',()=>this.vigente(id,revision)&&
         this.puedeAjustarVariante(variante)&&edicion===this.editandoId()&&datos===JSON.stringify(this.form.getRawValue())&&galeria===this.imagenVariante(),
         ()=>this.router.navigate([ruta],{queryParams:{productoId:id,productoVarianteId:variante.id}}),
@@ -469,14 +481,14 @@ export class ProductoVariantesComponent implements OnInit {
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadEditor(this.editor,()=>this.puedeOperar()&&!this.operando(),
       ()=>JSON.stringify([this.productoId,this.revision,this.editandoId(),this.form.getRawValue(),
-        this.imagenVariante()?.id,this.imagenesVariante().map(x=>[x.id,x.url,x.esPrincipal])]));
+        this.imagenVariante()?.id,this.imagenesVariante().map(x=>[x.id,x.url,x.esPrincipal])]),()=>this.hayCambiosVariante());
   }
 
   async volverProducto(): Promise<void> {
     if(this.operando())return;
     const id=this.productoId, revision=this.revision, datos=JSON.stringify(this.form.getRawValue()), editando=this.editandoId();
     if(!this.vigente(id,revision)){await this.router.navigate(['/productos']);return;}
-    const aceptado=await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Volver al producto?',
+    const aceptado=!this.hayCambiosVariante()||await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Volver al producto?',
       detalle:'Se descartarán los datos sin guardar. Las variantes ya registradas se conservan.',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
     if(aceptado&&this.vigente(id,revision)&&datos===JSON.stringify(this.form.getRawValue())&&editando===this.editandoId())await this.router.navigate(['/productos',id]);
   }
@@ -507,6 +519,7 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(this.editandoId()!==null&&!this.hayCambiosVariante())return;
     if (this.operando() || !this.puedeGuardar()) return;
     const id = this.productoId, revision = this.revision;
     const vigente = () => this.vigente(id, revision) && this.puedeOperar();

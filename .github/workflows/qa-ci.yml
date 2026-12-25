@@ -262,6 +262,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+
+  homologacion-administrativa-mysql:
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true
+    name: Aislamiento, archivado y asignación de planes en MySQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_direct_login_isolated;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaAccesoAdministrativoDirectoMySqlTests' --logger "trx;LogFileName=qa-homologacion-administrativa.trx"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-homologacion-administrativa-mysql
+          path: backend/**/TestResults/qa-homologacion-administrativa.trx
+          if-no-files-found: warn
+          retention-days: 14
+
   frontend-equivalence:
     if: inputs.reuse_lote04_frontend == true
     name: Frontend aprobado - equivalencia causal lote 04
@@ -383,7 +420,7 @@ jobs:
         run: npm run test:unit -- --include=src/app/features/productos/producto-form.component.spec.ts --include=src/app/features/productos/producto-detail.component.spec.ts --include=src/app/features/productos/producto-variantes.component.spec.ts --include=src/app/features/productos/productos-list.component.spec.ts
       - name: Regresión de consulta de registros y catálogo de permisos
         if: inputs.reuse_lote06_frontend != true
-        run: npm run test:unit -- --include=src/app/shared/consulta-registro/consulta-registro.spec.ts --include=src/app/shared/modal-institucional/modal-institucional.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/features/roles/rol-form.component.spec.ts --include=src/app/shared/paginador-institucional.spec.ts --include=src/app/features/inventario/costeo-presentacion.spec.ts
+        run: npm run test:unit -- --include=src/app/shared/consulta-registro/consulta-registro.spec.ts --include=src/app/shared/modal-institucional/modal-institucional.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/shared/modal-institucional/apertura-ruta-institucional.spec.ts --include=src/app/shared/modal-institucional/apertura-ruta-institucional.directive.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/features/roles/rol-form.component.spec.ts --include=src/app/shared/paginador-institucional.spec.ts --include=src/app/features/inventario/costeo-presentacion.spec.ts
       - name: Regresión de rutas únicas y permisos
         if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/core/auth/*.spec.ts
@@ -460,6 +497,7 @@ jobs:
             if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
               npx playwright test e2e/storefront-fase2.spec.ts e2e/storefront-fase3.spec.ts e2e/storefront-fase4.spec.ts e2e/storefront-fase5.spec.ts e2e/storefront-fase6.spec.ts e2e/storefront-fase7.spec.ts e2e/storefront-fase12.spec.ts --retries=0 --fail-on-flaky-tests
               npx playwright test e2e/storefront-fase10.spec.ts e2e/modales-institucionales.spec.ts e2e/modales-operativos.spec.ts e2e/modales-inventario.spec.ts e2e/modales-costos-envio.spec.ts e2e/superficies-institucionales.spec.ts e2e/sucursales-galeria.spec.ts e2e/registros-galeria.spec.ts e2e/historial-comercial.spec.ts e2e/galerias-restantes.spec.ts e2e/catalogos-navegacion.spec.ts --grep 'QA visual:' --fail-on-flaky-tests
+              npx playwright test e2e/qa-plataforma-usuarios-institucional.spec.ts --retries=0 --fail-on-flaky-tests
               exit 0
             fi
             sleep 2

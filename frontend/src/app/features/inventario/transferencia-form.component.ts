@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,7 +27,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
 @Component({
   selector: 'app-transferencia-form',
   standalone: true,
-  imports: [MatDialogModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, MatDialogModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="transferencia-form-title">{{ editando ? 'Editar transferencia' : 'Nueva transferencia' }}</h2> }
@@ -38,7 +39,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
           @if (!editor.ref) { <h1 id="transferencia-form-title">{{ editando ? 'Editar transferencia' : 'Nueva transferencia' }}</h1> }
           <p>Selecciona almacenes, variantes y ubicaciones físicas. El lifecycle se ejecuta desde el detalle.</p>
         </div>
-        @if (!editor.ref) { <button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon>Volver</button> }
+        @if (!editor.ref) { <button mat-icon-button type="button" (click)="volver()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button> }
       </header>
     
       @if (loading || catalogLoading) {
@@ -74,7 +75,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
           </mat-form-field>
           <div class="details-header">
             <div><h2>Detalle solicitado</h2><p>Una línea por variante y contexto físico.</p></div>
-            <button mat-stroked-button type="button" (click)="agregarDetalle()"><mat-icon>add</mat-icon>Agregar línea</button>
+            <button mat-icon-button type="button" (click)="agregarDetalle()" aria-label="Agregar línea" title="Agregar línea" matTooltip="Agregar línea"><mat-icon aria-hidden="true">add</mat-icon></button>
           </div>
           @for (detalle of model.detalles; track trackByIndex(i, detalle); let i = $index) {
             <div class="detail">
@@ -115,22 +116,18 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
             <div class="error" role="alert">{{ error }}</div>
           }
           @if (!editor.ref) { <div class="actions">
-            <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">
-              @if (saving) {
+            <button mat-icon-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button color="primary" type="submit" [disabled]="!registroListo || saving || !catalogosValidos || almacenes.length < 2 || variantes.length === 0" [attr.aria-label]="editando ? 'Guardar cambios' : 'Crear transferencia'" [title]="editando ? 'Guardar cambios' : 'Crear transferencia'" [matTooltip]="editando ? 'Guardar cambios' : 'Crear transferencia'">@if (saving) {
                 <mat-spinner diameter="20"></mat-spinner>
               }
-              @if (!saving) {
-                <span>{{ editando ? 'Guardar cambios' : 'Crear transferencia' }}</span>
-              }
-            </button>
+              @if (!saving) { <mat-icon aria-hidden="true">save</mat-icon> }</button>
           </div> }
         </form>
       }
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="transferencia-form-title-form" [disabled]="saving || loading || catalogLoading || !registroListo || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">{{ editando ? 'Guardar cambios' : 'Crear transferencia' }}</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" form="transferencia-form-title-form" [disabled]="saving || loading || catalogLoading || !registroListo || !catalogosValidos || almacenes.length < 2 || variantes.length === 0" [attr.aria-label]="editando ? 'Guardar cambios' : 'Crear transferencia'" [title]="editando ? 'Guardar cambios' : 'Crear transferencia'" [matTooltip]="editando ? 'Guardar cambios' : 'Crear transferencia'"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -152,6 +149,8 @@ export class TransferenciaFormComponent implements OnInit {
   saving = false;
   error = '';
   model: TransferenciaInventarioFormValue = this.nuevoModelo();
+  private borradorInicial = JSON.stringify(this.model);
+  hayCambios(): boolean { return this.borradorInicial !== JSON.stringify(this.model); }
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -181,6 +180,7 @@ export class TransferenciaFormComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(this.editando&&!this.hayCambios())return;
     const accion = this.editando ? 'Editar' : 'Crear';
     if (this.saving || this.loading || this.catalogLoading || !this.catalogosValidos || !this.registroListo || !this.editor.valido(accion)) return;
     this.error = '';
@@ -234,7 +234,7 @@ export class TransferenciaFormComponent implements OnInit {
   quitarDetalle(index: number): void { if (this.model.detalles.length > 1) this.model.detalles.splice(index, 1); }
   trackByIndex(index: number, _detalle?: TransferenciaInventarioDetalleInput): number { return index; }
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving&&this.editando,()=>JSON.stringify([this.id,this.model]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving&&this.editando,()=>JSON.stringify([this.id,this.model]),()=>this.hayCambios());
   }
 
   async volver(): Promise<void> {
@@ -242,7 +242,7 @@ export class TransferenciaFormComponent implements OnInit {
     const borrador = JSON.stringify(this.model), id = this.id;
     await this.editor.descartar(this.editando ? 'Editar' : 'Crear',
       () => !this.saving && id === this.id && borrador === JSON.stringify(this.model),
-      () => this.router.navigate(['/inventario/transferencias']));
+      () => this.router.navigate(['/inventario/transferencias']),()=>this.hayCambios());
   }
   etiquetaAlmacen(almacen: Almacen): string { return `${almacen.codigo} — ${almacen.nombre} · ${almacen.sucursalNombre}`; }
   etiquetaUbicacion(ubicacion: UbicacionAlmacen): string { return `${ubicacion.codigo} — ${ubicacion.nombre}`; }
@@ -307,6 +307,7 @@ export class TransferenciaFormComponent implements OnInit {
             cantidadSolicitada: item.cantidadSolicitada
           }))
         };
+        this.borradorInicial = JSON.stringify(this.model);
       },
       error: () => this.error = 'No se pudo cargar la transferencia.'
     });

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -19,7 +20,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
 @Component({
   selector: 'app-secuencia-documento-card',
   standalone: true,
-  imports: [MatSlideToggleModule,
+  imports: [MatTooltipModule, MatSlideToggleModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -62,10 +63,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
             }
           </mat-form-field>
 
-          <button mat-stroked-button type="submit" [disabled]="!puedeVer() || form.invalid || loading() || reserving()">
-            @if (loading()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>search</mat-icon> }
-            Consultar
-          </button>
+          <button mat-icon-button type="submit" [disabled]="!puedeVer() || form.invalid || loading() || reserving()" aria-label="Consultar" title="Consultar" matTooltip="Consultar">@if (loading()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">search</mat-icon> }</button>
         </form>
 
         @if (errorMessage()) {

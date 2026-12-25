@@ -15,10 +15,7 @@
         <mat-label>Hasta</mat-label>
         <input matInput type="date" [(ngModel)]="hasta">
       </mat-form-field>
-      <button mat-flat-button type="button" (click)="cargar()" [disabled]="loading() || exporting() !== null">
-        <mat-icon>refresh</mat-icon>
-        Actualizar
-      </button>
+      <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading() || exporting() !== null" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   </header>
 
@@ -101,15 +98,9 @@
               <input matInput [(ngModel)]="filtroUsuarios">
             </mat-form-field>
             <div class="export-actions">
-              <button mat-stroked-button type="button" (click)="exportar('usuarios', 'csv')" [disabled]="exporting() !== null">
-                <mat-icon>table_view</mat-icon> CSV
-              </button>
-              <button mat-flat-button type="button" (click)="exportar('usuarios', 'xlsx')" [disabled]="exporting() !== null">
-                <mat-icon>download</mat-icon> Excel
-              </button>
-              <button mat-flat-button color="primary" type="button" (click)="exportar('usuarios', 'pdf')" [disabled]="exporting() !== null" aria-label="Descargar reporte de usuarios en PDF">
-                <mat-icon>picture_as_pdf</mat-icon> PDF
-              </button>
+              <button mat-icon-button type="button" (click)="exportar('usuarios', 'csv')" [disabled]="exporting() !== null" aria-label="CSV" title="CSV" matTooltip="CSV"><mat-icon aria-hidden="true">table_view</mat-icon></button>
+              <button mat-icon-button type="button" (click)="exportar('usuarios', 'xlsx')" [disabled]="exporting() !== null" aria-label="Excel" title="Excel" matTooltip="Excel"><mat-icon aria-hidden="true">download</mat-icon></button>
+              <button mat-icon-button color="primary" type="button" (click)="exportar('usuarios', 'pdf')" [disabled]="exporting() !== null" aria-label="Descargar reporte de usuarios en PDF" title="PDF" matTooltip="PDF"><mat-icon aria-hidden="true">picture_as_pdf</mat-icon></button>
             </div>
           </div>
 
@@ -162,15 +153,9 @@
               <input matInput [(ngModel)]="filtroRoles">
             </mat-form-field>
             <div class="export-actions">
-              <button mat-stroked-button type="button" (click)="exportar('roles', 'csv')" [disabled]="exporting() !== null">
-                <mat-icon>table_view</mat-icon> CSV
-              </button>
-              <button mat-flat-button type="button" (click)="exportar('roles', 'xlsx')" [disabled]="exporting() !== null">
-                <mat-icon>download</mat-icon> Excel
-              </button>
-              <button mat-flat-button color="primary" type="button" (click)="exportar('roles', 'pdf')" [disabled]="exporting() !== null" aria-label="Descargar reporte de roles en PDF">
-                <mat-icon>picture_as_pdf</mat-icon> PDF
-              </button>
+              <button mat-icon-button type="button" (click)="exportar('roles', 'csv')" [disabled]="exporting() !== null" aria-label="CSV" title="CSV" matTooltip="CSV"><mat-icon aria-hidden="true">table_view</mat-icon></button>
+              <button mat-icon-button type="button" (click)="exportar('roles', 'xlsx')" [disabled]="exporting() !== null" aria-label="Excel" title="Excel" matTooltip="Excel"><mat-icon aria-hidden="true">download</mat-icon></button>
+              <button mat-icon-button color="primary" type="button" (click)="exportar('roles', 'pdf')" [disabled]="exporting() !== null" aria-label="Descargar reporte de roles en PDF" title="PDF" matTooltip="PDF"><mat-icon aria-hidden="true">picture_as_pdf</mat-icon></button>
             </div>
           </div>
 
@@ -221,9 +206,9 @@
               <span><strong>{{ auditoria()?.rechazados ?? 0 }}</strong> rechazados</span>
             </div>
             <div class="export-actions">
-              <button mat-stroked-button type="button" (click)="exportar('auditoria', 'csv')" [disabled]="exporting() !== null"><mat-icon>table_view</mat-icon> CSV</button>
-              <button mat-flat-button type="button" (click)="exportar('auditoria', 'xlsx')" [disabled]="exporting() !== null"><mat-icon>download</mat-icon> Excel</button>
-              <button mat-flat-button color="primary" type="button" (click)="exportar('auditoria', 'pdf')" [disabled]="exporting() !== null" aria-label="Descargar reporte de auditoría en PDF"><mat-icon>picture_as_pdf</mat-icon> PDF</button>
+              <button mat-icon-button type="button" (click)="exportar('auditoria', 'csv')" [disabled]="exporting() !== null" aria-label="CSV" title="CSV" matTooltip="CSV"><mat-icon aria-hidden="true">table_view</mat-icon></button>
+              <button mat-icon-button type="button" (click)="exportar('auditoria', 'xlsx')" [disabled]="exporting() !== null" aria-label="Excel" title="Excel" matTooltip="Excel"><mat-icon aria-hidden="true">download</mat-icon></button>
+              <button mat-icon-button color="primary" type="button" (click)="exportar('auditoria', 'pdf')" [disabled]="exporting() !== null" aria-label="Descargar reporte de auditoría en PDF" title="PDF" matTooltip="PDF"><mat-icon aria-hidden="true">picture_as_pdf</mat-icon></button>
             </div>
           </div>
 

@@ -1,6 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
-import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -21,7 +21,7 @@ import { esIdAlcance, guardadoComercialConfirmado, coincidenciaComercial, idsRes
 @Component({
   selector: 'app-descuento-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatFormFieldModule,
     MatInputModule,
@@ -40,19 +40,16 @@ export class DescuentoFormComponent implements OnInit {
   readonly errorCarga = signal(false);
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit()&&this.descuentoId!==null,
-      ()=>JSON.stringify([this.descuentoId,this.generacion,this.guardadoIncierto(),this.form.getRawValue()]));
+      ()=>JSON.stringify([this.descuentoId,this.generacion,this.guardadoIncierto(),this.form.getRawValue()]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editor.pendiente()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     const generacion = this.generacion;
     const borrador = JSON.stringify(this.form.getRawValue());
-    await this.editor.ejecutarConfirmada(accion,
-      datosConfirmacionInstitucional('cancelar', 'Descuento', 'Se descartarán solo los cambios sin guardar. No se cancelará ni eliminará ningún descuento existente.'),
-      async () => {
-        if (this.editor.ref) this.editor.cerrar(false);
-        else await this.router.navigate(['/descuentos']);
-      }, () => !this.saving() && generacion === this.generacion && borrador === JSON.stringify(this.form.getRawValue()));
+    await this.editor.descartar(accion,
+      () => !this.saving() && generacion === this.generacion && borrador === JSON.stringify(this.form.getRawValue()),
+      () => this.router.navigate(['/descuentos']),()=>this.hayCambios());
   }
 
   private readonly fb = inject(FormBuilder);
@@ -90,6 +87,8 @@ export class DescuentoFormComponent implements OnInit {
   });
 
   private readonly valoresIniciales = this.form.getRawValue();
+  private borradorInicial = JSON.stringify(this.valoresIniciales);
+  hayCambios(): boolean { return this.borradorInicial !== JSON.stringify(this.form.getRawValue()); }
 
   constructor(private service: DescuentoService, private route: ActivatedRoute, private router: Router) {
     effect(() => {
@@ -126,6 +125,7 @@ export class DescuentoFormComponent implements OnInit {
     this.descuentoId = null;
     this.isEdit.set(param !== null);
     this.form.reset(this.valoresIniciales);
+    this.borradorInicial = JSON.stringify(this.form.getRawValue());
     this.form.disable();
     this.loading.set(false);
     this.saving.set(false);
@@ -205,10 +205,12 @@ export class DescuentoFormComponent implements OnInit {
           clienteIdsTexto: d.clienteIds.join(', '),
           rolIdsTexto: d.rolIds.join(', ')
         });
+        this.borradorInicial = JSON.stringify(this.form.getRawValue());
       }, error: fallo });
   }
 
   async submit(): Promise<void> {
+    if(this.isEdit()&&!this.hayCambios())return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.autorizado(accion) || this.form.disabled || this.loading() || this.saving() || this.guardadoIncierto()) return;
     const generacion = this.generacion, id = this.descuentoId;

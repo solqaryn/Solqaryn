@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -39,7 +40,7 @@ interface LineaEditorSolicitudCompra {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-solicitudes-compra-shell',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -213,6 +214,9 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       ()=>this.router.navigate([], { relativeTo:this.route,queryParams:{detalle:id,modo:'editar'} }));
   }
 
+  private firmaBorrador():string{return JSON.stringify([this.formProveedorId,this.formNotas,this.lineas.map(l=>[l.productoId,l.productoVarianteId,l.cantidadSolicitada,l.costoEstimadoUnitario,l.observacion])]);}
+  private borradorInicial='';
+  hayCambios():boolean{return this.borradorInicial!==this.firmaBorrador();}
   confirmarCambioIdentidad(): Promise<boolean> {
     const modo=this.modoFormulario(), secuencia=this.secuenciaDetalle;
     if(!modo)return Promise.resolve(this.contextoVigente()&&!this.operacionEnCurso());
@@ -220,7 +224,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     return confirmarCambioIdentidadRuta(this.confirmando,()=>this.contextoVigente()&&!this.guardando()&&!this.accionando()&&
       modo===this.modoFormulario()&&secuencia===this.secuenciaDetalle&&this.puede(modo==='editar'?'Editar':'Crear'),
       ()=>JSON.stringify([this.detalleId(),modo,this.formProveedorId,this.formNotas,this.lineas.map(l=>
-        [l.productoId,l.productoVarianteId,l.cantidadSolicitada,l.costoEstimadoUnitario,l.observacion])]),this.alerts);
+        [l.productoId,l.productoVarianteId,l.cantidadSolicitada,l.costoEstimadoUnitario,l.observacion])]),this.alerts,()=>this.hayCambios());
   }
 
   async volverListado(): Promise<void> {
@@ -233,7 +237,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       modo===this.modoFormulario()&&secuencia===this.secuenciaDetalle&&this.puede(modo==='editar'?'Editar':'Crear'),
       ()=>JSON.stringify([this.detalleId(),modo,this.formProveedorId,this.formNotas,this.lineas.map(l=>
         [l.productoId,l.productoVarianteId,l.cantidadSolicitada,l.costoEstimadoUnitario,l.observacion])]),
-      this.alerts,salir);
+      this.alerts,salir,()=>this.hayCambios());
   }
 
   cargar(): void {
@@ -382,6 +386,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
+    if(this.modoFormulario()==='editar'&&!this.hayCambios())return;
     if (this.operacionEnCurso()) return;
     const modo = this.modoFormulario();
     const id = this.detalleId();
@@ -552,6 +557,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     this.formProveedorId = null;
     this.formNotas = '';
     this.lineas = [this.crearLinea()];
+    this.borradorInicial=this.firmaBorrador();
   }
 
   private cargarDetalle(id: number, prepararEdicion: boolean): void {
@@ -605,6 +611,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       errorVariantes: false
     }));
 
+    this.borradorInicial=this.firmaBorrador();
     this.lineas.forEach(linea => this.cargarVariantesLinea(linea, true));
   }
 

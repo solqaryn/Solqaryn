@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
@@ -30,7 +31,7 @@ import { ProductoService } from '../../services/producto.service';
 @Component({
   selector: 'app-ajuste-form',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -93,10 +94,7 @@ import { ProductoService } from '../../services/producto.service';
               <h2>Conteo físico</h2>
               <p>Selecciona producto, variante y la existencia exacta por almacén/ubicación antes de indicar la cantidad objetivo.</p>
             </div>
-            <button mat-stroked-button color="primary" type="button" (click)="agregarDetalle()">
-              <mat-icon>add</mat-icon>
-              Agregar detalle
-            </button>
+            <button mat-icon-button color="primary" type="button" (click)="agregarDetalle()" aria-label="Agregar detalle" title="Agregar detalle" matTooltip="Agregar detalle"><mat-icon aria-hidden="true">add</mat-icon></button>
           </div>
           <div formArrayName="detalles" class="details">
             @for (detail of detalles.controls; track detail; let i = $index) {
@@ -173,16 +171,13 @@ import { ProductoService } from '../../services/producto.service';
             }
           </div>
           <div class="actions">
-            <button mat-button type="button" (click)="volver()" [disabled]="saving()">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || !registroListo() || !catalogosValidos() || form.invalid || productos().length === 0">
-              @if (saving()) {
+            <button mat-icon-button type="button" (click)="volver()" [disabled]="saving()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button color="primary" type="submit" [disabled]="saving() || !registroListo() || !catalogosValidos() || form.invalid || productos().length === 0" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar borrador'" [title]="saving() ? 'Guardando…' : 'Guardar borrador'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar borrador'">@if (saving()) {
                 <mat-spinner diameter="20"></mat-spinner>
               }
               @if (!saving()) {
                 <mat-icon>save</mat-icon>
-              }
-              {{ saving() ? 'Guardando…' : 'Guardar borrador' }}
-            </button>
+              }</button>
           </div>
         </form>
       }
@@ -239,6 +234,12 @@ export class AjusteFormComponent implements OnInit {
 
   readonly ajusteId: number | null;
   readonly form: UntypedFormGroup;
+  private borradorInicial = '';
+  private firmaBorrador(): string {
+    const raw=this.form.getRawValue();
+    return JSON.stringify({...raw,detalles:raw.detalles.map((d:Record<string,unknown>)=>[d['productoId'],d['productoVarianteId'],d['almacenId'],d['ubicacionAlmacenId'],d['cantidadObjetivo']])});
+  }
+  hayCambios(): boolean { return this.borradorInicial!==this.firmaBorrador(); }
 
   constructor(
     private readonly fb: UntypedFormBuilder,
@@ -258,6 +259,7 @@ export class AjusteFormComponent implements OnInit {
       observaciones: ['', Validators.maxLength(1000)],
       detalles: this.fb.array([this.crearDetalle()])
     });
+    this.borradorInicial=this.firmaBorrador();
   }
 
   get detalles(): UntypedFormArray {
@@ -364,6 +366,7 @@ export class AjusteFormComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(this.ajusteId!==null&&!this.hayCambios())return;
     if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.catalogLoading() ||
         !this.registroListo() || !this.catalogosValidos() || !this.contextoVigente()) {
       this.form.markAllAsTouched();
@@ -457,12 +460,12 @@ export class AjusteFormComponent implements OnInit {
 
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.ajusteId!=null,
-      ()=>JSON.stringify([this.ajusteId,this.form.getRawValue()]),this.alerts);
+      ()=>JSON.stringify([this.ajusteId,this.form.getRawValue()]),this.alerts,()=>this.hayCambios());
   }
 
   async volver(): Promise<void> {
     await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
-      () => JSON.stringify([this.ajusteId,this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/inventario/ajustes']));
+      () => JSON.stringify([this.ajusteId,this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/inventario/ajustes']),()=>this.hayCambios());
   }
 
   private cargarProductos(): void {
@@ -504,6 +507,7 @@ export class AjusteFormComponent implements OnInit {
     detalle.patchValue({ productoId, productoVarianteId: varianteId, existenciaId: null,
       almacenId: null, ubicacionAlmacenId: null, cantidadObjetivo: null });
     this.onVarianteChange(0, varianteId);
+    this.borradorInicial=this.firmaBorrador();
   }
 
   private cargar(id: number): void {
@@ -546,6 +550,7 @@ export class AjusteFormComponent implements OnInit {
             }
           });
           if (this.detalles.length === 0) this.detalles.push(this.crearDetalle());
+          this.borradorInicial=this.firmaBorrador();
           this.registroListo.set(true);
         },
         error: (err) => this.error.set(this.extraerError(err, 'No fue posible cargar el borrador.'))

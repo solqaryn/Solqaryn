@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { describirMetodoCosteo, presentarMotivoCosteo } from './costeo-presentacion';
@@ -32,7 +33,7 @@ import {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-costeo-inventario',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatTooltipModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -52,9 +53,7 @@ import {
           <h1 id="costeo-title" class="page-title">Política de costeo</h1>
           <p class="page-subtitle">Consulta el método utilizado para valorar las existencias, revisa su vigencia y registra cambios autorizados en la política de costeo.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="recargar()" [disabled]="loading || saving || !contextoVigente">
-          <mat-icon>refresh</mat-icon>Actualizar
-        </button>
+        <button mat-icon-button type="button" (click)="recargar()" [disabled]="loading || saving || !contextoVigente" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </header>
     
       @if (!contextoVigente) {
@@ -69,7 +68,7 @@ import {
       @if (error) {
         <div class="state error" role="alert">
           <mat-icon>error_outline</mat-icon><span>{{ error }}</span>
-          <button mat-button type="button" (click)="recargar()">Reintentar</button>
+          <button mat-icon-button type="button" (click)="recargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       }
     
@@ -125,15 +124,12 @@ import {
                   @if (changeSuccess) {
                     <p class="inline-success" role="status">{{ changeSuccess }}</p>
                   }
-                  <button mat-flat-button color="primary" type="submit" [disabled]="saving || !cambioValido">
-                    @if (saving) {
+                  <button mat-icon-button color="primary" type="submit" [disabled]="saving || !cambioValido" [attr.aria-label]="saving ? 'Guardando…' : 'Aplicar política'" [title]="saving ? 'Guardando…' : 'Aplicar política'" [matTooltip]="saving ? 'Guardando…' : 'Aplicar política'">@if (saving) {
                       <mat-spinner diameter="18"></mat-spinner>
                     }
                     @if (!saving) {
                       <mat-icon>published_with_changes</mat-icon>
-                    }
-                    {{ saving ? 'Guardando…' : 'Aplicar política' }}
-                  </button>
+                    }</button>
                 </form>
               </mat-card-content>
             </mat-card>
@@ -172,8 +168,8 @@ import {
               <input matInput type="datetime-local" name="hastaUtc" [(ngModel)]="hastaUtc" />
             </mat-form-field>
             <div class="filter-actions">
-              <button mat-flat-button color="primary" type="submit">Filtrar</button>
-              <button mat-button type="button" (click)="limpiarFiltros()">Limpiar</button>
+              <button mat-icon-button color="primary" type="submit" aria-label="Filtrar" title="Filtrar" matTooltip="Filtrar"><mat-icon aria-hidden="true">filter_list</mat-icon></button>
+              <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
             </div>
           </form>
     
@@ -184,7 +180,7 @@ import {
             <div class="state compact" aria-live="polite"><mat-spinner diameter="28"></mat-spinner><span>Cargando historial…</span></div>
           }
           @if (!historyLoading && historyError) {
-            <div class="state compact error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ historyError }}</span><button mat-button type="button" (click)="cargarHistorial()">Reintentar</button></div>
+            <div class="state compact error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ historyError }}</span><button mat-icon-button type="button" (click)="cargarHistorial()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
           }
           @if (!historyLoading && !historyError && historial.length === 0) {
             <div class="state compact empty"><mat-icon>history</mat-icon><span>No hay políticas para los filtros seleccionados.</span></div>

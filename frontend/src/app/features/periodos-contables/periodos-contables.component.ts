@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, OnDestroy, DestroyRef, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -30,7 +31,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
 @Component({
   selector: 'app-periodos-contables',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatTooltipModule, ConsultaRegistroDirective,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -51,9 +52,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
           <p>Consulta, crea y cierra períodos contables según tus permisos.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-raised-button color="primary" type="button" (click)="alternarAlta()" [disabled]="guardando() || cerrandoId() !== null">
-            <mat-icon>add</mat-icon> Nuevo período
-          </button>
+          <button mat-icon-button color="primary" type="button" (click)="alternarAlta()" [disabled]="guardando() || cerrandoId() !== null" aria-label="Nuevo período" title="Nuevo período" matTooltip="Nuevo período"><mat-icon aria-hidden="true">add</mat-icon></button>
         }
       </header>
       <div class="card app-list-surface">
@@ -75,8 +74,8 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
             <mat-option [value]="EstadoPeriodoContable.Cerrado">Cerrado</mat-option>
           </mat-select>
         </mat-form-field>
-        <button mat-stroked-button type="submit">Aplicar</button>
-        <button mat-button type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
+        <button mat-icon-button type="submit" aria-label="Aplicar" title="Aplicar" matTooltip="Aplicar"><mat-icon aria-hidden="true">check</mat-icon></button>
+        <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
       </form>
     
       @if (mostrarAlta() && puedeCrear()) {
@@ -89,12 +88,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
             <mat-label>Fecha final</mat-label>
             <input matInput type="date" formControlName="fechaFin">
           </mat-form-field>
-          <button mat-raised-button color="primary" type="submit" [disabled]="alta.invalid || guardando() || cerrandoId() !== null">
-            @if (guardando()) {
-              <mat-spinner diameter="18"></mat-spinner>
-            }
-            Guardar
-          </button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="alta.invalid || guardando() || cerrandoId() !== null" aria-label="Guardar" title="Guardar" matTooltip="Guardar">@if (guardando()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
         </form>
       }
     
@@ -102,7 +96,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
         <app-feedback-state type="loading" title="Cargando períodos contables"></app-feedback-state>
       } @else if (errorConsulta()) {
         <app-feedback-state type="error" title="No fue posible cargar los períodos contables" [message]="errorConsulta() || ''">
-          <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </app-feedback-state>
       } @else {
         @if (periodos().length) {
@@ -125,9 +119,9 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
                 <td mat-cell *matCellDef="let p">
                   <button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver período ' + p.id" [appConsultaRegistro]="{ titulo: 'Período contable #' + p.id, campos: { 'Fecha inicial': p.fechaInicio, 'Fecha final': p.fechaFin, 'Estado': estadoTexto(p.estado), 'Cierre UTC': p.cerradoEnUtc } }"><mat-icon>visibility</mat-icon></button>
                   @if (puedeCerrar()) {
-                    <button mat-stroked-button color="warn" type="button" (click)="cerrar(p)"
+                    <button mat-icon-button color="warn" type="button" (click)="cerrar(p)"
                       [disabled]="p.estado === EstadoPeriodoContable.Cerrado || cerrandoId() !== null || guardando()"
-                    >Cerrar</button>
+                     aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
                   }
                 </td>
               </ng-container>
@@ -140,7 +134,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
         }
         @if (totalPages() > 1) {
           <nav class="pager" aria-label="Paginación">
-            <button mat-button type="button" (click)="cambiarPagina(-1)" [disabled]="page() <= 1">Anterior</button>
+            <button mat-icon-button type="button" (click)="cambiarPagina(-1)" [disabled]="page() <= 1" aria-label="Anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
             <span>Página {{ page() }} de {{ totalPages() }}</span>
             <button mat-button type="button" (click)="cambiarPagina(1)" [disabled]="page() >= totalPages()">Siguiente</button>
           </nav>
@@ -289,21 +283,21 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
     this.snack.open(detalle, 'Cerrar', { duration: 4000 });
   }
 
+  private altaInicial = '';
   async alternarAlta(): Promise<void> {
     if (!this.puedeCrear() || this.guardando() || this.cerrandoId() !== null) return;
     const abierta = this.mostrarAlta(), datos = JSON.stringify(this.alta.getRawValue());
     this.guardando.set(true);
-    const aceptado = await this.alerts.confirmar({
-      titulo: abierta ? 'Descartar cambios' : 'Abrir formulario de alta',
-      mensaje: abierta ? '¿Cerrar el formulario del período?' : '¿Crear un período contable?',
-      detalle: abierta ? 'Solo se descartarán las fechas no guardadas.' : 'Todavía no se creará ningún período.',
-      confirmarTexto: abierta ? 'Descartar cambios' : 'Abrir formulario',
-      cancelarTexto: abierta ? 'Continuar editando' : 'Volver'
+    const aceptado = !abierta || datos === this.altaInicial || await this.alerts.confirmar({
+      titulo: 'Descartar cambios', mensaje: '¿Cerrar el formulario del período?',
+      detalle: 'Solo se descartarán las fechas no guardadas.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
     }).catch(() => false);
     this.guardando.set(false);
     if (aceptado !== true || !this.puedeCrear() || this.cerrandoId() !== null ||
         abierta !== this.mostrarAlta() || datos !== JSON.stringify(this.alta.getRawValue())) return;
     if (abierta) this.alta.reset();
+    else this.altaInicial = JSON.stringify(this.alta.getRawValue());
     this.mostrarAlta.set(!abierta);
   }
 

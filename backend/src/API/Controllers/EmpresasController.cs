@@ -99,6 +99,14 @@ public sealed class EmpresasController : ControllerBase
         return Ok(ApiResponse<EmpresaDto>.Ok(empresa, activa ? "Empresa activada correctamente." : "Empresa desactivada correctamente."));
     }
 
+    [HttpDelete("plataforma/{id:int}")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,Plataforma=true)]
+    public async Task<IActionResult> EliminarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+    {
+        await servicio.EliminarEmpresaAsync(id,ct);
+        return Ok(ApiResponse<bool>.Ok(true,"Empresa eliminada lógicamente."));
+    }
+
     [HttpPost("plataforma/{id:int}/administrador")]
     [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
     public async Task<IActionResult> CrearAdministradorPlataforma(int id,[FromBody] CreateUsuarioDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)

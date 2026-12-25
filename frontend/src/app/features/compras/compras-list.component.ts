@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -26,7 +27,7 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-compras-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
+  imports: [MatTooltipModule, CommonModule, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
   templateUrl: './compras-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './compras-list.component.scss'

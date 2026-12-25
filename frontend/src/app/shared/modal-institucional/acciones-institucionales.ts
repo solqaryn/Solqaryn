@@ -57,15 +57,8 @@ export function crearAccionesInstitucionales(modulo: string) {
     let abierto = false, guardado = false;
     pendiente.set(true);
     try {
-      // Las consultas nunca requieren confirmación. La apertura de un editor
-      // es una acción explícita y no concede permiso ni persiste datos.
-      if (accion !== 'Ver') {
-        const data = datosConfirmacionInstitucional(accion === 'Crear' ? 'abrirAlta' : 'editar',
-          accion === 'Crear' ? 'Nuevo registro' : 'Registro seleccionado',
-          'Se abrirá el formulario en la empresa activa. Todavía no se guardará ningún cambio.');
-        const decision = await injector.get(AppAlertService).confirmar(data);
-        if (decision !== true || inicial !== contexto() || !autorizado(accion)) return false;
-      }
+      // Abrir un editor no escribe datos. Se confirma únicamente la mutación
+      // al guardar o el descarte de un borrador modificado.
       const componente = await cargar();
       if (inicial !== contexto() || !autorizado(accion)) return false;
       const ref = injector.get(MatDialog).open(componente, modalInstitucional(tamano, { data: { id }, ariaLabel: accion + ' registro' }));
@@ -83,6 +76,23 @@ export function crearAccionesInstitucionales(modulo: string) {
       if (abierto && !guardado && origen instanceof HTMLElement && autorizado(accion) && inicial === contexto())
         restaurarFocoInstitucional(documento, origen, contenedor, () =>
           !pendiente() && autorizado(accion) && inicial === contexto());
+    }
+  }
+
+  async function ejecutarApertura<T>(accion: string, navegar: () => Promise<T>, datosVigentes: () => boolean): Promise<ResultadoConfirmacion<T>> {
+    const inicial = contexto();
+    const vigente = () => !!inicial && inicial === contexto() && autorizado(accion) && datosVigentes();
+    if (pendiente() || !vigente()) return { estado: 'bloqueada' };
+    pendiente.set(true);
+    try {
+      await Promise.resolve();
+      if (!vigente()) return { estado: 'contexto-cambiado' };
+      const resultado = await navegar();
+      return vigente() ? { estado: 'ejecutada', resultado } : { estado: 'resultado-desactualizado' };
+    } catch (error) {
+      return { estado: 'resultado-incierto', error };
+    } finally {
+      pendiente.set(false);
     }
   }
 
@@ -105,7 +115,7 @@ export function crearAccionesInstitucionales(modulo: string) {
     });
   }
 
-  return { confirmar, solicitarTexto, abrir, ejecutarConfirmada, ejecutarConMotivo, contexto, vigente: (inicial: ReturnType<typeof contexto>, accion: string) => !!inicial && inicial === contexto() && autorizado(accion), pendiente: pendiente.asReadonly() };
+  return { confirmar, solicitarTexto, abrir, ejecutarApertura, ejecutarConfirmada, ejecutarConMotivo, contexto, vigente: (inicial: ReturnType<typeof contexto>, accion: string) => !!inicial && inicial === contexto() && autorizado(accion), pendiente: pendiente.asReadonly() };
 }
 
 /** Adaptador de formulario para navegación directa protegida o diálogo de la lista. */
@@ -150,8 +160,13 @@ export function crearEditorInstitucional(modulo: string) {
     /** Descarte solicitado por la persona. El cierre forzado por una sesión
      * revocada se mantiene separado y jamás intenta guardar datos. */
     async descartar(accion: 'Crear' | 'Editar', datosVigentes: () => boolean,
-      salir?: () => Promise<unknown> | void): Promise<void> {
+      salir?: () => Promise<unknown> | void, hayCambios: () => boolean = () => true): Promise<void> {
+      if (acciones.pendiente()) return;
       if (!valido(accion)) { ref?.close(false); return; }
+      if (!hayCambios() && datosVigentes()) {
+        if (ref) ref.close(false); else await salir?.();
+        return;
+      }
       await acciones.ejecutarConfirmada(accion,
         datosConfirmacionInstitucional('cancelar', 'Formulario del registro',
           'Se descartarán solo los cambios sin guardar. Los cambios ya confirmados se conservan.'),

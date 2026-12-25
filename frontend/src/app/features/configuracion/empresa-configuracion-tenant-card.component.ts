@@ -1,4 +1,5 @@
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -23,7 +24,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [MatSlideToggleModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -31,9 +32,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
           <h2 id="tenant-config-title">Configuración de la empresa activa</h2>
           <p class="hint">Estos cambios se aplican únicamente a la empresa activa verificada. Para configurar otra, selecciona primero una empresa autorizada.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || saving()">
-          <mat-icon>refresh</mat-icon> Recargar
-        </button>
+        <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading() || saving()" aria-label="Recargar" title="Recargar" matTooltip="Recargar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
 
       @if (!empresaId()) {
@@ -48,7 +47,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
       } @else if (!contextoCargado()) {
         <div class="state error" role="alert">
           <mat-icon>error_outline</mat-icon><span>{{ error() || 'Recarga la configuración de la empresa activa.' }}</span>
-          <button mat-button type="button" (click)="cargar()">Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else {
         <form [formGroup]="form" (ngSubmit)="guardar()" class="tenant-form" aria-label="Configuración de la empresa activa">
@@ -69,13 +68,9 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             }
             <div class="logo-actions">
               <input #logoInput type="file" accept="image/*" hidden (change)="subirLogo($event)">
-              <button mat-stroked-button type="button" (click)="logoInput.click()" [disabled]="!puedeEditar() || saving() || confirmando() || conflict()">
-                <mat-icon>upload</mat-icon> Subir logo
-              </button>
+              <button mat-icon-button type="button" (click)="logoInput.click()" [disabled]="!puedeEditar() || saving() || confirmando() || conflict()" aria-label="Subir logo" title="Subir logo" matTooltip="Subir logo"><mat-icon aria-hidden="true">upload</mat-icon></button>
               @if (logoUrl()) {
-                <button mat-button type="button" (click)="eliminarLogo()" [disabled]="!puedeEditar() || saving() || confirmando() || conflict()">
-                  <mat-icon>delete_outline</mat-icon> Quitar logo
-                </button>
+                <button mat-icon-button type="button" (click)="eliminarLogo()" [disabled]="!puedeEditar() || saving() || confirmando() || conflict()" aria-label="Quitar logo" title="Quitar logo" matTooltip="Quitar logo"><mat-icon aria-hidden="true">delete_outline</mat-icon></button>
               }
             </div>
           </div>
@@ -133,7 +128,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             <div class="conflict" role="alert">
               <mat-icon>sync_problem</mat-icon>
               <span>La configuración cambió en otra sesión. Recarga antes de volver a guardar para evitar sobrescritura silenciosa.</span>
-              <button mat-stroked-button type="button" (click)="cargar()">Recargar versión</button>
+              <button mat-icon-button type="button" (click)="cargar()" aria-label="Recargar versión" title="Recargar versión" matTooltip="Recargar versión"><mat-icon aria-hidden="true">refresh</mat-icon></button>
             </div>
           }
 
@@ -141,10 +136,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             <p class="hint readonly"><mat-icon>lock</mat-icon> Vista de solo lectura: falta el permiso Configuración: Editar.</p>
           } @else {
             <div class="actions">
-              <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()">
-                @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-                Guardar configuración de la empresa
-              </button>
+              <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()" aria-label="Guardar configuración de la empresa" title="Guardar configuración de la empresa" matTooltip="Guardar configuración de la empresa">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
             </div>
           }
         </form>

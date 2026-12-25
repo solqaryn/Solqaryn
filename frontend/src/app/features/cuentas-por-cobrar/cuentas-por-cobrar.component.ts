@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { CommonModule } from '@angular/common';
@@ -13,7 +14,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-cuentas-por-cobrar',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatIconModule, MatButtonModule],
+  imports: [MatTooltipModule, CommonModule, RouterLink, MatIconModule, MatButtonModule],
   template: `
     <section class="page" aria-labelledby="cxc-title">
       <header class="page-header">
@@ -22,9 +23,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
           <h1 id="cxc-title" class="page-title">Cuentas por cobrar</h1>
           <p class="subtitle page-subtitle">Consulta las facturas pendientes de cobro, sus fechas de vencimiento y los cobros y créditos aplicados. Accede a los pagos cuando tu perfil tenga autorización.</p>
         </div>
-        <button type="button" class="secondary" (click)="cargar()" [disabled]="loading() || !puedeVer()">
-          Actualizar
-        </button>
+        <button type="button" class="secondary" (click)="cargar()" [disabled]="loading() || !puedeVer()" mat-icon-button aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </header>
     
       @if (puedeVer() && !loading() && !errorMessage()) {
@@ -60,7 +59,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
         <div class="state error" role="alert">
           <strong>No fue posible cargar las cuentas por cobrar.</strong>
           <span>{{ errorMessage() }}</span>
-          <button type="button" class="primary" (click)="cargar()">Reintentar</button>
+          <button type="button" class="primary" (click)="cargar()" mat-icon-button aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       }
     

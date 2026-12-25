@@ -18,18 +18,17 @@ describe('Apertura de editor desde una lista',()=>{
     const abrir=()=>apertura.abrir('Editar',()=>registro(),navegar);
     return {contexto,permiso,registro,confirmar,navegar,apertura,abrir};
   }
-  it('bloquea doble apertura, rechazo y registro que dejó de ser elegible',async()=>{
-    const p=setup();p.confirmar.mockResolvedValueOnce(false);await p.abrir();expect(p.navegar).not.toHaveBeenCalled();
-    let decidir!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));
-    const pendiente=p.abrir();await p.abrir();expect(p.confirmar).toHaveBeenCalledTimes(2);p.registro.set(false);decidir(true);await pendiente;
-    expect(p.navegar).not.toHaveBeenCalled();p.registro.set(true);await p.abrir();expect(p.navegar).toHaveBeenCalledTimes(1);
+  it('abre directamente con permiso y registro vigente, sin confirmación ni doble navegación',async()=>{
+    const p=setup();let resolver!:(v:boolean)=>void;
+    p.navegar.mockReturnValueOnce(new Promise<boolean>(r=>resolver=r));
+    const pendiente=p.abrir();await p.abrir();expect(p.navegar).toHaveBeenCalledTimes(1);
+    resolver(true);await pendiente;expect(p.confirmar).not.toHaveBeenCalled();
+    p.registro.set(false);await p.abrir();expect(p.navegar).toHaveBeenCalledTimes(1);
   });
-  it('no acepta decisión de empresa anterior ni permiso retirado',async()=>{
-    const p=setup();let decidir!:(v:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));
-    const pendiente=p.abrir();p.permiso.set(false);decidir(true);await pendiente;
+  it('rechaza contexto o permiso cambiado antes de navegar',async()=>{
+    const p=setup();const pendiente=p.abrir();p.permiso.set(false);await pendiente;
     expect(p.navegar).not.toHaveBeenCalled();p.permiso.set(true);
-    p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));const siguiente=p.abrir();
-    p.contexto.set({empresaId:2,usuarioId:2,rolId:3});decidir(true);await siguiente;await p.abrir();
-    expect(p.confirmar).toHaveBeenCalledTimes(2);expect(p.navegar).not.toHaveBeenCalled();
+    const siguiente=p.abrir();p.contexto.set({empresaId:2,usuarioId:2,rolId:3});await siguiente;await p.abrir();
+    expect(p.confirmar).not.toHaveBeenCalled();expect(p.navegar).not.toHaveBeenCalled();
   });
 });

@@ -3,21 +3,17 @@
   @if (errorMessage()) {
     <div class="error-alert" role="alert" aria-live="assertive">
       {{ errorMessage() }}
-      <button mat-button type="button" [disabled]="loading() || ocupado()" (click)="cargarCuentas()">Reintentar consulta</button>
+      <button mat-icon-button type="button" [disabled]="loading() || ocupado()" (click)="cargarCuentas()" aria-label="Reintentar consulta" title="Reintentar consulta" matTooltip="Reintentar consulta"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   }
 
   <div class="header-section">
     <div><h1>Cuentas bancarias</h1><p class="page-subtitle">Administra las cuentas bancarias y consulta su conciliación.</p></div>
     @if (puedeCrear() && !cuentaEnEdicion()) {
-      <button mat-raised-button color="primary" type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
-        {{ mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta' }}
-      </button>
+      <button mat-icon-button color="primary" type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta" [attr.aria-label]="mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta'" [title]="mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta'" [matTooltip]="mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta'"><mat-icon aria-hidden="true">{{ mostrarFormulario() ? 'close' : 'add' }}</mat-icon></button>
     }
     @if (cuentaEnEdicion()) {
-      <button mat-button type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
-        Cancelar edición
-      </button>
+      <button mat-icon-button type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta" aria-label="Cancelar edición" title="Cancelar edición" matTooltip="Cancelar edición"><mat-icon aria-hidden="true">close</mat-icon></button>
     }
   </div>
 
@@ -68,9 +64,7 @@
             }
           </mat-form-field>
         </div>
-        <button mat-raised-button color="primary" type="submit" [disabled]="formulario.invalid || ocupado()">
-          {{ cuentaEnEdicion() ? 'Guardar cambios' : 'Guardar Cuenta' }}
-        </button>
+        <button mat-icon-button color="primary" type="submit" [disabled]="formulario.invalid || ocupado()" [attr.aria-label]="cuentaEnEdicion() ? 'Guardar cambios' : 'Guardar Cuenta'" [title]="cuentaEnEdicion() ? 'Guardar cambios' : 'Guardar Cuenta'" [matTooltip]="cuentaEnEdicion() ? 'Guardar cambios' : 'Guardar Cuenta'"><mat-icon aria-hidden="true">save</mat-icon></button>
       </form>
     </div>
   }
@@ -89,7 +83,7 @@
         <mat-option [value]="2">Inactiva</mat-option>
       </mat-select>
     </mat-form-field>
-    <button mat-button type="button" [disabled]="ocupado()" (click)="limpiarFiltros()" aria-label="Limpiar filtros">Limpiar Filtros</button>
+    <button mat-icon-button type="button" [disabled]="ocupado()" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar Filtros" matTooltip="Limpiar Filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   <div class="table-container app-table-shell" role="region" tabindex="0" aria-label="Tabla de cuentas bancarias" aria-live="polite">
@@ -113,7 +107,7 @@
 
 
           @if (puedeVerConciliacion()) {
-            <button mat-button type="button" [disabled]="ocupado() || mostrarFormulario()" (click)="seleccionarCuentaParaConciliacion(element)" [attr.aria-label]="'Conciliar cuenta ' + element.nombre">Conciliar</button>
+            <button mat-icon-button type="button" [disabled]="ocupado() || mostrarFormulario()" (click)="seleccionarCuentaParaConciliacion(element)" [attr.aria-label]="'Conciliar cuenta ' + element.nombre" title="Conciliar" matTooltip="Conciliar"><mat-icon aria-hidden="true">compare_arrows</mat-icon></button>
           }
         </td>
       </ng-container>
@@ -136,7 +130,7 @@
           <h2 id="conciliacion-title">Conciliación bancaria</h2>
           <p>Cuenta seleccionada: <strong>{{ cuenta.nombre }}</strong> · {{ cuenta.numeroCuenta }}</p>
         </div>
-        <button mat-button type="button" [disabled]="ocupado()" (click)="cerrarConciliacion()" aria-label="Cerrar conciliación">Cerrar</button>
+        <button mat-icon-button type="button" [disabled]="ocupado()" (click)="cerrarConciliacion()" aria-label="Cerrar conciliación" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
       </div>
       @if (reconError()) {
         <div class="error-alert" role="alert" aria-live="assertive">{{ reconError() }}</div>
@@ -164,12 +158,12 @@
             <li>
               <p>{{ periodo.fechaInicio.slice(0,7) }} · {{ periodo.estado }} · Saldo conciliado: {{ periodo.saldoConciliado }} {{ cuenta.moneda }} · Diferencia: {{ periodo.diferencia }} {{ cuenta.moneda }}</p>
               @if (puedeCerrarPeriodo() && periodo.estado === 'EnProceso') {
-                <button mat-stroked-button type="button" [disabled]="ocupado() || periodo.diferencia !== 0" (click)="cambiarPeriodoConciliacion(periodo,false)">Cerrar período {{ periodo.fechaInicio.slice(0,7) }}</button>
+                <button mat-icon-button type="button" [disabled]="ocupado() || periodo.diferencia !== 0" (click)="cambiarPeriodoConciliacion(periodo,false)" [attr.aria-label]="'Cerrar período ' + periodo.fechaInicio.slice(0,7)" [title]="'Cerrar período ' + periodo.fechaInicio.slice(0,7)" [matTooltip]="'Cerrar período ' + periodo.fechaInicio.slice(0,7)"><mat-icon aria-hidden="true">lock</mat-icon></button>
               }
               @if (puedeReabrirPeriodo() && periodo.estado === 'Completada') {
                 <form (ngSubmit)="cambiarPeriodoConciliacion(periodo,true,motivoReapertura.value)">
                   <mat-form-field><mat-label>Motivo de reapertura</mat-label><input matInput #motivoReapertura maxlength="240" required /></mat-form-field>
-                  <button mat-stroked-button type="submit" [disabled]="ocupado()">Reabrir período {{ periodo.fechaInicio.slice(0,7) }}</button>
+                  <button mat-icon-button type="submit" [disabled]="ocupado()" [attr.aria-label]="'Reabrir período ' + periodo.fechaInicio.slice(0,7)" [title]="'Reabrir período ' + periodo.fechaInicio.slice(0,7)" [matTooltip]="'Reabrir período ' + periodo.fechaInicio.slice(0,7)"><mat-icon aria-hidden="true">lock_open</mat-icon></button>
                 </form>
               }
             </li>
@@ -181,7 +175,7 @@
           <mat-form-field><mat-label>Período</mat-label><input matInput #periodoMes type="month" required /></mat-form-field>
           <mat-form-field><mat-label>Saldo inicial del extracto</mat-label><input matInput #periodoInicial type="number" min="0" step="0.01" required /></mat-form-field>
           <mat-form-field><mat-label>Saldo final del extracto</mat-label><input matInput #periodoFinal type="number" min="0" step="0.01" required /></mat-form-field>
-          <button mat-raised-button type="submit" color="primary" [disabled]="ocupado() || reconLoading()">Abrir período</button>
+          <button mat-icon-button type="submit" color="primary" [disabled]="ocupado() || reconLoading()" aria-label="Abrir período" title="Abrir período" matTooltip="Abrir período"><mat-icon aria-hidden="true">lock_open</mat-icon></button>
         </form>
       }
       @if (puedeImportar()) {
@@ -192,7 +186,7 @@
           <mat-form-field><mat-label>Referencia externa</mat-label><input matInput #importReferencia required aria-label="Referencia externa del movimiento" /></mat-form-field>
           <mat-form-field><mat-label>Descripción</mat-label><input matInput #importDescripcion aria-label="Descripción del movimiento" /></mat-form-field>
           <mat-form-field><mat-label>Identificador externo</mat-label><input matInput #importIdentificador required aria-label="Identificador externo de transacción" /></mat-form-field>
-          <button mat-raised-button color="primary" type="submit" [disabled]="ocupado()">Importar estado de cuenta</button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="ocupado()" aria-label="Importar estado de cuenta" title="Importar estado de cuenta" matTooltip="Importar estado de cuenta"><mat-icon aria-hidden="true">upload_file</mat-icon></button>
         </form>
       }
       @if (puedeCrear()) {
@@ -200,7 +194,7 @@
           <mat-form-field><mat-label>Clave de idempotencia</mat-label><input matInput #matchKey required aria-label="Clave de idempotencia de coincidencia" /></mat-form-field>
           <mat-form-field><mat-label>Movimiento interno</mat-label><input matInput #matchMovimientoId type="number" required aria-label="ID de movimiento interno" /></mat-form-field>
           <mat-form-field><mat-label>Identificador externo</mat-label><input matInput #matchIdentificador required aria-label="Identificador externo para coincidencia" /></mat-form-field>
-          <button mat-raised-button color="primary" type="submit" [disabled]="ocupado()">Registrar coincidencia</button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="ocupado()" aria-label="Registrar coincidencia" title="Registrar coincidencia" matTooltip="Registrar coincidencia"><mat-icon aria-hidden="true">save</mat-icon></button>
         </form>
       }
       @if (reconMovementRows().length > 0) {

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
@@ -25,7 +26,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
 @Component({
   selector: 'app-metodos-pago',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatTooltipModule, ConsultaRegistroDirective,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -45,9 +46,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
           <p>Administra el catálogo relacional utilizado por ventas, pagos y operaciones financieras.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" [disabled]="mutacionPendiente()" (click)="nuevo()">
-            <mat-icon>add</mat-icon> Nuevo método
-          </button>
+          <button mat-icon-button color="primary" type="button" [disabled]="mutacionPendiente()" (click)="nuevo()" aria-label="Nuevo método" title="Nuevo método" matTooltip="Nuevo método"><mat-icon aria-hidden="true">add</mat-icon></button>
         }
       </header>
 
@@ -101,12 +100,9 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
 
           </mat-dialog-content>
           <mat-dialog-actions align="end">
-            <button mat-button type="button" [disabled]="mutacionPendiente()" (click)="cancelar()">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
-              @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
-              @if (!saving()) { <mat-icon>save</mat-icon> }
-              <span>{{ saving() ? 'Guardando…' : 'Guardar' }}</span>
-            </button>
+            <button mat-icon-button type="button" [disabled]="mutacionPendiente()" (click)="cancelar()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button color="primary" type="submit" [disabled]="saving()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar'" [title]="saving() ? 'Guardando…' : 'Guardar'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar'">@if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
+              @if (!saving()) { <mat-icon>save</mat-icon> }</button>
           </mat-dialog-actions>
         </form>
       </ng-template>
@@ -116,13 +112,13 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
           <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Buscar por nombre o código</mat-label><mat-icon matPrefix>search</mat-icon><input matInput #busqueda [value]="buscar()" (input)="buscar.set(busqueda.value)"></mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Estado</mat-label><mat-select [value]="estadoFiltro()" (selectionChange)="estadoFiltro.set($event.value)"><mat-option value="todos">Todos</mat-option><mat-option value="activos">Activos</mat-option><mat-option value="inactivos">Inactivos</mat-option></mat-select></mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Tipo</mat-label><mat-select [value]="tipoFiltro()" (selectionChange)="tipoFiltro.set($event.value)"><mat-option value="todos">Todos</mat-option>@for (tipo of tipos; track tipo) { <mat-option [value]="tipo">{{ tipo }}</mat-option> }</mat-select></mat-form-field>
-          <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+          <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
         </div>
         @if (loading()) {
           <app-feedback-state type="loading" title="Cargando métodos de pago"></app-feedback-state>
         } @else if (errorMessage()) {
           <app-feedback-state type="error" title="No fue posible cargar los métodos de pago" [message]="errorMessage() || ''">
-            <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+            <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </app-feedback-state>
         } @else if (visibles().length === 0) {
           <app-feedback-state type="empty" [title]="metodos().length ? 'No hay métodos de pago que coincidan con los filtros.' : 'No hay métodos de pago registrados.'"></app-feedback-state>
@@ -209,10 +205,13 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
     });
   }
 
+  private borradorInicial: string | null = null;
+  hayCambios(): boolean { return this.borradorInicial === null || this.borradorInicial !== JSON.stringify(this.form.getRawValue()); }
   private abrirFormulario(): void {
     const contexto = this.acciones.contexto();
     if (!this.acciones.vigente(contexto, this.editandoId() ? 'Editar' : 'Crear')) return;
     this.contextoEditor = contexto;
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());
     this.mostrandoFormulario.set(true);
     if (!this.formularioModal || !this.dialog) return;
     const ref = this.dialog.open(this.formularioModal, modalInstitucional('l', { ariaLabel: this.editandoId() ? 'Editar registro' : 'Crear registro' }));
@@ -322,8 +321,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
 
   async nuevo(): Promise<void> {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
-    await this.acciones.ejecutarConfirmada('Crear',
-      datosConfirmacionInstitucional('abrirAlta', 'Método de pago', 'Se abrirá un formulario nuevo. Todavía no se guardarán datos.'),
+    await this.acciones.ejecutarApertura('Crear',
       async () => {
         this.editandoId.set(null);
         this.form.controls.codigo.enable();
@@ -335,8 +333,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
 
   async editar(metodo: MetodoPago): Promise<void> {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar() || !this.metodos().includes(metodo)) return;
-    await this.acciones.ejecutarConfirmada('Editar',
-      datosConfirmacionInstitucional('editar', 'Método de pago', 'Se abrirá el registro seleccionado. Todavía no se guardarán datos.'),
+    await this.acciones.ejecutarApertura('Editar',
       async () => {
         this.editandoId.set(metodo.id);
         this.form.reset({
@@ -361,6 +358,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
     const id = this.editandoId(), contexto = this.contextoEditor, borrador = JSON.stringify(this.form.getRawValue());
     const accion = id ? 'Editar' : 'Crear';
     if (!this.acciones.vigente(contexto, accion)) { this.cerrarFormulario(); return; }
+    if(!this.hayCambios()){this.cerrarFormulario();return;}
     await this.acciones.ejecutarConfirmada(accion,
       datosConfirmacionInstitucional('cancelar', 'Método de pago', 'Se descartarán solo los cambios sin guardar. El registro vigente se conserva.'),
       async () => this.cerrarFormulario(),
@@ -379,6 +377,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
+    if(!this.hayCambios())return;
     if (this.form.invalid || this.mutacionPendiente()) {
       this.form.markAllAsTouched();
       return;

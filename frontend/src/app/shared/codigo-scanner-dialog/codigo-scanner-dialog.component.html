@@ -41,13 +41,10 @@
 
 <mat-dialog-actions align="end">
   <button
-    mat-stroked-button
+    mat-icon-button
     type="button"
     (click)="alternarCamara()"
-    [disabled]="iniciando() || procesandoArchivo()">
-    <mat-icon>{{ camaraActiva() ? 'videocam_off' : 'photo_camera' }}</mat-icon>
-    {{ camaraActiva() ? 'Detener cámara' : 'Activar cámara' }}
-  </button>
+    [disabled]="iniciando() || procesandoArchivo()" [attr.aria-label]="camaraActiva() ? 'Detener cámara' : 'Activar cámara'" [title]="camaraActiva() ? 'Detener cámara' : 'Activar cámara'" [matTooltip]="camaraActiva() ? 'Detener cámara' : 'Activar cámara'"><mat-icon aria-hidden="true">{{ camaraActiva() ? 'videocam_off' : 'photo_camera' }}</mat-icon></button>
 
   <button
     mat-stroked-button
@@ -59,5 +56,5 @@
     Leer imagen
   </button>
 
-  <button mat-button type="button" (click)="cerrar()">Cerrar</button>
+  <button mat-icon-button type="button" (click)="cerrar()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
 </mat-dialog-actions>

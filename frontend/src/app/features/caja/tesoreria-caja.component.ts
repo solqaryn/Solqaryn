@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, ChangeDetectionStrategy, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -21,7 +24,7 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
 @Component({
   selector: 'app-tesoreria-caja',
   standalone: true,
-  imports: [MatSlideToggleModule, FormsModule, CajaFlujoShellComponent],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, FormsModule, CajaFlujoShellComponent, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`:host{display:block;margin-block:1rem}.controls{display:flex;flex-wrap:wrap;gap:.7rem;align-items:end}
   .controls label{display:grid;gap:.25rem;min-width:0}.controls select,.controls input{max-width:100%;min-height:2.5rem}
@@ -37,12 +40,12 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
       </label>
       @if (ver() && crear()) {
         <label>Nueva caja <input maxlength="150" [(ngModel)]="nombre" placeholder="Nombre de la caja"></label>
-        <button type="button" [disabled]="busy() || confirmando() || !nombre.trim() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro()" (click)="crearCaja()">Crear caja</button>
+        <button type="button" [disabled]="busy() || confirmando() || !nombre.trim() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro()" (click)="crearCaja()" mat-icon-button aria-label="Crear caja" title="Crear caja" matTooltip="Crear caja"><mat-icon aria-hidden="true">add</mat-icon></button>
       }
       @if (caja(); as c) {
         <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!actualizar() || busy() || confirmando() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro() || (!!sesion() && sesion()?.estado !== 4)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
       }
-      <button type="button" [disabled]="busy() || confirmando() || !ver()" (click)="cargar()">Actualizar cajas</button>
+      <button type="button" [disabled]="busy() || confirmando() || !ver()" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
     @if (error()) { <p role="alert">{{error()}}</p> }
     @if (aviso()) { <p role="status">{{aviso()}}</p> }
@@ -53,7 +56,7 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
         (arqueoSolicitado)="cerrarSesion($event)" (accion)="cambiarPaso($event)" />
       @if (movimientoPendiente()) {
         <p role="status">Existe un movimiento de caja pendiente de confirmar. Recupera el resultado mediante su misma solicitud.</p>
-        <button type="button" [disabled]="busy() || confirmando() || !crear() || !movimientoSeguro()" (click)="reintentarMovimiento()">Reintentar movimiento pendiente</button>
+        <button type="button" [disabled]="busy() || confirmando() || !crear() || !movimientoSeguro()" (click)="reintentarMovimiento()" mat-icon-button aria-label="Reintentar movimiento pendiente" title="Reintentar movimiento pendiente" matTooltip="Reintentar movimiento pendiente"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       }
       <details (toggle)="historialAbierto($event)">
         <summary>Historial de la caja</summary>
@@ -85,12 +88,12 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
             <label>Importe <input type="number" min=".01" step=".01" [(ngModel)]="montoTraslado" [disabled]="busy() || confirmando() || trasladoPendiente() !== null"></label>
             <label>Referencia <input maxlength="100" [(ngModel)]="refTraslado" [disabled]="busy() || confirmando() || trasladoPendiente() !== null"></label>
             <button type="button" [disabled]="busy() || confirmando() || !trasladoPendiente() && (!cuentaBanco || !montoTraslado || !refTraslado.trim())"
-              (click)="trasladar()">{{trasladoPendiente() ? 'Reintentar el mismo traslado' : 'Registrar traslado'}}</button>
+              (click)="trasladar()" mat-icon-button [attr.aria-label]="trasladoPendiente() ? 'Reintentar el mismo traslado' : 'Registrar traslado'" [title]="trasladoPendiente() ? 'Reintentar el mismo traslado' : 'Registrar traslado'" [matTooltip]="trasladoPendiente() ? 'Reintentar el mismo traslado' : 'Registrar traslado'"><mat-icon aria-hidden="true">{{ trasladoPendiente() ? 'refresh' : 'swap_horiz' }}</mat-icon></button>
           </div>
         </details>
       }
       @if (sesion()?.estado === 4) {
-        <button type="button" [disabled]="busy() || confirmando()" (click)="seleccionar(caja()?.id ?? null)">Volver a sesión activa</button>
+        <button type="button" [disabled]="busy() || confirmando()" (click)="seleccionar(caja()?.id ?? null)" mat-icon-button aria-label="Volver a sesión activa" title="Volver a sesión activa" matTooltip="Volver a sesión activa"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       }
     } @else if (!busy() && cajas().length === 0 && !error()) {
       <p role="status">No hay cajas disponibles para esta empresa.</p>

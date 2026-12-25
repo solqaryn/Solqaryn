@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -19,7 +20,7 @@ const MAX_COMBINACIONES = 100;
 @Component({
   selector: 'app-producto-combination-generator',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatSelectModule
   ],

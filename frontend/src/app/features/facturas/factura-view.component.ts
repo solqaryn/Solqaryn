@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -48,7 +49,7 @@ interface DimensionesPdf {
 @Component({
   selector: 'app-factura-view',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule, FormsModule, RouterLink, MatButtonModule, MatIconModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressSpinnerModule,
     FacturaFiscalEmisionComponent

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -20,7 +21,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-roles-list',
   standalone: true,
-  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
+  imports: [MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
   templateUrl: './roles-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './roles-list.component.scss'

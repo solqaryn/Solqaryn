@@ -1,4 +1,4 @@
-import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { HistorialComercialButtonComponent } from '../../shared/historial-comercial/historial-comercial-button.component';
@@ -21,7 +21,7 @@ import { descargarBlobSeguro } from '../../shared/descarga-segura';
 @Component({
   selector: 'app-producto-detail',
   standalone: true,
-  imports: [HistorialComercialButtonComponent, CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule, ProductoImagenComponent, MatDialogModule],
+  imports: [MatTooltipModule, HistorialComercialButtonComponent, CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule, ProductoImagenComponent, MatDialogModule],
   templateUrl: './producto-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './producto-detail.component.scss'
@@ -187,9 +187,7 @@ export class ProductoDetailComponent implements OnInit {
     if (!variante) return;
     this.ajustandoStock.set(true);
     try {
-      const aceptado=await this.acciones.confirmar('Editar',datosConfirmacionInstitucional('abrirAlta','Ajuste de inventario',
-        'Se abrirá el formulario de ajuste del producto y de su variante técnica. No se guardará ni se moverán existencias.'));
-      if(!aceptado||!this.productoVigente(producto,'Editar')||!this.puedeAjustarStock()||this.varianteTecnica(producto)!==variante)return;
+      if(!this.productoVigente(producto,'Editar')||!this.puedeAjustarStock()||this.varianteTecnica(producto)!==variante)return;
       const abierto = await this.router.navigate(['/inventario/ajustes/nuevo'], {
         queryParams: { productoId: producto.id, productoVarianteId: variante.id }
       });

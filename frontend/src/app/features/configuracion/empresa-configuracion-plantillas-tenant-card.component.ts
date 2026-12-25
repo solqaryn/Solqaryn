@@ -1,4 +1,5 @@
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 
 import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -25,7 +26,7 @@ import {
 @Component({
   selector: 'app-empresa-configuracion-plantillas-tenant-card',
   standalone: true,
-  imports: [MatSlideToggleModule,
+  imports: [MatSlideToggleModule, MatTooltipModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -40,9 +41,7 @@ import {
           <h2 id="tenant-mail-templates-title">Plantillas de correo del tenant</h2>
           <p class="hint">Las plantillas se leen y modifican únicamente para la empresa validada por el servidor.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || saving()">
-          <mat-icon>refresh</mat-icon> Recargar
-        </button>
+        <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading() || saving()" aria-label="Recargar" title="Recargar" matTooltip="Recargar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
 
       @if (!empresaId()) {
@@ -52,7 +51,7 @@ import {
       } @else if (loading()) {
         <div class="state" role="status" aria-live="polite"><mat-spinner diameter="30"></mat-spinner><span>Cargando plantillas…</span></div>
       } @else if (!contextoCargado()) {
-        <div class="error-banner" role="alert"><span>{{ error() || 'Recarga las plantillas de la empresa activa.' }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>
+        <div class="error-banner" role="alert"><span>{{ error() || 'Recarga las plantillas de la empresa activa.' }}</span><button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
       } @else {
         @if (error()) {
           <div class="error-banner" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div>
@@ -63,7 +62,7 @@ import {
             <div class="list-header">
               <h3>Configuradas</h3>
               @if (puedeEditar()) {
-                <button mat-button type="button" (click)="nueva()" [disabled]="saving() || confirmando()"><mat-icon>add</mat-icon> Nueva</button>
+                <button mat-icon-button type="button" (click)="nueva()" [disabled]="saving() || confirmando()" aria-label="Nueva" title="Nueva" matTooltip="Nueva"><mat-icon aria-hidden="true">add</mat-icon></button>
               }
             </div>
             @if (plantillas().length === 0) {
@@ -114,16 +113,11 @@ import {
               <p class="hint readonly"><mat-icon>lock</mat-icon> Vista de solo lectura: falta Configuración: Editar.</p>
             } @else {
               <div class="actions">
-                <button mat-button type="button" (click)="cancelar()" [disabled]="saving() || confirmando() || conflict()">Cancelar</button>
+                <button mat-icon-button type="button" (click)="cancelar()" [disabled]="saving() || confirmando() || conflict()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
                 @if (tipoEditando()) {
-                  <button mat-button type="button" (click)="desactivar()" [disabled]="saving() || confirmando() || conflict()">
-                    <mat-icon>block</mat-icon> Desactivar
-                  </button>
+                  <button mat-icon-button type="button" (click)="desactivar()" [disabled]="saving() || confirmando() || conflict()" aria-label="Desactivar" title="Desactivar" matTooltip="Desactivar"><mat-icon aria-hidden="true">block</mat-icon></button>
                 }
-                <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()">
-                  @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-                  Guardar plantilla
-                </button>
+                <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()" aria-label="Guardar plantilla" title="Guardar plantilla" matTooltip="Guardar plantilla">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
               </div>
             }
           </form>

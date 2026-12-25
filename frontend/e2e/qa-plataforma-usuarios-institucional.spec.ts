@@ -90,10 +90,15 @@ test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y 
   await alta.hover();
   await expect(page.locator('.mat-mdc-tooltip-surface').filter({hasText:'Nuevo usuario'})).toBeVisible();
   await editar.hover();
-  await editar.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+  await editar.click();
+  await expect(page.locator('app-alert-dialog')).toHaveCount(0);
   const modal=page.getByRole('dialog',{name:'Editar usuario de plataforma'});
   await expect(modal).toBeVisible();
   await expect(modal.locator('input[name=nombreCompleto]')).toHaveValue('Usuario QA');
+  await expect(modal.getByRole('button',{name:'Guardar usuario'})).toBeDisabled();
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(modal).toHaveCount(0);await expect(page.locator('app-alert-dialog')).toHaveCount(0);expect(writes).toBe(0);
+  await editar.click();await expect(modal).toBeVisible();await expect(page.locator('app-alert-dialog')).toHaveCount(0);
   await modal.locator('input[name=nombreCompleto]').fill('Usuario QA editado');
   await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.locator('app-alert-dialog').getByRole('button',{name:'Continuar editando'}).click();
@@ -102,9 +107,13 @@ test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y 
   await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios'}).click();
   await expect(modal).toHaveCount(0);await expect(tabla.getByRole('cell',{name:'Usuario QA editado',exact:true})).toBeVisible();expect(writes).toBe(1);
   await page.getByRole('button',{name:'Nuevo usuario'}).click();
-  await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario'}).click();
+  await expect(page.locator('app-alert-dialog')).toHaveCount(0);
   const nuevo=page.getByRole('dialog',{name:'Nuevo usuario de plataforma'});
   await expect(nuevo).toBeVisible();await expect(nuevo.locator('input[name=usuario]')).toHaveValue('');
+  await nuevo.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(nuevo).toHaveCount(0);await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  await page.getByRole('button',{name:'Nuevo usuario'}).click();
+  await nuevo.locator('input[name=usuario]').fill('nuevo.qa');
   await nuevo.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios'}).click();
   await expect(nuevo).toHaveCount(0);expect(writes).toBe(1);
@@ -129,7 +138,7 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
       '/roles/plataforma':[rol],'/permisos/plataforma/matriz/9':{protegida:false,globales:[{modulo:'RolesPlataforma',accion:'Ver',permitido:true}],revision:[{modulo:'Dashboard',accion:'Ver',permitido:true}]},
       '/empresas/plataforma':[{id:9,nombre:'Empresa QA',activa:true,fechaCreacion:'2026-01-01T00:00:00Z',fechaActualizacion:'2026-01-01T00:00:00Z'}],
       '/saas/plataforma/planes':[{id:9,codigo:'QA',nombre:'Plan QA',activo:true,modulos:['USUARIOS','ROLES','PERMISOS']}],
-      '/saas/plataforma/catalogo-modulos':['USUARIOS','ROLES','PERMISOS'],'/auditoria/plataforma':[],
+      '/saas/plataforma/catalogo-modulos':['USUARIOS','ROLES','PERMISOS'],'/saas/plataforma/empresas/9/plan':{empresaId:9,planId:9,planNombre:'Plan QA',planActivo:true,suscripcionId:17},'/auditoria/plataforma':[],
       '/empresa-configuracion/publica':{nombreVisibleSistema:'SOLQARYN QA'}
     };
     return route.fulfill({json:ok(data[path]??[])});
@@ -155,7 +164,7 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await expect(matriz.getByRole('region',{name:'Permisos globales'})).toBeVisible();
   await expect(matriz.getByRole('region',{name:'Permisos de revisión empresarial'})).toBeVisible();
   await verificarTablaAdaptable(matriz.getByRole('region',{name:'Permisos globales'}));
-  await matriz.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios'}).click();
+  await matriz.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(matriz).toHaveCount(0);await expect(page.locator('app-alert-dialog')).toHaveCount(0);
   await roles.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
   const planes=page.getByRole('dialog',{name:'Empresas y módulos',exact:true});
@@ -170,8 +179,13 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await verificarAccionIconica(planes.getByRole('button',{name:'Nuevo plan',exact:true}),'Nuevo plan');
   await verificarAccionIconica(planes.getByRole('button',{name:'Gestionar empresas',exact:true}),'Gestionar empresas');
   await verificarAccionIconica(planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}),'Asignar módulos a Empresa QA');
-  await planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
-  await expect(page.getByRole('dialog',{name:'Asignar módulos a empresa'})).toBeVisible();
+  await planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}).click();await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  const asignacion=page.getByRole('dialog',{name:'Asignar módulos a empresa'});
+  await expect(asignacion).toBeVisible();
+  await expect(asignacion.getByRole('combobox',{name:'Plan autorizado'})).toContainText('Plan QA');
+  await expect(asignacion.getByRole('button',{name:'Asignar plan'})).toBeDisabled();
+  await asignacion.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(asignacion).toHaveCount(0);await expect(page.locator('app-alert-dialog')).toHaveCount(0);
 });
 
 

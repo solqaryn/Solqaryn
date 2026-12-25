@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, TemplateRef, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -35,7 +36,7 @@ import { WhatsappBusinessCardComponent } from './whatsapp-business-card.componen
 @Component({
   selector: 'app-configuracion',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     ReactiveFormsModule,
     FormsModule,
     MatFormFieldModule,
@@ -389,6 +390,7 @@ export class ConfiguracionComponent implements OnInit {
 
   async cancelarTema(): Promise<void> {
     const borrador = JSON.stringify(this.tema);
+    if(borrador===JSON.stringify(this.temaOriginal))return;
     await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.sesionVigente(this.sesionCargada) ? this.sesionCargada : null,

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -20,7 +21,7 @@ import { esIdAlcance, guardadoComercialConfirmado, coincidenciaComercial, idsRes
 @Component({
   selector: 'app-impuesto-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatFormFieldModule,
     MatInputModule,
@@ -37,8 +38,11 @@ export class ImpuestoFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Impuestos');
   readonly loading = signal(false);
   readonly errorCarga = signal(false);
+  private borradorInicial: string | null = null;
+  private firmaBorrador(): string { return JSON.stringify(this.form.getRawValue()); }
+  hayCambios(): boolean { return this.borradorInicial === null || this.borradorInicial !== this.firmaBorrador(); }
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.impuestoId,this.generacion,this.form.getRawValue()]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.impuestoId,this.generacion,this.form.getRawValue()]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving();
@@ -48,7 +52,7 @@ export class ImpuestoFormComponent implements OnInit {
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/impuestos']); return; }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/impuestos']));
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/impuestos']), () => this.hayCambios());
   }
 
   private readonly fb = inject(FormBuilder);
@@ -94,6 +98,7 @@ export class ImpuestoFormComponent implements OnInit {
         ++this.generacion;
         this.lectura?.unsubscribe();
         this.form.reset(this.valoresIniciales);
+    this.borradorInicial = this.firmaBorrador();
         this.form.disable();
         this.loading.set(false);
         this.saving.set(false);
@@ -120,6 +125,7 @@ export class ImpuestoFormComponent implements OnInit {
     this.impuestoId = null;
     this.isEdit.set(param !== null);
     this.form.reset(this.valoresIniciales);
+    this.borradorInicial = this.firmaBorrador();
     this.form.disable();
     this.loading.set(false);
     this.saving.set(false);
@@ -150,6 +156,7 @@ export class ImpuestoFormComponent implements OnInit {
     const generacion = ++this.generacion;
     this.lectura?.unsubscribe();
     this.form.reset(this.valoresIniciales);
+    this.borradorInicial = this.firmaBorrador();
     const actual = () => generacion === this.generacion && this.impuestoId === id && this.autorizado('Editar');
     this.loading.set(true);
     this.errorCarga.set(false);
@@ -198,10 +205,12 @@ export class ImpuestoFormComponent implements OnInit {
         // Codigo es la identidad técnica estable usada por el seed y por
         // snapshots/integraciones. Puede definirse al crear, no renombrarse.
         this.form.controls.codigo.disable({ emitEvent: false });
+        this.borradorInicial=this.firmaBorrador();
       }, error: fallo });
   }
 
   async submit(): Promise<void> {
+    if(!this.hayCambios()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.autorizado(accion) || this.form.disabled || this.loading() || this.saving() || this.guardadoIncierto()) return;
     const generacion = this.generacion, id = this.impuestoId;

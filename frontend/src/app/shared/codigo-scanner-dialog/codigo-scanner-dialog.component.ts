@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { Component, OnDestroy, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,7 +15,7 @@ const MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'image/webp']);
 @Component({
   selector: 'app-codigo-scanner-dialog',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     MatButtonModule,
     MatDialogModule,
     MatIconModule,

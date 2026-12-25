@@ -16,7 +16,7 @@
   <div class="loading" aria-live="polite"><mat-spinner></mat-spinner></div>
 } @else if (cargaFallida()) {
   <p class="message error" role="alert">{{ errorMessage() }}</p>
-  @if (!modalRef) { <a routerLink="/productos" mat-button>Volver al listado</a> }
+  @if (!modalRef) { <a routerLink="/productos" mat-icon-button aria-label="Volver al listado" title="Volver al listado" matTooltip="Volver al listado"><mat-icon aria-hidden="true">arrow_back</mat-icon></a> }
 } @else {
 <form id="producto-form-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()" aria-labelledby="producto-form-title">
   <section class="gallery-section" aria-labelledby="producto-fotos-title">
@@ -75,7 +75,7 @@
 
   <section class="variants-section" aria-labelledby="producto-variantes-title">
     <div class="variants-heading"><div><h2 id="producto-variantes-title">Variantes y existencias</h2>@if (isEdit()) { <p>La identidad exacta es Producto + Marca + Modelo + Color + Talla. Usa el mantenimiento de variantes para editarlas o ajustar sus existencias.</p> } @else { <p>Agrega una fila por cada combinación física existente. No es obligatorio utilizar dimensiones que no apliquen al producto.</p> }</div>
-      @if (isEdit() && productoId && !modalRef) { <button type="button" mat-stroked-button color="primary" (click)="administrarVariantes()" [disabled]="saving() || editorDescarte.pendiente() || resultadoIncierto()"><mat-icon>tune</mat-icon>Administrar variantes</button> } @else if (!isEdit()) { <button mat-stroked-button color="primary" type="button" (click)="agregarVariante()"><mat-icon>add</mat-icon>Agregar variante</button> }
+      @if (isEdit() && productoId && !modalRef) { <button type="button" mat-icon-button color="primary" (click)="administrarVariantes()" [disabled]="saving() || editorDescarte.pendiente() || resultadoIncierto()" aria-label="Administrar variantes" title="Administrar variantes" matTooltip="Administrar variantes"><mat-icon aria-hidden="true">tune</mat-icon></button> } @else if (!isEdit()) { <button mat-icon-button color="primary" type="button" (click)="agregarVariante()" aria-label="Agregar variante" title="Agregar variante" matTooltip="Agregar variante"><mat-icon aria-hidden="true">add</mat-icon></button> }
     </div>
     <div class="stock-summary" aria-live="polite"><div><span>Variantes físicas</span><strong>{{ variantes.length }}</strong></div><div><span>Stock total calculado</span><strong>{{ stockTotal }} unidades</strong></div><div><span>Umbral consolidado</span><strong>{{ umbralTotal }} unidades</strong></div></div>
     @if (!isEdit() && stockTotal > 0) {
@@ -131,20 +131,20 @@
         </article>
       }
     </div>
-    @if (!isEdit()) { <button class="add-color-bottom" mat-stroked-button color="primary" type="button" (click)="agregarVariante()"><mat-icon>add_circle</mat-icon>Agregar variante</button> }
+    @if (!isEdit()) { <button class="add-color-bottom" mat-icon-button color="primary" type="button" (click)="agregarVariante()" aria-label="Agregar variante" title="Agregar variante" matTooltip="Agregar variante"><mat-icon aria-hidden="true">add_circle</mat-icon></button> }
   </section>
   @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
-  @if (resultadoIncierto()) { <p role="status"><a routerLink="/productos">Consultar el listado antes de volver a guardar</a></p> }
+  @if (resultadoIncierto()) { <p role="status"><a routerLink="/productos" mat-icon-button aria-label="Consultar el listado antes de volver a guardar" title="Consultar el listado antes de volver a guardar" matTooltip="Consultar el listado antes de volver a guardar"><mat-icon aria-hidden="true">search</mat-icon></a></p> }
   @if (!modalRef) {
-  <div class="form-actions"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || editorDescarte.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || resultadoIncierto() || variantes.length === 0">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>Guardando producto y variantes...</span> } @else { <ng-container><mat-icon>save</mat-icon><span>Guardar producto</span></ng-container> }</button></div>
+  <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || editorDescarte.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || resultadoIncierto() || variantes.length === 0" aria-label="Guardar producto" title="Guardar producto" matTooltip="Guardar producto">@if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button></div>
   }
 </form>
 }
 </div>
 @if (modalRef) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || editorDescarte.pendiente()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || cargaFallida() || resultadoIncierto() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
+    <button mat-icon-button type="button" [disabled]="saving() || editorDescarte.pendiente()" (click)="cancelarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" form="producto-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || cargaFallida() || resultadoIncierto() || variantes.length === 0" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar producto'" [title]="saving() ? 'Guardando…' : 'Guardar producto'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar producto'"><mat-icon aria-hidden="true">save</mat-icon></button>
   </mat-dialog-actions>
 }
 </div>

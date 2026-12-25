@@ -1,3 +1,5 @@
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -50,7 +52,7 @@ export function validarPartidas(lineas: readonly RecepcionCompraDetalle[], filas
 @Component({
   selector: 'app-recepcion-trazable-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule],
+  imports: [MatIconModule, MatTooltipModule, MatDialogModule, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>Confirmar recepción con trazabilidad</h2>
@@ -66,7 +68,7 @@ export function validarPartidas(lineas: readonly RecepcionCompraDetalle[], filas
                 <label [for]="'codigo-tra-' + fila.key">{{ linea.controlaNumeroSerie ? 'Número de serie' : 'Código de lote' }}</label>
                 <input [id]="'codigo-tra-' + fila.key" type="text" maxlength="120" [value]="fila.codigo"
                   (input)="cambiarCodigo(fila.key, $event)" (keydown.enter)="$event.preventDefault(); buscar(linea, fila)">
-                <button mat-stroked-button type="button" [disabled]="fila.buscando || !fila.codigo.trim()" (click)="buscar(linea, fila)">Buscar</button>
+                <button mat-icon-button type="button" [disabled]="fila.buscando || !fila.codigo.trim()" (click)="buscar(linea, fila)" aria-label="Buscar" title="Buscar" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
                 @if (fila.seleccion; as p) {
                   <p role="status" class="identidad">{{ p.numeroSerie || p.loteCodigo }}@if (p.numeroSerie && p.loteCodigo) { · Lote {{ p.loteCodigo }} }</p>
                 }
@@ -76,21 +78,19 @@ export function validarPartidas(lineas: readonly RecepcionCompraDetalle[], filas
                   <input [id]="'cantidad-tra-' + fila.key" type="number" min="1" step="1" [max]="linea.cantidadAceptada"
                     [disabled]="fila.buscando" [value]="fila.cantidad" (input)="cambiarCantidad(fila.key, $event)">
                 }
-                <button mat-button type="button" (click)="quitar(linea.id, fila.key)" [disabled]="contar(linea.id) < 2">Quitar partida</button>
+                <button mat-icon-button type="button" (click)="quitar(linea.id, fila.key)" [disabled]="contar(linea.id) < 2" aria-label="Quitar partida" title="Quitar partida" matTooltip="Quitar partida"><mat-icon aria-hidden="true">remove</mat-icon></button>
               </div>
             }
           }
-          <button mat-stroked-button type="button" (click)="agregar(linea)"
-            [disabled]="contar(linea.id) >= linea.cantidadAceptada || contar(linea.id) >= 5000">
-            Agregar {{ linea.controlaNumeroSerie ? 'serie' : 'lote' }}
-          </button>
+          <button mat-icon-button type="button" (click)="agregar(linea)"
+            [disabled]="contar(linea.id) >= linea.cantidadAceptada || contar(linea.id) >= 5000" [attr.aria-label]="linea.controlaNumeroSerie ? 'Agregar serie' : 'Agregar lote'" [title]="linea.controlaNumeroSerie ? 'Agregar serie' : 'Agregar lote'" [matTooltip]="linea.controlaNumeroSerie ? 'Agregar serie' : 'Agregar lote'"><mat-icon aria-hidden="true">add</mat-icon></button>
         </fieldset>
       }
       @if (!solicitud()) { <p role="status">La selección debe cubrir la cantidad aceptada sin duplicar lotes o series.</p> }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Cancelar</button>
-      <button mat-flat-button type="button" [disabled]="!solicitud()" (click)="confirmar()">Confirmar</button>
+      <button mat-icon-button type="button" mat-dialog-close aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button type="button" [disabled]="!solicitud()" (click)="confirmar()" aria-label="Confirmar" title="Confirmar" matTooltip="Confirmar"><mat-icon aria-hidden="true">check</mat-icon></button>
     </mat-dialog-actions>
   `,
   styles: [`

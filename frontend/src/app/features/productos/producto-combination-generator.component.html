@@ -62,8 +62,8 @@
     </mat-form-field>
 
     <div class="generator-actions">
-      <button mat-stroked-button type="submit"><mat-icon>preview</mat-icon>Generar vista previa</button>
-      @if (preview().length > 0) { <button mat-button type="button" (click)="limpiarPreview()">Limpiar vista previa</button> }
+      <button mat-icon-button type="submit" aria-label="Generar vista previa" title="Generar vista previa" matTooltip="Generar vista previa"><mat-icon aria-hidden="true">preview</mat-icon></button>
+      @if (preview().length > 0) { <button mat-icon-button type="button" (click)="limpiarPreview()" aria-label="Limpiar vista previa" title="Limpiar vista previa" matTooltip="Limpiar vista previa"><mat-icon aria-hidden="true">clear</mat-icon></button> }
     </div>
   </form>
 
@@ -73,7 +73,7 @@
     <div class="preview-panel" aria-live="polite">
       <div class="preview-heading">
         <div><strong>{{ preview().length }} combinación(es) nuevas</strong>@if (omitidasDuplicadas() > 0) { <span> · {{ omitidasDuplicadas() }} duplicada(s) omitida(s)</span> }</div>
-        <button mat-flat-button color="primary" type="button" (click)="confirmar()"><mat-icon>done_all</mat-icon>Confirmar y agregar</button>
+        <button mat-icon-button color="primary" type="button" (click)="confirmar()" aria-label="Confirmar y agregar" title="Confirmar y agregar" matTooltip="Confirmar y agregar"><mat-icon aria-hidden="true">done_all</mat-icon></button>
       </div>
       <div class="preview-list">
         @for (fila of preview(); track fila.clave) {

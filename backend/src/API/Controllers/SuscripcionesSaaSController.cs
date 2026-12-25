@@ -126,10 +126,22 @@ public sealed class SuscripcionesSaaSController : ControllerBase
     [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
     public async Task<IActionResult> EditarPlanPlataforma(int id,[FromBody] PlanModulosPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
         => Ok(ApiResponse<PlanModulosPlataformaDto>.Ok(await servicio.EditarPlanAsync(id,dto,ct)));
+    [HttpDelete("~/saas/plataforma/planes/{id:int}")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,Plataforma=true)]
+    public async Task<IActionResult> EliminarPlanPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+    {
+        await servicio.EliminarPlanAsync(id,ct);
+        return Ok(ApiResponse<bool>.Ok(true,"Plan eliminado lógicamente."));
+    }
+
+    [HttpGet("~/saas/plataforma/empresas/{empresaId:int}/plan")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> ObtenerPlanActualEmpresaPlataforma(int empresaId,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<PlanActualEmpresaPlataformaDto>.Ok(await servicio.ObtenerPlanActualEmpresaAsync(empresaId,ct)));
     [HttpPut("~/saas/plataforma/empresas/{empresaId:int}/plan")]
     [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
     public async Task<IActionResult> AsignarPlanPlataforma(int empresaId,[FromBody] AsignarPlanPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
-        => Ok(ApiResponse<SuscripcionSaaSDto>.Ok(await servicio.AsignarPlanAsync(empresaId,dto.PlanId,ct)));
+        => Ok(ApiResponse<SuscripcionSaaSDto>.Ok(await servicio.AsignarPlanAsync(empresaId,dto.PlanId,ct,dto.SuscripcionEsperadaId,dto.VerificarAsignacion)));
 
     public sealed record ModuloEmpresaDto(string Clave,string Nombre,bool Habilitado);
     [HttpGet("modulos")]

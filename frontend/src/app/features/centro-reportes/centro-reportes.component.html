@@ -11,7 +11,7 @@
   } @else if (estado() === 'error') {
     <div class="centro-reportes__empty centro-reportes__error" role="alert">
       <span>No se pudieron verificar los permisos de reportes.</span>
-      <button type="button" class="centro-reportes__retry" (click)="recargar()">Reintentar</button>
+      <button type="button" class="centro-reportes__retry" (click)="recargar()" mat-icon-button aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   } @else if (!permisosListos) {
     <div class="centro-reportes__empty" role="status" aria-live="polite">Verificando permisos de reportes…</div>

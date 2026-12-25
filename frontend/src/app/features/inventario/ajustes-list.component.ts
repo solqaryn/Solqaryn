@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario } from './contexto-listado-inventario';
@@ -28,7 +29,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ajustes-list',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -49,15 +50,9 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
         </div>
         <div class="page-actions">
           @if (puedeCrear()) {
-            <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || apertura.pendiente()">
-              <mat-icon>add</mat-icon>
-              Nuevo ajuste
-            </button>
+            <button mat-icon-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || apertura.pendiente()" aria-label="Nuevo ajuste" title="Nuevo ajuste" matTooltip="Nuevo ajuste"><mat-icon aria-hidden="true">add</mat-icon></button>
           }
-          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
-            <mat-icon>refresh</mat-icon>
-            Actualizar
-          </button>
+          <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       </header>
       <div class="card app-list-surface">
@@ -89,8 +84,8 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
         </mat-form-field>
     
         <div class="filter-actions">
-          <button mat-flat-button color="primary" type="submit" [disabled]="loading()">Aplicar</button>
-          <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="loading()">Limpiar</button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="loading()" aria-label="Aplicar" title="Aplicar" matTooltip="Aplicar"><mat-icon aria-hidden="true">check</mat-icon></button>
+          <button mat-icon-button type="button" (click)="limpiarFiltros()" [disabled]="loading()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
         </div>
       </form>
     
@@ -106,7 +101,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
     
       @if (error()) {
         <app-feedback-state type="error" title="No fue posible cargar los ajustes" [message]="error()">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
       }
     
@@ -148,42 +143,30 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                     <td data-label="Detalles">{{ ajuste.detalles.length }}</td>
                     <td data-label="Impacto">{{ (ajuste.impactoCostoTotalSnapshot || 0) | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
                     <td data-label="Acciones" class="row-actions">
-                      <button mat-button type="button" [disabled]="processingId() !== null" (click)="ver(ajuste)">
-                        <mat-icon>visibility</mat-icon>
-                        Ver
-                      </button>
+                      <button mat-icon-button type="button" [disabled]="processingId() !== null" (click)="ver(ajuste)" aria-label="Ver" title="Ver" matTooltip="Ver"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                       @if (puedeEditar() && ajuste.estado === 'Borrador') {
                         <button
-                          mat-button
+                          mat-icon-button
                           color="primary"
                           type="button"
                           [disabled]="processingId() !== null"
-                          (click)="editar(ajuste)">
-                          <mat-icon>edit</mat-icon>
-                          Editar
-                        </button>
+                          (click)="editar(ajuste)" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
                       }
                       @if (puedeConfirmar() && ajuste.estado === 'Borrador') {
                         <button
-                          mat-stroked-button
+                          mat-icon-button
                           color="primary"
                           type="button"
                           [disabled]="processingId() !== null"
-                          (click)="confirmar(ajuste)">
-                          <mat-icon>check_circle</mat-icon>
-                          Confirmar
-                        </button>
+                          (click)="confirmar(ajuste)" aria-label="Confirmar" title="Confirmar" matTooltip="Confirmar"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
                       }
                       @if (puedeAnular() && ajuste.estado === 'Confirmado') {
                         <button
-                          mat-stroked-button
+                          mat-icon-button
                           color="warn"
                           type="button"
                           [disabled]="processingId() !== null"
-                          (click)="anular(ajuste)">
-                          <mat-icon>undo</mat-icon>
-                          Anular
-                        </button>
+                          (click)="anular(ajuste)" aria-label="Anular" title="Anular" matTooltip="Anular"><mat-icon aria-hidden="true">undo</mat-icon></button>
                       }
                       @if (ajuste.estado === 'Anulado') {
                         <span class="muted">Solo lectura</span>
@@ -276,38 +259,22 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
             </div>
           }
           <div class="modal-actions">
-            <button mat-button type="button" [disabled]="processingId() !== null" (click)="cerrarModal()">Cancelar</button>
+            <button mat-icon-button type="button" [disabled]="processingId() !== null" (click)="cerrarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
             @if (dialogAction() === 'confirmar') {
               <button
-                mat-flat-button
+                mat-icon-button
                 color="primary"
                 type="button"
                 [disabled]="processingId() !== null || requiereReconsulta()"
-                (click)="ejecutarAccionModal()">
-                @if (processingId() !== null) {
-                  <mat-spinner diameter="18"></mat-spinner>
-                }
-                @if (processingId() === null) {
-                  <mat-icon>check_circle</mat-icon>
-                }
-                {{ processingId() !== null ? 'Confirmando…' : 'Confirmar ajuste' }}
-              </button>
+                (click)="ejecutarAccionModal()" [attr.aria-label]="processingId() !== null ? 'Confirmando…' : 'Confirmar ajuste'" [title]="processingId() !== null ? 'Confirmando…' : 'Confirmar ajuste'" [matTooltip]="processingId() !== null ? 'Confirmando…' : 'Confirmar ajuste'">@if (processingId() !== null) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">check_circle</mat-icon> }</button>
             }
             @if (dialogAction() === 'anular') {
               <button
-                mat-flat-button
+                mat-icon-button
                 color="warn"
                 type="button"
                 [disabled]="processingId() !== null || requiereReconsulta() || !motivoAnulacion.trim()"
-                (click)="ejecutarAccionModal()">
-                @if (processingId() !== null) {
-                  <mat-spinner diameter="18"></mat-spinner>
-                }
-                @if (processingId() === null) {
-                  <mat-icon>undo</mat-icon>
-                }
-                {{ processingId() !== null ? 'Anulando…' : 'Anular ajuste' }}
-              </button>
+                (click)="ejecutarAccionModal()" [attr.aria-label]="processingId() !== null ? 'Anulando…' : 'Anular ajuste'" [title]="processingId() !== null ? 'Anulando…' : 'Anular ajuste'" [matTooltip]="processingId() !== null ? 'Anulando…' : 'Anular ajuste'">@if (processingId() !== null) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">cancel</mat-icon> }</button>
             }
           </div>
         </section>

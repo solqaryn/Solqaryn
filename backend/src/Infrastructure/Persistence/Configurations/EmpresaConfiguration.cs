@@ -13,6 +13,7 @@ public sealed class EmpresaConfiguration : IEntityTypeConfiguration<Empresa>
             table.HasCheckConstraint(
                 "CK_Empresas_Nombre_NoVacio",
                 "CHAR_LENGTH(TRIM(`Nombre`)) > 0");
+            table.HasCheckConstraint("CK_Empresas_Eliminado_Inactivo", "NOT (`Eliminado` = 1 AND `Activa` = 1)");
         });
 
         builder.HasKey(x => x.Id);
@@ -36,6 +37,7 @@ public sealed class EmpresaConfiguration : IEntityTypeConfiguration<Empresa>
 
         builder.Property(x => x.Activa)
             .HasDefaultValue(true);
+        builder.Property(x => x.Eliminado).IsRequired().HasDefaultValue(false).IsConcurrencyToken();
 
         builder.Property(x => x.CreadoPorNombreUsuario)
             .HasMaxLength(150);

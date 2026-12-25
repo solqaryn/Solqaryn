@@ -169,7 +169,13 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
     public async Task<List<UsuarioDto>> ListarUsuariosAsync(CancellationToken ct=default)
     {
         await ExigirAsync(ModuloSistema.UsuariosPlataforma,AccionPermiso.Ver,ct);
-        var ids=await db.UsuarioRolesPlataforma.AsNoTracking().Select(g=>g.UsuarioId).Distinct().ToListAsync(ct);
+        // La conversión empresarial conserva los grants globales como historia,
+        // no como identidad visible en plataforma. Un global desactivado sin
+        // conversión sigue administrable (no confundir bloqueo con conversión).
+        var ids=await db.UsuarioRolesPlataforma.AsNoTracking()
+            .Where(g=>g.Activa || !db.UsuarioEmpresas.Any(m=>m.UsuarioId==g.UsuarioId &&
+                db.ConversionesIdentidadEmpresa.Any(c=>c.UsuarioEmpresaId==m.Id)))
+            .Select(g=>g.UsuarioId).Distinct().ToListAsync(ct);
         var usuarios=await db.Usuarios.AsNoTracking().Where(u=>ids.Contains(u.Id) && !u.Eliminado).OrderBy(u=>u.NombreUsuario).ToListAsync(ct);
         var grants=await (from a in db.UsuarioRolesPlataforma.AsNoTracking() join r in RolesGlobales().AsNoTracking() on a.RolId equals r.Id
                          where ids.Contains(a.UsuarioId) select new{a.UsuarioId,a.RolId,a.Activa,r.Nombre,r.Activo}).ToListAsync(ct);
@@ -335,12 +341,15 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
     private async Task<PlanModulosPlataformaDto> MapPlanAsync(Plan plan,CancellationToken ct)=>new()
     {
         Id=plan.Id,Codigo=plan.Codigo,Nombre=plan.Nombre,Activo=plan.Activo,
+        Asignado=await db.Set<Suscripcion>().AnyAsync(s=>s.PlanId==plan.Id &&
+            (s.Estado==EstadoSuscripcion.Activa || s.Estado==EstadoSuscripcion.Suspendida) &&
+            (!s.FinUtc.HasValue || s.FinUtc.Value>DateTime.UtcNow),ct),
         Modulos=await db.Set<PlanModulo>().AsNoTracking().Where(r=>r.PlanId==plan.Id && r.PlanCodigo==plan.Codigo && r.Activo).Select(r=>r.ModuloClave).OrderBy(x=>x).ToListAsync(ct)
     };
     public async Task<List<PlanModulosPlataformaDto>> ListarPlanesAsync(CancellationToken ct=default)
     {
         await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Ver,ct);
-        var planes=await db.Set<Plan>().AsNoTracking().OrderBy(p=>p.Nombre).ToListAsync(ct);
+        var planes=await db.Set<Plan>().AsNoTracking().Where(p=>!p.Eliminado).OrderBy(p=>p.Nombre).ToListAsync(ct);
         var respuesta=new List<PlanModulosPlataformaDto>();foreach(var plan in planes)respuesta.Add(await MapPlanAsync(plan,ct));return respuesta;
     }
     public async Task<PlanModulosPlataformaDto> CrearPlanAsync(PlanModulosPlataformaDto dto,CancellationToken ct=default)
@@ -363,7 +372,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,ct);
         var nombre=dto.Nombre?.Trim()??"";if(nombre.Length<3 || nombre.Length>200)throw new BusinessRuleException("Nombre de plan inválido.");
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-        var plan=await db.Set<Plan>().SingleOrDefaultAsync(p=>p.Id==id,ct)??throw new BusinessRuleException("Plan no disponible.");
+        var plan=await db.Set<Plan>().SingleOrDefaultAsync(p=>p.Id==id && !p.Eliminado,ct)??throw new BusinessRuleException("Plan no disponible.");
         if(await db.Set<Suscripcion>().AnyAsync(s=>s.PlanId==id,ct))
             throw new BusinessRuleException("Un plan con historial es inmutable; cree una versión y reasígnela expresamente.");
         if(!string.IsNullOrWhiteSpace(dto.Codigo) && dto.Codigo.Trim().ToUpperInvariant()!=plan.Codigo)
@@ -380,21 +389,85 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,"Plan",id,"Edición de plan sin historial de suscripción.",new{plan.Codigo,Modulos=modulos});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await MapPlanAsync(plan,ct);
     }
-    public async Task<SuscripcionSaaSDto> AsignarPlanAsync(int empresaId,int planId,CancellationToken ct=default)
+    public async Task EliminarPlanAsync(int id,CancellationToken ct=default)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,ct);
+        var plan=await db.Set<Plan>().SingleOrDefaultAsync(p=>p.Id==id && !p.Eliminado,ct)
+            ?? throw new BusinessRuleException("Plan no disponible.");
+        var ahora=DateTime.UtcNow;
+        if(await db.Set<Suscripcion>().AnyAsync(s=>s.PlanId==id &&
+            (s.Estado==EstadoSuscripcion.Activa || s.Estado==EstadoSuscripcion.Suspendida) &&
+            (!s.FinUtc.HasValue || s.FinUtc.Value>ahora),ct))
+            throw new BusinessRuleException("No se puede eliminar un plan con asignaciones vigentes, suspendidas o futuras.");
+        var reglas=await db.Set<PlanModulo>().AsNoTracking().Where(r=>r.PlanId==id && r.PlanCodigo==plan.Codigo && r.Activo).Select(r=>r.ModuloClave).ToListAsync(ct);
+        var catalogo=await CatalogoModulosAsync(ct);var (_,revision)=await AutoridadAsync(actor,ct);
+        if(reglas.Any(m=>!catalogo.TryGetValue(m,out var permisos)||permisos.Any(p=>!revision.Contains(Clave(p)))))
+            throw new ForbiddenAccessException("El plan excede la autoridad del actor.");
+        plan.EliminarLogicamente();plan.ActualizadoPorUsuarioId=actor;plan.FechaActualizacion=ahora;
+        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,"Plan",id,
+            "Archivado lógico de plan sin asignaciones vigentes; relaciones históricas conservadas.",new{plan.Codigo,plan.Activo,plan.Eliminado});
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+
+    public async Task EliminarEmpresaAsync(int id,CancellationToken ct=default)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,ct);
+        var empresa=await db.Set<Empresa>().SingleOrDefaultAsync(e=>e.Id==id && !e.Eliminado,ct)
+            ?? throw new BusinessRuleException("Empresa no disponible.");
+        if(empresa.Activa)throw new BusinessRuleException("Desactive la empresa antes de eliminarla.");
+        var ahora=DateTime.UtcNow;
+        if(await db.Set<Suscripcion>().AnyAsync(s=>s.EmpresaId==id &&
+            (s.Estado==EstadoSuscripcion.Activa || s.Estado==EstadoSuscripcion.Suspendida) &&
+            (!s.FinUtc.HasValue || s.FinUtc.Value>ahora),ct))
+            throw new BusinessRuleException("La empresa conserva una suscripción vigente, suspendida o futura. Concíliela antes de eliminar.");
+        if(await db.Set<TiendaPublicacion>().AnyAsync(p=>p.EmpresaId==id && p.Publicada,ct))
+            throw new BusinessRuleException("Despublique la dirección comercial antes de eliminar la empresa.");
+        if(await db.Set<SesionRevisionPlataforma>().AnyAsync(s=>s.EmpresaObjetivoId==id && s.RevocadaUtc==null && s.ExpiraUtc>ahora,ct))
+            throw new BusinessRuleException("Cierre las sesiones de revisión de esta empresa antes de eliminarla.");
+        empresa.EliminarLogicamente();empresa.ActualizadoPorUsuarioId=actor;empresa.FechaActualizacion=ahora;
+        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,"Empresa",id,
+            "Archivado lógico de empresa inactiva; identidades, documentos e historial conservados.",new{empresa.Activa,empresa.Eliminado},id);
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+
+    public async Task<PlanActualEmpresaPlataformaDto> ObtenerPlanActualEmpresaAsync(int empresaId,CancellationToken ct=default)
+    {
+        await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,ct);
+        if(empresaId<=0 || !await db.Set<Empresa>().AsNoTracking().AnyAsync(e=>e.Id==empresaId && e.Activa && !e.Eliminado,ct))
+            throw new ForbiddenAccessException("Empresa no activa o no disponible.");
+        var ahora=DateTime.UtcNow;
+        var actuales=await db.Set<Suscripcion>().AsNoTracking().Where(s=>s.EmpresaId==empresaId && (s.Estado==EstadoSuscripcion.Activa||s.Estado==EstadoSuscripcion.Suspendida) &&
+            (!s.FinUtc.HasValue || s.FinUtc.Value>ahora)).ToListAsync(ct);
+        if(actuales.Count>1 || actuales.Any(s=>s.InicioUtc>ahora))
+            throw new BusinessRuleException("Hay suscripciones superpuestas o futuras; conciliación explícita requerida.");
+        var actual=actuales.SingleOrDefault();
+        if(actual is null)return new PlanActualEmpresaPlataformaDto(empresaId,null,null,null,null);
+        if(actual.Estado==EstadoSuscripcion.Suspendida)throw new BusinessRuleException("La asignación actual está suspendida; concíliela antes de cambiar el plan.");
+        var plan=await db.Set<Plan>().AsNoTracking().SingleOrDefaultAsync(p=>p.Id==actual.PlanId && !p.Eliminado,ct)
+            ??throw new BusinessRuleException("No se pudo confirmar el plan actual de la empresa.");
+        return new PlanActualEmpresaPlataformaDto(empresaId,plan.Id,plan.Nombre,plan.Activo,actual.Id);
+    }
+
+    public async Task<SuscripcionSaaSDto> AsignarPlanAsync(int empresaId,int planId,CancellationToken ct=default,int? suscripcionEsperadaId=null,bool verificarAsignacion=false)
     {
         var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,ct);
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-        if(empresaId<=0 || !await db.Set<Empresa>().AnyAsync(e=>e.Id==empresaId && e.Activa,ct))
+        if(empresaId<=0 || !await db.Set<Empresa>().AnyAsync(e=>e.Id==empresaId && e.Activa && !e.Eliminado,ct))
             throw new ForbiddenAccessException("Empresa no activa o no disponible.");
-        var plan=await db.Set<Plan>().SingleOrDefaultAsync(p=>p.Id==planId && p.Activo,ct)??throw new BusinessRuleException("Seleccione un plan activo.");
+        var plan=await db.Set<Plan>().SingleOrDefaultAsync(p=>p.Id==planId && p.Activo && !p.Eliminado,ct)??throw new BusinessRuleException("Seleccione un plan activo.");
         var modulos=await db.Set<PlanModulo>().Where(r=>r.PlanId==plan.Id && r.PlanCodigo==plan.Codigo && r.Activo).Select(r=>r.ModuloClave).ToListAsync(ct);
         await ValidarModulosAsync(actor,modulos,ct);
         var ahora=DateTime.UtcNow;
-        var actuales=await db.Set<Suscripcion>().Where(s=>s.EmpresaId==empresaId && s.Estado==EstadoSuscripcion.Activa &&
+        var actuales=await db.Set<Suscripcion>().Where(s=>s.EmpresaId==empresaId && (s.Estado==EstadoSuscripcion.Activa||s.Estado==EstadoSuscripcion.Suspendida) &&
             (!s.FinUtc.HasValue || s.FinUtc.Value>ahora)).ToListAsync(ct);
         if(actuales.Count>1 || actuales.Any(s=>s.InicioUtc>ahora))
             throw new BusinessRuleException("Hay suscripciones superpuestas o futuras; conciliación explícita requerida.");
         var anterior=actuales.SingleOrDefault();
+        if(anterior?.Estado==EstadoSuscripcion.Suspendida)throw new BusinessRuleException("La asignación actual está suspendida; concíliela antes de cambiar el plan.");
+        if(verificarAsignacion&&anterior?.Id!=suscripcionEsperadaId)
+            throw new BusinessRuleException("La asignación de la empresa cambió. Vuelve a consultar el plan actual.");
         if(anterior?.PlanId==planId)return new SuscripcionSaaSDto(anterior.Id,plan.Codigo,plan.Nombre,anterior.Estado,anterior.InicioUtc,anterior.FinUtc);
         if(anterior is not null)
         {

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, OnDestroy, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
@@ -51,7 +52,7 @@ export function asientoBalanceValidator(control: AbstractControl): ValidationErr
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-asientos-contables',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule,
     MatInputModule, MatSelectModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatTableModule, MatPaginatorModule, MatSnackBarModule,
@@ -238,12 +239,17 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
 
   onFiltroChange(): void { this.invalidarFiltro(); }
 
+  private asientoInicial = '';
+  private hayCambiosAsiento(): boolean {
+    return this.mostrarFormulario() && !this.asientoSeleccionado() &&
+      JSON.stringify(this.asientoForm.getRawValue()) !== this.asientoInicial;
+  }
   async nuevoAsiento(): Promise<void> {
     if (!this.puedeCrearAsiento() || !this.permisosRuntime.puede('Finanzas', 'Crear') || this.guardando()) return;
     const anterior = JSON.stringify(this.asientoForm.getRawValue()), seleccionado = this.asientoSeleccionado();
     this.guardando.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta', mensaje: '¿Crear un asiento contable?',
-      detalle: 'Se abrirá el formulario sin registrar movimientos contables.', confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
+    const aceptado = !this.hayCambiosAsiento() || await this.alerts.confirmar({ titulo: 'Descartar cambios', mensaje: '¿Crear un nuevo asiento contable?',
+      detalle: 'Se descartarán los datos sin registrar, sin afectar los libros.', confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
     this.guardando.set(false);
     if (aceptado !== true || !this.puedeCrearAsiento() || seleccionado !== this.asientoSeleccionado() ||
         anterior !== JSON.stringify(this.asientoForm.getRawValue())) return;
@@ -252,12 +258,21 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
     this.agregarDetalle();
     this.agregarDetalle();
     this.asientoSeleccionado.set(null);
+    this.asientoInicial = JSON.stringify(this.asientoForm.getRawValue());
     this.mostrarFormulario.set(true);
   }
 
-  verDetalles(asiento: AsientoContableDto): void {
+  async verDetalles(asiento: AsientoContableDto): Promise<void> {
     const vigente = this.asientos().find(item => item.id === asiento.id);
     if (!this.contextoVigente() || this.guardando() || !vigente) return;
+    if (this.hayCambiosAsiento()) {
+      const datos = JSON.stringify(this.asientoForm.getRawValue());
+      this.guardando.set(true);
+      const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios', mensaje: '¿Abrir el detalle del asiento?',
+        detalle: 'Se descartarán los datos sin registrar.', confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
+      this.guardando.set(false);
+      if (!aceptado || !this.contextoVigente() || !this.asientos().includes(vigente) || datos !== JSON.stringify(this.asientoForm.getRawValue())) return;
+    }
     this.asientoSeleccionado.set(vigente);
     this.mostrarFormulario.set(true);
   }
@@ -270,7 +285,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
     if (!this.mostrarFormulario() || !this.puedeCrearAsiento()) return;
     const datos = JSON.stringify(this.asientoForm.getRawValue());
     this.guardando.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios', mensaje: '¿Cerrar el formulario del asiento?',
+    const aceptado = !this.hayCambiosAsiento() || await this.alerts.confirmar({ titulo: 'Descartar cambios', mensaje: '¿Cerrar el formulario del asiento?',
       detalle: 'Se descartarán los datos sin registrar, sin afectar los libros.', confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
     this.guardando.set(false);
     if (aceptado === true && this.puedeCrearAsiento() && !this.asientoSeleccionado() && datos === JSON.stringify(this.asientoForm.getRawValue())) {

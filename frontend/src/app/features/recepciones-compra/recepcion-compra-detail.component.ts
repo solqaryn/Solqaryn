@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { Component, DestroyRef, Inject, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -20,14 +21,14 @@ import { RecepcionTrazableDialogComponent, requiereTraza } from './recepcion-tra
 @Component({
   selector: 'app-confirmar-recepcion-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule],
+  imports: [MatTooltipModule, MatDialogModule, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>
     <mat-dialog-content>{{ data.message }}</mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" [mat-dialog-close]="false">Cancelar</button>
-      <button mat-flat-button type="button" [mat-dialog-close]="true">Confirmar</button>
+      <button mat-icon-button type="button" [mat-dialog-close]="false" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button type="button" [mat-dialog-close]="true" aria-label="Confirmar" title="Confirmar" matTooltip="Confirmar"><mat-icon aria-hidden="true">check</mat-icon></button>
     </mat-dialog-actions>
   `
 })
@@ -47,7 +48,7 @@ export class ConfirmarRecepcionDialogComponent {
           <h1 id="recepcion-detail-title">Detalle de recepción</h1>
           @if (recepcion()) { <p><strong>{{ recepcion()!.numeroRecepcion }}</strong> · Orden {{ recepcion()!.numeroOrdenCompra || ('#' + recepcion()!.ordenCompraId) }}</p> }
         </div>
-        <button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-icon-button type="button" (click)="volver()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       </header>
 
       @if (!puedeVer()) {
@@ -55,7 +56,7 @@ export class ConfirmarRecepcionDialogComponent {
       } @else if (loading()) {
         <div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando recepción…</span></div>
       } @else if (error()) {
-        <div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span>@if (reintentable()) { <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button> }</div>
+        <div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span>@if (reintentable()) { <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button> }</div>
       } @else if (recepcion(); as item) {
         <div class="summary-grid">
           <div><small>Estado</small><strong class="status" [attr.data-status]="item.estado">{{ estadoNombre(item.estado) }}</strong></div>
@@ -99,10 +100,10 @@ export class ConfirmarRecepcionDialogComponent {
         @if (avisoTraza()) { <p role="alert" class="error">{{ avisoTraza() }}</p> }
         <div class="actions">
           @if (esBorrador(item.estado) && puedeConfirmar()) {
-            <button mat-flat-button type="button" [disabled]="procesando()" (click)="confirmar()" data-testid="confirmar-recepcion"><mat-icon>check_circle</mat-icon> Confirmar recepción</button>
+            <button mat-icon-button type="button" [disabled]="procesando()" (click)="confirmar()" data-testid="confirmar-recepcion" aria-label="Confirmar recepción" title="Confirmar recepción" matTooltip="Confirmar recepción"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
           }
           @if (esRecibida(item.estado) && puedeAnular()) {
-            <button mat-stroked-button type="button" [disabled]="procesando()" (click)="anular()" data-testid="anular-recepcion"><mat-icon>undo</mat-icon> Anular recepción</button>
+            <button mat-icon-button type="button" [disabled]="procesando()" (click)="anular()" data-testid="anular-recepcion" aria-label="Anular recepción" title="Anular recepción" matTooltip="Anular recepción"><mat-icon aria-hidden="true">undo</mat-icon></button>
           }
           @if (procesando()) { <mat-spinner diameter="24" aria-label="Procesando acción de recepción"></mat-spinner> }
         </div>

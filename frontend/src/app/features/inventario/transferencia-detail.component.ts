@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
@@ -25,7 +26,7 @@ type RecepcionLinea = {
 @Component({
   selector: 'app-transferencia-detail',
   standalone: true,
-  imports: [MatDialogModule, CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MatTooltipModule, MatDialogModule, CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="transferencia-title">{{ item?.numero || 'Transferencia' }}</h2> }
@@ -40,9 +41,9 @@ type RecepcionLinea = {
           }
         </div>
         <div class="header-actions">
-          @if (!editor.ref) { <button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon>Volver</button> }
+          @if (!editor.ref) { <button mat-icon-button type="button" (click)="volver()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button> }
           @if (item?.estado === 'Borrador' && puedeEditar) {
-            <button mat-stroked-button type="button" (click)="editar()"><mat-icon>edit</mat-icon>Editar</button>
+            <button mat-icon-button type="button" (click)="editar()" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
           }
         </div>
       </header>
@@ -51,7 +52,7 @@ type RecepcionLinea = {
         <div class="state"><mat-spinner diameter="36"></mat-spinner><span>Cargando transferencia…</span></div>
       }
       @if (!loading && error) {
-        <div class="state error" role="alert">{{ error }}<button mat-button type="button" (click)="cargar()" [disabled]="busy || editor.pendiente()">Reintentar</button></div>
+        <div class="state error" role="alert">{{ error }}<button mat-icon-button type="button" (click)="cargar()" [disabled]="busy || editor.pendiente()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
       }
     
       @if (!loading && item; as transferencia) {
@@ -149,19 +150,19 @@ type RecepcionLinea = {
           <h2>Acciones de la transferencia</h2>
           <div class="actions">
             @if (transferencia.estado === 'Borrador' && puedeCambiarEstado) {
-              <button mat-flat-button color="primary" type="button" (click)="solicitar()" [disabled]="busy || editor.pendiente()">Solicitar</button>
+              <button mat-icon-button color="primary" type="button" (click)="solicitar()" [disabled]="busy || editor.pendiente()" aria-label="Solicitar" title="Solicitar" matTooltip="Solicitar"><mat-icon aria-hidden="true">assignment</mat-icon></button>
             }
             @if (transferencia.estado === 'Solicitada' && puedeAprobar) {
-              <button mat-flat-button color="primary" type="button" (click)="aprobar()" [disabled]="busy || editor.pendiente()">Aprobar</button>
+              <button mat-icon-button color="primary" type="button" (click)="aprobar()" [disabled]="busy || editor.pendiente()" aria-label="Aprobar" title="Aprobar" matTooltip="Aprobar"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
             }
             @if (transferencia.estado === 'Aprobada' && puedeConfirmar) {
-              <button mat-flat-button color="primary" type="button" (click)="despachar()" [disabled]="busy || editor.pendiente()">Despachar</button>
+              <button mat-icon-button color="primary" type="button" (click)="despachar()" [disabled]="busy || editor.pendiente()" aria-label="Despachar" title="Despachar" matTooltip="Despachar"><mat-icon aria-hidden="true">local_shipping</mat-icon></button>
             }
             @if (transferencia.estado === 'EnTransito' && puedeConfirmar) {
-              <button mat-flat-button color="primary" type="button" (click)="recibir()" [disabled]="busy || editor.pendiente() || !recepcionValida">Registrar recepción</button>
+              <button mat-icon-button color="primary" type="button" (click)="recibir()" [disabled]="busy || editor.pendiente() || !recepcionValida" aria-label="Registrar recepción" title="Registrar recepción" matTooltip="Registrar recepción"><mat-icon aria-hidden="true">save</mat-icon></button>
             }
             @if (transferencia.estado !== 'Recibida' && transferencia.estado !== 'Cancelada' && puedeAnular) {
-              <button mat-stroked-button color="warn" type="button" (click)="cancelar()" [disabled]="busy || editor.pendiente()">Cancelar</button>
+              <button mat-icon-button color="warn" type="button" (click)="cancelar()" [disabled]="busy || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">cancel</mat-icon></button>
             }
             @if (busy) {
               <mat-spinner diameter="24"></mat-spinner>
@@ -175,7 +176,7 @@ type RecepcionLinea = {
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="busy || editor.pendiente()">Cerrar detalle</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="volver()" [disabled]="busy || editor.pendiente()" aria-label="Cerrar detalle" title="Cerrar detalle" matTooltip="Cerrar detalle"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,

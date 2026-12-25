@@ -1,13 +1,13 @@
 <div class="header-row">
   <h1 class="page-title">Ventas</h1>
   <a routerLink="/notas-credito-cliente" mat-stroked-button><mat-icon>credit_note</mat-icon> Notas de crédito</a>
-  @if (puedeCrear()) { <button type="button" (click)="abrir('Crear')" [disabled]="ocupado() || loading()" mat-flat-button color="primary"><mat-icon>add</mat-icon> Nueva venta</button> }
+  @if (puedeCrear()) { <button type="button" (click)="abrir('Crear')" [disabled]="ocupado() || loading()" mat-icon-button color="primary" aria-label="Nueva venta" title="Nueva venta" matTooltip="Nueva venta"><mat-icon aria-hidden="true">add</mat-icon></button> }
 </div>
 
 <div class="card">
   <div class="product-toolbar app-table-filters" aria-label="Búsqueda y orden de ventas">
     <mat-form-field appearance="outline" class="search-field"><mat-label>Buscar por número o cliente</mat-label><input matInput [ngModel]="search" [disabled]="ocupado() || !puedeVer()" (ngModelChange)="onSearchChange($event)" autocomplete="off"><mat-icon matSuffix>search</mat-icon></mat-form-field>
-    <button mat-stroked-button type="button" (click)="limpiarFiltros()" [disabled]="ocupado() || !puedeVer()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+    <button mat-icon-button type="button" (click)="limpiarFiltros()" [disabled]="ocupado() || !puedeVer()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   @if (!puedeVer()) {
@@ -16,7 +16,7 @@
     <app-feedback-state type="loading" title="Cargando ventas"></app-feedback-state>
   } @else if (errorMessage()) {
     <app-feedback-state type="error" title="No fue posible cargar las ventas" [message]="errorMessage() || ''">
-      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="ocupado()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" [disabled]="ocupado()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   } @else {
     <div class="app-table-shell" role="region" aria-label="Tabla de ventas" tabindex="0">

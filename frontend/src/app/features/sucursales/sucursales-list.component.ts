@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
@@ -37,7 +38,7 @@ interface EmpresaOpcion {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-sucursales-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective, SucursalGaleriaComponent, FeedbackStateComponent,
+  imports: [MatTooltipModule, ConsultaRegistroDirective, SucursalGaleriaComponent, FeedbackStateComponent,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,

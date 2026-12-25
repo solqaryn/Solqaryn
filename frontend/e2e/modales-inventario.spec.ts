@@ -66,9 +66,8 @@ for (const caso of casos) for (const viewport of [{width:1280,height:900},{width
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.getByRole('button',{name:caso.crear,exact:true}).click();
     const apertura=page.locator('.solqaryn-modal--s');
-    await expect(apertura.getByRole('heading',{name:'Abrir formulario de alta',exact:true})).toBeVisible();
+    await expect(apertura).toHaveCount(0);
     expect(escrituras).toBe(0);
-    await apertura.getByRole('button',{name:'Abrir formulario',exact:true}).click();
     const modal=page.locator('.solqaryn-modal--xl');
     await expect(modal.getByRole('heading',{name:caso.crear,exact:true})).toBeVisible();
     await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
@@ -77,9 +76,8 @@ for (const caso of casos) for (const viewport of [{width:1280,height:900},{width
     expect(escrituras).toBe(0);
     await expect(modal).toHaveCount(0);
     await tabla.getByRole('button',{name:caso.editar,exact:true}).click();
-    await expect(apertura.getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
+    await expect(apertura).toHaveCount(0);
     expect(escrituras).toBe(0);
-    await apertura.getByRole('button',{name:'Editar',exact:true}).click();
     await expect(modal.getByRole('heading',{name:caso.ruta==='conteos'?'Editar borrador':caso.editar,exact:true})).toBeVisible();
     await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
     await expect(apertura.getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();

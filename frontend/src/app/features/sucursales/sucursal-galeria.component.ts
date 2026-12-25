@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { GaleriaLecturaComponent } from '../../shared/galeria-lectura/galeria-lectura.component';
 import { MatButtonModule } from '@angular/material/button';
@@ -44,7 +45,7 @@ export function estadoSucursalValido(res: ApiResponse<SucursalGaleria>): boolean
 @Component({
   selector: 'app-sucursal-galeria',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, GaleriaLecturaComponent],
+  imports: [MatTooltipModule, MatButtonModule, MatIconModule, GaleriaLecturaComponent],
   templateUrl: './sucursal-galeria.component.html',
   styleUrl: './sucursal-galeria.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

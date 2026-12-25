@@ -7,7 +7,7 @@ import {
   EntitlementModuloSaaS,
   LimiteSuscripcionSaaS,
   PaginaSuscripcionSaaS,
-  SuscripcionSaaS, PlanModulosPlataforma
+  SuscripcionSaaS, PlanModulosPlataforma, PlanActualEmpresaPlataforma
 } from '../core/models/suscripcion-saas.model';
 
 @Injectable({ providedIn: 'root' })
@@ -63,12 +63,18 @@ export class SuscripcionSaaSService {
 
   catalogoModulosPlataforma():Observable<ApiResponse<string[]>>{return this.http.get<ApiResponse<string[]>>(`${environment.apiUrl}/saas/plataforma/catalogo-modulos`);}
   planesPlataforma():Observable<ApiResponse<PlanModulosPlataforma[]>>{return this.http.get<ApiResponse<PlanModulosPlataforma[]>>(`${environment.apiUrl}/saas/plataforma/planes`);}
+  eliminarPlanPlataforma(id:number):Observable<ApiResponse<boolean>>{
+    return this.http.delete<ApiResponse<boolean>>(`${environment.apiUrl}/saas/plataforma/planes/${id}`);
+  }
   guardarPlanPlataforma(plan:PlanModulosPlataforma):Observable<ApiResponse<PlanModulosPlataforma>>{
     return plan.id>0?this.http.put<ApiResponse<PlanModulosPlataforma>>(`${environment.apiUrl}/saas/plataforma/planes/${plan.id}`,plan):
       this.http.post<ApiResponse<PlanModulosPlataforma>>(`${environment.apiUrl}/saas/plataforma/planes`,plan);
   }
-  asignarPlanPlataforma(empresaId:number,planId:number):Observable<ApiResponse<SuscripcionSaaS>>{
-    return this.http.put<ApiResponse<SuscripcionSaaS>>(`${environment.apiUrl}/saas/plataforma/empresas/${empresaId}/plan`,{planId});
+  planActualEmpresaPlataforma(empresaId:number):Observable<ApiResponse<PlanActualEmpresaPlataforma>>{
+    return this.http.get<ApiResponse<PlanActualEmpresaPlataforma>>(`${environment.apiUrl}/saas/plataforma/empresas/${empresaId}/plan`);
+  }
+  asignarPlanPlataforma(empresaId:number,planId:number,suscripcionEsperadaId:number|null=null):Observable<ApiResponse<SuscripcionSaaS>>{
+    return this.http.put<ApiResponse<SuscripcionSaaS>>(`${environment.apiUrl}/saas/plataforma/empresas/${empresaId}/plan`,{planId,suscripcionEsperadaId,verificarAsignacion:true});
   }
 
 }

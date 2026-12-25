@@ -24,6 +24,7 @@ public sealed class Plan : AuditableEntity
     public string Codigo { get; private set; } = string.Empty;
     public string Nombre { get; private set; } = string.Empty;
     public bool Activo { get; private set; } = true;
+    public bool Eliminado { get; private set; }
 
     public IReadOnlyCollection<PlanLimite> Limites => _limites.AsReadOnly();
 
@@ -69,8 +70,17 @@ public sealed class Plan : AuditableEntity
         existente.CambiarValor(valorMaximo);
     }
 
-    public void Activar() => Activo = true;
+    public void Activar()
+    {
+        if (Eliminado) throw new InvalidOperationException("Un plan eliminado no puede reactivarse.");
+        Activo = true;
+    }
     public void Desactivar() => Activo = false;
+    public void EliminarLogicamente()
+    {
+        Activo = false;
+        Eliminado = true;
+    }
 }
 
 /// <summary>

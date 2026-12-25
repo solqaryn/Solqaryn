@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -23,13 +24,13 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-reservas-inventario-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="reservas-title">
       <header class="header">
         <div><h1 id="reservas-title">Reservas de inventario</h1><p>Consulta y gestiona las reservas de existencias.</p></div>
         @if (puedeCrear) {
-          <button mat-flat-button color="primary" type="button" [disabled]="loading || !!error" (click)="nuevo()"><mat-icon>bookmark_add</mat-icon>Nueva reserva</button>
+          <button mat-icon-button color="primary" type="button" [disabled]="loading || !!error" (click)="nuevo()" aria-label="Nueva reserva" title="Nueva reserva" matTooltip="Nueva reserva"><mat-icon aria-hidden="true">bookmark_add</mat-icon></button>
         }
       </header>
       <div class="card app-list-surface">
@@ -45,20 +46,20 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     }</mat-select></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Expira desde</mat-label><input matInput type="datetime-local" name="expiraDesde" [(ngModel)]="expiraDesde" /></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Expira hasta</mat-label><input matInput type="datetime-local" name="expiraHasta" [(ngModel)]="expiraHasta" /></mat-form-field>
-    <div class="filter-actions"><button mat-flat-button color="primary" type="submit">Filtrar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button></div>
+    <div class="filter-actions"><button mat-icon-button color="primary" type="submit" aria-label="Filtrar" title="Filtrar" matTooltip="Filtrar"><mat-icon aria-hidden="true">filter_list</mat-icon></button><button mat-icon-button type="button" (click)="limpiar()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">clear</mat-icon></button></div>
     </form>
     
     @if (catalogoLoading) {
       <div class="catalog-warning" role="status"><mat-spinner diameter="20"></mat-spinner><span>Cargando almacenes…</span></div>
     } @else if (catalogoError) {
-      <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-button type="button" (click)="cargarAlmacenes()">Reintentar catálogo</button></div>
+      <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-icon-button type="button" (click)="cargarAlmacenes()" aria-label="Reintentar catálogo" title="Reintentar catálogo" matTooltip="Reintentar catálogo"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
     }
     @if (loading) {
       <div class="state" role="status" aria-live="polite" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando reservas…</span></div>
     }
     @if (!loading && error) {
       <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error }}</span>@if (!errorFiltros) {
-      <button mat-button type="button" (click)="cargar()">Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     }</div>
     }
     @if (!loading && !error && items.length === 0) {

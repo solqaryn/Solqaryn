@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { ActivatedRoute, RouterModule } from '@angular/router';
@@ -21,7 +22,7 @@ type MatchView =
 @Component({
   selector: 'app-three-way-match',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     RouterModule,
     MatCardModule,
     MatProgressSpinnerModule,

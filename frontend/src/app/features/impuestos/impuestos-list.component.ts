@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
@@ -20,7 +21,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-impuestos-list',
   standalone: true,
-  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
+  imports: [MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
   templateUrl: './impuestos-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './impuestos-list.component.scss'

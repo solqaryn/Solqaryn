@@ -20,7 +20,7 @@
 } @else if (errorConsulta(); as error) {
   <div class="message error" role="alert">
     <p>{{ error }}</p>
-    <button mat-stroked-button type="button" (click)="reintentar()">Consultar de nuevo</button>
+    <button mat-icon-button type="button" (click)="reintentar()" aria-label="Consultar de nuevo" title="Consultar de nuevo" matTooltip="Consultar de nuevo"><mat-icon aria-hidden="true">search</mat-icon></button>
   </div>
 } @else if (cargado()) {
   <form id="usuario-form-institucional" class="card form" [formGroup]="form" (ngSubmit)="guardar()">
@@ -93,22 +93,12 @@
 
     @if (!editor.ref) {
 <div class="form-actions">
-      <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || editor.pendiente()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="!cargado() || form.invalid || form.disabled || saving()">
-        @if (saving()) {
-          <mat-spinner diameter="18"></mat-spinner>
-          <span>Guardando...</span>
-        } @else {
-          <ng-container>
-            <mat-icon>save</mat-icon>
-            <span>Guardar cambios</span>
-          </ng-container>
-        }
-      </button>
+      <button type="button" mat-icon-button (click)="cancelarModal()" [disabled]="saving() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button color="primary" type="submit" [disabled]="!cargado() || form.invalid || form.disabled || saving()" aria-label="Guardar cambios" title="Guardar cambios" matTooltip="Guardar cambios">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
     </div>
 }
   </form>
 }
 </div>
-@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="usuario-form-institucional" [disabled]="!cargado() || form.invalid || form.disabled || loading() || saving()">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button></mat-dialog-actions> }
+@if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" [disabled]="saving() || editor.pendiente()" (click)="cancelarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" form="usuario-form-institucional" [disabled]="!cargado() || form.invalid || form.disabled || loading() || saving()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar cambios'" [title]="saving() ? 'Guardando…' : 'Guardar cambios'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar cambios'"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions> }
 </div>

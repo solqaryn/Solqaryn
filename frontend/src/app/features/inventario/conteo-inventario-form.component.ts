@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -27,7 +28,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
 @Component({
   selector: 'app-conteo-inventario-form',
   standalone: true,
-  imports: [MatDialogModule, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, MatDialogModule, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="conteo-form-title">{{ id ? 'Editar borrador' : 'Nuevo conteo' }}</h2> }
@@ -65,16 +66,14 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     @if (error) {
       <div class="error" role="alert">{{ error }}</div>
     }
-    @if (!editor.ref) { <div class="actions"><button mat-button type="button" [disabled]="saving || editor.pendiente()" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || form.invalid">@if (saving) {
+    @if (!editor.ref) { <div class="actions"><button mat-icon-button type="button" [disabled]="saving || editor.pendiente()" (click)="volver()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="!registroListo || saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || form.invalid" [attr.aria-label]="id ? 'Guardar cambios' : 'Crear conteo'" [title]="id ? 'Guardar cambios' : 'Crear conteo'" [matTooltip]="id ? 'Guardar cambios' : 'Crear conteo'">@if (saving) {
     <mat-spinner diameter="20"></mat-spinner>
-    }@if (!saving) {
-    <span>{{ id ? 'Guardar cambios' : 'Crear conteo' }}</span>
-    }</button></div> }
+    }@if (!saving) { <mat-icon aria-hidden="true">save</mat-icon> }</button></div> }
     </form>
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="conteo-form-title-form" [disabled]="saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || !registroListo || form.invalid">{{ id ? 'Guardar cambios' : 'Crear conteo' }}</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="volver()" [disabled]="saving || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" form="conteo-form-title-form" [disabled]="saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || !registroListo || form.invalid" [attr.aria-label]="id ? 'Guardar cambios' : 'Crear conteo'" [title]="id ? 'Guardar cambios' : 'Crear conteo'" [matTooltip]="id ? 'Guardar cambios' : 'Crear conteo'"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -106,6 +105,10 @@ export class ConteoInventarioFormComponent implements OnInit {
   categorias: Categoria[] = [];
   model: ConteoInventarioFormValue = { tipo: TipoConteoInventario.General, almacenId: 0, esCiego: false, productoVarianteIds: [], observaciones: '' };
 
+  private borradorInicial = this.firmaBorrador();
+  private firmaBorrador(): string { return JSON.stringify([this.model,this.variantesTexto]); }
+  hayCambios(): boolean { return this.borradorInicial !== this.firmaBorrador(); }
+
   constructor(
     private readonly service: ConteoInventarioService,
     private readonly almacenesService: AlmacenService,
@@ -134,6 +137,7 @@ export class ConteoInventarioFormComponent implements OnInit {
       this.registroListo = true;
       this.model = { tipo: item.tipo, almacenId: item.almacenId, ubicacionAlmacenId: item.ubicacionAlmacenId, categoriaId: item.categoriaId, esCiego: item.esCiego, observaciones: item.observaciones, productoVarianteIds: item.detalles.map(x => x.productoVarianteId) };
       this.variantesTexto = this.model.productoVarianteIds.join(', ');
+      this.borradorInicial = this.firmaBorrador();
       this.cargarUbicaciones(false);
     }, error: () => this.error = 'No se pudo cargar el conteo.' });
   }
@@ -153,6 +157,7 @@ export class ConteoInventarioFormComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(this.id&&!this.hayCambios())return;
     const accion = this.id ? 'Editar' : 'Crear';
     if (this.saving || this.cargandoCatalogos || this.cargandoUbicaciones || !this.catalogosValidos || !this.registroListo || !this.editor.valido(accion)) return;
     this.error = '';
@@ -203,15 +208,15 @@ export class ConteoInventarioFormComponent implements OnInit {
   }
 
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving&&this.id!==null,()=>JSON.stringify([this.id,this.model]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving&&this.id!==null,()=>JSON.stringify([this.id,this.firmaBorrador()]),()=>this.hayCambios());
   }
 
   async volver(): Promise<void> {
     if (!(!this.saving) || this.editor.pendiente()) return;
-    const borrador = JSON.stringify(this.model), id = this.id;
+    const borrador = this.firmaBorrador(), id = this.id;
     await this.editor.descartar(!!this.id ? 'Editar' : 'Crear',
-      () => !this.saving && id === this.id && borrador === JSON.stringify(this.model),
-      () => this.router.navigate(['/inventario/conteos']));
+      () => !this.saving && id === this.id && borrador === this.firmaBorrador(),
+      () => this.router.navigate(['/inventario/conteos']),()=>this.hayCambios());
   }
 
   private invalidarGuardado(): void {

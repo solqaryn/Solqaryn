@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
@@ -61,7 +64,7 @@ interface EstadoOpcion {
 @Component({
   selector: 'app-email-empresarial-card',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, CommonModule, FormsModule],
   template: `
     <section class="card email-card" aria-labelledby="email-empresarial-title">
       <div class="header-row">
@@ -71,9 +74,7 @@ interface EstadoOpcion {
             Registra envíos idempotentes y consulta la cola, reintentos, tracking y rebotes del tenant activo sin exponer secretos del proveedor.
           </p>
         </div>
-        <button type="button" class="secondary-button" [disabled]="loading() || !puedeVer() || !empresaId()" (click)="cargar()">
-          {{ loading() ? 'Actualizando…' : 'Actualizar cola' }}
-        </button>
+        <button type="button" class="secondary-button" [disabled]="loading() || !puedeVer() || !empresaId()" (click)="cargar()" mat-icon-button [attr.aria-label]="loading() ? 'Actualizando…' : 'Actualizar cola'" [title]="loading() ? 'Actualizando…' : 'Actualizar cola'" [matTooltip]="loading() ? 'Actualizando…' : 'Actualizar cola'"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
 
       @if (!empresaId()) {
@@ -144,10 +145,8 @@ interface EstadoOpcion {
             </label>
 
             <div class="actions">
-              <button type="button" class="primary-button" [disabled]="sending() || !puedeCrear() || !envioValido()" (click)="registrar()">
-                {{ sending() ? 'Registrando…' : 'Registrar en cola' }}
-              </button>
-              <button type="button" class="text-button" [disabled]="sending()" (click)="limpiarBorrador()">Limpiar</button>
+              <button type="button" class="primary-button" [disabled]="sending() || !puedeCrear() || !envioValido()" (click)="registrar()" mat-icon-button [attr.aria-label]="sending() ? 'Registrando…' : 'Registrar en cola'" [title]="sending() ? 'Registrando…' : 'Registrar en cola'" [matTooltip]="sending() ? 'Registrando…' : 'Registrar en cola'"><mat-icon aria-hidden="true">{{ sending() ? 'hourglass_top' : 'send' }}</mat-icon></button>
+              <button type="button" class="text-button" [disabled]="sending()" (click)="limpiarBorrador()" mat-icon-button aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">clear</mat-icon></button>
             </div>
             <p class="hint">Un error de red conserva la misma clave de idempotencia para que “Reintentar” no duplique el correo.</p>
           </section>
@@ -171,7 +170,7 @@ interface EstadoOpcion {
                 <span>Correlation ID</span>
                 <input type="text" [(ngModel)]="correlationFiltro" [disabled]="loading()" maxlength="160" (keyup.enter)="aplicarFiltros()">
               </label>
-              <button type="button" class="secondary-button" [disabled]="loading()" (click)="aplicarFiltros()">Aplicar filtros</button>
+              <button type="button" class="secondary-button" [disabled]="loading()" (click)="aplicarFiltros()" mat-icon-button aria-label="Aplicar filtros" title="Aplicar filtros" matTooltip="Aplicar filtros"><mat-icon aria-hidden="true">check</mat-icon></button>
             </div>
 
             @if (loading()) {
@@ -202,7 +201,7 @@ interface EstadoOpcion {
                 </table>
               </div>
               <div class="pagination" aria-label="Paginación de correo empresarial">
-                <button type="button" class="secondary-button" [disabled]="loading() || pagina() <= 1" (click)="irPagina(pagina() - 1)">Anterior</button>
+                <button type="button" class="secondary-button" [disabled]="loading() || pagina() <= 1" (click)="irPagina(pagina() - 1)" mat-icon-button aria-label="Anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
                 <span>Página {{ pagina() }} · {{ items().length }} de {{ total() }}</span>
                 <button type="button" class="secondary-button" [disabled]="loading() || pagina() * tamano >= total()" (click)="irPagina(pagina() + 1)">Siguiente</button>
               </div>

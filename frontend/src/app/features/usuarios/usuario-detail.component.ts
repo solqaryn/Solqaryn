@@ -1,4 +1,5 @@
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,7 +16,7 @@ import { UsuarioDetalle } from '../../core/models/usuario.model';
 @Component({
   selector: 'app-usuario-detail',
   standalone: true,
-  imports: [MatSlideToggleModule, MatDialogModule,CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule],
+  imports: [MatSlideToggleModule, MatTooltipModule, MatDialogModule,CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule],
   templateUrl: './usuario-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './usuario-detail.component.scss'

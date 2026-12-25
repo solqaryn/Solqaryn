@@ -8,9 +8,7 @@
   </div>
 
   @if (puedeCrear()) {
-    <button mat-flat-button color="primary" type="button" [disabled]="mutacionPendiente()" (click)="nuevo()">
-      <mat-icon>add</mat-icon> Nuevo {{ singular.toLowerCase() }}
-    </button>
+    <button mat-icon-button color="primary" type="button" [disabled]="mutacionPendiente()" (click)="nuevo()" [attr.aria-label]="'Nuevo ' + singular.toLowerCase()" [title]="'Nuevo ' + singular.toLowerCase()" [matTooltip]="'Nuevo ' + singular.toLowerCase()"><mat-icon aria-hidden="true">add</mat-icon></button>
   }
 </div>
 
@@ -31,12 +29,12 @@
           <app-feedback-state type="loading" title="Cargando marcas"></app-feedback-state>
         } @else if (marcasError()) {
           <app-feedback-state type="error" title="No fue posible cargar las marcas" [message]="marcasError() || ''">
-            <button mat-stroked-button type="button" (click)="cargarMarcas()">Reintentar marcas</button>
+            <button mat-icon-button type="button" (click)="cargarMarcas()" aria-label="Reintentar marcas" title="Reintentar marcas" matTooltip="Reintentar marcas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </app-feedback-state>
         }
         @if (!marcasLoading() && !marcasError() && marcas().length === 0) {
           <app-feedback-state type="empty" title="No hay marcas activas" message="Activa o crea una marca antes de registrar un modelo.">
-            <button mat-stroked-button type="button" (click)="cargarMarcas()">Actualizar marcas</button>
+            <button mat-icon-button type="button" (click)="cargarMarcas()" aria-label="Actualizar marcas" title="Actualizar marcas" matTooltip="Actualizar marcas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </app-feedback-state>
         }
         <mat-form-field appearance="outline">
@@ -78,10 +76,8 @@
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" [disabled]="mutacionPendiente()" (click)="cancelar()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [attr.aria-label]="saving() ? 'Guardando registro' : 'Guardar'" [attr.aria-busy]="saving() ? 'true' : null" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError() || marcas().length === 0))">
-        @if (saving()) { <mat-spinner diameter="20" aria-label="Guardando registro"></mat-spinner> } @else { Guardar }
-      </button>
+      <button mat-icon-button type="button" [disabled]="mutacionPendiente()" (click)="cancelar()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button color="primary" type="submit" [attr.aria-label]="saving() ? 'Guardando registro' : 'Guardar'" [attr.aria-busy]="saving() ? 'true' : null" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError() || marcas().length === 0))" title="Guardar" matTooltip="Guardar">@if (saving()) { <mat-spinner diameter="20" aria-label="Guardando registro"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
     </mat-dialog-actions>
   </form>
 </ng-template>
@@ -94,14 +90,14 @@
       <input matInput [value]="buscar()" (input)="buscarAhora($event)" [placeholder]="'Buscar en ' + titulo.toLowerCase()">
     </mat-form-field>
     <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Estado</mat-label><mat-select [value]="estadoFiltro()" (selectionChange)="estadoFiltro.set($event.value)"><mat-option value="todos">Todos</mat-option><mat-option value="activos">Activos</mat-option><mat-option value="inactivos">Inactivos</mat-option></mat-select></mat-form-field>
-    <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+    <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   @if (loading()) {
     <app-feedback-state type="loading" [title]="'Cargando ' + titulo.toLowerCase()"></app-feedback-state>
   } @else if (errorMessage()) {
     <app-feedback-state type="error" [title]="'No fue posible cargar ' + titulo.toLowerCase()" [message]="errorMessage() || ''">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   } @else {
     <div class="app-table-shell" role="region" [attr.aria-label]="'Tabla de ' + titulo.toLowerCase()" tabindex="0">

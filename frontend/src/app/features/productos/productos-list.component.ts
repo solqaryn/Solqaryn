@@ -1,7 +1,7 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, inject, DestroyRef, effect } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
-import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -38,7 +38,7 @@ type EstadoProductoFiltro = 'todos' | 'activos' | 'inactivos' | 'agotados' | 'di
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-productos-list',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule, FormsModule, MatIconModule, MatButtonModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule,
     FeedbackStateComponent, MatDialogModule, MatSlideToggleModule, ProductoImagenComponent
@@ -173,12 +173,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     let abierto = false, guardado = false;
     this.modalPendiente.set(true);
     try {
-      if (modo !== 'ver') {
-        const data = datosConfirmacionInstitucional(modo === 'crear' ? 'abrirAlta' : 'editar',
-          modo === 'variantes' ? 'Variantes y existencias' : 'Producto',
-          'Se abrirá el formulario en la empresa activa. Todavía no se guardará ningún cambio.');
-        if (await this.alerts.confirmar(data) !== true || !vigente()) return;
-      }
+      if (!vigente()) return;
       if (modo === 'ver') {
         const { ProductoDetailComponent } = await import('./producto-detail.component');
         if (!vigente()) return;

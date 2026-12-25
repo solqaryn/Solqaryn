@@ -1,4 +1,5 @@
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { MatIconModule } from '@angular/material/icon';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -67,7 +68,7 @@ type PeriodoConciliacionVista = {id:number; cuentaBancariaId:number; estado:stri
 @Component({
   selector: 'app-cuentas-bancarias',
   standalone: true,
-  imports: [MatSlideToggleModule, ConsultaRegistroDirective, MatIconModule,
+  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, MatIconModule,
     FormsModule,
     ReactiveFormsModule,
     MatFormFieldModule,
@@ -358,22 +359,25 @@ export class CuentasBancariasComponent implements OnInit {
       });
   }
 
+  private cuentaInicial = '';
   async alternarFormulario(): Promise<void> {
     const editada = this.cuentaEnEdicion(), abierta = this.mostrarFormulario();
     const permitido = () => editada ? this.puedeEditar() : this.puedeCrear();
     if (!permitido() || this.ocupado()) return;
     const datos = JSON.stringify(this.formulario.getRawValue());
     this.submitting.set(true);
-    const aceptado = await this.alerts.confirmar({
-      titulo: abierta ? 'Descartar cambios' : 'Abrir formulario de alta',
-      mensaje: abierta ? '¿Cerrar el formulario de la cuenta bancaria?' : '¿Registrar una nueva cuenta bancaria?',
-      detalle: abierta ? 'Solo se descartarán los cambios sin guardar.' : 'Todavía no se guardará ningún dato.',
-      confirmarTexto: abierta ? 'Descartar cambios' : 'Abrir formulario',
-      cancelarTexto: abierta ? 'Continuar editando' : 'Volver'
+    const aceptado = !abierta || datos === this.cuentaInicial || await this.alerts.confirmar({
+      titulo: 'Descartar cambios', mensaje: '¿Cerrar el formulario de la cuenta bancaria?',
+      detalle: 'Solo se descartarán los cambios sin guardar.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
     }).catch(() => false);
     this.submitting.set(false);
     if (aceptado !== true || !permitido() || editada !== this.cuentaEnEdicion() ||
         abierta !== this.mostrarFormulario() || datos !== JSON.stringify(this.formulario.getRawValue())) return;
+    if (abierta) {
+      this.cuentaEnEdicion.set(null);
+      this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
+    } else this.cuentaInicial = JSON.stringify(this.formulario.getRawValue());
     this.mostrarFormulario.set(!abierta);
   }
 
@@ -382,10 +386,10 @@ export class CuentasBancariasComponent implements OnInit {
     if (!this.puedeEditar() || this.ocupado() || !actual) return;
     const anterior = this.cuentaEnEdicion(), datos = JSON.stringify(this.formulario.getRawValue());
     this.submitting.set(true);
-    const aceptado = await this.alerts.confirmar({
-      titulo: 'Abrir edición', mensaje: '¿Editar esta cuenta bancaria?',
-      detalle: 'Solo podrás cambiar su nombre; todavía no se guardará ningún cambio.',
-      confirmarTexto: 'Editar', cancelarTexto: 'Volver'
+    const aceptado = !this.mostrarFormulario() || datos === this.cuentaInicial || await this.alerts.confirmar({
+      titulo: 'Descartar cambios', mensaje: '¿Editar otra cuenta bancaria?',
+      detalle: 'Solo se descartarán los cambios sin guardar.',
+      confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando'
     }).catch(() => false);
     this.submitting.set(false);
     if (aceptado !== true || !this.puedeEditar() || !this.cuentas().includes(actual) ||
@@ -400,6 +404,7 @@ export class CuentasBancariasComponent implements OnInit {
       saldoInicial: cuenta.saldoInicial,
       bancoId: cuenta.bancoId
     });
+    this.cuentaInicial = JSON.stringify(this.formulario.getRawValue());
     this.mostrarFormulario.set(true);
   }
 

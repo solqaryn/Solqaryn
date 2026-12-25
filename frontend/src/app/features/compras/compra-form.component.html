@@ -8,7 +8,7 @@
 @if (loading()) { <div class="loading"><mat-spinner></mat-spinner></div> }
 @else if (errorCarga()) {
   <p class="error" role="alert">{{ errorCarga() }}</p>
-  <button mat-stroked-button type="button" (click)="reintentarCarga()">Reintentar carga del borrador</button>
+  <button mat-icon-button type="button" (click)="reintentarCarga()" aria-label="Reintentar carga del borrador" title="Reintentar carga del borrador" matTooltip="Reintentar carga del borrador"><mat-icon aria-hidden="true">refresh</mat-icon></button>
 } @else {
 <form id="compra-borrador-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
   <h2 class="section-title">Datos del proveedor</h2>
@@ -114,7 +114,7 @@
       </div>
     }
   </div>
-  <button mat-button type="button" (click)="agregarDetalle()"><mat-icon>add</mat-icon> Agregar fila manual</button>
+  <button mat-icon-button type="button" (click)="agregarDetalle()" aria-label="Agregar fila manual" title="Agregar fila manual" matTooltip="Agregar fila manual"><mat-icon aria-hidden="true">add</mat-icon></button>
 
   <h2 class="section-title">Pago y totales</h2>
   <div class="fields-grid">
@@ -129,7 +129,7 @@
       @if (errorMetodosPago()) { <mat-error>{{ errorMetodosPago() }}</mat-error> }
     </mat-form-field>
     @if (errorMetodosPago() && metodosPago().length === 0 && !cargandoMetodosPago()) {
-      <button mat-button type="button" (click)="cargarMetodosPagoActivos()"><mat-icon>refresh</mat-icon> Reintentar métodos de pago</button>
+      <button mat-icon-button type="button" (click)="cargarMetodosPagoActivos()" aria-label="Reintentar métodos de pago" title="Reintentar métodos de pago" matTooltip="Reintentar métodos de pago"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     }
     <mat-form-field appearance="outline"><mat-label>Estado de pago</mat-label><mat-select formControlName="estadoPago"><mat-option value="Pendiente">Pendiente</mat-option><mat-option value="Pagado">Pagado</mat-option><mat-option value="Parcial">Parcial</mat-option></mat-select></mat-form-field>
     <mat-form-field appearance="outline" class="full-width"><mat-label>Notas</mat-label><textarea matInput formControlName="notas" rows="2"></textarea></mat-form-field>
@@ -144,12 +144,12 @@
   </div>
   @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
   @if (!editor.ref) {
-<div class="form-actions"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || procesandoEscaneo() || cargandoMetodosPago() || !metodoPagoVigente() || !!errorMetodosPago()">Guardar borrador</button></div>
+<div class="form-actions"><button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || procesandoEscaneo() || cargandoMetodosPago() || !metodoPagoVigente() || !!errorMetodosPago()" aria-label="Guardar borrador" title="Guardar borrador" matTooltip="Guardar borrador"><mat-icon aria-hidden="true">save</mat-icon></button></div>
 }
 </form>
 }
 </div>
 @if (editor.ref) {
-<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="compra-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || procesandoEscaneo() || cargandoMetodosPago() || !metodoPagoVigente() || !!errorMetodosPago()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
+<mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || procesandoEscaneo() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" form="compra-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || procesandoEscaneo() || cargandoMetodosPago() || !metodoPagoVigente() || !!errorMetodosPago()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar borrador'" [title]="saving() ? 'Guardando…' : 'Guardar borrador'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar borrador'"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions>
 }
 </div>

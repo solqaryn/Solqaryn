@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
 import { Component, OnInit, OnDestroy, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -25,12 +26,12 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-centros-costo',
   standalone: true,
-  imports: [ConsultaRegistroDirective, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatSlideToggleModule, MatPaginatorModule],
+  imports: [MatTooltipModule, ConsultaRegistroDirective, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatSlideToggleModule, MatPaginatorModule],
   template: `
     <section class="page-shell">
       <header class="page-header">
         <div><h1 class="page-title">Centros de costo</h1><p class="page-subtitle">Clasifica las operaciones contables por sucursal, departamento, proyecto o unidad de negocio para facilitar su seguimiento.</p></div>
-        @if (contextoVigente() && puedeCrear()) { <button mat-flat-button color="primary" type="button" (click)="nuevo()"><mat-icon>add</mat-icon> Nuevo centro</button> }
+        @if (contextoVigente() && puedeCrear()) { <button mat-icon-button color="primary" type="button" (click)="nuevo()" aria-label="Nuevo centro" title="Nuevo centro" matTooltip="Nuevo centro"><mat-icon aria-hidden="true">add</mat-icon></button> }
       </header>
 
       @if (!contextoVigente()) {
@@ -48,16 +49,16 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
           <mat-form-field appearance="outline" class="full"><mat-label>Descripción</mat-label><textarea matInput rows="3" formControlName="descripcion" maxlength="500"></textarea></mat-form-field>
           @if (editandoId()) { <mat-slide-toggle formControlName="activo">Activo</mat-slide-toggle> }
           @if (errorFormulario()) { <p class="error" role="alert">{{ errorFormulario() }}</p> }
-          <div class="actions"><button mat-button type="button" (click)="cancelar()" [disabled]="saving()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="saving()">@if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @if (!saving()) { <mat-icon>save</mat-icon> }<span>{{ saving() ? 'Guardando…' : 'Guardar' }}</span></button></div>
+          <div class="actions"><button mat-icon-button type="button" (click)="cancelar()" [disabled]="saving()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="saving()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar'" [title]="saving() ? 'Guardando…' : 'Guardar'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar'">@if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @if (!saving()) { <mat-icon>save</mat-icon> }</button></div>
         </form>
       }
       <section class="card app-list-surface" aria-label="Listado de centros de costo">
         <div class="app-table-filters" role="search" aria-label="Filtros de centros de costo">
           <mat-form-field appearance="outline" class="search-field"><mat-label>Código o nombre</mat-label><input matInput [value]="termino()" (input)="actualizarTermino($event)" (keyup.enter)="buscar()" aria-label="Buscar centros de costo"></mat-form-field>
-          <div class="filter-actions"><button mat-flat-button color="primary" type="button" (click)="buscar()"><mat-icon>search</mat-icon> Buscar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button></div>
+          <div class="filter-actions"><button mat-icon-button color="primary" type="button" (click)="buscar()" aria-label="Buscar" title="Buscar" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button><button mat-icon-button type="button" (click)="limpiar()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">clear</mat-icon></button></div>
         </div>
         @if (loading()) { <div class="state" role="status" aria-busy="true"><mat-spinner diameter="38"></mat-spinner><span>Cargando centros de costo…</span></div> }
-        @else if (errorCarga()) { <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ errorCarga() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div> }
+        @else if (errorCarga()) { <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ errorCarga() }}</span><button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div> }
         @else if (items().length === 0) { <div class="app-list-empty" role="status"><mat-icon aria-hidden="true">account_tree</mat-icon><h2>Sin centros de costo</h2><p>{{ filtroAplicado ? 'No se encontraron centros de costo con ese código o nombre. Cambia la búsqueda.' : 'Los centros de costo registrados aparecerán aquí para su consulta y administración.' }}</p></div> }
         @else {
           <div class="app-table-shell" role="region" aria-label="Tabla de centros de costo" tabindex="0"><table class="app-data-table"><thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Sucursal</th><th>Estado</th><th class="actions">Acciones</th></tr></thead><tbody>
@@ -171,32 +172,25 @@ export class CentrosCostoComponent implements OnInit, OnDestroy {
     });
   }
 
+  private borradorInicial: string | null = null;
+  hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue());}
   async nuevo(): Promise<void> {
     if (!this.contextoVigente() || this.saving() || this.accionEnCurso() !== null || !this.puedeCrear() || !this.permisosRuntime.puede('Finanzas', 'Crear')) return;
-    const anterior = this.editandoId(), datos = JSON.stringify(this.form.getRawValue());
-    this.saving.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta', mensaje: '¿Crear un centro de costo?',
-      detalle: 'Todavía no se guardará ningún cambio.', confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
-    this.saving.set(false);
-    if (aceptado !== true || !this.contextoVigente() || this.accionEnCurso() !== null || !this.puedeCrear() ||
-        !this.permisosRuntime.puede('Finanzas','Crear') || anterior !== this.editandoId() || datos !== JSON.stringify(this.form.getRawValue())) return;
+    if(this.mostrandoFormulario()){await this.cancelar();if(this.mostrandoFormulario())return;}
+    if (!this.contextoVigente() || this.accionEnCurso() !== null || !this.puedeCrear() ||
+        !this.permisosRuntime.puede('Finanzas','Crear')) return;
     this.editandoId.set(null); this.errorFormulario.set('');
     this.form.reset({ codigo: '', nombre: '', descripcion: '', tipo: TipoCentroCosto.Sucursal, sucursalId: null, activo: true });
-    this.mostrandoFormulario.set(true);
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());this.mostrandoFormulario.set(true);
   }
   async editar(item: CentroCosto): Promise<void> {
     if (!this.contextoVigente() || this.saving() || this.accionEnCurso() !== null || !this.puedeEditar() || !this.permisosRuntime.puede('Finanzas', 'Editar') || !this.items().includes(item)) return;
-    const anterior = this.editandoId(), datos = JSON.stringify(this.form.getRawValue());
-    this.saving.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir edición', mensaje: '¿Editar este centro de costo?',
-      detalle: 'Todavía no se guardará ningún cambio.', confirmarTexto: 'Editar', cancelarTexto: 'Volver' }).catch(() => false);
-    this.saving.set(false);
-    if (aceptado !== true || !this.contextoVigente() || this.accionEnCurso() !== null || !this.puedeEditar() ||
-        !this.permisosRuntime.puede('Finanzas','Editar') || !this.items().includes(item) ||
-        anterior !== this.editandoId() || datos !== JSON.stringify(this.form.getRawValue())) return;
+    if(this.mostrandoFormulario()){await this.cancelar();if(this.mostrandoFormulario())return;}
+    if (!this.contextoVigente() || this.accionEnCurso() !== null || !this.puedeEditar() ||
+        !this.permisosRuntime.puede('Finanzas','Editar') || !this.items().includes(item)) return;
     this.editandoId.set(item.id); this.errorFormulario.set('');
     this.form.reset({ codigo: item.codigo, nombre: item.nombre, descripcion: item.descripcion ?? '', tipo: item.tipo, sucursalId: item.sucursalId ?? null, activo: item.activo });
-    this.mostrandoFormulario.set(true);
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());this.mostrandoFormulario.set(true);
   }
   async cancelar(): Promise<void> {
     if (this.saving() || !this.mostrandoFormulario() || !this.contextoVigente()) return;
@@ -204,6 +198,7 @@ export class CentrosCostoComponent implements OnInit, OnDestroy {
     const permisoVigente = () => id === null ? this.puedeCrear() && this.permisosRuntime.puede('Finanzas','Crear') :
       this.puedeEditar() && this.permisosRuntime.puede('Finanzas','Editar');
     if (!permisoVigente()) return;
+    if(!this.hayCambios()){this.cerrarFormulario();return;}
     this.saving.set(true);
     const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios', mensaje: '¿Cerrar el formulario del centro de costo?',
       detalle: 'Solo se descartarán los cambios sin guardar.', confirmarTexto: 'Descartar cambios', cancelarTexto: 'Continuar editando' }).catch(() => false);
@@ -214,7 +209,7 @@ export class CentrosCostoComponent implements OnInit, OnDestroy {
   private cerrarFormulario(): void {
     this.mostrandoFormulario.set(false); this.editandoId.set(null); this.errorFormulario.set('');
   }
-  async guardar(): Promise<void> { const id = this.editandoId(); const permitido = id ? this.puedeEditar() && this.permisosRuntime.puede('Finanzas', 'Editar') : this.puedeCrear() && this.permisosRuntime.puede('Finanzas', 'Crear'); if (!this.contextoVigente() || this.accionEnCurso() !== null || !permitido || !this.mostrandoFormulario()) return; if (this.form.invalid || this.saving()) { this.form.markAllAsTouched(); return; } const raw = this.form.getRawValue(); const sucursalId = raw.sucursalId == null ? null : Number(raw.sucursalId); if (raw.tipo === TipoCentroCosto.Sucursal && (sucursalId === null || !Number.isInteger(sucursalId) || sucursalId <= 0)) { this.errorFormulario.set('Indica la sucursal para crear o editar un centro de tipo Sucursal.'); return; } if (raw.tipo !== TipoCentroCosto.Sucursal && sucursalId !== null) { this.errorFormulario.set('Deja la sucursal vacía cuando el centro tenga otro tipo.'); return; } const base = { codigo: raw.codigo!.trim().toUpperCase(), nombre: raw.nombre!.trim(), descripcion: raw.descripcion?.trim() || null, tipo: raw.tipo!, sucursalId }; if (!base.codigo || !base.nombre || !this.tipos.some(tipo => tipo.value === base.tipo)) { this.errorFormulario.set('Verifica el código, el nombre y el tipo.'); return; } this.saving.set(true);
+  async guardar(): Promise<void> { if(!this.hayCambios())return; const id = this.editandoId(); const permitido = id ? this.puedeEditar() && this.permisosRuntime.puede('Finanzas', 'Editar') : this.puedeCrear() && this.permisosRuntime.puede('Finanzas', 'Crear'); if (!this.contextoVigente() || this.accionEnCurso() !== null || !permitido || !this.mostrandoFormulario()) return; if (this.form.invalid || this.saving()) { this.form.markAllAsTouched(); return; } const raw = this.form.getRawValue(); const sucursalId = raw.sucursalId == null ? null : Number(raw.sucursalId); if (raw.tipo === TipoCentroCosto.Sucursal && (sucursalId === null || !Number.isInteger(sucursalId) || sucursalId <= 0)) { this.errorFormulario.set('Indica la sucursal para crear o editar un centro de tipo Sucursal.'); return; } if (raw.tipo !== TipoCentroCosto.Sucursal && sucursalId !== null) { this.errorFormulario.set('Deja la sucursal vacía cuando el centro tenga otro tipo.'); return; } const base = { codigo: raw.codigo!.trim().toUpperCase(), nombre: raw.nombre!.trim(), descripcion: raw.descripcion?.trim() || null, tipo: raw.tipo!, sucursalId }; if (!base.codigo || !base.nombre || !this.tipos.some(tipo => tipo.value === base.tipo)) { this.errorFormulario.set('Verifica el código, el nombre y el tipo.'); return; } this.saving.set(true);
     const datos = JSON.stringify(raw);
     const aceptado = await this.alerts.confirmar({
       titulo: id === null ? 'Confirmar creación' : 'Confirmar cambios',

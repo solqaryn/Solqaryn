@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -26,7 +27,7 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ventas-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
+  imports: [MatTooltipModule, CommonModule, RouterLink, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
   templateUrl: './ventas-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ventas-list.component.scss'

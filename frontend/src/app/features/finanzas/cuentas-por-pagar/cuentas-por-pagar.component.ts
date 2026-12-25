@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { CxpSolicitud, type CxpSolicitudPendiente } from './cxp-solicitud';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../../shared/paginador-institucional';
@@ -34,7 +35,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-cuentas-por-pagar',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -55,9 +56,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
           <h1 id="cxp-title">Cuentas por pagar</h1>
           <p class="subtitle">Control de obligaciones, vencimientos, aplicaciones y saldo por factura de proveedor.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || operando() || !puedeVer()">
-          <mat-icon>refresh</mat-icon> Actualizar
-        </button>
+        <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading() || operando() || !puedeVer()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </header>
     
       @if (puedeCrear()) {
@@ -82,9 +81,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
               </mat-form-field>
             }
             <div class="form-action">
-              <button mat-flat-button color="primary" type="button" (click)="generar()" [disabled]="operando() || loading() || detalleLoading() || listaDesactualizada()">
-                <mat-icon>add_card</mat-icon> Generar
-              </button>
+              <button mat-icon-button color="primary" type="button" (click)="generar()" [disabled]="operando() || loading() || detalleLoading() || listaDesactualizada()" aria-label="Generar" title="Generar" matTooltip="Generar"><mat-icon aria-hidden="true">add_card</mat-icon></button>
             </div>
           </mat-card-content>
         </mat-card>
@@ -118,10 +115,8 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
             <mat-label>Moneda</mat-label>
             <input matInput maxlength="3" [(ngModel)]="filtro.moneda" placeholder="HNL" />
           </mat-form-field>
-          <button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()" [disabled]="loading() || operando() || !puedeVer()">
-            <mat-icon>filter_alt</mat-icon> Filtrar
-          </button>
-          <button mat-stroked-button type="button" (click)="limpiarFiltros()" [disabled]="loading() || operando() || !puedeVer()">Limpiar</button>
+          <button mat-icon-button color="primary" type="button" (click)="aplicarFiltros()" [disabled]="loading() || operando() || !puedeVer()" aria-label="Filtrar" title="Filtrar" matTooltip="Filtrar"><mat-icon aria-hidden="true">filter_alt</mat-icon></button>
+          <button mat-icon-button type="button" (click)="limpiarFiltros()" [disabled]="loading() || operando() || !puedeVer()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
         </mat-card-content>
       </mat-card>
     
@@ -135,7 +130,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
         <div class="empty" role="alert">
           No fue posible cargar las cuentas por pagar.
           @if (listErrorMessage()) { <p>{{ listErrorMessage() }}</p> }
-          <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else if (listaDesactualizada()) {
         <div class="empty" role="status">Los saldos requieren una nueva consulta para confirmar el resultado de la operación.</div>
@@ -172,7 +167,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
       } @else if (puedeVer() && detalleError()) {
         <div class="empty" role="alert">
           {{ detalleError() }}
-          <button mat-stroked-button type="button" (click)="reintentarDetalle()" [disabled]="operando()">Reintentar detalle</button>
+          <button mat-icon-button type="button" (click)="reintentarDetalle()" [disabled]="operando()" aria-label="Reintentar detalle" title="Reintentar detalle" matTooltip="Reintentar detalle"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       }
       @if (puedeVer() ? seleccionada() : null; as cuenta) {
@@ -208,7 +203,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
                     [moneda]="cuenta.moneda" [identidad]="cuenta.id" [salida]="true" [inactivo]="operando()"
                     [cuentaElegida]="destinoTesoreria.cuenta" [sesionElegida]="destinoTesoreria.sesion" (seleccion)="destinoTesoreria=$event" />
                 }
-                <button mat-flat-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="operando() || loading() || detalleLoading()">Aplicar</button>
+                <button mat-icon-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="operando() || loading() || detalleLoading()" aria-label="Aplicar" title="Aplicar" matTooltip="Aplicar"><mat-icon aria-hidden="true">check</mat-icon></button>
               </div>
             }
             <h3>Aplicaciones</h3>
@@ -220,7 +215,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
                     <div><span>{{ app.fechaAplicacionUtc | date:'short' }}</span><span>{{ app.referenciaExterna || 'Sin referencia' }}</span></div>
                     <span class="status">{{ app.revertida ? 'Revertida' : 'Activa' }}</span>
                     @if (!app.revertida && puedeEditar() && cuenta.estado !== 4) {
-                      <button mat-stroked-button color="warn" type="button" (click)="revertir(app.idempotencyKey)" [disabled]="operando() || aplicacionPendiente(cuenta.id)">Revertir</button>
+                      <button mat-icon-button color="warn" type="button" (click)="revertir(app.idempotencyKey)" [disabled]="operando() || aplicacionPendiente(cuenta.id)" aria-label="Revertir" title="Revertir" matTooltip="Revertir"><mat-icon aria-hidden="true">undo</mat-icon></button>
                     }
                   </div>
                 }
@@ -231,7 +226,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
           </mat-card-content>
           <mat-card-actions align="end">
             @if (puedeAnular() && cuenta.estado !== 4) {
-              <button mat-stroked-button color="warn" type="button" (click)="anular()" [disabled]="operando() || aplicacionPendiente(cuenta.id)"><mat-icon>block</mat-icon> Anular cuenta</button>
+              <button mat-icon-button color="warn" type="button" (click)="anular()" [disabled]="operando() || aplicacionPendiente(cuenta.id)" aria-label="Anular cuenta" title="Anular cuenta" matTooltip="Anular cuenta"><mat-icon aria-hidden="true">block</mat-icon></button>
             }
           </mat-card-actions>
         </mat-card>

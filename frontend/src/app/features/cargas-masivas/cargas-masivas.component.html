@@ -65,12 +65,8 @@
           }
 
           <div class="button-row">
-            <button mat-stroked-button type="button" (click)="descargarPlantilla('xlsx')" [disabled]="ocupado() || !permitido('Exportar')">
-              <mat-icon>table_view</mat-icon> Plantilla Excel
-            </button>
-            <button mat-stroked-button type="button" (click)="descargarPlantilla('csv')" [disabled]="ocupado() || !permitido('Exportar')">
-              <mat-icon>description</mat-icon> Plantilla CSV
-            </button>
+            <button mat-icon-button type="button" (click)="descargarPlantilla('xlsx')" [disabled]="ocupado() || !permitido('Exportar')" aria-label="Plantilla Excel" title="Plantilla Excel" matTooltip="Plantilla Excel"><mat-icon aria-hidden="true">table_view</mat-icon></button>
+            <button mat-icon-button type="button" (click)="descargarPlantilla('csv')" [disabled]="ocupado() || !permitido('Exportar')" aria-label="Plantilla CSV" title="Plantilla CSV" matTooltip="Plantilla CSV"><mat-icon aria-hidden="true">description</mat-icon></button>
           </div>
         </mat-card-content>
       </mat-card>
@@ -94,23 +90,19 @@
             }
           </label>
 
-          <button mat-flat-button color="primary" class="primary-action" type="button"
-                  (click)="validar()" [disabled]="!archivo() || ocupado() || !permitido('Importar')">
-            @if (validando()) { <mat-spinner diameter="20"></mat-spinner> }
-            @else { <mat-icon>rule</mat-icon> }
-            <span>{{ validando() ? 'Validando archivo…' : 'Validar y generar vista previa' }}</span>
-          </button>
+          <button mat-icon-button color="primary" class="primary-action" type="button"
+                  (click)="validar()" [disabled]="!archivo() || ocupado() || !permitido('Importar')" [attr.aria-label]="validando() ? 'Validando archivo…' : 'Validar y generar vista previa'" [title]="validando() ? 'Validando archivo…' : 'Validar y generar vista previa'" [matTooltip]="validando() ? 'Validando archivo…' : 'Validar y generar vista previa'">@if (validando()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">preview</mat-icon> }</button>
         </mat-card-content>
       </mat-card>
     </section>
   }
 
   @if (!loading() && !configuracion() && permitido('Ver')) {
-    <button mat-stroked-button type="button" (click)="cargarConfiguracion()">Reintentar configuración</button>
+    <button mat-icon-button type="button" (click)="cargarConfiguracion()" aria-label="Reintentar configuración" title="Reintentar configuración" matTooltip="Reintentar configuración"><mat-icon aria-hidden="true">refresh</mat-icon></button>
   }
 
   @if (confirmacionIncierta() && !detalle()) {
-    <button mat-stroked-button type="button" (click)="consultarEstado()" [disabled]="ocupado() || !permitido('Ver')">Consultar estado nuevamente</button>
+    <button mat-icon-button type="button" (click)="consultarEstado()" [disabled]="ocupado() || !permitido('Ver')" aria-label="Consultar estado nuevamente" title="Consultar estado nuevamente" matTooltip="Consultar estado nuevamente"><mat-icon aria-hidden="true">search</mat-icon></button>
   }
 
   @if (detalle(); as carga) {
@@ -205,12 +197,8 @@
               <p>Corrige los errores en el archivo y vuelve a validarlo. Cada observación conserva un código técnico consistente.</p>
             </div>
             <div class="button-row compact">
-              <button mat-stroked-button type="button" (click)="descargarErrores('xlsx')" [disabled]="ocupado() || !permitido('Exportar')">
-                <mat-icon>download</mat-icon> Excel
-              </button>
-              <button mat-stroked-button type="button" (click)="descargarErrores('csv')" [disabled]="ocupado() || !permitido('Exportar')">
-                <mat-icon>download</mat-icon> CSV
-              </button>
+              <button mat-icon-button type="button" (click)="descargarErrores('xlsx')" [disabled]="ocupado() || !permitido('Exportar')" aria-label="Excel" title="Excel" matTooltip="Excel"><mat-icon aria-hidden="true">download</mat-icon></button>
+              <button mat-icon-button type="button" (click)="descargarErrores('csv')" [disabled]="ocupado() || !permitido('Exportar')" aria-label="CSV" title="CSV" matTooltip="CSV"><mat-icon aria-hidden="true">download</mat-icon></button>
             </div>
           </div>
           <div class="error-list">
@@ -241,15 +229,11 @@
         </div>
         <div class="button-row">
           @if (confirmacionIncierta()) {
-            <button mat-stroked-button type="button" (click)="consultarEstado()" [disabled]="ocupado() || !permitido('Ver')">Consultar estado nuevamente</button>
+            <button mat-icon-button type="button" (click)="consultarEstado()" [disabled]="ocupado() || !permitido('Ver')" aria-label="Consultar estado nuevamente" title="Consultar estado nuevamente" matTooltip="Consultar estado nuevamente"><mat-icon aria-hidden="true">search</mat-icon></button>
           }
-          <button mat-button type="button" (click)="reiniciar()" [disabled]="ocupado()">Nueva carga</button>
-          <button mat-flat-button color="primary" type="button" (click)="confirmar()"
-                  [disabled]="!carga.puedeConfirmarse || carga.estado !== 'Validada' || ocupado() || confirmacionIncierta() || !permitido('Confirmar')">
-            @if (confirmando()) { <mat-spinner diameter="20"></mat-spinner> }
-            @else { <mat-icon>published_with_changes</mat-icon> }
-            <span>{{ confirmando() ? 'Confirmando…' : 'Confirmar importación' }}</span>
-          </button>
+          <button mat-icon-button type="button" (click)="reiniciar()" [disabled]="ocupado()" aria-label="Nueva carga" title="Nueva carga" matTooltip="Nueva carga"><mat-icon aria-hidden="true">add</mat-icon></button>
+          <button mat-icon-button color="primary" type="button" (click)="confirmar()"
+                  [disabled]="!carga.puedeConfirmarse || carga.estado !== 'Validada' || ocupado() || confirmacionIncierta() || !permitido('Confirmar')" [attr.aria-label]="confirmando() ? 'Confirmando…' : 'Confirmar importación'" [title]="confirmando() ? 'Confirmando…' : 'Confirmar importación'" [matTooltip]="confirmando() ? 'Confirmando…' : 'Confirmar importación'">@if (confirmando()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">published_with_changes</mat-icon> }</button>
         </div>
       </footer>
     </section>

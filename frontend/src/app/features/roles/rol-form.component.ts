@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
@@ -21,7 +22,7 @@ import { rolValido, idRolValido } from './rol-validacion';
 @Component({
   selector: 'app-rol-form',
   standalone: true,
-  imports: [MatDialogModule,
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatFormFieldModule,
     MatInputModule,
@@ -55,8 +56,11 @@ export class RolFormComponent implements OnInit {
       this.permisos.puede('Roles', this.isEdit() ? 'Editar' : 'Crear') && (!this.isEdit() || this.permisos.puede('Roles', 'Ver'));
   }
   readonly editorDescarte = crearEditorInstitucional('Roles');
+  private borradorInicial: string | null = null;
+  private firmaBorrador(): string { return JSON.stringify(this.form.getRawValue()); }
+  hayCambios(): boolean { return this.borradorInicial === null || this.borradorInicial !== this.firmaBorrador(); }
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.rolId,this.generacion,this.form.getRawValue()]));
+    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.rolId,this.generacion,this.form.getRawValue()]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editorDescarte.pendiente()) return;
@@ -67,7 +71,7 @@ export class RolFormComponent implements OnInit {
       void this.router.navigate(['/roles']); return;
     }
     await this.editorDescarte.descartar(accion,
-      () => !(this.saving()) && snapshot() === previo, () => this.router.navigate(['/roles']));
+      () => !(this.saving()) && snapshot() === previo, () => this.router.navigate(['/roles']), () => this.hayCambios());
   }
   readonly isEdit = signal(false);
   readonly esSistema = signal(false);
@@ -90,6 +94,7 @@ export class RolFormComponent implements OnInit {
         ++this.generacion;
         this.lectura?.unsubscribe();
         this.form.reset({nombre:'',descripcion:'',esAdministrador:false});
+    this.borradorInicial = this.firmaBorrador();
         this.form.disable();
         this.loading.set(false);
         this.saving.set(false);
@@ -115,6 +120,7 @@ export class RolFormComponent implements OnInit {
     this.administradorOriginal = false;
     this.activoOriginal = true;
     this.form.reset({nombre:'',descripcion:'',esAdministrador:false});
+    this.borradorInicial = this.firmaBorrador();
     this.form.disable();
     this.esSistema.set(false);
     this.loading.set(false);
@@ -148,6 +154,7 @@ export class RolFormComponent implements OnInit {
     const generacion = ++this.generacion;
     this.lectura?.unsubscribe();
     this.form.reset({nombre:'',descripcion:'',esAdministrador:false});
+    this.borradorInicial = this.firmaBorrador();
     this.form.disable();
     this.esSistema.set(false);
     this.loading.set(true);
@@ -175,6 +182,7 @@ export class RolFormComponent implements OnInit {
         this.administradorOriginal = rol.esAdministrador;
         this.activoOriginal = rol.activo;
         this.form.patchValue({ nombre: rol.nombre, descripcion: rol.descripcion ?? '', esAdministrador: rol.esAdministrador });
+        this.borradorInicial=this.firmaBorrador();
         if (rol.esSistema) {
           this.errorMessage.set('Los roles de sistema no pueden modificarse desde la empresa.');
           return;
@@ -187,6 +195,7 @@ export class RolFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if(!this.hayCambios()) return;
     if (this.editorDescarte.pendiente()) return;
     if (!this.vigente() || this.form.disabled || this.loading() || this.saving() || this.esSistema() || this.guardadoIncierto()) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }

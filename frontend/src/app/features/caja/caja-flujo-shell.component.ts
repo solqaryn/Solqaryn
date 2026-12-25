@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
@@ -70,7 +71,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
 @Component({
   selector: 'app-caja-flujo-shell',
   standalone: true,
-  imports: [MatSlideToggleModule, ConsultaRegistroDirective,
+  imports: [MatTooltipModule, MatSlideToggleModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -134,7 +135,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
               <span matTextPrefix>L&nbsp;</span>
             </mat-form-field>
             <div class="form-actions">
-              <button mat-flat-button type="submit" [disabled]="!crearHabilitado || aperturaForm.invalid || !montoNoNegativo(fondoInicial)">Abrir sesión</button>
+              <button mat-icon-button type="submit" [disabled]="!crearHabilitado || aperturaForm.invalid || !montoNoNegativo(fondoInicial)" aria-label="Abrir sesión" title="Abrir sesión" matTooltip="Abrir sesión"><mat-icon aria-hidden="true">login</mat-icon></button>
             </div>
           </form>
         }
@@ -153,10 +154,10 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
           </section>
           <div class="actions" aria-label="Acciones disponibles">
             @if (s.estado === 1) {
-              <button mat-stroked-button type="button" [disabled]="!actualizarHabilitado" (click)="accion.emit('INICIAR_OPERACIONES')">Iniciar operaciones</button>
+              <button mat-icon-button type="button" [disabled]="!actualizarHabilitado" (click)="accion.emit('INICIAR_OPERACIONES')" aria-label="Iniciar operaciones" title="Iniciar operaciones" matTooltip="Iniciar operaciones"><mat-icon aria-hidden="true">play_arrow</mat-icon></button>
             }
             @if (s.estado === 2) {
-              <button mat-stroked-button type="button" [disabled]="!actualizarHabilitado" (click)="accion.emit('INICIAR_ARQUEO')">Iniciar arqueo</button>
+              <button mat-icon-button type="button" [disabled]="!actualizarHabilitado" (click)="accion.emit('INICIAR_ARQUEO')" aria-label="Iniciar arqueo" title="Iniciar arqueo" matTooltip="Iniciar arqueo"><mat-icon aria-hidden="true">play_arrow</mat-icon></button>
             }
             @if (s.estado === 3) {
 
@@ -188,7 +189,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                 </mat-form-field>
               </div>
               <div class="form-actions">
-                <button mat-flat-button type="submit" [disabled]="!crearHabilitado || movimientoForm.invalid || !montoPositivo(montoMovimiento)">Registrar movimiento</button>
+                <button mat-icon-button type="submit" [disabled]="!crearHabilitado || movimientoForm.invalid || !montoPositivo(montoMovimiento)" aria-label="Registrar movimiento" title="Registrar movimiento" matTooltip="Registrar movimiento"><mat-icon aria-hidden="true">save</mat-icon></button>
               </div>
             </form>
           }
@@ -210,7 +211,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                 </mat-form-field>
               </div>
               <div class="form-actions">
-                <button mat-stroked-button type="submit" [disabled]="!cerrarHabilitado || arqueoForm.invalid || !montoNoNegativo(saldoContado)">Confirmar cierre de sesión</button>
+                <button mat-icon-button type="submit" [disabled]="!cerrarHabilitado || arqueoForm.invalid || !montoNoNegativo(saldoContado)" aria-label="Confirmar cierre de sesión" title="Confirmar cierre de sesión" matTooltip="Confirmar cierre de sesión"><mat-icon aria-hidden="true">check</mat-icon></button>
               </div>
             </form>
           }

@@ -44,43 +44,41 @@
           </div>
         }
         @if (imagenes().length < maxImagenes) {
-          <button class="gallery-upload" type="button" [disabled]="saving() || preparando() || loading()" (click)="selectorImagenes.click()">
-            <mat-icon>add_photo_alternate</mat-icon>
-            <strong>{{ preparando() ? 'Preparando…' : 'Agregar foto' }}</strong>
-            <span>JPG, PNG o WebP</span>
+          <button class="gallery-upload" type="button" [disabled]="saving() || preparando() || loading()" (click)="selectorImagenes.click()" [attr.aria-label]="preparando() ? 'Preparando…' : 'Agregar foto'" [title]="preparando() ? 'Preparando…' : 'Agregar foto'" [matTooltip]="preparando() ? 'Preparando…' : 'Agregar foto'">
+            <mat-icon aria-hidden="true">{{ preparando() ? 'hourglass_top' : 'add_photo_alternate' }}</mat-icon>
           </button>
         }
       </div>
       <input #selectorImagenes type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="loading() || saving() || preparando() || !galeriaDisponible()" (change)="seleccionarImagenes($event)">
-      <p class="gallery-help">Hasta {{ maxMbPorFoto }} MB por fotografía. Las imágenes grandes se optimizan antes del envío.</p>
+      <p class="gallery-help">JPG, PNG o WebP · hasta {{ maxMbPorFoto }} MB por fotografía. Las imágenes grandes se optimizan antes del envío.</p>
     } @else {
       <p class="gallery-help">La edición de fotografías requiere permiso de edición de categorías y una galería disponible.</p>
     }
     @if (errorGaleria()) { <p class="error" role="alert">{{ errorGaleria() }}</p> }
     @if (galeriaFallida()) {
-      <button class="recuperacion" mat-stroked-button type="button" [disabled]="galeriaCargando() || saving() || loading()" (click)="recargarGaleria()">Reintentar fotografías</button>
+      <button class="recuperacion" mat-icon-button type="button" [disabled]="galeriaCargando() || saving() || loading()" (click)="recargarGaleria()" aria-label="Reintentar fotografías" title="Reintentar fotografías" matTooltip="Reintentar fotografías"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     }
   </section>
 
   @if (errorMessage()) {
     <p class="error" role="alert">{{ errorMessage() }}</p>
     @if (detalleFallido()) {
-      <button class="recuperacion" mat-stroked-button type="button" [disabled]="loading() || saving()" (click)="recargarDetalle()">Reintentar categoría</button>
+      <button class="recuperacion" mat-icon-button type="button" [disabled]="loading() || saving()" (click)="recargarDetalle()" aria-label="Reintentar categoría" title="Reintentar categoría" matTooltip="Reintentar categoría"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     }
   }
 
   @if (!modalRef) {
   <div class="form-actions">
-    <button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || preparando() || editorDescarte.pendiente()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || galeriaCargando() || preparando()">Guardar</button>
+    <button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || preparando() || editorDescarte.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || galeriaCargando() || preparando()" aria-label="Guardar" title="Guardar" matTooltip="Guardar"><mat-icon aria-hidden="true">save</mat-icon></button>
   </div>
   }
 </form>
 </div>
 @if (modalRef) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || preparando() || editorDescarte.pendiente()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="categoria-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || galeriaCargando() || preparando()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-icon-button type="button" [disabled]="saving() || preparando() || editorDescarte.pendiente()" (click)="cancelarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" form="categoria-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || galeriaCargando() || preparando()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar'" [title]="saving() ? 'Guardando…' : 'Guardar'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar'"><mat-icon aria-hidden="true">save</mat-icon></button>
   </mat-dialog-actions>
 }
 </div>

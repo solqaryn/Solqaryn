@@ -5,10 +5,7 @@
   @if (!editor.ref) {
 <div class="header">
     <h1>{{ isEdit() ? 'Editar Proveedor' : 'Nuevo Proveedor' }}</h1>
-    <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()">
-      <mat-icon>arrow_back</mat-icon>
-      Volver
-    </button>
+    <button type="button" mat-icon-button (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
   </div>
 }
 
@@ -53,15 +50,13 @@
             {{ errorMessage() }}
           </div>
           @if (detalleFallido()) {
-            <button mat-stroked-button type="button" class="recuperacion" [disabled]="loading() || saving()" (click)="recargarDetalle()">Reintentar proveedor</button>
+            <button mat-icon-button type="button" class="recuperacion" [disabled]="loading() || saving()" (click)="recargarDetalle()" aria-label="Reintentar proveedor" title="Reintentar proveedor" matTooltip="Reintentar proveedor"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           }
         }
         @if (!editor.ref) {
 <div class="actions">
-          <button type="submit" mat-raised-button color="primary" [disabled]="!puedeGuardar()">
-            {{ isEdit() ? 'Actualizar' : 'Crear' }}
-          </button>
-          <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()">Cancelar</button>
+          <button type="submit" mat-icon-button color="primary" [disabled]="!puedeGuardar()" [attr.aria-label]="isEdit() ? 'Actualizar' : 'Crear'" [title]="isEdit() ? 'Actualizar' : 'Crear'" [matTooltip]="isEdit() ? 'Actualizar' : 'Crear'"><mat-icon aria-hidden="true">save</mat-icon></button>
+          <button type="button" mat-icon-button (click)="cancelarModal()" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
         </div>
 }
       </form>
@@ -77,8 +72,8 @@
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="proveedor-form-institucional" [disabled]="!puedeGuardar()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-icon-button type="button" [disabled]="saving() || galeriaEnOperacion() || editor.pendiente()" (click)="cancelarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" form="proveedor-form-institucional" [disabled]="!puedeGuardar()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar'" [title]="saving() ? 'Guardando…' : 'Guardar'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar'"><mat-icon aria-hidden="true">save</mat-icon></button>
   </mat-dialog-actions>
 }
 </div>

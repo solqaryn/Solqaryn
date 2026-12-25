@@ -86,8 +86,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       if (viewport.width > 600) {
         await page.goto('/categorias');
         await page.getByRole('row').filter({ hasText: categoria.nombre }).getByTitle('Editar', { exact: true }).click();
-        await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
-        await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+        await expect(page.locator('app-alert-dialog')).toHaveCount(0);
         await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       } else await page.goto('/categorias/41/editar');
       const gallery = page.getByRole('region', { name: 'Imágenes de la categoría' });
@@ -152,8 +151,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       if (viewport.width > 600) {
         await page.goto('/productos');
         await page.getByRole('button', { name: 'Editar ' + producto.nombre, exact: true }).click();
-        await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
-        await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+        await expect(page.locator('app-alert-dialog')).toHaveCount(0);
         await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       } else await page.goto('/productos/501/editar');
       const gallery = page.getByRole('region', { name: 'Fotos generales del producto' });
@@ -309,8 +307,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         await table.getByRole('button', { name: 'Editar ' + numero, exact: true }).click();
-        await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Abrir edición',exact:true})).toBeVisible();
-        await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
+        await expect(page.locator('app-alert-dialog')).toHaveCount(0);
         await expect(page.locator('app-alert-dialog')).toHaveCount(0);
         await verificarMiniaturas(dialog, '.col-imagen', 'line');
         if (modulo === 'ventas') await expect.poll(() => state.calculosEdicionVenta).toBe(1);

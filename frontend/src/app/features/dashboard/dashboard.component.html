@@ -18,7 +18,7 @@
     } @else if (errorKpis()) {
       <div class="card dashboard-feedback" role="alert">
         <p>No se pudieron confirmar los indicadores. Consulta nuevamente antes de cambiar su configuración.</p>
-        <button type="button" class="retry-button" (click)="cargarKpis()">Consultar indicadores</button>
+        <button type="button" class="retry-button" (click)="cargarKpis()" mat-icon-button aria-label="Consultar indicadores" title="Consultar indicadores" matTooltip="Consultar indicadores"><mat-icon aria-hidden="true">search</mat-icon></button>
       </div>
     } @else if (kpisResueltos().length === 0) {
       <p class="empty" role="status">No hay indicadores habilitados.</p>
@@ -40,7 +40,7 @@
       <article class="card analytics-card">
         <div class="panel-heading">
           <div><h2>Actividad comercial</h2><p>Ventas y compras recientes de la empresa.</p></div>
-          @if (puedeVerVentas()) { <a routerLink="/ventas">Ver detalle</a> }
+          @if (puedeVerVentas()) { <a routerLink="/ventas" mat-icon-button aria-label="Ver detalle" title="Ver detalle" matTooltip="Ver detalle"><mat-icon aria-hidden="true">visibility</mat-icon></a> }
         </div>
         <div class="chart-legend" aria-hidden="true"><span><i class="venta"></i> Ventas</span>@if (esAdministrador()) { <span><i class="compra"></i> Compras</span> }</div>
         @if (ventasRecientes(r).length === 0 && comprasRecientes(r).length === 0) {
@@ -94,7 +94,7 @@
       } @else if (errorSugerencias()) {
         <div class="dashboard-feedback" role="alert">
           <p>No se pudieron consultar los recordatorios.</p>
-          <button type="button" class="retry-button" (click)="cargarSugerencias()">Consultar recordatorios</button>
+          <button type="button" class="retry-button" (click)="cargarSugerencias()" mat-icon-button aria-label="Consultar recordatorios" title="Consultar recordatorios" matTooltip="Consultar recordatorios"><mat-icon aria-hidden="true">search</mat-icon></button>
         </div>
       } @else if (automatizacion(); as a) {
         @if (a.sugerencias.length === 0) {
@@ -136,6 +136,6 @@
   <section class="card dashboard-feedback" role="alert">
     <h1>Dashboard de empresa</h1>
     <p>{{ errorResumen() ? 'No se pudo confirmar el resumen de la empresa.' : 'No hay un contexto empresarial vigente.' }}</p>
-    <button type="button" class="retry-button" (click)="cargarTodo()">Consultar nuevamente</button>
+    <button type="button" class="retry-button" (click)="cargarTodo()" mat-icon-button aria-label="Consultar nuevamente" title="Consultar nuevamente" matTooltip="Consultar nuevamente"><mat-icon aria-hidden="true">search</mat-icon></button>
   </section>
 }

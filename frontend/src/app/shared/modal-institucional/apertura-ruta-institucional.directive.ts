@@ -1,9 +1,7 @@
 import { Directive, DestroyRef, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { AppAlertService } from '../alerts/app-alert.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from './confirmacion-institucional';
 
 /**
  * Apertura iniciada mediante una acción explícita de alta/edición, no un guard.
@@ -26,7 +24,6 @@ export class AperturaRutaInstitucionalDirective {
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly router = inject(Router);
-  private readonly alerts = inject(AppAlertService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly inicial = this.tenant.contextoVerificado();
 
@@ -43,16 +40,14 @@ export class AperturaRutaInstitucionalDirective {
     const permiso = () => !this.destroyRef.destroyed && !!this.inicial &&
       this.inicial===this.tenant.contextoVerificado() &&
       modulo===this.modulo() && accion===this.accion() && this.permisos.puede(modulo,accion);
-    await ejecutarConfirmacionInstitucional({
-      ocupado:this.pendiente,
-      autoridad:()=>this.tenant.contextoVerificado(),
-      permisoVigente:permiso,
-      datosVigentes:()=>url===this.router.serializeUrl(this.router.createUrlTree(comandos(this.destino()))),
-      solicitar:()=>this.alerts.confirmar(datosConfirmacionInstitucional(accion==='Crear'?'abrirAlta':'editar',
-        accion==='Crear'?'Nuevo registro':'Registro seleccionado',
-        'Se abrirá el formulario de la empresa activa. Aún no se guardará ningún cambio.')),
-      aceptar:respuesta=>respuesta===true,
-      ejecutar:async()=>this.router.navigateByUrl(tree)
-    });
+    const vigente = () => permiso() && url===this.router.serializeUrl(this.router.createUrlTree(comandos(this.destino())));
+    if (!vigente()) return;
+    this.pendiente.set(true);
+    try {
+      await Promise.resolve();
+      if (vigente()) await this.router.navigateByUrl(tree);
+    } finally {
+      this.pendiente.set(false);
+    }
   }
 }

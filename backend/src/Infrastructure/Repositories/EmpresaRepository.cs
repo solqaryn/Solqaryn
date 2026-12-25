@@ -18,7 +18,7 @@ public sealed class EmpresaRepository : IEmpresaRepository
 
     public async Task<List<Empresa>> ListAsync(bool? activa = null, CancellationToken cancellationToken = default)
     {
-        var query = Empresas.AsNoTracking().AsQueryable();
+        var query = Empresas.AsNoTracking().Where(e => !e.Eliminado);
         if (activa.HasValue)
             query = query.Where(e => e.Activa == activa.Value);
 
@@ -29,7 +29,7 @@ public sealed class EmpresaRepository : IEmpresaRepository
     }
 
     public Task<Empresa?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
-        Empresas.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+        Empresas.FirstOrDefaultAsync(e => e.Id == id && !e.Eliminado, cancellationToken);
 
     public async Task AddAsync(Empresa empresa, CancellationToken cancellationToken = default) =>
         await Empresas.AddAsync(empresa, cancellationToken);

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { Almacen } from '../../core/models/almacen.model';
 import { UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
@@ -36,7 +37,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 @Component({
   selector: 'app-venta-form',
   standalone: true,
-  imports: [MatDialogModule,
+  imports: [MatTooltipModule, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatCheckboxModule, ProductoImagenComponent,
@@ -49,7 +50,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 export class VentaFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Ventas');
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.procesandoEscaneo()&&this.isEdit(),()=>JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.procesandoEscaneo()&&this.isEdit(),()=>JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.procesandoEscaneo();
@@ -61,7 +62,7 @@ export class VentaFormComponent implements OnInit {
       void this.router.navigate(['/ventas']); return;
     }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/ventas']));
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/ventas']),()=>this.hayCambios());
   }
   private readonly fb = inject(FormBuilder);
   @ViewChild(CodigoScannerInputComponent) private scannerInput?: CodigoScannerInputComponent;
@@ -103,6 +104,14 @@ export class VentaFormComponent implements OnInit {
     codigoPromocional: [''], costoEnvioId: [null as number | null], envioExonerado: [false],
     motivoExoneracionEnvio: [''], notas: [''], detalles: this.fb.array([])
   });
+
+  private borradorInicial = this.firmaBorrador();
+  private firmaBorrador(): string { return JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]); }
+  hayCambios(): boolean { return this.borradorInicial !== this.firmaBorrador(); }
+  private actualizarEnvioInicial(anterior: number | null): void {
+    const base=JSON.parse(this.borradorInicial) as [{costoEnvioId:number|null},...unknown[]];
+    if(base[0].costoEnvioId===anterior){base[0].costoEnvioId=this.form.controls.costoEnvioId.value;this.borradorInicial=JSON.stringify(base);}
+  }
 
   constructor(
     private ventaService: VentaService,
@@ -163,7 +172,11 @@ export class VentaFormComponent implements OnInit {
         this.costosEnvio.set(activos);
         if (!this.form.value.costoEnvioId) {
           const predeterminado = activos.find((x) => x.esPredeterminado);
-          if (predeterminado) this.form.patchValue({ costoEnvioId: predeterminado.id });
+          if (predeterminado) {
+            const anterior=this.form.controls.costoEnvioId.value;
+            this.form.patchValue({ costoEnvioId: predeterminado.id });
+            this.actualizarEnvioInicial(anterior);
+          }
         }
       },
       error: () => this.errorMessage.set('No se pudieron cargar los costos de envío vigentes.')
@@ -178,7 +191,7 @@ export class VentaFormComponent implements OnInit {
           if (actual !== this.ventaId) this.cambiarBorrador(actual);
         });
       }
-    } else this.agregarDetalle();
+    } else {this.agregarDetalle();this.borradorInicial=this.firmaBorrador();}
 
     this.buscadorCliente.valueChanges.pipe(
       debounceTime(350), distinctUntilChanged(),
@@ -420,6 +433,7 @@ export class VentaFormComponent implements OnInit {
     this.buscadorCliente.reset('', {emitEvent:false});
     this.clienteSeleccionado.set(null);
     this.clienteId = null;
+    this.borradorInicial=this.firmaBorrador();
     if (id === null || !this.editor.valido('Editar')) {
       this.form.disable({emitEvent:false});
       this.errorMessage.set('No se pudo verificar el borrador solicitado.');
@@ -459,6 +473,7 @@ export class VentaFormComponent implements OnInit {
           costoEnvioId: v.costoEnvioId, costoEnvioNombre: v.costoEnvioNombre, costoEnvio: v.costoEnvio,
           envioExonerado: v.envioExonerado, motivoExoneracionEnvio: v.motivoExoneracionEnvio, total: v.total
         });
+        this.borradorInicial=this.firmaBorrador();
         const firma = this.firmaCalculo();
         this.vigenciaCalculo.resolver(this.vigenciaCalculo.iniciar(), firma, firma);
         this.loading.set(false);
@@ -578,6 +593,7 @@ export class VentaFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if(this.isEdit()&&!this.hayCambios())return;
     if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.guardadoIncierto() ||
         this.calculando() || this.detalles.length === 0 || !this.resultado() || !this.vigenciaCalculo.coincide(this.firmaCalculo())) return;
     this.saving.set(true); this.errorGuardado.set(null);

@@ -84,35 +84,31 @@ describe('Acciones institucionales', () => {
     expect(cargar).toHaveBeenCalledTimes(1);
     resultadoModal.next(false);await op;
   });
-  it('rechazar alta o edición no carga el editor ni abre un modal',async()=>{
+  it('alta y edición abren directamente, sin alerta ni doble carga',async()=>{
     const c=control(), cargar=vi.fn(async()=>EditorPrueba);
-    confirmar.mockResolvedValue(false);
-    expect(await c.abrir(cargar,'m','Crear')).toBe(false);
-    expect(await c.abrir(cargar,'m','Editar',1)).toBe(false);
-    expect(cargar).not.toHaveBeenCalled();expect(abrirModal).not.toHaveBeenCalled();
-    expect(confirmar).toHaveBeenCalledTimes(2);expect(c.pendiente()).toBe(false);
-    expect(confirmar.mock.calls[0][0]).toMatchObject({confirmarTexto:'Abrir formulario'});
-    expect(confirmar.mock.calls[1][0]).toMatchObject({confirmarTexto:'Editar'});
+    const alta=c.abrir(cargar,'m','Crear');
+    await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(1));
+    expect(confirmar).not.toHaveBeenCalled();expect(await c.abrir(cargar,'m','Crear')).toBe(false);
+    resultadoModal.next(false);expect(await alta).toBe(false);
+    const edicion=c.abrir(cargar,'m','Editar',1);
+    await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(2));
+    resultadoModal.next(false);expect(await edicion).toBe(false);
+    expect(confirmar).not.toHaveBeenCalled();expect(c.pendiente()).toBe(false);
   });
-  it('no abre tras aceptación tardía de otra empresa o revocación de permiso',async()=>{
+  it('bloquea alta/edición sin permiso ni contexto antes de cargar',async()=>{
     const c=control(), cargar=vi.fn(async()=>EditorPrueba);
-    for(const cambiar of [()=>contexto={empresaId:9},()=>autorizado=false]){
-      let aceptar!:(v:boolean)=>void;
-      confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
-      const op=c.abrir(cargar,'m','Editar',1);cambiar();aceptar(true);
-      expect(await op).toBe(false);expect(cargar).not.toHaveBeenCalled();expect(abrirModal).not.toHaveBeenCalled();
-    }
+    autorizado=false;expect(await c.abrir(cargar,'m','Editar',1)).toBe(false);
+    autorizado=true;contexto=null;expect(await c.abrir(cargar,'m','Crear')).toBe(false);
+    expect(cargar).not.toHaveBeenCalled();expect(abrirModal).not.toHaveBeenCalled();expect(confirmar).not.toHaveBeenCalled();
   });
-  it('mantiene el bloqueo durante el diálogo, la carga diferida y la sesión del editor',async()=>{
-    const c=control();let aceptar!:(v:boolean)=>void;let resolver!:(v:typeof EditorPrueba)=>void;
-    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+  it('mantiene bloqueo durante la carga diferida y la sesión del editor',async()=>{
+    const c=control();let resolver!:(v:typeof EditorPrueba)=>void;
     const cargar=vi.fn(()=>new Promise<typeof EditorPrueba>(r=>resolver=r));
     const op=c.abrir(cargar,'m','Crear');expect(c.pendiente()).toBe(true);
-    expect(await c.abrir(cargar,'m','Crear')).toBe(false);expect(cargar).not.toHaveBeenCalled();
-    aceptar(true);await vi.waitFor(()=>expect(cargar).toHaveBeenCalledTimes(1));
-    expect(await c.abrir(cargar,'m','Crear')).toBe(false);
+    expect(await c.abrir(cargar,'m','Crear')).toBe(false);expect(cargar).toHaveBeenCalledTimes(1);
     resolver(EditorPrueba);await vi.waitFor(()=>expect(abrirModal).toHaveBeenCalledTimes(1));
     expect(c.pendiente()).toBe(true);resultadoModal.next(true);expect(await op).toBe(true);expect(c.pendiente()).toBe(false);
+    expect(confirmar).not.toHaveBeenCalled();
   });
   it('no abre un editor si la empresa cambia durante la carga del componente',async()=>{
     const c=control();let resolver!:(v:typeof EditorPrueba)=>void;
@@ -176,6 +172,11 @@ describe('Descarte de editores institucionales',()=>{
     ]});
   });
   const editor=()=>TestBed.runInInjectionContext(()=>crearEditorInstitucional('Clientes'));
+  it('cierre sin cambios no muestra confirmación ni declara guardado',async()=>{
+    const c=editor();
+    await c.descartar('Editar',()=>true,undefined,()=>false);
+    expect(alerta.confirmar).not.toHaveBeenCalled();expect(cerrar).toHaveBeenCalledExactlyOnceWith(false);
+  });
   it('conserva editor y borrador al rechazar',async()=>{
     const c=editor();alerta.confirmar.mockResolvedValue(false);
     await c.descartar('Editar',()=>true);

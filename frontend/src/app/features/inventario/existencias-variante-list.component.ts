@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, existenciaInventarioValida } from './contexto-listado-inventario';
@@ -23,7 +24,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-existencias-variante-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
+  imports: [MatTooltipModule, ConsultaRegistroDirective, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="existencias-title">
       <header class="header">
@@ -34,13 +35,9 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
         </div>
         <div class="header-actions">
           @if (puedeCrear()) {
-            <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="loading() || apertura.pendiente()">
-              <mat-icon>add</mat-icon> Nueva existencia
-            </button>
+            <button mat-icon-button color="primary" type="button" (click)="nueva()" [disabled]="loading() || apertura.pendiente()" aria-label="Nueva existencia" title="Nueva existencia" matTooltip="Nueva existencia"><mat-icon aria-hidden="true">add</mat-icon></button>
           }
-          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
-            <mat-icon>refresh</mat-icon> Actualizar
-          </button>
+          <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       </header>
       <div class="card app-list-surface">
@@ -55,12 +52,12 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
             <mat-option value="">Todos</mat-option><mat-option value="bajo">Bajo mínimo</mat-option><mat-option value="agotado">Agotado</mat-option>
           </mat-select>
         </mat-form-field>
-        <div class="filter-actions"><button mat-flat-button color="primary" type="submit" [disabled]="loading()">Aplicar</button><button mat-button type="button" (click)="limpiarFiltros()" [disabled]="loading()">Limpiar</button></div>
+        <div class="filter-actions"><button mat-icon-button color="primary" type="submit" [disabled]="loading()" aria-label="Aplicar" title="Aplicar" matTooltip="Aplicar"><mat-icon aria-hidden="true">check</mat-icon></button><button mat-icon-button type="button" (click)="limpiarFiltros()" [disabled]="loading()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button></div>
       </form>
     
       @if (error()) {
         <app-feedback-state type="error" title="No fue posible cargar las existencias" [message]="error()">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
       }
       @if (loading()) {
@@ -72,7 +69,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
           <div class="empty app-list-empty">
             <mat-icon>warehouse</mat-icon><h2>No se encontraron existencias</h2><p>Cambia los filtros o registra una nueva existencia.</p>
             @if (puedeCrear()) {
-              <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="apertura.pendiente()">Crear existencia</button>
+              <button mat-icon-button color="primary" type="button" (click)="nueva()" [disabled]="apertura.pendiente()" aria-label="Crear existencia" title="Crear existencia" matTooltip="Crear existencia"><mat-icon aria-hidden="true">add</mat-icon></button>
             }
           </div>
         }
@@ -97,7 +94,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
                     <td data-label="Acciones" class="row-actions actions">
                       <button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver existencia ' + item.id" [appConsultaRegistro]="{ titulo: 'Existencia: ' + item.productoNombre, campos: { 'Producto': item.productoNombre, 'Variante': item.varianteSku, 'Almacén': item.almacenCodigo + ' · ' + item.almacenNombre, 'Ubicación': item.ubicacionNombre || 'Raíz de almacén', 'Stock físico': item.stockFisico, 'Reservado': item.stockReservado, 'Disponible': item.stockDisponible, 'En tránsito': item.stockTransito, 'Stock mínimo': item.stockMinimo, 'Stock máximo': item.stockMaximo, 'Estado': item.estaAgotada ? 'Agotado' : item.tieneStockBajo ? 'Bajo mínimo' : 'Disponible', 'Fecha de creación': item.fechaCreacion, 'Fecha de actualización': item.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
                       @if (puedeEditar()) {
-                      <button mat-button color="primary" type="button" (click)="editar(item)" [disabled]="apertura.pendiente()"><mat-icon>tune</mat-icon> Configurar</button>
+                      <button mat-icon-button color="primary" type="button" (click)="editar(item)" [disabled]="apertura.pendiente()" aria-label="Configurar" title="Configurar" matTooltip="Configurar"><mat-icon aria-hidden="true">tune</mat-icon></button>
                       <button mat-button type="button" (click)="trazabilidad(item)"><mat-icon>qr_code_2</mat-icon> Trazabilidad</button>
                       }
                     </td>

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -28,7 +29,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-conteos-inventario-list',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
+  imports: [MatTooltipModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="conteos-title">
       <header class="header">
@@ -38,9 +39,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
           <p>Registra conteos físicos y revisa las diferencias de inventario.</p>
         </div>
         @if (puedeCrear) {
-          <button mat-flat-button color="primary" type="button" [disabled]="loading || !!error" (click)="nuevo()">
-            <mat-icon>fact_check</mat-icon>Nuevo conteo
-          </button>
+          <button mat-icon-button color="primary" type="button" [disabled]="loading || !!error" (click)="nuevo()" aria-label="Nuevo conteo" title="Nuevo conteo" matTooltip="Nuevo conteo"><mat-icon aria-hidden="true">fact_check</mat-icon></button>
         }
       </header>
       <div class="card app-list-surface">
@@ -56,20 +55,20 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
     <mat-form-field appearance="outline"><mat-label>Almacén</mat-label><mat-select name="almacen" [(ngModel)]="almacenId" [disabled]="catalogoLoading || !!catalogoError"><mat-option [value]="null">Todos</mat-option>@for (almacen of almacenes; track almacen) {
     <mat-option [value]="almacen.id">{{ almacen.codigo }} · {{ almacen.nombre }}</mat-option>
     }</mat-select></mat-form-field>
-    <div class="filter-actions"><button mat-flat-button color="primary" type="submit">Filtrar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button></div>
+    <div class="filter-actions"><button mat-icon-button color="primary" type="submit" aria-label="Filtrar" title="Filtrar" matTooltip="Filtrar"><mat-icon aria-hidden="true">filter_list</mat-icon></button><button mat-icon-button type="button" (click)="limpiar()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">clear</mat-icon></button></div>
     </form>
     
     @if (catalogoLoading) {
       <app-feedback-state type="loading" title="Cargando catálogo de almacenes"></app-feedback-state>
     } @else if (catalogoError) {
-      <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-button type="button" (click)="cargarAlmacenes()">Reintentar catálogo</button></div>
+      <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-icon-button type="button" (click)="cargarAlmacenes()" aria-label="Reintentar catálogo" title="Reintentar catálogo" matTooltip="Reintentar catálogo"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
     }
     @if (loading) {
       <app-feedback-state type="loading" title="Cargando conteos"></app-feedback-state>
     }
     @if (!loading && error) {
       <app-feedback-state type="error" title="No fue posible cargar los conteos" [message]="error">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
     }
     @if (!loading && !error && items.length === 0) {

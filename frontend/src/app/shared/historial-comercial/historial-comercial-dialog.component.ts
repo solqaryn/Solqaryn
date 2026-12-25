@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -15,7 +16,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
 @Component({
   selector: 'app-historial-comercial-dialog',
   standalone: true,
-  imports: [DecimalPipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, RouterLink],
+  imports: [MatTooltipModule, DecimalPipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, RouterLink],
   template: `
     <h2 mat-dialog-title>Historial comercial</h2>
     <mat-dialog-content>
@@ -32,7 +33,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
         <div class="estado" role="status"><mat-spinner diameter="24"></mat-spinner> Consultando fuentes disponibles…</div>
       } @else if (errorCatalogo()) {
         <p role="alert" class="error">{{ errorCatalogo() }}</p>
-        <button mat-stroked-button type="button" (click)="cargarCatalogo()">Reintentar</button>
+        <button mat-icon-button type="button" (click)="cargarCatalogo()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       } @else if (!fuentes().length) {
         <p class="estado">No tienes acceso a fuentes de historial para este registro.</p>
       } @else {
@@ -44,7 +45,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
           </label>
           <label>Desde <input #inicio type="date" [value]="desde()" (change)="filtrar(inicio.value, hasta())" aria-label="Desde"></label>
           <label>Hasta <input #fin type="date" [value]="hasta()" (change)="filtrar(desde(), fin.value)" aria-label="Hasta"></label>
-          <button mat-button type="button" (click)="filtrar('', '')" [disabled]="!desde() && !hasta()">Limpiar fechas</button>
+          <button mat-icon-button type="button" (click)="filtrar('', '')" [disabled]="!desde() && !hasta()" aria-label="Limpiar fechas" title="Limpiar fechas" matTooltip="Limpiar fechas"><mat-icon aria-hidden="true">clear</mat-icon></button>
         </div>
         <p class="nota">Las fechas corresponden al registro de origen. La consulta se ordena de la más reciente a la más antigua.</p>
         @if (fuente() === 'existencias') { <p class="nota">Existencias muestra el estado actual, no un saldo histórico a la fecha del filtro.</p> }
@@ -53,7 +54,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
             <div class="estado" role="status"><mat-spinner diameter="24"></mat-spinner> Consultando historial…</div>
           } @else if (error()) {
             <p role="alert" class="error">{{ error() }}</p>
-            <button mat-stroked-button type="button" (click)="cargarPagina(pagina())">Reintentar</button>
+            <button mat-icon-button type="button" (click)="cargarPagina(pagina())" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           } @else if (!filas().length) {
             <p class="estado" role="status">No hay registros para esta fuente y el intervalo seleccionado.</p>
           } @else {
@@ -83,9 +84,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
                     }
                   </dl>
                   @if (rutaDocumento(fila); as ruta) {
-                    <a mat-button [routerLink]="ruta" [attr.aria-label]="'Ver documento de origen ' + (fila.referencia || ('#' + fila.id))">
-                      Ver documento <mat-icon aria-hidden="true">open_in_new</mat-icon>
-                    </a>
+                    <a mat-icon-button [routerLink]="ruta" [attr.aria-label]="'Ver documento de origen ' + (fila.referencia || ('#' + fila.id))" title="Ver documento" matTooltip="Ver documento"><mat-icon aria-hidden="true">open_in_new</mat-icon></a>
                   }
                 </li>
               }
@@ -93,13 +92,13 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
           }
         </section>
         <nav class="paginacion" aria-label="Paginación del historial">
-          <button mat-button type="button" [disabled]="pagina() <= 1 || cargando() || !!error()" (click)="cargarPagina(pagina() - 1)">Anterior</button>
+          <button mat-icon-button type="button" [disabled]="pagina() <= 1 || cargando() || !!error()" (click)="cargarPagina(pagina() - 1)" aria-label="Anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
           <span aria-live="polite">Página {{ pagina() }}</span>
-          <button mat-button type="button" [disabled]="!hayMas() || cargando() || !!error()" (click)="cargarPagina(pagina() + 1)">Siguiente</button>
+          <button mat-icon-button type="button" [disabled]="!hayMas() || cargando() || !!error()" (click)="cargarPagina(pagina() + 1)" aria-label="Siguiente" title="Siguiente" matTooltip="Siguiente"><mat-icon aria-hidden="true">chevron_right</mat-icon></button>
         </nav>
       }
     </mat-dialog-content>
-    <mat-dialog-actions align="end"><button mat-button mat-dialog-close type="button">Cerrar historial</button></mat-dialog-actions>
+    <mat-dialog-actions align="end"><button mat-icon-button mat-dialog-close type="button" aria-label="Cerrar historial" title="Cerrar historial" matTooltip="Cerrar historial"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions>
   `,
   styles: [`
     :host{display:block;min-width:0}

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -18,7 +19,7 @@ import { TipoCliente } from '../../core/models/tipo-cliente.model';
 @Component({
   selector: 'app-tipo-cliente-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatFormFieldModule,
     MatInputModule,
@@ -36,8 +37,11 @@ export class TipoClienteFormComponent implements OnInit {
   readonly loading = signal(false);
   readonly detalleFallido = signal(false);
   readonly predeterminadoProtegido = signal(false);
+  private borradorInicial: string | null = null;
+  private firmaBorrador(): string { return JSON.stringify(this.form.getRawValue()); }
+  hayCambios(): boolean { return this.borradorInicial === null || this.borradorInicial !== this.firmaBorrador(); }
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.tipoId,this.form.getRawValue()]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&this.isEdit(),()=>JSON.stringify([this.tipoId,this.form.getRawValue()]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving();
@@ -47,7 +51,7 @@ export class TipoClienteFormComponent implements OnInit {
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/tipo-clientes']); return; }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/tipo-clientes']));
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/tipo-clientes']), () => this.hayCambios());
   }
 
   readonly isEdit = signal(false);
@@ -118,6 +122,7 @@ export class TipoClienteFormComponent implements OnInit {
           return;
         }
         this.form.patchValue({ ...registro, descripcion: registro.descripcion ?? '' });
+        this.borradorInicial=this.firmaBorrador();
         this.esSistema.set(registro.esSistema);
         this.codigo.set(registro.codigo);
         this.predeterminadoProtegido.set(registro.esPredeterminado);
@@ -130,9 +135,11 @@ export class TipoClienteFormComponent implements OnInit {
       },
       error: fail
     });
+    this.borradorInicial=this.firmaBorrador();
   }
 
   async submit(): Promise<void> {
+    if(!this.hayCambios()) return;
     if (this.form.invalid || this.form.disabled || this.loading() || this.saving()) return;
 
     this.saving.set(true);

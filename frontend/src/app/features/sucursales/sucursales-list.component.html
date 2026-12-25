@@ -4,9 +4,7 @@
     <p class="page-subtitle">Administra los puntos operativos con su empresa propietaria visible y trazable.</p>
   </div>
   @if (puedeCrear()) {
-    <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-flat-button color="primary">
-      <mat-icon>add_business</mat-icon> Nueva sucursal
-    </button>
+    <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-icon-button color="primary" aria-label="Nueva sucursal" title="Nueva sucursal" matTooltip="Nueva sucursal"><mat-icon aria-hidden="true">add_business</mat-icon></button>
   }
 </div>
 
@@ -47,13 +45,11 @@
     </mat-form-field>
     @if (empresasError()) {
       <app-feedback-state type="error" title="No fue posible cargar el filtro de empresas" [message]="empresasError() || ''">
-        <button mat-stroked-button type="button" (click)="cargarEmpresas()"><mat-icon>refresh</mat-icon> Reintentar empresas</button>
+        <button mat-icon-button type="button" (click)="cargarEmpresas()" aria-label="Reintentar empresas" title="Reintentar empresas" matTooltip="Reintentar empresas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </app-feedback-state>
     }
 
-    <button mat-stroked-button type="button" (click)="limpiarFiltros()">
-      <mat-icon>filter_alt_off</mat-icon> Limpiar
-    </button>
+    <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   @if (loading()) {
@@ -68,9 +64,7 @@
         <strong>No fue posible cargar las sucursales</strong>
         <p>{{ errorMessage() }}</p>
       </div>
-      <button mat-stroked-button type="button" (click)="cargar()">
-        <mat-icon>refresh</mat-icon> Reintentar
-      </button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   } @else {
     <div class="results-summary" aria-live="polite">

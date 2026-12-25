@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -21,7 +22,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-recepciones-compra-shell',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
+  imports: [MatTooltipModule, CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page-shell" aria-labelledby="recepciones-title">
       <header class="page-header">
@@ -31,7 +32,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           <p>Registra y consulta entregas de proveedores. Las existencias se actualizan al confirmar la recepción.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button type="button" (click)="nuevaRecepcion()" [disabled]="apertura.pendiente()"><mat-icon>add_box</mat-icon> Nueva recepción</button>
+          <button mat-icon-button type="button" (click)="nuevaRecepcion()" [disabled]="apertura.pendiente()" aria-label="Nueva recepción" title="Nueva recepción" matTooltip="Nueva recepción"><mat-icon aria-hidden="true">add_box</mat-icon></button>
         }
       </header>
 
@@ -60,8 +61,8 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
             <input matInput type="date" [(ngModel)]="hasta" name="hasta">
           </mat-form-field>
           <div class="filter-actions">
-            <button mat-flat-button type="submit"><mat-icon>search</mat-icon> Filtrar</button>
-            <button mat-button type="button" (click)="limpiarFiltros()">Limpiar</button>
+            <button mat-icon-button type="submit" aria-label="Filtrar" title="Filtrar" matTooltip="Filtrar"><mat-icon aria-hidden="true">search</mat-icon></button>
+            <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
           </div>
         </form>
 
@@ -69,7 +70,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           <app-feedback-state type="loading" title="Cargando recepciones de compra"></app-feedback-state>
         } @else if (error()) {
           <app-feedback-state type="error" title="No fue posible cargar las recepciones de compra" [message]="error()">
-            <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
+            <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </app-feedback-state>
         } @else if (recepciones().length === 0) {
           <div class="state-panel app-list-empty" role="status"><mat-icon aria-hidden="true">move_to_inbox</mat-icon><strong>No se encontraron recepciones</strong><p>Cambia los filtros para ampliar la búsqueda.</p></div>
@@ -89,7 +90,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
                     <td class="numeric app-col-number">{{ item.cantidadDanadaTotal }}</td>
                     <td class="numeric app-col-number">{{ item.cantidadFaltanteTotal }}</td>
                     <td class="numeric app-col-number">{{ item.cantidadSobranteTotal }}</td>
-                    <td class="actions"><button mat-stroked-button type="button" (click)="verDetalle(item.id)"><mat-icon>visibility</mat-icon> Ver</button></td>
+                    <td class="actions"><button mat-icon-button type="button" (click)="verDetalle(item.id)" aria-label="Ver" title="Ver" matTooltip="Ver"><mat-icon aria-hidden="true">visibility</mat-icon></button></td>
                   </tr>
                 }
               </tbody>

@@ -16,7 +16,7 @@
 } @else if (errorConsulta()) {
   <div class="empty" role="alert">
     <p>No se pudo confirmar el detalle del usuario.</p>
-    <button mat-stroked-button type="button" (click)="reintentar()">Reintentar consulta</button>
+    <button mat-icon-button type="button" (click)="reintentar()" aria-label="Reintentar consulta" title="Reintentar consulta" matTooltip="Reintentar consulta"><mat-icon aria-hidden="true">refresh</mat-icon></button>
   </div>
 } @else if (usuario(); as u) {
   <div class="card detail-card">
@@ -46,11 +46,11 @@
 
     @if (!editor.ref) {
 <div class="form-actions">
-      <a [routerLink]="['/usuarios']" mat-button>Volver al listado</a>
+      <a [routerLink]="['/usuarios']" mat-icon-button aria-label="Volver al listado" title="Volver al listado" matTooltip="Volver al listado"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
     </div>
 }
   </div>
 }
 </div>
-@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" mat-dialog-close>Cerrar</button></mat-dialog-actions> }
+@if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" mat-dialog-close aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions> }
 </div>

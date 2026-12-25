@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,7 +23,7 @@ import type { ReservaInventarioDetalleInput } from '../../core/models/reserva-in
 @Component({
   selector: 'app-reserva-inventario-form',
   standalone: true,
-  imports: [MatDialogModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, MatDialogModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="reserva-form-title">{{ editando ? 'Editar reserva' : 'Nueva reserva' }}</h2> }
@@ -35,7 +36,7 @@ import type { ReservaInventarioDetalleInput } from '../../core/models/reserva-in
       @if (error) {
         <div class="error" role="alert">{{ error }}</div>
         @if (!loading && !guardando && !guardadoFinalizado && (!catalogosValidos || !registroListo || faltanExistencias)) {
-          <button mat-stroked-button type="button" (click)="recargar()">Recargar datos de reserva</button>
+          <button mat-icon-button type="button" (click)="recargar()" aria-label="Recargar datos de reserva" title="Recargar datos de reserva" matTooltip="Recargar datos de reserva"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         }
       }
       @if (!loading) {
@@ -45,7 +46,7 @@ import type { ReservaInventarioDetalleInput } from '../../core/models/reserva-in
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Fecha de expiración</mat-label><input matInput type="datetime-local" [min]="fechaExpiracionMinima" formControlName="fechaExpiracion" /><mat-hint>Debe ser futura.</mat-hint></mat-form-field>
           </section>
           <section class="card" formArrayName="detalles">
-            <div class="section-title"><div><h2>Detalle físico</h2><p>La existencia seleccionada define variante, almacén y ubicación sin pedir IDs manuales.</p></div><button mat-stroked-button type="button" (click)="agregarDetalle()"><mat-icon>add</mat-icon>Agregar línea</button></div>
+            <div class="section-title"><div><h2>Detalle físico</h2><p>La existencia seleccionada define variante, almacén y ubicación sin pedir IDs manuales.</p></div><button mat-icon-button type="button" (click)="agregarDetalle()" aria-label="Agregar línea" title="Agregar línea" matTooltip="Agregar línea"><mat-icon aria-hidden="true">add</mat-icon></button></div>
             @for (grupo of detalles.controls; track grupo; let i = $index) {
               <div class="line" [formGroupName]="i">
                 <mat-form-field appearance="outline" subscriptSizing="dynamic" class="physical-select">
@@ -68,17 +69,13 @@ import type { ReservaInventarioDetalleInput } from '../../core/models/reserva-in
             </div>
           }
         </section>
-        @if (!editor.ref) { <footer><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || guardando || !registroListo || !catalogosValidos || !hayExistenciasReservables">@if (guardando) {
-        <mat-spinner diameter="20"></mat-spinner>
-        }@if (!guardando) {
-        <span>Guardar reserva</span>
-      }</button></footer> }
+        @if (!editor.ref) { <footer><button mat-icon-button type="button" (click)="volver()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || guardando || !registroListo || !catalogosValidos || !hayExistenciasReservables" aria-label="Guardar reserva" title="Guardar reserva" matTooltip="Guardar reserva">@if (guardando) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button></footer> }
     </form>
     }
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="guardando || editor.pendiente()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="reserva-form-title-form" [disabled]="guardando || loading || !registroListo || !catalogosValidos || form.invalid || !hayExistenciasReservables">Guardar reserva</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="volver()" [disabled]="guardando || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" form="reserva-form-title-form" [disabled]="guardando || loading || !registroListo || !catalogosValidos || form.invalid || !hayExistenciasReservables" aria-label="Guardar reserva" title="Guardar reserva" matTooltip="Guardar reserva"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -98,6 +95,8 @@ export class ReservaInventarioFormComponent implements OnInit {
   error = '';
   readonly fechaExpiracionMinima = this.toLocalInput(new Date().toISOString()) ?? '';
   private id = 0;
+  private borradorInicial = '';
+  hayCambios(): boolean { return this.borradorInicial !== JSON.stringify(this.form.getRawValue()); }
 
   constructor(
     private readonly fb: FormBuilder,
@@ -108,6 +107,7 @@ export class ReservaInventarioFormComponent implements OnInit {
   ) {
     this.form = this.fb.group({ ventaId: [null as number | null, [Validators.min(1)]], fechaExpiracion: [null as string | null], detalles: this.fb.array<FormGroup>([]) });
     this.agregarDetalle();
+    this.borradorInicial = JSON.stringify(this.form.getRawValue());
   }
 
   get detalles(): FormArray<FormGroup> { return this.form.controls['detalles'] as FormArray<FormGroup>; }
@@ -195,12 +195,14 @@ export class ReservaInventarioFormComponent implements OnInit {
         if (!this.detalles.length) this.agregarDetalle();
         if (this.detalles.controls.some(x => !x.get('existenciaVarianteId')?.value)) this.error = 'Una o más existencias de la reserva ya no están disponibles en el catálogo operativo.';
         this.form.patchValue({ ventaId: r.data.ventaId ?? null, fechaExpiracion: this.toLocalInput(r.data.fechaExpiracion) });
+        this.borradorInicial = JSON.stringify(this.form.getRawValue());
       },
       error: () => this.error = 'No se pudo cargar la reserva.'
     });
   }
 
   async guardar(): Promise<void> {
+    if(this.editando&&!this.hayCambios())return;
     const accion = this.editando ? 'Editar' : 'Crear';
     if (this.guardando || this.guardadoFinalizado || this.loading || !this.catalogosValidos || !this.registroListo || !this.editor.valido(accion)) return;
     if (this.form.invalid || this.detalles.length === 0) { this.form.markAllAsTouched(); return; }
@@ -273,7 +275,7 @@ export class ReservaInventarioFormComponent implements OnInit {
   }
 
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.guardando&&!this.guardadoFinalizado&&this.editando,()=>JSON.stringify([this.id,this.form.getRawValue()]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.guardando&&!this.guardadoFinalizado&&this.editando,()=>JSON.stringify([this.id,this.form.getRawValue()]),()=>this.hayCambios());
   }
 
   async volver(): Promise<void> {
@@ -281,7 +283,7 @@ export class ReservaInventarioFormComponent implements OnInit {
     const borrador = JSON.stringify(this.form.getRawValue()), id = this.id;
     await this.editor.descartar(this.editando ? 'Editar' : 'Crear',
       () => !this.guardando && id === this.id && borrador === JSON.stringify(this.form.getRawValue()),
-      () => this.router.navigate(['/inventario/reservas']));
+      () => this.router.navigate(['/inventario/reservas']),()=>this.hayCambios());
   }
 
   private invalidarGuardado(): void {
@@ -305,6 +307,7 @@ export class ReservaInventarioFormComponent implements OnInit {
     this.detalles.clear();
     this.form.reset({ ventaId: null, fechaExpiracion: null });
     this.agregarDetalle();
+    this.borradorInicial = JSON.stringify(this.form.getRawValue());
     catalogoPaginadoInventario(page => this.existenciaService.getPaged({ page, pageSize: 200, sortBy: 'productoNombre', sortDirection: 'asc' }).pipe(throwIfEmpty(() => new Error('Catálogo sin respuesta.'))), 200, () => this.editor.valido(this.editando ? 'Editar' : 'Crear'))
       .pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => {
         if (!this.catalogosValidos) {

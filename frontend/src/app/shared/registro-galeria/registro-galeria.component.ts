@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { GaleriaLecturaComponent } from '../../shared/galeria-lectura/galeria-lectura.component';
 import { MatButtonModule } from '@angular/material/button';
@@ -44,7 +45,7 @@ export function estadoRegistroValido(res: ApiResponse<RegistroGaleria>): boolean
 @Component({
   selector: 'app-registro-galeria',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, GaleriaLecturaComponent],
+  imports: [MatTooltipModule, MatButtonModule, MatIconModule, GaleriaLecturaComponent],
   templateUrl: './registro-galeria.component.html',
   styleUrl: './registro-galeria.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

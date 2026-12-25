@@ -1,4 +1,5 @@
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -26,7 +27,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 @Component({
   selector: 'app-costos-envio',
   standalone: true,
-  imports: [MatSlideToggleModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
+  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatTableModule, MatDialogModule],
   templateUrl: './costos-envio.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -217,37 +218,28 @@ export class CostosEnvioComponent {
         this.error.set(err.status === 404 ? 'La gestión empresarial de tarifas todavía no está disponible en el servidor.' : err.error?.message ?? 'No se pudieron cargar las tarifas.'); this.loading.set(false); }
     });
   }
+  private borradorInicial: string | null = null;
+  hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue());}
   async nuevo(): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
     if (!this.ready() || this.saving() || this.modalRef || !this.vigente(empresa)) return;
     const origen = this.documento.activeElement;
-    this.saving.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir formulario de alta',
-      mensaje: '¿Crear una tarifa de envío?', detalle: 'Todavía no se guardará ninguna tarifa.',
-      confirmarTexto: 'Abrir formulario', cancelarTexto: 'Volver' }).catch(() => false);
-    if (!this.vigente(empresa)) return;
-    this.saving.set(false);
-    if (aceptado !== true || !this.ready() || this.modalRef) return;
-    this.reiniciarEditor(); this.editor.set(true);
+    if (!this.vigente(empresa) || !this.ready() || this.modalRef) return;
+    this.reiniciarEditor(); this.borradorInicial=JSON.stringify(this.form.getRawValue()); this.editor.set(true);
     this.abrirModal('editor', this.editorModal, 'l', 'Nuevo costo de envío', origen instanceof HTMLElement ? origen : undefined);
   }
   async editar(item: CostoEnvio): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
     if (!this.ready() || this.saving() || this.modalRef || !this.vigente(empresa) || !this.items().includes(item)) return;
     const origen = this.documento.activeElement;
-    this.saving.set(true);
-    const aceptado = await this.alerts.confirmar({ titulo: 'Abrir edición',
-      mensaje: '¿Editar esta tarifa de envío?', detalle: 'Todavía no se guardará ningún cambio.',
-      confirmarTexto: 'Editar', cancelarTexto: 'Volver' }).catch(() => false);
-    if (!this.vigente(empresa)) return;
-    this.saving.set(false);
-    if (aceptado !== true || !this.ready() || this.modalRef || !this.items().includes(item)) return;
+    if (!this.vigente(empresa) || !this.ready() || this.modalRef || !this.items().includes(item)) return;
     this.reiniciarEditor();
     this.editandoId.set(item.id);
     this.form.reset({ nombre: item.nombre, descripcion: item.descripcion ?? '', departamento: item.departamento ?? '',
       ciudad: item.ciudad ?? '', zona: item.zona ?? '', modalidad: item.modalidad ?? '', monto: item.monto,
       vigenteDesde: this.fechaInput(item.vigenteDesde), vigenteHasta: this.fechaInput(item.vigenteHasta),
       prioridad: item.prioridad, esPredeterminado: item.esPredeterminado, activo: item.activo });
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());
     this.editor.set(true);
     this.abrirModal('editor', this.editorModal, 'l', 'Editar costo de envío', origen instanceof HTMLElement ? origen : undefined);
   }
@@ -255,6 +247,7 @@ export class CostosEnvioComponent {
     const empresa = this.tenant.contextoVerificado(), ref = this.modalRef;
     if (this.modalTipo !== 'editor' || this.saving() || !this.vigente(empresa) || !ref) return;
     const id = this.editandoId(), datos = JSON.stringify(this.form.getRawValue());
+    if(!this.hayCambios()&&!this.editorIncierto()){ref.close();return;}
     this.saving.set(true);
     const aceptado = await this.alerts.confirmar({ titulo: 'Descartar cambios',
       mensaje: '¿Cerrar el formulario de la tarifa?', detalle: 'Solo se descartarán los cambios sin guardar.',
@@ -294,6 +287,7 @@ export class CostosEnvioComponent {
       monto: numero('monto'), prioridad: numero('prioridad'), vigenteDesde: texto('vigenteDesde'),
       vigenteHasta: texto('vigenteHasta'), esPredeterminado: predeterminado.checked, activo: activoMarcado()
     }, { emitEvent: false });
+    if(!this.hayCambios())return;
     if (this.form.invalid) {
       this.form.markAllAsTouched(); this.editorError.set('Revisa los campos de la tarifa.'); return;
     }

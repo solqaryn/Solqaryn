@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -30,7 +31,7 @@ type PadreFiltro = 'todos' | 'raiz' | number;
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ubicaciones-almacen-list',
   standalone: true,
-  imports: [RegistroGaleriaComponent, ConsultaRegistroDirective,
+  imports: [MatTooltipModule, RegistroGaleriaComponent, ConsultaRegistroDirective,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,

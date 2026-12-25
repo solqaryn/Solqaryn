@@ -104,7 +104,7 @@ export class PlataformaComponent implements OnInit {
   revisionEmpresas:{id:number;nombre:string}[]=[];
   private revisionPermisos=new Set<string>();
   empresaRevisionId=0;motivoRevision='';
-  empresaPlanId=0;planAsignarId=0;
+  empresaPlanId=0;planAsignarId=0;planActualId=0;planActualNombre='';suscripcionActualId:number|null=null;
   empresaAdminId=0;adminForm={nombreUsuario:'',nombreCompleto:'',password:''};
   rolForm={id:0,nombre:'',descripcion:''};
   usuarioForm={id:0,nombreUsuario:'',nombreCompleto:'',password:'',rolId:0};
@@ -168,17 +168,36 @@ export class PlataformaComponent implements OnInit {
     }
     if(this.vigente(gen)&&this.seccionRef===ref)ref.close(false);
   }
+  private operacionInicial: string | null = null;
+  private usuarioInicial: string | null = null;
+  private firmaOperacion(): string {
+    return JSON.stringify([
+      { ...this.rolForm, nombre:this.rolForm.nombre.trim(), descripcion:this.rolForm.descripcion.trim() },
+      this.matriz,
+      { ...this.planForm, codigo:this.planForm.codigo.trim(), nombre:this.planForm.nombre.trim(), modulos:[...this.planForm.modulos].sort() },
+      this.empresaPlanId,this.planAsignarId,this.empresaAdminId,
+      {nombreUsuario:this.adminForm.nombreUsuario.trim(),nombreCompleto:this.adminForm.nombreCompleto.trim(),tienePassword:!!this.adminForm.password}
+    ]);
+  }
+  private firmaUsuario(): string {
+    const u=this.usuarioForm;
+    return JSON.stringify([{id:u.id,nombreUsuario:u.nombreUsuario.trim(),nombreCompleto:u.nombreCompleto.trim(),rolId:u.rolId,tienePassword:!!u.password},
+      this.conversionUsuarioId,this.conversionEmpresaId,this.conversionMotivo.trim()]);
+  }
+  operacionModificada():boolean{return this.operacionInicial!==null&&this.operacionInicial!==this.firmaOperacion();}
+  usuarioModificado():boolean{return this.usuarioInicial!==null&&this.usuarioInicial!==this.firmaUsuario();}
   private abrirOperacion(template:TemplateRef<unknown>|undefined,titulo:string,tamano:'m'|'l'|'xl',modulo:string,accion:string):MatDialogRef<unknown>|undefined{
     if(!template||this.operacionRef||this.usuarioModalRef||!this.seccionRef||!this.puede(modulo,accion))return;
-    const ref=this.dialog.open(template,modalInstitucional(tamano,{ariaLabel:titulo}));this.operacionRef=ref;this.operacionGen.set(this.auth.generacionSesion());this.operacionAutoridad.set({modulo,accion});
-    ref.afterClosed().subscribe(()=>{if(this.operacionRef!==ref)return;this.operacionRef=undefined;this.operacionGen.set(null);this.operacionAutoridad.set(null);this.rolDetalle=null;this.rolForm={id:0,nombre:'',descripcion:''};this.matriz=null;this.rolMatrizId=0;this.planDetalle=null;this.planForm={id:0,codigo:'',nombre:'',activo:true,modulos:[]};this.empresaPlanId=0;this.planAsignarId=0;this.empresaAdminId=0;this.adminForm={nombreUsuario:'',nombreCompleto:'',password:''};});
+    const ref=this.dialog.open(template,modalInstitucional(tamano,{ariaLabel:titulo}));this.operacionRef=ref;this.operacionInicial=this.firmaOperacion();this.operacionGen.set(this.auth.generacionSesion());this.operacionAutoridad.set({modulo,accion});
+    ref.afterClosed().subscribe(()=>{if(this.operacionRef!==ref)return;this.operacionRef=undefined;this.operacionInicial=null;this.operacionGen.set(null);this.operacionAutoridad.set(null);this.rolDetalle=null;this.rolForm={id:0,nombre:'',descripcion:''};this.matriz=null;this.rolMatrizId=0;this.planDetalle=null;this.planForm={id:0,codigo:'',nombre:'',activo:true,modulos:[]};this.empresaPlanId=0;this.planAsignarId=0;this.planActualId=0;this.planActualNombre='';this.suscripcionActualId=null;this.empresaAdminId=0;this.adminForm={nombreUsuario:'',nombreCompleto:'',password:''};});
     return ref;
   }
   cerrarConsultaOperacion():void{this.operacionRef?.close(false);}
-  capacidadesEmpresas(){return {ver:this.puede('ConfiguracionPlataforma','Ver'),crear:this.puede('ConfiguracionPlataforma','Crear'),editar:this.puede('ConfiguracionPlataforma','Editar'),activar:this.puede('ConfiguracionPlataforma','Activar'),desactivar:this.puede('ConfiguracionPlataforma','Desactivar')};}
+  capacidadesEmpresas(){return {ver:this.puede('ConfiguracionPlataforma','Ver'),crear:this.puede('ConfiguracionPlataforma','Crear'),editar:this.puede('ConfiguracionPlataforma','Editar'),activar:this.puede('ConfiguracionPlataforma','Activar'),desactivar:this.puede('ConfiguracionPlataforma','Desactivar'),eliminar:this.puede('ConfiguracionPlataforma','EliminarLogico')};}
   gestionarEmpresas():void{if(this.ocupado()||this.operacionRef||!this.puede('ConfiguracionPlataforma','Ver'))return;const ref=this.abrirOperacion(this.empresasGestionModal,'Gestionar empresas','xl','ConfiguracionPlataforma','Ver');ref?.afterClosed().subscribe(()=>{if(this.auth.sesionPlataforma())void this.recargar();});}
   async cancelarOperacionEditor(titulo:string):Promise<void>{
     const ref=this.operacionRef,gen=this.auth.generacionSesion();if(!ref||this.ocupado())return;
+    if(!this.operacionModificada()){if(this.vigente(gen)&&this.operacionRef===ref)ref.close(false);return;}
     const previo=JSON.stringify([this.rolForm,this.matriz,this.planForm,this.empresaPlanId,this.planAsignarId,this.empresaAdminId,this.adminForm]);this.ocupado.set(true);
     try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('cancelar',titulo,'Se descartarán los datos no guardados.'))&&this.vigente(gen)&&this.operacionRef===ref&&previo===JSON.stringify([this.rolForm,this.matriz,this.planForm,this.empresaPlanId,this.planAsignarId,this.empresaAdminId,this.adminForm]))ref.close(false);}finally{this.ocupado.set(false);}
   }
@@ -241,20 +260,20 @@ export class PlataformaComponent implements OnInit {
   }
   async nuevoRol():Promise<void>{
     if(!this.puede('RolesPlataforma','Crear')||this.ocupado()||this.operacionRef||this.requiereRecarga())return;
-    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('abrirAlta','Rol global','Se abrirá el formulario sin crear un rol todavía.'))&&this.vigente(gen)&&this.puede('RolesPlataforma','Crear')){
+    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(this.vigente(gen)&&this.puede('RolesPlataforma','Crear')){
       this.rolForm={id:0,nombre:'',descripcion:''};this.abrirOperacion(this.rolGlobalModal,'Nuevo rol de plataforma','l','RolesPlataforma','Crear');
     }}finally{this.ocupado.set(false);}
   }
   verRol(r:Rol):void{if(!this.puede('RolesPlataforma','Ver')||this.operacionRef)return;this.rolDetalle=r;this.abrirOperacion(this.rolDetalleModal,'Detalle de rol global','m','RolesPlataforma','Ver');}
   async editarRol(r:Rol):Promise<void>{
     if(r.esSistema||r.esAdministrador||!this.puede('RolesPlataforma','Editar')||this.ocupado()||this.operacionRef||this.requiereRecarga())return;
-    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('editar','Rol global','Se abrirá el formulario, sin modificar datos todavía.'))&&this.vigente(gen)&&this.puede('RolesPlataforma','Editar')){
+    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(this.vigente(gen)&&this.puede('RolesPlataforma','Editar')){
       this.rolForm={id:r.id,nombre:r.nombre,descripcion:r.descripcion??''};this.abrirOperacion(this.rolGlobalModal,'Editar rol de plataforma','l','RolesPlataforma','Editar');
     }}finally{this.ocupado.set(false);}
   }
   async cancelarRol():Promise<void>{await this.cancelarOperacionEditor('Rol global');}
   guardarRol():void{
-    const v={...this.rolForm},ref=this.operacionRef;if(!ref||v.nombre.trim().length<3||v.nombre.length>80||v.descripcion.length>300)return;
+    const v={...this.rolForm},ref=this.operacionRef;if(!ref||!this.operacionModificada()||v.nombre.trim().length<3||v.nombre.length>80||v.descripcion.length>300)return;
     void this.mutar('RolesPlataforma',v.id?'Editar':'Crear',v.id?'guardar':'crear','Rol global','Se guardará el rol global. No se concederán permisos automáticamente.',
       ()=>v.id?this.rolesSvc.editarPlataforma(v.id,{nombre:v.nombre,descripcion:v.descripcion}):this.rolesSvc.crearPlataforma({nombre:v.nombre,descripcion:v.descripcion,esAdministrador:false}),
       ()=>ref.close(true),()=>this.operacionRef===ref&&JSON.stringify(v)===JSON.stringify(this.rolForm));
@@ -271,7 +290,7 @@ export class PlataformaComponent implements OnInit {
     finally{this.ocupado.set(false);}
   }
   guardarMatriz():void{
-    if(!this.matriz||this.matriz.protegida||!this.rolMatrizId||!this.operacionRef)return;
+    if(!this.matriz||this.matriz.protegida||!this.rolMatrizId||!this.operacionRef||!this.operacionModificada())return;
     const id=this.rolMatrizId,m=structuredClone(this.matriz),ref=this.operacionRef,comprobar=()=>this.operacionRef===ref&&this.rolMatrizId===id&&JSON.stringify(this.matriz)===JSON.stringify(m);
     void this.mutar('RolesPlataforma','Administrar','guardar','Permisos globales','Solo se asignarán los permisos explícitamente seleccionados y autorizados.',()=>this.permisosSvc.guardarMatrizPlataforma(id,m),()=>ref.close(true),comprobar);
   }
@@ -287,10 +306,10 @@ export class PlataformaComponent implements OnInit {
   private abrirModalUsuario(template:TemplateRef<unknown>|undefined,modo:'Crear'|'Editar'|'Ver'|'Conversion',titulo:string):void{
     if(!template||this.usuarioModalRef||!this.auth.sesionPlataforma())return;
     const ref=this.dialog.open(template,modalInstitucional(modo==='Ver'?'m':'l',{ariaLabel:titulo}));
-    this.usuarioModalRef=ref;this.usuarioModalGen.set(this.auth.generacionSesion());this.usuarioModalModo.set(modo);
+    this.usuarioModalRef=ref;this.usuarioInicial=this.firmaUsuario();this.usuarioModalGen.set(this.auth.generacionSesion());this.usuarioModalModo.set(modo);
     ref.afterClosed().subscribe(()=>{
       if(this.usuarioModalRef!==ref)return;
-      this.usuarioModalRef=undefined;this.usuarioModalModo.set(null);this.usuarioModalGen.set(null);
+      this.usuarioModalRef=undefined;this.usuarioInicial=null;this.usuarioModalModo.set(null);this.usuarioModalGen.set(null);
       this.usuarioForm={id:0,nombreUsuario:'',nombreCompleto:'',password:'',rolId:0};
       this.usuarioDetalle=null;this.conversionUsuarioId=0;this.conversionEmpresaId=0;this.conversionMotivo='';
     });
@@ -299,7 +318,7 @@ export class PlataformaComponent implements OnInit {
     if(this.usuarioModalRef||this.ocupado()||this.requiereRecarga()||!this.puede('UsuariosPlataforma','Crear')||!this.puede('UsuariosPlataforma','AsignarRol'))return;
     const gen=this.auth.generacionSesion();this.ocupado.set(true);
     try{
-      if(!await this.alerts.confirmar(datosConfirmacionInstitucional('abrirAlta','Usuario global','Se abrirá el formulario sin crear todavía ninguna cuenta.'))||!this.vigente(gen)||!this.puede('UsuariosPlataforma','Crear')||!this.puede('UsuariosPlataforma','AsignarRol'))return;
+      if(!this.vigente(gen)||!this.puede('UsuariosPlataforma','Crear')||!this.puede('UsuariosPlataforma','AsignarRol'))return;
       this.usuarioForm={id:0,nombreUsuario:'',nombreCompleto:'',password:'',rolId:0};
       this.abrirModalUsuario(this.usuarioGlobalModal,'Crear','Nuevo usuario de plataforma');
     }finally{this.ocupado.set(false);}
@@ -312,7 +331,7 @@ export class PlataformaComponent implements OnInit {
     if(this.esMaestro(u)||!this.puede('UsuariosPlataforma','Editar')||this.ocupado()||this.usuarioModalRef||this.requiereRecarga())return;
     const gen=this.auth.generacionSesion();this.ocupado.set(true);
     try{
-      if(!await this.alerts.confirmar(datosConfirmacionInstitucional('editar','Usuario global','Se abrirá el formulario sin modificar la identidad.'))||!this.vigente(gen)||!this.puede('UsuariosPlataforma','Editar')||!this.usuarios.some(x=>x.id===u.id&&!this.esMaestro(x)))return;
+      if(!this.vigente(gen)||!this.puede('UsuariosPlataforma','Editar')||!this.usuarios.some(x=>x.id===u.id&&!this.esMaestro(x)))return;
       this.usuarioDetalle=u;this.usuarioForm={id:u.id,nombreUsuario:u.nombreUsuario,nombreCompleto:u.nombreCompleto,rolId:u.rolId??0,password:''};
       this.abrirModalUsuario(this.usuarioGlobalModal,'Editar','Editar usuario de plataforma');
     }finally{this.ocupado.set(false);}
@@ -321,6 +340,7 @@ export class PlataformaComponent implements OnInit {
   async cancelarUsuario():Promise<void>{
     if(!this.usuarioModalRef||this.ocupado())return;
     const ref=this.usuarioModalRef,gen=this.auth.generacionSesion(),modo=this.usuarioModalModo();
+    if(!this.usuarioModificado()){if(this.vigente(gen)&&this.usuarioModalRef===ref)ref.close(false);return;}
     const previo=JSON.stringify([this.usuarioForm,this.conversionUsuarioId,this.conversionEmpresaId,this.conversionMotivo]);
     this.ocupado.set(true);
     try{
@@ -340,7 +360,7 @@ export class PlataformaComponent implements OnInit {
     return !v.password||(this.puede('UsuariosPlataforma','RestablecerContrasena')&&passwordValida(v.password));
   }
   guardarUsuario():void{
-    if(!this.usuarioFormValido())return;
+    if(!this.usuarioFormValido()||!this.usuarioModificado())return;
     const v={...this.usuarioForm},ref=this.usuarioModalRef;
     void this.mutar('UsuariosPlataforma',v.id?'Editar':'Crear',v.id?'guardar':'crear','Usuario global','El rol se asignará explícitamente y no se añadirá ninguna empresa.',
       ()=>v.id?this.usuariosSvc.editarPlataforma(v.id,{nombreUsuario:v.nombreUsuario,nombreCompleto:v.nombreCompleto,rol:'',rolId:v.rolId,nuevaPassword:v.password||undefined}):
@@ -352,7 +372,7 @@ export class PlataformaComponent implements OnInit {
   async prepararConversion(u:Usuario):Promise<void>{
     if(this.esMaestro(u)||!this.puede('UsuariosPlataforma','AsignarRol')||!this.puede('ConfiguracionPlataforma','Editar')||this.usuarioModalRef||this.ocupado()||this.requiereRecarga())return;
     const gen=this.auth.generacionSesion();this.ocupado.set(true);
-    try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('editar','Conversión de identidad','Se preparará una conversión expresa sin escribir todavía.'))&&this.vigente(gen)&&this.puede('UsuariosPlataforma','AsignarRol')&&this.puede('ConfiguracionPlataforma','Editar')){
+    try{if(this.vigente(gen)&&this.puede('UsuariosPlataforma','AsignarRol')&&this.puede('ConfiguracionPlataforma','Editar')){
       this.usuarioDetalle=u;this.conversionUsuarioId=u.id;this.conversionEmpresaId=0;this.conversionMotivo='';
       this.abrirModalUsuario(this.usuarioGlobalConversionModal,'Conversion','Conversión de usuario a empresa');
     }}finally{this.ocupado.set(false);}
@@ -365,30 +385,53 @@ export class PlataformaComponent implements OnInit {
   toggleModulo(m:string,activo:boolean):void{this.planForm.modulos=activo?[...new Set([...this.planForm.modulos,m])]:this.planForm.modulos.filter(x=>x!==m);}
   async nuevoPlan():Promise<void>{
     if(!this.puede('ConfiguracionPlataforma','Crear')||this.operacionRef||this.ocupado()||this.requiereRecarga())return;
-    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('abrirAlta','Plan de módulos','Se abrirá el editor sin guardar ningún plan todavía.'))&&this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Crear')){
+    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Crear')){
       this.planForm={id:0,codigo:'',nombre:'',activo:true,modulos:[]};this.abrirOperacion(this.planGlobalModal,'Nuevo plan de módulos','xl','ConfiguracionPlataforma','Crear');
     }}finally{this.ocupado.set(false);}
   }
   verPlan(p:PlanModulosPlataforma):void{if(this.operacionRef||!this.puede('ConfiguracionPlataforma','Ver'))return;this.planDetalle=p;this.abrirOperacion(this.planDetalleModal,'Detalle de plan de módulos','l','ConfiguracionPlataforma','Ver');}
-  async editarPlan(p:PlanModulosPlataforma):Promise<void>{if(!this.puede('ConfiguracionPlataforma','Editar')||this.operacionRef||this.ocupado()||this.requiereRecarga())return;const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('editar','Plan global','Se abrirá un plan. Si ya tiene historial, se deberá crear una versión nueva.'))&&this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Editar')){this.planForm=structuredClone(p);this.abrirOperacion(this.planGlobalModal,'Editar plan de módulos','xl','ConfiguracionPlataforma','Editar');}}finally{this.ocupado.set(false);}}
+  eliminarPlan(p:PlanModulosPlataforma):void{
+    if(p.asignado!==false||this.operacionRef||this.ocupado()||this.requiereRecarga()||!this.puede('ConfiguracionPlataforma','EliminarLogico')||!this.planes.includes(p))return;
+    void this.mutar('ConfiguracionPlataforma','EliminarLogico','eliminar','Plan '+p.nombre,
+      'El plan se retirará del directorio de planes disponibles. No se borrarán registros históricos ni asignaciones; el servidor vuelve a comprobar que no tenga una asignación vigente.',
+      ()=>this.planesSvc.eliminarPlanPlataforma(p.id),()=>{},()=>this.planes.includes(p)&&p.asignado===false);
+  }
+  eliminarEmpresa(e:EmpresaResumen):void{
+    if(e.activa||this.operacionRef||this.ocupado()||this.requiereRecarga()||!this.puede('ConfiguracionPlataforma','EliminarLogico')||!this.empresas.includes(e))return;
+    void this.mutar('ConfiguracionPlataforma','EliminarLogico','eliminar','Empresa '+e.nombre,
+      'La empresa inactiva se archivará y no podrá reactivarse. Las identidades, documentos, asignaciones históricas y auditoría se conservarán; no se cancelará una suscripción vigente.',
+      ()=>this.empresasSvc.eliminarPlataforma(e.id),()=>{},()=>this.empresas.includes(e)&&!e.activa);
+  }
+  async editarPlan(p:PlanModulosPlataforma):Promise<void>{if(!this.puede('ConfiguracionPlataforma','Editar')||this.operacionRef||this.ocupado()||this.requiereRecarga())return;const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Editar')){this.planForm=structuredClone(p);this.abrirOperacion(this.planGlobalModal,'Editar plan de módulos','xl','ConfiguracionPlataforma','Editar');}}finally{this.ocupado.set(false);}}
   async cancelarPlan():Promise<void>{await this.cancelarOperacionEditor('Plan global');}
   guardarPlan():void{
-    const p=structuredClone(this.planForm),ref=this.operacionRef;if(!ref||!p.codigo.trim()||!p.nombre.trim()||!['USUARIOS','ROLES','PERMISOS'].every(m=>p.modulos.includes(m)))return;
+    const p=structuredClone(this.planForm),ref=this.operacionRef;if(!ref||!this.operacionModificada()||!p.codigo.trim()||!p.nombre.trim()||!['USUARIOS','ROLES','PERMISOS'].every(m=>p.modulos.includes(m)))return;
     void this.mutar('ConfiguracionPlataforma',p.id?'Editar':'Crear',p.id?'guardar':'crear','Plan global','Solo se incluirán los módulos elegidos; no implica contratar ni cobrar dinero.',()=>this.planesSvc.guardarPlanPlataforma(p),()=>ref.close(true),()=>this.operacionRef===ref&&JSON.stringify(p)===JSON.stringify(this.planForm));
   }
   async abrirAsignacionPlan(e:EmpresaResumen):Promise<void>{
     if(!e.activa||this.operacionRef||this.ocupado()||this.requiereRecarga()||!this.puede('ConfiguracionPlataforma','Editar'))return;
-    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('editar','Plan de empresa','Se abrirá el formulario sin modificar la asignación actual.'))&&this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Editar')){
-      this.empresaPlanId=e.id;this.planAsignarId=0;this.abrirOperacion(this.asignacionPlanModal,'Asignar módulos a empresa','l','ConfiguracionPlataforma','Editar');
-    }}finally{this.ocupado.set(false);}
+    const gen=this.auth.generacionSesion();this.ocupado.set(true);
+    try{
+      const respuesta=await firstValueFrom(this.planesSvc.planActualEmpresaPlataforma(e.id));
+      if(!this.vigente(gen)||!this.puede('ConfiguracionPlataforma','Editar')||this.operacionRef||!this.empresas.some(x=>x.id===e.id&&x.activa))return;
+      const actual=respuesta?.data;
+      if(respuesta?.success!==true||!actual||actual.empresaId!==e.id||
+        (actual.planId!==null&&(!Number.isSafeInteger(actual.planId)||actual.planId<=0||!actual.planNombre?.trim()||typeof actual.planActivo!=='boolean'||!Number.isSafeInteger(actual.suscripcionId)||actual.suscripcionId! <= 0))||(actual.planId===null&&actual.suscripcionId!==null)){
+        this.error.set('No se pudo confirmar el plan actual de la empresa. Actualiza antes de asignar otro.');return;
+      }
+      this.empresaPlanId=e.id;this.planAsignarId=actual.planId??0;this.planActualId=this.planAsignarId;this.planActualNombre=actual.planNombre??'';this.suscripcionActualId=actual.suscripcionId;
+      this.abrirOperacion(this.asignacionPlanModal,'Asignar módulos a empresa','l','ConfiguracionPlataforma','Editar');
+    }catch{if(this.vigente(gen))this.error.set('No se pudo consultar el plan actual. Reintenta antes de asignar otro.');}
+    finally{this.ocupado.set(false);}
   }
+  planActualEnCatalogo():boolean{return this.planes.some(p=>p.id===this.planActualId);}
   asignarPlan():void{
-    const e=this.empresaPlanId,p=this.planAsignarId,ref=this.operacionRef;if(!ref||!e||!p)return;
-    void this.mutar('ConfiguracionPlataforma','Editar','guardar','Asignar plan a empresa','Se aplicarán exclusivamente los módulos del plan seleccionado y se conservará el historial anterior. No se realizará un cobro.',()=>this.planesSvc.asignarPlanPlataforma(e,p),()=>ref.close(true),()=>this.operacionRef===ref&&e===this.empresaPlanId&&p===this.planAsignarId);
+    const e=this.empresaPlanId,p=this.planAsignarId,ref=this.operacionRef;if(!ref||!e||!p||p===this.planActualId||!this.planes.some(x=>x.id===p&&x.activo))return;
+    void this.mutar('ConfiguracionPlataforma','Editar','guardar','Asignar plan a empresa','Se aplicarán exclusivamente los módulos del plan seleccionado y se conservará el historial anterior. No se realizará un cobro.',()=>this.planesSvc.asignarPlanPlataforma(e,p,this.suscripcionActualId),()=>ref.close(true),()=>this.operacionRef===ref&&e===this.empresaPlanId&&p===this.planAsignarId);
   }
   async abrirAdminEmpresa(e:EmpresaResumen):Promise<void>{
     if(!e.activa||this.operacionRef||this.ocupado()||this.requiereRecarga()||!this.puede('ConfiguracionPlataforma','Editar')||!this.puede('UsuariosPlataforma','Crear')||!this.puede('UsuariosPlataforma','AsignarRol'))return;
-    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(await this.alerts.confirmar(datosConfirmacionInstitucional('abrirAlta','Administrador empresarial','Se abrirá el formulario sin crear todavía una identidad.'))&&this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Editar')&&this.puede('UsuariosPlataforma','Crear')&&this.puede('UsuariosPlataforma','AsignarRol')){
+    const gen=this.auth.generacionSesion();this.ocupado.set(true);try{if(this.vigente(gen)&&this.puede('ConfiguracionPlataforma','Editar')&&this.puede('UsuariosPlataforma','Crear')&&this.puede('UsuariosPlataforma','AsignarRol')){
       this.empresaAdminId=e.id;this.adminForm={nombreUsuario:'',nombreCompleto:'',password:''};this.abrirOperacion(this.administradorEmpresaModal,'Crear administrador empresarial','l','ConfiguracionPlataforma','Editar');
     }}finally{this.ocupado.set(false);}
   }

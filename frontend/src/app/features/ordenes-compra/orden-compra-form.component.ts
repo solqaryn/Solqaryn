@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -35,7 +36,7 @@ type LineaForm = FormGroup<{
 @Component({
   selector: 'app-orden-compra-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     @if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve al listado y abre la orden nuevamente.</p> } @else {
     <section class="form-shell" aria-labelledby="orden-form-title">
@@ -45,7 +46,7 @@ type LineaForm = FormGroup<{
           <h1 id="orden-form-title">{{ editando() ? 'Editar orden de compra' : 'Nueva orden de compra' }}</h1>
           <p>Documento comercial sin afectación de inventario hasta la recepción autorizada.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-icon-button type="button" (click)="volver()" [disabled]="saving()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       </header>
 
       @if (loading()) {
@@ -53,7 +54,7 @@ type LineaForm = FormGroup<{
       } @else if (editorError()) {
         <div class="error" role="alert">{{ editorError() }}</div>
         @if (!rutaInvalida) {
-          <button mat-stroked-button type="button" (click)="recargarEditor()">Reintentar carga del editor</button>
+          <button mat-icon-button type="button" (click)="recargarEditor()" aria-label="Reintentar carga del editor" title="Reintentar carga del editor" matTooltip="Reintentar carga del editor"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         }
       } @else {
         @if (error()) { <div class="error" role="alert">{{ error() }}</div> }
@@ -104,7 +105,7 @@ type LineaForm = FormGroup<{
           <section class="lines" aria-labelledby="lineas-title" [attr.inert]="saving() ? '' : null">
             <div class="section-heading">
               <div><h2 id="lineas-title">Líneas</h2><p>Producto, variante, cantidad y componentes de precio.</p></div>
-              <button mat-stroked-button type="button" (click)="agregarLinea()" [disabled]="saving()"><mat-icon>add</mat-icon> Agregar línea</button>
+              <button mat-icon-button type="button" (click)="agregarLinea()" [disabled]="saving()" aria-label="Agregar línea" title="Agregar línea" matTooltip="Agregar línea"><mat-icon aria-hidden="true">add</mat-icon></button>
             </div>
 
             <div formArrayName="detalles" class="line-list">
@@ -129,7 +130,7 @@ type LineaForm = FormGroup<{
                       @if (cargaFallidaVariantes(linea)) { <mat-hint>No se pudieron consultar las variantes.</mat-hint> }
                     </mat-form-field>
                     @if (cargaFallidaVariantes(linea)) {
-                      <button mat-stroked-button type="button" (click)="reintentarVariantes(i)" [attr.aria-label]="'Reintentar variantes de línea ' + (i + 1)">Reintentar variantes</button>
+                      <button mat-icon-button type="button" (click)="reintentarVariantes(i)" [attr.aria-label]="'Reintentar variantes de línea ' + (i + 1)" title="Reintentar variantes" matTooltip="Reintentar variantes"><mat-icon aria-hidden="true">refresh</mat-icon></button>
                     }
 
                     <mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="0.0001" step="0.0001" formControlName="cantidadOrdenada" required></mat-form-field>
@@ -153,11 +154,8 @@ type LineaForm = FormGroup<{
           </aside>
 
           <div class="actions">
-            <button mat-button type="button" (click)="volver()" [disabled]="saving()">Cancelar</button>
-            <button mat-flat-button type="submit" [disabled]="saving() || cargandoVariantes() || variantesFallidas()">
-              @if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-              {{ editando() ? 'Guardar cambios' : 'Crear orden' }}
-            </button>
+            <button mat-icon-button type="button" (click)="volver()" [disabled]="saving()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button type="submit" [disabled]="saving() || cargandoVariantes() || variantesFallidas()" [attr.aria-label]="editando() ? 'Guardar cambios' : 'Crear orden'" [title]="editando() ? 'Guardar cambios' : 'Crear orden'" [matTooltip]="editando() ? 'Guardar cambios' : 'Crear orden'">@if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>save</mat-icon> }</button>
           </div>
         </form>
       }
@@ -228,6 +226,8 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     detalles: this.fb.array<LineaForm>([])
   });
 
+  private borradorInicial=JSON.stringify(this.form.getRawValue());
+  hayCambios():boolean{return this.borradorInicial!==JSON.stringify(this.form.getRawValue());}
   private readonly subscriptions = new Subscription();
   private readonly cargasVariantes = new Map<LineaForm, Subscription>();
   private readonly pendientesVariantes = signal<ReadonlySet<LineaForm>>(new Set());
@@ -257,6 +257,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     this.ordenId.set(rawId);
     if (!this.contextoVigente()) { this.loading.set(false); return; }
     this.agregarLinea();
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());
     this.recargarEditor();
   }
 
@@ -441,6 +442,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   total(): number { return this.subtotal() - this.descuentoTotal() + this.impuestoTotal(); }
 
   async guardar(): Promise<void> {
+    if(this.editando()&&!this.hayCambios())return;
     if (!this.contextoVigente() || this.saving() || this.loading() || this.editorError() || this.rutaInvalida) return;
     this.error.set(null);
     if (this.cargandoVariantes()) {
@@ -496,12 +498,12 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
 
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.ordenId()!=null,
-      ()=>JSON.stringify([this.ordenId(),this.form.getRawValue()]),this.alerts);
+      ()=>JSON.stringify([this.ordenId(),this.form.getRawValue()]),this.alerts,()=>this.hayCambios());
   }
 
   async volver(): Promise<void> {
     await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
-      () => JSON.stringify([this.ordenId(),this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/ordenes-compra']));
+      () => JSON.stringify([this.ordenId(),this.form.getRawValue()]), this.alerts, () => this.router.navigate(['/ordenes-compra']),()=>this.hayCambios());
   }
 
   private hidratar(orden: OrdenCompra): void {
@@ -521,6 +523,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
       if (detalle.productoId) this.cargarVariantesLinea(this.detalles.at(this.detalles.length - 1), true);
     });
     if (this.detalles.length === 0) this.agregarLinea();
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());
   }
 
   private toRequest(): OrdenCompraFormValue {

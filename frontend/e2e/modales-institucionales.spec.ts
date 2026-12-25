@@ -120,9 +120,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     // Reproduce exactamente el editor existente reportado por el usuario.
     await fila.getByRole('button', { name: 'Editar M', exact: true }).click();
     const apertura = page.locator('.solqaryn-modal--s');
-    await expect(apertura.getByRole('heading', { name: 'Abrir edición', exact: true })).toBeVisible();
+    await expect(apertura).toHaveCount(0);
     expect(posts).toBe(0);
-    await apertura.getByRole('button', { name: 'Editar', exact: true }).click();
     const editar = page.locator('.solqaryn-modal--m');
     await expect(editar).toBeVisible();
     await verificarCromo(editar);
@@ -130,6 +129,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await verificarCampo(editar.getByRole('spinbutton', { name: 'Orden', exact: true }));
     await verificarCampo(editar.getByRole('textbox', { name: 'Descripción (opcional)', exact: true }));
     await page.screenshot({ path: testInfo.outputPath('editar-foco.png') });
+    await editar.getByRole('textbox', { name: 'Nombre', exact: true }).fill('Cambio sin guardar');
     await editar.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await expect(apertura.getByRole('heading', { name: 'Descartar cambios', exact: true })).toBeVisible();
     await apertura.getByRole('button', { name: 'Continuar editando', exact: true }).click();
@@ -140,9 +140,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     expect(posts).toBe(0);
 
     await page.getByRole('button', { name: /Nuevo talla/i }).click();
-    await expect(apertura.getByRole('heading', { name: 'Abrir formulario de alta', exact: true })).toBeVisible();
+    await expect(apertura).toHaveCount(0);
     expect(posts).toBe(0);
-    await apertura.getByRole('button', { name: 'Abrir formulario', exact: true }).click();
     const editor = page.locator('.solqaryn-modal--m');
     await expect(editor).toBeVisible();
     await editor.getByRole('textbox', { name: 'Nombre', exact: true }).fill('S');

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -22,7 +23,7 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
-  imports: [MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
   templateUrl: './cliente-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cliente-form.component.scss'
@@ -31,7 +32,7 @@ export class ClienteFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Clientes');
   readonly loading = signal(false);
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.creditoSaving()&&this.isEdit(),()=>JSON.stringify([this.clienteId,this.form.getRawValue(),this.creditoForm.getRawValue(),this.bloqueoForm.getRawValue(),this.excepcionForm.getRawValue()]));
+    return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.creditoSaving()&&this.isEdit(),()=>JSON.stringify([this.clienteId,this.form.getRawValue(),this.creditoForm.getRawValue(),this.bloqueoForm.getRawValue(),this.excepcionForm.getRawValue()]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.creditoSaving();
@@ -41,7 +42,7 @@ export class ClienteFormComponent implements OnInit {
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/clientes']); return; }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/clientes']));
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/clientes']),()=>this.hayCambios());
   }
   private activoOriginal = true;
 
@@ -62,6 +63,16 @@ export class ClienteFormComponent implements OnInit {
   readonly puedeEditarCredito = signal(false);
   private clienteId: number | null = null;
 
+  private datosIniciales='';
+  private creditoInicial='';
+  private bloqueoInicial='';
+  private excepcionInicial='';
+  hayCambios(): boolean {
+    return this.datosIniciales!==JSON.stringify(this.form.getRawValue()) ||
+      this.creditoInicial!==JSON.stringify(this.creditoForm.getRawValue()) ||
+      this.bloqueoInicial!==JSON.stringify(this.bloqueoForm.getRawValue()) ||
+      this.excepcionInicial!==JSON.stringify(this.excepcionForm.getRawValue());
+  }
   form!: FormGroup;
   creditoForm!: FormGroup;
   bloqueoForm!: FormGroup;
@@ -95,6 +106,10 @@ export class ClienteFormComponent implements OnInit {
     });
     this.bloqueoForm = this.fb.group({ motivo: ['', Validators.required] });
     this.excepcionForm = this.fb.group({ monto: [0, [Validators.required, Validators.min(0.01)]], vigenteHastaLocal: ['', Validators.required] });
+    this.datosIniciales=JSON.stringify(this.form.getRawValue());
+    this.creditoInicial=JSON.stringify(this.creditoForm.getRawValue());
+    this.bloqueoInicial=JSON.stringify(this.bloqueoForm.getRawValue());
+    this.excepcionInicial=JSON.stringify(this.excepcionForm.getRawValue());
 
     this.puedeCrearCredito.set(this.permisosRuntime.puede('Clientes', 'Crear'));
     this.puedeEditarCredito.set(this.permisosRuntime.puede('Clientes', 'Editar'));
@@ -129,6 +144,7 @@ export class ClienteFormComponent implements OnInit {
           this.activoOriginal = res.data.activo;
           this.tipoOriginal.set({ id: res.data.tipoClienteId, nombre: res.data.tipoClienteNombre });
           this.form.patchValue(res.data);
+          this.datosIniciales=JSON.stringify(this.form.getRawValue());
           this.registroCargado.set(true);
           this.loading.set(false);
           if (!this.tiposLoading() && !this.tiposError()) this.form.get('tipoClienteId')?.enable();
@@ -186,6 +202,7 @@ export class ClienteFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if(this.isEdit()&&this.datosIniciales===JSON.stringify(this.form.getRawValue()))return;
     if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.creditoSaving() ||
         !this.clasificacionValida() || (this.isEdit() && !this.registroCargado())) return;
     this.saving.set(true);
@@ -247,6 +264,7 @@ export class ClienteFormComponent implements OnInit {
             umbralAlertaPorcentaje: actual.umbralAlertaPorcentaje
           });
         }
+        this.creditoInicial=JSON.stringify(this.creditoForm.getRawValue());
         this.aplicarPermisosCredito();
         this.creditoLoading.set(false);
       },
@@ -255,6 +273,7 @@ export class ClienteFormComponent implements OnInit {
   }
 
   async guardarCredito(): Promise<void> {
+    if(this.credito()&&this.creditoInicial===JSON.stringify(this.creditoForm.getRawValue()))return;
     const puedeMutar = this.credito() ? this.puedeEditarCredito() : this.puedeCrearCredito();
     if (!puedeMutar || !this.clienteId || this.creditoForm.invalid || this.creditoForm.disabled || this.creditoLoading() || this.creditoError() || this.creditoSaving()) return;
     const expectedId = this.credito()?.id ?? null;
@@ -283,7 +302,7 @@ export class ClienteFormComponent implements OnInit {
     this.creditoSaving.set(true);
     if (!await this.editor.confirmar('Editar', { titulo: 'Aplicar bloqueo de crédito', mensaje: '¿Deseas realizar esta operación sobre el crédito del cliente?', confirmarTexto: 'Confirmar' })) { this.creditoSaving.set(false); return; }
     this.creditoService.bloquear(actual.id, String(this.bloqueoForm.value.motivo).trim()).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { if (this.aceptarCredito(res, actual.id)) this.bloqueoForm.reset({ motivo: '' }); },
+      next: (res) => { if (this.aceptarCredito(res, actual.id)) {this.bloqueoForm.reset({ motivo: '' });this.bloqueoInicial=JSON.stringify(this.bloqueoForm.getRawValue());} },
       error: (err) => { this.creditoSaving.set(false); this.creditoOperacionError.set(err.error?.message ?? 'No se pudo aplicar el bloqueo.'); }
     });
   }
@@ -311,7 +330,7 @@ export class ClienteFormComponent implements OnInit {
     this.creditoSaving.set(true);
     if (!await this.editor.confirmar('Editar', { titulo: 'Autorizar excepción de crédito', mensaje: '¿Deseas realizar esta operación sobre el crédito del cliente?', confirmarTexto: 'Confirmar' })) { this.creditoSaving.set(false); return; }
     this.creditoService.autorizarExcepcion(actual.id, Number(value.monto), vigenteHastaUtc).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { if (this.aceptarCredito(res, actual.id)) this.excepcionForm.reset({ monto: 0, vigenteHastaLocal: '' }); },
+      next: (res) => { if (this.aceptarCredito(res, actual.id)) {this.excepcionForm.reset({ monto: 0, vigenteHastaLocal: '' });this.excepcionInicial=JSON.stringify(this.excepcionForm.getRawValue());} },
       error: (err) => { this.creditoSaving.set(false); this.creditoOperacionError.set(err.error?.message ?? 'No se pudo autorizar la excepción.'); }
     });
   }

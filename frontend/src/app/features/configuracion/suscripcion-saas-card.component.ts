@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -27,7 +28,7 @@ interface ModuloSaaSUx {
 @Component({
   selector: 'app-suscripcion-saas-card',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -44,9 +45,7 @@ interface ModuloSaaSUx {
           <p class="hint">Consulta el plan, los límites y los módulos disponibles para la empresa activa.</p>
         </div>
         @if (empresaId()) {
-          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
-            <mat-icon>refresh</mat-icon> Actualizar
-          </button>
+          <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         }
       </div>
 
@@ -64,7 +63,7 @@ interface ModuloSaaSUx {
       } @else if (error()) {
         <div class="state error" role="alert">
           <mat-icon>error_outline</mat-icon><span>{{ error() }}</span>
-          <button mat-button type="button" (click)="cargar()">Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else if (suscripcion()) {
         <article class="subscription" aria-label="Suscripción actual">

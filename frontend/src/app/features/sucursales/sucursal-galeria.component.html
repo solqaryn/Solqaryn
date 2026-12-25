@@ -41,8 +41,8 @@
           }
           @if (fotos().length < maxFotos) {
             <li class="foto">
-              <button class="gallery-upload" type="button" [disabled]="!editable()" (click)="entrada.click()" aria-describedby="sucursal-galeria-limite">
-                <mat-icon aria-hidden="true">add_photo_alternate</mat-icon><strong>Agregar foto</strong><span>JPG, PNG o WebP</span>
+              <button class="gallery-upload" type="button" [disabled]="!editable()" (click)="entrada.click()" aria-describedby="sucursal-galeria-limite" aria-label="Agregar foto" title="Agregar foto" matTooltip="Agregar foto">
+                <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
               </button>
             </li>
           }
@@ -51,12 +51,12 @@
         @if (modificada()) { <p class="ayuda" role="status">Hay cambios de fotografías sin guardar.</p> }
         @if (retiros()) { <p role="status">Fotografías pendientes de retirar del almacenamiento: {{ retiros() }}.</p> }
         <div class="galeria-acciones">
-          <button mat-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()">{{ modificada() ? 'Descartar cambios y recargar' : 'Recargar fotos' }}</button>
-          <button mat-flat-button color="primary" type="button" [disabled]="!editable() || (!modificada() && !retiros())" (click)="guardar()">{{ guardando() ? 'Guardando fotos…' : modificada() || !retiros() ? 'Guardar fotos' : 'Reintentar retirada' }}</button>
+          <button mat-icon-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()" [attr.aria-label]="modificada() ? 'Descartar cambios y recargar' : 'Recargar fotos'" [title]="modificada() ? 'Descartar cambios y recargar' : 'Recargar fotos'" [matTooltip]="modificada() ? 'Descartar cambios y recargar' : 'Recargar fotos'"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+          <button mat-icon-button color="primary" type="button" [disabled]="!editable() || (!modificada() && !retiros())" (click)="guardar()" [attr.aria-label]="guardando() ? 'Guardando fotos…' : modificada() || !retiros() ? 'Guardar fotos' : 'Reintentar retirada'" [title]="guardando() ? 'Guardando fotos…' : modificada() || !retiros() ? 'Guardar fotos' : 'Reintentar retirada'" [matTooltip]="guardando() ? 'Guardando fotos…' : modificada() || !retiros() ? 'Guardar fotos' : 'Reintentar retirada'"><mat-icon aria-hidden="true">{{ modificada() || !retiros() ? 'save' : 'refresh' }}</mat-icon></button>
         </div>
       }
     } @else {
-      <button mat-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()">Recargar fotos</button>
+      <button mat-icon-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()" aria-label="Recargar fotos" title="Recargar fotos" matTooltip="Recargar fotos"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     }
     @if (preparando()) { <p role="status" aria-live="polite">Preparando fotografías…</p> }
     @if (error()) { <p class="estado" role="alert">{{ error() }}</p> }

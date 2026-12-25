@@ -13,7 +13,7 @@
 } @else if (errorMessage(); as error) {
   <div class="empty">
     <p role="alert">{{ error }}</p>
-    @if (puedeReintentar()) { <button mat-button type="button" (click)="reintentar()">Reintentar</button> }
+    @if (puedeReintentar()) { <button mat-icon-button type="button" (click)="reintentar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
   </div>
 } @else if (producto(); as p) {
   <article class="card detail-card">
@@ -40,7 +40,7 @@
                 </button>
               }
               <button class="action-edit" type="button" mat-button (click)="abrirMantenimiento('variantes')"><mat-icon>tune</mat-icon> Variantes</button>
-              <button class="action-edit" type="button" mat-button (click)="abrirMantenimiento('editar')"><mat-icon>edit</mat-icon> Editar</button>
+              <button class="action-edit" type="button" mat-icon-button (click)="abrirMantenimiento('editar')" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
             </div>
           }
         </div>
@@ -63,7 +63,7 @@
 
     <div class="section-heading variants-heading">
       <div><h3>Inventario por color y SKU</h3><p>El total general representa la suma física de todas las variantes no eliminadas. Las variantes inactivas conservan su stock, pero no pueden usarse en nuevas operaciones.</p></div>
-      @if (puedeEditar()) { <button type="button" mat-button (click)="abrirMantenimiento('variantes')"><mat-icon>settings</mat-icon> Administrar</button> }
+      @if (puedeEditar()) { <button type="button" mat-icon-button (click)="abrirMantenimiento('variantes')" aria-label="Administrar" title="Administrar" matTooltip="Administrar"><mat-icon aria-hidden="true">settings</mat-icon></button> }
     </div>
     @if (p.variantes.length === 0) {
       <div class="empty-imagenes" role="status"><mat-icon>warehouse</mat-icon><span>Producto sin variantes. Puede seguir operando con sus existencias generales.</span></div>
@@ -84,7 +84,7 @@
     <div class="section-heading">
       <div><h3>Galería de imágenes</h3><p>Selecciona una miniatura para ampliarla.</p></div>
       @if (puedeExportar() && p.totalImagenes > 0) {
-        <button mat-button type="button" (click)="descargarTodas()" [disabled]="descargando() !== null">@if (descargando() === -1) { <mat-spinner diameter="16"></mat-spinner> } @else { <mat-icon>archive</mat-icon> } Descargar todas</button>
+        <button mat-icon-button type="button" (click)="descargarTodas()" [disabled]="descargando() !== null" aria-label="Descargar todas" title="Descargar todas" matTooltip="Descargar todas">@if (descargando() === -1) { <mat-spinner diameter="16"></mat-spinner> } @else { <mat-icon aria-hidden="true">archive</mat-icon> }</button>
       }
     </div>
 
@@ -110,5 +110,5 @@
   }
 }
 </div>
-@if (modalRef) { <mat-dialog-actions align="end"><button mat-button type="button" mat-dialog-close>Cerrar</button></mat-dialog-actions> }
+@if (modalRef) { <mat-dialog-actions align="end"><button mat-icon-button type="button" mat-dialog-close aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions> }
 </div>

@@ -36,26 +36,15 @@
         (change)="seleccionarFoto($event)">
 
       <div class="foto-actions">
-        <button mat-stroked-button type="button" (click)="fotoInput.click()" [disabled]="ocupado()">
-          <mat-icon>photo_camera</mat-icon>
-          Seleccionar foto
-        </button>
+        <button mat-icon-button type="button" (click)="fotoInput.click()" [disabled]="ocupado()" aria-label="Seleccionar foto" title="Seleccionar foto" matTooltip="Seleccionar foto"><mat-icon aria-hidden="true">photo_camera</mat-icon></button>
 
         @if (fotoSeleccionada()) {
-          <button mat-flat-button color="primary" type="button" (click)="subirFoto()" [disabled]="ocupado()">
-            @if (subiendoFoto()) { <mat-spinner diameter="18"></mat-spinner> }
-            @else { <mat-icon>cloud_upload</mat-icon> }
-            Guardar foto
-          </button>
-          <button mat-button type="button" (click)="cancelarFoto()" [disabled]="ocupado()">Cancelar selección</button>
+          <button mat-icon-button color="primary" type="button" (click)="subirFoto()" [disabled]="ocupado()" aria-label="Guardar foto" title="Guardar foto" matTooltip="Guardar foto">@if (subiendoFoto()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">cloud_upload</mat-icon> }</button>
+          <button mat-icon-button type="button" (click)="cancelarFoto()" [disabled]="ocupado()" aria-label="Cancelar selección" title="Cancelar selección" matTooltip="Cancelar selección"><mat-icon aria-hidden="true">close</mat-icon></button>
         }
 
         @if (p.fotoPerfilUrl) {
-          <button mat-button class="danger-button" type="button" (click)="eliminarFoto()" [disabled]="ocupado()">
-            @if (eliminandoFoto()) { <mat-spinner diameter="18"></mat-spinner> }
-            @else { <mat-icon>delete_outline</mat-icon> }
-            Eliminar foto
-          </button>
+          <button mat-icon-button class="danger-button" type="button" (click)="eliminarFoto()" [disabled]="ocupado()" aria-label="Eliminar foto" title="Eliminar foto" matTooltip="Eliminar foto">@if (eliminandoFoto()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">delete_outline</mat-icon> }</button>
         }
       </div>
 
@@ -116,11 +105,8 @@
         @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
 
         <div class="form-actions">
-          <button mat-flat-button color="primary" type="submit" [disabled]="formPerfil.invalid || ocupado()">
-            @if (saving()) { <mat-spinner diameter="18"></mat-spinner> }
-            @else { <mat-icon>save</mat-icon> }
-            {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
-          </button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="formPerfil.invalid || ocupado()" [attr.aria-label]="saving() ? 'Guardando...' : 'Guardar cambios'" [title]="saving() ? 'Guardando...' : 'Guardar cambios'" [matTooltip]="saving() ? 'Guardando...' : 'Guardar cambios'">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> }
+            @else { <mat-icon>save</mat-icon> }</button>
         </div>
       </form>
 
@@ -183,6 +169,6 @@
 } @else {
   <div class="card form-card" role="alert">
     <p>{{ errorMessage() || 'No se pudo confirmar el perfil.' }}</p>
-    <button mat-stroked-button type="button" (click)="cargarPerfil()">Reintentar</button>
+    <button mat-icon-button type="button" (click)="cargarPerfil()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
   </div>
 }

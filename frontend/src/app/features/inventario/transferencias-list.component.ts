@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -25,7 +26,7 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-transferencias-list',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
+  imports: [MatTooltipModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="transferencias-title">
       <header class="header">
@@ -35,9 +36,7 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
           <p>Consulta y gestiona los traslados de mercancía entre almacenes.</p>
         </div>
         @if (puedeCrear) {
-          <button mat-flat-button color="primary" type="button" [disabled]="loading || !!error" (click)="nueva()">
-            <mat-icon>swap_horiz</mat-icon>Nueva transferencia
-          </button>
+          <button mat-icon-button color="primary" type="button" [disabled]="loading || !!error" (click)="nueva()" aria-label="Nueva transferencia" title="Nueva transferencia" matTooltip="Nueva transferencia"><mat-icon aria-hidden="true">swap_horiz</mat-icon></button>
         }
       </header>
       <div class="card app-list-surface">
@@ -56,8 +55,8 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
         <mat-form-field appearance="outline"><mat-label>Almacén origen</mat-label><input matInput type="number" min="1" name="origen" [(ngModel)]="almacenOrigenId" /></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Almacén destino</mat-label><input matInput type="number" min="1" name="destino" [(ngModel)]="almacenDestinoId" /></mat-form-field>
         <div class="filter-actions">
-          <button mat-flat-button color="primary" type="submit" [disabled]="loading">Buscar</button>
-          <button mat-stroked-button type="button" (click)="limpiar()" [disabled]="loading">Limpiar</button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="loading" aria-label="Buscar" title="Buscar" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
+          <button mat-icon-button type="button" (click)="limpiar()" [disabled]="loading" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">clear</mat-icon></button>
         </div>
       </form>
     
@@ -66,7 +65,7 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
       }
       @if (!loading && error) {
         <app-feedback-state type="error" title="No fue posible cargar las transferencias" [message]="error">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
       }
       @if (!loading && !error && items.length === 0) {

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -30,7 +31,7 @@ import {
 @Component({
   selector: 'app-factura-pagos',
   standalone: true,
-  imports: [ConsultaRegistroDirective, DestinoTesoreriaComponent,
+  imports: [MatTooltipModule, ConsultaRegistroDirective, DestinoTesoreriaComponent,
     CommonModule,
     FormsModule,
     RouterLink,

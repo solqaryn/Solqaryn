@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -25,7 +28,7 @@ interface Publicacion {
 
 @Component({
   selector: 'app-tienda-publicacion-card',
-  imports: [FormsModule],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (tenant.contextoVerificado() && puedeVer()) {
@@ -33,7 +36,7 @@ interface Publicacion {
         <h2 id="registro-tienda-titulo">Publicación de la tienda</h2>
         @if (error()) {
           <p role="alert">{{ error() }}</p>
-          @if (!registro()) { <button type="button" (click)="recargar()" [disabled]="bloqueado()">Recargar</button> }
+          @if (!registro()) { <button type="button" (click)="recargar()" [disabled]="bloqueado()" mat-icon-button aria-label="Recargar" title="Recargar" matTooltip="Recargar"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
         }
         @if (mensaje()) { <p role="status">{{ mensaje() }}</p> }
         @if (registro(); as r) {
@@ -58,9 +61,9 @@ interface Publicacion {
               </select>
             </label>
             <div class="acciones">
-              @if (!soloLectura()) { <button type="submit" [disabled]="bloqueado()">Guardar registro</button> }
+              @if (!soloLectura()) { <button type="submit" [disabled]="bloqueado()" mat-icon-button aria-label="Guardar registro" title="Guardar registro" matTooltip="Guardar registro"><mat-icon aria-hidden="true">save</mat-icon></button> }
               @if (r.dominioPropio && !soloLectura()) {
-                <button type="button" (click)="verificar()" [disabled]="bloqueado() || dominio.trim() !== r.dominioPropio">Verificar dominio guardado</button>
+                <button type="button" (click)="verificar()" [disabled]="bloqueado() || dominio.trim() !== r.dominioPropio" mat-icon-button aria-label="Verificar dominio guardado" title="Verificar dominio guardado" matTooltip="Verificar dominio guardado"><mat-icon aria-hidden="true">verified</mat-icon></button>
               }
             </div>
           </form>

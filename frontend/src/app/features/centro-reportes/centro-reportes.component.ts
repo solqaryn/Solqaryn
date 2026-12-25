@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { Component, OnInit, inject, ChangeDetectionStrategy, DestroyRef, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet, type Data } from '@angular/router';
@@ -8,7 +11,7 @@ import { TenantContextService } from '../../core/auth/tenant-context.service';
 @Component({
   selector: 'app-centro-reportes',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './centro-reportes.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './centro-reportes.component.scss'

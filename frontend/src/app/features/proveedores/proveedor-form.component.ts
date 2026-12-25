@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -20,7 +21,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-proveedor-form',
   standalone: true,
-  imports: [RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MatTooltipModule, RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './proveedor-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedor-form.component.scss'
@@ -74,10 +75,12 @@ export class ProveedorFormComponent implements OnInit {
       !this.loading() && !this.saving() && !this.detalleFallido() && !this.galeriaPendiente();
   }
 
+  private borradorInicial: string | null = null;
+  hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue())||!!this.galeria()?.modificada();}
   confirmarCambioIdentidad(): Promise<boolean> {
     const galeria=this.galeria(),fotos=galeria?.fotos(),retiros=galeria?.retiros();
     return confirmarCambioIdentidadEditor(this.editor,()=>this.isEdit()&&!this.saving()&&!this.galeriaEnOperacion()&&
-      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()));
+      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.galeriaEnOperacion();
@@ -88,7 +91,7 @@ export class ProveedorFormComponent implements OnInit {
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/proveedores']); return; }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros(), () => this.router.navigate(['/proveedores']));
+      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros(), () => this.router.navigate(['/proveedores']), () => this.hayCambios());
   }
 
   ngOnInit(): void {
@@ -112,7 +115,7 @@ export class ProveedorFormComponent implements OnInit {
     this.proveedorId = null;
     this.activoOriginal = true;
     this.isEdit.set(param !== null);
-    this.form.reset();
+    this.form.reset();this.borradorInicial=JSON.stringify(this.form.getRawValue());
     this.form.disable();
     if (!this.contextoValido()) {
       this.errorMessage.set('No tienes autorización para abrir este proveedor en la empresa activa.');
@@ -164,6 +167,7 @@ export class ProveedorFormComponent implements OnInit {
           nombre: p.nombre, telefono: p.telefono ?? '', documento: p.documento ?? '',
           correo: p.correo ?? '', direccion: p.direccion ?? ''
         });
+        this.borradorInicial=JSON.stringify(this.form.getRawValue());
         this.form.enable();
         this.galeriaId.set(id);
         this.loading.set(false);
@@ -185,6 +189,7 @@ export class ProveedorFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if(!this.hayCambios())return;
     this.form.markAllAsTouched();
     if (!this.puedeGuardar()) return;
     const g = this.generacion;

@@ -3,7 +3,7 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 <div class="page-header">
   <div>
-    @if (!editor.ref) { <button type="button" mat-button [disabled]="operando()" (click)="volverProducto()"><mat-icon>arrow_back</mat-icon> Volver al producto</button><h1>Variantes y existencias</h1> }
+    @if (!editor.ref) { <button type="button" mat-icon-button [disabled]="operando()" (click)="volverProducto()" aria-label="Volver al producto" title="Volver al producto" matTooltip="Volver al producto"><mat-icon aria-hidden="true">arrow_back</mat-icon></button><h1>Variantes y existencias</h1> }
     @if (producto(); as p) {
       <p>{{ p.nombre }} · Stock consolidado: <strong>{{ p.cantidad }}</strong></p>
       <p>La disponibilidad de venta se calcula con las existencias físicas por almacén y sus reservas. Usa Configurar existencia física para revisar cada variante.</p>
@@ -14,7 +14,7 @@
 @if (errorMessage() || catalogosFallidos()) {
   <div class="alert" role="alert"><mat-icon>error_outline</mat-icon>{{ errorMessage() || 'No se pudieron verificar los catálogos de variantes.' }}</div>
   @if (!contextoBloqueado() && productoId > 0 && !loading() && (!producto() || !catalogosListos())) {
-    <button mat-button type="button" [disabled]="operando()" (click)="reintentar()">Reintentar</button>
+    <button mat-icon-button type="button" [disabled]="operando()" (click)="reintentar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
   }
 }
 
@@ -109,11 +109,8 @@
     </mat-form-field>
 
     <div class="form-actions">
-      @if (editandoId()) { <button mat-button type="button" [disabled]="operando()" (click)="cancelar()">Cancelar</button> }
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || !puedeGuardar() || operando()">
-        @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-        Guardar variante
-      </button>
+      @if (editandoId()) { <button mat-icon-button type="button" [disabled]="operando()" (click)="cancelar()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button> }
+      <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || !puedeGuardar() || operando()" aria-label="Guardar variante" title="Guardar variante" matTooltip="Guardar variante">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
     </div>
   </form>
 </section>
@@ -237,11 +234,7 @@
         }
         @if (!variante.esTecnica && espaciosImagenesVariante > 0) {
           <input #variantFileInput type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="operando() || cargandoImagenes()" (change)="onImagenesVarianteSelected($event)">
-          <button class="gallery-upload" type="button" [disabled]="operando() || cargandoImagenes()" (click)="variantFileInput.click()">
-            <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
-            <strong>{{ imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes' }}</strong>
-            <span>JPG, PNG o WebP</span>
-          </button>
+          <button class="gallery-upload" type="button" [disabled]="operando() || cargandoImagenes()" (click)="variantFileInput.click()" mat-icon-button [attr.aria-label]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'" [title]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'" [matTooltip]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'"><mat-icon aria-hidden="true">add_photo_alternate</mat-icon></button><small>JPG, PNG o WebP</small>
         }
       </div>
       @if (subiendoImagenes()) { <div class="gallery-progress" role="status"><mat-spinner diameter="24"></mat-spinner> Guardando imágenes…</div> }
@@ -250,5 +243,5 @@
 }
 
 </div>
-@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="operando()" (click)="cerrarModal()">Cerrar</button></mat-dialog-actions> }
+@if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" [disabled]="operando()" (click)="cerrarModal()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions> }
 </div>

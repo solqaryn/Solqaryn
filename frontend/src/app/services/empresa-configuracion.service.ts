@@ -12,6 +12,7 @@ export interface CapacidadesConfiguracionPlataforma {
   crear: boolean;
   activar: boolean;
   desactivar: boolean;
+  eliminar?: boolean;
 }
 
 export interface IdentidadShellEmpresa {

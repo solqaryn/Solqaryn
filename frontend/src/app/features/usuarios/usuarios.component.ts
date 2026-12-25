@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { DOCUMENT } from '@angular/common';
 import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
@@ -39,7 +40,7 @@ interface MutacionUsuario {
 @Component({
   selector: 'app-usuarios',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     ReactiveFormsModule,
     MatDialogModule,
     MatFormFieldModule,
@@ -111,8 +112,7 @@ export class UsuariosComponent implements OnInit {
       this.acciones.vigente(contexto, 'Ver') && this.acciones.vigente(contexto, 'Crear');
     if (!vigente() || this.confirmacionPendiente()) return;
     const origen = this.documento.activeElement, superficie = origen?.closest('mat-dialog-container') ?? null;
-    await this.acciones.ejecutarConfirmada('Crear',
-      datosConfirmacionInstitucional('abrirAlta','Usuario','Se abrirá un formulario nuevo. Todavía no se creará ninguna cuenta.'),
+    await this.acciones.ejecutarApertura('Crear',
       async () => this.abrirCreacionConfirmada(contexto, origen, superficie), vigente);
   }
 
@@ -147,6 +147,7 @@ export class UsuariosComponent implements OnInit {
     if (!ref || this.saving() || this.confirmacionPendiente()) return;
     if (!this.puedeCrear() || !this.acciones.vigente(contexto,'Crear')) { ref.close(); return; }
     const anterior = this.form.getRawValue();
+    if(!anterior.nombreUsuario?.trim()&&!anterior.nombreCompleto?.trim()&&!anterior.password&&!anterior.rolId&&!this.creacionIncierta()){ref.close();return;}
     await this.acciones.ejecutarConfirmada('Crear',
       datosConfirmacionInstitucional('cancelar','Nuevo usuario','Se descartarán los datos sin guardar. No se creará ninguna cuenta.'),
       async () => ref.close(),
@@ -388,8 +389,7 @@ export class UsuariosComponent implements OnInit {
       !this.crearRef && !this.cambiandoEstado() && this.puedeGestionarEmpresas() && this.acciones.vigente(contexto,'AsignarRol');
     if (!vigente() || this.confirmacionPendiente()) return;
     const origen = this.documento.activeElement, superficie = origen?.closest('mat-dialog-container') ?? null;
-    await this.acciones.ejecutarConfirmada('AsignarRol',
-      datosConfirmacionInstitucional('editar','Empresas y roles','Se abrirá la gestión del usuario seleccionado. Todavía no cambiará ninguna membresía.'),
+    await this.acciones.ejecutarApertura('AsignarRol',
       async () => this.abrirGestionConfirmada(usuario,contexto,origen,superficie), vigente);
   }
 
@@ -424,7 +424,17 @@ export class UsuariosComponent implements OnInit {
     this.cargarMembresias(usuario.id);
   }
 
-  cerrarGestionEmpresas(): void { if (!this.savingMembresia()) this.empresasRef?.close(); }
+  async cerrarGestionEmpresas(): Promise<void> {
+    const ref=this.empresasRef, contexto=this.contextoEmpresas;
+    if(!ref||this.savingMembresia()||this.confirmacionPendiente())return;
+    const anterior=this.empresaForm.getRawValue();
+    if(!anterior.empresaId&&!anterior.rolId){ref.close();return;}
+    if(!this.acciones.vigente(contexto,'AsignarRol')){ref.close();return;}
+    await this.acciones.ejecutarConfirmada('AsignarRol',
+      datosConfirmacionInstitucional('cancelar','Asignación empresarial','Se descartará solamente la selección sin guardar. Las membresías ya confirmadas se conservan.'),
+      async()=>ref.close(),()=>this.empresasRef===ref&&this.contextoEmpresas===contexto&&!this.savingMembresia()&&
+        anterior.empresaId===this.empresaForm.getRawValue().empresaId&&anterior.rolId===this.empresaForm.getRawValue().rolId);
+  }
 
   private cargarMembresias(usuarioId: number): void {
     const consulta = ++this.consultaMembresias;

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
@@ -24,7 +25,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
 @Component({
   selector: 'app-existencia-variante-form',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [MatTooltipModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="form-title">
       <header class="header">
@@ -38,7 +39,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
             <p class="subtitle">La existencia viva conserva su stock; aquí sólo se modifica ubicación y política mín./máx.</p>
           }
         </div>
-        <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-icon-button type="button" (click)="volver()" [disabled]="saving()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       </header>
     
       @if (error()) {
@@ -130,16 +131,13 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
             </div>
           </fieldset>
           <div class="actions">
-            <button mat-button type="button" (click)="volver()" [disabled]="saving()">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || !puedeGuardar()">
-              @if (saving()) {
+            <button mat-icon-button type="button" (click)="volver()" [disabled]="saving()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || !puedeGuardar()" [attr.aria-label]="saving() ? 'Guardando…' : (editando() ? 'Guardar configuración' : 'Crear existencia')" [title]="saving() ? 'Guardando…' : (editando() ? 'Guardar configuración' : 'Crear existencia')" [matTooltip]="saving() ? 'Guardando…' : (editando() ? 'Guardar configuración' : 'Crear existencia')">@if (saving()) {
                 <mat-spinner diameter="20"></mat-spinner>
               }
               @if (!saving()) {
                 <mat-icon>save</mat-icon>
-              }
-              {{ saving() ? 'Guardando…' : (editando() ? 'Guardar configuración' : 'Crear existencia') }}
-            </button>
+              }</button>
           </div>
         </form>
       }
@@ -231,6 +229,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
           this.productoVarianteId = Number.isInteger(varianteSolicitada) && varianteSolicitada > 0 ? varianteSolicitada : null;
           this.cargarVariantes(productoSolicitado);
         }
+        this.borradorInicial=this.firmaBorrador();
         this.registroListo.set(true);
         this.loading.set(false);
       },
@@ -265,6 +264,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(this.editando()&&!this.hayCambios())return;
     if (this.saving()) return;
     this.error.set('');
     if (!this.puedeGuardar()) {
@@ -341,14 +341,18 @@ export class ExistenciaVarianteFormComponent implements OnInit {
     this.error.set('No se pudo verificar el guardado. Vuelve al listado y consulta la existencia antes de repetir la operación.');
   }
 
+  private firmaBorrador():string{return JSON.stringify([this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito]);}
+  private borradorInicial=this.firmaBorrador();
+  hayCambios():boolean{return this.borradorInicial!==this.firmaBorrador();}
+
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadRuta(this.saving,()=>this.contextoVigente()&&this.editando(),
-      ()=>JSON.stringify([this.id,this.editando(),this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito,this.revisionVariantes,this.revisionUbicaciones]),this.alerts);
+      ()=>JSON.stringify([this.id,this.editando(),this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito,this.revisionVariantes,this.revisionUbicaciones]),this.alerts,()=>this.hayCambios());
   }
 
   async volver(): Promise<void> {
     await descartarRutaInstitucional(this.saving, () => this.contextoVigente(),
-      () => JSON.stringify([this.id,this.editando(),this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito,this.revisionVariantes,this.revisionUbicaciones]), this.alerts, () => this.router.navigate(['/inventario/existencias']));
+      () => JSON.stringify([this.id,this.editando(),this.productoId,this.productoVarianteId,this.almacenId,this.ubicacionAlmacenId,this.stockMinimo,this.stockMaximo,this.stockFisico,this.stockReservado,this.stockTransito,this.revisionVariantes,this.revisionUbicaciones]), this.alerts, () => this.router.navigate(['/inventario/existencias']),()=>this.hayCambios());
   }
 
   puedeGuardar(): boolean {
@@ -391,6 +395,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
         const producto = this.productos().find(p => p.variantes?.some(v => v.id === e.productoVarianteId));
         this.productoId = producto?.id ?? null;
         if (this.productoId) this.cargarVariantes(this.productoId);
+        this.borradorInicial=this.firmaBorrador();
         this.registroListo.set(true);
         this.cargarUbicaciones(e.almacenId, () => this.loading.set(false));
       },
@@ -420,8 +425,10 @@ export class ExistenciaVarianteFormComponent implements OnInit {
         this.variantes.set(activas);
         if (this.productoVarianteId && !this.editando()) {
           const preseleccionada = activas.find(v => v.id === this.productoVarianteId);
+          const limpio=!this.hayCambios();
           if (preseleccionada) this.stockMinimo = preseleccionada.umbralStockBajo;
           else this.productoVarianteId = null;
+          if(limpio)this.borradorInicial=this.firmaBorrador();
         }
       },
       error: err => { if (revision === this.revisionVariantes) this.error.set(this.extraerError(err, 'No fue posible cargar las variantes activas.')); }

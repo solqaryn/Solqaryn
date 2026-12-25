@@ -5,7 +5,7 @@
   @if (!editor.ref) {
 <div class="header">
     <h1>{{ isEdit() ? 'Editar Cliente' : 'Nuevo Cliente' }}</h1>
-    <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || creditoSaving() || editor.pendiente()"><mat-icon>arrow_back</mat-icon> Volver</button>
+    <button type="button" mat-icon-button (click)="cancelarModal()" [disabled]="saving() || creditoSaving() || editor.pendiente()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
   </div>
 }
 
@@ -36,7 +36,7 @@
         } @else if (tiposError()) {
           <div class="error-message catalogo-recuperacion" role="alert">
             <span>{{ tiposError() }}</span>
-            <button mat-stroked-button type="button" (click)="cargarTiposCliente()" [disabled]="saving() || loading()">Reintentar clasificaciones</button>
+            <button mat-icon-button type="button" (click)="cargarTiposCliente()" [disabled]="saving() || loading()" aria-label="Reintentar clasificaciones" title="Reintentar clasificaciones" matTooltip="Reintentar clasificaciones"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </div>
         } @else if (!clasificacionValida()) {
           <p class="error-message" role="alert">Selecciona una clasificación disponible antes de guardar.</p>
@@ -46,8 +46,8 @@
         }
         @if (!editor.ref) {
 <div class="actions">
-          <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()">{{ isEdit() ? 'Actualizar' : 'Crear' }}</button>
-          <button type="button" mat-button (click)="cancelarModal()" [disabled]="saving() || creditoSaving() || editor.pendiente()">Cancelar</button>
+          <button type="submit" mat-icon-button color="primary" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()" [attr.aria-label]="isEdit() ? 'Actualizar' : 'Crear'" [title]="isEdit() ? 'Actualizar' : 'Crear'" [matTooltip]="isEdit() ? 'Actualizar' : 'Crear'"><mat-icon aria-hidden="true">save</mat-icon></button>
+          <button type="button" mat-icon-button (click)="cancelarModal()" [disabled]="saving() || creditoSaving() || editor.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
         </div>
 }
       </form>
@@ -63,7 +63,7 @@
           <h2 id="credito-cliente-title">Crédito del cliente</h2>
           <p>Política, bloqueo automático y excepción autorizada según el contrato vigente.</p>
         </div>
-        <button mat-stroked-button class="credito-actualizar" type="button" (click)="cargarCredito()" [disabled]="creditoLoading() || creditoSaving()"><mat-icon>refresh</mat-icon> Actualizar</button>
+        <button mat-icon-button class="credito-actualizar" type="button" (click)="cargarCredito()" [disabled]="creditoLoading() || creditoSaving()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
       @if (creditoLoading()) {
         <div class="loading-container"><mat-spinner diameter="36"></mat-spinner></div>
@@ -84,9 +84,7 @@
           <mat-form-field appearance="outline"><mat-label>Días de crédito *</mat-label><input matInput type="number" min="0" formControlName="diasCredito"></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Umbral alerta (%)</mat-label><input matInput type="number" min="0" max="100" formControlName="umbralAlertaPorcentaje"></mat-form-field>
           <div class="actions">
-            <button mat-raised-button color="primary" type="submit" [disabled]="creditoForm.invalid || creditoForm.disabled || creditoSaving() || (!credito() && !puedeCrearCredito()) || (credito() && !puedeEditarCredito())">
-              {{ credito() ? 'Guardar política' : 'Crear política' }}
-            </button>
+            <button mat-icon-button color="primary" type="submit" [disabled]="creditoForm.invalid || creditoForm.disabled || creditoSaving() || (!credito() && !puedeCrearCredito()) || (credito() && !puedeEditarCredito())" [attr.aria-label]="credito() ? 'Guardar política' : 'Crear política'" [title]="credito() ? 'Guardar política' : 'Crear política'" [matTooltip]="credito() ? 'Guardar política' : 'Crear política'"><mat-icon aria-hidden="true">save</mat-icon></button>
           </div>
         </form>
         @if (credito()) {
@@ -101,11 +99,11 @@
             @if (puedeEditarCredito() && !credito()!.bloqueadoAutomaticamente) {
               <form [formGroup]="bloqueoForm" (ngSubmit)="aplicarBloqueo()">
                 <mat-form-field appearance="outline"><mat-label>Motivo</mat-label><input matInput formControlName="motivo"></mat-form-field>
-                <button mat-stroked-button type="submit" [disabled]="bloqueoForm.invalid || creditoSaving()">Aplicar bloqueo</button>
+                <button mat-icon-button type="submit" [disabled]="bloqueoForm.invalid || creditoSaving()" aria-label="Aplicar bloqueo" title="Aplicar bloqueo" matTooltip="Aplicar bloqueo"><mat-icon aria-hidden="true">check</mat-icon></button>
               </form>
             }
             @if (puedeEditarCredito() && credito()!.bloqueadoAutomaticamente) {
-              <button mat-stroked-button type="button" [disabled]="creditoSaving()" (click)="liberarBloqueo()">Liberar bloqueo</button>
+              <button mat-icon-button type="button" [disabled]="creditoSaving()" (click)="liberarBloqueo()" aria-label="Liberar bloqueo" title="Liberar bloqueo" matTooltip="Liberar bloqueo"><mat-icon aria-hidden="true">lock_open</mat-icon></button>
             }
           </div>
         }
@@ -122,11 +120,11 @@
               <form [formGroup]="excepcionForm" (ngSubmit)="autorizarExcepcion()">
                 <mat-form-field appearance="outline"><mat-label>Monto</mat-label><input matInput type="number" min="0.01" formControlName="monto"></mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Vigente hasta</mat-label><input matInput type="datetime-local" formControlName="vigenteHastaLocal"></mat-form-field>
-                <button mat-stroked-button type="submit" [disabled]="excepcionForm.invalid || creditoSaving()">Autorizar excepción</button>
+                <button mat-icon-button type="submit" [disabled]="excepcionForm.invalid || creditoSaving()" aria-label="Autorizar excepción" title="Autorizar excepción" matTooltip="Autorizar excepción"><mat-icon aria-hidden="true">verified_user</mat-icon></button>
               </form>
             }
             @if (puedeEditarCredito() && credito()!.montoExcepcion != null) {
-              <button mat-stroked-button type="button" [disabled]="creditoSaving()" (click)="revocarExcepcion()">Revocar excepción</button>
+              <button mat-icon-button type="button" [disabled]="creditoSaving()" (click)="revocarExcepcion()" aria-label="Revocar excepción" title="Revocar excepción" matTooltip="Revocar excepción"><mat-icon aria-hidden="true">block</mat-icon></button>
             }
           </div>
         }
@@ -138,8 +136,8 @@
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || creditoSaving() || editor.pendiente()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="cliente-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-icon-button type="button" [disabled]="saving() || creditoSaving() || editor.pendiente()" (click)="cancelarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" form="cliente-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar'" [title]="saving() ? 'Guardando…' : 'Guardar'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar'"><mat-icon aria-hidden="true">save</mat-icon></button>
   </mat-dialog-actions>
 }
 </div>

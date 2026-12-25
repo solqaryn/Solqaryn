@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -15,7 +18,7 @@ import { ReportesComprasTablaComponent } from './tabla/reportes-compras-tabla.co
 @Component({
   selector: 'app-reportes-compras',
   standalone: true,
-  imports: [ReactiveFormsModule, ReporteComprasFiltrosComponent, EstadoSelectorComponent, PurchaseReportDisclosureComponent, ReportesComprasTablaComponent],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, ReactiveFormsModule, ReporteComprasFiltrosComponent, EstadoSelectorComponent, PurchaseReportDisclosureComponent, ReportesComprasTablaComponent],
   templateUrl: './reportes-compras.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./reportes-compras.component.scss'],

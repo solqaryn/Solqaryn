@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
@@ -17,7 +18,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
 @Component({
   selector: 'app-reserva-inventario-detail',
   standalone: true,
-  imports: [MatDialogModule, CommonModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MatTooltipModule, MatDialogModule, CommonModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="reserva-title">{{ reserva?.numero || 'Reserva' }}</h2> }
@@ -28,22 +29,22 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
         @if (reserva) {
           <div class="actions">
             @if (puedeEditar && reserva.estado === 'Borrador') {
-              <button mat-stroked-button type="button" (click)="editar()"><mat-icon>edit</mat-icon>Editar</button>
+              <button mat-icon-button type="button" (click)="editar()" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
             }
             @if (puedeConfirmar && reserva.estado === 'Borrador') {
-              <button mat-flat-button color="primary" type="button" [disabled]="procesando || editor.pendiente()" (click)="activar()">Activar</button>
+              <button mat-icon-button color="primary" type="button" [disabled]="procesando || editor.pendiente()" (click)="activar()" aria-label="Activar" title="Activar" matTooltip="Activar"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
             }
             @if (puedeConfirmar && reserva.estado === 'Activa') {
-              <button mat-flat-button color="primary" type="button" [disabled]="procesando || editor.pendiente()" (click)="consumir()">Consumir</button>
+              <button mat-icon-button color="primary" type="button" [disabled]="procesando || editor.pendiente()" (click)="consumir()" aria-label="Consumir" title="Consumir" matTooltip="Consumir"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
             }
             @if (puedeAnular && reserva.estado === 'Activa') {
-              <button mat-stroked-button type="button" [disabled]="procesando || editor.pendiente()" (click)="liberar()">Liberar</button>
+              <button mat-icon-button type="button" [disabled]="procesando || editor.pendiente()" (click)="liberar()" aria-label="Liberar" title="Liberar" matTooltip="Liberar"><mat-icon aria-hidden="true">lock_open</mat-icon></button>
             }
             @if (puedeCambiarEstado && reserva.estado === 'Activa') {
-              <button mat-stroked-button type="button" [disabled]="procesando || editor.pendiente() || !reservaPuedeExpirar" [attr.aria-disabled]="procesando || editor.pendiente() || !reservaPuedeExpirar" [title]="reservaPuedeExpirar ? 'Marcar reserva como expirada' : 'Disponible cuando alcance su fecha de expiración'" (click)="expirar()">Expirar</button>
+              <button mat-icon-button type="button" [disabled]="procesando || editor.pendiente() || !reservaPuedeExpirar" [attr.aria-disabled]="procesando || editor.pendiente() || !reservaPuedeExpirar" [title]="reservaPuedeExpirar ? 'Marcar reserva como expirada' : 'Disponible cuando alcance su fecha de expiración'" (click)="expirar()" aria-label="Expirar" matTooltip="Expirar"><mat-icon aria-hidden="true">schedule</mat-icon></button>
             }
             @if (puedeAnular && (reserva.estado === 'Borrador' || reserva.estado === 'Activa')) {
-              <button mat-stroked-button color="warn" type="button" [disabled]="procesando || editor.pendiente()" (click)="cancelar()">Cancelar</button>
+              <button mat-icon-button color="warn" type="button" [disabled]="procesando || editor.pendiente()" (click)="cancelar()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">cancel</mat-icon></button>
             }
           </div>
         }
@@ -53,7 +54,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
         <div class="state"><mat-spinner diameter="36"></mat-spinner><span>Cargando reserva…</span></div>
       }
       @if (!loading && error) {
-        <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>
+        <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error }}</span><button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
       }
     
       @if (!loading && reserva; as item) {
@@ -77,7 +78,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="procesando || editor.pendiente()">Cerrar detalle</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="volver()" [disabled]="procesando || editor.pendiente()" aria-label="Cerrar detalle" title="Cerrar detalle" matTooltip="Cerrar detalle"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,

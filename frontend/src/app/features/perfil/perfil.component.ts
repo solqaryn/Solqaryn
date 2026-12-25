@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
 import { Component, OnDestroy, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy, WritableSignal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -31,7 +32,7 @@ const MAX_FOTO_BYTES = 5 * 1024 * 1024;
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatButtonModule, MatIconModule, MatProgressSpinnerModule
   ],

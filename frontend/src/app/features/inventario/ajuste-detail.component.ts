@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AperturaRutaInstitucionalDirective } from '../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, signal, computed, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
@@ -15,13 +16,13 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
 @Component({
   selector: 'app-ajuste-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, AperturaRutaInstitucionalDirective],
+  imports: [MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, AperturaRutaInstitucionalDirective],
   template: `
     <section class="detail-page" aria-labelledby="ajuste-title">
       @if (loading()) {
         <div class="loading"><mat-spinner diameter="36"></mat-spinner><span>Cargando ajuste...</span></div>
       } @else if (error()) {
-        <div class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button><a mat-button routerLink="/inventario/ajustes">Volver</a></div>
+        <div class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button><a mat-icon-button routerLink="/inventario/ajustes" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></a></div>
       } @else if (ajuste(); as item) {
         <header class="page-header">
           <div>
@@ -31,11 +32,9 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
           </div>
           <div class="header-actions">
             @if (item.estado === 'Borrador' && puedeEditar()) {
-              <button type="button" mat-stroked-button [appAperturaRutaInstitucional]="['/inventario/ajustes', item.id, 'editar']" moduloApertura="Inventario" accionApertura="Editar">
-                <mat-icon>edit</mat-icon> Editar borrador
-              </button>
+              <button type="button" mat-icon-button [appAperturaRutaInstitucional]="['/inventario/ajustes', item.id, 'editar']" moduloApertura="Inventario" accionApertura="Editar" aria-label="Editar borrador" title="Editar borrador" matTooltip="Editar borrador"><mat-icon aria-hidden="true">edit</mat-icon></button>
             }
-            <a mat-button routerLink="/inventario/ajustes"><mat-icon>arrow_back</mat-icon> Volver</a>
+            <a mat-icon-button routerLink="/inventario/ajustes" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
           </div>
         </header>
 

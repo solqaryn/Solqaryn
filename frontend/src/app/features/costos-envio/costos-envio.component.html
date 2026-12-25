@@ -4,8 +4,8 @@
     <p>Administra tarifas de la empresa activa por departamento, ciudad, zona y modalidad.</p>
   </div>
   <div class="header-actions">
-    <button mat-stroked-button type="button" (click)="abrirSimulador()" [disabled]="!ready() || saving()"><mat-icon>calculate</mat-icon>Simular tarifa</button>
-    <button mat-flat-button type="button" color="primary" (click)="nuevo()" [disabled]="!ready() || saving()"><mat-icon>add</mat-icon>Nueva tarifa</button>
+    <button mat-icon-button type="button" (click)="abrirSimulador()" [disabled]="!ready() || saving()" aria-label="Simular tarifa" title="Simular tarifa" matTooltip="Simular tarifa"><mat-icon aria-hidden="true">calculate</mat-icon></button>
+    <button mat-icon-button type="button" color="primary" (click)="nuevo()" [disabled]="!ready() || saving()" aria-label="Nueva tarifa" title="Nueva tarifa" matTooltip="Nueva tarifa"><mat-icon aria-hidden="true">add</mat-icon></button>
   </div>
 </div>
 
@@ -14,7 +14,7 @@
 }
 
 @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
-@if (!loading() && !ready()) { <button mat-stroked-button (click)="cargar()">Reintentar conexión</button> }
+@if (!loading() && !ready()) { <button mat-icon-button (click)="cargar()" aria-label="Reintentar conexión" title="Reintentar conexión" matTooltip="Reintentar conexión"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
 @if (ready()) {
   <section class="summary" aria-label="Resumen de tarifas">
     <div class="card"><span>Tarifas registradas</span><strong>{{ items().length }}</strong></div>
@@ -65,10 +65,8 @@
   </section>
   </mat-dialog-content>
   <mat-dialog-actions align="end">
-    <button mat-button type="button" (click)="cancelar()" [disabled]="saving()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" [disabled]="!modalListo() || form.disabled || form.invalid || saving() || editorIncierto()">
-      {{ saving() ? 'Guardando…' : (editandoId() ? 'Actualizar' : 'Crear') }}
-    </button>
+    <button mat-icon-button type="button" (click)="cancelar()" [disabled]="saving()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" [disabled]="!modalListo() || form.disabled || form.invalid || saving() || editorIncierto()" [attr.aria-label]="saving() ? 'Guardando…' : (editandoId() ? 'Actualizar' : 'Crear')" [title]="saving() ? 'Guardando…' : (editandoId() ? 'Actualizar' : 'Crear')" [matTooltip]="saving() ? 'Guardando…' : (editandoId() ? 'Actualizar' : 'Crear')"><mat-icon aria-hidden="true">save</mat-icon></button>
   </mat-dialog-actions>
 </form>
 </ng-template>
@@ -149,8 +147,8 @@
   </section>
   </mat-dialog-content>
   <mat-dialog-actions align="end">
-    <button mat-button type="button" (click)="cerrarSimulador()">Cerrar</button>
-    <button mat-flat-button color="primary" type="submit" [disabled]="!modalListo() || simulador.disabled || simulador.invalid || simulando()">{{ simulando() ? 'Consultando…' : 'Resolver tarifa' }}</button>
+    <button mat-icon-button type="button" (click)="cerrarSimulador()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" [disabled]="!modalListo() || simulador.disabled || simulador.invalid || simulando()" [attr.aria-label]="simulando() ? 'Consultando…' : 'Resolver tarifa'" [title]="simulando() ? 'Consultando…' : 'Resolver tarifa'" [matTooltip]="simulando() ? 'Consultando…' : 'Resolver tarifa'"><mat-icon aria-hidden="true">{{ simulando() ? 'hourglass_top' : 'calculate' }}</mat-icon></button>
   </mat-dialog-actions>
 </form>
 </ng-template>
@@ -172,7 +170,7 @@
         }
       </article>
     } @empty { <p class="empty">No hay eventos registrados para esta tarifa.</p> }
-    <div class="actions"><button mat-button type="button" [disabled]="result.page <= 1" (click)="verHistorial(item,result.page-1)">Anterior</button>
+    <div class="actions"><button mat-icon-button type="button" [disabled]="result.page <= 1" (click)="verHistorial(item,result.page-1)" aria-label="Anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
       <span>Página {{ result.page }} de {{ result.totalPages || 1 }}</span>
       <button mat-button type="button" [disabled]="result.page >= result.totalPages" (click)="verHistorial(item,result.page+1)">Siguiente</button></div>
   }
@@ -180,7 +178,7 @@
   }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
-    <button mat-button type="button" (click)="cerrarHistorial()">Cerrar</button>
+    <button mat-icon-button type="button" (click)="cerrarHistorial()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
   </mat-dialog-actions>
 </div>
 </ng-template>

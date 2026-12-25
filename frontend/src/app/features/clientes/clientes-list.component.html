@@ -3,17 +3,11 @@
   <h1 class="page-title">Clientes</h1>
   <div class="header-actions">
     @if (puedeVerTiposCliente()) {
-      <a routerLink="/tipo-clientes" mat-stroked-button>
-        <mat-icon>category</mat-icon> Administrar clasificaciones
-      </a>
+      <a routerLink="/tipo-clientes" mat-icon-button aria-label="Administrar clasificaciones" title="Administrar clasificaciones" matTooltip="Administrar clasificaciones"><mat-icon aria-hidden="true">category</mat-icon></a>
     }
-    <button mat-stroked-button type="button" (click)="exportarCsv()" [disabled]="!puedeExportar() || exportando() || loading() || !!errorMessage() || totalCount() === 0">
-      <mat-icon>download</mat-icon> Exportar CSV
-    </button>
+    <button mat-icon-button type="button" (click)="exportarCsv()" [disabled]="!puedeExportar() || exportando() || loading() || !!errorMessage() || totalCount() === 0" aria-label="Exportar CSV" title="Exportar CSV" matTooltip="Exportar CSV"><mat-icon aria-hidden="true">download</mat-icon></button>
     @if (puedeCrear()) {
-      <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-flat-button color="primary">
-        <mat-icon>add</mat-icon> Nuevo cliente
-      </button>
+      <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-icon-button color="primary" aria-label="Nuevo cliente" title="Nuevo cliente" matTooltip="Nuevo cliente"><mat-icon aria-hidden="true">add</mat-icon></button>
     }
   </div>
 </div>
@@ -26,9 +20,7 @@
       <p>Clasificaciones administrables con métricas calculadas sobre los clientes visibles.</p>
     </div>
     @if (tipoClienteId > 0) {
-      <button mat-button type="button" (click)="seleccionarSegmento(tipoClienteId)">
-        <mat-icon>close</mat-icon> Quitar segmento
-      </button>
+      <button mat-icon-button type="button" (click)="seleccionarSegmento(tipoClienteId)" aria-label="Quitar segmento" title="Quitar segmento" matTooltip="Quitar segmento"><mat-icon aria-hidden="true">close</mat-icon></button>
     }
   </div>
 
@@ -84,21 +76,21 @@
         <mat-option value="inactivos">Inactivos</mat-option>
       </mat-select>
     </mat-form-field>
-    <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+    <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   @if (tiposLoading()) {
     <app-feedback-state type="loading" title="Cargando clasificaciones de clientes"></app-feedback-state>
   } @else if (tiposError()) {
     <app-feedback-state type="error" title="No fue posible cargar las clasificaciones" [message]="tiposError() || ''">
-      <button mat-stroked-button type="button" (click)="cargarTiposCliente()"><mat-icon>refresh</mat-icon> Reintentar clasificaciones</button>
+      <button mat-icon-button type="button" (click)="cargarTiposCliente()" aria-label="Reintentar clasificaciones" title="Reintentar clasificaciones" matTooltip="Reintentar clasificaciones"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   }
   @if (loading()) {
     <app-feedback-state type="loading" title="Cargando clientes"></app-feedback-state>
   } @else if (errorMessage()) {
     <app-feedback-state type="error" title="No fue posible cargar los clientes" [message]="errorMessage() || ''">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   } @else {
     <div class="results-summary app-table-footer" aria-live="polite">

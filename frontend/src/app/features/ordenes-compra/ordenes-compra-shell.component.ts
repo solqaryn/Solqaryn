@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -25,7 +26,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ordenes-compra-shell',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -47,10 +48,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
           <p>Consulta órdenes de compra y su estado de aprobación. Las existencias cambian al confirmar la recepción.</p>
         </div>
         @if (permisosRuntime.puede('Compras', 'Crear')) {
-          <button mat-flat-button type="button" (click)="nuevaOrden()" [disabled]="operacionEnCurso()">
-            <mat-icon>add_shopping_cart</mat-icon>
-            Nueva orden
-          </button>
+          <button mat-icon-button type="button" (click)="nuevaOrden()" [disabled]="operacionEnCurso()" aria-label="Nueva orden" title="Nueva orden" matTooltip="Nueva orden"><mat-icon aria-hidden="true">add_shopping_cart</mat-icon></button>
         }
       </header>
 
@@ -87,8 +85,8 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
           <input matInput type="date" [(ngModel)]="hasta" name="hasta">
         </mat-form-field>
         <div class="filter-actions">
-          <button mat-flat-button type="submit" [disabled]="operacionEnCurso()"><mat-icon>search</mat-icon> Filtrar</button>
-          <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="operacionEnCurso()">Limpiar</button>
+          <button mat-icon-button type="submit" [disabled]="operacionEnCurso()" aria-label="Filtrar" title="Filtrar" matTooltip="Filtrar"><mat-icon aria-hidden="true">search</mat-icon></button>
+          <button mat-icon-button type="button" (click)="limpiarFiltros()" [disabled]="operacionEnCurso()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
         </div>
       </form>
 
@@ -97,7 +95,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
           <app-feedback-state type="loading" title="Cargando proveedores disponibles"></app-feedback-state>
         } @else if (proveedoresError()) {
           <app-feedback-state type="error" title="No fue posible cargar los proveedores disponibles" [message]="proveedoresError() || ''">
-            <button mat-stroked-button type="button" (click)="cargarProveedores()">Reintentar</button>
+            <button mat-icon-button type="button" (click)="cargarProveedores()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </app-feedback-state>
         } @else if (proveedores().length === 0) {
           <p role="status">No hay proveedores activos disponibles.</p>
@@ -108,7 +106,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
         <app-feedback-state type="loading" title="Cargando órdenes de compra"></app-feedback-state>
       } @else if (error()) {
         <app-feedback-state type="error" title="No fue posible cargar las órdenes de compra" [message]="error() || ''">
-          <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </app-feedback-state>
       } @else if (ordenes().length === 0) {
         <div class="state-panel app-list-empty" role="status"><mat-icon aria-hidden="true">inbox</mat-icon><strong>No se encontraron órdenes</strong><p>Cambia los filtros para ampliar la búsqueda.</p></div>
@@ -127,9 +125,9 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
                   <td>{{ orden.fechaEsperadaUtc ? (orden.fechaEsperadaUtc | date:'mediumDate') : '—' }}</td>
                   <td class="numeric app-col-number">{{ orden.total | currency:orden.moneda:'symbol-narrow':'1.2-2' }}</td>
                   <td class="row-actions actions">
-                    <button mat-stroked-button type="button" (click)="verDetalle(orden.id)" [disabled]="operacionEnCurso()"><mat-icon>visibility</mat-icon> Ver</button>
+                    <button mat-icon-button type="button" (click)="verDetalle(orden.id)" [disabled]="operacionEnCurso()" aria-label="Ver" title="Ver" matTooltip="Ver"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                     @if (esBorrador(orden) && permisosRuntime.puede('Compras', 'Editar')) {
-                      <button mat-stroked-button type="button" (click)="editarOrden(orden.id)" [disabled]="operacionEnCurso()"><mat-icon>edit</mat-icon> Editar</button>
+                      <button mat-icon-button type="button" (click)="editarOrden(orden.id)" [disabled]="operacionEnCurso()" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
                     }
                   </td>
                 </tr>
@@ -154,7 +152,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
       } @else if (detalleError()) {
         <div class="detail-panel state-panel error" role="alert">
           <span>{{ detalleError() }}</span>
-          <button mat-stroked-button type="button" (click)="reintentarDetalle()">Reintentar detalle</button>
+          <button mat-icon-button type="button" (click)="reintentarDetalle()" aria-label="Reintentar detalle" title="Reintentar detalle" matTooltip="Reintentar detalle"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else if (detalle(); as orden) {
         <article class="detail-panel" aria-labelledby="detail-title">
@@ -162,7 +160,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
             <div><p class="eyebrow">Detalle</p><h2 id="detail-title">{{ orden.numeroOrden }}</h2></div>
             <div class="row-actions">
               @if (esBorrador(orden) && permisosRuntime.puede('Compras', 'Editar')) {
-                <button mat-stroked-button type="button" (click)="editarOrden(orden.id)" [disabled]="accionLoading() || confirmando()"><mat-icon>edit</mat-icon> Editar</button>
+                <button mat-icon-button type="button" (click)="editarOrden(orden.id)" [disabled]="accionLoading() || confirmando()" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
               }
               @if (permisosRuntime.puede('Compras', 'Ver')) {
                 <a mat-stroked-button [routerLink]="['/ordenes-compra', orden.id, 'three-way-match']">Ver conciliación</a>
@@ -188,22 +186,13 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
 
           <div class="lifecycle-actions" aria-label="Acciones de ciclo de vida de la orden">
             @if (esBorrador(orden) && permisosRuntime.puede('Compras', 'Confirmar')) {
-              <button mat-flat-button type="button" (click)="enviarAprobacion(orden)" [disabled]="accionLoading() || confirmando()">
-                <mat-icon>forward_to_inbox</mat-icon>
-                Enviar a aprobación
-              </button>
+              <button mat-icon-button type="button" (click)="enviarAprobacion(orden)" [disabled]="accionLoading() || confirmando()" aria-label="Enviar a aprobación" title="Enviar a aprobación" matTooltip="Enviar a aprobación"><mat-icon aria-hidden="true">forward_to_inbox</mat-icon></button>
             }
             @if (esPendienteAprobacion(orden) && permisosRuntime.puede('Compras', 'Aprobar')) {
-              <button mat-flat-button type="button" (click)="aprobar(orden)" [disabled]="accionLoading() || confirmando()">
-                <mat-icon>verified</mat-icon>
-                Aprobar
-              </button>
+              <button mat-icon-button type="button" (click)="aprobar(orden)" [disabled]="accionLoading() || confirmando()" aria-label="Aprobar" title="Aprobar" matTooltip="Aprobar"><mat-icon aria-hidden="true">verified</mat-icon></button>
             }
             @if (esCancelable(orden) && permisosRuntime.puede('Compras', 'Anular')) {
-              <button mat-stroked-button type="button" (click)="cancelar(orden)" [disabled]="accionLoading() || confirmando()">
-                <mat-icon>cancel</mat-icon>
-                Cancelar
-              </button>
+              <button mat-icon-button type="button" (click)="cancelar(orden)" [disabled]="accionLoading() || confirmando()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">cancel</mat-icon></button>
             }
             @if (accionLoading()) {
               <span class="action-progress" role="status"><mat-spinner diameter="22"></mat-spinner> Procesando…</span>

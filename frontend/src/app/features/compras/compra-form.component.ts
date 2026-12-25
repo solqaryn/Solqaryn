@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Almacen } from '../../core/models/almacen.model';
 import { UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
 import { AlmacenService } from '../../services/almacen.service';
@@ -32,7 +33,7 @@ import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/c
 @Component({
   selector: 'app-compra-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [MatTooltipModule, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, ProductoImagenComponent, CodigoScannerInputComponent
@@ -53,7 +54,7 @@ export class CompraFormComponent implements OnInit {
       void this.router.navigate(['/compras']); return;
     }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/compras']));
+      () => disponible() && borrador === snapshot(), () => this.router.navigate(['/compras']),()=>this.hayCambios());
   }
   /** El Router pregunta antes de reemplazar un borrador por otro ID. No
    * navega, no escribe y bloquea una confirmación desactualizada. */
@@ -62,7 +63,7 @@ export class CompraFormComponent implements OnInit {
     if(!disponible()||this.editor.pendiente())return false;
     const snapshot=()=>JSON.stringify([this.compraId,this.form.getRawValue(),this.proveedorId,this.buscadorProveedor.value,this.buscadorProducto.value]);
     const anterior=snapshot();
-    const aceptado=await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Abrir otro borrador de compra?',
+    const aceptado=!this.hayCambios()||await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Abrir otro borrador de compra?',
       detalle:'Los cambios sin guardar se descartarán. Los borradores ya registrados se conservarán.',
       confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
     return aceptado&&disponible()&&anterior===snapshot();
@@ -114,6 +115,17 @@ export class CompraFormComponent implements OnInit {
     documentoReferencia: [''], metodoPago: ['', Validators.required],
     estadoPago: ['Pendiente', Validators.required], notas: [''], detalles: this.fb.array([])
   });
+
+  private borradorInicial = this.firmaBorrador();
+  private firmaBorrador(): string { return JSON.stringify([this.form.getRawValue(),this.proveedorId,this.buscadorProveedor.value,this.buscadorProducto.value]); }
+  hayCambios(): boolean { return this.borradorInicial !== this.firmaBorrador(); }
+  private actualizarMetodoInicial(anterior: string | null): void {
+    const base = JSON.parse(this.borradorInicial) as [{ metodoPago: string | null }, ...unknown[]];
+    if(base[0].metodoPago===anterior){
+      base[0].metodoPago=this.form.controls.metodoPago.value;
+      this.borradorInicial=JSON.stringify(base);
+    }
+  }
 
   constructor(
     private compraService: CompraService,
@@ -180,7 +192,7 @@ export class CompraFormComponent implements OnInit {
     this.cargarMetodosPagoActivos();
 
     if (idParam) { this.isEdit.set(true); this.compraId = Number(idParam); this.cargarCompra(this.compraId); }
-    else this.agregarDetalle();
+    else {this.agregarDetalle();this.borradorInicial=this.firmaBorrador();}
 
     this.buscadorProveedor.valueChanges.pipe(
       tap((valor) => {
@@ -404,7 +416,9 @@ export class CompraFormComponent implements OnInit {
           return;
         }
         this.metodosPago.set([...res.data].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre)));
+        const anterior=this.form.controls.metodoPago.value;
         this.reconciliarMetodoPagoActivo();
+        this.actualizarMetodoInicial(anterior);
       },
       error: () => {
         this.metodosPago.set([]);
@@ -502,6 +516,7 @@ export class CompraFormComponent implements OnInit {
         }, { emitEvent: false });
         if (!this.cargandoMetodosPago()) this.reconciliarMetodoPagoActivo();
         c.detalles.forEach(d => this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.costoUnitario, d.almacenId ?? null, d.ubicacionAlmacenId ?? null));
+        this.borradorInicial=this.firmaBorrador();
         this.programarCalculo();
       },
       error: err => {
@@ -654,6 +669,7 @@ export class CompraFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if(this.isEdit()&&!this.hayCambios())return;
     if (
       !this.identidadRutaVigente() || this.form.invalid || this.form.disabled || this.loading() || this.calculando() ||
       this.detalles.length === 0 ||

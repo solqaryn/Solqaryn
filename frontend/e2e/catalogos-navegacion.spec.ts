@@ -88,8 +88,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await page.goto('/categorias');
       await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Categorías', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Nueva categoría', exact: true }).click();
-      await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Abrir formulario de alta',exact:true})).toBeVisible();
-      await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
+      await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByRole('heading', { name: 'Nueva categoría', exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import {
   AfterViewInit,
@@ -23,7 +24,7 @@ import { CodigoScannerDialogComponent } from '../codigo-scanner-dialog/codigo-sc
 @Component({
   selector: 'app-codigo-scanner-input',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,

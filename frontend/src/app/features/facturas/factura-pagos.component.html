@@ -5,17 +5,14 @@
     <mat-card class="formulario error-carga">
       <div role="alert"><h1>No se pudieron abrir los pagos</h1><p>{{ error }}</p></div>
       <div class="acciones-recuperacion">
-        <button mat-flat-button color="primary" type="button" (click)="cargar()">Reintentar</button>
-        <a mat-button routerLink="/ventas">Volver a ventas</a>
+        <button mat-icon-button color="primary" type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+        <a mat-icon-button routerLink="/ventas" aria-label="Volver a ventas" title="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
       </div>
     </mat-card>
   } @else if (factura(); as item) {
     <header class="encabezado">
       <div>
-        <a mat-button [routerLink]="['/facturas', item.id]">
-          <mat-icon>arrow_back</mat-icon>
-          Volver a factura
-        </a>
+        <a mat-icon-button [routerLink]="['/facturas', item.id]" aria-label="Volver a factura" title="Volver a factura" matTooltip="Volver a factura"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
         <h1>Pagos de {{ item.numeroFactura }}</h1>
         <p>{{ item.clienteNombre }} · {{ item.estado }}</p>
       </div>
@@ -47,7 +44,7 @@
     @if (pagoPendiente()) {
       <mat-card class="formulario">
         <p role="status">Existe una solicitud de cobro pendiente de confirmación. Recupera el resultado o reintenta con los datos originales; no registres otro abono hasta resolverla.</p>
-        <button mat-stroked-button type="button" [disabled]="guardando() || confirmandoPago()" (click)="recuperarPago()">Recuperar cobro pendiente</button>
+        <button mat-icon-button type="button" [disabled]="guardando() || confirmandoPago()" (click)="recuperarPago()" aria-label="Recuperar cobro pendiente" title="Recuperar cobro pendiente" matTooltip="Recuperar cobro pendiente"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </mat-card>
     }
     @if (!['Anulada', 'Cancelada'].includes(item.estado) && item.saldoPendiente > 0) {
@@ -56,7 +53,7 @@
         @if (errorCatalogos()) {
           <div class="acciones-recuperacion">
             <p role="alert">No se pudieron cargar los métodos de pago y bancos activos.</p>
-            <button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar catálogos</button>
+            <button mat-icon-button type="button" (click)="cargarCatalogos()" aria-label="Reintentar catálogos" title="Reintentar catálogos" matTooltip="Reintentar catálogos"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           </div>
         }
         <div class="campos">
@@ -111,15 +108,13 @@
           </mat-form-field>
         </div>
 
-        <button mat-flat-button color="primary" [disabled]="!puedeRegistrar() || destinoTesoreriaIncompleto" (click)="registrarPago()">
-          @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
+        <button mat-icon-button color="primary" [disabled]="!puedeRegistrar() || destinoTesoreriaIncompleto" (click)="registrarPago()" [attr.aria-label]="pagoPendiente() ? 'Reintentar cobro' : 'Registrar pago'" [title]="pagoPendiente() ? 'Reintentar cobro' : 'Registrar pago'" [matTooltip]="pagoPendiente() ? 'Reintentar cobro' : 'Registrar pago'">@if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
           @else {
             <ng-container>
               <mat-icon>payments</mat-icon>
-              <span>{{ pagoPendiente() ? 'Reintentar cobro' : 'Registrar pago' }}</span>
+
             </ng-container>
-          }
-        </button>
+          }</button>
       </mat-card>
     }
 
@@ -129,10 +124,7 @@
           <h2 id="pagos-online-titulo">Pagos online</h2>
           <p>Inicia y consulta cobros procesados por un proveedor externo.</p>
         </div>
-        <button mat-button type="button" [disabled]="cargandoOnline()" (click)="cargarPagosOnline()">
-          <mat-icon>refresh</mat-icon>
-          Actualizar
-        </button>
+        <button mat-icon-button type="button" [disabled]="cargandoOnline()" (click)="cargarPagosOnline()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
 
       <div class="aviso-seguridad" role="note">
@@ -163,15 +155,7 @@
             <input matInput [value]="item.moneda" readonly aria-label="Moneda del pago online">
           </mat-form-field>
 
-          <button mat-flat-button color="primary" type="button" [disabled]="!puedeIniciarPagoOnline()" (click)="iniciarPagoOnline()">
-            @if (iniciandoOnline()) { <mat-spinner diameter="20"></mat-spinner> }
-            @else {
-              <ng-container>
-                <mat-icon>open_in_new</mat-icon>
-                <span>Abrir pago en el proveedor</span>
-              </ng-container>
-            }
-          </button>
+          <button mat-icon-button color="primary" type="button" [disabled]="!puedeIniciarPagoOnline()" (click)="iniciarPagoOnline()" aria-label="Abrir pago en el proveedor" title="Abrir pago en el proveedor" matTooltip="Abrir pago en el proveedor">@if (iniciandoOnline()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">open_in_new</mat-icon> }</button>
         </div>
       }
 
@@ -197,7 +181,7 @@
           <span>Cargando pagos online…</span>
         </div>
       } @else if (errorListadoOnline()) {
-        <button mat-stroked-button type="button" (click)="cargarPagosOnline()">Reintentar historial online</button>
+        <button mat-icon-button type="button" (click)="cargarPagosOnline()" aria-label="Reintentar historial online" title="Reintentar historial online" matTooltip="Reintentar historial online"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       } @else if (!pagosOnline().length) {
         <p class="vacio" role="status">No hay pagos online para esta factura y filtro.</p>
       } @else {
@@ -245,7 +229,7 @@
       @if (!cargandoOnline() && !errorListadoOnline() && totalOnline() > 0) {
         <nav class="paginacion-online" aria-label="Páginas de pagos online">
           <span role="status">{{ (paginaOnline() - 1) * tamanoPaginaOnline + 1 }}–{{ (paginaOnline() - 1) * tamanoPaginaOnline + pagosOnline().length }} de {{ totalOnline() }}</span>
-          <button mat-button type="button" [disabled]="paginaOnline() <= 1" (click)="cambiarPaginaOnline(paginaOnline() - 1)">Anterior</button>
+          <button mat-icon-button type="button" [disabled]="paginaOnline() <= 1" (click)="cambiarPaginaOnline(paginaOnline() - 1)" aria-label="Anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
           <button mat-button type="button" [disabled]="paginaOnline() * tamanoPaginaOnline >= totalOnline()" (click)="cambiarPaginaOnline(paginaOnline() + 1)">Siguiente</button>
         </nav>
       }
@@ -284,12 +268,9 @@
                   <td>{{ pagoItem.anulado ? 'Anulado' : 'Aplicado' }}</td>
                   <td>
                     <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver pago ' + pagoItem.id" [appConsultaRegistro]="{ titulo: 'Pago #' + pagoItem.id, campos: { 'Fecha': pagoItem.fechaPago, 'Método de pago': pagoItem.metodoPago, 'Banco': pagoItem.bancoNombre, 'Código de banco': pagoItem.bancoCodigo, 'Referencia': pagoItem.referencia, 'Moneda': item.moneda, 'Recibido': pagoItem.montoRecibido, 'Aplicado': pagoItem.monto, 'Cambio': pagoItem.cambio, 'Observaciones': pagoItem.observaciones, 'Estado': pagoItem.anulado ? 'Anulado' : 'Aplicado', 'Fecha de anulación': pagoItem.fechaAnulacion, 'Motivo de anulación': pagoItem.motivoAnulacion } }"><mat-icon>visibility</mat-icon></button>
-                    <button mat-button color="warn"
+                    <button mat-icon-button color="warn"
                       [disabled]="!puedeAnular(pagoItem)"
-                      (click)="anularPago(pagoItem)">
-                      <mat-icon>undo</mat-icon>
-                      Anular
-                    </button>
+                      (click)="anularPago(pagoItem)" aria-label="Anular" title="Anular" matTooltip="Anular"><mat-icon aria-hidden="true">undo</mat-icon></button>
                   </td>
                 </tr>
                 @if (pagoItem.anulado && pagoItem.motivoAnulacion) {

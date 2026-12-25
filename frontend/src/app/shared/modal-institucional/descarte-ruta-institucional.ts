@@ -6,10 +6,11 @@ import { datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } fro
  * se revocó, permite salir sin pedir una autorización que ya no existe. */
 export async function descartarRutaInstitucional(
   ocupado: WritableSignal<boolean>, vigente: () => boolean, snapshot: () => string,
-  alerts: AppAlertService, salir: () => Promise<unknown>
+  alerts: AppAlertService, salir: () => Promise<unknown>, hayCambios: () => boolean = () => true
 ): Promise<void> {
   if (ocupado()) return;
   if (!vigente()) { await salir(); return; }
+  if (!hayCambios()) { ocupado.set(true); try { if(vigente()) await salir(); } finally { ocupado.set(false); } return; }
   const antes = snapshot();
   await ejecutarConfirmacionInstitucional({
     ocupado, autoridad: () => vigente() ? true : null, permisoVigente: vigente,
@@ -24,9 +25,10 @@ export async function descartarRutaInstitucional(
 /** Para cambio de ID dentro de la misma ruta de edición. A diferencia del
  * descarte hacia un listado, una empresa revocada no autoriza otro registro. */
 export async function confirmarCambioIdentidadRuta(
-  ocupado: WritableSignal<boolean>, vigente: () => boolean, snapshot: () => string, alerts: AppAlertService
+  ocupado: WritableSignal<boolean>, vigente: () => boolean, snapshot: () => string, alerts: AppAlertService, hayCambios: () => boolean = () => true
 ): Promise<boolean> {
   if(ocupado()||!vigente())return false;
+  if(!hayCambios())return vigente();
   const antes=snapshot();
   const resultado=await ejecutarConfirmacionInstitucional({
     ocupado,autoridad:()=>vigente()?true:null,permisoVigente:vigente,datosVigentes:()=>antes===snapshot(),

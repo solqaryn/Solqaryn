@@ -1,3 +1,5 @@
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { Component, EventEmitter, Output, inject, signal, ChangeDetectionStrategy, DestroyRef } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -34,7 +36,7 @@ interface EventoContableDto {
 @Component({
   selector: 'app-evento-contable-panel',
   standalone: true,
-  imports: [
+  imports: [MatIconModule, MatTooltipModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -51,9 +53,7 @@ interface EventoContableDto {
             <h3>Contabilizar evento</h3>
             <p>Genera el asiento desde la configuración contable vigente, sin seleccionar cuentas manualmente.</p>
           </div>
-          <button mat-stroked-button type="button" (click)="toggle()">
-            {{ abierto() ? 'Ocultar' : 'Nuevo evento' }}
-          </button>
+          <button mat-icon-button type="button" (click)="toggle()" [attr.aria-label]="abierto() ? 'Ocultar' : 'Nuevo evento'" [title]="abierto() ? 'Ocultar' : 'Nuevo evento'" [matTooltip]="abierto() ? 'Ocultar' : 'Nuevo evento'"><mat-icon aria-hidden="true">{{ abierto() ? 'close' : 'add' }}</mat-icon></button>
         </div>
         @if (abierto()) {
           <form [formGroup]="form" (ngSubmit)="contabilizar()" class="evento-form">
@@ -101,13 +101,8 @@ interface EventoContableDto {
               }
             </mat-form-field>
             <div class="evento-actions">
-              <button mat-button type="button" (click)="toggle()" [disabled]="guardando()">Cancelar</button>
-              <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || guardando()">
-                @if (guardando()) {
-                  <mat-spinner diameter="18"></mat-spinner>
-                }
-                <span>{{ guardando() ? 'Contabilizando…' : 'Contabilizar' }}</span>
-              </button>
+              <button mat-icon-button type="button" (click)="toggle()" [disabled]="guardando()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+              <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || guardando()" [attr.aria-label]="guardando() ? 'Contabilizando…' : 'Contabilizar'" [title]="guardando() ? 'Contabilizando…' : 'Contabilizar'" [matTooltip]="guardando() ? 'Contabilizando…' : 'Contabilizar'">@if (guardando()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">receipt_long</mat-icon> }</button>
             </div>
           </form>
         }
@@ -165,15 +160,17 @@ export class EventoContablePanelComponent {
     referencia: ['', [Validators.required, Validators.maxLength(200)]]
   });
 
+  private eventoInicial = '';
   async toggle():Promise<void>{
     if(this.guardando()||!this.puedeContabilizar)return;
     const abierto=this.abierto(),datos=JSON.stringify(this.form.getRawValue());
     this.guardando.set(true);
-    const aceptar=await this.alerts.confirmar({titulo:abierto?'Descartar evento contable':'Abrir evento contable',mensaje:abierto?'Se descartará el borrador sin registrar un asiento.':'Se abrirá el formulario de contabilización.',tipo:'advertencia',confirmarTexto:abierto?'Descartar':'Abrir formulario',cancelarTexto:'Volver'}).catch(()=>false);
+    const aceptar=!abierto||datos===this.eventoInicial||await this.alerts.confirmar({titulo:'Descartar evento contable',mensaje:'Se descartará el borrador sin registrar un asiento.',tipo:'advertencia',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'}).catch(()=>false);
     if(this.destroyRef.destroyed)return;
     this.guardando.set(false);
     if(aceptar!==true||!this.puedeContabilizar||this.abierto()!==abierto||JSON.stringify(this.form.getRawValue())!==datos)return;
     if(abierto)this.form.reset({fecha:this.localDateTime(),referencia:''});
+    else this.eventoInicial=JSON.stringify(this.form.getRawValue());
     this.abierto.set(!abierto);
   }
 

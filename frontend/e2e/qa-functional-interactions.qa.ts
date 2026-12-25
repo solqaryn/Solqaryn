@@ -23,12 +23,9 @@ test.describe.configure({ mode: 'default' });
 const apiOrigin = 'http://127.0.0.1:5005';
 const frontendOrigin = 'http://127.0.0.1:4200';
 
-// El usuario confirma la entrada al editor; no es la confirmación de la escritura.
-async function aceptarAperturaInstitucional(page: Page, editar: boolean): Promise<void> {
-  const alerta = page.locator('.solqaryn-modal--s');
-  await expect(alerta.getByRole('heading', { name: editar ? 'Abrir edición' : 'Abrir formulario de alta', exact: true })).toBeVisible();
-  await alerta.getByRole('button', { name: editar ? 'Editar' : 'Abrir formulario', exact: true }).click();
-  await expect(alerta).toHaveCount(0);
+// Abrir un formulario no debe pedir confirmación; la escritura sí.
+async function comprobarAperturaDirecta(page: Page, _editar: boolean): Promise<void> {
+  await expect(page.locator('app-alert-dialog').getByRole('heading', { name: /Abrir edición|Abrir formulario de alta/ })).toHaveCount(0);
 }
 
 async function aceptarDescarteInstitucional(page: Page): Promise<void> {
@@ -178,7 +175,7 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
     await expect(page.locator('table.app-data-table')).toBeVisible();
     const nuevo = page.getByRole('button', { name: 'Nuevo almacén', exact: true });
     await nuevo.click();
-    await aceptarAperturaInstitucional(page, false);
+    await comprobarAperturaDirecta(page, false);
     const editor = page.locator('.solqaryn-modal--l');
     await expect(editor.getByRole('heading', { name: 'Nuevo almacén', exact: true })).toBeVisible();
     const guardar = editor.getByRole('button', { name: 'Guardar', exact: true });
@@ -221,7 +218,7 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
 
     const editar = row.getByRole('button', { name: 'Editar ' + nombre, exact: true });
     await editar.click();
-    await aceptarAperturaInstitucional(page, true);
+    await comprobarAperturaDirecta(page, true);
     await expect(editor.getByRole('heading', { name: 'Editar almacén', exact: true })).toBeVisible();
     const campo = editor.locator('input[formcontrolname="nombre"]');
     await expect(campo).toHaveValue(nombre);
@@ -2915,7 +2912,7 @@ for (const caso of catalogosCierre) {
       await data<CatalogoCierre[]>(await initial);
       await expect(table).toBeVisible();
       await host.getByRole('button', { name: 'Nuevo ' + caso.singular, exact: true }).click();
-      await aceptarAperturaInstitucional(page, false);
+      await comprobarAperturaDirecta(page, false);
       await expect(editor).toBeVisible();
       const guardar = editor.getByRole('button', { name: 'Guardar', exact: true });
       const campo = editor.locator('input[formcontrolname="nombre"]');
@@ -2994,7 +2991,7 @@ for (const caso of catalogosCierre) {
       expect(writes).toEqual(['POST']);
 
       await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(campo).toHaveValue(nombre);
       await campo.fill(editado);
       await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
@@ -3004,7 +3001,7 @@ for (const caso of catalogosCierre) {
       expect(writes).toEqual(['POST']);
 
       await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(campo).toHaveValue(nombre);
       await campo.fill(segundo);
       await campo.blur();
@@ -3192,7 +3189,7 @@ for (const [indice, caso] of catalogosCierre.entries()) {
       await nuevo.focus();
       await expect(nuevo).toBeFocused();
       await nuevo.press('Enter');
-      await aceptarAperturaInstitucional(page, false);
+      await comprobarAperturaDirecta(page, false);
       await expect(editor).toBeVisible();
       await comprobarFocoModal(page,page.getByRole('dialog',{name:'Crear registro',exact:true}));
       const campo = editor.locator('input[formcontrolname="nombre"]');
@@ -3439,7 +3436,7 @@ for (const caso of catalogosCierre) {
       const confirmar = (texto: string) => modal.getByRole('button',{name:texto,exact:true}).click();
 
       await row(nombre).getByRole('button',{name:'Editar '+nombre,exact:true}).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       const campo=editor.locator('input[formcontrolname="nombre"]');
       const guardar=editor.getByRole('button',{name:'Guardar',exact:true});
       await expect(campo).toHaveValue(nombre);
@@ -3613,7 +3610,7 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
     const row=host.getByRole('row').filter({has:page.getByText(sku,{exact:true})});
     await expect(row).toBeVisible();
     await row.locator('button[title="Editar metadatos"]').click();
-    await aceptarAperturaInstitucional(page, true);
+    await comprobarAperturaDirecta(page, true);
     for(const [control,item] of [['marcaId',marca],['modeloId',modelo],['colorId',color],['tallaId',talla]] as const){
       await expect(select(control)).toContainText(item.nombre);
     }
@@ -3729,7 +3726,7 @@ for (const action of QA_CATALOG_ACTIONS) {
             const modal = restricted.locator('.solqaryn-modal--s');
             if (action==='CREAR' || action==='EDITAR') {
               await (action==='CREAR'?crear:editar).click();
-              await aceptarAperturaInstitucional(restricted, action==='EDITAR');
+              await comprobarAperturaDirecta(restricted, action==='EDITAR');
               const editor = restricted.locator('.solqaryn-modal--m').filter({has:restricted.locator('input[formcontrolname="nombre"]')});
               await expect(editor).toBeVisible();
               // El modal institucional enfoca su contenedor al terminar de abrir.
@@ -4132,7 +4129,7 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
                 const editor = editorRoutes.find(item => item.api === caso.path);
                 if (!editor) throw new Error('Formulario de lote 02 no identificado.');
                 await (isEdit ? editar : crear).click();
-                await aceptarAperturaInstitucional(restricted, isEdit);
+                await comprobarAperturaDirecta(restricted, isEdit);
                 const host = restricted.locator(editor.host);
                 const form = host.locator('form#' + editor.form);
                 const input = form.locator('input[formControlName="nombre"]');
@@ -4807,7 +4804,7 @@ test('QA-UI-01 lote 05 navegación entre proveedores', async ({ page }) => {
         history.pushState({},'',path);
         window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
       },otherPath+'/editar');
-      await aceptarDescarteInstitucional(page);
+      await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       const response=await next;
       expect((await data<Proveedor>(response)).id).toBe(other.id);
       await expect(name).toHaveValue(other.nombre);
@@ -4817,7 +4814,7 @@ test('QA-UI-01 lote 05 navegación entre proveedores', async ({ page }) => {
       await expect(host.getByRole('alert').filter({hasText:'No se pudo cargar el registro.'})).toHaveCount(0);
     } finally {release();await page.unroute(match);}
     await host.getByRole('button',{name:'Cancelar',exact:true}).click();
-    await aceptarDescarteInstitucional(page);
+    await expect(page.locator('app-alert-dialog')).toHaveCount(0);
     await expect(page).toHaveURL(/\/proveedores$/);
     expect(writes).toEqual([]);
   } finally {await api.dispose();}
@@ -4857,7 +4854,7 @@ for(const c of lote06Topologia){
       await anchoLote04(page,c.path);
       await page.route(catalog,reject);
       await host.getByRole('button',{name:c.newLabel,exact:true}).click();
-      await aceptarAperturaInstitucional(page, false);
+      await comprobarAperturaDirecta(page, false);
       const editor=page.locator('.solqaryn-modal--l');
       const save=editor.getByRole('button',{name:'Guardar',exact:true});
       const retryForm=editor.getByRole('button',{name:'Reintentar registro',exact:true});
@@ -4870,7 +4867,7 @@ for(const c of lote06Topologia){
       await expect(editor.locator('input[formcontrolname="nombre"]')).toBeEnabled();
       await expect(save).toBeDisabled();
       await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
-      await aceptarDescarteInstitucional(page);
+      await expect(page.locator('app-alert-dialog')).toHaveCount(0);
       await expect(editor).toHaveCount(0);
       expect(writes).toEqual([]);
     }finally{await page.unroute(catalog,reject);}
@@ -4934,7 +4931,7 @@ for(const c of lote06Topologia){
       await expect(toggle).toBeChecked();
       const edit=row.getByRole('button',{name:'Editar '+code,exact:true});
       await edit.click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       const editor=page.locator('.solqaryn-modal--l');
       const name=editor.locator('input[formcontrolname="nombre"]');
       await expect(name).toHaveValue(code);
@@ -4988,7 +4985,7 @@ for (const c of [
       await page.goto(c.path);
       await data<Registro[]>(await original);
       await host.getByRole('button',{name:'Nuevo '+c.singular,exact:true}).click();
-      await aceptarAperturaInstitucional(page, false);
+      await comprobarAperturaDirecta(page, false);
       await expect(save).toBeDisabled();
       await nombre.fill(tag);
       if(c.impuesto) await editor.locator('input[formcontrolname="codigo"]').fill(tag);
@@ -5015,7 +5012,7 @@ for (const c of [
       await view.getByRole('button',{name:'Cerrar',exact:true}).click();
       await expect(view).toHaveCount(0);
       await row(tag).getByRole('button',{name:'Editar '+tag,exact:true}).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(nombre).toHaveValue(tag);
       await expect(ids).toHaveValue(String(idProducto));
       if(c.impuesto) await expect(editor.locator('input[formcontrolname="codigo"]')).toBeDisabled();
@@ -5120,7 +5117,7 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     const body = {nombre: tag, descripcion:'QA aislado', esAdministrador:false};
     expect((await denied.post('/roles',{data:body})).status()).toBe(403);
     await host.getByRole('button',{name:'Nuevo rol',exact:true}).click();
-    await aceptarAperturaInstitucional(page, false);
+    await comprobarAperturaDirecta(page, false);
     await expect(save).toBeDisabled();
     await nombre.fill('   ');
     await expect(save).toBeDisabled();
@@ -5144,7 +5141,7 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     await view.getByRole('button',{name:'Cerrar',exact:true}).click();
     await expect(view).toHaveCount(0);
     await row(tag).getByRole('button',{name:'Editar '+tag,exact:true}).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
     await expect(nombre).toHaveValue(tag);
     await expect(editor.getByRole('checkbox',{name:'Acceso total (administrador)'})).toHaveCount(0);
     await nombre.fill(edited);
@@ -5536,7 +5533,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
         const lista = page.locator(selector);
         await expect(lista.getByRole('table')).toBeVisible();
         await lista.getByRole('button', { name: boton, exact: true }).click();
-        await aceptarAperturaInstitucional(page, false);
+        await comprobarAperturaDirecta(page, false);
         const editor = page.locator(formulario);
         await expect(editor.locator('form')).toBeVisible();
         await comprobarFocoModal(page, page.getByRole('dialog'));
@@ -5595,7 +5592,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       }));
       let fila = await localizar(tr.lista, '/transferencias-inventario', transferencia.numero, 'Número', 'numero', 'Buscar', transferencia.id);
       await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
       await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar transferencia');
       await tr.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
@@ -5603,7 +5600,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await expect(tr.editor).toHaveCount(0);
       expect((await data<Transferencia>(await api.get(trEndpoint))).observaciones).toBe('QA alta modal transferencia');
       await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
       await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA edición modal transferencia');
       await anchoLote04(page, 'edición modal transferencia');
@@ -5625,7 +5622,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       }));
       fila = await localizar(co.lista, '/conteos-inventario', conteo.numero, 'Buscar', 'search', 'Filtrar', conteo.id);
       await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
       await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar conteo');
       await co.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
@@ -5633,7 +5630,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await expect(co.editor).toHaveCount(0);
       expect((await data<Conteo>(await api.get(coEndpoint))).observaciones).toBe('QA alta modal conteo');
       await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
       await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA edición modal conteo');
       await anchoLote04(page, 'edición modal conteo');
@@ -5655,7 +5652,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       }));
       fila = await localizar(re.lista, '/reservas-inventario', reserva.numero, 'Buscar', 'busqueda', 'Filtrar', reserva.id);
       await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
       await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('2');
       await re.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
@@ -5663,7 +5660,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await expect(re.editor).toHaveCount(0);
       expect((await data<ReservaInventario>(await api.get(reEndpoint))).detalles[0].cantidadReservada).toBe(1);
       await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
-      await aceptarAperturaInstitucional(page, true);
+      await comprobarAperturaDirecta(page, true);
       await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
       await expect(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true })).toContainText(inicial.varianteSku);
       await expect(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true })).toContainText(inicial.almacenCodigo + ' / raíz');
@@ -6080,7 +6077,7 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
       history.pushState(history.state, '', next);
       dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
     }, productoPath + '/variantes');
-    await aceptarDescarteInstitucional(page);
+    await expect(page.locator('app-alert-dialog')).toHaveCount(0);
     expect((await data<Producto>(await response)).id).toBe(producto.id);
     await expect(host.locator('.page-header')).toContainText(producto.nombre);
     // La nueva identidad recrea el editor, elimina el estado anterior y conserva la existencia persistida.
@@ -6089,7 +6086,7 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
     const row = host.getByRole('row').filter({ hasText: v.sku });
     await expect(row).toHaveCount(1);
     await row.getByTitle('Editar metadatos', { exact: true }).click();
-    await aceptarAperturaInstitucional(page, true);
+    await comprobarAperturaDirecta(page, true);
     const form = host.locator('form.variant-form');
     await expect(form.locator('input[formcontrolname="cantidad"]')).toBeDisabled();
     await expect(form.locator('input[formcontrolname="cantidad"]')).toHaveValue(String(v.cantidad));
@@ -6126,7 +6123,7 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
     await anchoLote04(page, 'variantes directas');
     await expect(row).toBeVisible();
     await row.getByTitle('Nuevo ajuste físico', { exact: true }).click();
-    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
+    await expect(page.locator('app-alert-dialog')).toHaveCount(0);
     await page.waitForURL(url => url.pathname === '/inventario/ajustes/nuevo');
     expect(new URL(page.url()).searchParams.get('productoId')).toBe(String(producto.id));
     expect(new URL(page.url()).searchParams.get('productoVarianteId')).toBe(String(v.id));
@@ -6179,7 +6176,7 @@ test('QA-UI-01 lote 11: ajuste formal desde el detalle de un producto simple', a
     const detalle = page.locator('app-producto-detail');
     await expect(detalle.getByRole('heading', { name: tag, exact: true })).toBeVisible();
     await detalle.getByRole('button', { name: 'Ajustar inventario', exact: true }).click();
-    await page.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
+    await expect(page.locator('app-alert-dialog')).toHaveCount(0);
     await page.waitForURL(url => url.pathname === '/inventario/ajustes/nuevo');
     expect(new URL(page.url()).searchParams.get('productoId')).toBe(String(producto.id));
     expect(new URL(page.url()).searchParams.get('productoVarianteId')).toBe(String(variante.id));

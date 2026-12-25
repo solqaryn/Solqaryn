@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -32,7 +33,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
 @Component({
   selector: 'app-factura-fiscal-emision',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -55,14 +56,11 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
           </div>
           @if (!mostrarFormulario()) {
             <button
-              mat-flat-button
+              mat-icon-button
               color="primary"
               type="button"
               [disabled]="['Anulada', 'Cancelada'].includes(factura.estado)"
-              (click)="abrirFormulario()">
-              <mat-icon>receipt_long</mat-icon>
-              Preparar emisión fiscal
-            </button>
+              (click)="abrirFormulario()" aria-label="Preparar emisión fiscal" title="Preparar emisión fiscal" matTooltip="Preparar emisión fiscal"><mat-icon aria-hidden="true">receipt_long</mat-icon></button>
           }
         </div>
 
@@ -192,7 +190,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 }
                 {{ resultado()?.estado === 'Confirmado' ? 'Emitida' : (recuperacionPendiente() ? 'Recuperar emisión' : 'Emitir') }}
               </button>
-              <button mat-button type="button" [disabled]="emitiendo()" (click)="cerrarFormulario()">Cerrar</button>
+              <button mat-icon-button type="button" [disabled]="emitiendo()" (click)="cerrarFormulario()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
             </div>
 
             <p class="footnote">
@@ -298,24 +296,26 @@ export class FacturaFiscalEmisionComponent {
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
   }
 
+  private emisionInicial = '';
+  private valoresEmision(): string {
+    return JSON.stringify([this.ambitoSucursal,this.sucursalId,this.jurisdiccion,this.proveedor,this.tipoDocumento]);
+  }
   async abrirFormulario():Promise<void>{
     const factura=this.factura,contexto=this.tenantContext.contextoVerificado(),revision=this.revisionEmision;
     if(!factura||!contexto||!this.puedeEmitir()||this.emitiendo()||['Anulada','Cancelada'].includes(factura.estado))return;
-    this.emitiendo.set(true);
-    const aceptar=await this.alerts.confirmar({titulo:'Abrir emisión fiscal',mensaje:'Se abrirá el formulario; no se enviará una emisión al proveedor.',tipo:'advertencia',confirmarTexto:'Abrir formulario',cancelarTexto:'Volver'}).catch(()=>false);
-    if(!this.solicitudVigente(factura,contexto.usuarioId,contexto.empresaId,revision))return;
-    this.emitiendo.set(false);
-    if(aceptar===true&&this.tenantContext.contextoVerificado()===contexto){this.mostrarFormulario.set(true);this.error.set('');}
+    if(this.mostrarFormulario()||!this.solicitudVigente(factura,contexto.usuarioId,contexto.empresaId,revision))return;
+    if(this.tenantContext.contextoVerificado()===contexto){this.emisionInicial=this.valoresEmision();this.mostrarFormulario.set(true);this.error.set('');}
   }
 
   async cerrarFormulario():Promise<void>{
     const factura=this.factura,contexto=this.tenantContext.contextoVerificado(),revision=this.revisionEmision;
     if(!factura||!contexto||this.emitiendo()||!this.puedeEmitir())return;
+    const datos=this.valoresEmision();
     this.emitiendo.set(true);
-    const aceptar=await this.alerts.confirmar({titulo:'Cerrar formulario fiscal',mensaje:'Se cerrará el formulario sin enviar otra solicitud. No se eliminará una emisión ya registrada.',tipo:'advertencia',confirmarTexto:'Cerrar formulario',cancelarTexto:'Volver'}).catch(()=>false);
+    const aceptar=datos===this.emisionInicial||await this.alerts.confirmar({titulo:'Descartar cambios',mensaje:'Se cerrará el formulario sin enviar otra solicitud. No se eliminará una emisión ya registrada.',tipo:'advertencia',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'}).catch(()=>false);
     if(!this.solicitudVigente(factura,contexto.usuarioId,contexto.empresaId,revision))return;
     this.emitiendo.set(false);
-    if(aceptar===true&&this.tenantContext.contextoVerificado()===contexto){this.mostrarFormulario.set(false);this.error.set('');}
+    if(aceptar===true&&datos===this.valoresEmision()&&this.tenantContext.contextoVerificado()===contexto){this.mostrarFormulario.set(false);this.error.set('');}
   }
 
   configuracionCambio(): void {

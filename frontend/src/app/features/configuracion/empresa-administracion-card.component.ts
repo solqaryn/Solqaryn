@@ -98,6 +98,9 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
                     @if (puedeEditar()) {
                       <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon aria-hidden="true">edit</mat-icon></button>
                     }
+                    @if(puedeEliminar()){
+                      <button mat-icon-button type="button" color="warn" (click)="eliminar(empresa)" [disabled]="empresa.activa||ocupada()" [attr.aria-label]="'Eliminar '+empresa.nombre" [title]="empresa.activa?'Desactive antes de eliminar':'Eliminar empresa'" [matTooltip]="empresa.activa?'Desactive antes de eliminar':'Eliminar empresa'"><mat-icon aria-hidden="true">delete_outline</mat-icon></button>
+                    }
 
 
                   </td>
@@ -134,7 +137,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
         </mat-dialog-content>
         <mat-dialog-actions align="end">
           <button mat-icon-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()" aria-label="Cancelar" matTooltip="Cancelar" title="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
-          <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado()" [attr.aria-label]="editingId() ? 'Guardar cambios' : 'Crear empresa'" [matTooltip]="editingId() ? 'Guardar cambios' : 'Crear empresa'" [title]="editingId() ? 'Guardar cambios' : 'Crear empresa'">
+          <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado() || !hayCambios()" [attr.aria-label]="editingId() ? 'Guardar cambios' : 'Crear empresa'" [matTooltip]="editingId() ? 'Guardar cambios' : 'Crear empresa'" [title]="editingId() ? 'Guardar cambios' : 'Crear empresa'">
             @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }
           </button>
         </mat-dialog-actions>
@@ -183,7 +186,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly snackBar = inject(MatSnackBar);
   private readonly apiUrl = `${environment.apiUrl}/empresas`;
-  private readonly grants = signal<CapacidadesConfiguracionPlataforma>({ ver: false, editar: false, crear: false, activar: false, desactivar: false });
+  private readonly grants = signal<CapacidadesConfiguracionPlataforma>({ ver: false, editar: false, crear: false, activar: false, desactivar: false, eliminar:false });
   private readonly grantSesion = signal<number | null>(null);
   private revision = 0;
   private cargaRequestId = 0;
@@ -195,10 +198,10 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     const anterior = this.grants();
     const siguiente = {
       ver: value?.ver === true, editar: value?.editar === true, crear: value?.crear === true,
-      activar: value?.activar === true, desactivar: value?.desactivar === true
+      activar: value?.activar === true, desactivar: value?.desactivar === true, eliminar:value?.eliminar===true
     };
     if (this.grantSesion() === sesion && anterior.ver === siguiente.ver && anterior.editar === siguiente.editar &&
-        anterior.crear === siguiente.crear && anterior.activar === siguiente.activar && anterior.desactivar === siguiente.desactivar) return;
+        anterior.crear === siguiente.crear && anterior.activar === siguiente.activar && anterior.desactivar === siguiente.desactivar && anterior.eliminar===siguiente.eliminar) return;
     this.invalidar();
     this.grants.set(siguiente);
     this.grantSesion.set(sesion);
@@ -210,6 +213,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   readonly puedeEditar = computed(() => this.puedeVer() && this.grants().editar);
   readonly puedeActivar = computed(() => this.puedeVer() && this.grants().activar);
   readonly puedeDesactivar = computed(() => this.puedeVer() && this.grants().desactivar);
+  readonly puedeEliminar = computed(() => this.puedeVer() && this.grants().eliminar===true);
   private readonly filas = signal<EmpresaRaiz[]>([]);
   private readonly detalleActual = signal<EmpresaRaiz | null>(null);
   private readonly lecturaValida = signal(false);
@@ -336,32 +340,33 @@ export class EmpresaAdministracionCardComponent implements OnInit {
       this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
   }
 
-  nueva(): Promise<void> | void {
+  private nombreInicial = '';
+  hayCambios():boolean{return (this.form.controls.nombre.value?.trim()??'')!==this.nombreInicial;}
+  async nueva(): Promise<void> {
     if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
-    return this.confirmarEdicion('abrirAlta', 'Se abrirá un nuevo formulario. Se descartará cualquier borrador anterior sin guardar.',
-      () => this.puedeCrear(), async () => {
-        this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true);this.abrirEditor();
-      });
+    if(this.formVisible()){await this.cancelarEdicion();if(this.formVisible())return;}
+    if(!this.puedeCrear()||!this.directorioVerificado()||this.ocupada())return;
+    this.editingId.set(null); this.form.reset({ nombre: '' }); this.nombreInicial='';this.formVisible.set(true);this.abrirEditor();
   }
 
-  editar(empresa: EmpresaRaiz): Promise<void> | void {
+  async editar(empresa: EmpresaRaiz): Promise<void> {
     if (!this.puedeEditar() || !this.directorioVerificado() || this.ocupada()) return;
+    if(this.formVisible()){await this.cancelarEdicion();if(this.formVisible())return;}
+    if(!this.puedeEditar()||!this.directorioVerificado()||this.ocupada())return;
     const actual = this.empresas().find(item => item.id === empresa.id);
     if (!actual) return;
-    return this.confirmarEdicion('editar', 'Se abrirá la empresa seleccionada. Se descartará cualquier borrador anterior sin guardar.',
-      () => this.puedeEditar(), async () => {
-        this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre }); this.formVisible.set(true);this.abrirEditor();
-      }, () => this.empresas().includes(actual));
+    this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre });this.nombreInicial=actual.nombre.trim();this.formVisible.set(true);this.abrirEditor();
   }
 
   private resetEditor(): void {
     const ref=this.editorRef;this.editorRef=undefined;ref?.close(false);
     this.formVisible.set(false); this.editingId.set(null);
-    this.form.reset({ nombre: '' }); this.form.enable({ emitEvent: false });
+    this.form.reset({ nombre: '' });this.nombreInicial=''; this.form.enable({ emitEvent: false });
   }
 
   cancelarEdicion(): Promise<void> | void {
     if (this.ocupada() || !this.formVisible()) return;
+    if(!this.hayCambios()){this.resetEditor();return;}
     return this.confirmarEdicion('cancelar', 'Se descartará solo el borrador. No se eliminará ni desactivará ninguna empresa.',
       () => this.editingId() === null ? this.puedeCrear() : this.puedeEditar(), async () => this.resetEditor());
   }
@@ -372,6 +377,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(!this.hayCambios())return;
     const id = this.editingId();
     if (!this.directorioVerificado() || !this.formVisible() || this.ocupada() ||
         (id === null ? !this.puedeCrear() : !this.puedeEditar() || !this.empresas().some(item => item.id === id))) return;
@@ -405,6 +411,32 @@ export class EmpresaAdministracionCardComponent implements OnInit {
           });
       }), () => this.form.valid && (id === null || this.empresas().some(item => item.id === id)));
     if (guardado && autorizada()) this.cargar();
+  }
+
+  async eliminar(empresa:EmpresaRaiz):Promise<void>{
+    if(!this.puedeEliminar()||!this.directorioVerificado()||this.ocupada()||empresa.activa||!this.empresas().includes(empresa))return;
+    const revision=this.revision,id=empresa.id;
+    const autorizada=()=>this.vigente(revision)&&this.puedeEliminar();
+    this.operandoId.set(id);
+    const aceptar=await this.alerts.confirmar(datosConfirmacionInstitucional('eliminar','Empresa '+empresa.nombre,
+      'La empresa inactiva quedará archivada de forma lógica; no se borrarán identidades, documentos ni historial y no se cancelarán suscripciones vigentes.')).catch(()=>false);
+    if(this.destroyRef.destroyed)return;
+    if(!autorizada()||aceptar!==true||!this.directorioVerificado()||this.operandoId()!==id||!this.empresas().includes(empresa)||empresa.activa){
+      if(this.vigente(revision)&&this.operandoId()===id)this.operandoId.set(null);return;
+    }
+    this.error.set(null);++this.detalleRequestId;
+    this.http.delete<ApiResponse<boolean>>(`${this.apiUrl}/plataforma/${id}`).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef),
+      finalize(()=>{if(autorizada())this.operandoId.set(null);})
+    ).subscribe({
+      next:res=>{
+        if(!autorizada())return;
+        if(res?.success!==true||res.data!==true){this.recuperacion(res?.message||'No se pudo acreditar la eliminación.');return;}
+        this.filas.update(items=>items.filter(item=>item.id!==id));
+        if(this.detalleActual()?.id===id)this.cerrarDetalle();
+        if(this.editingId()===id)this.resetEditor();
+      },
+      error:err=>{if(autorizada())this.recuperacion(err.error?.message??'No se pudo acreditar la eliminación.');}
+    });
   }
 
   cambiarEstadoSwitch(empresa: EmpresaRaiz, event: MatSlideToggleChange): void {

@@ -1,4 +1,5 @@
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Component, OnInit, signal, computed, inject, DestroyRef, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -14,7 +15,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelectModule, MatSelectChange } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { PermisoService } from '../../services/permiso.service';
@@ -25,7 +26,7 @@ import { Rol } from '../../core/models/rol.model';
 @Component({
   selector: 'app-permisos-matrix',
   standalone: true,
-  imports: [MatSlideToggleModule, ConsultaRegistroDirective,
+  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective,
     FormsModule,
     MatCheckboxModule,
     MatButtonModule,
@@ -74,6 +75,8 @@ export class PermisosMatrixComponent implements OnInit {
   });
   readonly rolSeleccionadoId = signal<number | null>(null);
   readonly items = signal<PermisoMatrizItem[]>([]);
+  private readonly matrizInicial=signal<PermisoMatrizItem[]>([]);
+  readonly hayCambiosMatriz=computed(()=>!this.mismaMatriz(this.matrizInicial(),this.items()));
   readonly loadingRoles = signal(true);
   readonly loadingMatriz = signal(false);
   readonly saving = signal(false);
@@ -156,7 +159,7 @@ export class PermisosMatrixComponent implements OnInit {
     this.catalogo.set([]);
     this.catalogoConfirmado.set(false);
     this.roles.set([]);
-    this.items.set([]);
+    this.items.set([]);this.matrizInicial.set([]);
     this.rolSeleccionadoId.set(null);
     this.filtroCatalogo.set('');
     this.filtroModulo.set('');
@@ -251,7 +254,7 @@ export class PermisosMatrixComponent implements OnInit {
     const contexto = this.contextoCarga(), token = ++this.secRoles;
     ++this.secMatriz;
     this.roles.set([]);
-    this.items.set([]);
+    this.items.set([]);this.matrizInicial.set([]);
     this.rolSeleccionadoId.set(null);
     this.loadingRoles.set(false);
     this.loadingMatriz.set(false);
@@ -284,10 +287,20 @@ export class PermisosMatrixComponent implements OnInit {
     });
   }
 
-  seleccionarRol(rolId: number): void {
+  cambiarSeleccionRol(evento:MatSelectChange):void{
+    const anterior=this.rolSeleccionadoId();evento.source.value=anterior;void this.seleccionarRol(evento.value);
+  }
+  async seleccionarRol(rolId: number): Promise<void> {
     if (this.saving() || !this.contextoAutorizado() || !idRolValido(rolId) ||
         !this.permisosRuntime.puede('Roles', 'Ver') ||
         !this.roles().some(r => r.id === rolId)) return;
+    const previo=this.rolSeleccionadoId();if(previo===rolId&&!this.errorMatriz())return;
+    if(this.hayCambiosMatriz()){
+      const contexto=this.contextoCarga(),antes=this.items().map(i=>({...i}));this.saving.set(true);
+      const aceptado=await this.alertas.confirmar({titulo:'Descartar cambios',mensaje:'¿Cambiar el rol seleccionado?',detalle:'Se descartarán solamente los permisos que aún no se han guardado.',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'}).catch(()=>false);
+      this.saving.set(false);
+      if(!aceptado||!this.vigente(contexto)||this.rolSeleccionadoId()!==previo||!this.mismaMatriz(antes,this.items())||!this.roles().some(r=>r.id===rolId)||!this.permisosRuntime.puede('Roles','Ver'))return;
+    }
     this.rolSeleccionadoId.set(rolId);
     this.cargarMatriz(rolId);
   }
@@ -302,7 +315,7 @@ export class PermisosMatrixComponent implements OnInit {
     if (this.saving() || !rol || rol.id !== rolId || !this.vigente(contexto) ||
         !this.permisosRuntime.puede('Roles', 'Ver')) return;
     const token = ++this.secMatriz;
-    this.items.set([]);
+    this.items.set([]);this.matrizInicial.set([]);
     this.errorMatriz.set('');
     this.loadingMatriz.set(true);
     const actual = () => token === this.secMatriz && this.vigente(contexto) &&
@@ -317,7 +330,7 @@ export class PermisosMatrixComponent implements OnInit {
       next: res => {
         if (!actual()) return;
         if (res?.success !== true || !this.matrizValida(res.data, rol)) { fallo(); return; }
-        this.items.set(res.data);
+        this.items.set(res.data);this.matrizInicial.set(res.data.map(i=>({...i})));
         this.loadingMatriz.set(false);
         if (esperado) {
           if (this.mismaMatriz(esperado,res.data)) this.snackBar.open(
@@ -358,7 +371,7 @@ export class PermisosMatrixComponent implements OnInit {
 
   async guardar(): Promise<void> {
     const contexto = this.contextoCarga(), rol = this.rolSeleccionado();
-    if (!rol || !this.permiteGuardar()) return;
+    if (!rol || !this.permiteGuardar() || !this.hayCambiosMatriz()) return;
     const token = ++this.secMatriz;
     const enviada = this.items().map(i => ({ ...i }));
     if (!this.matrizValida(enviada,rol)) return;

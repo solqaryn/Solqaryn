@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
 import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, ChangeDetectionStrategy, TemplateRef, ViewChild, computed, effect } from '@angular/core';
@@ -25,7 +26,7 @@ import { TenantContextoVerificado } from '../../core/auth/tenant-context.service
 @Component({
   selector: 'app-catalogo-producto-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatTooltipModule, ConsultaRegistroDirective,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -54,10 +55,13 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   readonly eliminando = signal(false);
   readonly mutacionPendiente = computed(() => this.saving() || this.cambiandoEstado() || this.eliminando() || this.acciones.pendiente());
 
+  private borradorInicial: string | null = null;
+  hayCambios(): boolean { return this.borradorInicial === null || this.borradorInicial !== JSON.stringify(this.form.getRawValue()); }
   private abrirFormulario(): void {
     const contexto = this.acciones.contexto();
     if (!this.acciones.vigente(contexto, this.editandoId() ? 'Editar' : 'Crear')) return;
     this.contextoEditor = contexto;
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());
     this.mostrandoFormulario.set(true);
     if (!this.formularioModal || !this.dialog) return;
     const ref = this.dialog.open(this.formularioModal, modalInstitucional('m', { ariaLabel: this.editandoId() ? 'Editar registro' : 'Crear registro' }));
@@ -209,8 +213,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   async nuevo(): Promise<void> {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
-    await this.acciones.ejecutarConfirmada('Crear',
-      datosConfirmacionInstitucional('abrirAlta', this.singular, 'Se abrirá un formulario nuevo. Todavía no se guardarán datos.'),
+    await this.acciones.ejecutarApertura('Crear',
       async () => {
         this.editandoId.set(null);
         this.form.reset({
@@ -227,8 +230,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   async editar(elemento: CatalogoProducto): Promise<void> {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar() || !this.elementos().includes(elemento)) return;
-    await this.acciones.ejecutarConfirmada('Editar',
-      datosConfirmacionInstitucional('editar', this.singular, 'Se abrirá el registro seleccionado. Todavía no se guardarán datos.'),
+    await this.acciones.ejecutarApertura('Editar',
       async () => {
         this.editandoId.set(elemento.id);
         this.form.reset({
@@ -247,6 +249,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
     const id = this.editandoId(), contexto = this.contextoEditor, borrador = JSON.stringify(this.form.getRawValue());
     const accion = id ? 'Editar' : 'Crear';
     if (!this.acciones.vigente(contexto, accion)) { this.cerrarFormulario(); return; }
+    if(!this.hayCambios()){this.cerrarFormulario();return;}
     await this.acciones.ejecutarConfirmada(accion,
       datosConfirmacionInstitucional('cancelar', this.singular, 'Se descartarán solo los cambios sin guardar. El registro vigente se conserva.'),
       async () => this.cerrarFormulario(),
@@ -263,6 +266,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
+    if(!this.hayCambios())return;
     if (this.form.invalid || this.mutacionPendiente() || (this.esModelo && (this.marcasLoading() || this.marcasError()))) {
       this.form.markAllAsTouched();
       return;

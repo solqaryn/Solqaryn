@@ -1,5 +1,5 @@
 @if (!contextoAutorizado()) {
-  <div class="card empty-state" role="alert"><p>No hay autorización vigente para administrar permisos.</p><button mat-button type="button" (click)="cargarTodo()">Reintentar consulta</button></div>
+  <div class="card empty-state" role="alert"><p>No hay autorización vigente para administrar permisos.</p><button mat-icon-button type="button" (click)="cargarTodo()" aria-label="Reintentar consulta" title="Reintentar consulta" matTooltip="Reintentar consulta"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
 } @else {
 <header class="page-header">
   <div>
@@ -17,7 +17,7 @@
   @if (loadingCatalogo()) {
     <div class="loading" role="status"><mat-spinner diameter="32"></mat-spinner><span>Cargando catálogo…</span></div>
   } @else if (errorCatalogo()) {
-    <div class="catalogo-error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ errorCatalogo() }}</span><button mat-button type="button" (click)="cargarCatalogo()">Reintentar</button></div>
+    <div class="catalogo-error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ errorCatalogo() }}</span><button mat-icon-button type="button" (click)="cargarCatalogo()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
   } @else {
     <mat-form-field appearance="outline" class="selector-filtro">
       <mat-label>Buscar permiso</mat-label><mat-icon matPrefix>search</mat-icon>
@@ -47,7 +47,7 @@
 @if (loadingRoles()) {
   <div class="loading" aria-live="polite"><mat-spinner></mat-spinner><span class="sr-copy">Cargando roles...</span></div>
 } @else if (errorRoles()) {
-  <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorRoles() }}</p><button mat-button type="button" (click)="cargarRoles()">Reintentar roles</button></div>
+  <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorRoles() }}</p><button mat-icon-button type="button" (click)="cargarRoles()" aria-label="Reintentar roles" title="Reintentar roles" matTooltip="Reintentar roles"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
 } @else if (roles().length === 0) {
   <div class="card empty-state">
     <mat-icon>admin_panel_settings</mat-icon>
@@ -57,7 +57,7 @@
   <div class="selector-row" aria-label="Selección y filtro de permisos">
     <mat-form-field appearance="outline" class="selector-rol">
       <mat-label>Rol que se configurará</mat-label>
-      <mat-select [value]="rolSeleccionadoId()" (selectionChange)="seleccionarRol($event.value)" [disabled]="saving()">
+      <mat-select [value]="rolSeleccionadoId()" (selectionChange)="cambiarSeleccionRol($event)" [disabled]="saving()">
         @for (rol of roles(); track rol.id) {
           <mat-option [value]="rol.id">{{ rol.nombre }}</mat-option>
         }
@@ -86,7 +86,7 @@
   @if (loadingMatriz()) {
     <div class="loading" aria-live="polite"><mat-spinner></mat-spinner><span class="sr-copy">Cargando permisos...</span></div>
   } @else if (errorMatriz()) {
-    <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorMatriz() }}</p><button mat-button type="button" (click)="reintentarMatriz()">Reintentar matriz</button></div>
+    <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorMatriz() }}</p><button mat-icon-button type="button" (click)="reintentarMatriz()" aria-label="Reintentar matriz" title="Reintentar matriz" matTooltip="Reintentar matriz"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
   } @else {
     <div class="card permisos-card">
       <div class="matrix-heading">
@@ -121,14 +121,11 @@
 
       <div class="form-actions">
         <span class="save-hint">Los cambios se aplicarán desde la siguiente solicitud realizada por cada usuario.</span>
-        <button mat-flat-button color="primary" [disabled]="!permiteGuardar()" (click)="guardar()">
-          @if (saving()) {
+        <button mat-icon-button color="primary" [disabled]="!permiteGuardar() || !hayCambiosMatriz()" (click)="guardar()" [attr.aria-label]="saving() ? 'Guardando...' : 'Guardar cambios'" [title]="saving() ? 'Guardando...' : 'Guardar cambios'" [matTooltip]="saving() ? 'Guardando...' : 'Guardar cambios'">@if (saving()) {
             <mat-spinner diameter="20"></mat-spinner>
           } @else {
             <mat-icon>save</mat-icon>
-          }
-          <span>{{ saving() ? 'Guardando...' : 'Guardar cambios' }}</span>
-        </button>
+          }</button>
       </div>
     </div>
   }

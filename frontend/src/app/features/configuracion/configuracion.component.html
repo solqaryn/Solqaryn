@@ -35,8 +35,8 @@
           <p class="hint">Formatos permitidos: PNG, JPG o WEBP. Tamaño máximo: 5 MB.</p>
           @if (puedeEditar()) {
             <div class="inline-actions">
-              <button mat-stroked-button type="button" [disabled]="!logoPreview() || uploadingLogo() || confirmando() || requiereRecarga()" (click)="subirLogo()">@if (uploadingLogo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>cloud_upload</mat-icon> } Guardar logo</button>
-              <button mat-button type="button" [disabled]="uploadingLogo() || confirmando() || requiereRecarga()" (click)="restaurarLogo()"><mat-icon>restart_alt</mat-icon> Restaurar logo</button>
+              <button mat-icon-button type="button" [disabled]="!logoPreview() || uploadingLogo() || confirmando() || requiereRecarga()" (click)="subirLogo()" aria-label="Guardar logo" title="Guardar logo" matTooltip="Guardar logo">@if (uploadingLogo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">cloud_upload</mat-icon> }</button>
+              <button mat-icon-button type="button" [disabled]="uploadingLogo() || confirmando() || requiereRecarga()" (click)="restaurarLogo()" aria-label="Restaurar logo" title="Restaurar logo" matTooltip="Restaurar logo"><mat-icon aria-hidden="true">restart_alt</mat-icon></button>
             </div>
           }
         </div>
@@ -93,13 +93,13 @@
       <p class="hint">Guardar datos de identidad actualiza información general, contacto, redes, textos y formatos. El logo, los colores y los recordatorios se guardan por separado.</p>
       @if (successMessage()) { <p class="success" role="status">{{ successMessage() }}</p> }
       @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
-      @if (puedeEditar()) { <div class="form-actions"><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || requiereRecarga()"><mat-icon>save</mat-icon>{{ saving() ? 'Guardando...' : 'Guardar configuración' }}</button></div> }
+      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || requiereRecarga()" [attr.aria-label]="saving() ? 'Guardando...' : 'Guardar configuración'" [title]="saving() ? 'Guardando...' : 'Guardar configuración'" [matTooltip]="saving() ? 'Guardando...' : 'Guardar configuración'"><mat-icon>save</mat-icon></button></div> }
     </div>
   </form>
 
   <section class="card settings-entry">
     <div><h2><mat-icon aria-hidden="true">business</mat-icon> Empresas registradas</h2><p>Consulta y administra las empresas desde el gestor institucional, sin mezclar sus datos con los ajustes globales.</p></div>
-    <button mat-flat-button color="primary" type="button" (click)="abrirEmpresas()" [disabled]="confirmando()||loading()"><mat-icon>business</mat-icon>Gestionar empresas</button>
+    <button mat-icon-button color="primary" type="button" (click)="abrirEmpresas()" [disabled]="confirmando()||loading()" aria-label="Gestionar empresas" title="Gestionar empresas" matTooltip="Gestionar empresas"><mat-icon aria-hidden="true">business</mat-icon></button>
   </section>
   }
   @if (!esSesionPlataforma()) {
@@ -140,13 +140,13 @@
       </div>
       @if (errorTema()) { <p class="error">{{ errorTema() }}</p> }
       <div class="form-actions">
-        <button mat-flat-button color="primary" [disabled]="guardandoTema() || confirmando() || requiereRecarga()" (click)="guardarTema()">@if (guardandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> } Guardar colores</button>
-        <button mat-button [disabled]="confirmando() || requiereRecarga()" (click)="cancelarTema()">Cancelar</button>
-        <button mat-button [disabled]="restaurandoTema() || confirmando() || requiereRecarga()" (click)="restaurarTema()">@if (restaurandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>restart_alt</mat-icon> } Restaurar predeterminados</button>
+        <button mat-icon-button color="primary" [disabled]="guardandoTema() || confirmando() || requiereRecarga()" (click)="guardarTema()" aria-label="Guardar colores" title="Guardar colores" matTooltip="Guardar colores">@if (guardandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
+        <button mat-icon-button [disabled]="confirmando() || requiereRecarga()" (click)="cancelarTema()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+        <button mat-icon-button [disabled]="restaurandoTema() || confirmando() || requiereRecarga()" (click)="restaurarTema()" [attr.aria-label]="restaurandoTema() ? 'Restaurando…' : 'Restaurar predeterminados'" [title]="restaurandoTema() ? 'Restaurando…' : 'Restaurar predeterminados'" [matTooltip]="restaurandoTema() ? 'Restaurando…' : 'Restaurar predeterminados'">@if (restaurandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">restart_alt</mat-icon> }</button>
       </div>
     }
   </div>
   }
 }
 
-<ng-template #empresasConfiguracionModal><div class="app-dialog-layout"><h2 mat-dialog-title>Gestionar empresas</h2><mat-dialog-content class="app-dialog-layout__body"><app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card></mat-dialog-content><mat-dialog-actions align="end"><button mat-button type="button" (click)="cerrarEmpresas()">Cerrar</button></mat-dialog-actions></div></ng-template>
+<ng-template #empresasConfiguracionModal><div class="app-dialog-layout"><h2 mat-dialog-title>Gestionar empresas</h2><mat-dialog-content class="app-dialog-layout__body"><app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card></mat-dialog-content><mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cerrarEmpresas()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions></div></ng-template>

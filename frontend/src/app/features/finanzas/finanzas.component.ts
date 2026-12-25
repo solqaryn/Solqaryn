@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { Component, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -30,7 +31,7 @@ type OrdenMovimientoFinanciero = 'fecha' | 'concepto' | 'tipo' | 'monto';
 @Component({
   selector: 'app-finanzas',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatTooltipModule, ConsultaRegistroDirective,
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, MetodoPagoSelectComponent, TesoreriaCajaComponent
   ],
@@ -261,6 +262,7 @@ export class FinanzasComponent implements OnInit {
     }
   }
 
+  private readonly formularioInicial: Partial<Record<TipoSolicitudFinanciera, string>> = {};
   async alternarFormulario(tipo: TipoSolicitudFinanciera): Promise<void> {
     const contexto=this.tenant.contextoVerificado();
     if (!contexto || !this.datosVigentes() || this.loading() || this.operacionPendiente() || !this.puedeCrearMovimiento() ||
@@ -272,9 +274,9 @@ export class FinanzasComponent implements OnInit {
       catch{this.error.set('No se pudo verificar la solicitud pendiente.');return;}}
     const op=++this.operacion;this.operacionPendiente.set(true);
     try{
-      const aceptar=await this.alerts.confirmar({titulo:anterior?'Descartar cambios':tipo==='movimiento'?'Abrir movimiento manual':'Abrir revisión financiera',
-        mensaje:anterior?'¿Cerrar y descartar los cambios sin enviar?':'¿Abrir el formulario? Aún no se guardará ningún dato.',
-        confirmarTexto:anterior?'Descartar cambios':'Abrir formulario',cancelarTexto:anterior?'Continuar editando':'Volver'});
+      const aceptar=!anterior||datos===this.formularioInicial[tipo]||await this.alerts.confirmar({titulo:'Descartar cambios',
+        mensaje:'¿Cerrar y descartar los cambios sin enviar?',
+        confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
       if(aceptar!==true || this.destroyRef.destroyed || !this.operacionVigente(contexto,op,'Crear') || abierto()!==anterior ||
         (tipo==='revision'&&!this.esAdministrador()) || JSON.stringify(formulario.getRawValue())!==datos) return;
       if(anterior&&FinanzasSolicitud.existe(contexto,tipo))return;
@@ -282,6 +284,7 @@ export class FinanzasComponent implements OnInit {
         if(tipo==='movimiento')this.movimientoForm.reset({tipo:'Egreso',categoria:'GastoOperativo',metodoPago:'Efectivo'});
         else this.revisionForm.reset({estadoRevision:'Revisado'});
       }
+      if(!anterior)this.formularioInicial[tipo]=JSON.stringify(formulario.getRawValue());
       abierto.set(!anterior);
     } catch { /* No write or discard on dismiss/error. */ }
     finally {this.finalizarOperacion(op);}

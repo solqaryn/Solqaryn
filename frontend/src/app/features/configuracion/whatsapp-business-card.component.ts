@@ -1,3 +1,6 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -25,7 +28,7 @@ interface ConsultaWhatsApp {
 @Component({
   selector: 'app-whatsapp-business-card',
   standalone: true,
-  imports: [],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, ],
   template: `
     <section class="card whatsapp-card" aria-labelledby="whatsapp-business-title">
       <div class="header-row">
@@ -94,9 +97,7 @@ interface ConsultaWhatsApp {
             type="button"
             class="primary-button"
             [disabled]="loading() || !puedeEditar()"
-            (click)="consultarEstado()">
-            {{ loading() ? 'Consultando…' : (estado() ? 'Actualizar estado' : 'Consultar / iniciar conexión') }}
-          </button>
+            (click)="consultarEstado()" mat-icon-button [attr.aria-label]="loading() ? 'Consultando…' : (estado() ? 'Actualizar estado' : 'Consultar / iniciar conexión')" [title]="loading() ? 'Consultando…' : (estado() ? 'Actualizar estado' : 'Consultar / iniciar conexión')" [matTooltip]="loading() ? 'Consultando…' : (estado() ? 'Actualizar estado' : 'Consultar / iniciar conexión')"><mat-icon aria-hidden="true">refresh</mat-icon></button>
           @if (!puedeEditar()) {
             <span class="permission-hint">Necesitas “Configuración: Editar” para iniciar o consultar la sesión.</span>
           }

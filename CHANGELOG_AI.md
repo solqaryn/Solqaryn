@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA homologación institucional consolidada: candidato pendiente de certificación
+- Homologa acciones de módulos y modales a iconos institucionales con nombre accesible y tooltip, preserva interruptores binarios aprobados y estados comerciales, no modifica permisos para habilitar una acción.
+- Apertura directa sin escritura, comparación de borrador hidratado, confirmación de mutación o descarte real; mantiene guardas de permisos, concurrencia y resultado incierto. Pruebas de regresión ajustadas al contrato solicitado.
+- Archivado lógico de planes/empresas con permiso global explícito, preservación de dependencias e historial; plan con suscripción vigente/suspendida/futura y empresa activa o con dependencias operativas no se archivan. La migración se prepara, no se aplica a la base QA activa hasta respaldo y ensayo autorizados. Ningún registro real se elimina.
+- Consulta autenticada del plan vigente, precarga y rechazo de asignación desactualizada. El listado global no expone identidades convertidas exclusivamente a empresa.
+- Por instrucción del propietario: un único barrido integral posterior al CI dirigido, que incluye MySQL aislado y regresiones de consola. No se reducen controles ni se certifica un candidato sin evidencia. Producción fuera de alcance.
+
 ## 2026-12-25 — QA recuperar presupuesto inicial tras homologación de estados
 - El barrido integral compiló el frontend pero detectó 651,77 kB frente al límite de advertencia de 650 kB. La identidad comercial utilizada por rutas públicas legacy se carga de forma diferida sólo al entrar en ellas; el shell administrativo mantiene noindex y sus guardas de ámbito. Una respuesta de una navegación anterior no puede reaplicar tema/identidad.
 - No se modifica presupuesto, seguridad, datos, permisos, rutas públicas, ni comportamiento de los interruptores. Pruebas dirigidas de carga diferida y aislamiento de navegación, regresión pública/administrativa y verificador original del tamaño inicial.

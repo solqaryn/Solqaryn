@@ -4,9 +4,7 @@
     <p class="page-subtitle">Consulta y administra los almacenes de cada sucursal.</p>
   </div>
   @if (puedeCrear()) {
-    <button type="button" [disabled]="loading() || !!errorMessage() || cambiandoEstado()" (click)="abrirEditor()" mat-flat-button color="primary">
-      <mat-icon>add_business</mat-icon> Nuevo almacén
-    </button>
+    <button type="button" [disabled]="loading() || !!errorMessage() || cambiandoEstado()" (click)="abrirEditor()" mat-icon-button color="primary" aria-label="Nuevo almacén" title="Nuevo almacén" matTooltip="Nuevo almacén"><mat-icon aria-hidden="true">add_business</mat-icon></button>
   }
 </div>
 
@@ -52,15 +50,13 @@
       </mat-select>
     </mat-form-field>
 
-    <button mat-stroked-button type="button" (click)="limpiarFiltros()">
-      <mat-icon>filter_alt_off</mat-icon> Limpiar
-    </button>
+    <button mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   @if (catalogosError()) {
     <div class="error-state" role="alert">
       <span>{{ catalogosError() }}</span>
-      <button mat-stroked-button type="button" (click)="cargarCatalogos()" [disabled]="loadingCatalogos()">Reintentar catálogos</button>
+      <button mat-icon-button type="button" (click)="cargarCatalogos()" [disabled]="loadingCatalogos()" aria-label="Reintentar catálogos" title="Reintentar catálogos" matTooltip="Reintentar catálogos"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   }
 
@@ -76,9 +72,7 @@
         <strong>No fue posible cargar los almacenes</strong>
         <p>{{ errorMessage() }}</p>
       </div>
-      <button mat-stroked-button type="button" (click)="cargar()">
-        <mat-icon>refresh</mat-icon> Reintentar
-      </button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
   } @else {
     <div class="results-summary app-table-footer" aria-live="polite">

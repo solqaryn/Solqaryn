@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
@@ -20,7 +21,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
 @Component({
   selector: 'app-conteo-inventario-detail',
   standalone: true,
-  imports: [MatDialogModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [MatTooltipModule, MatDialogModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="conteo-detail-title">{{ conteo?.numero || 'Conteo físico' }}</h2> }
@@ -48,27 +49,27 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
         </section>
         <div class="toolbar">
           @if (puedeEditar && item.estado === Estado.Borrador) {
-            <button mat-stroked-button type="button" (click)="editar()"><mat-icon>edit</mat-icon>Editar</button>
+            <button mat-icon-button type="button" (click)="editar()" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>
           }
           @if (puedeCambiarEstado && item.estado === Estado.Borrador) {
-            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="iniciar()"><mat-icon>play_arrow</mat-icon>Iniciar</button>
+            <button mat-icon-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="iniciar()" aria-label="Iniciar" title="Iniciar" matTooltip="Iniciar"><mat-icon aria-hidden="true">play_arrow</mat-icon></button>
           }
           @if (puedeCerrar && item.estado === Estado.EnProceso) {
-            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || hayCapturasPendientes || item.cantidadLineas <= 0 || item.cantidadCapturadas !== item.cantidadLineas" (click)="cerrar()"><mat-icon>lock</mat-icon>Cerrar</button>
+            <button mat-icon-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || hayCapturasPendientes || item.cantidadLineas <= 0 || item.cantidadCapturadas !== item.cantidadLineas" (click)="cerrar()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">lock</mat-icon></button>
           }
           @if (puedeAprobar && item.estado === Estado.Cerrado) {
-            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="aprobar()"><mat-icon>verified</mat-icon>Aprobar</button>
+            <button mat-icon-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="aprobar()" aria-label="Aprobar" title="Aprobar" matTooltip="Aprobar"><mat-icon aria-hidden="true">verified</mat-icon></button>
           }
           @if (puedeCrear && item.estado === Estado.Aprobado && item.cantidadConDiferencia > 0) {
-            <button mat-stroked-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="generarAjuste()"><mat-icon>tune</mat-icon>Generar ajuste</button>
+            <button mat-icon-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="generarAjuste()" aria-label="Generar ajuste" title="Generar ajuste" matTooltip="Generar ajuste"><mat-icon aria-hidden="true">tune</mat-icon></button>
           }
           @if (puedeAnular && item.estado !== Estado.Aprobado && item.estado !== Estado.Cancelado) {
-            <button mat-stroked-button color="warn" type="button" [disabled]="accionando || editor.pendiente()" (click)="cancelar()"><mat-icon>cancel</mat-icon>Cancelar</button>
+            <button mat-icon-button color="warn" type="button" [disabled]="accionando || editor.pendiente()" (click)="cancelar()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">cancel</mat-icon></button>
           }
         </div>
         <section class="table-wrap" aria-labelledby="lineas-title">
           <div class="section-title"><div><h2 id="lineas-title">Líneas de conteo</h2><p>La captura se persiste por clave física. El stock esperado se oculta en modo ciego mientras el conteo está en proceso.</p>@if (hayCapturasPendientes) { <p role="status">Guarda las capturas pendientes antes de cerrar el conteo.</p> }</div>@if (puedeEditar && item.estado === Estado.EnProceso) {
-          <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || !hayCapturasPendientes" (click)="guardarCapturas()">Guardar capturas</button>
+          <button mat-icon-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || !hayCapturasPendientes" (click)="guardarCapturas()" aria-label="Guardar capturas" title="Guardar capturas" matTooltip="Guardar capturas"><mat-icon aria-hidden="true">save</mat-icon></button>
         }</div>
         <div class="scroll app-table-shell" role="region" tabindex="0" aria-label="Detalle de conteos"><table class="app-data-table"><thead><tr><th>Variante</th><th>Ubicación</th><th>Stock esperado</th><th>Conteo</th><th>Diferencia</th><th>Ajuste</th></tr></thead><tbody>@for (detalle of item.detalles; track detalle) {
         <tr><td><strong>{{ detalle.productoSku || ('Variante #' + detalle.productoVarianteId) }}</strong><small>{{ descripcion(detalle) }}</small></td><td>{{ detalle.ubicacionAlmacenId ? ('#' + detalle.ubicacionAlmacenId) : 'Sin ubicación' }}</td><td>{{ stockEsperadoVisible(detalle) }}</td><td>@if (puedeEditar && item.estado === Estado.EnProceso) {
@@ -89,13 +90,13 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
       @if (loading) {
         <div class="state"><mat-spinner diameter="38"></mat-spinner><span>Cargando conteo…</span></div>
         }@if (!loading && error) {
-        <div class="state error"><mat-icon>error_outline</mat-icon>{{ error }}<button mat-button type="button" (click)="cargar()">Reintentar</button></div>
+        <div class="state error"><mat-icon>error_outline</mat-icon>{{ error }}<button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
       }
     }
     
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="accionando || editor.pendiente()">Cerrar detalle</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="volver()" [disabled]="accionando || editor.pendiente()" aria-label="Cerrar detalle" title="Cerrar detalle" matTooltip="Cerrar detalle"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,

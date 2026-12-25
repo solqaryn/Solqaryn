@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,7 +20,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 @Component({
   selector: 'app-preparaciones-pedido-venta',
   standalone: true,
-  imports: [RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSnackBarModule],
+  imports: [MatTooltipModule, RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSnackBarModule],
   template: `
     <section class="page">
       <header class="hero">
@@ -39,9 +40,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
               <input matInput type="number" min="1" [value]="pedidoBuscado() ?? ''" (input)="actualizarPedido($any($event.target).value)" aria-describedby="pedido-ayuda">
               <mat-hint id="pedido-ayuda">Consulta una preparación existente o inicia una para un pedido confirmado.</mat-hint>
             </mat-form-field>
-            <button mat-flat-button color="primary" type="submit" [disabled]="!pedidoBuscado() || loading() || saving()">
-              <mat-icon>search</mat-icon> Consultar
-            </button>
+            <button mat-icon-button color="primary" type="submit" [disabled]="!pedidoBuscado() || loading() || saving()" aria-label="Consultar" title="Consultar" matTooltip="Consultar"><mat-icon aria-hidden="true">search</mat-icon></button>
           </form>
         </mat-card-content>
       </mat-card>
@@ -55,12 +54,10 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
             <h2>{{ sinPreparacion() ? 'No hay preparación disponible' : 'No se pudo mostrar la preparación' }}</h2>
             <p data-testid="preparacion-error">{{ error() }}</p>
             @if (consultado() && !sinPreparacion()) {
-              <button mat-stroked-button type="button" (click)="reintentar()">Reintentar consulta</button>
+              <button mat-icon-button type="button" (click)="reintentar()" aria-label="Reintentar consulta" title="Reintentar consulta" matTooltip="Reintentar consulta"><mat-icon aria-hidden="true">refresh</mat-icon></button>
             }
             @if (puedeIniciar()) {
-              <button mat-flat-button color="primary" (click)="iniciar()" [disabled]="saving() || pedidoBuscado() !== consultado()">
-                <mat-icon>play_arrow</mat-icon> Iniciar preparación
-              </button>
+              <button mat-icon-button color="primary" (click)="iniciar()" [disabled]="saving() || pedidoBuscado() !== consultado()" aria-label="Iniciar preparación" title="Iniciar preparación" matTooltip="Iniciar preparación"><mat-icon aria-hidden="true">play_arrow</mat-icon></button>
             }
           </mat-card-content>
         </mat-card>
@@ -87,19 +84,19 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
             }
             <div class="actions">
               @if (p.estado === Estado.PendientePicking && puede('Editar')) {
-                <button mat-flat-button color="primary" (click)="accion('picking')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>checklist</mat-icon> Completar picking</button>
+                <button mat-icon-button color="primary" (click)="accion('picking')" [disabled]="saving() || pedidoBuscado() !== consultado()" aria-label="Completar picking" title="Completar picking" matTooltip="Completar picking"><mat-icon aria-hidden="true">checklist</mat-icon></button>
               }
               @if (p.estado === Estado.PickingCompletado && puede('Editar')) {
-                <button mat-flat-button color="primary" (click)="accion('packing')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>check_circle</mat-icon> Completar packing</button>
+                <button mat-icon-button color="primary" (click)="accion('packing')" [disabled]="saving() || pedidoBuscado() !== consultado()" aria-label="Completar packing" title="Completar packing" matTooltip="Completar packing"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
               }
               @if (p.estado === Estado.PackingCompletado && puede('Confirmar')) {
-                <button mat-flat-button color="primary" (click)="accion('despachar')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>local_shipping</mat-icon> Marcar despachado</button>
+                <button mat-icon-button color="primary" (click)="accion('despachar')" [disabled]="saving() || pedidoBuscado() !== consultado()" aria-label="Marcar despachado" title="Marcar despachado" matTooltip="Marcar despachado"><mat-icon aria-hidden="true">local_shipping</mat-icon></button>
               }
               @if (p.estado === Estado.Despachado && puede('Confirmar')) {
-                <button mat-flat-button color="primary" (click)="accion('entregar')" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>task_alt</mat-icon> Marcar entregado</button>
+                <button mat-icon-button color="primary" (click)="accion('entregar')" [disabled]="saving() || pedidoBuscado() !== consultado()" aria-label="Marcar entregado" title="Marcar entregado" matTooltip="Marcar entregado"><mat-icon aria-hidden="true">task_alt</mat-icon></button>
               }
               @if (p.estado < Estado.Despachado && puede('Anular')) {
-                <button mat-stroked-button color="warn" (click)="cancelar()" [disabled]="saving() || pedidoBuscado() !== consultado()"><mat-icon>cancel</mat-icon> Cancelar</button>
+                <button mat-icon-button color="warn" (click)="cancelar()" [disabled]="saving() || pedidoBuscado() !== consultado()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">cancel</mat-icon></button>
               }
             </div>
           </mat-card-content>

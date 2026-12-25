@@ -36,22 +36,20 @@
     <p class="error" role="alert">{{ errorMessage() }}</p>
   }
 
-  @if (errorCarga()) { <button mat-stroked-button type="button" [disabled]="loading() || saving()" (click)="reintentarRegistro()">Reintentar carga</button> }
+  @if (errorCarga()) { <button mat-icon-button type="button" [disabled]="loading() || saving()" (click)="reintentarRegistro()" aria-label="Reintentar carga" title="Reintentar carga" matTooltip="Reintentar carga"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
 
   @if (!modalRef) {
   <div class="form-actions">
-    <button mat-flat-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">
-      {{ saving() ? 'Guardando...' : 'Guardar' }}
-    </button>
-    <button mat-button type="button" (click)="cancelarModal()" [disabled]="saving() || editorDescarte.pendiente()">Cancelar</button>
+    <button mat-icon-button color="primary" type="submit" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()" [attr.aria-label]="saving() ? 'Guardando...' : 'Guardar'" [title]="saving() ? 'Guardando...' : 'Guardar'" [matTooltip]="saving() ? 'Guardando...' : 'Guardar'"><mat-icon aria-hidden="true">save</mat-icon></button>
+    <button mat-icon-button type="button" (click)="cancelarModal()" [disabled]="saving() || editorDescarte.pendiente()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
   </div>
   }
 </form>
 </div>
 @if (modalRef) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving() || editorDescarte.pendiente()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="rol-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-icon-button type="button" [disabled]="saving() || editorDescarte.pendiente()" (click)="cancelarModal()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+    <button mat-icon-button color="primary" type="submit" form="rol-form-institucional" [disabled]="editorDescarte.pendiente() || form.invalid || form.disabled || saving() || loading() || guardadoIncierto()" [attr.aria-label]="saving() ? 'Guardando…' : 'Guardar'" [title]="saving() ? 'Guardando…' : 'Guardar'" [matTooltip]="saving() ? 'Guardando…' : 'Guardar'"><mat-icon aria-hidden="true">save</mat-icon></button>
   </mat-dialog-actions>
 }
 </div>

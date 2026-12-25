@@ -14806,6 +14806,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaCajaMovimientoIdempotencia(modelBuilder);
             QaAutoridadRevisionPlataforma(modelBuilder);
             QaIdentidadDiferenciada(modelBuilder);
+            QaArchivadoEmpresasPlanes(modelBuilder);
 
 #pragma warning restore 612, 618
         }

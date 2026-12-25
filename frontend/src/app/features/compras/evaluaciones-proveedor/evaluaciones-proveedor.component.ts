@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { CommonModule } from '@angular/common';
@@ -19,7 +20,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
 @Component({
   selector: 'app-evaluaciones-proveedor',
   standalone: true,
-  imports: [
+  imports: [MatTooltipModule,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -64,8 +65,8 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
               <input matInput type="date" formControlName="hasta" [readonly]="generando()" />
             </mat-form-field>
             <div class="filter-actions">
-              <button mat-flat-button color="primary" type="submit" [disabled]="generando()">Aplicar</button>
-              <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="generando()">Limpiar</button>
+              <button mat-icon-button color="primary" type="submit" [disabled]="generando()" aria-label="Aplicar" title="Aplicar" matTooltip="Aplicar"><mat-icon aria-hidden="true">check</mat-icon></button>
+              <button mat-icon-button type="button" (click)="limpiarFiltros()" [disabled]="generando()" aria-label="Limpiar" title="Limpiar" matTooltip="Limpiar"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
             </div>
           </form>
         </mat-card-content>
@@ -83,9 +84,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
                 <mat-label>Recepción ID</mat-label>
                 <input matInput type="number" min="1" formControlName="recepcionCompraId" [readonly]="generando()" aria-label="Recepción de compra para generar evaluación" />
               </mat-form-field>
-              <button mat-flat-button color="primary" type="submit" [disabled]="generando() || loading() || detalleLoading()">
-                @if (generando()) { Generando... } @else { Generar }
-              </button>
+              <button mat-icon-button color="primary" type="submit" [disabled]="generando() || loading() || detalleLoading()" [attr.aria-label]="generando() ? 'Generando…' : 'Generar'" [title]="generando() ? 'Generando…' : 'Generar'" [matTooltip]="generando() ? 'Generando…' : 'Generar'">@if (generando()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">assessment</mat-icon> }</button>
             </form>
           </mat-card-content>
         </mat-card>
@@ -96,7 +95,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
           @if (loading()) {
             <div class="center" role="status" aria-live="polite" aria-busy="true"><mat-spinner diameter="42"></mat-spinner><span>Cargando evaluaciones...</span></div>
           } @else if (error()) {
-            <div class="center error" role="alert"><span>{{ error() }}</span> <button mat-button type="button" (click)="cargar()" [disabled]="generando()">Reintentar</button></div>
+            <div class="center error" role="alert"><span>{{ error() }}</span> <button mat-icon-button type="button" (click)="cargar()" [disabled]="generando()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
           } @else {
             <div class="table" role="region" tabindex="0" aria-label="Resultados de evaluación de proveedores">
               <table>
@@ -128,7 +127,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
             <footer>
               <span>{{ totalCount() }} registro(s)</span>
               <div class="pager">
-                <button mat-button type="button" [disabled]="generando() || page <= 1" (click)="cambiarPagina(page - 1)">Anterior</button>
+                <button mat-icon-button type="button" [disabled]="generando() || page <= 1" (click)="cambiarPagina(page - 1)" aria-label="Anterior" title="Anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
                 <span>Página {{ page }} de {{ totalPages() || 1 }}</span>
                 <button mat-button type="button" [disabled]="generando() || page >= totalPages()" (click)="cambiarPagina(page + 1)">Siguiente</button>
               </div>
@@ -140,7 +139,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
       @if (detalleLoading()) {
         <div class="center" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando detalle de la evaluación...</span></div>
       } @else if (detalleError()) {
-        <div class="center error" role="alert"><span>{{ detalleError() }}</span><button mat-button type="button" (click)="reintentarDetalle()" [disabled]="generando()">Reintentar detalle</button></div>
+        <div class="center error" role="alert"><span>{{ detalleError() }}</span><button mat-icon-button type="button" (click)="reintentarDetalle()" [disabled]="generando()" aria-label="Reintentar detalle" title="Reintentar detalle" matTooltip="Reintentar detalle"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
       } @else if (seleccionada(); as d) {
         <mat-card class="detail" aria-labelledby="detalle-title">
           <mat-card-header><mat-card-title id="detalle-title">Evaluación #{{ d.id }}</mat-card-title></mat-card-header>

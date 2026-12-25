@@ -83,7 +83,8 @@ public class EmpresaConfiguracionController : ControllerBase
             Editar = await Tiene(AccionPermiso.Editar),
             Crear = await Tiene(AccionPermiso.Crear),
             Activar = await Tiene(AccionPermiso.Activar),
-            Desactivar = await Tiene(AccionPermiso.Desactivar)
+            Desactivar = await Tiene(AccionPermiso.Desactivar),
+            Eliminar = await Tiene(AccionPermiso.EliminarLogico)
         };
         return Ok(ApiResponse<object>.Ok(capacidades));
     }

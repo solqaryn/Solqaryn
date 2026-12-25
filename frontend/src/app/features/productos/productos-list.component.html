@@ -4,10 +4,7 @@
     <p class="page-subtitle">Consulta productos, existencias y precios de venta.</p>
   </div>
   @if (puedeCrear()) {
-    <button type="button" [disabled]="accionesOcupadas()" (click)="abrirProducto('crear')" mat-flat-button color="primary">
-      <mat-icon>add</mat-icon>
-      <span>Nuevo producto</span>
-    </button>
+    <button type="button" [disabled]="accionesOcupadas()" (click)="abrirProducto('crear')" mat-icon-button color="primary" aria-label="Nuevo producto" title="Nuevo producto" matTooltip="Nuevo producto"><mat-icon aria-hidden="true">add</mat-icon></button>
   }
 </div>
 
@@ -84,31 +81,28 @@
         </mat-select>
       </mat-form-field>
 
-    <button mat-stroked-button type="button" class="clear-filters" (click)="limpiarFiltros()">
-      <mat-icon>filter_alt_off</mat-icon>
-      <span>Limpiar filtros</span>
-    </button>
+    <button mat-icon-button type="button" class="clear-filters" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros" matTooltip="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
   </div>
 
   @if (loadingFilters()) {
     <app-feedback-state type="loading" title="Cargando filtros de productos"></app-feedback-state>
   } @else if (filtrosError()) {
     <app-feedback-state type="error" title="No fue posible cargar los filtros de productos" [message]="filtrosError() || ''">
-      <button mat-stroked-button type="button" (click)="cargarCatalogosFiltro()"><mat-icon>refresh</mat-icon> Reintentar filtros</button>
+      <button mat-icon-button type="button" (click)="cargarCatalogosFiltro()" aria-label="Reintentar filtros" title="Reintentar filtros" matTooltip="Reintentar filtros"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   }
   @if (loadingModelos()) {
     <app-feedback-state type="loading" title="Cargando modelos"></app-feedback-state>
   } @else if (modelosError()) {
     <app-feedback-state type="error" title="No fue posible cargar los modelos" [message]="modelosError() || ''">
-      <button mat-stroked-button type="button" (click)="cargarModelosFiltro()"><mat-icon>refresh</mat-icon> Reintentar modelos</button>
+      <button mat-icon-button type="button" (click)="cargarModelosFiltro()" aria-label="Reintentar modelos" title="Reintentar modelos" matTooltip="Reintentar modelos"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   }
   @if (loading()) {
     <app-feedback-state type="loading" title="Cargando productos"></app-feedback-state>
   } @else if (errorMessage()) {
     <app-feedback-state type="error" title="No fue posible cargar los productos" [message]="errorMessage() || ''">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   } @else {
     <div class="table-scroll app-table-shell" role="region" aria-label="Tabla de productos" tabindex="0">

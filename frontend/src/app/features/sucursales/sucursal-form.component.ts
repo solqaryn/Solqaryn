@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -30,7 +31,7 @@ interface EmpresaOpcion {
 @Component({
   selector: 'app-sucursal-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -46,10 +47,12 @@ interface EmpresaOpcion {
 })
 export class SucursalFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Sucursales');
+  private borradorInicial: string | null = null;
+  hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue())||!!this.galeria()?.modificada();}
   confirmarCambioIdentidad(): Promise<boolean> {
     const galeria=this.galeria(),fotos=galeria?.fotos(),retiros=galeria?.retiros();
     return confirmarCambioIdentidadEditor(this.editor,()=>this.isEdit()&&!this.saving()&&!this.galeriaEnOperacion()&&
-      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()));
+      galeria===this.galeria()&&fotos===galeria?.fotos()&&retiros===galeria?.retiros(),()=>JSON.stringify(this.form.getRawValue()),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.galeriaEnOperacion();
@@ -60,7 +63,7 @@ export class SucursalFormComponent implements OnInit {
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.editor.ref && !this.editor.valido(accion)) { void this.router.navigate(['/sucursales']); return; }
     await this.editor.descartar(accion,
-      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros(), () => this.router.navigate(['/sucursales']));
+      () => disponible() && borrador === snapshot() && galeria === this.galeria() && fotos === galeria?.fotos() && retiros === galeria?.retiros(), () => this.router.navigate(['/sucursales']), () => this.hayCambios());
   }
   readonly galeria = viewChild(SucursalGaleriaComponent);
   readonly galeriaPropietaria = signal<{ id: number; empresaId: number } | null>(null);
@@ -109,6 +112,7 @@ export class SucursalFormComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.borradorInicial=JSON.stringify(this.form.getRawValue());
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
     if (this.editor.ref && !this.editor.valido(idParam ? 'Editar' : 'Crear')) { this.editor.cerrar(false); return; }
     if (!idParam) {
@@ -130,6 +134,7 @@ export class SucursalFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
+    if(!this.hayCambios())return;
     this.form.markAllAsTouched();
     if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || !this.empresaPropietariaValida() || this.galeriaPendiente() || (this.isEdit() && !this.registroCargado)) return;
 
@@ -248,6 +253,7 @@ export class SucursalFormComponent implements OnInit {
           correo: sucursal.correo ?? '',
           zonaHoraria: sucursal.zonaHoraria
         });
+        this.borradorInicial=JSON.stringify(this.form.getRawValue());
         this.galeriaPropietaria.set(sucursal.empresaId && sucursal.empresaId > 0 ? { id: sucursal.id, empresaId: sucursal.empresaId } : null);
         this.registroCargado = true;
         this.form.enable();

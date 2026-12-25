@@ -29,6 +29,9 @@ export class EmpresaService {
   }
 
   getAllPlataforma():Observable<ApiResponse<EmpresaResumen[]>>{return this.http.get<ApiResponse<EmpresaResumen[]>>(`${this.apiUrl}/plataforma`);}
+  eliminarPlataforma(id:number):Observable<ApiResponse<boolean>>{
+    return this.http.delete<ApiResponse<boolean>>(`${this.apiUrl}/plataforma/${id}`);
+  }
   crearAdministradorPlataforma(empresaId:number,valor:CreateUsuarioValue):Observable<ApiResponse<Usuario>>{
     return this.http.post<ApiResponse<Usuario>>(`${this.apiUrl}/plataforma/${empresaId}/administrador`,valor);
   }

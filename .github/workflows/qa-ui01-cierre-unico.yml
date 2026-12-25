@@ -178,8 +178,8 @@ jobs:
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
       reuse_lote06_frontend: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
   sweep:
-    needs: plan
-    if: needs.plan.outputs.sweep == 'true'
+    needs: [plan, ci]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweep == 'true' && ((needs.plan.outputs.ci == 'true' && needs.ci.result == 'success') || (needs.plan.outputs.ci != 'true' && needs.ci.result == 'skipped')) }}
     uses: ./.github/workflows/qa-responsive-audit.yml
     with:
       catalog_retry: ${{ needs.plan.outputs.catalog_retry == 'true' }}

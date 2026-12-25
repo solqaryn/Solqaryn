@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, catalogoInventarioValido, catalogoPaginadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -36,7 +37,7 @@ interface OpcionFiltro {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-movimientos-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [MatTooltipModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,

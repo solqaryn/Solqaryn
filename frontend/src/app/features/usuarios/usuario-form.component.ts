@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -26,7 +27,7 @@ const PASSWORD_SEGURA = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,1
 @Component({
   selector: 'app-usuario-form',
   standalone: true,
-  imports: [MatDialogModule,
+  imports: [MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -41,13 +42,16 @@ const PASSWORD_SEGURA = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,1
 })
 export class UsuarioFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Usuarios');
+  private borradorInicial: string | null = null;
+  private firmaBorrador(): string { return JSON.stringify({...this.form.getRawValue(),nuevaPassword:!!this.form.getRawValue().nuevaPassword}); }
+  hayCambios(): boolean { return this.borradorInicial === null || this.borradorInicial !== this.firmaBorrador(); }
   confirmarCambioIdentidad(): Promise<boolean> {
     const id=this.usuarioId,v=this.form.getRawValue();
     return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving(),()=>{
       const actual=this.form.getRawValue();
       return id===this.usuarioId&&v.nombreUsuario===actual.nombreUsuario&&v.nombreCompleto===actual.nombreCompleto&&
         v.rolId===actual.rolId&&v.nuevaPassword===actual.nuevaPassword;
-    });
+    }, () => this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.editor.pendiente()) return;
@@ -58,7 +62,7 @@ export class UsuarioFormComponent implements OnInit {
       return !this.saving() && id === this.usuarioId && v.nombreUsuario === actual.nombreUsuario &&
         v.nombreCompleto === actual.nombreCompleto && v.rolId === actual.rolId &&
         v.nuevaPassword === actual.nuevaPassword;
-    }, () => this.router.navigate(['/usuarios']));
+    }, () => this.router.navigate(['/usuarios']), () => this.hayCambios());
   }
   private readonly fb = inject(FormBuilder);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
@@ -115,6 +119,7 @@ export class UsuarioFormComponent implements OnInit {
         this.rolActualNombre.set('—');
         this.roles.set([]);
         this.form.reset();
+    this.borradorInicial = this.firmaBorrador();
         this.errorMessage.set(null);
         this.errorConsulta.set('La autoridad de edición cambió. Consulta de nuevo si recuperas el acceso.');
         if (this.editor.ref) this.editor.cerrar(false);
@@ -154,6 +159,7 @@ export class UsuarioFormComponent implements OnInit {
     this.rolIdOriginal = undefined;
     this.rolLegadoOriginal = '';
     this.form.reset();
+    this.borradorInicial = this.firmaBorrador();
     const texto = String(valor ?? '');
     const id = /^[1-9][0-9]*$/.test(texto) ? Number(texto) : 0;
     this.usuarioId = id;
@@ -195,6 +201,7 @@ export class UsuarioFormComponent implements OnInit {
           nombreUsuario: u.nombreUsuario, nombreCompleto: u.nombreCompleto,
           rolId: u.rolId, nuevaPassword: ''
         });
+        this.borradorInicial=this.firmaBorrador();
         if (this.puedeAsignarRol()) this.cargarRoles(consulta,id);
         else { this.registroListo.set(true); this.loading.set(false); }
       },
@@ -231,6 +238,7 @@ export class UsuarioFormComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if(!this.hayCambios()) return;
     if (!this.cargado() || this.form.invalid || this.form.disabled || this.loading() || this.saving()) {
       this.form.markAllAsTouched();
       return;

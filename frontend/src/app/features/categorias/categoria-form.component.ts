@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
@@ -27,7 +28,7 @@ interface ImagenCategoriaPreview {
 @Component({
   selector: 'app-categoria-form',
   standalone: true,
-  imports: [MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
+  imports: [MatTooltipModule, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
   templateUrl: './categoria-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './categoria-form.component.scss'
@@ -42,7 +43,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   private readonly contextoModal = this.tenant.contextoVerificado();
   readonly editorDescarte = crearEditorInstitucional('Categorias');
   confirmarCambioIdentidad(): Promise<boolean> {
-    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&!this.preparando()&&this.isEdit(),()=>JSON.stringify([this.categoriaId,this.form.getRawValue(),this.version,this.galeriaModificada,this.imagenes().map(x=>[x.id,x.url])]));
+    return confirmarCambioIdentidadEditor(this.editorDescarte,()=>!this.saving()&&!this.preparando()&&this.isEdit(),()=>JSON.stringify([this.categoriaId,this.form.getRawValue(),this.version,this.galeriaModificada,this.imagenes().map(x=>[x.id,x.url])]),()=>this.hayCambios());
   }
   async cancelarModal(): Promise<void> {
     if (this.saving() || this.preparando() || this.editorDescarte.pendiente()) return;
@@ -53,7 +54,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
       void this.router.navigate(['/categorias']); return;
     }
     await this.editorDescarte.descartar(accion,
-      () => !(this.saving() || this.preparando()) && snapshot() === previo, () => this.router.navigate(['/categorias']));
+      () => !(this.saving() || this.preparando()) && snapshot() === previo, () => this.router.navigate(['/categorias']),()=>this.hayCambios());
   }
   private readonly destroyRef = inject(DestroyRef);
   private empresaId: number | null = null;
@@ -80,6 +81,13 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
     nombre: ['', [Validators.required, Validators.pattern(/\S/)]],
     descripcion: ['']
   });
+
+  private datosIniciales = JSON.stringify(this.form.getRawValue());
+  private fotosIniciales = '[]';
+  hayCambios(): boolean {
+    return this.datosIniciales !== JSON.stringify(this.form.getRawValue()) ||
+      this.fotosIniciales !== JSON.stringify(this.imagenes().map(x=>[x.id,x.url]));
+  }
 
   constructor(
     private categoriaService: CategoriaService,
@@ -144,6 +152,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
           }
           this.activa = categoria.data.activa;
           this.form.patchValue({ nombre: categoria.data.nombre, descripcion: categoria.data.descripcion ?? '' });
+          this.datosIniciales = JSON.stringify(this.form.getRawValue());
           this.form.enable();
           if (permiteGaleria) this.aplicarGaleria(galeria);
           this.loading.set(false);
@@ -167,6 +176,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
     }
     this.version = datos.version;
     this.imagenes.set(imagenes.map(imagen => ({ id: imagen.id, url: imagen.url })));
+    this.fotosIniciales = JSON.stringify(this.imagenes().map(x=>[x.id,x.url]));
     this.galeriaDisponible.set(true);
     this.galeriaFallida.set(false);
     this.errorGaleria.set(null);
@@ -275,6 +285,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   }
 
   async submit(): Promise<void> {
+    if(this.isEdit()&&!this.hayCambios())return;
     if (this.editorDescarte.pendiente()) return;
     if (this.form.invalid || this.form.disabled || this.loading() || this.galeriaCargando() || this.saving() || this.preparando() || !this.contextoValido()) return;
     this.saving.set(true);

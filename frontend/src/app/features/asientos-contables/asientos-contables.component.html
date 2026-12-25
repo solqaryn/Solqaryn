@@ -20,9 +20,7 @@
         <input matInput type="date" [(ngModel)]="fechaHasta" (ngModelChange)="onFiltroChange()">
       </mat-form-field>
       @if (puedeCrearAsiento()) {
-        <button mat-raised-button color="primary" (click)="nuevoAsiento()">
-          <mat-icon>add</mat-icon> Nuevo Asiento
-        </button>
+        <button mat-icon-button color="primary" (click)="nuevoAsiento()" aria-label="Nuevo Asiento" title="Nuevo Asiento" matTooltip="Nuevo Asiento"><mat-icon aria-hidden="true">add</mat-icon></button>
       }
     </div>
   }
@@ -39,7 +37,7 @@
 
   @if (!mostrarFormulario() && !loading() && errorConsulta(); as error) {
     <app-feedback-state type="error" title="No fue posible cargar los asientos contables" [message]="error">
-      <button mat-stroked-button type="button" (click)="cargarAsientos()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-icon-button type="button" (click)="cargarAsientos()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </app-feedback-state>
   }
 
@@ -143,9 +141,7 @@
         }
       </div>
       <div style="margin-bottom: 1rem;">
-        <button type="button" mat-stroked-button (click)="agregarDetalle()" [disabled]="guardando()">
-          <mat-icon>add</mat-icon> Agregar Detalle
-        </button>
+        <button type="button" mat-icon-button (click)="agregarDetalle()" [disabled]="guardando()" aria-label="Agregar Detalle" title="Agregar Detalle" matTooltip="Agregar Detalle"><mat-icon aria-hidden="true">add</mat-icon></button>
       </div>
       <div class="total-row">
         Total Debe: {{ totalDebe | number:'1.2-2' }} | Total Haber: {{ totalHaber | number:'1.2-2' }}
@@ -166,13 +162,8 @@
         </div>
       }
       <div class="asiento-form-actions">
-        <button type="button" mat-button [disabled]="guardando()" (click)="cancelar()">Cancelar</button>
-        <button type="submit" mat-raised-button color="primary" [disabled]="asientoForm.invalid || guardando()">
-          @if (guardando()) {
-            <mat-spinner diameter="20" style="display: inline-block; margin-right: 8px;"></mat-spinner>
-          }
-          Guardar Asiento
-        </button>
+        <button type="button" mat-icon-button [disabled]="guardando()" (click)="cancelar()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+        <button type="submit" mat-icon-button color="primary" [disabled]="asientoForm.invalid || guardando()" aria-label="Guardar Asiento" title="Guardar Asiento" matTooltip="Guardar Asiento">@if (guardando()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
       </div>
     </form>
   }
@@ -212,7 +203,7 @@
     </table>
     </div>
     <div style="margin-top: 2rem;">
-      <button mat-button (click)="cancelar()">Volver</button>
+      <button mat-icon-button (click)="cancelar()" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
     </div>
   }
   }

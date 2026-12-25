@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -26,7 +27,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
 @Component({
   selector: 'app-trazabilidad-variante-panel',
   standalone: true,
-  imports: [MatSlideToggleModule,
+  imports: [MatTooltipModule, MatSlideToggleModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -45,9 +46,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
           <h3>Política de lote, serie y vencimiento</h3>
           <p class="subtitle">Activa únicamente las dimensiones que esta variante necesita. La operación diaria mostrará sólo los datos aplicables.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="recargar()" [disabled]="loading() || ocupado() || !contexto.vigente()">
-          <mat-icon>refresh</mat-icon> Actualizar
-        </button>
+        <button mat-icon-button type="button" (click)="recargar()" [disabled]="loading() || ocupado() || !contexto.vigente()" aria-label="Actualizar" title="Actualizar" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </header>
     
       @if (error()) {
@@ -86,15 +85,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
             </mat-form-field>
           }
           <div class="policy-actions">
-            <button mat-flat-button color="primary" type="button" (click)="guardarPolitica()" [disabled]="ocupado() || !puede('Editar') || !politicaValida()">
-              @if (saving()) {
-                <mat-spinner diameter="18"></mat-spinner>
-              }
-              @if (!saving()) {
-                <mat-icon>save</mat-icon>
-              }
-              Guardar política
-            </button>
+            <button mat-icon-button color="primary" type="button" (click)="guardarPolitica()" [disabled]="ocupado() || !puede('Editar') || !politicaValida()" aria-label="Guardar política" title="Guardar política" matTooltip="Guardar política">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
           </div>
         </fieldset>
         @if (configuracion()?.controlaLote || configuracion()?.controlaNumeroSerie) {
@@ -121,14 +112,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                     </mat-form-field>
                   }
                 </div>
-                <button mat-stroked-button type="button" (click)="crearLote()" [disabled]="ocupado() || !puede('Crear') || !loteValido()">
-                  @if (savingLote()) {
-                    <mat-spinner diameter="18"></mat-spinner>
-                  }
-                  @if (!savingLote()) {
-                    <mat-icon>add</mat-icon>
-                    } Registrar lote
-                  </button>
+                <button mat-icon-button type="button" (click)="crearLote()" [disabled]="ocupado() || !puede('Crear') || !loteValido()" [attr.aria-label]="savingLote() ? 'Registrando…' : 'Registrar lote'" [title]="savingLote() ? 'Registrando…' : 'Registrar lote'" [matTooltip]="savingLote() ? 'Registrando…' : 'Registrar lote'">@if (savingLote()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">add</mat-icon> }</button>
                   @if (lotes().length === 0) {
                     <div class="empty">Aún no hay lotes registrados para esta variante.</div>
                   }
@@ -177,14 +161,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                       </mat-form-field>
                     }
                   </div>
-                  <button mat-stroked-button type="button" (click)="crearSerie()" [disabled]="ocupado() || !puede('Crear') || !serieValida()">
-                    @if (savingSerie()) {
-                      <mat-spinner diameter="18"></mat-spinner>
-                    }
-                    @if (!savingSerie()) {
-                      <mat-icon>add</mat-icon>
-                      } Registrar serie
-                    </button>
+                  <button mat-icon-button type="button" (click)="crearSerie()" [disabled]="ocupado() || !puede('Crear') || !serieValida()" [attr.aria-label]="savingSerie() ? 'Registrando…' : 'Registrar serie'" [title]="savingSerie() ? 'Registrando…' : 'Registrar serie'" [matTooltip]="savingSerie() ? 'Registrando…' : 'Registrar serie'">@if (savingSerie()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">add</mat-icon> }</button>
                     @if (series().length === 0) {
                       <div class="empty">Aún no hay números de serie registrados para esta variante.</div>
                     }
@@ -372,6 +349,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
     if (this.ocupado() || !this.puede('Editar') || !this.politicaValida()) return;
     const id = this.productoVarianteId, version = this.version, request = this.politica();
     const anterior = this.configuracion();
+    if(anterior&&this.coincidePolitica(anterior,request))return;
     this.saving.set(true);
     const aceptado = await this.alerts.confirmar({
       titulo: 'Confirmar cambios', mensaje: '¿Guardar la política de trazabilidad de esta variante?',

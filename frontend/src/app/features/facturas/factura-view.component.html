@@ -74,21 +74,12 @@
   }
 
   @if (factura() && puedeExportar()) {
-    <button mat-button (click)="descargarPdf()" [disabled]="descargandoPdf()">
-      @if (descargandoPdf()) {
-        <mat-spinner diameter="18"></mat-spinner>
-      } @else {
-        <mat-icon>picture_as_pdf</mat-icon>
-      }
-      Descargar {{ formatoActual().nombre }}
-    </button>
+    <button mat-icon-button (click)="descargarPdf()" [disabled]="descargandoPdf()" [attr.aria-label]="'Descargar ' + formatoActual().nombre" [title]="'Descargar ' + formatoActual().nombre" [matTooltip]="'Descargar ' + formatoActual().nombre">@if (descargandoPdf()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">picture_as_pdf</mat-icon> }</button>
   }
 
   @if (factura(); as f) {
     @if (f.estado !== 'Anulada' && puedeCompartir()) {
-      <button mat-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()">
-        <mat-icon>email</mat-icon> Enviar por correo
-      </button>
+      <button mat-icon-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Enviar por correo" title="Enviar por correo" matTooltip="Enviar por correo"><mat-icon aria-hidden="true">email</mat-icon></button>
       <button mat-button color="warn" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces() || preparandoWhatsApp()">
         @if (revocandoEnlaces()) {
           <mat-spinner diameter="18"></mat-spinner>
@@ -101,14 +92,7 @@
   }
 
   @if (factura() && puedeImprimir()) {
-    <button mat-button (click)="imprimir()" [disabled]="imprimiendoPdf()">
-      @if (imprimiendoPdf()) {
-        <mat-spinner diameter="18"></mat-spinner>
-      } @else {
-        <mat-icon>print</mat-icon>
-      }
-      {{ formatoActual().esContinuo ? 'Preparar' : 'Abrir' }} {{ formatoActual().nombre }} para imprimir
-    </button>
+    <button mat-icon-button (click)="imprimir()" [disabled]="imprimiendoPdf()" [attr.aria-label]="(formatoActual().esContinuo ? 'Preparar' : 'Abrir') + ' ' + formatoActual().nombre + ' para imprimir'" [title]="(formatoActual().esContinuo ? 'Preparar' : 'Abrir') + ' ' + formatoActual().nombre + ' para imprimir'" [matTooltip]="(formatoActual().esContinuo ? 'Preparar' : 'Abrir') + ' ' + formatoActual().nombre + ' para imprimir'">@if (imprimiendoPdf()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">print</mat-icon> }</button>
   }
 
   @if (factura() && puedeCompartir()) {
@@ -164,15 +148,11 @@
     }
 
     @if (!estadoSmtp() && !cargandoEstadoSmtp()) {
-      <button mat-stroked-button type="button" (click)="cargarEstadoCorreo()">
-        <mat-icon>refresh</mat-icon> Reintentar consulta de correo
-      </button>
+      <button mat-icon-button type="button" (click)="cargarEstadoCorreo()" aria-label="Reintentar consulta de correo" title="Reintentar consulta de correo" matTooltip="Reintentar consulta de correo"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     }
 
     @if (estadoSmtp()?.configurado && !diagnosticandoSmtp() && diagnosticoSmtp()?.exito !== true) {
-      <button mat-stroked-button type="button" (click)="probarConexionCorreo()">
-        <mat-icon>sync</mat-icon> Probar conexión nuevamente
-      </button>
+      <button mat-icon-button type="button" (click)="probarConexionCorreo()" aria-label="Probar conexión nuevamente" title="Probar conexión nuevamente" matTooltip="Probar conexión nuevamente"><mat-icon aria-hidden="true">sync</mat-icon></button>
     }
 
     <mat-form-field appearance="outline" class="full-width correo-field">
@@ -199,15 +179,8 @@
     }
 
     <div class="panel-actions">
-      <button mat-flat-button color="primary" [disabled]="!puedeEnviarCorreo()" (click)="enviarCorreo()">
-        @if (enviandoCorreo()) {
-          <mat-spinner diameter="18"></mat-spinner>
-        } @else {
-          <mat-icon>send</mat-icon>
-        }
-        Enviar
-      </button>
-      <button mat-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()">Cerrar</button>
+      <button mat-icon-button color="primary" [disabled]="!puedeEnviarCorreo()" (click)="enviarCorreo()" [attr.aria-label]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [title]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [matTooltip]="enviandoCorreo() ? 'Enviando…' : 'Enviar'">@if (enviandoCorreo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">send</mat-icon> }</button>
+      <button mat-icon-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
     </div>
   </div>
 }
@@ -231,16 +204,12 @@
       El enlace vence el {{ e.fechaExpiracion | date:'dd/MM/yyyy HH:mm' }}. Generar otro enlace revoca automáticamente el anterior.
     </p>
     @if (enlaceWhatsAppFallback()) {
-      <p class="hint hint-warning" role="status">Si WhatsApp no se abrió, usa este enlace: <a [href]="enlaceWhatsAppFallback()" target="_blank" rel="noopener noreferrer">Abrir el enlace seguro de WhatsApp</a>.</p>
+      <p class="hint hint-warning" role="status">Si WhatsApp no se abrió, usa este enlace: <a [href]="enlaceWhatsAppFallback()" target="_blank" rel="noopener noreferrer" mat-icon-button aria-label="Abrir el enlace seguro de WhatsApp" title="Abrir el enlace seguro de WhatsApp" matTooltip="Abrir el enlace seguro de WhatsApp"><mat-icon aria-hidden="true">chat</mat-icon></a>.</p>
     }
     <div class="panel-actions">
-      <button mat-flat-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim() || revocandoEnlaces() || preparandoWhatsApp()" (click)="abrirWhatsApp()">
-        <mat-icon>open_in_new</mat-icon> Abrir WhatsApp
-      </button>
-      <button mat-button color="warn" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" (click)="revocarEnlaces()">
-        <mat-icon>link_off</mat-icon> Revocar enlace
-      </button>
-      <button mat-button (click)="toggleWhatsApp()">Cerrar</button>
+      <button mat-icon-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim() || revocandoEnlaces() || preparandoWhatsApp()" (click)="abrirWhatsApp()" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" matTooltip="Abrir WhatsApp"><mat-icon aria-hidden="true">open_in_new</mat-icon></button>
+      <button mat-icon-button color="warn" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" (click)="revocarEnlaces()" aria-label="Revocar enlace" title="Revocar enlace" matTooltip="Revocar enlace"><mat-icon aria-hidden="true">link_off</mat-icon></button>
+      <button mat-icon-button (click)="toggleWhatsApp()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
     </div>
   </div>
 }
@@ -252,7 +221,7 @@
       <div role="status" class="loading"><mat-spinner diameter="28" aria-label="Cargando historial de envíos"></mat-spinner></div>
     } @else if (errorHistorial()) {
       <p role="alert">No se pudo consultar el historial de envíos.</p>
-      <button mat-stroked-button type="button" (click)="cargarHistorial(true)">Reintentar historial</button>
+      <button mat-icon-button type="button" (click)="cargarHistorial(true)" aria-label="Reintentar historial" title="Reintentar historial" matTooltip="Reintentar historial"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     } @else if (historial().length === 0) {
       <p class="empty">Esta factura no se ha compartido todavía.</p>
     } @else {
@@ -291,8 +260,8 @@
       }
     </div>
     <div class="factura-read-actions">
-      <button type="button" mat-flat-button color="primary" (click)="reintentarCarga()">Reintentar</button>
-      <a mat-button routerLink="/ventas">Volver a ventas</a>
+      <button type="button" mat-icon-button color="primary" (click)="reintentarCarga()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      <a mat-icon-button routerLink="/ventas" aria-label="Volver a ventas" title="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
     </div>
   </section>
 } @else if (factura(); as f) {
