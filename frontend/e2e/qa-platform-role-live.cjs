@@ -13,8 +13,9 @@ async function login(browser,k){
  await page.goto(url+'/login',{waitUntil:'domcontentloaded',timeout:60000});
  await page.locator('input[formcontrolname="nombreUsuario"]').fill(fixture[k].usuario);
  await page.locator('input[formcontrolname="password"]').fill(fixture[k].password);
+ const loginResponses=[];page.on('response',r=>{const u=new URL(r.url());if(r.request().method()==='POST'&&/\/auth\/login\/?$/i.test(u.pathname))loginResponses.push(r.status());});
  await page.locator('button[type="submit"]').click();
- await page.waitForURL(u=>u.pathname!=='/login',{timeout:60000});
+ try{await page.waitForURL(u=>u.pathname!=='/login',{timeout:60000});}catch(e){throw Error('Login '+k+' did not complete; HTTP status='+ (loginResponses.join(',')||'no login response')+'; no retry attempted');}
  if(new URL(page.url()).origin!==url)throw Error('Origin changed');
  return {context,page};
 }
@@ -48,6 +49,8 @@ async function soloIcono(control,name){
 async function nav(page){await page.locator('aside nav a').first().waitFor({state:'attached',timeout:25000});return page.locator('aside nav a').evaluateAll(a=>a.map(x=>new URL(x.href).pathname));}
 async function notSeen(p,path){await p.goto(url+path,{waitUntil:'domcontentloaded'});await p.waitForURL(u=>u.pathname!==path,{timeout:25000});assert.notEqual(new URL(p.url()).pathname,path);}
 async function run(){
+ // Render QA is free-tier; readiness is an explicit prerequisite, not a login retry.
+ const ready=await fetch('https://solqaryn.onrender.com/health',{signal:AbortSignal.timeout(20000)});assert.equal(ready.status,200,'QA API not ready; do not attempt login');assert.equal((await ready.json()).status,'ok','QA API readiness invalid');console.log('QA_LIVE_API_READINESS_PASS');
  const b=await chromium.launch({headless:true});
  try{
   const A=await login(b,'actor');let p=A.page;
