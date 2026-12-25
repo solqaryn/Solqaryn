@@ -112,7 +112,13 @@ public static class CanonicalMySqlPhysicalContract
               OR (CONSTRAINT_NAME='FK_ConversionIdentidadEmpresa_Actor' AND COLUMN_NAME='AutorizadoPorUsuarioId' AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id'))
             """).SingleAsync(ct);
         if(usuarios!=0 || roles!=0 || conversiones!=0 || propietario!=1 || llave!=3 || vieja!=0 || version!=1 || fks!=2)
-            throw new InvalidOperationException("Contrato inicial de identidad diferenciada incompatible o no vacío.");
+        {
+            var detalle=await db.Database.SqlQueryRaw<string>("""
+                SELECT CONCAT(COALESCE(EXTRA,''),'|',COALESCE(GENERATION_EXPRESSION,'')) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Roles' AND COLUMN_NAME='PropietarioClave'
+                """).ToListAsync(ct);
+            throw new InvalidOperationException($"Contrato inicial de identidad diferenciada incompatible: usuarios={usuarios};roles={roles};conversiones={conversiones};propietario={propietario};llave={llave};vieja={vieja};version={version};fks={fks};generada={string.Join(",",detalle)}.");
+        }
         await db.Database.ExecuteSqlRawAsync("INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
             new object[]{"20261225052500_QaIdentidadDiferenciada","10.0.12"},ct);
     }
