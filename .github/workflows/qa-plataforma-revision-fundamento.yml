@@ -35,31 +35,32 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Probar modelo, arranque canónico, RBAC existente y constraints MySQL
+      - name: Probar identidad diferenciada y restricciones físicas
         working-directory: backend
         run: |
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPlataformaRevisionFoundationTests|FullyQualifiedName~ProductionDataRepairTenantIntegrationTests|FullyQualifiedName~PlatformAuthorityFoundationTests|FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~SeedPermisoServiceTests|FullyQualifiedName~PermisoSeedServiceTests|FullyQualifiedName~N04CatalogoPermisosRuntimeTests|FullyQualifiedName~QaFn05TenantRoleOwnershipTests'
-      - name: Generar SQL exacto sin grants
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~MySql_IdentidadDiferenciada_NombreRolPorPropietario_VersionYConversionFisicas'
+      - name: Generar SQL exacto de identidad diferenciada
         working-directory: backend
         run: |
           set -euo pipefail
           dotnet tool restore
-          dotnet ef migrations script 20261225023700_QaHistorialEnvioFacturaResultado 20261225044500_QaAutoridadRevisionPlataforma --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --no-build --output "$RUNNER_TEMP/qa-plataforma-fundamento.sql"
-          python3 - "$RUNNER_TEMP/qa-plataforma-fundamento.sql" <<'PY'
-          import re, sys
+          dotnet ef migrations script 20261225044500_QaAutoridadRevisionPlataforma 20261225052500_QaIdentidadDiferenciada --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --no-build --output "$RUNNER_TEMP/qa-identidad-diferenciada.sql"
+          python3 - "$RUNNER_TEMP/qa-identidad-diferenciada.sql" <<'PY'
+          import re,sys
           from pathlib import Path
           s=Path(sys.argv[1]).read_text()
-          assert set(re.findall(r"CREATE TABLE `([^`]+)`",s,re.I))=={"RolPermisosRevisionPlataforma","SesionesRevisionPlataforma"}
-          assert set(re.findall(r"ALTER TABLE `([^`]+)`",s,re.I))=={"Roles","Permisos"}
-          assert not re.search(r"^\s*(DROP|TRUNCATE|DELETE\s+FROM|UPDATE\s+|RENAME)\b",s,re.I|re.M),s
-          assert set(re.findall(r"INSERT INTO\s+`?([a-zA-Z_]+)`?",s,re.I))=={"Permisos","__EFMigrationsHistory"}
-          assert "20261225044500_QaAutoridadRevisionPlataforma" in s
-          print("QA_PLATAFORMA_FUNDAMENTO_SQL_NO_GRANTS=PASS")
+          assert set(re.findall(r"CREATE TABLE `([^`]+)`",s,re.I))=={"ConversionesIdentidadEmpresa"}
+          assert set(re.findall(r"ALTER TABLE `([^`]+)`",s,re.I))=={"Roles","Usuarios"}
+          assert "UX_Roles_Ambito_Propietario_Nombre" in s and "IX_Roles_NombreNormalizado" in s
+          assert "VersionSesion" in s and "PropietarioClave" in s and "20261225052500_QaIdentidadDiferenciada" in s
+          assert not re.search(r"^\s*(DROP\s+(TABLE|COLUMN)|TRUNCATE|DELETE\s+FROM|UPDATE\s+|RENAME)\b",s,re.I|re.M),s
+          assert set(re.findall(r"INSERT INTO\s+`?([a-zA-Z_]+)`?",s,re.I))=={"__EFMigrationsHistory"}
+          print("QA_IDENTIDAD_DIFERENCIADA_SQL_NO_DML=PASS")
           PY
-          sha256sum "$RUNNER_TEMP/qa-plataforma-fundamento.sql"
-          printf 'QA_PLATAFORMA_FUNDAMENTO_SQL_B64=%s\n' "$(base64 -w0 "$RUNNER_TEMP/qa-plataforma-fundamento.sql")"
+          sha256sum "$RUNNER_TEMP/qa-identidad-diferenciada.sql"
+          printf 'QA_IDENTIDAD_DIFERENCIADA_SQL_B64=%s\n' "$(base64 -w0 "$RUNNER_TEMP/qa-identidad-diferenciada.sql")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-plataforma-fundamento-sql
-          path: ${{ runner.temp }}/qa-plataforma-fundamento.sql
+          name: qa-identidad-diferenciada-sql
+          path: ${{ runner.temp }}/qa-identidad-diferenciada.sql
           retention-days: 14

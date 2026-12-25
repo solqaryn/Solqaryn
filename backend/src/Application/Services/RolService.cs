@@ -25,6 +25,9 @@ public class RolService : IRolService
     private static string Normalizar(string nombre) =>
         nombre.Trim().ToLower(CultureInfo.InvariantCulture);
 
+    private Task<bool> ExisteNombreEnAmbitoAsync(int? empresaId,string nombre,int? excluirId=null) =>
+        empresaId.HasValue?_repository.ExisteNombreEmpresaAsync(empresaId.Value,nombre,excluirId):_repository.ExisteNombreAsync(nombre,excluirId);
+
     public async Task<List<RolDto>> GetAllAsync(bool incluirEliminados = false)
     {
         var roles = await _repository.GetAllAsync(incluirEliminados);
@@ -111,7 +114,7 @@ public class RolService : IRolService
             throw new BusinessRuleException("El nombre del rol es obligatorio.");
 
         var normalizado = Normalizar(nombre);
-        if (await _repository.ExisteNombreAsync(normalizado))
+        if (await ExisteNombreEnAmbitoAsync(empresaId,normalizado))
             throw new BusinessRuleException($"Ya existe un rol con el nombre '{nombre}'.");
 
         var rol = new Rol
@@ -153,7 +156,7 @@ public class RolService : IRolService
             throw new BusinessRuleException("El nombre del rol es obligatorio.");
 
         var normalizado = Normalizar(nombre);
-        if (await _repository.ExisteNombreAsync(normalizado, id))
+        if (await ExisteNombreEnAmbitoAsync(empresaId,normalizado,id))
             throw new BusinessRuleException($"Ya existe un rol con el nombre '{nombre}'.");
 
         if (rol.EsSistema && normalizado != rol.NombreNormalizado)
@@ -339,7 +342,7 @@ public class RolService : IRolService
 
         var nombre = nuevoNombre.Trim();
         var normalizado = Normalizar(nombre);
-        if (await _repository.ExisteNombreAsync(normalizado))
+        if (await ExisteNombreEnAmbitoAsync(empresaId,normalizado))
             throw new BusinessRuleException($"Ya existe un rol con el nombre '{nombre}'.");
 
         var copia = new Rol

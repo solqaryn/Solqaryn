@@ -591,6 +591,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("Trazabilidad comercial no puede migrar automáticamente al iniciar QA.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261225044500_QaAutoridadRevisionPlataforma"))
         throw new InvalidOperationException("Autoridad de revisión requiere respaldo y ensayo autorizado en QA.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261225052500_QaIdentidadDiferenciada"))
+        throw new InvalidOperationException("Identidad diferenciada requiere respaldo y ensayo autorizado en QA.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

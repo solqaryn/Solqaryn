@@ -115,6 +115,7 @@ public class AppDbContext : DbContext
     public DbSet<UsuarioEmpresa> UsuarioEmpresas => Set<UsuarioEmpresa>();
     public DbSet<UsuarioRolPlataforma> UsuarioRolesPlataforma => Set<UsuarioRolPlataforma>();
     public DbSet<RolPermisoRevisionPlataforma> RolPermisosRevisionPlataforma => Set<RolPermisoRevisionPlataforma>();
+    public DbSet<ConversionIdentidadEmpresa> ConversionesIdentidadEmpresa => Set<ConversionIdentidadEmpresa>();
     public DbSet<SesionRevisionPlataforma> SesionesRevisionPlataforma => Set<SesionRevisionPlataforma>();
     public DbSet<SecuenciaDocumento> SecuenciasDocumento => Set<SecuenciaDocumento>();
     public DbSet<RolPermiso> RolPermisos => Set<RolPermiso>();

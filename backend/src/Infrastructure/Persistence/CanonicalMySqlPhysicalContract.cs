@@ -36,6 +36,7 @@ public static class CanonicalMySqlPhysicalContract
         await AdoptFreshPublicStoreAsync(db, cancellationToken);
         await AdoptFreshCajaMovimientoIdempotenciaAsync(db, cancellationToken);
         await AdoptFreshRevisionPlataformaAsync(db, cancellationToken);
+        await AdoptFreshIdentidadDiferenciadaAsync(db,cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -80,6 +81,40 @@ public static class CanonicalMySqlPhysicalContract
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
             new object[] {"20261225044500_QaAutoridadRevisionPlataforma","10.0.12"},ct);
+    }
+
+    private static async Task AdoptFreshIdentidadDiferenciadaAsync(AppDbContext db,CancellationToken ct)
+    {
+        var usuarios=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Usuarios").SingleAsync(ct);
+        var roles=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Roles").SingleAsync(ct);
+        var conversiones=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ConversionesIdentidadEmpresa").SingleAsync(ct);
+        var propietario=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Roles' AND COLUMN_NAME='PropietarioClave'
+              AND DATA_TYPE='int' AND EXTRA LIKE '%STORED GENERATED%' AND GENERATION_EXPRESSION LIKE '%EmpresaId%'
+            """).SingleAsync(ct);
+        var llave=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='Roles' AND INDEX_NAME='UX_Roles_Ambito_Propietario_Nombre' AND NON_UNIQUE=0
+            AND ((SEQ_IN_INDEX=1 AND COLUMN_NAME='Ambito') OR (SEQ_IN_INDEX=2 AND COLUMN_NAME='PropietarioClave') OR (SEQ_IN_INDEX=3 AND COLUMN_NAME='NombreNormalizado'))
+            """).SingleAsync(ct);
+        var vieja=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='Roles' AND INDEX_NAME='IX_Roles_NombreNormalizado'
+            """).SingleAsync(ct);
+        var version=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Usuarios'
+            AND COLUMN_NAME='VersionSesion' AND DATA_TYPE='int' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='1'
+            """).SingleAsync(ct);
+        var fks=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ConversionesIdentidadEmpresa'
+            AND ((CONSTRAINT_NAME='FK_ConversionIdentidadEmpresa_Membresia' AND COLUMN_NAME='UsuarioEmpresaId' AND REFERENCED_TABLE_NAME='UsuarioEmpresas' AND REFERENCED_COLUMN_NAME='Id')
+              OR (CONSTRAINT_NAME='FK_ConversionIdentidadEmpresa_Actor' AND COLUMN_NAME='AutorizadoPorUsuarioId' AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id'))
+            """).SingleAsync(ct);
+        if(usuarios!=0 || roles!=0 || conversiones!=0 || propietario!=1 || llave!=3 || vieja!=0 || version!=1 || fks!=2)
+            throw new InvalidOperationException("Contrato inicial de identidad diferenciada incompatible o no vacío.");
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[]{"20261225052500_QaIdentidadDiferenciada","10.0.12"},ct);
     }
 
     private static async Task AdoptFreshIdentidadVisualAsync(AppDbContext db, CancellationToken ct)

@@ -4,6 +4,7 @@ using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services;
+using Solqaryn.Infrastructure.Repositories;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -97,5 +98,38 @@ public sealed class QaPlataformaRevisionFoundationTests
             Assert.Equal(hash,(await db.Usuarios.SingleAsync()).PasswordHash);
         }
         finally {await db.Database.EnsureDeletedAsync();}
+    }
+
+    [Fact]
+    [Trait("Category","Integration")]
+    public async Task MySql_IdentidadDiferenciada_NombreRolPorPropietario_VersionYConversionFisicas()
+    {
+        var options=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(
+            $"Server=localhost;Port=3306;Database=test_qa_identidad_{Guid.NewGuid():N};User=root;Password=root;",
+            mysql=>mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        await using var db=new AppDbContext(options);
+        try
+        {
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var a=new Empresa("QA roles A");var b=new Empresa("QA roles B");db.AddRange(a,b);await db.SaveChangesAsync();
+            Rol Nuevo(int? empresa,AmbitoAutorizacion ambito=AmbitoAutorizacion.Empresa)=>new(){Nombre="Soporte QA",NombreNormalizado="SOPORTE QA",EmpresaId=empresa,Ambito=ambito};
+            var ra=Nuevo(a.Id);var rb=Nuevo(b.Id);var rp=Nuevo(null,AmbitoAutorizacion.Plataforma);
+            db.Roles.AddRange(ra,rb,rp);await db.SaveChangesAsync();
+            var repo=new RolRepository(db);Assert.True(await repo.ExisteNombreEmpresaAsync(a.Id,"SOPORTE QA"));
+            Assert.False(await repo.ExisteNombreEmpresaAsync(a.Id,"SOPORTE QA",ra.Id));
+            var duplicado=Nuevo(a.Id);db.Roles.Add(duplicado);
+            await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());db.Entry(duplicado).State=EntityState.Detached;
+            var duplataforma=Nuevo(null,AmbitoAutorizacion.Plataforma);db.Roles.Add(duplataforma);
+            await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());db.Entry(duplataforma).State=EntityState.Detached;
+            var u=new Usuario{NombreUsuario="qa-identidad-version",NombreCompleto="QA versión",RolId=ra.Id,PasswordHash="fixture"};
+            db.Usuarios.Add(u);await db.SaveChangesAsync();Assert.Equal(1,u.VersionSesion);
+            u.RevocarSesiones();await db.SaveChangesAsync();Assert.Equal(2,(await db.Usuarios.AsNoTracking().SingleAsync(x=>x.Id==u.Id)).VersionSesion);
+            var m=new UsuarioEmpresa(u.Id,a.Id,ra.Id);db.UsuarioEmpresas.Add(m);await db.SaveChangesAsync();
+            db.ConversionesIdentidadEmpresa.Add(new ConversionIdentidadEmpresa(m.Id,u.Id,DateTime.UtcNow,"Fixture de contrato físico"));
+            await db.SaveChangesAsync();Assert.Single(await db.ConversionesIdentidadEmpresa.ToListAsync());
+            var invalida=new ConversionIdentidadEmpresa(999999,u.Id,DateTime.UtcNow,"Fixture inválida");
+            db.ConversionesIdentidadEmpresa.Add(invalida);await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());
+        }
+        finally{await db.Database.EnsureDeletedAsync();}
     }
 }

@@ -9,6 +9,9 @@ public class Usuario
     public string NombreUsuario { get; set; } = string.Empty;
     public string NombreCompleto { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
+    // Versiona la identidad autenticada para revocar tokens emitidos antes de un cambio sensible.
+    public int VersionSesion { get; private set; } = 1;
+    public void RevocarSesiones() => VersionSesion=checked(VersionSesion+1);
 
     /// <summary>Fuente de verdad del rol del usuario desde ERP-N0.4.</summary>
     public int RolId { get; set; }

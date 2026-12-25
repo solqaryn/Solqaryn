@@ -69,7 +69,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
     private async Task ExigirNombreRolDisponible(string nombre,int? id,CancellationToken ct)
     {
         var normalizado=nombre.ToUpperInvariant();
-        if(await db.Roles.IgnoreQueryFilters().AnyAsync(r=>r.NombreNormalizado==normalizado && (!id.HasValue || r.Id!=id.Value),ct))
+        if(await db.Roles.IgnoreQueryFilters().AnyAsync(r=>r.Ambito==AmbitoAutorizacion.Plataforma && r.EmpresaId==null && r.NombreNormalizado==normalizado && (!id.HasValue || r.Id!=id.Value),ct))
             throw new BusinessRuleException("El nombre del rol no está disponible.");
     }
 

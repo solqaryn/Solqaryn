@@ -9422,8 +9422,10 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasIndex("EmpresaId")
                         .HasDatabaseName("IX_Roles_EmpresaId");
 
-                    b.HasIndex("NombreNormalizado")
-                        .IsUnique();
+                    b.Property<int>("PropietarioClave").ValueGeneratedOnAddOrUpdate().HasColumnType("int")
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`,0)", stored:true);
+                    b.HasIndex("Ambito","PropietarioClave","NombreNormalizado").IsUnique()
+                        .HasDatabaseName("UX_Roles_Ambito_Propietario_Nombre");
 
                     b.HasIndex("Ambito", "Activo")
                         .HasDatabaseName("IX_Roles_Ambito_Activo");
@@ -14803,6 +14805,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaTiendaPublicacion(modelBuilder);
             QaCajaMovimientoIdempotencia(modelBuilder);
             QaAutoridadRevisionPlataforma(modelBuilder);
+            QaIdentidadDiferenciada(modelBuilder);
 
 #pragma warning restore 612, 618
         }

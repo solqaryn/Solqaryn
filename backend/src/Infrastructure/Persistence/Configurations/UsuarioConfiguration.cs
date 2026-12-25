@@ -8,7 +8,8 @@ public class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
 {
     public void Configure(EntityTypeBuilder<Usuario> builder)
     {
-        builder.ToTable("Usuarios");
+        builder.ToTable("Usuarios",t=>t.HasCheckConstraint("CK_Usuarios_VersionSesion","`VersionSesion` >= 1"));
+        builder.Property(u=>u.VersionSesion).IsRequired().HasDefaultValue(1).IsConcurrencyToken();
         builder.Property(u => u.NombreUsuario).IsRequired().HasMaxLength(100);
         builder.HasIndex(u => u.NombreUsuario).IsUnique();
         builder.Property(u => u.NombreCompleto).IsRequired().HasMaxLength(150);

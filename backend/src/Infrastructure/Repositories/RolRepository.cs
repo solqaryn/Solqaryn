@@ -60,6 +60,11 @@ public class RolRepository : IRolRepository
             r.NombreNormalizado == nombreNormalizado &&
             (excluirId == null || r.Id != excluirId));
 
+    public async Task<bool> ExisteNombreEmpresaAsync(int empresaId,string nombreNormalizado,int? excluirId=null) =>
+        await _context.Roles.IgnoreQueryFilters().AnyAsync(r=>r.Ambito==AmbitoAutorizacion.Empresa &&
+            (r.EmpresaId==empresaId || (r.EmpresaId==null && r.EsSistema)) &&
+            r.NombreNormalizado==nombreNormalizado && (!excluirId.HasValue || r.Id!=excluirId.Value));
+
     public async Task<int> ContarUsuariosAsync(int rolId) =>
         await _context.Usuarios.CountAsync(u => u.RolId == rolId);
 

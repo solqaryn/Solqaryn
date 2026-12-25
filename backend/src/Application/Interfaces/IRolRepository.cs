@@ -13,6 +13,7 @@ public interface IRolRepository
     Task<int> ContarAdministradoresEmpresaActivosAsync(int empresaId, int excluirRolId);
     Task<int> ContarRolesAdministradorEmpresaAsync(int empresaId, int excluirRolId);
     Task<bool> ExisteNombreAsync(string nombreNormalizado, int? excluirId = null);
+    Task<bool> ExisteNombreEmpresaAsync(int empresaId,string nombreNormalizado,int? excluirId=null)=>ExisteNombreAsync(nombreNormalizado,excluirId);
     Task<int> ContarUsuariosAsync(int rolId);
     Task<int> ContarPermisosAsync(int rolId);
     Task<int> ContarAdministradoresActivosAsync(int? excluirRolId = null);
