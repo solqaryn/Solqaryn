@@ -139,7 +139,10 @@ export class AppComponent implements OnDestroy {
     @Optional() private injector?: Injector
   ) {
     this.performanceBaseline.start();
-    this.aplicarContextoRuta(this.router.url);
+    // Before the initial route resolves, the neutral URL may still be '/'.
+    // Do not fetch platform identity for a public storefront in this transient state.
+    if (this.router.navigated !== false) this.aplicarContextoRuta(this.router.url);
+    else this.themeApplier.aplicarTemaPlataforma();
     if (this.auth.isAuthenticated()) {
       this.permisosRuntime.cargar().subscribe();
       this.sessionActivity.iniciar();
