@@ -8,10 +8,10 @@ q() { /usr/bin/mysql --no-defaults --protocol=SOCKET -uroot -NB solqaryn_qa --in
 is() { [[ "$2" == "$3" ]] || { printf 'QA_AUDIT_FAILED:%s\n' "$1" >&2; exit 1; }; }
 is db "$(q 'SELECT DATABASE()')" solqaryn_qa
 is version "$(q 'SELECT SUBSTRING_INDEX(VERSION(),"-",1)')" 8.4.13
-is tables "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'")" 151
-is history "$(q 'SELECT COUNT(*) FROM __EFMigrationsHistory')" 134
-is last "$(q 'SELECT MAX(MigrationId) FROM __EFMigrationsHistory')" 20261225052500_QaIdentidadDiferenciada
-is markers "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId IN ('20261006111818_OracleBaseline','20261128150000_QaCommercialOwnershipV4','20261210190000_QaAccountingOwnershipV11','20261220154434_QaTesoreriaP5','20261222170500_QaIdentidadVisualEmpresa','20261223001500_QaTiendaPublicacion','20261223133000_QaStorefrontCuentaTenant','20261224233000_QaCajaMovimientoIdempotencia','20261225023700_QaHistorialEnvioFacturaResultado','20261225044500_QaAutoridadRevisionPlataforma','20261225052500_QaIdentidadDiferenciada')")" 11
+is tables "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'")" 153
+is history "$(q 'SELECT COUNT(*) FROM __EFMigrationsHistory')" 137
+is last "$(q 'SELECT MAX(MigrationId) FROM __EFMigrationsHistory')" 20261225202000_QaRespaldoEmpresa
+is markers "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId IN ('20261006111818_OracleBaseline','20261128150000_QaCommercialOwnershipV4','20261210190000_QaAccountingOwnershipV11','20261220154434_QaTesoreriaP5','20261222170500_QaIdentidadVisualEmpresa','20261223001500_QaTiendaPublicacion','20261223133000_QaStorefrontCuentaTenant','20261224233000_QaCajaMovimientoIdempotencia','20261225023700_QaHistorialEnvioFacturaResultado','20261225044500_QaAutoridadRevisionPlataforma','20261225052500_QaIdentidadDiferenciada','20261225164000_QaArchivadoEmpresasPlanes','20261225200000_QaModalidadesRedesEmpresa','20261225202000_QaRespaldoEmpresa')")" 14
 is triggers "$(q 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')" 35
 is trigger_owner "$(q "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND DEFINER='solqaryn_qa_user@%'")" 35
 is cross_fk "$(q 'SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA<>DATABASE()')" 0
@@ -41,7 +41,18 @@ is revision_session_fks "$(q "SELECT COUNT(*) FROM information_schema.KEY_COLUMN
 is session_version "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Usuarios' AND COLUMN_NAME='VersionSesion' AND COLUMN_TYPE='int' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='1'")" 1
 is master_role "$(q "SELECT COUNT(*) FROM Roles WHERE Ambito=2 AND EmpresaId IS NULL AND EsSistema=1 AND EsAdministrador=1 AND Activo=1 AND Eliminado=0")" 1
 is master_global_missing "$(q "SELECT COUNT(*) FROM Roles r JOIN Permisos p ON p.Ambito=2 AND p.Activo=1 AND p.Eliminado=0 LEFT JOIN RolPermisos g ON g.RolId=r.Id AND g.PermisoId=p.Id WHERE r.Ambito=2 AND r.EmpresaId IS NULL AND r.EsSistema=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0 AND g.Id IS NULL")" 0
-is master_review_missing "$(q "SELECT COUNT(*) FROM Roles r JOIN Permisos p ON p.Ambito=1 AND p.Activo=1 AND p.Eliminado=0 LEFT JOIN RolPermisosRevisionPlataforma g ON g.RolPlataformaId=r.Id AND g.PermisoEmpresaId=p.Id WHERE r.Ambito=2 AND r.EmpresaId IS NULL AND r.EsSistema=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0 AND g.RolPlataformaId IS NULL")" 0
+is master_review_missing "$(q "SELECT COUNT(*) FROM Roles r JOIN Permisos p ON p.Ambito=1 AND p.Activo=1 AND p.Eliminado=0 AND NOT (p.Modulo=13 AND p.Accion IN (30,31,32)) LEFT JOIN RolPermisosRevisionPlataforma g ON g.RolPlataformaId=r.Id AND g.PermisoEmpresaId=p.Id WHERE r.Ambito=2 AND r.EmpresaId IS NULL AND r.EsSistema=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0 AND g.RolPlataformaId IS NULL")" 0
+# El respaldo contiene datos privados de una empresa: ni revisión de plataforma ni
+# un rol ajeno reciben sus permisos. El permiso global gestiona límites, no archivos.
+is backup_permissions "$(q "SELECT COUNT(*) FROM Permisos WHERE EsSistema=1 AND Activo=1 AND Eliminado=0 AND ((Modulo=13 AND Accion IN(30,31,32) AND Ambito=1) OR (Modulo=32 AND Accion=31 AND Ambito=2))")" 4
+is backup_review_grants "$(q "SELECT COUNT(*) FROM RolPermisosRevisionPlataforma r JOIN Permisos p ON p.Id=r.PermisoEmpresaId WHERE p.Modulo=13 AND p.Accion IN(30,31,32)")" 0
+is backup_wrong_scope_grants "$(q "SELECT COUNT(*) FROM RolPermisos rp JOIN Roles r ON r.Id=rp.RolId JOIN Permisos p ON p.Id=rp.PermisoId WHERE ((p.Modulo=13 AND p.Accion IN(30,31,32)) OR (p.Modulo=32 AND p.Accion=31)) AND r.Ambito<>p.Ambito")" 0
+is backup_tables "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME IN('AgendasRespaldoEmpresa','TrabajosRespaldoEmpresa')")" 2
+is backup_fks "$(q "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME IN('AgendasRespaldoEmpresa','TrabajosRespaldoEmpresa') AND REFERENCED_TABLE_NAME='Empresas' AND DELETE_RULE='RESTRICT'")" 2
+is backup_unique_period "$(q "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='TrabajosRespaldoEmpresa' AND INDEX_NAME='IX_TrabajosRespaldoEmpresa_EmpresaId_PeriodoUtc' AND NON_UNIQUE=0")" EmpresaId,PeriodoUtc
+is config_normalized "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ConfigEmpresas' AND COLUMN_NAME IN('Facebook','Instagram','WhatsApp','TikTok','SitioWeb')")" 5
+is config_global_tiktok "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='EmpresaConfiguraciones' AND COLUMN_NAME='TikTok'")" 1
+is publication_entitlements "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='TiendasPublicadas' AND COLUMN_NAME IN('SlugAutorizado','SubdominioAutorizado','DominioPropioAutorizado','SlugHabilitado','DominioPropioHabilitado','SlugPrivadoHabilitado','SubdominioPrivadoHabilitado','DominioPropioPrivadoHabilitado')")" 8
 is definer_locked "$(q "SELECT account_locked FROM mysql.user WHERE User='solqaryn_qa_user' AND Host='%'")" Y
 is runtime_tls_required "$(q "SELECT CONCAT(account_locked,':',ssl_type) FROM mysql.user WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1'")" N:ANY
 # Pooled MySQL sessions may have reset DATABASE() to NULL, while TLS remains active.
@@ -51,6 +62,10 @@ is runtime_other_schema_grants "$(q "SELECT (SELECT COUNT(*) FROM mysql.db WHERE
 is runtime_role_revision_grants "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='RolPermisosRevisionPlataforma'")" Select,Insert,Delete:
 is runtime_revision_session_grants "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='SesionesRevisionPlataforma'")" Select,Insert,Update:
 is runtime_identity_conversion_grants "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='ConversionesIdentidadEmpresa'")" Select,Insert:
+is runtime_table_grants "$(q "SELECT COUNT(*) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE()")" 153
+is runtime_schema_grants "$(q "SELECT COUNT(*) FROM mysql.db WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE()")" 0
+is runtime_backup_agenda "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='AgendasRespaldoEmpresa'")" Select,Insert,Update:
+is runtime_backup_jobs "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='TrabajosRespaldoEmpresa'")" Select,Insert:
 is runtime_other_db_sessions "$(q "SELECT COUNT(*) FROM performance_schema.threads WHERE PROCESSLIST_USER='solqaryn_render_qa_app' AND PROCESSLIST_DB IS NOT NULL AND PROCESSLIST_DB<>DATABASE()")" 0
 j="$(q "SELECT COUNT(*) FROM performance_schema.threads t JOIN performance_schema.status_by_thread s ON s.THREAD_ID=t.THREAD_ID AND s.VARIABLE_NAME='Ssl_cipher' WHERE t.PROCESSLIST_USER='solqaryn_render_qa_app' AND (t.PROCESSLIST_DB=DATABASE() OR t.PROCESSLIST_DB IS NULL) AND s.VARIABLE_VALUE<>''")"
 [[ "$j" =~ ^[1-9][0-9]*$ ]] || { echo QA_AUDIT_FAILED:no_active_render_qa_tls >&2; exit 1; }
@@ -68,5 +83,5 @@ schema_hash="$({
 [[ "$schema_hash" =~ ^[0-9a-f]{64}$ ]] || exit 1
 printf 'QA_HOSTINGER_SCHEMA_SHA256=%s\n' "$schema_hash"
 printf 'QA_HOSTINGER_AUDITOR_SHA256=%s\n' "$(/usr/bin/sha256sum /usr/local/sbin/solqaryn-qa-audit-once | /usr/bin/cut -d' ' -f1)"
-printf '%s\n' 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=151 history=134 triggers=35 accounting_fks=5'
+printf '%s\n' 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=153 history=137 triggers=35 accounting_fks=5'
 printf '%s\n' 'QA_HOSTINGER_CAJA_IDEMPOTENCIA=PASS' 'QA_HOSTINGER_HISTORIAL_ENVIO_RESULTADO=PASS' 'QA_HOSTINGER_PUBLICATION_ACCOUNT_TENANCY=PASS' 'QA_HOSTINGER_PLATFORM_AUTHORITY=PASS' 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' 'QA_DATABASE_WRITES=0'
