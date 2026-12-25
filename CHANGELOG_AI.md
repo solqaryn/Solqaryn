@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04I contexto de anulación de pago
+- Run 51709305724 detuvo compilación TS2304 en factura-pagos: la guardia de lectura posterior de anulación no capturaba su contexto. Capturar contexto verificado y revalidarlo antes de solicitar anulación y al recibir la respuesta; probar cambio de actor durante confirmación. Sin cambio de backend, esquema o controles previos.
+
 ## 2026-12-24 — QA UX04I confirmación contable y acciones de factura
 - UX04H 51708502394 SUCCESS: 58/58 unitarias, Chromium 1/1 24,4 s; dos empresas y cuatro operaciones reales en runner, sin correo externo ni cobros.
 - Contabilización: abrir/descartar y contabilizar con confirmación, verificar contexto/permiso/payload y acuse del asiento. Factura: confirmar preparación/revocación de enlace, apertura de WhatsApp y envío de correo; factura visible únicamente para contexto que la leyó. Fiscal y pago online: consentimiento antes de hash/UUID/HTTP, revalidar configuración, documento, actor y empresa; preparación/cierre fiscal explícito. No habilita integración externa: UI con transportes simulados, API real de asiento, enlaces y auditoría local. Pruebas unitarias y visual dirigidas. Sin backend o esquema; candidato no certificado.

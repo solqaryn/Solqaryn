@@ -148,6 +148,16 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     expect(sessionStorage.getItem('solqaryn.cobro-pendiente.v1:1:1')).toBeNull();
   });
 
+  it('rechaza anular un pago si cambia el actor mientras está abierta la confirmación', async () => {
+    let responder!: (valor: string | null) => void;
+    alerts.solicitarTexto.mockReturnValue(new Promise(resolve => { responder = resolve; }));
+    const pendiente = component.anularPago(pago);
+    tenant.contextoVerificado.mockReturnValue({...contexto, usuarioId: 2});
+    responder('Motivo QA');
+    await pendiente;
+    expect(service.anularPago).not.toHaveBeenCalled();
+    expect(component.anulandoId()).toBeNull();
+  });
   it('no inicia pago online en una moneda distinta a la de la factura', () => {
     component.pagoOnline = { monto: 50, moneda: 'HNL', proveedor: 'demo' };
     expect(component.puedeIniciarPagoOnline()).toBe(false);

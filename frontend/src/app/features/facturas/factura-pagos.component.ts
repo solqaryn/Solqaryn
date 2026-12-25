@@ -371,6 +371,8 @@ export class FacturaPagosComponent implements OnInit {
     const factura = this.factura();
     if (!factura || !this.puedeAnular(pago)) return;
     const empresaId = this.tenantContext.empresaIdVerificada();
+    const contexto = this.tenantContext.contextoVerificado();
+    if (!contexto || contexto.empresaId !== empresaId) return;
     this.anulandoId.set(pago.id);
     let motivo: string | null;
     try {
@@ -386,7 +388,10 @@ export class FacturaPagosComponent implements OnInit {
       if (this.factura() === factura) this.anulandoId.set(null);
       return;
     }
-    if (this.destroyRef.destroyed || this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada()) return;
+    if (this.destroyRef.destroyed || this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada() || this.tenantContext.contextoVerificado() !== contexto) {
+      if (!this.destroyRef.destroyed && this.factura() === factura && this.anulandoId() === pago.id) this.anulandoId.set(null);
+      return;
+    }
     if (!motivo?.trim() ||
         !this.permisos.puede('Facturacion', 'Anular') || !factura.pagos.some(item => item.id === pago.id && !item.anulado)) {
       this.anulandoId.set(null);
