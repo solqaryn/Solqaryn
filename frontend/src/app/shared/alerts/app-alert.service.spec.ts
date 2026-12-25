@@ -5,6 +5,15 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 describe('Alerta institucional y rechazo seguro', () => {
   const base: AppAlertData={titulo:'Confirmación',mensaje:'Registro de prueba',detalle:'Efecto explícito'};
   const ref=()=>({id:'alerta-prueba',close:vi.fn()}) as unknown as MatDialogRef<AppAlertDialogComponent>;
+  it('usa el icono de la acción y preserva las etiquetas accesibles',()=>{
+    const editar=new AppAlertDialogComponent({...base,confirmarTexto:'Editar',cancelarTexto:'Volver'},ref());
+    expect(editar.iconoConfirmar).toBe('edit');expect(editar.iconoCancelar).toBe('arrow_back');
+    expect(editar.etiquetaConfirmar).toBe('Editar');expect(editar.etiquetaCancelar).toBe('Volver');
+    const guardar=new AppAlertDialogComponent({...base,confirmarTexto:'Guardar cambios',cancelarTexto:'Continuar editando'},ref());
+    expect(guardar.iconoConfirmar).toBe('save');expect(guardar.iconoCancelar).toBe('edit');
+    const desactivar=new AppAlertDialogComponent({...base,confirmarTexto:'Desactivar'},ref());
+    expect(desactivar.iconoConfirmar).toBe('block');expect(desactivar.iconoCancelar).toBe('close');
+  });
   it('Escape rechaza sin activar la operación y no permite aceptar después',()=>{
     const r=ref();const c=new AppAlertDialogComponent(base,r);
     const e=new KeyboardEvent('keydown',{key:'Escape',cancelable:true});

@@ -4,6 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
@@ -26,7 +27,7 @@ export interface AppAlertData {
 @Component({
   selector: 'app-alert-dialog',
   standalone: true,
-  imports: [FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule],
+  imports: [FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatTooltipModule, MatFormFieldModule, MatInputModule],
   template: `
     <h2 mat-dialog-title>{{ data.titulo }}</h2>
     <mat-dialog-content class="app-alert" [class]="'app-alert app-alert--' + tipoNormalizado">
@@ -55,17 +56,19 @@ export interface AppAlertData {
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-        <button class="app-alert__cancel" mat-button type="button" (click)="cancelar()">
-          {{ data.cancelarTexto || 'Cancelar' }}
+        <button class="app-alert__cancel" mat-icon-button type="button" (click)="cancelar()"
+          [attr.aria-label]="etiquetaCancelar" [matTooltip]="etiquetaCancelar" [title]="etiquetaCancelar">
+          <mat-icon aria-hidden="true">{{ iconoCancelar }}</mat-icon>
         </button>
         <button
           class="app-alert__confirm"
           [class.app-alert__confirm--danger]="tipoNormalizado === 'error'"
-          mat-flat-button
+          mat-icon-button
           type="button"
+          [attr.aria-label]="etiquetaConfirmar" [matTooltip]="etiquetaConfirmar" [title]="etiquetaConfirmar"
           [disabled]="!!data.entrada?.requerida && !valor.trim()"
           (click)="confirmar()">
-          {{ data.confirmarTexto || 'Confirmar' }}
+          <mat-icon aria-hidden="true">{{ iconoConfirmar }}</mat-icon>
         </button>
     </mat-dialog-actions>
   `,
@@ -160,9 +163,9 @@ export interface AppAlertData {
     }
 
     mat-dialog-actions button {
-      min-width: 104px;
-      min-height: 42px;
-      font-weight: 700;
+      flex: 0 0 auto;
+      width: 44px;
+      height: 44px;
     }
 
     .app-alert__cancel {
@@ -206,11 +209,8 @@ export interface AppAlertData {
       }
 
       mat-dialog-actions {
-        flex-direction: column-reverse;
-      }
-
-      mat-dialog-actions button {
-        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
       }
     }
   `]
@@ -240,6 +240,30 @@ export class AppAlertDialogComponent {
       case 'confirm': return 'help';
       default: return 'info';
     }
+  }
+
+  get etiquetaCancelar(): string { return this.data.cancelarTexto || 'Cancelar'; }
+  get etiquetaConfirmar(): string { return this.data.confirmarTexto || 'Confirmar'; }
+
+  get iconoCancelar(): string {
+    const etiqueta = this.etiquetaCancelar.toLocaleLowerCase('es');
+    return etiqueta.startsWith('volver') ? 'arrow_back' :
+      etiqueta.startsWith('continuar editando') ? 'edit' : 'close';
+  }
+
+  get iconoConfirmar(): string {
+    const palabra = this.etiquetaConfirmar.toLocaleLowerCase('es').trim().split(/\s+/)[0];
+    const iconos: Readonly<Record<string, string>> = {
+      abrir: 'open_in_new', crear: 'add', editar: 'edit', guardar: 'save',
+      salvar: 'save', eliminar: 'delete_outline', borrar: 'delete_outline',
+      descartar: 'delete_outline', cerrar: 'close', volver: 'arrow_back',
+      cancelar: 'cancel', restaurar: 'restore', activar: 'check_circle',
+      desactivar: 'block', bloquear: 'lock', desbloquear: 'lock_open',
+      asignar: 'assignment_turned_in', anular: 'cancel', exportar: 'download',
+      descargar: 'download', publicar: 'publish', enviar: 'send',
+      aplicar: 'check', confirmar: 'check', aceptar: 'check'
+    };
+    return iconos[palabra] ?? 'check';
   }
 
   confirmar(): void {

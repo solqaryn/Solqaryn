@@ -155,7 +155,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
                     </td>
                     <td class="app-col-center">@if (puedeCambiarEstado(metodo)) {
                       <mat-slide-toggle [checked]="metodo.activo" [disabled]="cambiandoEstado()" (change)="cambiarEstado(metodo, $event)" [aria-label]="(metodo.activo ? 'Desactivar ' : 'Activar ') + metodo.nombre"></mat-slide-toggle>
-                    } @else { <span class="status" [class.ok]="metodo.activo">{{ metodo.activo ? 'Activo' : 'Inactivo' }}</span> }</td>
+                    } @else { <mat-slide-toggle class="status-toggle" [checked]="metodo.activo" [disabled]="true" [aria-label]="metodo.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle> }</td>
                     <td class="actions">
                       <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + metodo.nombre" [appConsultaRegistro]="{ titulo: 'Método de pago: ' + metodo.nombre, campos: { 'Nombre': metodo.nombre, 'Código': metodo.codigo, 'Tipo': metodo.tipo, 'Estado': metodo.activo ? 'Activo' : 'Inactivo', 'Requiere referencia': metodo.requiereReferencia, 'Requiere banco': metodo.requiereBanco, 'Permite cambio': metodo.permiteCambio, 'Orden': metodo.orden } }"><mat-icon>visibility</mat-icon></button>
                       @if (puedeEditar()) { <button mat-icon-button type="button" [disabled]="mutacionPendiente()" (click)="editar(metodo)" aria-label="Editar método"><mat-icon>edit</mat-icon></button> }

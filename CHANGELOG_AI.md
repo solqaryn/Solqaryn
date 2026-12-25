@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA homologación institucional de estados y confirmaciones (primer tramo)
+- Consola global y gestor de empresas, usuarios y roles empresariales: `mat-slide-toggle` institucional para activación binaria, con permisos, protección y confirmación existentes. Catálogos que ya utilizan el mismo control muestran también su representación de solo lectura. No cambia la API ni la base de datos.
+- La alerta compartida conserva título, explicación, motivos requeridos, foco de rechazo y comportamiento; las dos acciones muestran únicamente iconos institucionales con tooltip y nombre accesible. Pruebas dirigidas de cancelación sin escritura, estado protegido, iconografía y accesibilidad. Pendiente CI, despliegue QA y restantes interfaces; no constituye homologación global cerrada.
+
 ## 2026-12-25 — QA identidad verificada durante recarga del shell
 - La barra lateral, encabezado y pie esperan la identidad del ámbito confirmado: nunca presentan marca global o de otra empresa en una sesión empresarial mientras se resuelve su propia marca. Placeholder neutro, reintento ante error y monograma del nombre verificado ante logo ausente o inválido.
 - El bloque de usuario conserva alineación superior derecha incluso cuando el encabezado se oculta entre 901 y 1000 px. No cambia roles, sesión, token, base de datos ni temas. Validación dirigida de recarga retrasada, respuesta ajena, presentación, alineación y regresiones en navegador aislado; candidato QA pendiente de CI y despliegue.

@@ -59,7 +59,7 @@
               @if (puedeCambiarEstado(t)) {
                 <mat-slide-toggle [checked]="t.activo" [disabled]="cambiandoEstado()" (change)="toggleActivo(t, $event)" [aria-label]="(t.activo ? 'Desactivar ' : 'Activar ') + t.nombre"></mat-slide-toggle>
               } @else {
-                <span class="badge" [class.success]="t.activo" [class.muted]="!t.activo">{{ t.activo ? 'Activo' : 'Inactivo' }}</span>
+                <mat-slide-toggle class="status-toggle" [checked]="t.activo" [disabled]="true" [aria-label]="t.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle>
               }
             </td>
             <td class="actions">

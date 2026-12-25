@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -32,7 +33,7 @@ import { PlanModulosPlataforma } from '../../core/models/suscripcion-saas.model'
 
 @Component({
   selector:'app-plataforma',standalone:true,
-  imports:[FormsModule,RouterLink,MatButtonModule,MatIconModule,MatTooltipModule,MatDialogModule,MatFormFieldModule,MatInputModule,MatSelectModule,EmpresaAdministracionCardComponent,AuditoriaListComponent],
+  imports:[FormsModule,RouterLink,MatButtonModule,MatIconModule,MatTooltipModule,MatSlideToggleModule,MatDialogModule,MatFormFieldModule,MatInputModule,MatSelectModule,EmpresaAdministracionCardComponent,AuditoriaListComponent],
   templateUrl:'./plataforma.component.html',
   styleUrl:'./plataforma.component.scss'
 })
@@ -258,6 +259,7 @@ export class PlataformaComponent implements OnInit {
       ()=>v.id?this.rolesSvc.editarPlataforma(v.id,{nombre:v.nombre,descripcion:v.descripcion}):this.rolesSvc.crearPlataforma({nombre:v.nombre,descripcion:v.descripcion,esAdministrador:false}),
       ()=>ref.close(true),()=>this.operacionRef===ref&&JSON.stringify(v)===JSON.stringify(this.rolForm));
   }
+  cambiarEstadoRolToggle(r:Rol,event:MatSlideToggleChange):void{event.source.checked=r.activo;this.estadoRol(r);}
   estadoRol(r:Rol):void{if(r.esSistema||r.esAdministrador)return;void this.mutar('RolesPlataforma',r.activo?'Desactivar':'Activar',r.activo?'desactivar':'activar','Rol global','Se modificará la disponibilidad del rol y su autoridad efectiva.',()=>this.rolesSvc.estadoPlataforma(r.id,!r.activo),()=>{});}
   async cargarMatriz(r:Rol):Promise<void>{
     if(this.ocupado()||this.operacionRef||!this.puede('RolesPlataforma','Ver'))return;
@@ -345,6 +347,7 @@ export class PlataformaComponent implements OnInit {
         this.usuariosSvc.crearPlataforma({nombreUsuario:v.nombreUsuario,nombreCompleto:v.nombreCompleto,password:v.password,rol:'',rolId:v.rolId}),
       ()=>ref?.close(true),()=>this.usuarioModalRef===ref&&this.usuarioFormValido()&&Object.entries(v).every(([k,val])=>this.usuarioForm[k as keyof typeof v]===val));
   }
+  cambiarEstadoUsuarioToggle(u:Usuario,event:MatSlideToggleChange):void{event.source.checked=u.activo;this.estadoUsuario(u);}
   estadoUsuario(u:Usuario):void{if(this.esMaestro(u))return;void this.mutar('UsuariosPlataforma',u.activo?'Desactivar':'Activar',u.activo?'desactivar':'activar','Usuario global','Se actualizará el estado de acceso de la identidad seleccionada.',()=>this.usuariosSvc.estadoPlataforma(u.id,!u.activo),()=>{});}
   async prepararConversion(u:Usuario):Promise<void>{
     if(this.esMaestro(u)||!this.puede('UsuariosPlataforma','AsignarRol')||!this.puede('ConfiguracionPlataforma','Editar')||this.usuarioModalRef||this.ocupado()||this.requiereRecarga())return;

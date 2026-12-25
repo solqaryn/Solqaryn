@@ -10,6 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { defaultIfEmpty, defer, finalize, take } from 'rxjs';
@@ -44,6 +45,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
     MatProgressSpinnerModule,
     MatSelectModule,
     MatTooltipModule,
+    MatSlideToggleModule,
     MatDialogModule
   ],
   template: `
@@ -89,19 +91,15 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
               @for (empresa of empresas(); track empresa.id) {
                 <tr role="row">
                   <td role="cell" data-label="Nombre"><strong>{{ empresa.nombre }}</strong></td>
-                  <td role="cell" data-label="Estado"><span class="status" [class.inactive]="!empresa.activa">{{ empresa.activa ? 'Activa' : 'Inactiva' }}</span></td>
+                  <td role="cell" data-label="Estado"><mat-slide-toggle class="status-toggle" [checked]="empresa.activa" [disabled]="!directorioVerificado() || ocupada() || (empresa.activa ? !puedeDesactivar() : !puedeActivar())" (change)="cambiarEstadoSwitch(empresa,$event)" [aria-label]="empresa.activa ? 'Desactivar empresa' : 'Activar empresa'" [matTooltip]="empresa.activa ? 'Desactivar empresa' : 'Activar empresa'"></mat-slide-toggle></td>
                   <td role="cell" data-label="Actualizada">{{ empresa.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</td>
                   <td role="cell" data-label="Acciones" class="actions">
                     <button mat-icon-button type="button" (click)="ver(empresa.id)" [disabled]="ocupada()" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                     @if (puedeEditar()) {
                       <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon aria-hidden="true">edit</mat-icon></button>
                     }
-                    @if (empresa.activa && puedeDesactivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="ocupada()" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon aria-hidden="true">block</mat-icon></button>
-                    }
-                    @if (!empresa.activa && puedeActivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="ocupada()" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
-                    }
+
+
                   </td>
                 </tr>
               }
@@ -117,7 +115,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
     <ng-template #detalleEmpresaModal>
       <div class="app-dialog-layout"><h2 mat-dialog-title>Detalle de empresa</h2>
         <mat-dialog-content class="app-dialog-layout__body">
-          @if(detalle();as d){<div class="detail" role="region" aria-label="Detalle de empresa"><div><strong>{{d.nombre}}</strong><span>{{d.activa?'Activa':'Inactiva'}}</span><span>Actualizada: {{d.fechaActualizacion | date:'dd/MM/yyyy HH:mm'}}</span></div></div>}
+          @if(detalle();as d){<div class="detail" role="region" aria-label="Detalle de empresa"><div><strong>{{d.nombre}}</strong><mat-slide-toggle class="status-toggle" [checked]="d.activa" [disabled]="true" [aria-label]="d.activa?'Activa':'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle><span>Actualizada: {{d.fechaActualizacion | date:'dd/MM/yyyy HH:mm'}}</span></div></div>}
         </mat-dialog-content><mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cerrarDetalle()" aria-label="Cerrar" matTooltip="Cerrar" title="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions>
       </div>
     </ng-template>
@@ -407,6 +405,11 @@ export class EmpresaAdministracionCardComponent implements OnInit {
           });
       }), () => this.form.valid && (id === null || this.empresas().some(item => item.id === id)));
     if (guardado && autorizada()) this.cargar();
+  }
+
+  cambiarEstadoSwitch(empresa: EmpresaRaiz, event: MatSlideToggleChange): void {
+    event.source.checked = empresa.activa;
+    void this.cambiarActivo(empresa, !empresa.activa);
   }
 
   async cambiarActivo(empresa: EmpresaRaiz, activa: boolean): Promise<void> {

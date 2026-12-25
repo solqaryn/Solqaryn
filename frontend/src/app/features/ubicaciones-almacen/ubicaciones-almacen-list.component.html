@@ -144,7 +144,7 @@
                   [aria-label]="(u.activa ? 'Desactivar ' : 'Activar ') + u.nombre">
                 </mat-slide-toggle>
               } @else {
-                <span class="badge" [class.success]="u.activa" [class.muted]="!u.activa">{{ u.activa ? 'Activa' : 'Inactiva' }}</span>
+                <mat-slide-toggle class="status-toggle" [checked]="u.activa" [disabled]="true" [aria-label]="u.activa ? 'Activa' : 'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle>
               }
             </td>
             <td class="actions">

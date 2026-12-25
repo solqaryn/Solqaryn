@@ -559,6 +559,11 @@ export class UsuariosComponent implements OnInit {
       actual, autorizado, membresia, rolId, membresia.activa, 'Rol empresarial actualizado correctamente.');
   }
 
+  cambiarEstadoMembresiaSwitch(membresia: UsuarioEmpresa, evento: MatSlideToggleChange): void {
+    evento.source.checked = membresia.activa;
+    void this.toggleMembresia(membresia);
+  }
+
   async toggleMembresia(membresia: UsuarioEmpresa): Promise<void> {
     const usuario = this.usuarioGestionado(), ref = this.empresasRef, contexto = this.contextoEmpresas;
     if (!usuario || this.savingMembresia()) return;

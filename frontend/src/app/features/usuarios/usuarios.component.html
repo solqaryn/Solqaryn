@@ -104,14 +104,9 @@
             <td>{{ u.nombreCompleto }}</td>
             <td>{{ u.rol }}</td>
             <td>
-              @if (u.bloqueado) {
-                <span class="badge danger">Bloqueado</span>
-              } @else if (puedeCambiarEstado(u)) {
-                <mat-slide-toggle [checked]="u.activo" [disabled]="cambiandoEstado()" (change)="toggleEstado(u, $event)" [aria-label]="(u.activo ? 'Desactivar ' : 'Activar ') + u.nombreCompleto"></mat-slide-toggle>
-              } @else {
-                <span class="badge" [class.success]="u.activo" [class.muted]="!u.activo">{{ u.activo ? 'Activo' : 'Inactivo' }}</span>
-                @if (esUsuarioActual(u)) { <span class="badge muted" title="No puedes desactivar ni eliminar tu propia cuenta">Tu cuenta</span> }
-              }
+              <mat-slide-toggle class="status-toggle" [checked]="u.activo" [disabled]="u.bloqueado || !puedeCambiarEstado(u) || cambiandoEstado()" (change)="toggleEstado(u, $event)" [aria-label]="(u.activo ? 'Desactivar ' : 'Activar ') + u.nombreCompleto" [title]="esUsuarioActual(u) ? 'No puedes desactivar ni eliminar tu propia cuenta' : u.bloqueado ? 'Usuario bloqueado' : u.activo ? 'Desactivar' : 'Activar'"></mat-slide-toggle>
+              @if (u.bloqueado) { <mat-icon aria-label="Bloqueado" title="Bloqueado">lock</mat-icon> }
+              @if (esUsuarioActual(u)) { <mat-icon aria-label="Tu cuenta" title="No puedes desactivar ni eliminar tu propia cuenta">shield</mat-icon> }
             </td>
             <td class="actions">
               <button type="button" class="action-view"  (click)="abrirUsuario(u.id, 'Ver')" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + u.nombreCompleto"><mat-icon>visibility</mat-icon></button>
@@ -211,7 +206,7 @@
     } @else {
       <div class="app-table-shell" role="region" aria-label="Membresías empresariales" tabindex="0">
         <table class="app-data-table">
-          <thead><tr><th>Empresa</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>Empresa</th><th>Rol</th><th>Estado</th></tr></thead>
           <tbody>
             @for (m of membresias(); track m.id) {
               <tr>
@@ -225,16 +220,9 @@
                     </mat-form-field>
                   } @else { {{ nombreRol(m.rolId) }} }
                 </td>
-                <td><span class="badge" [class.success]="m.activa" [class.muted]="!m.activa">{{ m.activa ? 'Activa' : 'Inactiva' }}</span></td>
-                <td>
-                  @if (puedeCambiarEstadoMembresia(m)) {
-                    <button mat-button type="button" (click)="toggleMembresia(m)" [disabled]="savingMembresia()">
-                      <mat-icon>{{ m.activa ? 'link_off' : 'link' }}</mat-icon>{{ m.activa ? 'Quitar' : 'Restaurar' }}
-                    </button>
-                  }
-                </td>
+                <td><mat-slide-toggle class="status-toggle" [checked]="m.activa" [disabled]="!puedeCambiarEstadoMembresia(m) || savingMembresia()" (change)="cambiarEstadoMembresiaSwitch(m, $event)" [aria-label]="(m.activa ? 'Quitar ' : 'Restaurar ') + nombreEmpresa(m.empresaId)" [title]="m.activa ? 'Quitar membresía' : 'Restaurar membresía'"></mat-slide-toggle></td>
               </tr>
-            } @empty { <tr><td colspan="4" class="empty">No hay una membresía disponible en la empresa autorizada.</td></tr> }
+            } @empty { <tr><td colspan="3" class="empty">No hay una membresía disponible en la empresa autorizada.</td></tr> }
           </tbody>
         </table>
       </div>
