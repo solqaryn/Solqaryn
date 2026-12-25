@@ -35,8 +35,51 @@ public static class CanonicalMySqlPhysicalContract
         await AdoptFreshIdentidadVisualAsync(db, cancellationToken);
         await AdoptFreshPublicStoreAsync(db, cancellationToken);
         await AdoptFreshCajaMovimientoIdempotenciaAsync(db, cancellationToken);
+        await AdoptFreshRevisionPlataformaAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
+    }
+
+    // EnsureCreated ya materializa el modelo vigente. Sólo adoptar el contrato
+    // nuevo en un esquema inicial vacío y físicamente compatible; jamás en QA activa.
+    private static async Task AdoptFreshRevisionPlataformaAsync(AppDbContext db, CancellationToken ct)
+    {
+        var roles = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Roles").SingleAsync(ct);
+        var users = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Usuarios").SingleAsync(ct);
+        var grants = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM RolPermisosRevisionPlataforma").SingleAsync(ct);
+        var sessions = await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM SesionesRevisionPlataforma").SingleAsync(ct);
+        var keys = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS
+             WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SUB_PART IS NULL
+             AND ((TABLE_NAME='Roles' AND INDEX_NAME='AK_Roles_Id_Ambito')
+              OR (TABLE_NAME='Permisos' AND INDEX_NAME='AK_Permisos_Id_Ambito'))
+             AND ((SEQ_IN_INDEX=1 AND COLUMN_NAME='Id') OR (SEQ_IN_INDEX=2 AND COLUMN_NAME='Ambito'))
+            """).SingleAsync(ct);
+        var fks = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+             WHERE TABLE_SCHEMA=DATABASE() AND
+             ((TABLE_NAME='RolPermisosRevisionPlataforma' AND
+              ((CONSTRAINT_NAME='FK_RolRevisionPermiso_Roles_Ambito' AND REFERENCED_TABLE_NAME='Roles'
+                AND ((COLUMN_NAME='RolPlataformaId' AND REFERENCED_COLUMN_NAME='Id') OR (COLUMN_NAME='AmbitoRol' AND REFERENCED_COLUMN_NAME='Ambito')))
+              OR (CONSTRAINT_NAME='FK_RolRevisionPermiso_Permisos_Ambito' AND REFERENCED_TABLE_NAME='Permisos'
+                AND ((COLUMN_NAME='PermisoEmpresaId' AND REFERENCED_COLUMN_NAME='Id') OR (COLUMN_NAME='AmbitoPermiso' AND REFERENCED_COLUMN_NAME='Ambito')))))
+              OR (TABLE_NAME='SesionesRevisionPlataforma' AND
+              ((CONSTRAINT_NAME='FK_RevisionPlataforma_Usuarios' AND COLUMN_NAME='UsuarioId' AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id')
+              OR (CONSTRAINT_NAME='FK_RevisionPlataforma_Empresas' AND COLUMN_NAME='EmpresaObjetivoId' AND REFERENCED_TABLE_NAME='Empresas' AND REFERENCED_COLUMN_NAME='Id'))))
+            """).SingleAsync(ct);
+        var checks = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'
+            AND ((TABLE_NAME='RolPermisosRevisionPlataforma' AND CONSTRAINT_NAME='CK_RolRevisionPermiso_Ambito')
+            OR (TABLE_NAME='SesionesRevisionPlataforma' AND CONSTRAINT_NAME IN ('CK_RevisionPlataforma_Vigencia','CK_RevisionPlataforma_Motivo')))
+            """).SingleAsync(ct);
+        if (roles != 0 || users != 0 || grants != 0 || sessions != 0 || keys != 4 || fks != 6 || checks != 3)
+            throw new InvalidOperationException("Esquema inicial de revisión de plataforma incompatible o no vacío.");
+        await new Solqaryn.Infrastructure.Services.SeedPermisoService(db).SeedCatalogoPlataformaAsync();
+        await db.SaveChangesAsync(ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[] {"20261225044500_QaAutoridadRevisionPlataforma","10.0.12"},ct);
     }
 
     private static async Task AdoptFreshIdentidadVisualAsync(AppDbContext db, CancellationToken ct)

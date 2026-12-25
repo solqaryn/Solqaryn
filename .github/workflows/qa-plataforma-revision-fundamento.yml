@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Probar modelo, RBAC existente y constraints MySQL
+      - name: Probar modelo, arranque canónico, RBAC existente y constraints MySQL
         working-directory: backend
         run: |
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPlataformaRevisionFoundationTests|FullyQualifiedName~PlatformAuthorityFoundationTests|FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~SeedPermisoServiceTests|FullyQualifiedName~PermisoSeedServiceTests|FullyQualifiedName~N04CatalogoPermisosRuntimeTests|FullyQualifiedName~QaFn05TenantRoleOwnershipTests'

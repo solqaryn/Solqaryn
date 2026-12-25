@@ -145,7 +145,7 @@ public class SeedPermisoService
         }
     }
 
-    private async Task SeedCatalogoPlataformaAsync()
+    internal async Task SeedCatalogoPlataformaAsync()
     {
         foreach (var (modulo, acciones) in CatalogoPermisosBase.DefinicionPlataforma)
         foreach (var accion in acciones)
