@@ -1,5 +1,5 @@
 {
-  "base": "edeb0c6b547e429974615c45d9b64cbb8c047a97",
+  "base": "52dc45f78e4e814c78e86e27d54c0d5a0d10d52f",
   "files": [
     "backend/Dockerfile.vps-qa",
     "backend/ops/tenant-backup-manifest.qa.json",
@@ -83,6 +83,7 @@
     "frontend/Dockerfile.vps-qa",
     "frontend/api/entrada-empresa.js",
     "frontend/e2e/qa-configuracion-tarjetas-aislamiento.spec.ts",
+    "frontend/e2e/qa-plataforma-usuarios-institucional.spec.ts",
     "frontend/public-qa/api/directorio.js",
     "frontend/public-qa/api/private-entry.js",
     "frontend/public-qa/api/public-journey.js",
@@ -152,11 +153,13 @@
     "backendPassed": 72,
     "backendDeltaRun": 51849554624,
     "backendDeltaPassed": 28,
-    "frontendRun": 51849465498,
-    "frontendPassed": 16,
+    "frontendRun": 51850600833,
+    "frontendPassed": 34,
+    "previousBrowserPassed": 3,
     "delta": [
-      "frontend/src/app/features/configuracion/configuracion.component.html"
-    ],
-    "priorGate": 51850473511
+      "frontend/e2e/qa-configuracion-tarjetas-aislamiento.spec.ts",
+      "frontend/e2e/qa-plataforma-usuarios-institucional.spec.ts",
+      "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts"
+    ]
   }
 }
