@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — UX-04 certificado en QA
+- Cierre integral 51713099128 y Chromium desplegado 51720234393 aprobados. Permiso único Clientes.Exportar autorizado y conciliado, dos fixtures retirados, secreto temporal eliminado; base y roles previos preservados. Acta y anexo de trazabilidad; sin cambios de aplicación ni producción.
+
 ## 2026-12-24 — QA UX04 toolchain exacto del ensayo LIVE
 - La corrida 51720055881 detuvo la instalación antes de abrir Chromium por Node/npm del runner no coincidentes. Fijar el runner y Node 24.21.0 de la validación dirigida aprobada, conservar íntegros los controles del ensayo. Sin cambios de aplicación.
 
