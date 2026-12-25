@@ -90,9 +90,9 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
           </header>
           <main id="main-content" class="content" tabindex="-1">
             @if(auth.esRevisionPlataforma?.()) {
-              <section class="review-banner" role="status" style="padding:.7rem;border:1px solid currentColor;border-radius:8px;margin-bottom:1rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem">
-                <span>Revisión temporal de plataforma · {{ identidad.nombreSistema() }}</span>
-                <button type="button" class="shell-icon-button" (click)="volverPlataforma()" [disabled]="auth.cambioAmbitoEnCurso?.()">Volver a plataforma</button>
+              <section class="review-banner" aria-label="Revisión temporal de plataforma">
+                <span class="review-banner-label" role="status">Revisión temporal de plataforma · {{ identidad.nombreSistema() }}</span>
+                <button type="button" class="review-return-button" (click)="volverPlataforma()" [disabled]="auth.cambioAmbitoEnCurso?.()">Volver a plataforma</button>
               </section>
             }
             <router-outlet></router-outlet>

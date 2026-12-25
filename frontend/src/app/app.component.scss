@@ -297,6 +297,66 @@
   padding: clamp(18px, 2.4vw, 32px);
 }
 
+.review-banner {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  color: var(--color-heading);
+  background: var(--color-card);
+}
+
+.review-banner-label {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.review-return-button {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: 9px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-button);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid var(--color-heading);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: .65;
+    cursor: wait;
+  }
+}
+
+@media (max-width: 480px) {
+  .review-return-button {
+    flex: 1 1 100%;
+  }
+}
+
 .app-footer {
   min-height: 42px;
   display: flex;

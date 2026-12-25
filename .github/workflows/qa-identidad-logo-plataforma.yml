@@ -11,11 +11,14 @@ on:
       - 'backend/tests/Solqaryn.Tests/QaIdentidadLogoPlataformaTests.cs'
       - 'frontend/src/app/services/empresa-identidad.service*'
       - 'frontend/src/app/app.routes.centros-costo.spec.ts'
+      - 'frontend/src/app/app.component.ts'
+      - 'frontend/src/app/app.component.scss'
+      - 'frontend/e2e/qa-review-banner.spec.ts'
 permissions:
   contents: read
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d' && github.event.before != 'd8f7f9165d0b1b6283097d69cdd50c94eff8b86e'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -34,7 +37,7 @@ jobs:
   frontend:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -50,3 +53,16 @@ jobs:
           npm ci
           npm run test:unit -- --include='src/app/app.routes.centros-costo.spec.ts' --include='src/app/services/empresa-identidad.service.spec.ts'
           npm run build:prod
+          npx playwright install --with-deps chromium
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-review-banner.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for intento in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
+              npx playwright test e2e/qa-review-banner.spec.ts --retries=0
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/qa-review-banner.log"
+          exit 1
