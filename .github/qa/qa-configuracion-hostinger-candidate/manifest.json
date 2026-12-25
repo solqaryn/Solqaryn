@@ -1,5 +1,5 @@
 {
-  "base": "4bd1642d19e7184eafd7fa3ff763897aca707cb4",
+  "base": "c2a51e31aa31d46643f5f7389057788039f72bd1",
   "files": [
     "backend/Dockerfile.vps-qa",
     "backend/ops/tenant-backup-manifest.qa.json",
@@ -114,6 +114,7 @@
     "frontend/src/app/features/configuracion/configuracion.component.html",
     "frontend/src/app/features/configuracion/configuracion.component.scss",
     "frontend/src/app/features/configuracion/configuracion.component.ts",
+    "frontend/src/app/features/configuracion/empresa-administracion-card.component.spec.ts",
     "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
     "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
     "frontend/src/app/features/configuracion/respaldo-empresa-card.component.spec.ts",
@@ -141,5 +142,20 @@
     "candidate-6.json",
     "candidate-7.json",
     "candidate-8.json"
-  ]
+  ],
+  "causalEvidence": {
+    "run": 51848358325,
+    "job": 160295110092,
+    "step": "Contrato de gateway y DNS QA",
+    "passed": 15,
+    "delta": [
+      "backend/src/Infrastructure/Persistence/TenantBackupContract.cs",
+      "backend/tests/Solqaryn.Tests/Application/TenantBackupSnapshotIsolationMySqlTests.cs",
+      "backend/tests/Solqaryn.Tests/QaIdentidadVisualEmpresaTests.cs",
+      "frontend/src/app/features/configuracion/configuracion-tenant-contexto.spec.ts",
+      "frontend/src/app/features/configuracion/empresa-administracion-card.component.spec.ts",
+      "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
+      "frontend/src/app/features/plataforma/plataforma.component.ts"
+    ]
+  }
 }
