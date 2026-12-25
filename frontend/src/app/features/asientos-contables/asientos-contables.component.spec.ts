@@ -139,7 +139,7 @@ describe('AsientosContablesComponent', () => {
     expect(celdas[0].textContent).toContain('Totales');
     expect(celdas[2].textContent).toMatch(/15[.,]25/);
     expect(celdas[3].textContent).toMatch(/15[.,]25/);
-    const volver = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Volver');
+    const volver = Array.from(host.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Volver');
     expect(volver).toBeDefined();
     volver!.click();
     fixture.detectChanges();
@@ -226,7 +226,10 @@ describe('AsientosContablesComponent', () => {
 
   it('rechaza la creación de asiento equilibrado y el descarte sin emitir POST', async () => {
     const create=vi.spyOn(TestBed.inject(AsientoContableService),'create');
-    confirmar.mockResolvedValueOnce(false);await component.nuevoAsiento();expect(component.mostrarFormulario()).toBe(false);
+    await component.nuevoAsiento();expect(component.mostrarFormulario()).toBe(true);
+    expect(confirmar).not.toHaveBeenCalled();
+    await component.cancelar();expect(component.mostrarFormulario()).toBe(false);
+    expect(confirmar).not.toHaveBeenCalled();
     await component.nuevoAsiento();component.asientoForm.patchValue({concepto:'QA'});
     component.detallesFormArray.at(0).patchValue({cuentaContableId:1,debe:10,haber:0});
     component.detallesFormArray.at(1).patchValue({cuentaContableId:2,debe:0,haber:10});

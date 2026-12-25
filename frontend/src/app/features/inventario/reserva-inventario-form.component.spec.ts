@@ -108,6 +108,7 @@ describe('QA reserva: recuperación de catálogo y borrador verificado', () => {
     reservas.update.mockReturnValue(EMPTY);
     const c = create(id);
     if (!id) seleccionar(c);
+    else c.detalles.at(0).patchValue({ cantidad: 2 });
     await c.guardar();
     expect(c.guardadoFinalizado).toBe(true);
     expect(c.registroListo).toBe(false);

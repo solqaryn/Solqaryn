@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA regresiones de finanzas e inventario
+- Ocho expectativas históricas se alinean con los iconos accesibles y aperturas directas; los casos de guardado incierto realizan cambios efectivos previos y comprueban exactamente una escritura, bloqueo posterior y recuperación. Asientos mantiene totales y rechazo efectivo; trazabilidad comprueba no-op además de confirmación real y conservación del borrador.
+- Grupos unitarios independientes continúan tras un fallo de otro grupo cuando lint pasó, sin tolerar fallos ni habilitar compilación, barrido o despliegue si alguno falla. Esto permite obtener la lista completa de defectos en una sola ejecución de diagnóstico. Backend previamente aprobado con equivalencia exacta.
+
 ## 2026-12-25 — QA pruebas causales de CxC y órdenes
 - La prueba CxC exige icono institucional y etiqueta accesible de reintento, preservando la recuperación de datos. Órdenes exige apertura directa sin confirmación, rechazo de identidad ajena y revocación; no cambia código de negocio. El backend aprobado se acredita por árbol exacto y evidencia previa; se conserva el único barrido al terminar CI.
 

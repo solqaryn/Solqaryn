@@ -657,6 +657,7 @@ describe('QA — catálogos completos y borradores verificables', () => {
       { getActivas: () => of(ok([])) } as unknown as CategoriaService, ruta(id), router));
     c.ngOnInit();
     if (!id) { c.model.almacenId = 1; c.variantesTexto = '2'; c.model.observaciones = 'QA'; }
+    else { c.model.observaciones = 'QA edición'; }
     await c.guardar();
     expect(c.registroListo).toBe(false);
     expect(c.error).toContain('verificar el guardado');
@@ -697,7 +698,7 @@ describe('QA — catálogos completos y borradores verificables', () => {
       c.model.almacenOrigenId = 1;
       c.model.almacenDestinoId = 2;
       c.model.detalles[0].productoVarianteId = 1;
-    }
+    } else { c.model.observaciones = 'QA edición'; }
     expect(c.registroListo).toBe(true);
     await c.guardar();
     expect(c.saving).toBe(false);
@@ -904,7 +905,7 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
       c.onVarianteChange(0, 2);
       detalle.patchValue({ existenciaId: 7, cantidadObjetivo: 4 });
       c.onExistenciaChange(0, 7);
-    }
+    } else { c.form.patchValue({ motivo: 'QA edición' }); }
     expect(c.catalogosValidos()).toBe(true);
     expect(c.registroListo()).toBe(true);
     expect(c.form.valid).toBe(true);

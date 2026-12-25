@@ -116,6 +116,10 @@ describe('QA trazabilidad: identidad, contexto y persistencia', () => {
   it('un guardado vacío no habilita nuevas escrituras sin recarga', async () => {
     const c = crear();
     service.configurar.mockReturnValue(EMPTY);
+    await c.guardarPolitica();
+    expect(service.configurar).not.toHaveBeenCalled();
+    expect(confirmar).not.toHaveBeenCalled();
+    c.controlaLote = true;
     await c.guardarPolitica(); await c.guardarPolitica();
     expect(service.configurar).toHaveBeenCalledTimes(1);
     expect(c.configuracion()).toBeNull();
@@ -178,7 +182,11 @@ describe('QA trazabilidad: identidad, contexto y persistencia', () => {
     const c = crear();
     c.nuevoLoteCodigo = 'QA-LOTE'; c.nuevaSerieNumero = 'QA-SERIE';
     confirmar.mockResolvedValue(false);
-    await c.guardarPolitica(); await c.crearLote(); await c.crearSerie();
+    c.controlaNumeroSerie = false;
+    await c.guardarPolitica();
+    expect(c.controlaNumeroSerie).toBe(false);
+    c.controlaNumeroSerie = true;
+    await c.crearLote(); await c.crearSerie();
     expect(confirmar).toHaveBeenCalledTimes(3);
     expect(service.configurar).not.toHaveBeenCalled();
     expect(service.crearLote).not.toHaveBeenCalled();
