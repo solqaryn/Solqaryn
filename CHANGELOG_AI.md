@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA fundamento de gobierno global y revisión de módulos
+- Candidato aditivo: catálogo explícito de usuarios/roles/revisión/auditoría de plataforma, relación de grants de revisión que referencia permisos ERP existentes con FKs de ámbito, sesión revocable con empresa objetivo. Ninguna asignación automática. No desplegar ni aplicar DDL hasta pruebas y respaldo/restauración/ensayo exactos. Falta conectar servicio e interfaz.
+
 ## 2026-12-24 — QA Chromium local: arranque seguro de frontend
 - 51724651162 llegó a MySQL y falló antes de abrir login por las variables obligatorias del servidor estático local. Fijar las dos URLs de loopback ya exigidas y verificar readiness HTML. Sin cambios de aplicación ni permisos.
 

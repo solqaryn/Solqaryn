@@ -21,6 +21,8 @@ public class RolConfiguration : IEntityTypeConfiguration<Rol>
         });
 
         builder.HasKey(r => r.Id);
+        // Clave del ámbito explícito para el grant de revisión, sin duplicar identidad.
+        builder.HasAlternateKey(r => new { r.Id, r.Ambito }).HasName("AK_Roles_Id_Ambito");
         builder.Property(r => r.Nombre).IsRequired().HasMaxLength(80);
         builder.Property(r => r.NombreNormalizado).IsRequired().HasMaxLength(80);
         builder.Property(r => r.Descripcion).HasMaxLength(300);

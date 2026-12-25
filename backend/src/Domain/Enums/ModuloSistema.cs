@@ -33,5 +33,9 @@ public enum ModuloSistema
     Almacenes = 29,
     UbicacionesAlmacen = 30,
     Caja = 31,
-    ConfiguracionPlataforma = 32
+    ConfiguracionPlataforma = 32,
+    UsuariosPlataforma = 33,
+    RolesPlataforma = 34,
+    RevisionPlataforma = 35,
+    AuditoriaPlataforma = 36
 }

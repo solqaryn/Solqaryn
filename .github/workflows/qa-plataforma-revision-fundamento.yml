@@ -1,0 +1,65 @@
+name: QA - fundamento normalizado autoridad de plataforma
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-plataforma-revision-fundamento.yml']
+permissions:
+  contents: read
+jobs:
+  schema:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ApplyMigrationsOnStartup: 'false'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_platform_revision_design;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Jwt__Secret: 'qa-plataforma-fixture-diseno-ef-0000000000000000000000000000'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Probar modelo, RBAC existente y constraints MySQL
+        working-directory: backend
+        run: |
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPlataformaRevisionFoundationTests|FullyQualifiedName~PlatformAuthorityFoundationTests|FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~SeedPermisoServiceTests|FullyQualifiedName~PermisoSeedServiceTests|FullyQualifiedName~N04CatalogoPermisosRuntimeTests|FullyQualifiedName~QaFn05TenantRoleOwnershipTests'
+      - name: Generar SQL exacto sin grants
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet ef migrations script 20261225023700_QaHistorialEnvioFacturaResultado 20261225044500_QaAutoridadRevisionPlataforma --context AppDbContext --project src/Infrastructure.Migrations --startup-project src/API --configuration Release --no-build --output "$RUNNER_TEMP/qa-plataforma-fundamento.sql"
+          python3 - "$RUNNER_TEMP/qa-plataforma-fundamento.sql" <<'PY'
+          import re, sys
+          from pathlib import Path
+          s=Path(sys.argv[1]).read_text()
+          assert set(re.findall(r"CREATE TABLE `([^`]+)`",s,re.I))=={"RolPermisosRevisionPlataforma","SesionesRevisionPlataforma"}
+          assert set(re.findall(r"ALTER TABLE `([^`]+)`",s,re.I))=={"Roles","Permisos"}
+          assert not re.search(r"^\s*(DROP|TRUNCATE|DELETE\s+FROM|UPDATE\s+|RENAME)\b",s,re.I|re.M),s
+          assert set(re.findall(r"INSERT INTO\s+`?([a-zA-Z_]+)`?",s,re.I))=={"Permisos","__EFMigrationsHistory"}
+          assert "20261225044500_QaAutoridadRevisionPlataforma" in s
+          print("QA_PLATAFORMA_FUNDAMENTO_SQL_NO_GRANTS=PASS")
+          PY
+          sha256sum "$RUNNER_TEMP/qa-plataforma-fundamento.sql"
+          printf 'QA_PLATAFORMA_FUNDAMENTO_SQL_B64=%s\n' "$(base64 -w0 "$RUNNER_TEMP/qa-plataforma-fundamento.sql")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-plataforma-fundamento-sql
+          path: ${{ runner.temp }}/qa-plataforma-fundamento.sql
+          retention-days: 14

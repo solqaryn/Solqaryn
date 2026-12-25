@@ -587,6 +587,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("Costeo cannot be applied automatically on QA startup.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTrazabilidadComercialSchema.MigrationId))
         throw new InvalidOperationException("Trazabilidad comercial no puede migrar automáticamente al iniciar QA.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261225044500_QaAutoridadRevisionPlataforma"))
+        throw new InvalidOperationException("Autoridad de revisión requiere respaldo y ensayo autorizado en QA.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## Candidato QA gobierno global y revisión de módulos
+
+[Contrato de revisión](docs/adr/QA_GOBIERNO_GLOBAL_REVISION_MODULOS.md): autoridad global separada, sin membresía ficticia; capa relacional aditiva, sin grants automáticos. Pendiente implementación y certificación integral.
+
 - QA acceso administrativo neutral: [contrato candidato](docs/adr/QA_ACCESO_ADMINISTRATIVO_DIRECTO.md). Separación del ámbito global y la empresa sin selector, pendiente de certificación.
 
 ## 2026-12-24 Honduras — Vitrina visual P6 certificada QA

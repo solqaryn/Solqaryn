@@ -189,7 +189,11 @@ public static class CatalogoPermisosBase
         {
             AccionPermiso.Ver, AccionPermiso.Editar, AccionPermiso.Crear,
             AccionPermiso.Activar, AccionPermiso.Desactivar
-        })
+        }),
+        (ModuloSistema.UsuariosPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.AsignarRol, AccionPermiso.RestablecerContrasena }),
+        (ModuloSistema.RolesPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.Administrar }),
+        (ModuloSistema.RevisionPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.ConsultarHistorial }),
+        (ModuloSistema.AuditoriaPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Exportar })
     };
 
     public static readonly (ModuloSistema Modulo, AccionPermiso Accion)[] NuevosPermisosAdministrador =

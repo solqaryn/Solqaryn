@@ -66,7 +66,7 @@ public sealed class QaFn05ConfiguracionPlataformaTests
             .UseInMemoryDatabase($"qa-platform-seed-{Guid.NewGuid():N}").Options;
         await using var db = new AppDbContext(options);
         await new SeedPermisoService(db).SeedDefaultsAsync();
-        Assert.Equal(5, await db.Permisos.CountAsync(x => x.Ambito == AmbitoAutorizacion.Plataforma));
+        Assert.Equal(Solqaryn.Application.Common.CatalogoPermisosBase.DefinicionPlataforma.Sum(x=>x.Acciones.Length), await db.Permisos.CountAsync(x => x.Ambito == AmbitoAutorizacion.Plataforma));
         Assert.Empty(await db.Roles.Where(r => r.Ambito == AmbitoAutorizacion.Plataforma).ToListAsync());
         Assert.Empty(await db.UsuarioRolesPlataforma.ToListAsync());
         Assert.False(await db.RolPermisos.AnyAsync(x => x.Permiso.Ambito == AmbitoAutorizacion.Plataforma));

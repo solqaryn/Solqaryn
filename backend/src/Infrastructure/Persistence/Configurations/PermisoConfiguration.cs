@@ -15,6 +15,7 @@ public class PermisoConfiguration : IEntityTypeConfiguration<Permiso>
         });
 
         builder.HasKey(p => p.Id);
+        builder.HasAlternateKey(p => new { p.Id, p.Ambito }).HasName("AK_Permisos_Id_Ambito");
         builder.Property(p => p.Codigo).IsRequired().HasMaxLength(120);
         builder.Property(p => p.Nombre).IsRequired().HasMaxLength(150);
         builder.Property(p => p.Descripcion).HasMaxLength(300);
