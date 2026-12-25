@@ -310,4 +310,30 @@ describe('QA session, tenant and permissions: current authority only', () => {
     expect(permissions.puede('Productos','Ver')).toBe(false);
     expect(permissions.rutaInicialPermitida()).toBe('/finanzas');
   });
+  it('abre revisión con empresa vinculada y vuelve al ámbito neutral sin reutilizar el token anterior',()=>{
+    const jwt=(claims:object)=>'h.'+btoa(JSON.stringify(claims))+'.s';
+    const global=jwt({id:'7',sesionPlataforma:'true'}),revision='ab'.repeat(16);
+    auth.login({nombreUsuario:'admin',password:'fixture'},true).subscribe();
+    http.expectOne(`${base}/auth/login`).flush({...session(global),data:{...session(global).data,nombreUsuario:'admin',sesionPlataforma:true}});
+    const version=auth.generacionSesion();
+    auth.abrirRevision(9,'QA revisión').subscribe();
+    const solicitud=http.expectOne(`${base}/auth/plataforma/revision/abrir`);expect(solicitud.request.body).toEqual({empresaId:9,motivo:'QA revisión'});
+    const rev=jwt({id:'7',empresaEntrada:'9',revisionPlataforma:revision});
+    solicitud.flush({...session(rev),data:{...session(rev).data,nombreUsuario:'admin',empresaEntradaId:9,revisionPlataformaId:revision,sesionPlataforma:false}});
+    expect(auth.esRevisionPlataforma()).toBe(true);expect(auth.empresaEntradaId()).toBe(9);expect(auth.generacionSesion()).toBeGreaterThan(version);
+    auth.finalizarCambioAmbito();auth.cerrarRevision().subscribe();
+    http.expectOne(`${base}/auth/plataforma/revision/cerrar`).flush({...session(global),data:{...session(global).data,nombreUsuario:'admin',sesionPlataforma:true}});
+    expect(auth.sesionPlataforma()).toBe(true);expect(auth.revisionPlataformaId()).toBeNull();expect(auth.empresaEntradaId()).toBeNull();
+    auth.finalizarCambioAmbito();
+  });
+  it('rechaza una respuesta de revisión ligada a una empresa distinta',()=>{
+    const jwt=(claims:object)=>'h.'+btoa(JSON.stringify(claims))+'.s';
+    const global=jwt({id:'7',sesionPlataforma:'true'}),revision='cd'.repeat(16);
+    auth.login({nombreUsuario:'admin',password:'fixture'},true).subscribe();
+    http.expectOne(`${base}/auth/login`).flush({...session(global),data:{...session(global).data,nombreUsuario:'admin',sesionPlataforma:true}});
+    const error=vi.fn();auth.abrirRevision(9,'QA revisión').subscribe({error});
+    const rev=jwt({id:'7',empresaEntrada:'10',revisionPlataforma:revision});
+    http.expectOne(`${base}/auth/plataforma/revision/abrir`).flush({...session(rev),data:{...session(rev).data,nombreUsuario:'admin',empresaEntradaId:10,revisionPlataformaId:revision,sesionPlataforma:false}});
+    expect(error).toHaveBeenCalled();expect(auth.sesionPlataforma()).toBe(true);expect(auth.empresaEntradaId()).toBeNull();expect(auth.cambioAmbitoEnCurso()).toBe(false);
+  });
 });

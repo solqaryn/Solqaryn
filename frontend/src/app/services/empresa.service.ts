@@ -1,3 +1,4 @@
+import { CreateUsuarioValue,Usuario } from '../core/models/usuario.model';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -26,4 +27,10 @@ export class EmpresaService {
 
     return this.http.get<ApiResponse<EmpresaResumen[]>>(this.apiUrl, { params });
   }
+
+  getAllPlataforma():Observable<ApiResponse<EmpresaResumen[]>>{return this.http.get<ApiResponse<EmpresaResumen[]>>(`${this.apiUrl}/plataforma`);}
+  crearAdministradorPlataforma(empresaId:number,valor:CreateUsuarioValue):Observable<ApiResponse<Usuario>>{
+    return this.http.post<ApiResponse<Usuario>>(`${this.apiUrl}/plataforma/${empresaId}/administrador`,valor);
+  }
+
 }

@@ -77,4 +77,11 @@ export class UsuarioService {
   cambiarEstadoEmpresa(id: number, empresaId: number, activa: boolean): Observable<ApiResponse<UsuarioEmpresa>> {
     return this.http.put<ApiResponse<UsuarioEmpresa>>(`${this.apiUrl}/${id}/empresas/${empresaId}/estado`, { activa });
   }
+
+  getAllPlataforma():Observable<ApiResponse<Usuario[]>>{return this.http.get<ApiResponse<Usuario[]>>(`${this.apiUrl}/plataforma`);}
+  crearPlataforma(value:CreateUsuarioValue):Observable<ApiResponse<Usuario>>{return this.http.post<ApiResponse<Usuario>>(`${this.apiUrl}/plataforma`,value);}
+  editarPlataforma(id:number,value:UpdateUsuarioValue):Observable<ApiResponse<Usuario>>{return this.http.put<ApiResponse<Usuario>>(`${this.apiUrl}/plataforma/${id}`,value);}
+  estadoPlataforma(id:number,activo:boolean):Observable<ApiResponse<Usuario>>{return this.http.patch<ApiResponse<Usuario>>(`${this.apiUrl}/plataforma/${id}/${activo?'activar':'desactivar'}`,{});}
+  convertirEmpresa(id:number,empresaId:number,motivo:string):Observable<ApiResponse<Usuario>>{return this.http.post<ApiResponse<Usuario>>(`${this.apiUrl}/plataforma/${id}/convertir-empresa`,{empresaId,motivo});}
+
 }

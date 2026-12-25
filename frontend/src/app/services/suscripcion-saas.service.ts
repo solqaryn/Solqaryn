@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -6,9 +6,8 @@ import { ApiResponse } from '../core/models/api-response.model';
 import {
   EntitlementModuloSaaS,
   LimiteSuscripcionSaaS,
-  OnboardingSuscripcionSaaS,
   PaginaSuscripcionSaaS,
-  SuscripcionSaaS
+  SuscripcionSaaS, PlanModulosPlataforma
 } from '../core/models/suscripcion-saas.model';
 
 @Injectable({ providedIn: 'root' })
@@ -51,19 +50,8 @@ export class SuscripcionSaaSService {
     );
   }
 
-  onboarding(
-    empresaId: number,
-    request: OnboardingSuscripcionSaaS,
-    idempotencyKey: string
-  ): Observable<ApiResponse<SuscripcionSaaS>> {
-    const key = idempotencyKey.trim();
-    if (!key) throw new Error('Idempotency-Key es obligatoria.');
-
-    return this.http.post<ApiResponse<SuscripcionSaaS>>(
-      `${this.tenantUrl(empresaId)}/onboarding`,
-      request,
-      { headers: new HttpHeaders({ 'Idempotency-Key': key }) }
-    );
+  obtenerModulos(empresaId:number):Observable<ApiResponse<{clave:string;nombre:string;habilitado:boolean}[]>>{
+    return this.http.get<ApiResponse<{clave:string;nombre:string;habilitado:boolean}[]>>(`${this.tenantUrl(empresaId)}/modulos`);
   }
 
   private tenantUrl(empresaId: number): string {
@@ -72,4 +60,15 @@ export class SuscripcionSaaSService {
     }
     return `${this.apiUrl}/${empresaId}`;
   }
+
+  catalogoModulosPlataforma():Observable<ApiResponse<string[]>>{return this.http.get<ApiResponse<string[]>>(`${environment.apiUrl}/saas/plataforma/catalogo-modulos`);}
+  planesPlataforma():Observable<ApiResponse<PlanModulosPlataforma[]>>{return this.http.get<ApiResponse<PlanModulosPlataforma[]>>(`${environment.apiUrl}/saas/plataforma/planes`);}
+  guardarPlanPlataforma(plan:PlanModulosPlataforma):Observable<ApiResponse<PlanModulosPlataforma>>{
+    return plan.id>0?this.http.put<ApiResponse<PlanModulosPlataforma>>(`${environment.apiUrl}/saas/plataforma/planes/${plan.id}`,plan):
+      this.http.post<ApiResponse<PlanModulosPlataforma>>(`${environment.apiUrl}/saas/plataforma/planes`,plan);
+  }
+  asignarPlanPlataforma(empresaId:number,planId:number):Observable<ApiResponse<SuscripcionSaaS>>{
+    return this.http.put<ApiResponse<SuscripcionSaaS>>(`${environment.apiUrl}/saas/plataforma/empresas/${empresaId}/plan`,{planId});
+  }
+
 }

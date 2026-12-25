@@ -1,16 +1,14 @@
-import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { catchError, finalize, forkJoin, map, of } from 'rxjs';
+import { finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
@@ -25,12 +23,6 @@ interface ModuloSaaSUx {
   motivo: number | string;
 }
 
-const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descripcion'>> = [
-  { clave: 'INVENTARIO', nombre: 'Inventario', descripcion: 'Existencias, almacenes y movimientos.' },
-  { clave: 'VENTAS', nombre: 'Ventas', descripcion: 'Pedidos, facturación y cobros.' },
-  { clave: 'COMPRAS', nombre: 'Compras', descripcion: 'Solicitudes, órdenes y recepciones.' },
-  { clave: 'REPORTES', nombre: 'Reportes', descripcion: 'Indicadores y reportes operativos.' }
-];
 
 @Component({
   selector: 'app-suscripcion-saas-card',
@@ -52,7 +44,7 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
           <p class="hint">Consulta el plan, los límites y los módulos disponibles para la empresa activa.</p>
         </div>
         @if (empresaId()) {
-          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || onboarding()">
+          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
             <mat-icon>refresh</mat-icon> Actualizar
           </button>
         }
@@ -151,29 +143,10 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
       } @else {
         <div class="empty" role="status">
           <mat-icon>workspace_premium</mat-icon>
-          <div><h3>Esta empresa aún no tiene una suscripción</h3><p class="hint">Introduce el código de un plan activo para registrar la suscripción.</p></div>
+          <div><h3>Esta empresa aún no tiene una suscripción</h3><p class="hint">Solicita a administración de plataforma la asignación explícita de un plan.</p></div>
         </div>
 
-        @if (puedeCrear()) {
-          <form [formGroup]="onboardingForm" (ngSubmit)="iniciarOnboarding()" class="onboarding-form" aria-label="Registro de suscripción">
-            <mat-form-field appearance="outline">
-              <mat-label>Código del plan</mat-label>
-              <input matInput formControlName="planCodigo" maxlength="80" autocomplete="off" />
-              @if (onboardingForm.controls.planCodigo.hasError('required')) { <mat-error>El código del plan es obligatorio.</mat-error> }
-              @if (onboardingForm.controls.planCodigo.hasError('whitespace')) { <mat-error>El código no puede contener sólo espacios.</mat-error> }
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Inicio</mat-label>
-              <input matInput type="datetime-local" formControlName="inicioLocal" />
-            </mat-form-field>
-            <button mat-flat-button color="primary" type="submit" [disabled]="onboardingForm.invalid || onboarding()">
-              @if (onboarding()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>rocket_launch</mat-icon> }
-              Iniciar suscripción
-            </button>
-          </form>
-        } @else {
-          <p class="readonly"><mat-icon>lock</mat-icon> Necesitas el permiso “Configuración: Crear” para iniciar una suscripción.</p>
-        }
+        <p class="readonly"><mat-icon>lock</mat-icon> La plataforma asigna los planes y módulos; la empresa solo los consulta.</p>
       }
     </section>
   `,
@@ -184,18 +157,14 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
 })
 export class SuscripcionSaaSCardComponent implements OnInit {
   private readonly service = inject(SuscripcionSaaSService);
-  private readonly alerts=inject(AppAlertService);
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly fb = inject(FormBuilder);
-  private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
   private initialized = false;
   private loadGeneration = 0;
   private limitGeneration = 0;
   private moduleGeneration = 0;
-  private pendingKey: string | null = null;
-  private pendingPayload: string | null = null;
   private readonly solicitado = signal<TenantContextoVerificado | null>(null);
   private readonly aplicado = signal<TenantContextoVerificado | null>(null);
   private readonly actual = signal<SuscripcionSaaS | null>(null);
@@ -209,7 +178,6 @@ export class SuscripcionSaaSCardComponent implements OnInit {
 
   readonly empresaId = this.tenant.empresaIdVerificada;
   readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
-  readonly puedeCrear = computed(() => this.permisos.puede('Configuracion', 'Crear'));
   private readonly contexto = computed(() => this.puedeVer() ? this.tenant.contextoVerificado() : null);
   readonly contextoCargado = computed(() => !!this.contexto() && this.contexto() === this.aplicado());
   readonly suscripcion = computed(() => this.contextoCargado() ? this.actual() : null);
@@ -219,14 +187,9 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   readonly loading = computed(() => !!this.contexto() && this.contexto() === this.solicitado() && this.loadingActual());
   readonly loadingLimites = computed(() => this.contextoCargado() && this.loadingLimitesActual());
   readonly loadingModulos = computed(() => this.contextoCargado() && this.loadingModulosActual());
-  readonly onboarding = signal(false);
   readonly error = computed(() => this.contexto() === this.solicitado() ? this.errorActual() : null);
 
   readonly filtroForm = this.fb.group({ clave: [''] });
-  readonly onboardingForm = this.fb.group({
-    planCodigo: ['', [Validators.required, Validators.maxLength(80), this.noWhitespaceValidator]],
-    inicioLocal: [this.ahoraLocal(), Validators.required]
-  });
 
   private readonly tenantWatcher = effect(() => {
     const contexto = this.contexto();
@@ -245,7 +208,6 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   cargar(): void {
     const contexto = this.contexto();
     const anterior = this.solicitado();
-    if (this.onboarding() && contexto && contexto === anterior) return;
     const generation = ++this.loadGeneration;
     ++this.limitGeneration;
     ++this.moduleGeneration;
@@ -261,7 +223,6 @@ export class SuscripcionSaaSCardComponent implements OnInit {
     this.loadingActual.set(!!contexto);
     if (contexto !== anterior) {
       this.filtroForm.reset({ clave: '' });
-      this.onboardingForm.reset({ planCodigo: '', inicioLocal: this.ahoraLocal() });
     }
     if (!contexto) return;
     const fallo = 'No se pudo cargar la suscripción de la empresa.';
@@ -305,24 +266,18 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       this.suscripcion() === suscripcion;
     this.modulosActuales.set([]);
     this.loadingModulosActual.set(true);
-    const consultas = MODULOS_SAAS.map(def => {
-      const noDisponible = { ...def, habilitado: false, motivo: 'NO_DISPONIBLE' as const };
-      return this.service.obtenerEntitlementModulo(contexto.empresaId, def.clave).pipe(
-        map(res => res?.success === true && res.data?.moduloClave === def.clave &&
-          typeof res.data.habilitado === 'boolean' &&
-          (typeof res.data.motivo === 'string' || typeof res.data.motivo === 'number')
-          ? { ...def, habilitado: res.data.habilitado, motivo: res.data.motivo } : noDisponible),
-        catchError(() => of(noDisponible))
-      );
-    });
-    forkJoin(consultas).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
-      if (vigente()) {
-        this.loadingModulosActual.set(false);
-        if (!this.modulosActuales().length)
-          this.modulosActuales.set(MODULOS_SAAS.map(def => ({ ...def, habilitado: false, motivo: 'NO_DISPONIBLE' })));
-      }
-    })).subscribe(resultados => {
-      if (vigente()) this.modulosActuales.set(resultados);
+    this.service.obtenerModulos(contexto.empresaId).pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{
+      if(vigente())this.loadingModulosActual.set(false);
+    })).subscribe({
+      next:res=>{
+        if(!vigente())return;
+        if(res?.success!==true||!Array.isArray(res.data)||!res.data.every(m=>typeof m.clave==='string'&&typeof m.nombre==='string'&&typeof m.habilitado==='boolean')||
+          new Set(res.data.map(m=>m.clave)).size!==res.data.length){
+          this.errorActual.set('No se pudo confirmar el catálogo de módulos.');return;
+        }
+        this.modulosActuales.set(res.data.map(m=>({...m,descripcion:m.habilitado?'Habilitado por el plan vigente.':'Sin asignación en el plan vigente.',motivo:m.habilitado?'INCLUIDO':'NO_INCLUIDO'})));
+      },
+      error:()=>{if(vigente()){this.modulosActuales.set([]);this.errorActual.set('No se pudo confirmar el catálogo de módulos.');}}
     });
   }
 
@@ -368,75 +323,6 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       });
   }
 
-  async iniciarOnboarding(): Promise<void> {
-    const contexto = this.contexto();
-    const planCodigo = this.onboardingForm.controls.planCodigo.value?.trim().toUpperCase() ?? '';
-    const inicioLocal = this.onboardingForm.controls.inicioLocal.value;
-    if (!contexto || !this.contextoCargado() || this.suscripcion() || this.loading() ||
-        this.error() || this.onboarding() || !this.puedeCrear() || !planCodigo ||
-        !inicioLocal || this.onboardingForm.invalid) {
-      this.onboardingForm.markAllAsTouched();
-      return;
-    }
-    const inicio = new Date(inicioLocal);
-    if (!Number.isFinite(inicio.getTime())) {
-      this.onboardingForm.controls.inicioLocal.setErrors({ fecha: true });
-      return;
-    }
-    const request = { planCodigo, inicioUtc: inicio.toISOString() };
-    const generation=this.loadGeneration,formulario=JSON.stringify(this.onboardingForm.getRawValue()),pendiente=this.pendingPayload,claveAnterior=this.pendingKey;
-    this.onboarding.set(true);
-    const aceptado=await this.alerts.confirmar({titulo:'Confirmar inicio de suscripción',mensaje:'Se registrará la suscripción del plan seleccionado para la empresa activa. No se efectuará un cobro externo.',tipo:'advertencia',confirmarTexto:'Iniciar suscripción',cancelarTexto:'Volver'}).catch(()=>false);
-    if(this.destroyRef.destroyed||!this.vigente(contexto,generation))return;
-    if(aceptado!==true||!this.contextoCargado()||this.suscripcion()||this.loading()||this.error()||!this.puedeCrear()||this.onboardingForm.invalid||JSON.stringify(this.onboardingForm.getRawValue())!==formulario||this.pendingPayload!==pendiente||this.pendingKey!==claveAnterior){this.onboarding.set(false);return;}
-    // Reuse a retry key only for the same authenticated user, tenant and payload.
-    const payload = JSON.stringify([contexto.empresaId, contexto.usuarioId, request]);
-    if (payload !== this.pendingPayload || !this.pendingKey) {
-      this.pendingPayload = payload;
-      this.pendingKey = this.nuevaIdempotencyKey();
-    }
-    const key = this.pendingKey;
-    if (!key) {this.onboarding.set(false);return;}
-    const fallback = 'No se pudo iniciar la suscripción. Puedes reintentar de forma segura.';
-    let recibida = false;
-    this.onboarding.set(true);
-    this.errorActual.set(null);
-    this.service.onboarding(contexto.empresaId, request, key).pipe(
-      takeUntilDestroyed(this.destroyRef),
-      finalize(() => {
-        this.onboarding.set(false);
-        if (this.vigente(contexto, generation) && !recibida) this.errorActual.set(fallback);
-      })
-    ).subscribe({
-      next: res => {
-        recibida = true;
-        if (!this.vigente(contexto, generation) || !this.puedeCrear()) return;
-        if (res?.success !== true || !this.suscripcionValida(res.data) ||
-            res.data.planCodigo !== request.planCodigo ||
-            this.instanteUtc(res.data.inicioUtc) !== inicio.getTime()) {
-          this.errorActual.set(fallback);
-          return;
-        }
-        this.pendingKey = null;
-        this.pendingPayload = null;
-        this.actual.set(res.data);
-        this.snackBar.open('Suscripción iniciada correctamente.', 'Cerrar', { duration: 4000 });
-        this.cargarLimites();
-        this.cargarModulos();
-      },
-      error: err => {
-        recibida = true;
-        if (this.vigente(contexto, generation)) this.errorActual.set(this.mensajeError(err, fallback));
-      }
-    });
-  }
-
-  private instanteUtc(value: string): number {
-    // Persisted UTC DateTime values may be serialized without a zone suffix.
-    const conZona = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
-    return Date.parse(conZona ? value : `${value}Z`);
-  }
-
   private suscripcionValida(value: SuscripcionSaaS | null | undefined): value is SuscripcionSaaS {
     return !!value && Number.isSafeInteger(value.id) && value.id > 0 &&
       typeof value.planCodigo === 'string' && typeof value.planNombre === 'string' &&
@@ -459,24 +345,8 @@ export class SuscripcionSaaSCardComponent implements OnInit {
     return `${modulo.nombre} no está incluido en el plan actual.`;
   }
 
-  private nuevaIdempotencyKey(): string {
-    const uuid = globalThis.crypto?.randomUUID?.();
-    return uuid ? `saas-ui-${uuid}` : `saas-ui-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  }
-
-  private ahoraLocal(): string {
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
-  }
-
   private mensajeError(err: HttpErrorResponse, fallback: string): string {
     return mensajeVisible('suscripciones', err.error?.detail ?? err.error?.message ?? fallback);
   }
 
-  private noWhitespaceValidator(control: { value: unknown }): null | { whitespace: true } {
-    return typeof control.value === 'string' && control.value.length > 0 && control.value.trim().length === 0
-      ? { whitespace: true }
-      : null;
-  }
 }

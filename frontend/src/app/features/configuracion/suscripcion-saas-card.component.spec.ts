@@ -1,9 +1,7 @@
-import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ApiResponse } from '../../core/models/api-response.model';
@@ -28,27 +26,20 @@ describe('QA lote 30: suscripción aislada por contexto verificado', () => {
   const empresaIdVerificada = computed(() => contextoVerificado()?.empresaId ?? null);
   const grants = signal<string[]>([]);
   const service = {
-    obtenerActual: vi.fn(), obtenerLimites: vi.fn(), obtenerEntitlementModulo: vi.fn(), onboarding: vi.fn()
+    obtenerActual: vi.fn(), obtenerLimites: vi.fn(), obtenerModulos: vi.fn()
   };
-  const snack = { open: vi.fn() };
-
-  const alerts={confirmar:vi.fn()};
   beforeEach(() => {
-    vi.resetAllMocks();alerts.confirmar.mockResolvedValue(true);
+    vi.resetAllMocks();
     contextoVerificado.set(ctx(1));
     grants.set(['Ver', 'Crear']);
     service.obtenerActual.mockImplementation(() => of(ok(plan())));
     service.obtenerLimites.mockImplementation(() => of(limits()));
-    service.obtenerEntitlementModulo.mockImplementation((_id: number, moduloClave: string) =>
-      of(ok({ moduloClave, habilitado: true, motivo: 'INCLUIDO' })));
-    service.onboarding.mockImplementation((_id: number, request: { planCodigo: string; inicioUtc: string }) =>
-      of(ok({ ...plan(9), planCodigo: request.planCodigo, inicioUtc: request.inicioUtc })));
+    service.obtenerModulos.mockReturnValue(of(ok(['VENTAS','COMPRAS','INVENTARIO','ROLES'].map(clave=>({clave,nombre:clave,habilitado:true})))));
     TestBed.configureTestingModule({ providers: [
       FormBuilder,
       { provide: TenantContextService, useValue: { contextoVerificado, empresaIdVerificada } },
       { provide: PermisosRuntimeService, useValue: { puede: (_: string, accion: string) => grants().includes(accion) } },
-      { provide: SuscripcionSaaSService, useValue: service },
-      { provide: MatSnackBar, useValue: snack }, {provide:AppAlertService,useValue:alerts}
+      { provide: SuscripcionSaaSService, useValue: service }
     ] });
   });
 
@@ -57,9 +48,6 @@ describe('QA lote 30: suscripción aislada por contexto verificado', () => {
     c.ngOnInit(); TestBed.tick(); return c;
   }
 
-  function draft(c: SuscripcionSaaSCardComponent) {
-    c.onboardingForm.setValue({ planCodigo: ' plan ', inicioLocal: '2026-12-13T09:00' });
-  }
 
   it('loads a subscription, limits and all modules through the verified tenant', async () => {
     const c = create();
@@ -109,123 +97,21 @@ describe('QA lote 30: suscripción aislada por contexto verificado', () => {
     expect(c.loadingLimites()).toBe(false);
   });
 
-  it('treats rejected entitlement envelopes as disabled, never enabled', async () => {
-    service.obtenerEntitlementModulo.mockImplementation((_id: number, moduloClave: string) =>
-      of({ ...ok({ moduloClave, habilitado: true, motivo: 'INCLUIDO' }), success: false }));
-    const c = create();
-    expect(c.modulos()).toHaveLength(4);
-    expect(c.modulos().every(m => !m.habilitado && m.motivo === 'NO_DISPONIBLE')).toBe(true);
+  it('does not announce enabled modules from an unsuccessful catalogue response',()=>{
+    service.obtenerModulos.mockReturnValueOnce(of({...ok([{clave:'VENTAS',nombre:'Ventas',habilitado:true}]),success:false}));
+    const c=create();expect(c.modulos()).toEqual([]);expect(c.error()).toBeTruthy();
   });
-
-  it('blocks onboarding on invalid or empty read and after permission revocation', async () => {
-    service.obtenerActual.mockReturnValueOnce(EMPTY);
-    const c = create(); draft(c); await c.iniciarOnboarding();
-    expect(c.contextoCargado()).toBe(false);
-    expect(c.error()).toBeTruthy();
-    expect(service.onboarding).not.toHaveBeenCalled();
-    service.obtenerActual.mockReturnValueOnce(missing());
-    c.cargar(); draft(c);
-    grants.set(['Ver']); await c.iniciarOnboarding();
-    expect(service.onboarding).not.toHaveBeenCalled();
+  it('renders only the module catalogue returned by the server',()=>{
+    service.obtenerModulos.mockReturnValueOnce(of(ok([{clave:'ROLES',nombre:'Roles',habilitado:true},{clave:'CAJA',nombre:'Caja',habilitado:false}])));
+    const c=create();expect(c.modulos().map(m=>m.clave)).toEqual(['ROLES','CAJA']);expect(c.modulos()[1].habilitado).toBe(false);
   });
-
-  it('does not query a tenant or show data without read permission', async () => {
-    grants.set(['Crear']);
-    const c = create();
-    draft(c); await c.iniciarOnboarding();
-    expect(service.obtenerActual).not.toHaveBeenCalled();
-    expect(service.onboarding).not.toHaveBeenCalled();
-    expect(c.suscripcion()).toBeNull();
-  });
-
-  it('allows one onboarding after confirmed absence and reuses its key for the same retry', async () => {
-    const pending = new Subject<ApiResponse<SuscripcionSaaS>>();
+  it('la empresa sin plan sólo consulta; incluso Configuración.Crear no crea suscripciones',()=>{
     service.obtenerActual.mockImplementation(missing);
-    service.onboarding.mockReturnValueOnce(pending);
-    const c = create(); draft(c); await c.iniciarOnboarding(); await c.iniciarOnboarding();
-    expect(service.onboarding).toHaveBeenCalledTimes(1);
-    const key = service.onboarding.mock.calls[0][2];
-    pending.error({ status: 503 });
-    c.cargar(); await c.iniciarOnboarding();
-    expect(service.onboarding).toHaveBeenCalledTimes(2);
-    expect(service.onboarding.mock.calls[1][2]).toBe(key);
-    expect(c.suscripcion()?.id).toBe(9);
-    expect(snack.open).toHaveBeenCalledTimes(1);
+    const c=create();expect(c.contextoCargado()).toBe(true);expect(c.suscripcion()).toBeNull();
+    expect('iniciarOnboarding' in c).toBe(false);expect('onboardingForm' in c).toBe(false);
+    expect(service.obtenerLimites).not.toHaveBeenCalled();expect(service.obtenerModulos).not.toHaveBeenCalled();
   });
-
-  it('isolates onboarding retries by tenant and discards late results from the previous identity', async () => {
-    const pending = new Subject<ApiResponse<SuscripcionSaaS>>();
-    service.obtenerActual.mockImplementation(missing);
-    service.onboarding.mockReturnValueOnce(pending);
-    const c = create(); draft(c); await c.iniciarOnboarding();
-    const oldKey = service.onboarding.mock.calls[0][2];
-    contextoVerificado.set(ctx(2)); TestBed.tick();
-    expect(c.onboardingForm.controls.planCodigo.value).toBe('');
-    pending.next(ok(plan(99))); pending.complete();
-    expect(snack.open).not.toHaveBeenCalled();
-    expect(c.suscripcion()).toBeNull();
-    draft(c); await c.iniciarOnboarding();
-    expect(service.onboarding.mock.calls[1][0]).toBe(2);
-    expect(service.onboarding.mock.calls[1][2]).not.toBe(oldKey);
-    expect(c.suscripcion()?.id).toBe(9);
-  });
-
-
-  it('rejects an onboarding response for a different plan and requires a fresh read before retry', async () => {
-    service.obtenerActual.mockImplementation(missing);
-    service.onboarding.mockImplementationOnce((_id: number, request: { inicioUtc: string }) =>
-      of(ok({ ...plan(9), planCodigo: 'OTRO', inicioUtc: request.inicioUtc })));
-    const c = create(); draft(c); await c.iniciarOnboarding();
-    expect(c.suscripcion()).toBeNull();
-    expect(c.error()).toBeTruthy();
-    expect(snack.open).not.toHaveBeenCalled();
-    const key = service.onboarding.mock.calls[0][2];
-    await c.iniciarOnboarding();
-    expect(service.onboarding).toHaveBeenCalledTimes(1);
-    c.cargar(); await c.iniciarOnboarding();
-    expect(service.onboarding.mock.calls[1][2]).toBe(key);
-    expect(c.suscripcion()?.id).toBe(9);
-  });
-
-  it('rejects a different UTC start even when the returned plan matches', async () => {
-    service.obtenerActual.mockImplementation(missing);
-    service.onboarding.mockReturnValueOnce(of(ok(plan(9))));
-    const c = create(); draft(c); await c.iniciarOnboarding();
-    expect(c.suscripcion()).toBeNull();
-    expect(c.error()).toBeTruthy();
-    expect(snack.open).not.toHaveBeenCalled();
-    expect(service.obtenerLimites).not.toHaveBeenCalled();
-  });
-
-  it('accepts the matching persisted UTC start without a serialized zone suffix', async () => {
-    service.obtenerActual.mockImplementation(missing);
-    service.onboarding.mockImplementationOnce((_id: number, request: { planCodigo: string; inicioUtc: string }) =>
-      of(ok({ ...plan(9), planCodigo: request.planCodigo, inicioUtc: request.inicioUtc.slice(0, -1) })));
-    const c = create(); draft(c); await c.iniciarOnboarding();
-    expect(c.suscripcion()?.id).toBe(9);
-    expect(c.error()).toBeNull();
-    expect(snack.open).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects invalid dates and prevents new onboarding when a plan already exists', async () => {
-    service.obtenerActual.mockReturnValueOnce(missing());
-    const c = create();
-    c.onboardingForm.setValue({ planCodigo: 'PLAN', inicioLocal: 'invalid' });
-    await c.iniciarOnboarding();
-    expect(service.onboarding).not.toHaveBeenCalled();
-    c.cargar(); draft(c); await c.iniciarOnboarding();
-    expect(c.suscripcion()?.id).toBe(1);
-    expect(service.onboarding).not.toHaveBeenCalled();
-  });
-
-  it('rechaza alta de suscripción sin clave ni POST y revalida plan y contexto',async()=>{
-    service.obtenerActual.mockImplementation(missing);
-    const c=create();draft(c);alerts.confirmar.mockResolvedValueOnce(false);await c.iniciarOnboarding();
-    expect(service.onboarding).not.toHaveBeenCalled();
-    let aceptar!:(v:boolean)=>void;
-    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));let pending=c.iniciarOnboarding();
-    c.onboardingForm.controls.planCodigo.setValue('OTRO');aceptar(true);await pending;expect(service.onboarding).not.toHaveBeenCalled();
-    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));pending=c.iniciarOnboarding();
-    contextoVerificado.set(ctx(2));aceptar(true);await pending;expect(service.onboarding).not.toHaveBeenCalled();
+  it('no consulta ni muestra datos cuando falta autorización de lectura',()=>{
+    grants.set(['Crear']);const c=create();expect(service.obtenerActual).not.toHaveBeenCalled();expect(c.suscripcion()).toBeNull();
   });
 });

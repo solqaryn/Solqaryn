@@ -19,6 +19,8 @@ export interface AuditoriaFiltro {
   pageSize: number;
 }
 
+export interface AuditoriaPlataformaResumen {id:number;fecha:string;nombreUsuario:string;empresaId:number|null;modulo:string;accion:string;resultado:string;}
+
 @Injectable({ providedIn: 'root' })
 export class AuditoriaService {
   private readonly apiUrl = `${environment.apiUrl}/auditoria`;
@@ -38,4 +40,7 @@ export class AuditoriaService {
     if (filtro.hasta) params = params.set('hasta', filtro.hasta);
     return this.http.get<ApiResponse<PagedResult<RegistroAuditoria>>>(this.apiUrl, { params });
   }
+
+  getPlataforma():Observable<ApiResponse<AuditoriaPlataformaResumen[]>>{return this.http.get<ApiResponse<AuditoriaPlataformaResumen[]>>(`${this.apiUrl}/plataforma`);}
+  exportarPlataforma():Observable<Blob>{return this.http.get(`${this.apiUrl}/plataforma/exportar`,{responseType:'blob'});}
 }

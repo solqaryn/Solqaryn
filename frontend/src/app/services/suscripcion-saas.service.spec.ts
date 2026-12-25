@@ -31,16 +31,13 @@ describe('SuscripcionSaaSService', () => {
     limits.flush({ success: true, data: { items: [], pagina: 2, tamanoPagina: 25, total: 0 }, message: '', errors: [] });
   });
 
-  it('sends the durable idempotency key on onboarding without putting tenant in the body', () => {
-    const body = { planCodigo: 'PRO', inicioUtc: '2026-09-13T00:00:00.000Z' };
-    service.onboarding(11, body, ' retry-key-1 ').subscribe();
-
-    const request = http.expectOne(`${environment.apiUrl}/saas/tenants/11/onboarding`);
-    expect(request.request.method).toBe('POST');
-    expect(request.request.headers.get('Idempotency-Key')).toBe('retry-key-1');
-    expect(request.request.body).toEqual(body);
-    expect(request.request.body.empresaId).toBeUndefined();
-    request.flush({ success: true, data: {}, message: '', errors: [] });
+  it('assigns plans only through the platform route, without changing the tenant request body',()=>{
+    service.asignarPlanPlataforma(11,7).subscribe();
+    const request=http.expectOne(`${environment.apiUrl}/saas/plataforma/empresas/11/plan`);
+    expect(request.request.method).toBe('PUT');expect(request.request.body).toEqual({planId:7});
+    request.flush({success:true,data:{},message:'',errors:[]});
+    service.obtenerModulos(11).subscribe();const modules=http.expectOne(`${environment.apiUrl}/saas/tenants/11/modulos`);
+    expect(modules.request.method).toBe('GET');modules.flush({success:true,data:[],message:'',errors:[]});
   });
 
   it('gets a normalized module entitlement inside the verified tenant route', () => {

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, inject } from '@angular/core';
 import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
@@ -12,6 +12,9 @@ import { rutaSinParametros } from './shared/navigation/app-navigation-menu.confi
 import { esPortadaPublicada } from './features/storefront/storefront-publicacion-route';
 import { StorefrontSeoService } from './features/storefront/storefront-seo.service';
 import { StorefrontIdentidadService } from './features/storefront/storefront-identidad.service';
+import { firstValueFrom } from 'rxjs';
+import { AppAlertService } from './shared/alerts/app-alert.service';
+import { datosConfirmacionInstitucional } from './shared/modal-institucional/confirmacion-institucional';
 import { PerformanceBaselineService } from './core/performance/performance-baseline.service';
 
 @Component({
@@ -39,6 +42,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
           <nav aria-label="Navegación principal">
             @if (auth.sesionPlataforma?.()) {
               <a routerLink="/plataforma" (click)="cerrarSidebar(true)">Administración de plataforma</a>
+              @if(auth.puedePlataforma("ConfiguracionPlataforma","Ver")) { <a routerLink="/plataforma/configuracion" (click)="cerrarSidebar(true)">Configuración global</a> }
             } @else {
               <app-navigation-menu (enlaceActualSeleccionado)="cerrarSidebar(true)" />
             }
@@ -83,6 +87,12 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
             </div>
           </header>
           <main id="main-content" class="content" tabindex="-1">
+            @if(auth.esRevisionPlataforma?.()) {
+              <section class="review-banner" role="status" style="padding:.7rem;border:1px solid currentColor;border-radius:8px;margin-bottom:1rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem">
+                <span>Revisión temporal de plataforma · {{ identidad.nombreSistema() }}</span>
+                <button type="button" class="shell-icon-button" (click)="volverPlataforma()" [disabled]="auth.cambioAmbitoEnCurso?.()">Volver a plataforma</button>
+              </section>
+            }
             <router-outlet></router-outlet>
           </main>
           @if (identidad.config().piePaginaActivo || identidad.mostrarCopyright()) {
@@ -105,6 +115,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
   styleUrl: './app.component.scss'
 })
 export class AppComponent implements OnDestroy {
+  private readonly alerts=inject(AppAlertService,{optional:true});
   sidebarAbierto = false;
   routeAnnouncement = '';
 
@@ -188,7 +199,19 @@ export class AppComponent implements OnDestroy {
 
   logout(): void {
     this.cerrarSidebar();
-    this.sessionActivity.cerrarManual();
+    if(this.auth.esRevisionPlataforma?.()&&!this.auth.cambioAmbitoEnCurso?.()){
+      void firstValueFrom(this.auth.cerrarRevision()).catch(()=>null).finally(()=>this.sessionActivity.cerrarManual());
+    }else this.sessionActivity.cerrarManual();
+  }
+
+  async volverPlataforma():Promise<void>{
+    if(!this.auth.esRevisionPlataforma?.()||this.auth.cambioAmbitoEnCurso?.())return;
+    const gen=this.auth.generacionSesion();
+    if(!this.alerts || !await this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Revisión de plataforma','Se revocará la sesión temporal de la empresa y se volverá a la plataforma.'))||
+      gen!==this.auth.generacionSesion()||!this.auth.esRevisionPlataforma?.())return;
+    try{await firstValueFrom(this.auth.cerrarRevision());this.tenantContext.limpiar();this.permisosRuntime.limpiar();await this.router.navigate(['/plataforma']);}
+    catch{this.sessionActivity.cerrarManual();}
+    finally{this.auth.finalizarCambioAmbito();}
   }
 
   private revisionTemaRuta = 0;
@@ -199,7 +222,7 @@ export class AppComponent implements OnDestroy {
    * Switching outlets earlier destroys the login and can consume a second entry.
    */
   mostrarShellAdministrativo(): boolean {
-    return this.auth.isAuthenticated() && (this.auth.sesionPlataforma?.() || this.tenantContext.tieneContextoVerificado()) &&
+    return this.auth.isAuthenticated() && (this.auth.sesionPlataforma?.() || this.tenantContext.tieneContextoVerificado() || this.auth.cambioAmbitoEnCurso?.()) &&
       rutaSinParametros(this.router.url) !== '/login' && !this.esPortadaTiendaPublicada();
   }
 

@@ -37,6 +37,7 @@ export class PermisosRuntimeService {
   private readonly _cargado = signal(false);
   private readonly _contexto = signal<TenantContextoVerificado | null>(null);
   readonly esAdministrador = computed(() => this.contextoVigente() && this._esAdministrador());
+  readonly esRevisionPlataforma = computed(()=>this.contextoVigente() && this._contexto()?.esRevisionPlataforma===true);
   readonly cargado = computed(() => this.contextoVigente() && this._cargado());
 
   constructor(private permisoService: PermisoService, private tenantContext: TenantContextService) {}
@@ -113,7 +114,7 @@ export class PermisosRuntimeService {
   rutaInicialPermitida(): string | null {
     if (!this.cargado()) return null;
     return RUTAS_PROTEGIDAS.find(item =>
-      (!('soloAdministrador' in item) || this.esAdministrador()) && this.puede(item.modulo, item.accion)
+      (!('soloAdministrador' in item) || this.esAdministrador() || this.esRevisionPlataforma()) && this.puede(item.modulo, item.accion)
     )?.ruta ?? null;
   }
 }

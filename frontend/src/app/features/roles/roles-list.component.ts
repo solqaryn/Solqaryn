@@ -141,7 +141,7 @@ export class RolesListComponent implements OnInit, OnDestroy {
     try {
       const nombre = await this.acciones.solicitarTexto('Duplicar', {
         titulo: 'Duplicar rol', mensaje: 'Define el nombre de la copia de «' + rol.nombre + '».',
-        detalle: rol.esAdministrador ? 'La copia también tendrá acceso total de administrador.' : 'La copia se creará sin usuarios ni permisos asignados.',
+        detalle: 'La copia se creará sin usuarios ni permisos asignados. Los grants se autorizan explícitamente.',
         confirmarTexto: 'Crear copia',
         entrada: { etiqueta: 'Nombre del nuevo rol', valor: rol.nombre + ' (copia)', requerida: true }
       });

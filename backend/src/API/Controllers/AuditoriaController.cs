@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -10,7 +11,6 @@ namespace Solqaryn.API.Controllers;
 
 [ApiController]
 [Authorize]
-[RequierePermiso(ModuloSistema.Auditoria, AccionPermiso.Ver)]
 [Route("auditoria")]
 public class AuditoriaController : ControllerBase
 {
@@ -24,6 +24,7 @@ public class AuditoriaController : ControllerBase
     }
 
     [HttpGet]
+    [RequierePermiso(ModuloSistema.Auditoria,AccionPermiso.Ver)]
     public async Task<IActionResult> GetFiltered([FromQuery] AuditoriaFiltroDto filtro)
     {
         // La auditoría contiene información transversal y sensible de toda la empresa.
@@ -31,10 +32,24 @@ public class AuditoriaController : ControllerBase
         // entrega a un rol no administrativo.
         var empresaId = TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext);
         var scope = await _scopeService.ObtenerActualAsync(empresaId, HttpContext.RequestAborted);
-        if (scope is null || scope.EmpresaId != empresaId || !scope.EsAdministrador)
+        if (scope is null || scope.EmpresaId != empresaId || (!scope.EsAdministrador && !scope.EsRevisionPlataforma))
             return Forbid();
 
         var resultado = await _service.GetFilteredAsync(filtro);
         return Ok(ApiResponse<PagedResult<RegistroAuditoriaDto>>.Ok(resultado));
+    }
+
+    [HttpGet("plataforma")]
+    [RequierePermiso(ModuloSistema.AuditoriaPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    public async Task<IActionResult> ListarPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<List<AuditoriaPlataformaResumenDto>>.Ok(await servicio.AuditoriaPlataformaAsync(ct)));
+
+    [HttpGet("plataforma/exportar")]
+    [RequierePermiso(ModuloSistema.AuditoriaPlataforma,AccionPermiso.Exportar,Plataforma=true)]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> ExportarPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+    {
+        var csv=await servicio.ExportarAuditoriaPlataformaAsync(ct);
+        return File(System.Text.Encoding.UTF8.GetBytes(csv),"text/csv; charset=utf-8","auditoria-plataforma-resumen.csv");
     }
 }

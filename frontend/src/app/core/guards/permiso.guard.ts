@@ -16,7 +16,7 @@ export const permisoGuard: CanActivateFn = (route) => {
 
   const resolverPermiso = () => permisosRuntime.cargar(true).pipe(
     map((ok) => ok && permisosRuntime.puede(modulo, accion)
-      && (route.data?.['soloAdministrador'] !== true || permisosRuntime.esAdministrador())
+      && (route.data?.['soloAdministrador'] !== true || permisosRuntime.esAdministrador() || permisosRuntime.esRevisionPlataforma?.()===true)
       ? true
       : router.createUrlTree([permisosRuntime.rutaInicialPermitida() ?? '/login']))
   );

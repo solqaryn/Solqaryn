@@ -46,4 +46,10 @@ export class RolService {
   duplicar(id: number, nuevoNombre: string): Observable<ApiResponse<Rol>> {
     return this.http.post<ApiResponse<Rol>>(`${this.apiUrl}/${id}/duplicar`, { nuevoNombre });
   }
+
+  getAllPlataforma(): Observable<ApiResponse<Rol[]>> {return this.http.get<ApiResponse<Rol[]>>(`${this.apiUrl}/plataforma`);}
+  crearPlataforma(valor:CrearRolValue):Observable<ApiResponse<Rol>>{return this.http.post<ApiResponse<Rol>>(`${this.apiUrl}/plataforma`,valor);}
+  editarPlataforma(id:number,valor:ActualizarRolValue):Observable<ApiResponse<Rol>>{return this.http.put<ApiResponse<Rol>>(`${this.apiUrl}/plataforma/${id}`,valor);}
+  estadoPlataforma(id:number,activo:boolean):Observable<ApiResponse<Rol>>{return this.http.patch<ApiResponse<Rol>>(`${this.apiUrl}/plataforma/${id}/${activo?'activar':'desactivar'}`,{});}
+
 }

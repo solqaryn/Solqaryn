@@ -31,3 +31,5 @@ export interface OnboardingSuscripcionSaaS {
   planCodigo: string;
   inicioUtc: string;
 }
+
+export interface PlanModulosPlataforma {id:number;codigo:string;nombre:string;activo:boolean;modulos:string[];}

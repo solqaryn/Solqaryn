@@ -183,12 +183,12 @@ export class UsuariosComponent implements OnInit {
   readonly mostrarFormulario = signal(false);
   readonly buscador = new FormControl('');
 
-  readonly puedeAsignarRol = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
+  readonly puedeAsignarRol = computed(() => this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
   readonly puedeCrear = computed(() => this.permisosRuntime.puede('Usuarios', 'Crear') && this.puedeAsignarRol());
-  readonly puedeEditar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'Editar'));
-  readonly puedeActivar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'Activar'));
-  readonly puedeDesactivar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'Desactivar'));
-  readonly puedeEliminar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'EliminarLogico'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.puede('Usuarios', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.puede('Usuarios', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('Usuarios', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('Usuarios', 'EliminarLogico'));
   readonly puedeVerEmpresas = computed(() => this.permisosRuntime.puede('Configuracion', 'Ver'));
   readonly puedeVerRoles = computed(() => this.permisosRuntime.puede('Roles', 'Ver'));
 

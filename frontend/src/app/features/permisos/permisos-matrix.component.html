@@ -5,7 +5,7 @@
   <div>
     <h1 class="page-title">Permisos por rol</h1>
     <p class="subtitle">
-      Consulta el catálogo de permisos del sistema y administra las asignaciones por rol. El rol <strong>Administrador</strong> está protegido contra la revocación de sus permisos.
+      Consulta el catálogo y asigna solo los permisos efectivos del plan y de tu propia autoridad. El rol <strong>Administrador</strong> está protegido contra la revocación de sus permisos.
     </p>
   </div>
 </header>
@@ -51,7 +51,7 @@
 } @else if (roles().length === 0) {
   <div class="card empty-state">
     <mat-icon>admin_panel_settings</mat-icon>
-    <p>No hay roles no administradores disponibles. Puedes consultar todos los permisos arriba. Crea un rol en la sección <strong>Roles</strong> para asignarle permisos.</p>
+    <p>No hay roles personalizados disponibles. Puedes consultar todos los permisos arriba. Crea un rol en la sección <strong>Roles</strong> para asignarle permisos.</p>
   </div>
 } @else {
   <div class="selector-row" aria-label="Selección y filtro de permisos">

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   backend:
     # Revisión de autoridad temporal e ingreso: ejecutar backend dirigido.
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd8dcff131eb76257046e90a4379594c320d3d860'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2893e41165cb901a5ffc7afd4c2b37fc58b58bed'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -41,10 +41,10 @@ jobs:
           dotnet-version: '10.0.401'
       - working-directory: backend
         run: |
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~PlataformaAdministracion_RolesUsuariosPlanes_DosEmpresas_YNoEscalamiento|FullyQualifiedName~PlataformaRevision_EmpresaExplicita_GrantsRevocables_SinMembresia|FullyQualifiedName~JwtServiceTests|FullyQualifiedName~PerfilServiceTests|FullyQualifiedName~N65FTenantPermissionIsolationTests'
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn05AuditoriaTenantTests|FullyQualifiedName~QaFn05ReportesTenantTests|FullyQualifiedName~N65FTenantPermissionIsolationTests|FullyQualifiedName~SuscripcionesSaaSBackendApiContractTests'
   frontend:
     # El candidato actual no modifica frontend; su regresión real se ejecutará con la interfaz.
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != 'd8dcff131eb76257046e90a4379594c320d3d860'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -60,7 +60,7 @@ jobs:
           npm install --global npm@11.19.0
           npm ci
           npm run lint
-          npm run test:unit -- --include=src/app/core/auth/login-concurrency.spec.ts --include=src/app/core/auth/auth-authority.regression.spec.ts --include=src/app/core/auth/tenant-context.service.spec.ts --include=src/app/core/auth/tenant-context.concurrency.spec.ts --include=src/app/core/auth/session-activity.service.spec.ts --include=src/app/features/configuracion/configuracion-tenant-contexto.spec.ts --include=src/app/features/configuracion/empresa-administracion-card.component.spec.ts
+          npm run test:unit -- --include=src/app/core/auth/auth-authority.regression.spec.ts --include=src/app/core/auth/login-concurrency.spec.ts --include=src/app/core/guards/plataforma.guard.spec.ts --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/features/configuracion/suscripcion-saas-card.component.spec.ts --include=src/app/services/suscripcion-saas.service.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/features/perfil/perfil.component.spec.ts
           ./node_modules/.bin/ng build --configuration production --output-hashing all
           ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
           node public-qa/package-build.mjs

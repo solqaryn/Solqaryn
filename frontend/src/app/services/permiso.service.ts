@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { ApiResponse } from '../core/models/api-response.model';
-import { MisPermisos, PermisoMatrizItem, PermisoCatalogo, CrearPermisoValue } from '../core/models/permiso.model';
+import { MisPermisos, PermisoMatrizItem, PermisoCatalogo, CrearPermisoValue, MatrizPlataforma } from '../core/models/permiso.model';
 
 @Injectable({ providedIn: 'root' })
 export class PermisoService {
@@ -55,4 +55,8 @@ export class PermisoService {
   eliminarPermisoPermanente(id: number): Observable<ApiResponse<object>> {
     return this.http.delete<ApiResponse<object>>(`${this.apiUrl}/catalogo/${id}/permanente`);
   }
+
+  getMatrizPlataforma(id:number):Observable<ApiResponse<MatrizPlataforma>>{return this.http.get<ApiResponse<MatrizPlataforma>>(`${this.apiUrl}/plataforma/matriz/${id}`);}
+  guardarMatrizPlataforma(id:number,matriz:MatrizPlataforma):Observable<ApiResponse<MatrizPlataforma>>{return this.http.put<ApiResponse<MatrizPlataforma>>(`${this.apiUrl}/plataforma/matriz/${id}`,matriz);}
+
 }

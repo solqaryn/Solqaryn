@@ -12,4 +12,5 @@ export interface LoginResponse {
   expiraEn: string;
   empresaEntradaId?: number | null;
   sesionPlataforma?: boolean;
+  revisionPlataformaId?: string | null;
 }

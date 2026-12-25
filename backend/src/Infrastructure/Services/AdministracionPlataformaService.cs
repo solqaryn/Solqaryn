@@ -432,4 +432,27 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         Auditar(actor,ModuloSistema.UsuariosPlataforma,AccionPermiso.AsignarRol,"Usuario",id,"Conversión expresa de identidad a empresa; autoridad global y sesiones revocadas.",new{RolId=rol.Id,GlobalesRevocados=grants.Count,MembresiaId=membresia.Id},empresaId);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Resumen(u,rol.Id,rol.Nombre);
     }
+
+    public async Task<List<AuditoriaPlataformaResumenDto>> AuditoriaPlataformaAsync(CancellationToken ct=default)
+    {
+        await ExigirAsync(ModuloSistema.AuditoriaPlataforma,AccionPermiso.Ver,ct);
+        // Sólo bitácora de autoridad de plataforma; no devolver payloads privados ni hashes.
+        var registros=await db.RegistrosAuditoria.AsNoTracking().Where(r=>r.AmbitoAutoridad==AmbitoAutorizacion.Plataforma && r.OrigenAutorizacion==OrigenAutorizacion.RolPlataforma)
+            .OrderByDescending(r=>r.Fecha).ThenByDescending(r=>r.Id).Take(100).ToListAsync(ct);
+        return registros.Select(r=>new AuditoriaPlataformaResumenDto(r.Id,r.Fecha,r.NombreUsuario,r.EmpresaId,r.Modulo.ToString(),r.Accion.ToString(),r.Resultado)).ToList();
+    }
+
+    public async Task<string> ExportarAuditoriaPlataformaAsync(CancellationToken ct=default)
+    {
+        await ExigirAsync(ModuloSistema.AuditoriaPlataforma,AccionPermiso.Exportar,ct);
+        var filas=await AuditoriaPlataformaAsync(ct);
+        static string Campo(string v)
+        {
+            if(v.Length>0 && ("=+-@\t\r".Contains(v[0])))v="'"+v;
+            return "\""+v.Replace("\"","\"\"")+"\"";
+        }
+        var lineas=new List<string>{"Id,Fecha,Usuario,EmpresaId,Modulo,Accion,Resultado"};
+        lineas.AddRange(filas.Select(r=>string.Join(",",new[]{r.Id.ToString(),r.Fecha.ToString("O"),Campo(r.NombreUsuario),r.EmpresaId?.ToString()??"",Campo(r.Modulo),Campo(r.Accion),Campo(r.Resultado)})));
+        return string.Join("\r\n",lineas);
+    }
 }

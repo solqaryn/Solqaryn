@@ -71,8 +71,7 @@ export class UsuarioFormComponent implements OnInit {
   private readonly nombreOriginal = signal('');
   private readonly registroListo = signal(false);
   readonly rolActualNombre = signal('—');
-  readonly puedeAdministrar = computed(() => this.editor.valido('Editar') &&
-    this.permisosRuntime.esAdministrador());
+  readonly puedeAdministrar = computed(() => this.editor.valido('Editar') && this.permisosRuntime.puede('Usuarios','Editar'));
   readonly puedeAsignarRol = computed(() => this.puedeAdministrar() &&
     this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
   readonly puedeRestablecerPassword = computed(() => this.puedeAdministrar() &&

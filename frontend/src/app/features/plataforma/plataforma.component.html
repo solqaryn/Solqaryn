@@ -1,0 +1,99 @@
+<header class="page-header">
+  <div><h1 class="page-title">Administración de plataforma</h1><p>Gestiona SOLQARYN y revisa módulos autorizados sin pertenecer a una empresa.</p></div>
+  <button mat-stroked-button (click)="recargar()" [disabled]="loading()||ocupado()">Actualizar</button>
+</header>
+@if (error()) { <p class="feedback error" role="alert">{{error()}}</p> }
+@if (mensaje()) { <p class="feedback" role="status">{{mensaje()}}</p> }
+@if (loading()) { <p role="status">Cargando permisos y configuración…</p> }
+<nav class="section-nav" aria-label="Secciones de administración de plataforma">
+  @if(tabDisponible('revision')){<button mat-stroked-button [attr.aria-pressed]="tab==='revision'" (click)="tab='revision'" [disabled]="ocupado()">Revisión de módulos</button>}
+  @if(tabDisponible('roles')){<button mat-stroked-button [attr.aria-pressed]="tab==='roles'" (click)="tab='roles'" [disabled]="ocupado()">Roles y permisos</button>}
+  @if(tabDisponible('usuarios')){<button mat-stroked-button [attr.aria-pressed]="tab==='usuarios'" (click)="tab='usuarios'" [disabled]="ocupado()">Usuarios</button>}
+  @if(tabDisponible('planes')){<button mat-stroked-button [attr.aria-pressed]="tab==='planes'" (click)="tab='planes'" [disabled]="ocupado()">Empresas y módulos</button>
+    <a mat-stroked-button routerLink="/plataforma/configuracion">Configuración global</a>}
+  @if(tabDisponible('auditoria')){<button mat-stroked-button [attr.aria-pressed]="tab==='auditoria'" (click)="tab='auditoria'" [disabled]="ocupado()">Auditoría global</button>}
+</nav>
+@if(tab==='revision'&&tabDisponible('revision')){
+  <section class="panel"><h2>Revisar módulos del ERP</h2><p>La navegación pública y empresarial conserva su propio contexto. La revisión dura hasta 20 minutos.</p>
+    <div class="grid-form">
+      <label>Empresa a revisar<select [(ngModel)]="empresaRevisionId" [disabled]="ocupado()"><option [ngValue]="0">Seleccionar empresa</option>@for(e of revisionEmpresas;track e.id){<option [ngValue]="e.id">{{e.nombre}}</option>}</select></label>
+      <label>Motivo de revisión<input [(ngModel)]="motivoRevision" maxlength="250" [disabled]="ocupado()" /></label>
+    </div>
+    @if(revisionEmpresas.length===0){<p>No hay empresas disponibles para revisar.</p>}
+    <div class="module-grid">@for(g of gruposRevision();track g.id){<article class="module"><h3>{{g.nombre}}</h3>
+      @for(e of g.enlaces;track e.ruta){<button mat-button type="button" (click)="abrirRevision(e)" [disabled]="ocupado()||requiereRecarga()||!puede('RevisionPlataforma','Crear')||!empresaRevisionId||!motivoRevision.trim()"><mat-icon>{{e.icono}}</mat-icon>{{e.nombre}}</button>}
+    </article>}</div>
+  </section>
+}
+@if(tab==='roles'&&tabDisponible('roles')){
+  <section class="panel"><h2>Roles globales</h2>
+    @if(puede('RolesPlataforma','Crear')||rolForm.id){
+      <form (ngSubmit)="guardarRol()" class="grid-form">
+        <h3>{{rolForm.id?'Editar rol':'Crear rol'}}</h3><label>Nombre<input name="rolNombre" [(ngModel)]="rolForm.nombre" maxlength="80" required [disabled]="ocupado()" /></label>
+        <label>Descripción<input name="rolDescripcion" [(ngModel)]="rolForm.descripcion" maxlength="300" [disabled]="ocupado()" /></label>
+        <div class="actions"><button mat-flat-button type="submit" [disabled]="ocupado()||requiereRecarga()||!rolForm.nombre.trim()">Guardar rol</button><button mat-button type="button" (click)="cancelarRol()" [disabled]="ocupado()">Cancelar</button></div>
+      </form>}
+    <div class="records">@for(r of roles;track r.id){<article class="record"><div><strong>{{r.nombre}}</strong><p>{{r.esAdministrador?'Maestro de plataforma':(r.activo?'Activo':'Inactivo')}} · {{r.cantidadUsuarios}} usuarios · {{r.cantidadPermisos}} permisos</p></div>
+      <div class="actions"><button mat-button (click)="cargarMatriz(r)" [disabled]="ocupado()">Permisos</button>
+        @if(!r.esSistema&&!r.esAdministrador&&puede('RolesPlataforma','Editar')){<button mat-button (click)="editarRol(r)" [disabled]="ocupado()">Editar</button>}
+        @if(!r.esSistema&&!r.esAdministrador&&puede('RolesPlataforma',r.activo?'Desactivar':'Activar')){<button mat-button (click)="estadoRol(r)" [disabled]="ocupado()||requiereRecarga()">{{r.activo?'Desactivar':'Activar'}}</button>}
+      </div></article>} @empty {<p>No hay roles globales disponibles.</p>}</div>
+    @if(matriz){<section class="matrix"><h3>Matriz de permisos del rol</h3>
+      @if(matriz.protegida){<p>El rol maestro está protegido.</p>}
+      <h4>Permisos de plataforma</h4><div class="checks">@for(m of matriz.globales;track m.modulo+':'+m.accion){<label><input type="checkbox" [(ngModel)]="m.permitido" [disabled]="matriz.protegida||ocupado()||!puede('RolesPlataforma','Administrar')">{{m.modulo}} · {{m.accion}}</label>}</div>
+      <h4>Permisos de revisión empresarial</h4><p>Solo se aplican durante una sesión de revisión autorizada, y dentro del plan de la empresa.</p>
+      <div class="checks">@for(m of matriz.revision;track m.modulo+':'+m.accion){<label><input type="checkbox" [(ngModel)]="m.permitido" [disabled]="matriz.protegida||ocupado()||!puede('RolesPlataforma','Administrar')">{{m.modulo}} · {{m.accion}}</label>}</div>
+      @if(!matriz.protegida&&puede('RolesPlataforma','Administrar')){<button mat-flat-button (click)="guardarMatriz()" [disabled]="ocupado()||requiereRecarga()">Guardar permisos</button>}
+    </section>}
+  </section>
+}
+@if(tab==='usuarios'&&tabDisponible('usuarios')){
+  <section class="panel"><h2>Usuarios de plataforma</h2><p>Las cuentas globales no necesitan membresía empresarial.</p>
+    @if((puede('UsuariosPlataforma','Crear')&&puede('UsuariosPlataforma','AsignarRol'))||usuarioForm.id){
+      <form class="grid-form" (ngSubmit)="guardarUsuario()">
+        <h3>{{usuarioForm.id?'Editar usuario':'Crear usuario global'}}</h3>
+        <label>Usuario<input [(ngModel)]="usuarioForm.nombreUsuario" name="usuario" maxlength="50" required [disabled]="ocupado()" autocomplete="off"/></label>
+        <label>Nombre completo<input [(ngModel)]="usuarioForm.nombreCompleto" name="nombreCompleto" maxlength="150" [disabled]="ocupado()" required/></label>
+        <label>Rol<select [(ngModel)]="usuarioForm.rolId" name="rolUsuario" [disabled]="ocupado()||!puede('UsuariosPlataforma','AsignarRol')" required><option [ngValue]="0">Seleccionar rol</option>@for(r of rolesAsignables();track r.id){<option [ngValue]="r.id">{{r.nombre}}</option>}</select></label>
+        @if(!usuarioForm.id||puede('UsuariosPlataforma','RestablecerContrasena')){<label>{{usuarioForm.id?'Nueva contraseña (opcional)':'Contraseña'}}<input type="password" [(ngModel)]="usuarioForm.password" name="passwordGlobal" autocomplete="new-password" minlength="10" maxlength="72" [disabled]="ocupado()" /></label>}
+        <div class="actions"><button mat-flat-button type="submit" [disabled]="ocupado()||requiereRecarga()||!usuarioForm.rolId">Guardar usuario</button><button mat-button type="button" (click)="cancelarUsuario()" [disabled]="ocupado()">Cancelar</button></div>
+      </form>}
+    <div class="records">@for(u of usuarios;track u.id){<article class="record"><div><strong>{{u.nombreCompleto}}</strong><p>{{u.nombreUsuario}} · {{u.rol}} · {{u.activo?'Activo':'Inactivo'}}</p></div>
+      @if(!esMaestro(u)){<div class="actions">
+        @if(puede('UsuariosPlataforma','Editar')){<button mat-button (click)="editarUsuario(u)" [disabled]="ocupado()">Editar</button>}
+        @if(puede('UsuariosPlataforma',u.activo?'Desactivar':'Activar')){<button mat-button (click)="estadoUsuario(u)" [disabled]="ocupado()||requiereRecarga()">{{u.activo?'Desactivar':'Activar'}}</button>}
+        @if(u.activo&&puede('UsuariosPlataforma','AsignarRol')&&puede('ConfiguracionPlataforma','Editar')){<button mat-button (click)="prepararConversion(u)" [disabled]="ocupado()">Convertir a empresa</button>}
+      </div>}</article>} @empty {<p>No hay usuarios globales disponibles.</p>}</div>
+    @if(conversionUsuarioId){<form class="grid-form" (ngSubmit)="convertir()"><h3>Conversión explícita</h3><label>Empresa<select [(ngModel)]="conversionEmpresaId" name="empresaConversion" [disabled]="ocupado()"><option [ngValue]="0">Seleccionar empresa</option>@for(e of empresasActivas();track e.id){<option [ngValue]="e.id">{{e.nombre}}</option>}</select></label><label>Motivo<input [(ngModel)]="conversionMotivo" name="motivoConversion" maxlength="250" required [disabled]="ocupado()"/></label><button mat-flat-button type="submit" [disabled]="ocupado()||requiereRecarga()||!conversionEmpresaId||!conversionMotivo.trim()">Confirmar conversión</button></form>}
+  </section>
+}
+@if(tab==='planes'&&tabDisponible('planes')){
+  <section class="panel"><h2>Empresas y módulos autorizados</h2>
+    <p>Crea primero la empresa desde Configuración global. Después asigna su plan y crea el usuario administrador independiente.</p>
+    <a mat-stroked-button routerLink="/plataforma/configuracion">Gestionar empresas</a>
+    @if(puede('ConfiguracionPlataforma','Crear')||planForm.id){<form class="grid-form" (ngSubmit)="guardarPlan()">
+      <h3>{{planForm.id?'Editar plan':'Crear plan de módulos'}}</h3>
+      <label>Código<input name="codigoPlan" [(ngModel)]="planForm.codigo" maxlength="80" required [disabled]="ocupado()||planForm.id!==0"/></label>
+      <label>Nombre<input name="nombrePlan" [(ngModel)]="planForm.nombre" maxlength="200" required [disabled]="ocupado()"/></label>
+      <p class="hint">Selecciona Usuarios, Roles y Permisos explícitamente para que el administrador empresarial gestione su propio equipo.</p>
+      <div class="checks">@for(m of modulos;track m){<label><input type="checkbox" [checked]="planForm.modulos.includes(m)" (change)="toggleModulo(m,$any($event.target).checked)" [disabled]="ocupado()">{{m}}</label>}</div>
+      <div class="actions"><button mat-flat-button type="submit" [disabled]="ocupado()||requiereRecarga()">Guardar plan</button><button mat-button type="button" (click)="cancelarPlan()" [disabled]="ocupado()">Cancelar</button></div>
+    </form>}
+    <div class="records">@for(p of planes;track p.id){<article class="record"><div><strong>{{p.nombre}}</strong><p>{{p.codigo}} · {{p.modulos.length}} módulos · {{p.activo?'Activo':'Inactivo'}}</p></div>@if(puede('ConfiguracionPlataforma','Editar')){<button mat-button (click)="editarPlan(p)" [disabled]="ocupado()">Editar</button>}</article>} @empty {<p>No hay planes configurados.</p>}</div>
+    @if(puede('ConfiguracionPlataforma','Editar')){<form (ngSubmit)="asignarPlan()" class="grid-form"><h3>Asignar módulos a una empresa</h3><label>Empresa<select name="empresaPlan" [(ngModel)]="empresaPlanId" [disabled]="ocupado()"><option [ngValue]="0">Seleccionar empresa</option>@for(e of empresasActivas();track e.id){<option [ngValue]="e.id">{{e.nombre}}</option>}</select></label><label>Plan<select name="planId" [(ngModel)]="planAsignarId" [disabled]="ocupado()"><option [ngValue]="0">Seleccionar plan</option>@for(p of planes;track p.id){@if(p.activo){<option [ngValue]="p.id">{{p.nombre}}</option>}}</select></label><button mat-flat-button type="submit" [disabled]="ocupado()||requiereRecarga()||!empresaPlanId||!planAsignarId">Asignar plan</button></form>}
+    @if(puede('ConfiguracionPlataforma','Editar')&&puede('UsuariosPlataforma','Crear')&&puede('UsuariosPlataforma','AsignarRol')){<form class="grid-form" (ngSubmit)="crearAdminEmpresa()"><h3>Crear administrador de empresa</h3>
+      <label>Empresa<select name="empresaAdmin" [(ngModel)]="empresaAdminId" [disabled]="ocupado()"><option [ngValue]="0">Seleccionar empresa</option>@for(e of empresasActivas();track e.id){<option [ngValue]="e.id">{{e.nombre}}</option>}</select></label>
+      <label>Usuario<input name="adminUsuario" [(ngModel)]="adminForm.nombreUsuario" maxlength="50" [disabled]="ocupado()" required/></label>
+      <label>Nombre completo<input name="adminNombre" [(ngModel)]="adminForm.nombreCompleto" maxlength="150" [disabled]="ocupado()" required/></label>
+      <label>Contraseña<input name="adminPassword" [(ngModel)]="adminForm.password" type="password" maxlength="72" minlength="10" autocomplete="new-password" [disabled]="ocupado()" required/></label>
+      <button mat-flat-button type="submit" [disabled]="ocupado()||requiereRecarga()||!empresaAdminId">Crear administrador empresarial</button>
+    </form>}
+  </section>
+}
+
+@if(tab==='auditoria'&&tabDisponible('auditoria')){
+  <section class="panel"><h2>Auditoría de plataforma</h2><p>Últimas 100 acciones globales. Se excluyen datos documentales y secretos.</p>
+    @if(puede('AuditoriaPlataforma','Exportar')){<button mat-stroked-button (click)="exportarAuditoria()" [disabled]="ocupado()">Exportar resumen CSV</button>}
+    @for(r of auditoria;track r.id){<article class="record"><div><strong>{{r.modulo}} · {{r.accion}}</strong><p>{{r.fecha}} · {{r.nombreUsuario}} · {{r.resultado}}</p></div></article>} @empty {<p>No hay acciones globales disponibles.</p>}
+  </section>
+}

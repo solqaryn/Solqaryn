@@ -98,7 +98,7 @@ export class AppNavigationMenuComponent {
   readonly gruposVisibles = computed(() => GRUPOS_NAVEGACION.map(grupo => ({
     ...grupo,
     enlaces: grupo.enlaces.filter(enlace => enlace.permisos.some(permiso =>
-      (!permiso.soloAdministrador || this.permisosRuntime.esAdministrador()) &&
+      (!permiso.soloAdministrador || this.permisosRuntime.esAdministrador() || this.permisosRuntime.esRevisionPlataforma?.()===true) &&
       this.permisosRuntime.puede(permiso.modulo, permiso.accion)
     ))
   })).filter(grupo => grupo.enlaces.length > 0));

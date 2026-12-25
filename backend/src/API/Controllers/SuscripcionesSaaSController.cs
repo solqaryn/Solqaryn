@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
@@ -129,4 +130,18 @@ public sealed class SuscripcionesSaaSController : ControllerBase
     [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
     public async Task<IActionResult> AsignarPlanPlataforma(int empresaId,[FromBody] AsignarPlanPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
         => Ok(ApiResponse<SuscripcionSaaSDto>.Ok(await servicio.AsignarPlanAsync(empresaId,dto.PlanId,ct)));
+
+    public sealed record ModuloEmpresaDto(string Clave,string Nombre,bool Habilitado);
+    [HttpGet("modulos")]
+    [RequierePermiso(ModuloSistema.Configuracion,AccionPermiso.Ver,VincularEmpresaRuta=true)]
+    public async Task<IActionResult> ObtenerModulos(int empresaId,[FromServices] AppDbContext db,[FromServices] IUsuarioScopeService scope,CancellationToken ct)
+    {
+        if(TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext)!=empresaId ||
+            await scope.ObtenerActualAsync(empresaId,ct) is null)return Forbid();
+        var habilitados=(await scope.ObtenerModulosHabilitadosEmpresaAsync(empresaId,ct)).ToHashSet();
+        var permisos=await db.Permisos.AsNoTracking().Where(p=>p.Ambito==AmbitoAutorizacion.Empresa&&p.Activo&&!p.Eliminado)
+            .Select(p=>new{p.Modulo,p.Codigo}).ToListAsync(ct);
+        var modulos=permisos.GroupBy(p=>p.Modulo).OrderBy(g=>g.Key).Select(g=>new ModuloEmpresaDto(g.First().Codigo.Split('.')[0],g.Key.ToString(),habilitados.Contains(g.Key))).ToList();
+        return Ok(ApiResponse<List<ModuloEmpresaDto>>.Ok(modulos));
+    }
 }

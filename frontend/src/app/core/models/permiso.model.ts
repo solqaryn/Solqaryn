@@ -31,3 +31,5 @@ export interface CrearPermisoValue {
   modulo: string;
   accion: string;
 }
+
+export interface MatrizPlataforma { globales:PermisoMatrizItem[]; revision:PermisoMatrizItem[]; protegida:boolean; }

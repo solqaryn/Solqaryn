@@ -13,6 +13,7 @@ export interface TenantContextoVerificado {
   rolId: number;
   rolNombre: string;
   esAdministrador: boolean;
+  esRevisionPlataforma?: boolean;
 }
 
 /** A stored preference never grants authority; only the current backend verification does. */
@@ -100,7 +101,7 @@ export class TenantContextService {
     return !!contexto && this.esId(contexto.usuarioId) && this.esId(contexto.empresaId) &&
       contexto.empresaId === empresaSolicitadaId && this.esId(contexto.rolId) &&
       typeof contexto.rolNombre === 'string' && contexto.rolNombre.trim().length > 0 &&
-      typeof contexto.esAdministrador === 'boolean';
+      typeof contexto.esAdministrador === 'boolean' && (contexto.esRevisionPlataforma === true)===(this.auth.esRevisionPlataforma?.()===true);
   }
 
   private guardarPreferencia(empresaId: number | null): void {

@@ -63,11 +63,11 @@ export class PermisosMatrixComponent implements OnInit {
   });
   readonly catalogoCoincidente = computed(() => !this.permisosRuntime.puede('Permisos', 'Ver') ||
     (this.catalogoConfirmado() && this.mismasClaves(
-      this.items(), this.catalogo().filter(p => p.activo))));
+      this.items(), this.catalogo().filter(p => p.activo && this.permisosRuntime.puede(p.modulo,p.accion)))));
   readonly permiteGuardar = computed(() => {
     const rol = this.rolSeleccionado();
     return this.contextoAutorizado() && this.permisosRuntime.puede('Roles', 'Ver') &&
-      rol?.activo === true && !rol.esSistema && !rol.esAdministrador &&
+      rol?.activo === true && !rol.esSistema &&
       !this.loadingRoles() && !this.loadingMatriz() && !this.errorMatriz() &&
       this.items().length > 0 && this.catalogoCoincidente() && !this.saving();
   });
@@ -274,7 +274,7 @@ export class PermisosMatrixComponent implements OnInit {
         if (!actual()) return;
         if (res?.success !== true || !Array.isArray(res.data) || !res.data.every(rolValido) ||
             new Set(res.data.map(r => r.id)).size !== res.data.length) { fallo(); return; }
-        const seleccionables = res.data.filter(r => !r.esAdministrador);
+        const seleccionables = res.data.filter(r => !(r.esAdministrador && r.esSistema));
         this.roles.set(seleccionables);
         this.loadingRoles.set(false);
         if (seleccionables.length) this.seleccionarRol(seleccionables[0].id);
@@ -372,7 +372,7 @@ export class PermisosMatrixComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Guardar permisos'
     }).catch(() => false);
-    if (!confirmado || !actual() || !rol.activo || rol.esSistema || rol.esAdministrador ||
+    if (!confirmado || !actual() || !rol.activo || rol.esSistema ||
         !this.catalogoCoincidente() || !this.matrizValida(this.items(),rol) ||
         !this.mismaMatriz(enviada,this.items())) {
       if (token === this.secMatriz) this.saving.set(false);

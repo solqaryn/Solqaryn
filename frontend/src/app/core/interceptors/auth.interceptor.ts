@@ -19,7 +19,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const empresaSolicitadaRaw = localStorage.getItem(EMPRESA_SOLICITADA_KEY);
   const empresaSolicitadaId = Number(empresaSolicitadaRaw);
-  const tenantSolicitado = Number.isSafeInteger(empresaSolicitadaId) &&
+  const entrada=authService.empresaEntradaId?.();
+  const tenantSolicitado = entrada!=null?String(entrada):Number.isSafeInteger(empresaSolicitadaId) &&
     empresaSolicitadaId > 0 && empresaSolicitadaId <= 2147483647 ? String(empresaSolicitadaId) : null;
 
   // The header is only a requested tenant; the backend verifies membership/RBAC.

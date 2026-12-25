@@ -1,3 +1,4 @@
+import { Router } from '@angular/router';
 import { Component, OnDestroy, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy, WritableSignal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
@@ -40,6 +41,7 @@ const MAX_FOTO_BYTES = 5 * 1024 * 1024;
 })
 export class PerfilComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
+  private readonly router=inject(Router,{optional:true});
   private readonly destroyRef = inject(DestroyRef);
   private carga = 0;
   private inicializado = false;
@@ -77,7 +79,7 @@ export class PerfilComponent implements OnInit, OnDestroy {
 
   readonly formPassword = this.fb.group({
     passwordActual: ['', Validators.required],
-    passwordNueva: ['', [Validators.required, Validators.pattern(PASSWORD_SEGURA)]],
+    passwordNueva: ['', [Validators.required, Validators.pattern(PASSWORD_SEGURA),control=>typeof control.value==='string'&&new TextEncoder().encode(control.value).length>72?{longitudBytes:true}:null]],
     passwordConfirmacion: ['', Validators.required]
   }, { validators: passwordsIguales });
 
@@ -354,7 +356,8 @@ export class PerfilComponent implements OnInit, OnDestroy {
           return;
         }
         this.successPassword.set('Contraseña actualizada correctamente.');
-        this.snackBar.open('Contraseña actualizada.', 'Cerrar', {duration: 4000});
+        this.snackBar.open('Contraseña actualizada. Inicia sesión de nuevo.', 'Cerrar', {duration: 4000});
+        this.formPassword.reset();this.auth.logout?.();void this.router?.navigate(['/login']);
       },
       error: err => {
         if (!this.vigente(generacion)) return;

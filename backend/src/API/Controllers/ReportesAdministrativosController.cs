@@ -31,7 +31,7 @@ public class ReportesAdministrativosController : ControllerBase
     {
         var empresaId = TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext);
         var scope = await _scopeService.ObtenerActualAsync(empresaId, cancellationToken);
-        return scope is not null && scope.EmpresaId == empresaId && scope.EsAdministrador;
+        return scope is not null && scope.EmpresaId == empresaId && (scope.EsAdministrador || scope.EsRevisionPlataforma);
     }
 
     [HttpGet("resumen")]
