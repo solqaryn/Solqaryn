@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { describirMetodoCosteo, presentarMotivoCosteo } from './costeo-presentacion';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -262,6 +263,7 @@ export class CosteoInventarioComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private carga: Subscription | null = null;
   private consultaHistorial: Subscription | null = null;
+  private readonly alertas=inject(AppAlertService);
   readonly motivoVisible = presentarMotivoCosteo;
   readonly descripcionMetodo = describirMetodoCosteo;
   vigente: PoliticaCosteoInventario | null = null;
@@ -338,7 +340,7 @@ export class CosteoInventarioComponent implements OnInit {
       });
   }
 
-  cambiarPolitica(): void {
+  async cambiarPolitica(): Promise<void> {
     if (!this.puedeEditar || this.saving || !this.politicaCargada || this.loading) return;
     this.changeError = '';
     this.changeSuccess = '';
@@ -351,8 +353,14 @@ export class CosteoInventarioComponent implements OnInit {
     const anterior = this.vigente;
     const empresa = this.tenant.contextoVerificado()?.empresaId;
     if (empresa == null) return;
-    this.cancelarHistorial();
+    const identidad=this.tenant.contextoVerificado(),metodos=this.metodos,formulario=this.motivo;
     this.saving = true;
+    let aceptada=false;
+    try{aceptada=await this.alertas.confirmar({titulo:'Confirmar política de costeo',mensaje:'Se cerrará la política vigente y se registrará la nueva. Los movimientos históricos se conservarán.',tipo:'advertencia',confirmarTexto:'Aplicar política',cancelarTexto:'Volver'})===true;}
+    catch{aceptada=false;}
+    if(this.destroyRef.destroyed)return;
+    if(!aceptada||!this.puedeEditar||!identidad||this.tenant.contextoVerificado()!==identidad||this.vigente!==anterior||this.metodos!==metodos||this.metodoSeleccionado!==metodo||this.motivo!==formulario||!this.politicaCargada||this.loading){this.saving=false;return;}
+    this.cancelarHistorial();
     this.service.cambiarPolitica({ metodo, motivo }).pipe(
       defaultIfEmpty(null),
       switchMap(respuesta => {

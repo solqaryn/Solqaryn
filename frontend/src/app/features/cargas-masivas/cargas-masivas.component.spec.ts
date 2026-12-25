@@ -124,21 +124,31 @@ describe('Cargas masivas: contexto y confirmación',()=>{
     c.detalle.set(detalle());api.getProgreso.mockReturnValueOnce(of(ok({...progress(7),etapas:[null]})));
     c.cargarProgreso(7);expect(c.progreso()).toBeNull();expect(c.detalle()?.id).toBe(7);
   });
-  it('no publica respuestas de validación después de cambiar empresa',()=>{
+  it('no publica respuestas de validación después de cambiar empresa',async()=>{
     const late=new Subject<ReturnType<typeof ok<CargaMasivaDetalle>>>();
-    api.validar.mockReturnValueOnce(late);c.archivo.set(new File(['Nombre\\nQA'],'qa.csv'));c.validar();
+    api.validar.mockReturnValueOnce(late);c.archivo.set(new File(['Nombre\\nQA'],'qa.csv'));await c.validar();
     tenant.set(ctx(2));late.next(ok(detalle()));TestBed.tick();
     expect(c.detalle()).toBeNull();expect(c.archivo()).toBeNull();expect(c.validando()).toBe(false);
   });
-  it('rechaza una fila de vista previa incompatible',()=>{
+  it('rechaza una fila de vista previa incompatible',async()=>{
     c.archivo.set(new File(['Nombre\\nQA'],'qa.csv'));
-    api.validar.mockReturnValueOnce(of(ok({...detalle(),filas:[null]})));c.validar();
+    api.validar.mockReturnValueOnce(of(ok({...detalle(),filas:[null]})));await c.validar();
     expect(c.detalle()).toBeNull();expect(c.error()).toBeTruthy();expect(c.validando()).toBe(false);
   });
   it('no consulta ni muta con autorización revocada',async()=>{
     grants.set(['Ver']);TestBed.tick();c.detalle.set(detalle());c.archivo.set(new File(['QA'],'qa.csv'));
-    c.validar();await c.confirmar();c.descargarPlantilla('csv');c.descargarErrores('csv');c.verCarga(detalle());
+    await c.validar();await c.confirmar();c.descargarPlantilla('csv');c.descargarErrores('csv');c.verCarga(detalle());
     expect(api.validar).not.toHaveBeenCalled();expect(api.confirmar).not.toHaveBeenCalled();
     expect(api.descargarPlantilla).not.toHaveBeenCalled();expect(api.descargarErrores).not.toHaveBeenCalled();expect(api.getById).not.toHaveBeenCalled();
+  });
+  it('rechaza la validación sin expediente y no acepta otro archivo ni empresa',async()=>{
+    const file=new File(['Nombre,Activo\nQA,Si'],'qa.csv');
+    c.archivo.set(file);alerts.confirmar.mockResolvedValueOnce(false);await c.validar();
+    expect(api.validar).not.toHaveBeenCalled();expect(c.validando()).toBe(false);
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));let pending=c.validar();
+    c.archivo.set(new File(['otro'],'otro.csv'));aceptar(true);await pending;expect(api.validar).not.toHaveBeenCalled();
+    c.archivo.set(file);alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));pending=c.validar();
+    tenant.set(ctx(2));aceptar(true);await pending;expect(api.validar).not.toHaveBeenCalled();
   });
 });

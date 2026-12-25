@@ -96,6 +96,7 @@ test.describe('Costeo de inventario - política empresarial', () => {
     await page.getByRole('option', { name: 'FIFO', exact: true }).click();
     await cambio.locator('textarea[name="motivo"]').fill('Cambio aprobado por cierre contable');
     await cambio.getByRole('button', { name: 'Aplicar política' }).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Aplicar política',exact:true}).click();
 
     await expect.poll(() => payload).toEqual({ metodo: 2, motivo: 'Cambio aprobado por cierre contable' });
     await expect(page.getByText('Política actualizada y vigencia verificada.')).toBeVisible();

@@ -79,14 +79,14 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     }
   });
 
-  it('mantiene estado confirmado ante rechazo y bloquea cambios simultáneos', () => {
+  it('mantiene estado confirmado ante rechazo y bloquea cambios simultáneos', async () => {
     const response = new Subject<{ success: boolean; data: CentroCosto; message: string; errors: string[] }>();
     service.cambiarEstado.mockReturnValue(response);
     const component = createComponent();
     component.puedeDesactivar.set(true);
     component.items.set([item]);
-    component.cambiarEstado(item);
-    component.cambiarEstado(item);
+    await component.cambiarEstado(item);
+    await component.cambiarEstado(item);
     expect(service.cambiarEstado).toHaveBeenCalledTimes(1);
     response.next({ success: false, data: item, message: 'Estado rechazado.', errors: [] });
     response.complete();
@@ -143,7 +143,7 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     await component.guardar();
     expect(component.saving()).toBe(true);
     await component.cancelar();
-    component.cambiarEstado(item);
+    await component.cambiarEstado(item);
     await component.eliminar(item);
     expect(component.mostrandoFormulario()).toBe(true);
     expect(service.cambiarEstado).not.toHaveBeenCalled();
@@ -192,5 +192,11 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     expect(c.form.controls.nombre.value).toBe('Centro QA');expect(c.mostrandoFormulario()).toBe(true);
     await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);
     expect(service.update).not.toHaveBeenCalled();
+  });
+  it('no cambia estado al rechazar ni cuando cambia el contexto en el modal',async()=>{
+    const c=createComponent();c.puedeDesactivar.set(true);
+    c.items.set([item]);alerts.confirmar.mockResolvedValueOnce(false);await c.cambiarEstado(item);expect(service.cambiarEstado).not.toHaveBeenCalled();
+    alerts.confirmar.mockImplementationOnce(async()=>{contexto.set({...inicial,empresaId:2});return true;});
+    await c.cambiarEstado(item);expect(service.cambiarEstado).not.toHaveBeenCalled();
   });
 });

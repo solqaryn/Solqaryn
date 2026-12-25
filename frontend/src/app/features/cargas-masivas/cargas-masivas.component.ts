@@ -221,14 +221,23 @@ export class CargasMasivasComponent {
     this.archivo.set(file);
   }
 
-  validar(): void {
+  async validar(): Promise<void> {
     const file = this.archivo();
     const contexto = this.tenant.contextoVerificado();
     if (!contexto || !file || this.ocupado() || !this.configuracion() || !this.tipoActual || !this.permitido('Importar')) return;
     const generacion = this.generacion;
     const tipo = this.tipoSeleccionado;
+    const configuracion=this.configuracion(),detalle=this.detalle();
+    this.validando.set(true);
+    const aceptar=await this.alerts.confirmar({
+      titulo:'Confirmar validación de archivo',mensaje:'Se cargará el archivo seleccionado y se registrará un expediente de validación.',
+      detalle:'La validación no confirma las filas ni modifica el inventario comercial.',
+      tipo:'advertencia',confirmarTexto:'Validar archivo',cancelarTexto:'Volver'
+    }).catch(()=>false);
+    if(!this.vigente(contexto,generacion,'Importar'))return;
+    if(aceptar!==true||this.archivo()!==file||this.tipoSeleccionado!==tipo||this.configuracion()!==configuracion||this.detalle()!==detalle){this.validando.set(false);return;}
     ++this.progresoRequest; this.detalle.set(null); this.progreso.set(null); this.limpiarReconciliacion();
-    this.validando.set(true); this.error.set(null); this.mensaje.set(null);
+    this.error.set(null); this.mensaje.set(null);
     this.service.validar(tipo, file).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         if (!this.vigente(contexto,generacion,'Importar')) return;

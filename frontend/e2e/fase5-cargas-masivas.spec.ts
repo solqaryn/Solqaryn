@@ -308,6 +308,7 @@ test.describe('Fase 5 — cargas masivas controladas', () => {
       buffer: Buffer.from(csv, 'utf8')
     });
     await page.getByRole('button', { name: /Validar y generar vista previa/ }).click();
+    await page.locator('app-alert-dialog').getByRole('button',{name:'Validar archivo',exact:true}).click();
     await expect(page.getByRole('heading', { name: /Vista previa de la carga/ })).toBeVisible();
     await expect(page.getByText('La carga está lista para confirmarse.')).toBeVisible();
   });

@@ -228,12 +228,19 @@ export class CentrosCostoComponent implements OnInit, OnDestroy {
         this.form.invalid || datos !== JSON.stringify(this.form.getRawValue())) { this.saving.set(false); return; }
     this.form.disable({ emitEvent: false }); const request = id ? this.service.update(id, { ...base, activo: Boolean(raw.activo) }) : this.service.create(base); this.errorFormulario.set(''); this.escritura = request.pipe(finalize(() => { this.form.enable({ emitEvent: false }); this.saving.set(false); })).subscribe({ next: response => { this.saving.set(false); if (!this.contextoVigente() || !this.permisosRuntime.puede('Finanzas', id ? 'Editar' : 'Crear')) return; if (response?.success !== true || !response.data || !Number.isSafeInteger(response.data.id) || response.data.id <= 0 || (id !== null && response.data.id !== id) || response.data.codigo !== base.codigo || response.data.nombre !== base.nombre || response.data.tipo !== base.tipo || (response.data.sucursalId ?? null) !== base.sucursalId || response.data.activo !== (id === null ? true : Boolean(raw.activo))) { this.errorFormulario.set(response?.message || 'No se pudo verificar el guardado del centro de costo.'); return; } this.cerrarFormulario(); this.snack.open('Centro de costo guardado.', 'Cerrar', { duration: 3000 }); this.cargar(); }, error: () => { this.saving.set(false); this.errorFormulario.set('No se pudo guardar el centro de costo.'); } }); }
   puedeCambiarEstado(item: CentroCosto): boolean { return item.activo ? this.puedeDesactivar() : this.puedeActivar(); }
-  cambiarEstado(item: CentroCosto, event?: MatSlideToggleChange): void {
+  async cambiarEstado(item: CentroCosto, event?: MatSlideToggleChange): Promise<void> {
     // El estado visual representa el último dato confirmado por la API.
     if (event) event.source.checked = item.activo;
     if (!this.contextoVigente() || this.saving() || !this.puedeCambiarEstado(item) || !this.permisosRuntime.puede('Finanzas', item.activo ? 'Desactivar' : 'Activar') || this.accionEnCurso() !== null || !this.items().some(row => row.id === item.id && row.activo === item.activo)) return;
+    const accion=item.activo?'Desactivar':'Activar',nuevo=!item.activo;
     this.accionEnCurso.set(item.id);
-    this.escritura = this.service.cambiarEstado(item.id, !item.activo)
+    let aceptado=false;
+    try{aceptado=await this.alerts.confirmar({titulo:accion+' centro de costo',mensaje:'¿'+accion+' el centro de costo seleccionado?',tipo:'advertencia',confirmarTexto:accion,cancelarTexto:'Volver'})===true;}
+    catch{aceptado=false;}
+    if(!aceptado||!this.contextoVigente()||this.saving()||this.accionEnCurso()!==item.id||!this.puedeCambiarEstado(item)||!this.permisosRuntime.puede('Finanzas',accion)||!this.items().includes(item)||item.activo===nuevo){
+      if(this.accionEnCurso()===item.id)this.accionEnCurso.set(null);return;
+    }
+    this.escritura = this.service.cambiarEstado(item.id, nuevo)
       .pipe(finalize(() => this.accionEnCurso.set(null)))
       .subscribe({
         next: response => {
