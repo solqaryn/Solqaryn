@@ -9,6 +9,7 @@ import { StorefrontDirectorioPublicoComponent } from './app/features/storefront/
 import { StorefrontJourneyComponent } from './app/features/storefront/storefront-journey.public-qa.component';
 import { StorefrontVerifiedScope } from './app/features/storefront/storefront-verified-scope';
 import { storefrontPublicTransport } from './app/features/storefront/storefront-transport.public-qa';
+import { actualizarFaviconIdentidad } from './app/core/ui/identity-favicon';
 import { STOREFRONT_CONFIG } from './app/features/storefront/storefront.config';
 
 registerLocaleData(localeEsHn, 'es-HN');
@@ -51,7 +52,7 @@ class ScopedReuse extends BaseRouteReuseStrategy {
  }
 }
 @Component({selector:'app-root',standalone:true,imports:[RouterOutlet],template:'<router-outlet />'})
-class PublicQaRoot {}
+class PublicQaRoot { constructor(){ actualizarFaviconIdentidad(document); } }
 @Component({standalone:true,template:'<main><h1>Dirección no disponible</h1></main>'})
 class NotFound {constructor(){ document.title='Dirección no disponible'; }}
 bootstrapApplication(PublicQaRoot, {

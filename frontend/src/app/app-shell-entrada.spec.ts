@@ -70,3 +70,32 @@ describe('Identidad pública diferida del shell',()=>{
     expect(f.tema.aplicar).not.toHaveBeenCalled();expect(f.seo.aplicarRuta).not.toHaveBeenCalled();
   });
 });
+
+describe('favicon administrativo en el ámbito confirmado', () => {
+  it('muestra plataforma o empresa, pero nunca una identidad anterior o sin confirmar', () => {
+    const shell = Object.create(AppComponent.prototype) as AppComponent;
+    let autenticado = false, plataforma = false, cambio = false, empresa: number | null = null;
+    let confirmado: number | null | undefined = null, logo = 'https://img.example.com/plataforma.png';
+    Object.assign(shell, {
+      auth: { isAuthenticated: () => autenticado, sesionPlataforma: () => plataforma, cambioAmbitoEnCurso: () => cambio },
+      tenantContext: { empresaIdVerificada: () => empresa },
+      identidad: { identidadVigente: (id: number | null) => id === confirmado, logoUrl: () => logo }
+    });
+    const favicon = (ruta:string) => (shell as unknown as {logoFaviconAdministrativo(ruta:string):string|null}).logoFaviconAdministrativo(ruta);
+    expect(favicon('/login')).toBe(logo);
+    expect(favicon('/login?acceso=empresa')).toBeNull();
+    autenticado = true;
+    empresa = 9;
+    expect(favicon('/dashboard')).toBeNull();
+    confirmado = 9; logo = 'https://img.example.com/empresa-9.png';
+    expect(favicon('/dashboard')).toBe(logo);
+    empresa = 12;
+    expect(favicon('/dashboard')).toBeNull();
+    confirmado = 12; logo = 'https://img.example.com/empresa-12.png';
+    expect(favicon('/dashboard')).toBe(logo);
+    cambio = true; plataforma = true; confirmado = null;
+    expect(favicon('/plataforma')).toBeNull();
+    cambio = false; logo = 'https://img.example.com/plataforma-nuevo.png';
+    expect(favicon('/plataforma')).toBe(logo);
+  });
+});

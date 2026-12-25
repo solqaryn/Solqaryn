@@ -1,6 +1,7 @@
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
+import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 
@@ -166,6 +167,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private readonly empresaService = inject(EmpresaConfiguracionService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly tema = inject(ThemeApplierService);
+  private readonly identidadShell = inject(EmpresaIdentidadService);
   readonly camposTema = CAMPOS_TEMA;
   private readonly destroyRef = inject(DestroyRef);
 
@@ -331,6 +333,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     this.plantillas.set(config.plantillasCorreo);
     this.correoConfigurado.set(config.correoConfigurado);
     this.logoUrl.set(config.logoUrl ?? null);
+    if (preservar === 'logo') this.identidadShell.refrescarLogoEmpresa(contexto.empresaId, config.logoUrl);
     this.form.reset({
       nombre: config.nombre,
       razonSocial: config.razonSocial ?? '',

@@ -124,6 +124,14 @@ export class EmpresaIdentidadService {
     this.estado.set('listo');
   }
 
+  refrescarLogoEmpresa(empresaId: number, logoUrl: string | null | undefined): void {
+    if (this.empresaId !== empresaId || !this.identidadVigente(empresaId)) return;
+    ++this.generacion;
+    this._config.update(config => ({ ...config, logoUrl: logoUrl ?? undefined }));
+    this.cargada = true;
+    this.estado.set('listo');
+  }
+
   private normalizarDescripcion(value?: string | null): string {
     const texto = value?.trim();
     if (!texto || texto === 'Gestión de Inventario' || texto === 'Gestion de Inventario') {

@@ -43,8 +43,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 }
 .header-main { min-height: 118px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding-block: 12px; }
 .brand { min-width: 0; display: flex; align-items: center; gap: 11px; }
-.brand img { width: 42px; height: 42px; flex: 0 0 42px; object-fit: contain; }
-.brand-mark { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: var(--radius); background: var(--color-button); color: var(--color-on-primary); font-weight: 800; }
+.brand img { width: 42px; height: 42px; flex: 0 0 42px; box-sizing: border-box; border-radius: 50%; overflow: hidden; object-fit: contain; }
+.brand-mark { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--color-button); color: var(--color-on-primary); font-weight: 800; }
 .brand-copy { min-width: 0; }
 .brand strong, .brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand strong { max-width: 130px; color: var(--color-heading); font-size: .96rem; letter-spacing: -.03em; }

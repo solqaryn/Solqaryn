@@ -23,6 +23,7 @@ import {StorefrontNavigationPaths} from './storefront.paths';
 import {StorefrontVerifiedScope} from './storefront-verified-scope';
 import {StorefrontSeoService} from './storefront-seo.service';
 import {TiendaBootstrapPublico} from './storefront.models';
+import {actualizarFaviconIdentidad} from '../../core/ui/identity-favicon';
 
 interface Publication {slug:string;ambito:string;basePath:string;principal:string;portada:TiendaBootstrapPublico;}
 @Component({
@@ -78,12 +79,14 @@ export class StorefrontJourneyComponent {
    this.theme.aplicarTemaPlataforma();
    this.doc.title='Cargando…';
    this.seo.limpiarEntradaPublica();
-   this.destroy.onDestroy(()=>{this.scope.clear();this.seo.limpiarEntradaPublica();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
+   actualizarFaviconIdentidad(this.doc);
+   this.destroy.onDestroy(()=>{this.scope.clear();actualizarFaviconIdentidad(this.doc);this.seo.limpiarEntradaPublica();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
    this.resolver();
  }
  resolver(reintento=false): void {
    if(this.estado()==='lista')return;
    this.scope.clear();
+   actualizarFaviconIdentidad(this.doc);
    this.estado.set('cargando');
    this.doc.title='Cargando…';
    const ruta=this.doc.location.pathname;
@@ -99,6 +102,7 @@ export class StorefrontJourneyComponent {
         this.theme.aplicar(publicacion.portada.tema);
         this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';
         this.seo.aplicarEntradaPublica(ruta);
+        actualizarFaviconIdentidad(this.doc,publicacion.portada.identidad.logoUrl);
         this.estado.set('lista');
         if (reintento) afterNextRender(() => {
           if (this.doc.activeElement === this.doc.body) {
@@ -106,7 +110,7 @@ export class StorefrontJourneyComponent {
               this.doc.querySelector<HTMLElement>('.skip-link'))?.focus();
           }
         }, {injector:this.injector});
-      }catch{this.scope.clear();this.doc.title='Dirección no disponible';this.estado.set('error');}
+      }catch{this.scope.clear();actualizarFaviconIdentidad(this.doc);this.doc.title='Dirección no disponible';this.estado.set('error');}
    });
  }
 }

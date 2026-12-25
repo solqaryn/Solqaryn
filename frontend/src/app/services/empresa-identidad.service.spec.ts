@@ -64,3 +64,24 @@ describe('Identidad exclusiva de empresa y plataforma', () => {
     expect(service.estadoCargaIdentidad()).toBe('error');
   });
 });
+
+describe('actualización de logo en el contexto empresarial confirmado', () => {
+  it('acepta cambios y retirada sólo en el ámbito vigente, sin cruzarlos a plataforma', async () => {
+    const api = {
+      getIdentidadTenant: vi.fn((empresaId: number) => of({ success: true, data: { empresaId, nombre: 'QA', logoUrl: 'https://img.example.com/anterior.png' } })),
+      getPublica: vi.fn(() => of({ success: true, data: { nombreVisibleSistema: 'QA', logoUrl: 'https://img.example.com/global.png' } }))
+    };
+    const service = new EmpresaIdentidadService(api as unknown as EmpresaConfiguracionService);
+    await firstValueFrom(service.cargar(false, 9));
+    service.refrescarLogoEmpresa(12, 'https://img.example.com/ajeno.png');
+    expect(service.logoUrl()).toContain('anterior');
+    service.refrescarLogoEmpresa(9, 'https://img.example.com/nuevo.png');
+    expect(service.logoUrl()).toContain('nuevo');
+    service.refrescarLogoEmpresa(9, null);
+    expect(service.logoUrl()).toBe('');
+    service.usarPlataforma();
+    await firstValueFrom(service.cargar());
+    service.refrescarLogoEmpresa(9, 'https://img.example.com/ajeno.png');
+    expect(service.logoUrl()).toContain('global');
+  });
+});

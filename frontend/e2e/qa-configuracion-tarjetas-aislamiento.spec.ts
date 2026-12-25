@@ -6,7 +6,8 @@ const ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
 const colores=Object.fromEntries(CAMPOS_TEMA.map(c=>[c.clave,'#0369a1']));
 const automatizacion={diasBorradorVentaAlerta:2,diasBorradorCompraAlerta:7,diasCargaPendienteAlerta:1,
  diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true,versionReglas:'M12.1',revision:'a1'};
-const publica={nombreVisibleSistema:'SOLQARYN QA',nombreComercial:'SOLQARYN QA',logoUrl:null,copyright:'SOLQARYN QA'};
+const logoGlobal='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNktuthIAUwkaR6VMOohiGlAQCl2wDtQlvIkAAAAABJRU5ErkJggg==',logoTenant='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNcnaDIQApgIkn1qIZRDUNKAwDJLwFMjNO2qgAAAABJRU5ErkJggg==',logoNuevo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGPUnZ3EQApgIkn1qIZRDUNKAwDCVAFKsBmZBAAAAABJRU5ErkJggg==';
+const publica={nombreVisibleSistema:'SOLQARYN QA',nombreComercial:'SOLQARYN QA',logoUrl:logoGlobal,copyright:'SOLQARYN QA'};
 async function iniciar(page:Page,esPlataforma:boolean){
  await page.addInitScript(global=>{
   const claims=global?{id:1,sesionPlataforma:'true'}:{id:1,empresaEntrada:9};
@@ -36,7 +37,7 @@ async function geometria(page:Page,card:Locator){
 }
 test('QA configuración plataforma: tarjetas independientes, cinco redes y una sola gestión de empresas',async({page})=>{
  await iniciar(page,true);
- let global={id:1,revision:'g1',nombreComercial:'SOLQARYN QA',razonSocial:'Plataforma QA',eslogan:'',
+ let global={id:1,revision:'g1',logoUrl:logoGlobal,nombreComercial:'SOLQARYN QA',razonSocial:'Plataforma QA',eslogan:'',
  nombreVisibleSistema:'SOLQARYN QA',descripcionSistema:'QA',mensajeLogin:'QA',copyright:'QA',mostrarCopyright:true,
  usarAnioAutomaticoCopyright:true,encabezadoActivo:true,piePaginaActivo:true,moneda:'HNL',zonaHoraria:'America/Tegucigalpa',
  formatoFecha:'dd/MM/yyyy',facebook:'https://www.facebook.com/qa-global',instagram:'https://www.instagram.com/qa-global',
@@ -48,6 +49,7 @@ test('QA configuración plataforma: tarjetas independientes, cinco redes y una s
   if(path==='/auth/plataforma/capacidades')return route.fulfill({json:ok(['ConfiguracionPlataforma:Ver','ConfiguracionPlataforma:Editar','EmpresasPlataforma:Ver'])});
   if(path==='/empresa-configuracion/plataforma/capacidades')return route.fulfill({json:ok({ver:true,editar:true,crear:false,activar:false,desactivar:false})});
   if(path==='/empresa-configuracion/publica')return route.fulfill({json:ok(publica)});
+  if(path==='/empresa-configuracion/logo'&&method==='POST'){global={...global,logoUrl:logoNuevo,revision:'g3'};return route.fulfill({json:ok(global)});}
   if(path==='/empresa-configuracion'&&method==='GET')return route.fulfill({json:ok(global)});
   if(path==='/empresa-configuracion'&&method==='PUT'){
    const b=req.postDataJSON();writes.push(b);
@@ -62,6 +64,7 @@ test('QA configuración plataforma: tarjetas independientes, cinco redes y una s
  await page.goto('/plataforma/configuracion');
  const root=page.locator('app-configuracion');
  await expect(root.getByLabel('Nombre comercial',{exact:true})).toHaveValue(global.nombreComercial);
+ await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoGlobal);
  for(const campo of ['Facebook','Instagram','WhatsApp','TikTok','Sitio web'])await expect(root.getByLabel(campo,{exact:true})).toBeVisible();
  await expect(root.getByText('Empresas registradas',{exact:true})).toHaveCount(0);
  await expect(root.locator('app-empresa-configuracion-tenant-card')).toHaveCount(0);
@@ -75,13 +78,17 @@ test('QA configuración plataforma: tarjetas independientes, cinco redes y una s
  await expect(root.getByLabel('TikTok',{exact:true})).toHaveValue('https://www.tiktok.com/@borrador-global');
  await root.getByRole('button',{name:'Cancelar cambios de redes',exact:true}).click();await aceptar(page);
  await expect(root.getByLabel('TikTok',{exact:true})).toHaveValue('https://www.tiktok.com/@qa-global');
+ await root.locator('input#logo-file').setInputFiles({name:'qa.png',mimeType:'image/png',buffer:Buffer.from(logoNuevo.split(',')[1],'base64')});
+ await root.getByRole('button',{name:'Guardar logo',exact:true}).click();await aceptar(page);
+ await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoNuevo);
+ await expect(page.getByRole('dialog').last()).toBeVisible();await aceptar(page);
  expect(writes).toHaveLength(1);expect(tenantReads).toBe(0);
 });
 test('QA configuración empresarial: datos propios, publicación sólo lectura y respaldo semanal',async({page})=>{
  await iniciar(page,false);
  let identidad={facebook:'https://www.facebook.com/qa-empresa',instagram:'https://www.instagram.com/qa-empresa',
  whatsApp:'+50498888888',tikTok:'https://www.tiktok.com/@qa-empresa',sitioWeb:'https://qa-empresa.example/',tema:colores};
- let empresa={empresaId:9,version:3,nombre:'Empresa QA',razonSocial:'Empresa QA',correoContacto:'qa@empresa.example',rtn:'',direccion:'',
+ let empresa={empresaId:9,version:3,logoUrl:logoTenant,nombre:'Empresa QA',razonSocial:'Empresa QA',correoContacto:'qa@empresa.example',rtn:'',direccion:'',
  moneda:'HNL',zonaHoraria:'America/Tegucigalpa',impuestosJson:'{}',emisionJson:'{}',correoConfigurado:false,plantillasCorreo:[],identidadVisual:identidad};
  const publicacion={slug:'empresa-qa',publicada:false,slugAutorizado:true,slugHabilitado:false,slugPrivadoHabilitado:true,
  subdominioAutorizado:true,subdominioHabilitado:false,subdominioPrivadoHabilitado:false,dominioPropioAutorizado:true,
@@ -91,11 +98,12 @@ test('QA configuración empresarial: datos propios, publicación sólo lectura y
  await page.route(u=>u.origin===api,async route=>{
   const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
   if(path==='/tenant-context/9')return route.fulfill({json:ok({usuarioId:1,empresaId:9,rolId:1,rolNombre:'Administrador',esAdministrador:true,esRevisionPlataforma:false})});
-  if(path==='/tenant-context/9/identidad')return route.fulfill({json:ok({empresaId:9,nombre:'Empresa QA',logoUrl:null})});
+  if(path==='/tenant-context/9/identidad')return route.fulfill({json:ok({empresaId:9,nombre:'Empresa QA',logoUrl:empresa.logoUrl})});
   if(path==='/tenant-context/9/tema')return route.fulfill({json:ok(colores)});
   if(path==='/permisos/mis-permisos/empresa/9')return route.fulfill({json:ok({rol:'Administrador',esAdministrador:true,permisos:['Configuracion:Ver','Configuracion:Editar','Configuracion:VerRespaldos','Configuracion:GestionarRespaldos','Configuracion:DescargarRespaldo']})});
   if(path==='/empresa-configuracion/publica')return route.fulfill({json:ok(publica)});
   if(['/empresa-configuracion','/empresa-configuracion/plataforma/capacidades','/tema-visual','/automatizaciones/configuracion'].includes(path)){globalReads++;return route.fulfill({status:403,json:{success:false,message:'Ámbito no permitido'}});}
+  if(path==='/empresa-configuracion/tenant/9/logo'&&method==='POST'){empresa={...empresa,logoUrl:logoNuevo,version:5};return route.fulfill({json:ok(empresa)});}
   if(path==='/empresa-configuracion/tenant/9'&&method==='GET')return route.fulfill({json:ok(empresa)});
   if(path==='/empresa-configuracion/tenant/9'&&method==='PUT'){
    const b=req.postDataJSON();writes.push(b);expect(b.seccion).toBe('redes');expect(b.version).toBe(3);expect(b.nombre).toBe('Empresa QA');
@@ -108,6 +116,7 @@ test('QA configuración empresarial: datos propios, publicación sólo lectura y
  await page.goto('/configuracion');
  const root=page.locator('app-empresa-configuracion-tenant-card');
  await expect(root.getByLabel('Nombre',{exact:true})).toHaveValue('Empresa QA');
+ await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoTenant);
  await expect(page.getByText('Identidad global de la plataforma',{exact:true})).toHaveCount(0);
  for(const campo of ['Facebook','Instagram','WhatsApp de la empresa','TikTok','Sitio web'])await expect(root.getByLabel(campo,{exact:true})).toBeVisible();
  await geometria(page,root.locator('.tenant-settings-section').first());
@@ -125,5 +134,8 @@ test('QA configuración empresarial: datos propios, publicación sólo lectura y
  await expect(root.getByLabel('Sitio web',{exact:true})).toHaveValue('https://qa-empresa-nueva.example/');
  await root.getByRole('button',{name:'Cancelar cambios de datos',exact:true}).click();await aceptar(page);
  await expect(root.getByLabel('Nombre',{exact:true})).toHaveValue('Empresa QA');
+ await root.locator('input[type=file]').setInputFiles({name:'qa.png',mimeType:'image/png',buffer:Buffer.from(logoNuevo.split(',')[1],'base64')});await aceptar(page);
+ await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoNuevo);
+ await expect(page.getByRole('dialog').last()).toBeVisible();await aceptar(page);
  expect(writes).toHaveLength(1);expect(publicacionWrites).toBe(0);expect(globalReads).toBe(0);
 });

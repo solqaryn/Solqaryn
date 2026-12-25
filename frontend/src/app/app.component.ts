@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, Injector, Optional } from '@angular/core';
+import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, Injector, Optional, effect, signal } from '@angular/core';
 import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
@@ -12,6 +12,7 @@ import { rutaSinParametros } from './shared/navigation/app-navigation-menu.confi
 import { esPortadaPublicada } from './features/storefront/storefront-publicacion-route';
 import { StorefrontSeoService } from './features/storefront/storefront-seo.service';
 import { firstValueFrom } from 'rxjs';
+import { actualizarFaviconIdentidad } from './core/ui/identity-favicon';
 import { PerformanceBaselineService } from './core/performance/performance-baseline.service';
 
 @Component({
@@ -143,6 +144,7 @@ export class AppComponent implements OnDestroy {
   sidebarAbierto = false;
   routeAnnouncement = '';
   logoNoDisponible = '';
+  private readonly rutaFavicon = signal<string | null>(null);
 
   constructor(
     public auth: AuthService,
@@ -158,10 +160,15 @@ export class AppComponent implements OnDestroy {
     @Optional() private injector?: Injector
   ) {
     this.performanceBaseline.start();
+    if (this.injector) effect(() => {
+      const ruta = this.rutaFavicon();
+      if (ruta === null || this.esPortadaTiendaPublicada() || this.esRutaTienda(ruta)) return;
+      actualizarFaviconIdentidad(this.document, this.logoFaviconAdministrativo(ruta));
+    }, { injector: this.injector });
     // Before the initial route resolves, the neutral URL may still be '/'.
     // Do not fetch platform identity for a public storefront in this transient state.
     if (this.router.navigated !== false) this.aplicarContextoRuta(this.router.url);
-    else this.themeApplier.aplicarTemaPlataforma();
+    else { this.themeApplier.aplicarTemaPlataforma(); actualizarFaviconIdentidad(this.document); }
     if (this.auth.isAuthenticated()) {
       this.permisosRuntime.cargar().subscribe();
       this.sessionActivity.iniciar();
@@ -280,13 +287,26 @@ export class AppComponent implements OnDestroy {
     this.identidad.cargar(true, ambito).subscribe();
   }
 
+  private logoFaviconAdministrativo(ruta: string): string | null {
+    if (this.auth.cambioAmbitoEnCurso?.()) return null;
+    const ambito = this.ambitoIdentidadShell();
+    if (ambito !== undefined)
+      return this.identidad.identidadVigente(ambito) ? this.identidad.logoUrl() : null;
+    // Neutral login can show platform branding. A company handoff cannot.
+    const loginEmpresa = new URLSearchParams(ruta.split('?')[1] || '').get('acceso') === 'empresa';
+    return !this.auth.isAuthenticated() && !loginEmpresa && this.identidad.identidadVigente(null)
+      ? this.identidad.logoUrl() : null;
+  }
+
   private aplicarContextoRuta(url: string): void {
+    this.rutaFavicon.set(url);
     const revision = ++this.revisionTemaRuta;
     if (this.esPortadaTiendaPublicada()) {
       this.seo.aplicarNoIndex('Tienda');
       return;
     }
     if (this.esRutaTienda(url)) {
+      actualizarFaviconIdentidad(this.document);
       this.themeApplier.aplicarTemaPlataforma();
       void this.aplicarIdentidadTienda(url,revision);
       return;
