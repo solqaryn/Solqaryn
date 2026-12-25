@@ -1,5 +1,5 @@
 
-import { Component, Input, OnInit, forwardRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, forwardRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -51,6 +51,7 @@ export class MetodoPagoSelectComponent implements OnInit, ControlValueAccessor {
 
   @Input() label = 'Método de pago';
   @Input() preservarValorActual = false;
+  @Output() normalizacionAutomatica = new EventEmitter<{anterior: string | null; valor: string | null}>();
 
   readonly metodos = signal<MetodoPago[]>([]);
   readonly loading = signal(true);
@@ -73,7 +74,7 @@ export class MetodoPagoSelectComponent implements OnInit, ControlValueAccessor {
       error: () => {
         this.loading.set(false);
         this.error.set('No se pudieron cargar los métodos de pago activos.');
-        if (!this.preservarValorActual) this.establecerValor(null, true);
+        if (!this.preservarValorActual) this.normalizarAutomaticamente(null);
       }
     });
   }
@@ -108,18 +109,18 @@ export class MetodoPagoSelectComponent implements OnInit, ControlValueAccessor {
     const activos = this.metodos();
     if (activos.length === 0) {
       this.error.set('No hay métodos de pago activos disponibles.');
-      if (!this.preservarValorActual) this.establecerValor(null, true);
+      if (!this.preservarValorActual) this.normalizarAutomaticamente(null);
       return;
     }
 
     const actual = this.value();
     const coincidencia = actual ? this.buscarActivo(actual) : undefined;
     if (coincidencia) {
-      if (coincidencia.codigo !== actual) this.establecerValor(coincidencia.codigo, true);
+      if (coincidencia.codigo !== actual) this.normalizarAutomaticamente(coincidencia.codigo);
       return;
     }
 
-    if (!actual || !this.preservarValorActual) this.establecerValor(activos[0].codigo, true);
+    if (!actual || !this.preservarValorActual) this.normalizarAutomaticamente(activos[0].codigo);
   }
 
   private buscarActivo(value: string): MetodoPago | undefined {
@@ -128,6 +129,12 @@ export class MetodoPagoSelectComponent implements OnInit, ControlValueAccessor {
       metodo.codigo.toLocaleLowerCase('es') === normalizado
       || metodo.nombre.toLocaleLowerCase('es') === normalizado
     );
+  }
+
+  private normalizarAutomaticamente(valor: string | null): void {
+    const anterior = this.value();
+    this.establecerValor(valor, true);
+    if (anterior !== valor) this.normalizacionAutomatica.emit({ anterior, valor });
   }
 
   private establecerValor(value: string | null, emitir: boolean): void {

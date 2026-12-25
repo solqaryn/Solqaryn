@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA recuperación visual de galerías y formularios
+- 73 casos públicos y 83 institucionales aprobaron. Las pruebas de galerías verifican nombre accesible y ayuda de formatos, y los formularios prueban cierre limpio y descarte con cambios efectivos. Venta reconcilia en la huella inicial sólo la normalización automática del catálogo de pagos, no elecciones manuales ni otros datos: no modifica cálculo, tasa, precio, permiso ni contrato de escritura.
+- Recuperación causal de cuatro archivos visuales, los grupos unitarios relacionados y la prueba de usuarios de plataforma todavía no ejecutada. Se mantienen evidencia previa exacta, compilación, routing, auditorías y único barrido final obligatorios.
+
 ## 2026-12-25 — QA alcance en árbol limpio y evidencia unitaria completa
 - Los 21 grupos unitarios del candidato 64e777b3 aprobaron, incluidos los 45 casos de descuentos e impuestos. La comprobación de alcance anterior se ejecutó tras instalar dependencias y detectó texto ajeno en su documentación; ahora se ejecuta sobre el checkout limpio antes de npm ci, sin modificar el verificador. Se exige SHA/rama/archivos exactos y cada paso anterior verde. Compilación, presupuestos, routing, Chromium y barrido único siguen obligatorios.
 

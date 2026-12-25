@@ -108,6 +108,14 @@ export class VentaFormComponent implements OnInit {
   private borradorInicial = this.firmaBorrador();
   private firmaBorrador(): string { return JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]); }
   hayCambios(): boolean { return this.borradorInicial !== this.firmaBorrador(); }
+  actualizarMetodoPagoInicial(cambio: { anterior: string | null; valor: string | null }): void {
+    const base = JSON.parse(this.borradorInicial) as [{ metodoPago: string | null }, ...unknown[]];
+    if (base[0].metodoPago === cambio.anterior && this.form.controls.metodoPago.value === cambio.valor) {
+      base[0].metodoPago = cambio.valor;
+      this.borradorInicial = JSON.stringify(base);
+    }
+  }
+
   private actualizarEnvioInicial(anterior: number | null): void {
     const base=JSON.parse(this.borradorInicial) as [{costoEnvioId:number|null},...unknown[]];
     if(base[0].costoEnvioId===anterior){base[0].costoEnvioId=this.form.controls.costoEnvioId.value;this.borradorInicial=JSON.stringify(base);}

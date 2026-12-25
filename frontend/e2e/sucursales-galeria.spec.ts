@@ -74,7 +74,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(fotosIniciales.first()).toHaveAttribute('src', segundaInicial);
     const miniatura = galeria.locator('.gallery-item');
     await expect(miniatura).toHaveCount(1);
-    await expect(galeria.getByRole('button', { name: 'Agregar foto JPG, PNG o WebP' })).toBeVisible();
+    await expect(galeria.getByRole('button', { name: 'Agregar foto', exact: true })).toBeVisible();
+    await expect(galeria.getByText(/JPG, PNG o WebP/)).toBeVisible();
     const cuadro = await miniatura.boundingBox();
     expect(cuadro).not.toBeNull();
     expect(cuadro!.width).toBeLessThan(210);

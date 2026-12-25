@@ -102,7 +102,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await expect(items).toHaveCount(1);
       await expect(items.first().locator('img')).toHaveAttribute('src', media + 'categoria-b.png');
       await cuadrada(items.first());
-      await expect(gallery.getByRole('button', { name: 'Agregar foto JPG, PNG o WebP' })).toBeVisible();
+      await expect(gallery.getByRole('button', { name: 'Agregar foto', exact: true })).toBeVisible();
+      await expect(gallery.getByText(/JPG, PNG o WebP/)).toBeVisible();
       await sinDesborde(gallery);
       await gallery.screenshot({ path: testInfo.outputPath('categoria-miniatura.png') });
       const archivos = gallery.locator('input[type=file]');
@@ -194,7 +195,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await page.goto('/productos/501/variantes');
       await page.getByRole('button', { name: 'Administrar imágenes de ' + variante.etiqueta, exact: true }).click();
       const gallery = page.locator('#galeria-variante');
-      await expect(gallery.getByRole('button', { name: 'Crear galería propia JPG, PNG o WebP' })).toBeVisible();
+      await expect(gallery.getByRole('button', { name: 'Crear galería propia', exact: true })).toBeVisible();
+      await expect(gallery.getByText('JPG, PNG o WebP',{exact:true})).toBeVisible();
       await expect(gallery.getByText('0/5 específicas', { exact: true })).toBeVisible();
       await cuadrada(gallery.locator('.gallery-item').first());
       await cuadrada(gallery.locator('.gallery-upload'));
@@ -209,7 +211,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await expect(gallery).toHaveCount(0);
       await page.getByRole('button', { name: 'Administrar imágenes de ' + propia.etiqueta, exact: true }).click();
       await expect(gallery.locator('.variant-gallery-item.principal img')).toHaveAttribute('src', especifica.url);
-      await expect(gallery.getByRole('button', { name: 'Agregar imágenes JPG, PNG o WebP' })).toBeVisible();
+      await expect(gallery.getByRole('button', { name: 'Agregar imágenes', exact: true })).toBeVisible();
       await expect(gallery.getByText('1/5 específicas', { exact: true })).toBeVisible();
       await cuadrada(gallery.locator('.gallery-item').first());
       await cuadrada(gallery.locator('.gallery-upload'));
@@ -314,9 +316,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         await sinDesborde(dialog);
         await dialog.screenshot({ path: testInfo.outputPath(modulo + '-miniaturas-editor.png') });
         await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
-        await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Descartar cambios',exact:true})).toBeVisible();
-        await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();
         await expect(dialog).toHaveCount(0);
+        await expect(page.locator('app-alert-dialog')).toHaveCount(0);
         expect(state.otras + state.datos + state.galerias).toBe(0);
       });
     }
