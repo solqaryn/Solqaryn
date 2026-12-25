@@ -1,4 +1,4 @@
-import { actualizarFaviconIdentidad } from './identity-favicon';
+import { actualizarFaviconIdentidad, calcularEncuadreCircular } from './identity-favicon';
 
 describe('favicon por identidad de ámbito verificado', () => {
   let doc: Document;
@@ -47,5 +47,32 @@ describe('favicon por identidad de ámbito verificado', () => {
     const failing=vi.fn(async()=>null);
     actualizarFaviconIdentidad(doc,a,failing);
     await tick(); expect(icono().getAttribute('href')).toMatch(/^data:image\/svg\+xml,/);
+  });
+});
+
+
+describe('encuadre de arte sin margen vacío',()=>{
+  const imagen=(w:number,h:number,paint:(x:number,y:number)=>number[])=>{
+    const data=new Uint8ClampedArray(w*h*4);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)data.set(paint(x,y),(y*w+x)*4);
+    return data;
+  };
+  it('amplía un emblema circular contenido en una fotografía rectangular sin cortar el anillo',()=>{
+    const w=62,h=80,cx=31,cy=41,radio=26;
+    const data=imagen(w,h,(x,y)=>Math.abs(Math.hypot(x+.5-cx,y+.5-cy)-radio)<1.1?[255,80,20,255]:[0,0,0,255]);
+    const f=calcularEncuadreCircular(data,w,h);
+    expect(f.ajustado).toBe(true);expect(f.cx).toBeCloseTo(cx,0);expect(f.cy).toBeCloseTo(cy,0);
+    expect(f.radio).toBeGreaterThan(radio);expect(f.radio).toBeLessThan(radio+3);
+    expect(f.radio).toBeLessThan(Math.hypot(w,h)/2*.6);
+  });
+  it('retiene el arte rectangular íntegro aunque haya margen uniforme',()=>{
+    const w=80,h=40,data=imagen(w,h,(x,y)=>x>=15&&x<65&&y>=5&&y<35?[240,80,10,255]:[0,0,0,255]);
+    const f=calcularEncuadreCircular(data,w,h);expect(f.ajustado).toBe(true);
+    expect(f.radio).toBeGreaterThan(Math.hypot(24.5,14.5));
+  });
+  it('no adivina márgenes en una foto con esquinas distintas',()=>{
+    const w=24,h=24,data=imagen(w,h,(x,y)=>[x*10,y*10,150,255]);
+    const f=calcularEncuadreCircular(data,w,h);expect(f.ajustado).toBe(false);
+    expect(f.radio).toBeCloseTo(Math.hypot(w,h)/2);
   });
 });

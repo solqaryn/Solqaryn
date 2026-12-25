@@ -1525,7 +1525,10 @@ favicon_circle_repair = before == favicon_circle_repair_base and set(changed) ==
 favicon_circle_theme_base = "f903d9dfd570b80421aecb4dfaa8982e29325575"
 favicon_circle_theme_files = {'.github/workflows/qa-vercel-predeploy.yml', '.github/workflows/qa-favicon-dirigido.yml', 'frontend/src/app/features/storefront/storefront-header.component.scss', '.github/qa/qa-ui01-cierre-plan.py'}
 favicon_circle_theme = before == favicon_circle_theme_base and set(changed) == favicon_circle_theme_files
-favicon_circle = (before == favicon_circle_base and set(changed) == favicon_circle_files) or favicon_circle_repair or favicon_circle_theme
+favicon_fill_base = "51e0f49ff2208049c978ea8ebddefd8e2acd96f6"
+favicon_fill_files = {'frontend/src/app/core/ui/identity-favicon.ts', 'frontend/public-qa/test/public-browser.cjs', 'CHANGELOG_AI.md', '.github/workflows/qa-favicon-dirigido.yml', '.github/workflows/qa-vercel-predeploy.yml', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/src/app/core/ui/identity-favicon.spec.ts'}
+favicon_fill = before == favicon_fill_base and set(changed) == favicon_fill_files
+favicon_circle = (before == favicon_circle_base and set(changed) == favicon_circle_files) or favicon_circle_repair or favicon_circle_theme or favicon_fill
 favicon_causal = (before == favicon_base and set(changed) == favicon_files) or favicon_recovery or favicon_circle
 if favicon_causal:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
@@ -1553,6 +1556,12 @@ if favicon_causal:
             raise SystemExit("QA favicon recovery unexpected failure")
         print("QA_FAVICON_UNIT_RECOVERY=PASS")
     if favicon_circle:
+        if favicon_fill:
+            for rid in (51866114257,51866114197):
+                run=favicon_api("actions/runs/"+str(rid))
+                if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",before,"completed","success",1):
+                    raise SystemExit("QA artwork prior evidence mismatch")
+            print("QA_FAVICON_ARTWORK_FILL=PASS prior=51866114257 predeploy=51866114197")
         if favicon_circle_theme:
             if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=favicon_circle_repair_base:
                 raise SystemExit("QA circle theme chain mismatch")

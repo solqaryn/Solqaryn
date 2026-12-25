@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = f903d9dfd570b80421aecb4dfaa8982e29325575
+          test "$(git rev-parse HEAD^)" = 51e0f49ff2208049c978ea8ebddefd8e2acd96f6
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code HEAD^ HEAD -- backend scripts render.yaml
