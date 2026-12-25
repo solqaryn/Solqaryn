@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA legibilidad de tablas de administración en móvil
+- Homologación autenticada detectó compresión de columnas a 320/390 px aunque la geometría del modal pasó. La tabla institucional conserva una única fuente de filas, acciones y permisos; su variante opt-in presenta fichas etiquetadas en móvil, sin duplicar componentes ni ocultar opciones, y mantiene la tabla en escritorio. Se refuerza el control visual de anchura de celdas, acciones y desbordamiento. Sin cambios de API, roles, datos, producción ni migraciones.
+
 ## 2026-12-25 — QA bitácora global institucional
 - Reutiliza la misma presentación de bitácora empresarial en el modal global (filtros, paginador, tabla, detalle y tarjetas adaptables). Consulta exclusivamente el resumen global autorizado de hasta 100 registros; el adaptador admite únicamente metadata y no muestra datos privados ni ejecuta reportes empresariales. Conserva exportación global autorizada, control de sesión y permisos. Prueba dirigida de aislamiento, filtros, paginación y mobile; pendiente CI del candidato.
 

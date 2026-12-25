@@ -374,6 +374,46 @@ mat-icon {
 .app-table-shell .app-data-table .actions-group { justify-content: center; }
 .app-data-table tbody tr:hover { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface)); }
 .app-data-table tbody tr:last-child td { border-bottom: 0; }
+
+/* Mismo DOM institucional, sin duplicar filas ni controles. En pantallas estrechas
+   cada fila se lee como una ficha etiquetada y las acciones son accesibles sin
+   desplazamiento horizontal. Las tablas no optadas conservan su comportamiento. */
+@media (max-width: 900px) {
+  .app-table-shell > .app-data-table--stacked {
+    display: block; inline-size: 100%; min-inline-size: 0; min-width: 0;
+    max-inline-size: 100%; border-collapse: separate;
+  }
+  .app-data-table--stacked > thead {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .app-data-table--stacked > tbody {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-inline-size: 0;
+  }
+  .app-data-table--stacked > tbody > tr {
+    display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0;
+    border: 1px solid var(--color-border); border-radius: 10px;
+    padding: 12px; background: var(--color-surface);
+  }
+  .app-table-shell .app-data-table--stacked > tbody > tr > td {
+    display: block; min-inline-size: 0; max-inline-size: 100%;
+    text-align: left !important; padding: 6px 0; white-space: normal;
+    overflow-wrap: anywhere; word-break: normal; border: 0;
+  }
+  .app-data-table--stacked > tbody > tr > td[data-label]::before {
+    content: attr(data-label); display: block; margin-block-end: 3px;
+    font-size: .72rem; font-weight: 700; letter-spacing: .025em;
+    color: var(--color-text-muted);
+  }
+  .app-table-shell .app-data-table--stacked > tbody > tr > td.actions {
+    display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 6px;
+  }
+  .app-data-table--stacked > tbody > tr > td.actions::before { flex-basis: 100%; }
+  .app-data-table--stacked > tbody > tr > td.actions:empty { display: none; }
+  .app-data-table--stacked .badge + .badge { margin-inline-start: 6px; }
+  .app-data-table--stacked > tbody > tr > td.empty { text-align: center !important; }
+}
+
 .app-table-filters { display: flex; flex-direction: row; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; min-width: 0; }
 .app-table-filters > mat-form-field { min-width: 0; max-width: 100%; flex: 1 1 180px; }
 .app-table-filters > .search-field { flex: 2 1 300px; }

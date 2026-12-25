@@ -83,15 +83,15 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
         <div class="state" role="status"><mat-icon>domain_disabled</mat-icon><span>No hay empresas para el filtro seleccionado.</span></div>
       } @else {
         <div class="app-table-shell" role="region" aria-label="Tabla de empresas" tabindex="0">
-          <table class="app-data-table">
-            <thead><tr><th>Nombre</th><th>Estado</th><th>Actualizada</th><th class="actions">Acciones</th></tr></thead>
-            <tbody>
+          <table class="app-data-table app-data-table--stacked" role="table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Nombre</th><th role="columnheader" scope="col">Estado</th><th role="columnheader" scope="col">Actualizada</th><th role="columnheader" scope="col" class="actions">Acciones</th></tr></thead>
+            <tbody role="rowgroup">
               @for (empresa of empresas(); track empresa.id) {
-                <tr>
-                  <td><strong>{{ empresa.nombre }}</strong></td>
-                  <td><span class="status" [class.inactive]="!empresa.activa">{{ empresa.activa ? 'Activa' : 'Inactiva' }}</span></td>
-                  <td>{{ empresa.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</td>
-                  <td class="actions">
+                <tr role="row">
+                  <td role="cell" data-label="Nombre"><strong>{{ empresa.nombre }}</strong></td>
+                  <td role="cell" data-label="Estado"><span class="status" [class.inactive]="!empresa.activa">{{ empresa.activa ? 'Activa' : 'Inactiva' }}</span></td>
+                  <td role="cell" data-label="Actualizada">{{ empresa.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td role="cell" data-label="Acciones" class="actions">
                     <button mat-icon-button type="button" (click)="ver(empresa.id)" [disabled]="ocupada()" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                     @if (puedeEditar()) {
                       <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon aria-hidden="true">edit</mat-icon></button>

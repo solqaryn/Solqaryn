@@ -10,6 +10,30 @@ async function verificarAccionIconica(control: Locator, etiqueta: string) {
   await expect(control).toHaveAttribute('title', /.+/);
 }
 
+
+// La geometría exterior por sí sola no detecta columnas de una sola letra.
+async function verificarTablaAdaptable(tabla: Locator) {
+  const page = tabla.page();
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = tabla.locator('tbody > tr').first();
+    await expect(row).toBeVisible();
+    await expect(row).toHaveCSS('display', 'grid');
+    expect(await row.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const cells = [...el.querySelectorAll<HTMLTableCellElement>('td[data-label]')].filter(x => getComputedStyle(x).display !== 'none');
+      const labels = cells.every(x => getComputedStyle(x, '::before').content !== 'none');
+      const full = cells.every(x => x.getBoundingClientRect().width >= r.width - 30);
+      const buttons = [...el.querySelectorAll('button, a')].filter(x => x.getClientRects().length);
+      const contained = buttons.every(x => { const b = x.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right + 1; });
+      return labels && full && contained && cells.length > 0;
+    })).toBe(true);
+    expect(await tabla.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(tabla.locator('table')).toHaveCSS('display', 'table');
+}
+
 test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y escritura confirmada', async ({page}) => {
   const api='http://localhost:5005';
   const ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
@@ -41,6 +65,7 @@ test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y 
   await expect(page.getByRole('dialog',{name:'Usuarios de plataforma',exact:true})).toBeVisible();
   const tabla=page.getByRole('region',{name:'Tabla de usuarios de plataforma'});
   await expect(tabla.locator('table.app-data-table')).toBeVisible();
+  await verificarTablaAdaptable(tabla);
   await expect(tabla.getByRole('button',{name:'Editar Maestro QA'})).toHaveCount(0);
   await expect(tabla.getByRole('link',{name:'Editar mi perfil'})).toBeVisible();
   const editar=tabla.getByRole('button',{name:'Editar Usuario QA'});
@@ -106,18 +131,22 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await page.getByRole('button',{name:'Roles y permisos',exact:true}).click();
   const roles=page.getByRole('dialog',{name:'Roles y permisos',exact:true});
   await expect(roles.locator('table.app-data-table')).toBeVisible();
+  await verificarTablaAdaptable(roles.getByRole('region',{name:'Tabla de roles globales'}));
   await verificarAccionIconica(roles.getByRole('button',{name:'Nuevo rol',exact:true}),'Nuevo rol');
   await verificarAccionIconica(roles.getByRole('button',{name:'Permisos Rol QA'}),'Permisos Rol QA');
   await roles.getByRole('button',{name:'Permisos Rol QA'}).click();
   const matriz=page.getByRole('dialog',{name:'Permisos del rol global'});
   await expect(matriz.getByRole('region',{name:'Permisos globales'})).toBeVisible();
   await expect(matriz.getByRole('region',{name:'Permisos de revisión empresarial'})).toBeVisible();
+  await verificarTablaAdaptable(matriz.getByRole('region',{name:'Permisos globales'}));
   await matriz.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios'}).click();
   await roles.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
   const planes=page.getByRole('dialog',{name:'Empresas y módulos',exact:true});
   await expect(planes.getByRole('region',{name:'Tabla de planes de módulos'}).getByRole('cell',{name:'Plan QA',exact:true})).toBeVisible();
   await expect(planes.getByRole('region',{name:'Empresas para asignación de módulos'}).getByRole('cell',{name:'Empresa QA',exact:true})).toBeVisible();
+  await verificarTablaAdaptable(planes.getByRole('region',{name:'Tabla de planes de módulos'}));
+  await verificarTablaAdaptable(planes.getByRole('region',{name:'Empresas para asignación de módulos'}));
   await verificarAccionIconica(planes.getByRole('button',{name:'Nuevo plan',exact:true}),'Nuevo plan');
   await verificarAccionIconica(planes.getByRole('button',{name:'Gestionar empresas',exact:true}),'Gestionar empresas');
   await verificarAccionIconica(planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}),'Asignar módulos a Empresa QA');
