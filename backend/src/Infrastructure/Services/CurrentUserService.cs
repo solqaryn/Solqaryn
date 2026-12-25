@@ -28,6 +28,8 @@ public class CurrentUserService : ICurrentUserService
 
     public int? EmpresaEntradaId => int.TryParse(User?.FindFirstValue("empresaEntrada"), out var id) && id > 0 ? id : null;
 
+    public string? RevisionPlataformaId => User?.FindFirstValue("revisionPlataforma");
+
     public bool EsSesionPlataforma => User?.FindFirstValue("sesionPlataforma") == "true";
 
     public string? NombreUsuario => User?.FindFirstValue("nombreUsuario");

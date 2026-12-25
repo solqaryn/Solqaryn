@@ -5,6 +5,7 @@ public interface ICurrentUserService
     int? UsuarioId { get; }
     int? EmpresaEntradaId => null;
     bool EsSesionPlataforma => false;
+    string? RevisionPlataformaId => null;
     string? NombreUsuario { get; }
     string? NombreCompleto { get; }
 

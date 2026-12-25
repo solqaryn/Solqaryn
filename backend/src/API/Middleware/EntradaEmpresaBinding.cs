@@ -17,6 +17,8 @@ public static class EntradaEmpresaBinding
         var claims = context.User.FindAll("empresaEntrada").ToArray();
         if (context.User.Identity?.IsAuthenticated != true) return true;
         var plataforma = context.User.FindAll("sesionPlataforma").ToArray();
+        var revision=context.User.FindAll("revisionPlataforma").ToArray();
+        if(revision.Length>0 && (revision.Length!=1 || plataforma.Length!=0 || claims.Length!=1 || !Guid.TryParseExact(revision[0].Value,"N",out _))) return false;
         if (plataforma.Length > 0)
         {
             if (plataforma.Length != 1 || plataforma[0].Value != "true" || claims.Length != 0 || context.Request.Headers.ContainsKey("X-Empresa-Id")) return false;
@@ -30,7 +32,9 @@ public static class EntradaEmpresaBinding
         if (claims.Length != 1 || !int.TryParse(claims[0].Value, out var empresa) || empresa <= 0 ||
             (requested.Count > 0 && (requested.Count != 1 || requested[0] != empresa.ToString()))) return false;
         var current = await scope.ObtenerActualAsync(empresa, context.RequestAborted);
-        if (current?.EmpresaId != empresa || current.RolId <= 0 || context.User.FindFirstValue("id") != current.UsuarioId.ToString()) return false;
+        if (current?.EmpresaId != empresa || current.RolId <= 0 || context.User.FindFirstValue("id") != current.UsuarioId.ToString() ||
+            current.EsRevisionPlataforma!=(revision.Length==1)) return false;
+        if(current.EsRevisionPlataforma)context.Items["SOLQARYN_AUTHORIZED_REVISION"]=true;
         // A previously issued administrator claim must never survive a role change.
         // Existing permission filters still verify grants independently in MySQL.
         if (context.User.Identity is not ClaimsIdentity identity) return false;

@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backend:
-    # Cambio causal de capacidades globales: ejecutar backend dirigido.
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '9ca8808b3244a0790c4f2189ec2c4080bc3cd757'
+    # Revisión de autoridad temporal e ingreso: ejecutar backend dirigido.
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '7953ab4644b87f375cd4a5c8b4ceaf86458d3d9b'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -44,7 +44,7 @@ jobs:
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaAccesoAdministrativoDirectoMySqlTests|FullyQualifiedName~QaEmpresaAccesoPublicoMySqlTests|FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~QaFn05TenantRoleOwnershipTests|FullyQualifiedName~Priority3AuthorizationSurfaceTests|FullyQualifiedName~JwtServiceTests|FullyQualifiedName~AuthServiceTests'
   frontend:
     # El candidato actual no modifica frontend; su regresión real se ejecutará con la interfaz.
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '9ca8808b3244a0790c4f2189ec2c4080bc3cd757'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '7953ab4644b87f375cd4a5c8b4ceaf86458d3d9b'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

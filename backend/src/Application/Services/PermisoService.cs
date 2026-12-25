@@ -197,9 +197,10 @@ public class PermisoService : IPermisoService
     public async Task<MisPermisosDto> GetMisPermisosAsync(int empresaId)
     {
         var alcance = await _usuarioScope.ObtenerActualAsync(empresaId);
-        return alcance is null
-            ? PermisosVacios()
-            : await ConstruirMisPermisosAsync(alcance.RolId, alcance.RolNombre, alcance.EsAdministrador, empresaId);
+        if(alcance is null)return PermisosVacios();
+        if(alcance.EsRevisionPlataforma)
+            return new MisPermisosDto{Rol=alcance.RolNombre,EsAdministrador=false,Permisos=(await _usuarioScope.ObtenerPermisosRevisionAsync(empresaId)).ToList()};
+        return await ConstruirMisPermisosAsync(alcance.RolId, alcance.RolNombre, alcance.EsAdministrador, empresaId);
     }
 
     public async Task<bool> TienePermisoAsync(ModuloSistema modulo, AccionPermiso accion)
@@ -215,6 +216,8 @@ public class PermisoService : IPermisoService
 
         var alcance = await _usuarioScope.ObtenerActualAsync(empresaId);
         if (alcance is null || !(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId)).Contains(modulo)) return false;
+        if(alcance.EsRevisionPlataforma)
+            return (await _usuarioScope.ObtenerPermisosRevisionAsync(empresaId)).Contains($"{modulo}:{accion}");
         return await _repository.TienePermisoPorRolIdAsync(alcance.RolId, modulo, accion);
     }
 

@@ -36,7 +36,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             var efectivo = await ObtenerActualAsync(empresaAutorizada);
             return efectivo is not null && efectivo.EmpresaId == empresaAutorizada
                 ? new UsuarioScopeActual(efectivo.UsuarioId, efectivo.RolId,
-                    efectivo.RolNombre, efectivo.EsAdministrador) { EmpresaId=efectivo.EmpresaId }
+                    efectivo.RolNombre, efectivo.EsAdministrador) { EmpresaId=efectivo.EmpresaId, EsRevisionPlataforma=efectivo.EsRevisionPlataforma }
                 : null;
         }
 
@@ -70,6 +70,9 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             return null;
         }
 
+        if (_currentUser.RevisionPlataformaId is string revision)
+            return await ResolverRevisionAsync(empresaId,revision,cancellationToken);
+
         var usuarioId = _currentUser.UsuarioId.Value;
         return await ContextosTenantValidos(_context, usuarioId, empresaId)
             .SingleOrDefaultAsync(cancellationToken);
@@ -81,6 +84,8 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue || _currentUser.EsSesionPlataforma)
             return null;
 
+        if (_currentUser.RevisionPlataformaId is not null)
+            return _currentUser.EmpresaEntradaId is int empresa ? await ObtenerActualAsync(empresa,cancellationToken) : null;
         var candidatos = await ContextosTenantValidos(_context, _currentUser.UsuarioId.Value, _currentUser.EmpresaEntradaId)
             .Take(2)
             .ToListAsync(cancellationToken);
@@ -113,7 +118,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
     }
 
     private bool IdentidadGlobalValida =>
-        _currentUser.EstaAutenticado && _currentUser.UsuarioId.HasValue && !_currentUser.EmpresaEntradaId.HasValue;
+        _currentUser.EstaAutenticado && _currentUser.UsuarioId.HasValue && !_currentUser.EmpresaEntradaId.HasValue && _currentUser.RevisionPlataformaId is null;
 
     public Task<bool> TieneAccesoPlataformaAsync(CancellationToken cancellationToken = default) =>
         IdentidadGlobalValida
@@ -155,6 +160,40 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             && rol.Activo && !rol.Eliminado && rol.Ambito == AmbitoAutorizacion.Plataforma && rol.EmpresaId == null
             && permiso.Activo && !permiso.Eliminado && permiso.Ambito == AmbitoAutorizacion.Plataforma
         select new GrantPlataformaVigente { RolId=rol.Id, RolNombre=rol.Nombre, Modulo=permiso.Modulo, Accion=permiso.Accion };
+
+    internal static IQueryable<GrantPlataformaVigente> GrantsRevisionVigentes(AppDbContext db,int usuarioId) =>
+        from acceso in GrantsPlataformaVigentes(db,usuarioId)
+        join mapping in db.RolPermisosRevisionPlataforma.AsNoTracking() on acceso.RolId equals mapping.RolPlataformaId
+        join permiso in db.Permisos.AsNoTracking() on mapping.PermisoEmpresaId equals permiso.Id
+        where acceso.Modulo==ModuloSistema.RevisionPlataforma && acceso.Accion==AccionPermiso.Crear &&
+            mapping.AmbitoRol==AmbitoAutorizacion.Plataforma && mapping.AmbitoPermiso==AmbitoAutorizacion.Empresa &&
+            permiso.Ambito==AmbitoAutorizacion.Empresa && permiso.Activo && !permiso.Eliminado
+        select new GrantPlataformaVigente{RolId=acceso.RolId,RolNombre=acceso.RolNombre,Modulo=permiso.Modulo,Accion=permiso.Accion};
+
+    private async Task<UsuarioTenantScopeActual?> ResolverRevisionAsync(int empresaId,string id,CancellationToken ct)
+    {
+        if (!Guid.TryParseExact(id,"N",out _) || _currentUser.EmpresaEntradaId != empresaId || !_currentUser.UsuarioId.HasValue)
+            return null;
+        var usuarioId=_currentUser.UsuarioId.Value;
+        var ahora=DateTime.UtcNow;
+        var vigente=await _context.SesionesRevisionPlataforma.AsNoTracking().AnyAsync(s=>
+            s.Id==id && s.UsuarioId==usuarioId && s.EmpresaObjetivoId==empresaId &&
+            s.RevocadaUtc==null && s.CreadaUtc<=ahora && s.ExpiraUtc>ahora,ct);
+        if (!vigente || !await _context.Set<Empresa>().AsNoTracking().AnyAsync(e=>e.Id==empresaId && e.Activa && !e.Eliminado,ct))
+            return null;
+        var grant=await GrantsRevisionVigentes(_context,usuarioId).OrderBy(g=>g.RolId).FirstOrDefaultAsync(ct);
+        return grant is null ? null : new UsuarioTenantScopeActual(usuarioId,empresaId,grant.RolId,grant.RolNombre,false){EsRevisionPlataforma=true};
+    }
+
+    public async Task<IReadOnlyList<string>> ObtenerPermisosRevisionAsync(int empresaId,CancellationToken cancellationToken=default)
+    {
+        var contexto=await ObtenerActualAsync(empresaId,cancellationToken);
+        if(contexto is null || !contexto.EsRevisionPlataforma)return Array.Empty<string>();
+        var modulos=(await ObtenerModulosHabilitadosEmpresaAsync(empresaId,cancellationToken)).ToHashSet();
+        var grants=await GrantsRevisionVigentes(_context,contexto.UsuarioId)
+            .Select(g=>new{g.Modulo,g.Accion}).Distinct().ToListAsync(cancellationToken);
+        return grants.Where(g=>modulos.Contains(g.Modulo)).Select(g=>$"{g.Modulo}:{g.Accion}").ToArray();
+    }
 
     internal static IQueryable<UsuarioTenantScopeActual> ContextosTenantValidos(AppDbContext db,
         int usuarioId,

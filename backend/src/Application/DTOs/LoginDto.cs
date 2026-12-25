@@ -17,4 +17,5 @@ public class LoginResponseDto
     public DateTime ExpiraEn { get; set; }
     public int? EmpresaEntradaId { get; set; }
     public bool SesionPlataforma { get; set; }
+    public string? RevisionPlataformaId { get; set; }
 }

@@ -1,6 +1,7 @@
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,7 @@ namespace Solqaryn.API.Filters;
 /// membership before resolving the EF read scope; never grant write authority.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class RequiereMembresiaEmpresaLecturaAttribute : Attribute, IAsyncActionFilter
+public sealed class RequiereMembresiaEmpresaLecturaAttribute(params ModuloSistema[] modulosOperativos) : Attribute, IAsyncActionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -38,6 +39,12 @@ public sealed class RequiereMembresiaEmpresaLecturaAttribute : Attribute, IAsync
 
         if (membership is null || membership.EmpresaId <= 0)
             throw new ForbiddenAccessException("Se requiere una membresía empresarial vigente y un contexto inequívoco.");
+
+        var permisos=http.RequestServices.GetRequiredService<IPermisoService>();
+        bool permitido=false;
+        foreach(var modulo in modulosOperativos)
+            if(await permisos.TienePermisoAsync(membership.EmpresaId,modulo,AccionPermiso.Ver)){permitido=true;break;}
+        if(!permitido)throw new ForbiddenAccessException("El catálogo requiere un módulo operativo explícitamente autorizado y vigente.");
 
         // A different authorized context must never be silently overridden.
         if (http.Items.TryGetValue(TenantPermissionContext.AuthorizedEmpresaIdItemKey, out var authorized) &&

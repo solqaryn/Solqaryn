@@ -54,6 +54,7 @@ public class AuditoriaService : IAuditoriaService
         var correlationId = http?.TraceIdentifier;
         var plataforma = http?.Items.TryGetValue("SOLQARYN_AUTHORIZED_PLATFORM", out var global) == true
             && global is true;
+        var revision=http?.Items.TryGetValue("SOLQARYN_AUTHORIZED_REVISION",out var rev)==true && rev is true;
         var empresaId = !plataforma && http?.Items.TryGetValue("SOLQARYN_AUTHORIZED_EMPRESA_ID", out var authority) == true &&
             authority is int id && id > 0 ? (int?)id : null;
 
@@ -62,8 +63,8 @@ public class AuditoriaService : IAuditoriaService
             UsuarioId = _currentUser.UsuarioId,
             NombreUsuario = _currentUser.NombreUsuario ?? "Sistema",
             EmpresaId = empresaId,
-            AmbitoAutoridad = plataforma ? AmbitoAutorizacion.Plataforma : empresaId.HasValue ? AmbitoAutorizacion.Empresa : null,
-            OrigenAutorizacion = plataforma ? OrigenAutorizacion.RolPlataforma : empresaId.HasValue ? OrigenAutorizacion.MembresiaEmpresa : null,
+            AmbitoAutoridad = plataforma || revision ? AmbitoAutorizacion.Plataforma : empresaId.HasValue ? AmbitoAutorizacion.Empresa : null,
+            OrigenAutorizacion = plataforma || revision ? OrigenAutorizacion.RolPlataforma : empresaId.HasValue ? OrigenAutorizacion.MembresiaEmpresa : null,
             Modulo = modulo,
             Accion = accion,
             Entidad = entidad,

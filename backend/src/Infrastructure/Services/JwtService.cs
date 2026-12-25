@@ -26,7 +26,7 @@ public class JwtService : IJwtService
 
     public (string Token, DateTime ExpiraEn) GenerarTokenEmpresa(Usuario usuario, UsuarioTenantScopeActual contexto)
     {
-        if (contexto.UsuarioId != usuario.Id || contexto.EmpresaId <= 0 || contexto.RolId <= 0 || string.IsNullOrWhiteSpace(contexto.RolNombre))
+        if (contexto.EsRevisionPlataforma || contexto.UsuarioId != usuario.Id || contexto.EmpresaId <= 0 || contexto.RolId <= 0 || string.IsNullOrWhiteSpace(contexto.RolNombre))
             throw new InvalidOperationException("Contexto de empresa inválido.");
         return Generar(usuario, contexto.RolId, contexto.RolNombre, contexto.EsAdministrador, contexto.EmpresaId);
     }
@@ -39,7 +39,15 @@ public class JwtService : IJwtService
         return Generar(usuario, contexto.RolId, contexto.RolNombre, false, null, true);
     }
 
-    private (string Token, DateTime ExpiraEn) Generar(Usuario usuario, int rolId, string nombreRol, bool esAdministrador, int? empresaEntradaId, bool sesionPlataforma = false)
+    public (string Token, DateTime ExpiraEn) GenerarTokenRevision(Usuario usuario, UsuarioTenantScopeActual contexto, SesionRevisionPlataforma sesion)
+    {
+        if(!contexto.EsRevisionPlataforma || contexto.UsuarioId!=usuario.Id || sesion.UsuarioId!=usuario.Id ||
+            sesion.EmpresaObjetivoId!=contexto.EmpresaId || !sesion.Vigente(DateTime.UtcNow))
+            throw new InvalidOperationException("Sesión de revisión inválida.");
+        return Generar(usuario,contexto.RolId,contexto.RolNombre,false,contexto.EmpresaId,false,sesion.Id,sesion.ExpiraUtc);
+    }
+
+    private (string Token, DateTime ExpiraEn) Generar(Usuario usuario, int rolId, string nombreRol, bool esAdministrador, int? empresaEntradaId, bool sesionPlataforma = false, string? revisionPlataformaId=null, DateTime? limiteExpiracion=null)
     {
         var jwtSettings = _configuration.GetSection("Jwt");
         var secret = jwtSettings["Secret"]
@@ -50,6 +58,7 @@ public class JwtService : IJwtService
         var expiraMinutos = int.TryParse(jwtSettings["ExpiraMinutos"], out var m) ? m : 35;
         expiraMinutos = Math.Clamp(expiraMinutos, 35, 720);
         var expiraEn = DateTime.UtcNow.AddMinutes(expiraMinutos);
+        if(limiteExpiracion is DateTime limite && limite<expiraEn) expiraEn=limite;
 
         var claims = new List<Claim>
         {
@@ -66,6 +75,7 @@ public class JwtService : IJwtService
 
         if (empresaEntradaId.HasValue) claims.Add(new("empresaEntrada", empresaEntradaId.Value.ToString()));
         if (sesionPlataforma) claims.Add(new("sesionPlataforma", "true"));
+        if(revisionPlataformaId is not null)claims.Add(new("revisionPlataforma",revisionPlataformaId));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

@@ -95,6 +95,24 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<IReadOnlyList<string>>.Ok(await scope.ObtenerPermisosPlataformaAsync(ct)));
     }
 
+    public sealed record AbrirRevisionDto(int EmpresaId,string Motivo);
+
+    [Authorize]
+    [HttpPost("plataforma/revision/abrir")]
+    [Solqaryn.API.Filters.RequierePermiso(ModuloSistema.RevisionPlataforma,AccionPermiso.Crear,Plataforma=true)]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> AbrirRevision([FromBody] AbrirRevisionDto dto,[FromServices] AccesoRevisionPlataformaService revisiones,CancellationToken ct)
+        => Ok(ApiResponse<LoginResponseDto>.Ok(await revisiones.AbrirAsync(dto.EmpresaId,dto.Motivo,ct)));
+
+    [Authorize]
+    [HttpPost("plataforma/revision/cerrar")]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> CerrarRevision([FromServices] AccesoRevisionPlataformaService revisiones,CancellationToken ct)
+    {
+        var resultado=await revisiones.CerrarAsync(ct);
+        return resultado is null?Unauthorized(ApiResponse<object>.Fail("La sesión ya no es válida.")):Ok(ApiResponse<LoginResponseDto>.Ok(resultado));
+    }
+
     [Authorize]
     [HttpPost("renovar")]
     [PermiteSesionPlataforma]
@@ -104,7 +122,9 @@ public class AuthController : ControllerBase
         if (!int.TryParse(idClaim, out var usuarioId))
             return Unauthorized(ApiResponse<object>.Fail("No fue posible identificar la sesión."));
 
-        var resultado = User.FindFirstValue("sesionPlataforma") == "true"
+        var resultado = User.HasClaim(c=>c.Type=="revisionPlataforma")
+            ? await HttpContext.RequestServices.GetRequiredService<AccesoRevisionPlataformaService>().RenovarAsync(HttpContext.RequestAborted)
+            : User.FindFirstValue("sesionPlataforma") == "true"
             ? await HttpContext.RequestServices.GetRequiredService<AccesoAdministrativoDirectoService>().RenovarPlataformaAsync(usuarioId, HttpContext.RequestAborted)
             : int.TryParse(User.FindFirstValue("empresaEntrada"), out var empresa) && empresa > 0
             ? await HttpContext.RequestServices.GetRequiredService<AccesoEmpresaPublicaService>().RenovarAsync(usuarioId, empresa, HttpContext.RequestAborted)

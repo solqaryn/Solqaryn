@@ -13,6 +13,7 @@ public sealed record UsuarioScopeActual(
     bool EsAdministrador)
 {
     public int? EmpresaId { get; init; }
+    public bool EsRevisionPlataforma { get; init; }
 }
 
 /// <summary>
@@ -24,7 +25,10 @@ public sealed record UsuarioTenantScopeActual(
     int EmpresaId,
     int RolId,
     string RolNombre,
-    bool EsAdministrador);
+    bool EsAdministrador)
+{
+    public bool EsRevisionPlataforma { get; init; }
+}
 
 public interface IUsuarioScopeService
 {
@@ -46,6 +50,9 @@ public interface IUsuarioScopeService
         TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Ver, cancellationToken);
 
     Task<IReadOnlyList<string>> ObtenerPermisosPlataformaAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
+    Task<IReadOnlyList<string>> ObtenerPermisosRevisionAsync(int empresaId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
     /// <summary>Únicamente módulos de un plan vigente con regla explícita y catálogo empresarial.</summary>

@@ -7,6 +7,10 @@ using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.API.Filters;
 using Solqaryn.API.Middleware;
 using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Services;
+using Solqaryn.Application.Interfaces;
+using Solqaryn.Infrastructure.Repositories;
+using Moq;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
@@ -85,6 +89,76 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             Assert.False(await scope.TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Ver));
             Assert.Null((await Login(administrador)).Sesion);
             empleado.Bloqueado=true;await db.SaveChangesAsync();Assert.Null((await Login(empleado)).Sesion);
+        }
+        finally{await db.Database.EnsureDeletedAsync();}
+    }
+
+    [Fact]
+    public async Task PlataformaRevision_EmpresaExplicita_GrantsRevocables_SinMembresia()
+    {
+        var options=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(
+            $"Server=localhost;Port=3306;Database=test_qa_review_runtime_{Guid.NewGuid():N};User=root;Password=root;",
+            mysql=>mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        await using var db=new AppDbContext(options);
+        var jwt=new JwtService(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+            ["Jwt:Secret"]="synthetic-review-test-key-12345678901234567890",["Jwt:Issuer"]="test",["Jwt:Audience"]="test"
+        }).Build());
+        const string pass="QA-Synthetic-Review-2026!";
+        try
+        {
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var seed=new SeedPermisoService(db);await seed.SeedDefaultsAsync();
+            Assert.True(await seed.ProvisionarAdministradorMaestroInicialAsync(null,pass));
+            var maestro=await db.Usuarios.SingleAsync();
+            var a=new Empresa("QA review A");var b=new Empresa("QA review B");
+            var planA=new Plan("QA-REVIEW-A","QA revisión A");var planB=new Plan("QA-REVIEW-B","QA revisión B");
+            db.AddRange(a,b,planA,planB);await db.SaveChangesAsync();
+            db.AddRange(new PlanModulo(planA.Id,planA.Codigo,"VENTAS"),new PlanModulo(planB.Id,planB.Codigo,"PRODUCTOS"));
+            db.AddRange(new Suscripcion(a.Id,planA.Id,DateTime.UtcNow.AddMinutes(-1)),new Suscripcion(b.Id,planB.Id,DateTime.UtcNow.AddMinutes(-1)));
+            await db.SaveChangesAsync();
+            var acceso=new AccesoAdministrativoDirectoService(db,jwt);
+            var global=Assert.IsType<LoginResponseDto>((await acceso.LoginAsync(new(){NombreUsuario="admin",Password=pass,AccesoDirecto=true},default)).Sesion);
+            var http=new DefaultHttpContext();var accessor=new HttpContextAccessor{HttpContext=http};
+            void Identificar(string token){http.User=new ClaimsPrincipal(new ClaimsIdentity(new JwtSecurityTokenHandler().ReadJwtToken(token).Claims,"fixture"));http.Request.Headers.Clear();http.Items.Clear();}
+            Identificar(global.Token);
+            var current=new CurrentUserService(accessor);var scope=new UsuarioScopeService(db,current);
+            var review=new AccesoRevisionPlataformaService(db,current,scope,jwt,acceso);
+            var permisos=new PermisoService(new RolPermisoRepository(db),new RolRepository(db),new PermisoRepository(db),Mock.Of<IAuditoriaService>(),current,scope);
+            var primera=await review.AbrirAsync(a.Id,"QA revisión empresa A");
+            Assert.NotNull(primera.RevisionPlataformaId);Assert.Equal(a.Id,primera.EmpresaEntradaId);Assert.False(primera.SesionPlataforma);
+            Identificar(primera.Token);
+            Assert.True(await EntradaEmpresaBinding.AplicarAsync(http,scope));
+            Assert.True((await scope.ObtenerActualAsync(a.Id))!.EsRevisionPlataforma);
+            Assert.Null(await scope.ObtenerActualAsync(b.Id));
+            Assert.False(await scope.TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Ver));
+            Assert.True(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.False(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Productos,AccionPermiso.Ver));
+            Assert.False(await permisos.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
+            Assert.Contains("Ventas:Ver",(await permisos.GetMisPermisosAsync(a.Id)).Permisos);
+            var renovada=await review.RenovarAsync();
+            Assert.NotNull(renovada);Assert.Equal(primera.RevisionPlataformaId,renovada!.RevisionPlataformaId);Assert.Equal(primera.ExpiraEn,renovada.ExpiraEn);
+            http.Request.Headers["X-Empresa-Id"]=b.Id.ToString();Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope));http.Request.Headers.Clear();
+            var grant=await db.RolPermisosRevisionPlataforma.Include(g=>g.PermisoEmpresa)
+                .SingleAsync(g=>g.RolPlataformaId==maestro.RolId && g.PermisoEmpresa.Modulo==ModuloSistema.Ventas && g.PermisoEmpresa.Accion==AccionPermiso.Ver);
+            db.RolPermisosRevisionPlataforma.Remove(grant);await db.SaveChangesAsync();
+            Assert.False(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.Empty(await db.UsuarioEmpresas.ToListAsync());
+            Identificar(global.Token);
+            var segunda=await review.AbrirAsync(b.Id,"QA revisión empresa B");
+            var rolEmpresa=await db.Roles.SingleAsync(r=>r.EsSistema && r.EsAdministrador && r.Ambito==AmbitoAutorizacion.Empresa);
+            db.UsuarioEmpresas.Add(new UsuarioEmpresa(maestro.Id,a.Id,rolEmpresa.Id));await db.SaveChangesAsync();
+            Identificar(primera.Token);
+            Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope));
+            Assert.Null(await scope.ObtenerActualAsync(a.Id)); // no regresar a membresía histórica
+            Identificar(segunda.Token);
+            Assert.True(await EntradaEmpresaBinding.AplicarAsync(http,scope));
+            Assert.True(await permisos.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
+            var regreso=await review.CerrarAsync();
+            Assert.NotNull(regreso);Assert.True(regreso!.SesionPlataforma);Assert.Null(regreso.EmpresaEntradaId);
+            Assert.Null(await scope.ObtenerActualAsync(b.Id));
+            Assert.Equal(2,await db.SesionesRevisionPlataforma.CountAsync(s=>s.UsuarioId==maestro.Id && s.RevocadaUtc!=null));
+            Assert.Equal(4,await db.RegistrosAuditoria.CountAsync(r=>r.UsuarioId==maestro.Id && r.Modulo==ModuloSistema.RevisionPlataforma && r.AmbitoAutoridad==AmbitoAutorizacion.Plataforma && r.EmpresaId!=null));
+            Assert.Single(await db.UsuarioEmpresas.ToListAsync());
         }
         finally{await db.Database.EnsureDeletedAsync();}
     }
