@@ -12,7 +12,7 @@ concurrency:
 jobs:
   backend:
     # Revisión de autoridad temporal e ingreso: ejecutar backend dirigido.
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2893e41165cb901a5ffc7afd4c2b37fc58b58bed'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '31b9b277b0a2b2d099de8603324bb8009f9d5e2c'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -41,9 +41,9 @@ jobs:
           dotnet-version: '10.0.401'
       - working-directory: backend
         run: |
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn05AuditoriaTenantTests|FullyQualifiedName~QaFn05ReportesTenantTests|FullyQualifiedName~N65FTenantPermissionIsolationTests|FullyQualifiedName~SuscripcionesSaaSBackendApiContractTests'
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~Dashboard'
   frontend:
-    # El candidato actual no modifica frontend; su regresión real se ejecutará con la interfaz.
+    # Regresión dirigida de shell lazy y compilación; las otras pruebas se conservan en el cierre coordinado.
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -60,7 +60,7 @@ jobs:
           npm install --global npm@11.19.0
           npm ci
           npm run lint
-          npm run test:unit -- --include=src/app/core/auth/auth-authority.regression.spec.ts --include=src/app/core/auth/login-concurrency.spec.ts --include=src/app/core/guards/plataforma.guard.spec.ts --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/features/configuracion/suscripcion-saas-card.component.spec.ts --include=src/app/services/suscripcion-saas.service.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/features/perfil/perfil.component.spec.ts
+          npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts
           ./node_modules/.bin/ng build --configuration production --output-hashing all
           ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
           node public-qa/package-build.mjs

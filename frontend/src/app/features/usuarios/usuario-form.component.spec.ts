@@ -58,10 +58,14 @@ describe('Edicion de usuario: autoridad, identidad y confirmacion', () => {
       {paramMap:params.asObservable()} as ActivatedRoute,router as unknown as Router,
       api as unknown as UsuarioService,roles as unknown as RolService,snack as unknown as MatSnackBar));
   });
-  it('no consulta ni modifica si falta autoridad administrativa empresarial',async()=>{
-    admin.set(false);c.ngOnInit();await c.guardar();
+  it('no consulta ni modifica si faltan permisos efectivos',async()=>{
+    autorizado.set(false);c.ngOnInit();await c.guardar();
     expect(api.getById).not.toHaveBeenCalled();expect(api.update).not.toHaveBeenCalled();
     expect(c.cargado()).toBe(false);
+  });
+  it('acepta edición delegada sin exigir la etiqueta de administrador',()=>{
+    admin.set(false);c.ngOnInit();
+    expect(api.getById).toHaveBeenCalledWith(7);expect(c.cargado()).toBe(true);
   });
   it('rechaza un parametro invalido sin consultar',()=>{
     params.next(convertToParamMap({id:'1e2'}));c.ngOnInit();

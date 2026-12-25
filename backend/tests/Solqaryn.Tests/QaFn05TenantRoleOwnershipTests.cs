@@ -142,12 +142,14 @@ public sealed class QaFn05TenantRoleOwnershipTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Dashboard_RespetaAdministradorEfectivo_YNoExponeCostosEnAlertaOperativa(bool administrador)
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    public async Task Dashboard_RespetaAdministradorEfectivo_YNoExponeCostosEnAlertaOperativa(bool administrador,bool modulos,bool revisionGlobal)
     {
         var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
-        scope.Setup(x => x.ObtenerActualAsync()).ReturnsAsync(new UsuarioScopeActual(7, 4, "Actor", administrador));
+        scope.Setup(x => x.ObtenerActualAsync()).ReturnsAsync(new UsuarioScopeActual(7, 4, "Actor", administrador){EmpresaId=11,EsRevisionPlataforma=revisionGlobal});
         var productos = new Mock<IProductoRepository>();
         var ventas = new Mock<IVentaRepository>();
         var compras = new Mock<ICompraRepository>();
@@ -163,16 +165,31 @@ public sealed class QaFn05TenantRoleOwnershipTests
         ventas.Setup(x => x.GetUltimasAsync(It.IsAny<int>(), It.IsAny<int?>())).ReturnsAsync(new List<Venta>());
         compras.Setup(x => x.GetUltimasAsync(It.IsAny<int>(), It.IsAny<int?>())).ReturnsAsync(new List<Compra>());
         movimientos.Setup(x => x.GetFilteredAsync(null, null)).ReturnsAsync(new List<MovimientoFinanciero>());
+        var permisos = new Mock<IPermisoService>();
+        permisos.Setup(x=>x.GetMisPermisosAsync()).ReturnsAsync(new MisPermisosDto{
+            Permisos=modulos ? new(){ "Dashboard:Ver","Productos:Ver","Inventario:Ver","Ventas:Ver","Compras:Ver","Finanzas:Ver","Auditoria:Ver","ReportesAdministrativos:Ver" } : new(){"Dashboard:Ver"}});
         var servicio = new DashboardService(productos.Object, variantes.Object, compras.Object,
-            ventas.Object, revision.Object, movimientos.Object, scope.Object);
+            ventas.Object, revision.Object, movimientos.Object, scope.Object,permisos.Object);
 
         var resultado = await servicio.GetResumenAsync();
+        if(!modulos)
+        {
+            Assert.Empty(resultado.ProductosStockBajo);
+            Assert.Empty(resultado.UltimasVentas);
+            Assert.Equal(0m,resultado.ValorTotalInventario);
+            productos.Verify(x=>x.GetStockBajoAsync(),Times.Never);
+            ventas.Verify(x=>x.GetUltimasAsync(It.IsAny<int>(),It.IsAny<int?>()),Times.Never);
+            compras.Verify(x=>x.GetUltimasAsync(It.IsAny<int>(),It.IsAny<int?>()),Times.Never);
+            movimientos.Verify(x=>x.GetFilteredAsync(null,null),Times.Never);
+            return;
+        }
+        var puedeCostos=administrador||revisionGlobal;
         var alerta = Assert.Single(resultado.ProductosStockBajo);
-        Assert.Equal(administrador ? 123.45m : 0m, alerta.Costo);
-        Assert.Equal(administrador ? 123.45m : 0m, Assert.Single(alerta.Variantes).Costo);
+        Assert.Equal(puedeCostos ? 123.45m : 0m, alerta.Costo);
+        Assert.Equal(puedeCostos ? 123.45m : 0m, Assert.Single(alerta.Variantes).Costo);
         Assert.Equal(200m, alerta.Precio);
         Assert.Equal(123.45m, producto.Variantes.Single().Costo!.Value);
-        if (!administrador)
+        if (!puedeCostos)
         {
             Assert.Equal(0m, resultado.ValorTotalInventario);
             Assert.Empty(resultado.UltimasCompras);

@@ -16,6 +16,7 @@ public class DashboardService : IDashboardService
     private readonly IRevisionFinancieraRepository _revisionRepository;
     private readonly IMovimientoFinancieroRepository _movimientoFinancieroRepository;
     private readonly IUsuarioScopeService _usuarioScope;
+    private readonly IPermisoService _permisos;
 
     public DashboardService(
         IProductoRepository productoRepository,
@@ -24,7 +25,8 @@ public class DashboardService : IDashboardService
         IVentaRepository ventaRepository,
         IRevisionFinancieraRepository revisionRepository,
         IMovimientoFinancieroRepository movimientoFinancieroRepository,
-        IUsuarioScopeService usuarioScope)
+        IUsuarioScopeService usuarioScope,
+        IPermisoService permisos)
     {
         _productoRepository = productoRepository;
         _productoVarianteRepository = productoVarianteRepository;
@@ -33,43 +35,44 @@ public class DashboardService : IDashboardService
         _revisionRepository = revisionRepository;
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _usuarioScope = usuarioScope;
+        _permisos = permisos;
     }
 
     public async Task<DashboardResumenDto> GetResumenAsync()
     {
         var alcance = await _usuarioScope.ObtenerActualAsync()
             ?? throw new ForbiddenAccessException("No fue posible resolver el usuario autenticado y su rol vigente.");
-        var esAdministrador = alcance.EsAdministrador;
+        var grants = (await _permisos.GetMisPermisosAsync()).Permisos.ToHashSet(StringComparer.Ordinal);
+        bool Puede(ModuloSistema m) => grants.Contains($"{m}:{AccionPermiso.Ver}");
+        var esAdministrador = alcance.EsAdministrador || alcance.EsRevisionPlataforma && Puede(ModuloSistema.ReportesAdministrativos);
+        var productos = Puede(ModuloSistema.Productos);
+        var inventario = Puede(ModuloSistema.Inventario);
+        var ventas = Puede(ModuloSistema.Ventas);
+        var compras = esAdministrador && Puede(ModuloSistema.Compras);
+        var finanzas = Puede(ModuloSistema.Finanzas);
+        var auditoria = esAdministrador && Puede(ModuloSistema.Auditoria);
+        var valoracion = esAdministrador && inventario && productos;
 
-        // El inventario físico y las alertas de stock son información operativa
-        // compartida. Los costos, utilidades, compras y auditoría son corporativos.
-        var stockBajo = await _productoRepository.GetStockBajoAsync();
-        var ultimasVentas = await _ventaRepository.GetUltimasAsync();
-        var ultimosProductos = esAdministrador
-            ? await _productoRepository.GetUltimosAgregadosAsync()
-            : new List<Producto>();
-        var ultimasCompras = esAdministrador
-            ? await _compraRepository.GetUltimasAsync()
-            : new List<Compra>();
+        // Resumen sin bypass: no consultar fuentes de módulos fuera de la
+        // intersección vigente de plan, rol y sesión de revisión.
+        var stockBajo = inventario && productos ? await _productoRepository.GetStockBajoAsync() : new List<Producto>();
+        var ultimasVentas = ventas ? await _ventaRepository.GetUltimasAsync() : new List<Venta>();
+        var ultimosProductos = esAdministrador && productos && inventario
+            ? await _productoRepository.GetUltimosAgregadosAsync() : new List<Producto>();
+        var ultimasCompras = compras ? await _compraRepository.GetUltimasAsync() : new List<Compra>();
 
-        var totalProductosMercaderia = await _productoRepository.GetTotalProductosPorTipoAsync(TipoInventario.MercaderiaVenta);
-        var totalProductosInsumos = await _productoRepository.GetTotalProductosPorTipoAsync(TipoInventario.InsumoAdministrativo);
-        var totalUnidadesMercaderia = await _productoRepository.GetTotalUnidadesPorTipoAsync(TipoInventario.MercaderiaVenta);
-        var totalUnidadesInsumos = await _productoRepository.GetTotalUnidadesPorTipoAsync(TipoInventario.InsumoAdministrativo);
+        var totalProductosMercaderia = productos ? await _productoRepository.GetTotalProductosPorTipoAsync(TipoInventario.MercaderiaVenta) : 0;
+        var totalProductosInsumos = productos ? await _productoRepository.GetTotalProductosPorTipoAsync(TipoInventario.InsumoAdministrativo) : 0;
+        var totalUnidadesMercaderia = inventario ? await _productoRepository.GetTotalUnidadesPorTipoAsync(TipoInventario.MercaderiaVenta) : 0;
+        var totalUnidadesInsumos = inventario ? await _productoRepository.GetTotalUnidadesPorTipoAsync(TipoInventario.InsumoAdministrativo) : 0;
 
-        var valorCostoMercaderia = esAdministrador
-            ? await _productoRepository.GetValorTotalCostoPorTipoAsync(TipoInventario.MercaderiaVenta)
-            : 0m;
-        var valorCostoInsumos = esAdministrador
-            ? await _productoRepository.GetValorTotalCostoPorTipoAsync(TipoInventario.InsumoAdministrativo)
-            : 0m;
-        var valorVentaMercaderia = esAdministrador
-            ? await _productoRepository.GetValorTotalPrecioPorTipoAsync(TipoInventario.MercaderiaVenta)
-            : 0m;
+        var valorCostoMercaderia = valoracion ? await _productoRepository.GetValorTotalCostoPorTipoAsync(TipoInventario.MercaderiaVenta) : 0m;
+        var valorCostoInsumos = valoracion ? await _productoRepository.GetValorTotalCostoPorTipoAsync(TipoInventario.InsumoAdministrativo) : 0m;
+        var valorVentaMercaderia = valoracion ? await _productoRepository.GetValorTotalPrecioPorTipoAsync(TipoInventario.MercaderiaVenta) : 0m;
 
         decimal balanceOperativo = 0;
-        var ultimaRevision = esAdministrador ? await _revisionRepository.GetUltimaAsync() : null;
-        if (esAdministrador)
+        var ultimaRevision = auditoria && finanzas ? await _revisionRepository.GetUltimaAsync() : null;
+        if (esAdministrador && finanzas)
         {
             var movimientos = await _movimientoFinancieroRepository.GetFilteredAsync(null, null);
             var noAnulados = movimientos.Where(m => m.Estado != EstadoMovimientoFinanciero.Anulado).ToList();
@@ -92,11 +95,11 @@ public class DashboardService : IDashboardService
             ValorInventarioCostoMercaderia = valorCostoMercaderia,
             ValorInventarioCostoInsumosAdministrativos = valorCostoInsumos,
             ValorPotencialVentaMercaderia = valorVentaMercaderia,
-            ProductosStockBajo = stockBajo.Select(p => MapearAlertaStock(p, esAdministrador)).ToList(),
+            ProductosStockBajo = stockBajo.Select(p => MapearAlertaStock(p, valoracion)).ToList(),
             UltimosAgregados = ultimosProductos.Select(ProductoMapper.ToDto).ToList(),
 
-            ComprasDelMes = esAdministrador ? await _compraRepository.GetTotalDelMesAsync() : 0,
-            VentasDelMes = await _ventaRepository.GetTotalDelMesAsync(),
+            ComprasDelMes = compras ? await _compraRepository.GetTotalDelMesAsync() : 0,
+            VentasDelMes = ventas ? await _ventaRepository.GetTotalDelMesAsync() : 0,
             UltimasCompras = ultimasCompras.Select(c => new CompraResumenDto
             {
                 NumeroCompra = c.NumeroCompra,
@@ -114,20 +117,20 @@ public class DashboardService : IDashboardService
                 Fecha = v.Fecha
             }).ToList(),
 
-            IngresosDelMes = await _ventaRepository.GetIngresosDelMesAsync(),
-            UtilidadBruta = esAdministrador ? await _ventaRepository.GetUtilidadBrutaTotalAsync() : 0,
-            CuentasPorCobrar = await _ventaRepository.GetCuentasPorCobrarAsync(),
-            CuentasPorPagar = esAdministrador ? await _compraRepository.GetCuentasPorPagarAsync() : 0,
+            IngresosDelMes = ventas && finanzas ? await _ventaRepository.GetIngresosDelMesAsync() : 0,
+            UtilidadBruta = esAdministrador && ventas && finanzas ? await _ventaRepository.GetUtilidadBrutaTotalAsync() : 0,
+            CuentasPorCobrar = ventas && finanzas ? await _ventaRepository.GetCuentasPorCobrarAsync() : 0,
+            CuentasPorPagar = compras && finanzas ? await _compraRepository.GetCuentasPorPagarAsync() : 0,
             BalanceOperativo = balanceOperativo,
 
-            UltimaVentaPor = esAdministrador
+            UltimaVentaPor = auditoria
                 ? ultimasVentas.FirstOrDefault()?.ConfirmadoPorNombreUsuario ?? ultimasVentas.FirstOrDefault()?.CreadoPorNombreUsuario
                 : null,
-            UltimaCompraPor = esAdministrador
+            UltimaCompraPor = auditoria
                 ? ultimasCompras.FirstOrDefault()?.ConfirmadoPorNombreUsuario ?? ultimasCompras.FirstOrDefault()?.CreadoPorNombreUsuario
                 : null,
-            UltimaRevisionFinancieraPor = esAdministrador ? ultimaRevision?.RevisadoPorNombreUsuario : null,
-            UltimoProductoRegistradoPor = esAdministrador ? ultimosProductos.FirstOrDefault()?.CreadoPorNombreUsuario : null
+            UltimaRevisionFinancieraPor = auditoria ? ultimaRevision?.RevisadoPorNombreUsuario : null,
+            UltimoProductoRegistradoPor = auditoria ? ultimosProductos.FirstOrDefault()?.CreadoPorNombreUsuario : null
         };
     }
 
@@ -142,7 +145,11 @@ public class DashboardService : IDashboardService
     {
         var alcance = await _usuarioScope.ObtenerActualAsync()
             ?? throw new ForbiddenAccessException("No fue posible resolver el usuario autenticado y su rol vigente.");
-        var incluirCostos = alcance.EsAdministrador;
+        var permisos = (await _permisos.GetMisPermisosAsync()).Permisos.ToHashSet(StringComparer.Ordinal);
+        if (!permisos.Contains($"{ModuloSistema.Inventario}:{AccionPermiso.Ver}"))
+            throw new ForbiddenAccessException("No existe permiso vigente de inventario.");
+        var incluirCostos = alcance.EsAdministrador || alcance.EsRevisionPlataforma &&
+            permisos.Contains($"{ModuloSistema.ReportesAdministrativos}:{AccionPermiso.Ver}");
         var variantes = await _productoVarianteRepository.GetForReporteAsync(
             productoId, marcaId, modeloId, colorId, tallaId, incluirInactivas, cancellationToken);
 
