@@ -43,8 +43,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 }
 .header-main { min-height: 118px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding-block: 12px; }
 .brand { min-width: 0; display: flex; align-items: center; gap: 11px; }
-.brand img { width: 42px; height: 42px; flex: 0 0 42px; box-sizing: border-box; border-radius: 50%; overflow: hidden; object-fit: contain; }
-.brand-mark { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--color-button); color: var(--color-on-primary); font-weight: 800; }
+.brand-frame { width: 56px; height: 56px; flex: 0 0 56px; display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; overflow: hidden; background: #020617; }
+.brand-frame.brand-rendered { background: transparent; }
+.brand-frame.brand-rendered img { width: 100%; height: 100%; }
+.brand-frame img { display: block; width: 70.7%; height: 70.7%; min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; }
+.brand-mark { width: 56px; height: 56px; flex: 0 0 56px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--color-button); color: var(--color-on-primary); font-weight: 800; }
 .brand-copy { min-width: 0; }
 .brand strong, .brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand strong { max-width: 130px; color: var(--color-heading); font-size: .96rem; letter-spacing: -.03em; }
@@ -134,7 +137,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .utility-message { overflow: visible; text-overflow: clip; white-space: normal; }
   .utility-actions { display: inline-flex; }
   .header-main { min-height: 88px; grid-template-columns: auto minmax(220px, 1fr) auto auto auto; gap: 20px; padding-block: 0; }
-  .brand img { width: 46px; height: 46px; flex-basis: 46px; }
+  .brand-frame, .brand-mark { width: 64px; height: 64px; flex-basis: 64px; }
   .brand strong { max-width: 210px; font-size: 1.05rem; }
   .brand small { display: block; }
   .search-box { max-width: 680px; grid-column: auto; grid-row: auto; }

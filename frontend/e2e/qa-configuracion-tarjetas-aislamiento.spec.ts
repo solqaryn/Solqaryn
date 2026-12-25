@@ -6,6 +6,9 @@ const ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
 const colores=Object.fromEntries(CAMPOS_TEMA.map(c=>[c.clave,'#0369a1']));
 const automatizacion={diasBorradorVentaAlerta:2,diasBorradorCompraAlerta:7,diasCargaPendienteAlerta:1,
  diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true,versionReglas:'M12.1',revision:'a1'};
+async function expectFaviconCircular(page: import('@playwright/test').Page, expected:string) {
+ await expect.poll(async()=>page.evaluate(async source=>{const href=document.querySelector<HTMLLinkElement>('link[rel=icon]')?.href;if(!href?.startsWith('data:image/png;base64,'))return false;const load=(src:string)=>new Promise<HTMLImageElement>((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=src;});const [original,circular]=await Promise.all([load(source),load(href)]);const sample=(im:HTMLImageElement,x:number,y:number)=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const ctx=c.getContext('2d')!;ctx.drawImage(im,0,0);return Array.from(ctx.getImageData(x,y,1,1).data)};const center=sample(circular,circular.width/2,circular.height/2),origin=sample(original,original.width/2,original.height/2);return circular.width===circular.height&&sample(circular,0,0)[3]===0&&center[3]===255&&center.slice(0,3).every((p,i)=>Math.abs(p-origin[i])<=2);},expected)).toBe(true);
+}
 const logoGlobal='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNktuthIAUwkaR6VMOohiGlAQCl2wDtQlvIkAAAAABJRU5ErkJggg==',logoTenant='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNcnaDIQApgIkn1qIZRDUNKAwDJLwFMjNO2qgAAAABJRU5ErkJggg==',logoNuevo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGPUnZ3EQApgIkn1qIZRDUNKAwDCVAFKsBmZBAAAAABJRU5ErkJggg==';
 const publica={nombreVisibleSistema:'SOLQARYN QA',nombreComercial:'SOLQARYN QA',logoUrl:logoGlobal,copyright:'SOLQARYN QA'};
 async function iniciar(page:Page,esPlataforma:boolean){
@@ -64,7 +67,7 @@ test('QA configuración plataforma: tarjetas independientes, cinco redes y una s
  await page.goto('/plataforma/configuracion');
  const root=page.locator('app-configuracion');
  await expect(root.getByLabel('Nombre comercial',{exact:true})).toHaveValue(global.nombreComercial);
- await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoGlobal);
+ await expectFaviconCircular(page,logoGlobal);
  for(const campo of ['Facebook','Instagram','WhatsApp','TikTok','Sitio web'])await expect(root.getByLabel(campo,{exact:true})).toBeVisible();
  await expect(root.getByText('Empresas registradas',{exact:true})).toHaveCount(0);
  await expect(root.locator('app-empresa-configuracion-tenant-card')).toHaveCount(0);
@@ -80,7 +83,7 @@ test('QA configuración plataforma: tarjetas independientes, cinco redes y una s
  await expect(root.getByLabel('TikTok',{exact:true})).toHaveValue('https://www.tiktok.com/@qa-global');
  await root.locator('input#logo-file').setInputFiles({name:'qa.png',mimeType:'image/png',buffer:Buffer.from(logoNuevo.split(',')[1],'base64')});
  await root.getByRole('button',{name:'Guardar logo',exact:true}).click();await aceptar(page);
- await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoNuevo);
+ await expectFaviconCircular(page,logoNuevo);
  await expect(page.getByRole('dialog').last()).toBeVisible();await aceptar(page);
  expect(writes).toHaveLength(1);expect(tenantReads).toBe(0);
 });
@@ -116,7 +119,7 @@ test('QA configuración empresarial: datos propios, publicación sólo lectura y
  await page.goto('/configuracion');
  const root=page.locator('app-empresa-configuracion-tenant-card');
  await expect(root.getByLabel('Nombre',{exact:true})).toHaveValue('Empresa QA');
- await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoTenant);
+ await expectFaviconCircular(page,logoTenant);
  await expect(page.getByText('Identidad global de la plataforma',{exact:true})).toHaveCount(0);
  for(const campo of ['Facebook','Instagram','WhatsApp de la empresa','TikTok','Sitio web'])await expect(root.getByLabel(campo,{exact:true})).toBeVisible();
  await geometria(page,root.locator('.tenant-settings-section').first());
@@ -135,7 +138,7 @@ test('QA configuración empresarial: datos propios, publicación sólo lectura y
  await root.getByRole('button',{name:'Cancelar cambios de datos',exact:true}).click();await aceptar(page);
  await expect(root.getByLabel('Nombre',{exact:true})).toHaveValue('Empresa QA');
  await root.locator('input[type=file]').setInputFiles({name:'qa.png',mimeType:'image/png',buffer:Buffer.from(logoNuevo.split(',')[1],'base64')});await aceptar(page);
- await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',logoNuevo);
+ await expectFaviconCircular(page,logoNuevo);
  await expect(page.getByRole('dialog').last()).toBeVisible();await aceptar(page);
  expect(writes).toHaveLength(1);expect(publicacionWrites).toBe(0);expect(globalReads).toBe(0);
 });

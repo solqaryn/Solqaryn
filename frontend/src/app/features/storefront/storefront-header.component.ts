@@ -9,6 +9,7 @@ import {
   Output,
   ViewChild,
   computed,
+  effect,
   inject,
   signal
 } from '@angular/core';
@@ -17,6 +18,7 @@ import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { telefonoWhatsapp } from './storefront.catalog';
 import { StorefrontNavigationPaths } from './storefront.paths';
 import { IconoTiendaComponent } from './storefront.visual';
+import { crearFaviconCircular } from '../../core/ui/identity-favicon';
 import { publicGalleryImages } from './storefront-gallery-state.directive';
 
 @Component({
@@ -73,6 +75,21 @@ export class StorefrontHeaderComponent {
   readonly menuAbierto = signal(false);
   private readonly logoFallido = signal<string | null>(null);
   private restaurarFocoAlCerrar = true;
+  private readonly logoRenderizado = signal<{source:string; url:string} | null>(null);
+  readonly logoCircular = computed(() => { const r=this.logoRenderizado(); return r?.source===this.identidad.logoUrl() ? r.url : null; });
+  readonly logoVisible = computed(() => this.logoCircular() || this.identidad.logoUrl());
+  constructor() {
+    effect(onCleanup => {
+      const source = this.identidad.logoUrl();
+      this.logoRenderizado.set(null);
+      if (!publicGalleryImages([source]).length) return;
+      let vigente = true;
+      onCleanup(() => { vigente = false; });
+      void crearFaviconCircular(this.document, source).then(circular => {
+        if (vigente && circular && this.identidad.logoUrl() === source) this.logoRenderizado.set({source,url:circular});
+      });
+    });
+  }
   readonly telefono = computed(() => telefonoWhatsapp(this.identidad.config().whatsApp));
   readonly mostrarLogo = computed(() => {
     const logo = this.identidad.logoUrl();

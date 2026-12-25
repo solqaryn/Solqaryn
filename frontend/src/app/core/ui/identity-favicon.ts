@@ -12,20 +12,62 @@ function urlLogoSeguro(logo?: string | null): string | null {
   } catch { return null; }
 }
 
-/** Use only the server-confirmed identity of the active scope. No API or cache lookup. */
-export function actualizarFaviconIdentidad(doc: Document, logo?: string | null): void {
-  const url = urlLogoSeguro(logo) || NEUTRO;
-  const anterior = doc.head.querySelector<HTMLLinkElement>('link[data-solqaryn-favicon]');
-  if (anterior?.getAttribute('href') === url &&
+type FaviconRenderer = (doc: Document, source: string) => Promise<string | null>;
+const estados = new WeakMap<Document, { source: string | null; link: HTMLLinkElement }>();
+
+/** Fit the complete raster inside a circle; transparent corners survive in PNG. */
+export function crearFaviconCircular(doc: Document, source: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const img = doc.createElement('img');
+    if (!source.startsWith('data:')) img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => resolve(null);
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) return resolve(null);
+        const canvas = doc.createElement('canvas');
+        canvas.width = canvas.height = 192;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(null);
+        // Sample the image corner to extend a uniform opaque background (e.g.
+        // black brand artwork), without clipping meaningful image pixels.
+        ctx.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
+        const [r,g,b,a] = ctx.getImageData(0,0,1,1).data;
+        ctx.clearRect(0,0,192,192);
+        ctx.beginPath(); ctx.arc(96,96,95,0,Math.PI*2); ctx.clip();
+        ctx.fillStyle = a === 255 ? `rgb(${r},${g},${b})` : '#020617';
+        ctx.fillRect(0,0,192,192);
+        const scale = 186 / Math.hypot(w,h);
+        ctx.drawImage(img, 96-w*scale/2, 96-h*scale/2, w*scale, h*scale);
+        resolve(canvas.toDataURL('image/png'));
+      } catch { resolve(null); } // CORS/invalid image: neutral; never another tenant.
+    };
+    img.src = source;
+  });
+}
+
+/** Use only the verified active identity. Never retain a stale asynchronous result. */
+export function actualizarFaviconIdentidad(doc: Document, logo?: string | null,
+  render: FaviconRenderer = crearFaviconCircular): void {
+  const source = urlLogoSeguro(logo);
+  const anterior = estados.get(doc);
+  if (anterior?.source === source && anterior.link.isConnected &&
       doc.head.querySelectorAll('link[rel~="icon"]').length === 1) return;
 
-  // Replacing the icon node prompts browsers to load the new logo; clearing an
-  // unresolved scope uses an explicit neutral icon to avoid prior-tab branding.
   doc.head.querySelectorAll('link[rel~="icon"]').forEach(link => link.remove());
   const link = doc.createElement('link');
   link.rel = 'icon';
-  link.setAttribute('href', url);
+  link.setAttribute('href', NEUTRO);
   link.setAttribute('referrerpolicy', 'no-referrer');
   link.setAttribute('data-solqaryn-favicon', '');
   doc.head.appendChild(link);
+  const state = {source, link};
+  estados.set(doc,state);
+  if (!source) return;
+  void render(doc,source).then(png => {
+    if (estados.get(doc) !== state || !link.isConnected ||
+        !png || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png)) return;
+    link.setAttribute('href', png);
+  }).catch(() => { /* No brand may leak through an unavailable renderer. */ });
 }

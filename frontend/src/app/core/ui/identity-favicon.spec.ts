@@ -4,43 +4,48 @@ describe('favicon por identidad de ámbito verificado', () => {
   let doc: Document;
   const a = 'https://images.example.com/v1/empresa-a.png';
   const b = 'https://images.example.com/v2/empresa-b.png';
+  const pngA = 'data:image/png;base64,AAAA';
+  const pngB = 'data:image/png;base64,BBBB';
+  const render = vi.fn(async (_doc:Document, source:string) => source===a ? pngA : pngB);
   const icono = () => doc.head.querySelector<HTMLLinkElement>('link[rel~="icon"]')!;
-  beforeEach(() => { doc = document.implementation.createHTMLDocument('QA'); });
+  const tick = () => Promise.resolve();
+  beforeEach(() => { doc = document.implementation.createHTMLDocument('QA'); render.mockClear(); });
 
-  it('sustituye cualquier logo previo por el de la empresa desde su identidad', () => {
-    const previo = doc.createElement('link');
-    previo.rel = 'shortcut icon';
-    previo.href = 'https://images.example.com/plataforma.png';
-    doc.head.appendChild(previo);
-    actualizarFaviconIdentidad(doc, a);
-    expect(icono().getAttribute('href')).toBe(a);
+  it('reemplaza la marca previa por un PNG circular renderizado de la identidad', async () => {
+    const previo = doc.createElement('link'); previo.rel = 'shortcut icon'; previo.href = a; doc.head.appendChild(previo);
+    actualizarFaviconIdentidad(doc, a, render);
+    expect(icono().getAttribute('href')).toMatch(/^data:image\/svg\+xml,/);
+    await tick();
+    expect(render).toHaveBeenCalledWith(doc,a);
+    expect(icono().getAttribute('href')).toBe(pngA);
     expect(icono().getAttribute('referrerpolicy')).toBe('no-referrer');
     expect(doc.head.querySelectorAll('link[rel~="icon"]')).toHaveLength(1);
   });
-
-  it('actualiza la imagen al cambiar el logo y no duplica el mismo icono', () => {
-    actualizarFaviconIdentidad(doc, a);
-    const original = icono();
-    actualizarFaviconIdentidad(doc, a);
+  it('actualiza y no duplica el mismo logo, descarta una respuesta tardía de otra marca', async () => {
+    let terminarA!: (value:string) => void;
+    const pendiente = new Promise<string>(resolve => terminarA=resolve);
+    const renderer = vi.fn((_doc:Document, source:string)=>source===a?pendiente:Promise.resolve(pngB));
+    actualizarFaviconIdentidad(doc,a,renderer);
+    const original=icono();
+    actualizarFaviconIdentidad(doc,a,renderer);
     expect(icono()).toBe(original);
-    actualizarFaviconIdentidad(doc, b);
-    expect(icono()).not.toBe(original);
-    expect(icono().getAttribute('href')).toBe(b);
+    actualizarFaviconIdentidad(doc,b,renderer);
+    await tick(); terminarA(pngA); await tick();
+    expect(icono().getAttribute('href')).toBe(pngB);
+    expect(doc.head.querySelectorAll('link[rel~="icon"]')).toHaveLength(1);
   });
-
-  it('una entrada sin identidad, inválida o revocada nunca conserva otra marca', () => {
-    for (const valor of [undefined, null, '', 'javascript:alert(1)', '//otra.example/logo.png', 'http://images.example.com/logo.png', 'data:text/html;base64,aaaa', 'https://usuario:clave@images.example.com/a.png']) {
-      actualizarFaviconIdentidad(doc, a);
-      actualizarFaviconIdentidad(doc, valor);
+  it('revocación o URL inválida nunca conserva otra marca ni intenta cargarla', async () => {
+    for (const value of [undefined,null,'','javascript:alert(1)','//otra.example/logo.png','http://images.example.com/logo.png','data:text/html;base64,aaaa','https://usuario:clave@images.example.com/a.png']) {
+      actualizarFaviconIdentidad(doc,a,render);
+      await tick(); render.mockClear();
+      actualizarFaviconIdentidad(doc,value,render);
+      expect(render).not.toHaveBeenCalled();
       expect(icono().getAttribute('href')).toMatch(/^data:image\/svg\+xml,/);
-      expect(icono().getAttribute('href')).not.toContain('empresa-a');
-      expect(doc.head.querySelectorAll('link[rel~="icon"]')).toHaveLength(1);
     }
   });
-
-  it('acepta el mismo logo raster válido que utiliza la cabecera pública', () => {
-    const raster = 'data:image/png;base64,AAAA';
-    actualizarFaviconIdentidad(doc, raster);
-    expect(icono().getAttribute('href')).toBe(raster);
+  it('si la carga falla conserva sólo el icono neutral', async () => {
+    const failing=vi.fn(async()=>null);
+    actualizarFaviconIdentidad(doc,a,failing);
+    await tick(); expect(icono().getAttribute('href')).toMatch(/^data:image\/svg\+xml,/);
   });
 });

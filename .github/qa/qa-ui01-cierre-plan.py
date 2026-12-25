@@ -1517,7 +1517,10 @@ favicon_files = {".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-favi
 favicon_recovery_base = "b1b610ca58bfcb967c24f453a824c511f876f2d4"
 favicon_recovery_files = {'frontend/src/app/features/dashboard/dashboard.component.spec.ts', 'frontend/src/app/features/inventario/costeo-inventario.component.spec.ts', '.github/qa/qa-ui01-cierre-plan.py', '.github/workflows/qa-vercel-predeploy.yml', 'frontend/src/app/features/estados-financieros/estados-financieros.accessibility.spec.ts', 'frontend/src/app/features/reportes-inventario/valorizacion/valorizacion.component.spec.ts', 'frontend/src/app/features/ordenes-compra/qa-purchase-editor-recovery.spec.ts', 'frontend/src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts', 'CHANGELOG_AI.md', 'frontend/src/app/services/suscripcion-saas.service.spec.ts', '.github/workflows/qa-favicon-dirigido.yml'}
 favicon_recovery = before == favicon_recovery_base and set(changed) == favicon_recovery_files
-favicon_causal = (before == favicon_base and set(changed) == favicon_files) or favicon_recovery
+favicon_circle_base = "0f90cb47f4ab9acf98b55609edf8b831621c4516"
+favicon_circle_files = {'frontend/src/app/features/storefront/storefront-header.component.ts', '.github/workflows/qa-favicon-dirigido.yml', 'frontend/src/app/core/ui/identity-favicon.spec.ts', 'frontend/src/app/core/ui/identity-favicon.ts', 'frontend/src/app/features/storefront/storefront-header.component.html', 'frontend/src/app/features/storefront/storefront-header.component.scss', 'frontend/public-qa/test/brand-home-browser.cjs', 'CHANGELOG_AI.md', 'frontend/e2e/qa-configuracion-tarjetas-aislamiento.spec.ts', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/public-qa/test/public-browser.cjs', '.github/workflows/qa-vercel-predeploy.yml'}
+favicon_circle = before == favicon_circle_base and set(changed) == favicon_circle_files
+favicon_causal = (before == favicon_base and set(changed) == favicon_files) or favicon_recovery or favicon_circle
 if favicon_causal:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA favicon parent mismatch")
@@ -1543,6 +1546,13 @@ if favicon_causal:
         if failed!=["Calidad, seguridad y revalidacion unitaria"]:
             raise SystemExit("QA favicon recovery unexpected failure")
         print("QA_FAVICON_UNIT_RECOVERY=PASS")
+    if favicon_circle:
+        subprocess.check_call(["git","diff","--exit-code",favicon_certified,before,"--","backend","scripts","render.yaml",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+        for rid in (51864382404,51864382130):
+            run=favicon_api("actions/runs/"+str(rid))
+            if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",before,"completed","success",1):
+                raise SystemExit("QA circular refinement prior evidence mismatch")
+        print("QA_FAVICON_CIRCLE_REFINEMENT=PASS prior=51864382404 predeploy=51864382130")
     for rid,sha in ((51854615547,favicon_certified),(51854615193,favicon_certified),(51859978565,"1b92b9ba6e504b449bd791e044696cd7dd903ea7")):
         run=favicon_api("actions/runs/"+str(rid))
         if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",sha,"completed","success",1):

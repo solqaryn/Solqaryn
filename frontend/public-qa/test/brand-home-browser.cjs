@@ -40,7 +40,7 @@ async function attach(page){
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.protocol!=='https:'||!(url.hostname===root||url.hostname.endsWith('.'+root)||customHosts.includes(url.hostname)))return route.abort();
-  if(url.pathname.startsWith('/media/'))return route.fulfill({status:200,contentType:'image/png',body:pngs[url.hostname===entities[0].host?'a':'b']});
+  if(url.pathname.startsWith('/media/'))return route.fulfill({status:200,contentType:'image/png',headers:{'access-control-allow-origin':'*'},body:pngs[url.hostname===entities[0].host?'a':'b']});
   const input={headers:{...req.headers(),host:url.hostname},method:req.method(),path:url.pathname,query:Object.fromEntries(url.searchParams)};
   if(url.pathname==='/servicio-publicacion-direccion'){const r=await dispatch(input,{customHosts,fetchImpl:backend});return route.fulfill({status:r.status,contentType:'application/json',body:r.status===200?JSON.stringify(r):''});}
   if(url.pathname.startsWith('/servicio-publico/')){const r=await dispatchJourneyApi({...input,query:{...input.query,operacion:url.pathname.slice('/servicio-publico/'.length)},body:req.postDataJSON()},{customHosts,fetchImpl:backend});return route.fulfill({status:r.status,contentType:'application/json',body:r.body!==null?JSON.stringify(r.body):''});}
@@ -69,7 +69,8 @@ async function home(page,e,origin,base){await page.goto(origin+(base||'/'));awai
   assert.equal(await page.locator('.hero-placeholder,.hero-checkout,.benefits,.purchase-path,.featured-grid,.container.contact').count(),0);
   assert.doesNotMatch(await page.locator('body').innerText(),/Todo lo que buscas|\btiendas?\b/i);
   await page.locator('app-storefront-header .brand img').waitFor();
-  assert.equal(await page.locator('app-storefront-header .brand img').getAttribute('src'),'https://'+e.host+'/media/logo.png');
+  await page.waitForFunction(()=>document.querySelector('.brand-frame img')?.getAttribute('src')?.startsWith('data:image/png;base64,') && document.querySelector('.brand-frame.brand-rendered'));
+  assert.equal(await page.locator('.brand-frame').evaluate(el=>getComputedStyle(el).borderRadius),'50%');
   assert.ok(await page.locator('app-storefront-header .brand img').evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
   await page.getByRole('searchbox').waitFor(); await page.getByRole('button',{name:/Abrir carrito/}).first().waitFor();
   for(const width of widths){
