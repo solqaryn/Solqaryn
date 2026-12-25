@@ -10,9 +10,7 @@ async function data<T>(r:{ok():boolean;status():number;json():Promise<unknown>},
  expect(r.ok(),stage+' HTTP '+r.status()).toBe(true);const j=await r.json() as Envelope<T>;expect(j.success,stage).toBe(true);expect(j.data).not.toBeNull();return j.data;
 }
 function pending(page:Page,path:string){return page.waitForResponse(r=>r.request().method()==='GET'&&match(new URL(r.url()),path),{timeout:45000});}
-async function login(page:Page,user:string,empresa=1){
- const profile='admin';
- // The anonymous guard revokes tenant intent. Use the real company gate.
+async function login(page:Page,user:string,empresa?:number){
  await page.goto('/login',{waitUntil:'domcontentloaded'});
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('solqaryn_empresa_solicitada_id'))).toBeNull();
  const form=page.locator('app-login form').filter({has:page.locator('input[formcontrolname="nombreUsuario"]')});
@@ -20,106 +18,87 @@ async function login(page:Page,user:string,empresa=1){
  await form.locator('input[formcontrolname="nombreUsuario"]').fill(user);
  await form.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
  const reply=page.waitForResponse(r=>r.request().method()==='POST'&&match(new URL(r.url()),'/auth/login'),{timeout:45000});
+ const tenantReply=empresa ? pending(page,'/tenant-context/'+empresa) : null;
+ const permissionReply=empresa ? pending(page,'/permisos/mis-permisos/empresa/'+empresa) : null;
  await form.locator('button[type="submit"]').click();
- const authenticated=await data<{token:string}>(await reply,'browser login '+profile);
+ const authenticated=await data<{token:string}>(await reply,'browser login');
  expect(typeof authenticated.token==='string'&&authenticated.token.length>0).toBe(true);
- console.log('QA_UX04H_LOGIN=PASS profile='+profile);
- const selector=page.locator('app-tenant-selector');
- await expect(selector).toBeVisible();
- await expect(selector.getByRole('heading',{name:'Selecciona tu empresa',exact:true})).toBeVisible();
- await expect(page.locator('app-cuentas-por-cobrar')).toHaveCount(0);
- await expect(page).toHaveURL(/\/login$/);
- await selector.getByLabel('ID de empresa',{exact:true}).fill(String(empresa));
- const tenantReply=pending(page,'/tenant-context/'+empresa);
- const permissionReply=pending(page,'/permisos/mis-permisos/empresa/'+empresa);
- await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
- const tenantResponse=await tenantReply;
- const tenantHeaders=await tenantResponse.request().allHeaders();
- expect(tenantHeaders.authorization?.startsWith('Bearer ')===true).toBe(true);
- const tenant=await data<{empresaId:number;usuarioId:number;rolId:number;esAdministrador:boolean}>(tenantResponse,'browser tenant '+profile);
- expect(tenant.empresaId).toBe(empresa);
- expect(Number.isSafeInteger(tenant.usuarioId)&&tenant.usuarioId>0).toBe(true);
- expect(Number.isSafeInteger(tenant.rolId)&&tenant.rolId>0).toBe(true);
- expect(tenant.esAdministrador).toBe(user==='e2e_admin');
- const permsResponse=await permissionReply;
- const permsHeaders=await permsResponse.request().allHeaders();
- expect(permsHeaders.authorization?.startsWith('Bearer ')===true).toBe(true);
- expect(permsHeaders['x-empresa-id']).toBe(String(empresa));
- const perms=await data<{permisos:string[];esAdministrador:boolean}>(permsResponse,'browser grants '+profile);
- expect(perms.esAdministrador).toBe(user==='e2e_admin');
- expect(Array.isArray(perms.permisos)).toBe(true);
-
- await page.waitForURL(u=>u.origin===front&&u.pathname==='/dashboard',{timeout:30000,waitUntil:'domcontentloaded'});
- await expect(selector).toHaveCount(0);
- console.log('QA_UX04H_TENANT_GATE=PASS profile='+profile+' tenant=1');
-}
-
-// A platform administrator is distinct from a tenant administrator. Materialize
-// only three exact platform permissions for the disposable local identity.
-function otorgarPlataformaLocal() {
-  const sql = `
-    INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
-    VALUES ('UX04H QA plataforma','UX04H QA PLATAFORMA','Prueba local',0,0,2,NULL,1,0,UTC_TIMESTAMP());
-    SET @rol=LAST_INSERT_ID();
-    INSERT INTO RolPermisos (RolId,PermisoId)
-    SELECT @rol,Id FROM Permisos WHERE Modulo=32 AND Accion IN (1,2,3,8,9) AND Ambito=2 AND Activo=1 AND Eliminado=0;
-    INSERT INTO UsuarioRolesPlataforma (UsuarioId,RolId,Activa,FechaCreacion,FechaActualizacion)
-    SELECT Id,@rol,1,UTC_TIMESTAMP(),UTC_TIMESTAMP() FROM Usuarios WHERE NombreUsuario='e2e_admin';
-    SELECT COUNT(*) FROM RolPermisos WHERE RolId=@rol;`;
-  const count=execFileSync('mysql',['--protocol=tcp','-h','127.0.0.1','-P','3306','-u','root','solqaryn_qa_route_audit','--batch','--skip-column-names','-e',sql],
-    {env:{...process.env,MYSQL_PWD:'qa-local-fixture-only'},encoding:'utf8'}).trim();
-  expect(count).toBe('5');
+ if(empresa && tenantReply && permissionReply){
+   const tenantResponse=await tenantReply;
+   expect((await tenantResponse.request().allHeaders()).authorization?.startsWith('Bearer ')).toBe(true);
+   const tenant=await data<{empresaId:number;usuarioId:number;rolId:number;esAdministrador:boolean}>(tenantResponse,'browser tenant');
+   expect(tenant.empresaId).toBe(empresa);expect(tenant.usuarioId).toBeGreaterThan(0);expect(tenant.rolId).toBeGreaterThan(0);expect(tenant.esAdministrador).toBe(true);
+   const permsResponse=await permissionReply;
+   const headers=await permsResponse.request().allHeaders();expect(headers.authorization?.startsWith('Bearer ')).toBe(true);expect(headers['x-empresa-id']).toBe(String(empresa));
+   const perms=await data<{permisos:string[];esAdministrador:boolean}>(permsResponse,'browser grants');
+   expect(perms.esAdministrador).toBe(true);expect(Array.isArray(perms.permisos)&&perms.permisos.length>0).toBe(true);
+   await page.waitForURL(u=>u.origin===front&&u.pathname==='/dashboard',{timeout:45000,waitUntil:'domcontentloaded'});
+ }else{
+   await page.waitForURL(u=>u.origin===front&&u.pathname==='/plataforma',{timeout:45000,waitUntil:'domcontentloaded'});
+ }
+ await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+ console.log('QA_UX04H_DIRECT_LOGIN=PASS scope='+ (empresa?'empresa':'plataforma'));
 }
 
 function sql(q:string){return execFileSync('mysql',['--protocol=tcp','-h','127.0.0.1','-P','3306','-u','root','solqaryn_qa_route_audit','--batch','--skip-column-names','-e',q],{env:{...process.env,MYSQL_PWD:'qa-local-fixture-only'},encoding:'utf8'}).trim();}
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>r.request().method()===method&&match(new URL(r.url()),path),{timeout:45000});}
-async function decision(p:Page,b:Locator,title:string,yes:string,accept:boolean,writes:string[]){
+async function decision(p:Page,b:Locator,title:string,yes:string,accept:boolean,writes:string[],no='Volver'){
  const n=writes.length;await expect(b).toBeEnabled();await b.click();
  const modal=p.locator('app-alert-dialog');await expect(modal.getByRole('heading',{name:title,exact:true})).toBeVisible();
- expect(writes).toHaveLength(n);await modal.getByRole('button',{name:accept?yes:'Volver',exact:true}).click();await expect(modal).toHaveCount(0);
+ expect(writes).toHaveLength(n);await modal.getByRole('button',{name:accept?yes:no,exact:true}).click();await expect(modal).toHaveCount(0);
  if(!accept)expect(writes).toHaveLength(n);
 }
 async function ancho(p:Page,width:number){await p.setViewportSize({width,height:900});await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);}
 test('UX04H configuración: confirmación de correo, empresa, secuencia y suscripción',async({page,browser})=>{
  test.setTimeout(360000);
- ensureSeedAdminTenantMembershipForCi('1');otorgarPlataformaLocal();
+ ensureSeedAdminTenantMembershipForCi('1');ensureSeedAdminTenantMembershipForCi('2');
  const auth=await apiRequest.newContext({baseURL:api});
- const a=await data<{token:string}>(await auth.post('/auth/login',{data:{nombreUsuario:'e2e_admin',password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login fixture');
+ const iniciar=async(nombreUsuario:string)=>data<{token:string}>(await auth.post('/auth/login',{data:{nombreUsuario,password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login fixture');
+ const a=await iniciar(process.env.PHASE7_ADMIN_USERNAME!);
+ const global=await iniciar(process.env.SeedAdmin__Username!);
+ const plat=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+global.token}});
+ const clienteBrowser=process.env.PHASE7_BROWSER_ADMIN_USERNAME!;
  const ctx=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':'1'}});
  const other=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':'2'}});
  const second=await browser.newContext({baseURL:front});
+ const third=await browser.newContext({baseURL:front});
  const label='UX04H-'+process.env.GITHUB_RUN_ID;expect(/^UX04H-\d+$/.test(label)).toBe(true);
  const writes:string[]=[];
  const guard=(p:Page)=>{p.on('request',r=>{const u=new URL(r.url());if(['POST','PUT','PATCH','DELETE'].includes(r.method())&&u.port==='5005'&&u.pathname!=='/auth/login')writes.push(r.method()+' '+u.pathname);});return p.route('**/*',r=>{const u=new URL(r.request().url());return [front,api,'http://localhost:5005'].includes(u.origin)||['blob:','data:'].includes(u.protocol)?r.continue():r.abort();});};
  try{
-  const caps=await data<{ver:boolean;crear:boolean;editar:boolean;activar:boolean;desactivar:boolean}>(await ctx.get('/empresa-configuracion/plataforma/capacidades'),'autoridad global');
+  const caps=await data<{ver:boolean;crear:boolean;editar:boolean;activar:boolean;desactivar:boolean}>(await plat.get('/empresa-configuracion/plataforma/capacidades'),'autoridad global');
   expect(caps).toMatchObject({ver:true,crear:true,editar:true,activar:true,desactivar:true});
   const una=await data<{empresaId:number}>(await ctx.get('/tenant-context/1'),'empresa uno'),dos=await data<{empresaId:number}>(await other.get('/tenant-context/2'),'empresa dos');expect(una.empresaId).toBe(1);expect(dos.empresaId).toBe(2);
-  const created=await data<{id:number;nombre:string;activa:boolean}>(await ctx.post('/empresas',{data:{nombre:label},maxRedirects:0}),'empresa descartable');
+  const created=await data<{id:number;nombre:string;activa:boolean}>(await plat.post('/empresas',{data:{nombre:label},maxRedirects:0}),'empresa descartable');
   expect(created.activa).toBe(true);expect([1,2]).not.toContain(created.id);
   expect(sql(`SELECT COUNT(*) FROM SecuenciasDocumento WHERE TipoDocumento='${label}';`)).toBe('0');
   sql(`INSERT INTO SecuenciasDocumento(EmpresaId,SucursalId,TipoDocumento,UltimoValor,Prefijo,LongitudNumero,Activa,FechaCreacion,FechaActualizacion) VALUES(1,NULL,'${label}',10,'QA-',6,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(2,NULL,'${label}',20,'QB-',6,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));`);
-  await guard(page);await login(page,'e2e_admin');await page.goto('/configuracion');await ancho(page,320);
+  await guard(page);await login(page,process.env.SeedAdmin__Username!);await ancho(page,320);
+  await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
+  await page.getByRole('button',{name:'Gestionar empresas',exact:true}).click();
   const empresas=page.locator('app-empresa-administracion-card');
   const row=empresas.locator('tbody tr').filter({hasText:label});
   const des=row.getByRole('button',{name:'Desactivar empresa',exact:true});
   const ent='/empresas/'+created.id;
-  const leerEmpresa=async()=>data<{id:number;activa:boolean}>(await ctx.get('/empresas/plataforma/'+created.id),'empresa');
+  const leerEmpresa=async()=>data<{id:number;activa:boolean}>(await plat.get('/empresas/plataforma/'+created.id),'empresa');
   await decision(page,des,'Desactivar empresa','Desactivar',false,writes);expect((await leerEmpresa()).activa).toBe(true);
   const d=response(page,ent+'/desactivar','PATCH');await decision(page,des,'Desactivar empresa','Desactivar',true,writes);expect((await data<{activa:boolean}>(await d,'desactivar')).activa).toBe(false);
   const act=row.getByRole('button',{name:'Activar empresa',exact:true});
   await decision(page,act,'Activar empresa','Activar',false,writes);expect((await leerEmpresa()).activa).toBe(false);
   const u=response(page,ent+'/activar','PATCH');await decision(page,act,'Activar empresa','Activar',true,writes);expect((await data<{activa:boolean}>(await u,'activar')).activa).toBe(true);
-  const sec=page.locator('app-secuencia-documento-card');await ancho(page,390);
+  await page.getByRole('dialog',{name:'Gestionar empresas',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
+  await page.getByRole('dialog',{name:'Empresas y módulos',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
+  const p=await second.newPage();await guard(p);await login(p,clienteBrowser,1);await p.goto('/configuracion');await ancho(p,390);
+  const sec=p.locator('app-secuencia-documento-card');
   await sec.locator('input[formcontrolname="tipoDocumento"]').fill(label);
   await sec.getByRole('button',{name:'Consultar',exact:true}).click();
   const reserve=sec.getByRole('button',{name:'Reservar siguiente número',exact:true});
-  await decision(page,reserve,'Confirmar reserva de número','Reservar número',false,writes);
+  await decision(p,reserve,'Confirmar reserva de número','Reservar número',false,writes);
   expect(sql(`SELECT CONCAT(EmpresaId,':',UltimoValor) FROM SecuenciasDocumento WHERE TipoDocumento='${label}' ORDER BY EmpresaId;`)).toBe('1:10\n2:20');
-  const rr=response(page,'/secuencias-documento/siguiente','POST');await decision(page,reserve,'Confirmar reserva de número','Reservar número',true,writes);
+  const rr=response(p,'/secuencias-documento/siguiente','POST');await decision(p,reserve,'Confirmar reserva de número','Reservar número',true,writes);
   expect((await data<{valor:number;numero:string}>(await rr,'reserva')).valor).toBe(11);
   expect(sql(`SELECT CONCAT(EmpresaId,':',UltimoValor) FROM SecuenciasDocumento WHERE TipoDocumento='${label}' ORDER BY EmpresaId;`)).toBe('1:11\n2:20');
-  const email=page.locator('app-email-empresarial-card');await ancho(page,1280);
+  const email=p.locator('app-email-empresarial-card');await ancho(p,1280);
   await email.getByLabel('Destinatario',{exact:true}).fill('qa@example.invalid');
   await email.getByLabel('Asunto',{exact:true}).fill(label);
   await email.getByLabel('Contenido HTML',{exact:true}).fill('<p>Fixture aislado</p>');
@@ -127,22 +106,45 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   const mail=email.getByRole('button',{name:'Registrar en cola',exact:true}),ep='/email-empresarial/tenants/1';
   const listMail=async()=>data<{items:unknown[];total:number}>(await ctx.get(ep,{params:{pagina:1,tamano:20,correlationId:label}}),'correo filtrado');
   expect((await listMail()).total).toBe(0);
-  await decision(page,mail,'Confirmar registro de correo','Registrar correo',false,writes);expect((await listMail()).total).toBe(0);
-  const responseMail=response(page,ep,'POST');await decision(page,mail,'Confirmar registro de correo','Registrar correo',true,writes);
+  await decision(p,mail,'Confirmar registro de correo','Registrar correo',false,writes);expect((await listMail()).total).toBe(0);
+  const responseMail=response(p,ep,'POST');await decision(p,mail,'Confirmar registro de correo','Registrar correo',true,writes);
   const registro=await data<{empresaId:number;mensajeId:string;destinatario:string}>(await responseMail,'registro durable local');
   expect(registro.empresaId).toBe(1);expect(registro.mensajeId).toBeTruthy();expect((await listMail()).total).toBe(1);
   const foreignMail=await data<{total:number}>(await other.get('/email-empresarial/tenants/2',{params:{pagina:1,tamano:20,correlationId:label}}),'empresa distinta');expect(foreignMail.total).toBe(0);
-  // La empresa uno ya tiene la suscripción inicial de la matriz aislada; no se modifica.
-  const firstPlan=await data<{id:number;planCodigo:string}>(await ctx.get('/saas/tenants/1/suscripcion'),'plan original');
-  expect((await other.get('/saas/tenants/2/suscripcion',{maxRedirects:0})).status()).toBe(404);
-  const p=await second.newPage();await guard(p);await login(p,'e2e_admin',2);await p.goto('/configuracion');await ancho(p,390);
-  const subscription=p.locator('app-suscripcion-saas-card');await subscription.getByLabel('Código del plan',{exact:true}).fill(firstPlan.planCodigo);
-  await subscription.getByLabel('Inicio',{exact:true}).fill('2026-12-23T10:00');
-  const onboard=subscription.getByRole('button',{name:'Iniciar suscripción',exact:true});
-  await decision(p,onboard,'Confirmar inicio de suscripción','Iniciar suscripción',false,writes);expect((await other.get('/saas/tenants/2/suscripcion',{maxRedirects:0})).status()).toBe(404);
-  const ob=response(p,'/saas/tenants/2/onboarding','POST');await decision(p,onboard,'Confirmar inicio de suscripción','Iniciar suscripción',true,writes);
-  const plan=await data<{id:number;planCodigo:string}>(await ob,'suscripción aislada');expect(plan.planCodigo).toBe(firstPlan.planCodigo);expect(plan.id).not.toBe(firstPlan.id);
-  expect((await data<{id:number}>(await ctx.get('/saas/tenants/1/suscripcion'),'plan original')).id).toBe(firstPlan.id);
-  expect((await data<{id:number}>(await other.get('/saas/tenants/2/suscripcion'),'plan nuevo')).id).toBe(plan.id);
- }finally{await Promise.all([ctx.dispose(),other.dispose(),auth.dispose(),second.close()]);}
+  // La empresa no contrata un plan por sí misma. Plataforma asigna; ambos
+  // administradores empresariales conservan consulta de su propia suscripción.
+  type Plan={id:number;codigo:string;nombre:string;activo:boolean;modulos:string[]};
+  type Suscripcion={id:number;planCodigo:string};
+  const firstPlan=await data<Suscripcion>(await ctx.get('/saas/tenants/1/suscripcion'),'plan original A');
+  const secondPlan=await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan original B');
+  const planes=await data<Plan[]>(await plat.get('/saas/plataforma/planes'),'planes globales');
+  const original=planes.find(plan=>plan.codigo===firstPlan.planCodigo);
+  expect(original).toBeTruthy();
+  const plan=await data<Plan>(await plat.post('/saas/plataforma/planes',{data:{id:0,codigo:label,nombre:label,activo:true,modulos:original!.modulos}}),'plan QA nuevo');
+  expect(plan.id).not.toBe(original!.id);
+  const planPath='/saas/plataforma/empresas/2/plan';
+  expect((await ctx.put(planPath,{data:{planId:plan.id}})).status()).toBe(403);
+  const empresasGlobales=await data<{id:number;nombre:string}[]>(await plat.get('/empresas/plataforma'),'empresas QA');
+  const b=empresasGlobales.find(e=>e.id===2);expect(b).toBeTruthy();
+  await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+  await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
+  const asignar=page.getByRole('button',{name:'Asignar módulos a '+b!.nombre,exact:true});
+  await decision(page,asignar,'Abrir edición','Editar',true,writes);
+  const asignacion=page.getByRole('dialog',{name:'Asignar módulos a empresa',exact:true});
+  await asignacion.getByLabel('Plan autorizado',{exact:true}).click();
+  await page.getByRole('option',{name:label+' ('+plan.modulos.length+' módulos)',exact:true}).click();
+  const enviar=asignacion.getByRole('button',{name:'Asignar plan',exact:true});
+  await decision(page,enviar,'Confirmar cambios','Guardar cambios',false,writes,'Continuar editando');
+  expect((await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan sin cambio')).id).toBe(secondPlan.id);
+  const ob=response(page,planPath,'PUT');
+  await decision(page,enviar,'Confirmar cambios','Guardar cambios',true,writes,'Continuar editando');
+  const nuevo=await data<Suscripcion>(await ob,'plan B autorizado');expect(nuevo.planCodigo).toBe(plan.codigo);expect(nuevo.id).not.toBe(secondPlan.id);
+  expect((await data<Suscripcion>(await ctx.get('/saas/tenants/1/suscripcion'),'plan original')).id).toBe(firstPlan.id);
+  expect((await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan nuevo')).id).toBe(nuevo.id);
+  const p2=await third.newPage();await guard(p2);await login(p2,clienteBrowser+'_2',2);await p2.goto('/configuracion');await ancho(p2,390);
+  const subscription=p2.locator('app-suscripcion-saas-card');
+  await expect(subscription.getByText('La plataforma asigna los planes y módulos; la empresa solo los consulta.')).toBeVisible();
+  await expect(subscription.getByText(plan.codigo,{exact:true})).toBeVisible();
+  await expect(subscription.getByRole('button',{name:'Iniciar suscripción'})).toHaveCount(0);
+ }finally{await Promise.all([ctx.dispose(),other.dispose(),plat.dispose(),auth.dispose(),second.close(),third.close()]);}
 });
