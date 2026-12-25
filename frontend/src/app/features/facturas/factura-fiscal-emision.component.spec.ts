@@ -1,5 +1,6 @@
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -14,8 +15,9 @@ describe('N7.10.E fiscal issuance UX', () => {
   const usuarioVerificado = signal(17);
   const tenantContext = {
     empresaIdVerificada: empresaVerificada,
-    contextoVerificado: () => empresaVerificada() === null ? null : { empresaId: empresaVerificada(), usuarioId: usuarioVerificado() }
+    contextoVerificado: computed(() => empresaVerificada() === null ? null : { empresaId: empresaVerificada(), usuarioId: usuarioVerificado() })
   };
+  const alerts={confirmar:vi.fn()};
   const permisos = { puede: vi.fn(() => permisoCrear()) };
 
   const factura = {
@@ -42,7 +44,7 @@ describe('N7.10.E fiscal issuance UX', () => {
   } as unknown as Factura;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();alerts.confirmar.mockResolvedValue(true);
     Object.keys(sessionStorage).filter(key => key.startsWith('solqaryn.emision-fiscal.v1:'))
       .forEach(key => sessionStorage.removeItem(key));
     empresaVerificada.set(7);
@@ -54,7 +56,7 @@ describe('N7.10.E fiscal issuance UX', () => {
       imports: [HttpClientTestingModule],
       providers: [
         { provide: TenantContextService, useValue: tenantContext },
-        { provide: PermisosRuntimeService, useValue: permisos }
+        { provide: PermisosRuntimeService, useValue: permisos }, {provide:AppAlertService,useValue:alerts}
       ]
     });
     httpMock = TestBed.inject(HttpTestingController);
@@ -208,6 +210,7 @@ describe('N7.10.E fiscal issuance UX', () => {
       const hashing = component as unknown as { crearHashSnapshot(value: Factura): Promise<string> };
       vi.spyOn(hashing, 'crearHashSnapshot').mockReturnValueOnce(delayed).mockResolvedValue('sha256:current');
       const first = component.emitir();
+      await vi.waitFor(()=>expect(hashing.crearHashSnapshot).toHaveBeenCalledTimes(1));
       component.factura = { ...factura, id: 42 };
       component.jurisdiccion = 'jurisdiction-configured';
       component.proveedor = 'provider-adapter';
@@ -246,5 +249,13 @@ describe('N7.10.E fiscal issuance UX', () => {
     component.sucursalId = 1;
     expect(component.formularioValido()).toBe(true);
     httpMock.expectNone(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+  });
+  it('rechaza emisión sin clave ni POST y revalida perfil fiscal tras confirmar',async()=>{
+    const c=createComponent();alerts.confirmar.mockResolvedValueOnce(false);await c.emitir();
+    httpMock.expectNone(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+    expect(Object.keys(sessionStorage).filter(k=>k.startsWith('solqaryn.emision-fiscal.v1:'))).toEqual([]);
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));const espera=c.emitir();
+    c.proveedor='modificado';aceptar(true);await espera;httpMock.expectNone(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
   });
 });

@@ -154,13 +154,13 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.pagoOnline.moneda = 'USD';
     expect(component.puedeIniciarPagoOnline()).toBe(true);
   });
-  it('QA-UI-04 139: informa que falta el enlace HTTPS sin abrir proveedor', () => {
+  it('QA-UI-04 139: informa que falta el enlace HTTPS sin abrir proveedor', async () => {
     online.iniciar.mockReturnValue(of({success:true,data:{reutilizado:false,pago:{
       id:7,empresaId:1,facturaId:factura.id,moneda:'USD',monto:25,proveedor:'demo',estado:1,urlPago:null
     }}}));
     online.listar.mockReturnValue(of({success:true,data:{items:[],total:0,pagina:1,tamanoPagina:25}}));
     component.pagoOnline={monto:25,moneda:'USD',proveedor:'demo'};
-    component.iniciarPagoOnline();
+    await component.iniciarPagoOnline();
     expect(online.iniciar).toHaveBeenCalledTimes(1);
     expect(component.iniciandoOnline()).toBe(false);
     expect(component.errorOnline()).toBe('El proveedor aún no devolvió un enlace HTTPS para continuar con el pago.');
@@ -184,5 +184,12 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     await primero;
     expect(service.anularPago).not.toHaveBeenCalled();
     expect(component.anulandoId()).toBeNull();
+  });
+  it('no inicia pago online al rechazar ni cambiar el importe durante la confirmación',async()=>{
+    component.pagoOnline={proveedor:'qa',monto:10,moneda:'USD'};
+    alerts.confirmar.mockResolvedValueOnce(false);await component.iniciarPagoOnline();expect(online.iniciar).not.toHaveBeenCalled();
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));const espera=component.iniciarPagoOnline();
+    component.pagoOnline.monto=11;aceptar(true);await espera;expect(online.iniciar).not.toHaveBeenCalled();
   });
 });

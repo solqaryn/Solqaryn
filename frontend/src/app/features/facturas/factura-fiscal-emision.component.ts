@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, Input, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -231,6 +232,7 @@ export class FacturaFiscalEmisionComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly tenantContext = inject(TenantContextService);
+  private readonly alerts=inject(AppAlertService);
   private readonly apiUrl = `${environment.apiUrl}/facturacion-fiscal/emisiones`;
 
   readonly mostrarFormulario = signal(false);
@@ -296,16 +298,24 @@ export class FacturaFiscalEmisionComponent {
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
   }
 
-  abrirFormulario(): void {
-    if (!this.factura || !this.puedeEmitir() || ['Anulada', 'Cancelada'].includes(this.factura.estado)) return;
-    this.mostrarFormulario.set(true);
-    this.error.set('');
+  async abrirFormulario():Promise<void>{
+    const factura=this.factura,contexto=this.tenantContext.contextoVerificado(),revision=this.revisionEmision;
+    if(!factura||!contexto||!this.puedeEmitir()||this.emitiendo()||['Anulada','Cancelada'].includes(factura.estado))return;
+    this.emitiendo.set(true);
+    const aceptar=await this.alerts.confirmar({titulo:'Abrir emisión fiscal',mensaje:'Se abrirá el formulario; no se enviará una emisión al proveedor.',tipo:'advertencia',confirmarTexto:'Abrir formulario',cancelarTexto:'Volver'}).catch(()=>false);
+    if(!this.solicitudVigente(factura,contexto.usuarioId,contexto.empresaId,revision))return;
+    this.emitiendo.set(false);
+    if(aceptar===true&&this.tenantContext.contextoVerificado()===contexto){this.mostrarFormulario.set(true);this.error.set('');}
   }
 
-  cerrarFormulario(): void {
-    if (this.emitiendo()) return;
-    this.mostrarFormulario.set(false);
-    this.error.set('');
+  async cerrarFormulario():Promise<void>{
+    const factura=this.factura,contexto=this.tenantContext.contextoVerificado(),revision=this.revisionEmision;
+    if(!factura||!contexto||this.emitiendo()||!this.puedeEmitir())return;
+    this.emitiendo.set(true);
+    const aceptar=await this.alerts.confirmar({titulo:'Cerrar formulario fiscal',mensaje:'Se cerrará el formulario sin enviar otra solicitud. No se eliminará una emisión ya registrada.',tipo:'advertencia',confirmarTexto:'Cerrar formulario',cancelarTexto:'Volver'}).catch(()=>false);
+    if(!this.solicitudVigente(factura,contexto.usuarioId,contexto.empresaId,revision))return;
+    this.emitiendo.set(false);
+    if(aceptar===true&&this.tenantContext.contextoVerificado()===contexto){this.mostrarFormulario.set(false);this.error.set('');}
   }
 
   configuracionCambio(): void {
@@ -345,8 +355,13 @@ export class FacturaFiscalEmisionComponent {
     this.emitiendo.set(true);
     this.error.set('');
     try {
+      const formulario=JSON.stringify([this.ambitoSucursal,this.sucursalId,this.jurisdiccion,this.proveedor,this.tipoDocumento]);
+      const aceptado=await this.alerts.confirmar({titulo:'Confirmar emisión fiscal',mensaje:'Se solicitará la emisión fiscal de esta factura al proveedor configurado. Verifica el ámbito y el documento.',tipo:'advertencia',confirmarTexto:'Emitir',cancelarTexto:'Volver'}).catch(()=>false);
+      if(!this.solicitudVigente(factura,contexto.usuarioId,contexto.empresaId,revision))return;
+      if(aceptado!==true||this.tenantContext.contextoVerificado()!==contexto||formulario!==JSON.stringify([this.ambitoSucursal,this.sucursalId,this.jurisdiccion,this.proveedor,this.tipoDocumento])){this.emitiendo.set(false);return;}
       const hashSnapshot = await this.crearHashSnapshot(factura);
       if (!this.solicitudVigente(factura, contexto.usuarioId, contexto.empresaId, revision)) return;
+      if(this.tenantContext.contextoVerificado()!==contexto||formulario!==JSON.stringify([this.ambitoSucursal,this.sucursalId,this.jurisdiccion,this.proveedor,this.tipoDocumento])){this.emitiendo.set(false);return;}
       const alcance = JSON.stringify([contexto.usuarioId, datos.empresaId, datos.facturaId,
         datos.sucursalId, datos.jurisdiccion, datos.proveedor, datos.tipoDocumento, hashSnapshot]);
       // The scope contains identifiers, the configured profile and snapshot digest,

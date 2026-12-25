@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04I confirmación contable y acciones de factura
+- UX04H 51708502394 SUCCESS: 58/58 unitarias, Chromium 1/1 24,4 s; dos empresas y cuatro operaciones reales en runner, sin correo externo ni cobros.
+- Contabilización: abrir/descartar y contabilizar con confirmación, verificar contexto/permiso/payload y acuse del asiento. Factura: confirmar preparación/revocación de enlace, apertura de WhatsApp y envío de correo; factura visible únicamente para contexto que la leyó. Fiscal y pago online: consentimiento antes de hash/UUID/HTTP, revalidar configuración, documento, actor y empresa; preparación/cierre fiscal explícito. No habilita integración externa: UI con transportes simulados, API real de asiento, enlaces y auditoría local. Pruebas unitarias y visual dirigidas. Sin backend o esquema; candidato no certificado.
+
 ## 2026-12-24 — QA UX04H selector de correlación de correo
 - 51707330402 58/58 unitarias; navegador acreditó login, contexto, cambio de estado empresarial y reserva de secuencia. Se detuvo al encontrar dos controles Correlation ID (nuevo envío e historial); orientar exclusivamente a la región Nuevo envío. No cambia aplicación ni permisos.
 

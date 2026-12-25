@@ -394,7 +394,7 @@ export class FacturaPagosComponent implements OnInit {
     }
     this.facturaService.anularPago(factura.id, pago.id, motivo).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
-        if (this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada()) return;
+        if (this.factura() !== factura || this.tenantContext.contextoVerificado()!==contexto || empresaId !== this.tenantContext.empresaIdVerificada()) return;
         if (!respuesta.success || !respuesta.data || respuesta.data.id !== factura.id) {
           this.anulandoId.set(null);
           this.snackBar.open(respuesta.message || 'No se pudo anular el pago.', 'Cerrar', { duration: 5000 });
@@ -496,10 +496,10 @@ export class FacturaPagosComponent implements OnInit {
     });
   }
 
-  iniciarPagoOnline(): void {
+  async iniciarPagoOnline(): Promise<void> {
     const factura = this.factura();
-    const empresaId = this.tenantContext.empresaIdVerificada();
-    if (!factura || !empresaId || !this.puedeIniciarPagoOnline()) return;
+    const empresaId = this.tenantContext.empresaIdVerificada(),contexto=this.tenantContext.contextoVerificado();
+    if (!factura || !empresaId || !contexto || !this.puedeIniciarPagoOnline()) return;
 
     const solicitud = {
       empresaId,
@@ -508,7 +508,13 @@ export class FacturaPagosComponent implements OnInit {
       monto: this.pagoOnline.monto,
       moneda: this.pagoOnline.moneda.trim().toUpperCase()
     };
-    const alcance = JSON.stringify([empresaId, factura.id, solicitud.proveedor.toLowerCase(), solicitud.monto, solicitud.moneda]);
+    const formulario=JSON.stringify(this.pagoOnline);
+    this.confirmandoPago.set(true);
+    const aceptado=await this.alerts.confirmar({titulo:'Confirmar inicio de pago en línea',mensaje:'Se iniciará una solicitud de pago con el proveedor seleccionado. No equivale a registrar un cobro confirmado.',tipo:'advertencia',confirmarTexto:'Iniciar pago',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed)return;
+    this.confirmandoPago.set(false);
+    if(aceptado!==true||this.tenantContext.contextoVerificado()!==contexto||this.factura()!==factura||formulario!==JSON.stringify(this.pagoOnline)||!this.puedeIniciarPagoOnline())return;
+    const alcance = JSON.stringify([empresaId, contexto.usuarioId, factura.id, solicitud.proveedor.toLowerCase(), solicitud.monto, solicitud.moneda]);
     const clave = this.solicitudesOnline.get(alcance) ?? this.crearIdempotencyKey();
     this.solicitudesOnline.set(alcance, clave);
     this.iniciandoOnline.set(true);

@@ -1,5 +1,5 @@
 
-import { Component, EventEmitter, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, EventEmitter, Output, inject, signal, ChangeDetectionStrategy, DestroyRef } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,6 +11,10 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/models/api-response.model';
 import { AsientoContableDto } from '../../core/models/asiento-contable.model';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { defaultIfEmpty } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 
 interface TipoEventoOption {
@@ -127,12 +131,16 @@ export class EventoContablePanelComponent {
   private readonly http = inject(HttpClient);
   private readonly snackBar = inject(MatSnackBar);
   private readonly permisos = inject(PermisosRuntimeService);
+  private readonly alerts=inject(AppAlertService);
+  private readonly tenant=inject(TenantContextService);
+  private readonly destroyRef=inject(DestroyRef);
+  private readonly contextoInicial=this.tenant.contextoVerificado();
 
   @Output() readonly contabilizado = new EventEmitter<AsientoContableDto>();
 
   readonly abierto = signal(false);
   readonly guardando = signal(false);
-  readonly puedeContabilizar = this.permisos.puede('Finanzas', 'Crear');
+  get puedeContabilizar():boolean {return !this.destroyRef.destroyed&&this.contextoInicial!==null&&this.tenant.contextoVerificado()===this.contextoInicial&&this.permisos.puede('Finanzas','Crear');}
 
   readonly tipos: TipoEventoOption[] = [
     { value: 1, label: 'Venta' },
@@ -157,30 +165,45 @@ export class EventoContablePanelComponent {
     referencia: ['', [Validators.required, Validators.maxLength(200)]]
   });
 
-  toggle(): void {
-    if (this.guardando()) return;
-    this.abierto.update(value => !value);
+  async toggle():Promise<void>{
+    if(this.guardando()||!this.puedeContabilizar)return;
+    const abierto=this.abierto(),datos=JSON.stringify(this.form.getRawValue());
+    this.guardando.set(true);
+    const aceptar=await this.alerts.confirmar({titulo:abierto?'Descartar evento contable':'Abrir evento contable',mensaje:abierto?'Se descartará el borrador sin registrar un asiento.':'Se abrirá el formulario de contabilización.',tipo:'advertencia',confirmarTexto:abierto?'Descartar':'Abrir formulario',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed)return;
+    this.guardando.set(false);
+    if(aceptar!==true||!this.puedeContabilizar||this.abierto()!==abierto||JSON.stringify(this.form.getRawValue())!==datos)return;
+    if(abierto)this.form.reset({fecha:this.localDateTime(),referencia:''});
+    this.abierto.set(!abierto);
   }
 
-  contabilizar(): void {
+  async contabilizar(): Promise<void> {
     if (this.form.invalid || this.guardando() || !this.puedeContabilizar) return;
 
     const raw = this.form.getRawValue();
+    const instante=new Date(raw.fecha??'');
+    if(!Number.isFinite(instante.getTime()))return;
     const dto: EventoContableDto = {
       tipo: Number(raw.tipo),
       documentoOrigenId: Number(raw.documentoOrigenId),
-      fecha: new Date(raw.fecha ?? '').toISOString(),
+      fecha: instante.toISOString(),
       monto: Number(raw.monto),
       referencia: (raw.referencia ?? '').trim()
     };
     if (raw.costo != null) dto.costo = Number(raw.costo);
 
+    const formulario=JSON.stringify(raw);
     this.guardando.set(true);
+    const aceptado=await this.alerts.confirmar({titulo:'Confirmar contabilización',mensaje:'Se solicitará contabilizar el evento seleccionado en la empresa activa. Verifica el origen, fecha e importes.',tipo:'advertencia',confirmarTexto:'Contabilizar',cancelarTexto:'Volver'}).catch(()=>false);
+    if(this.destroyRef.destroyed)return;
+    if(aceptado!==true||!this.puedeContabilizar||this.form.invalid||formulario!==JSON.stringify(this.form.getRawValue())){this.guardando.set(false);return;}
     this.form.disable();
-    this.http.post<ApiResponse<AsientoContableDto>>(`${environment.apiUrl}/contabilizacion/eventos`, dto).subscribe({
+    this.http.post<ApiResponse<AsientoContableDto>>(`${environment.apiUrl}/contabilizacion/eventos`, dto).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
         this.guardando.set(false);
         this.form.enable();
+        if(!this.puedeContabilizar)return;
+        if(response?.success!==true||!response.data||!Number.isSafeInteger(response.data.id)||response.data.id<=0){this.snackBar.open('No se pudo confirmar el asiento. Consulta el documento antes de reintentar.','Cerrar',{duration:5000});return;}
         this.abierto.set(false);
         this.form.reset({ fecha: this.localDateTime(), referencia: '' });
         if (response.data) this.contabilizado.emit(response.data);
@@ -189,6 +212,7 @@ export class EventoContablePanelComponent {
       error: err => {
         this.guardando.set(false);
         this.form.enable();
+        if(!this.puedeContabilizar)return;
         this.snackBar.open(err?.error?.detail || err?.error?.message || 'No fue posible contabilizar el evento', 'Cerrar', { duration: 5000 });
       }
     });
