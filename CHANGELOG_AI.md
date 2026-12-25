@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04H selector de correlación de correo
+- 51707330402 58/58 unitarias; navegador acreditó login, contexto, cambio de estado empresarial y reserva de secuencia. Se detuvo al encontrar dos controles Correlation ID (nuevo envío e historial); orientar exclusivamente a la región Nuevo envío. No cambia aplicación ni permisos.
+
 ## 2026-12-24 — QA UX04H navegador sin precarga de empresa
 - Run 51706667351 58/58 unitarias; regresión correo/automatización51706667222 SUCCESS. Chromium detuvo el inicio por localStorage preseleccionado del config responsive. Config generado exclusivo UX04H sin precarga, conserva verificación anónima y selección real del contexto de cada empresa. Sin cambios de aplicación ni esquema.
 

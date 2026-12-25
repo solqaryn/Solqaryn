@@ -123,7 +123,7 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   await email.getByLabel('Destinatario',{exact:true}).fill('qa@example.invalid');
   await email.getByLabel('Asunto',{exact:true}).fill(label);
   await email.getByLabel('Contenido HTML',{exact:true}).fill('<p>Fixture aislado</p>');
-  await email.getByLabel(/Correlation ID/).fill(label);
+  await email.getByRole('region',{name:'Nuevo envío',exact:true}).getByLabel(/Correlation ID/).fill(label);
   const mail=email.getByRole('button',{name:'Registrar en cola',exact:true}),ep='/email-empresarial/tenants/1';
   const listMail=async()=>data<{items:unknown[];total:number}>(await ctx.get(ep,{params:{pagina:1,tamano:20,correlationId:label}}),'correo filtrado');
   expect((await listMail()).total).toBe(0);
