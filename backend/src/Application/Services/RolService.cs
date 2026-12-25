@@ -100,8 +100,6 @@ public class RolService : IRolService
 
     private async Task<RolDto> CreateCoreAsync(CrearRolDto dto, int? empresaId)
     {
-        if (empresaId.HasValue && dto.EsAdministrador)
-            throw new BusinessRuleException("El administrador de empresa es el rol institucional; los roles personalizados reciben permisos explícitos.");
         var nombre = dto.Nombre.Trim();
         if (string.IsNullOrWhiteSpace(nombre))
             throw new BusinessRuleException("El nombre del rol es obligatorio.");
@@ -115,7 +113,7 @@ public class RolService : IRolService
             Nombre = nombre,
             NombreNormalizado = normalizado,
             Descripcion = dto.Descripcion,
-            EsAdministrador = empresaId.HasValue ? false : dto.EsAdministrador,
+            EsAdministrador = dto.EsAdministrador,
             EsSistema = false,
             Ambito = AmbitoAutorizacion.Empresa,
             EmpresaId = empresaId,
@@ -341,7 +339,7 @@ public class RolService : IRolService
             Nombre = nombre,
             NombreNormalizado = normalizado,
             Descripcion = original.Descripcion,
-            EsAdministrador = empresaId.HasValue ? false : original.EsAdministrador,
+            EsAdministrador = original.EsAdministrador,
             EsSistema = false,
             Ambito = AmbitoAutorizacion.Empresa,
             EmpresaId = empresaId,

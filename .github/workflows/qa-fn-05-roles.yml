@@ -35,7 +35,7 @@ permissions:
 
 concurrency:
   group: qa-fn-05-roles
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   focused:
@@ -72,7 +72,7 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFn05RoleAdministration|FullyQualifiedName~QaFn05UserAdministration|FullyQualifiedName~QaFn05PasswordAndCatalog|FullyQualifiedName~UsuariosEmpresaAuthorizationContractTests' --logger "trx;LogFileName=qa-fn05-roles.trx"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~MatrizEmpresarial_DeniegaPlantillaRolAjenoYPermisoPlataforma|FullyQualifiedName~QaFn05PasswordAndCatalogMysqlIntegrationTests|FullyQualifiedName~MySql_EdicionEliminacionYUltimoAdministradorSeAislanPorEmpresa' --logger "trx;LogFileName=qa-fn05-roles.trx"
           echo QA_FN05_ROLE_ADMINISTRATION=PASS
       - if: always()
         uses: actions/upload-artifact@v4

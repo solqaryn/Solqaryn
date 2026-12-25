@@ -34,6 +34,7 @@ public sealed class QaFn05PasswordAndCatalogMysqlIntegrationTests
             var b = new Empresa("Contraseña B");
             db.Set<Empresa>().AddRange(a, b);
             await db.SaveChangesAsync();
+            await AsignarModulosPruebaAsync(db,"QA-RESET",new[]{a.Id,b.Id},"USUARIOS");
             var admin = Role("Admin prueba contraseña", a.Id, true);
             var role = Role("Operador prueba contraseña", a.Id);
             var foreignRole = Role("Ajeno prueba contraseña", b.Id);
@@ -136,6 +137,7 @@ public sealed class QaFn05PasswordAndCatalogMysqlIntegrationTests
             var b = new Empresa("Catálogo B");
             db.Set<Empresa>().AddRange(a, b);
             await db.SaveChangesAsync();
+            await AsignarModulosPruebaAsync(db,"QA-CATALOGO",new[]{a.Id,b.Id},"PERMISOS");
             var ar = Role("Catálogo rol A", a.Id);
             var br = Role("Catálogo rol B", b.Id);
             var br2 = Role("Catálogo segundo rol B", b.Id);
@@ -205,6 +207,14 @@ public sealed class QaFn05PasswordAndCatalogMysqlIntegrationTests
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
         }
+    }
+
+    private static async Task AsignarModulosPruebaAsync(AppDbContext db,string codigo,int[] empresas,params string[] modulos)
+    {
+        var plan=new Plan(codigo,codigo);db.Add(plan);await db.SaveChangesAsync();
+        db.AddRange(modulos.Select(m=>new PlanModulo(plan.Id,plan.Codigo,m)));
+        db.AddRange(empresas.Select(id=>new Suscripcion(id,plan.Id,DateTime.UtcNow.AddMinutes(-1))));
+        await db.SaveChangesAsync();
     }
 
     private static DbContextOptions<AppDbContext> Options(string suffix) =>

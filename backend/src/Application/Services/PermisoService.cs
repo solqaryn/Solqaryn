@@ -57,7 +57,7 @@ public class PermisoService : IPermisoService
 
         var existentes = await _repository.GetByRolIdAsync(rolId);
         var habilitados = empresaId.HasValue
-            ? (await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId.Value)).ToHashSet()
+            ? (await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId.Value) ?? Array.Empty<ModuloSistema>()).ToHashSet()
             : null;
         var autoridad = empresaId.HasValue
             ? (await GetMisPermisosAsync(empresaId.Value)).Permisos.ToHashSet(StringComparer.Ordinal)
@@ -90,7 +90,7 @@ public class PermisoService : IPermisoService
             throw new BusinessRuleException("No se pueden asignar permisos a un rol inactivo.");
 
         var habilitados = empresaId.HasValue
-            ? (await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId.Value)).ToHashSet()
+            ? (await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId.Value) ?? Array.Empty<ModuloSistema>()).ToHashSet()
             : null;
         var autoridad = empresaId.HasValue
             ? (await GetMisPermisosAsync(empresaId.Value)).Permisos.ToHashSet(StringComparer.Ordinal)
@@ -215,7 +215,7 @@ public class PermisoService : IPermisoService
         if (empresaId <= 0) return false;
 
         var alcance = await _usuarioScope.ObtenerActualAsync(empresaId);
-        if (alcance is null || !(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId)).Contains(modulo)) return false;
+        if (alcance is null || !(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId) ?? Array.Empty<ModuloSistema>()).Contains(modulo)) return false;
         if(alcance.EsRevisionPlataforma)
             return (await _usuarioScope.ObtenerPermisosRevisionAsync(empresaId)).Contains($"{modulo}:{accion}");
         return await _repository.TienePermisoPorRolIdAsync(alcance.RolId, modulo, accion);
@@ -240,7 +240,7 @@ public class PermisoService : IPermisoService
         bool esAdministrador,
         int empresaId)
     {
-        var habilitados=(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId)).ToHashSet();
+        var habilitados=(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId) ?? Array.Empty<ModuloSistema>()).ToHashSet();
         var filas = await _repository.GetByRolIdAsync(rolId);
         var permisos = filas
             .Where(p => p.Permiso is { Activo: true, Eliminado: false } &&
