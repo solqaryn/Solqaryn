@@ -1,0 +1,15 @@
+name: QA - Recuperación dirigida de formularios de proveedores
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-proveedor-regresion-causal.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proveedores:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    uses: ./.github/workflows/qa-responsive-audit.yml
+    with:
+      lote05_formularios: true
