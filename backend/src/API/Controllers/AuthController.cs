@@ -95,6 +95,13 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<IReadOnlyList<string>>.Ok(await scope.ObtenerPermisosPlataformaAsync(ct)));
     }
 
+    [Authorize]
+    [HttpGet("plataforma/revision/catalogo")]
+    [Solqaryn.API.Filters.RequierePermiso(ModuloSistema.RevisionPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> CatalogoRevision([FromServices] AccesoRevisionPlataformaService revisiones,CancellationToken ct)
+        => Ok(ApiResponse<CatalogoRevisionPlataformaDto>.Ok(await revisiones.CatalogoAsync(ct)));
+
     public sealed record AbrirRevisionDto(int EmpresaId,string Motivo);
 
     [Authorize]

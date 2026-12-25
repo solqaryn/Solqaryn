@@ -150,6 +150,7 @@ public class UsuarioService : IUsuarioService
             usuario.PasswordHash = ValidacionIdentidadUsuario.HashPassword(dto.NuevaPassword!);
         }
 
+        if(huboResetPassword || datosAnteriores.RolId!=rolNuevo.Id || datosAnteriores.NombreUsuario!=nombreUsuario)usuario.RevocarSesiones();
         _repository.Update(usuario);
         await _repository.SaveChangesAsync();
 
@@ -193,6 +194,7 @@ public class UsuarioService : IUsuarioService
         if (usuario is null) return null;
         if (!activo) await ValidarNoEsUltimoAdminAsync(usuario, "desactivar");
 
+        if(usuario.Activo!=activo)usuario.RevocarSesiones();
         usuario.Activo = activo;
         usuario.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
         usuario.FechaActualizacion = DateTime.UtcNow;
@@ -221,6 +223,7 @@ public class UsuarioService : IUsuarioService
 
         await ValidarNoEsUltimoAdminAsync(usuario, "bloquear");
 
+        if(!usuario.Bloqueado)usuario.RevocarSesiones();
         usuario.Bloqueado = true;
         usuario.MotivoBloqueo = motivo.Trim();
         usuario.FechaBloqueo = DateTime.UtcNow;
@@ -240,6 +243,7 @@ public class UsuarioService : IUsuarioService
         var usuario = await _repository.GetByIdAsync(id)
             ?? throw new BusinessRuleException("El usuario no existe.");
 
+        if(usuario.Bloqueado)usuario.RevocarSesiones();
         usuario.Bloqueado = false;
         usuario.MotivoBloqueo = null;
         usuario.FechaBloqueo = null;
@@ -262,6 +266,7 @@ public class UsuarioService : IUsuarioService
             throw new BusinessRuleException("No puedes eliminar tu propia cuenta.");
 
         await ValidarNoEsUltimoAdminAsync(usuario, "eliminar");
+        usuario.RevocarSesiones();
         usuario.Eliminado = true;
         usuario.Activo = false;
         usuario.FechaEliminacion = DateTime.UtcNow;

@@ -125,6 +125,7 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             var current=new CurrentUserService(accessor);var scope=new UsuarioScopeService(db,current);
             var review=new AccesoRevisionPlataformaService(db,current,scope,jwt,acceso);
             var permisos=new PermisoService(new RolPermisoRepository(db),new RolRepository(db),new PermisoRepository(db),Mock.Of<IAuditoriaService>(),current,scope);
+            var catalogoRevision=await review.CatalogoAsync();Assert.Equal(2,catalogoRevision.Empresas.Count);Assert.Contains("Ventas:Ver",catalogoRevision.Permisos);
             var primera=await review.AbrirAsync(a.Id,"QA revisión empresa A");
             Assert.NotNull(primera.RevisionPlataformaId);Assert.Equal(a.Id,primera.EmpresaEntradaId);Assert.False(primera.SesionPlataforma);
             Identificar(primera.Token);
@@ -213,6 +214,8 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             Assert.DoesNotContain(await gestion.ListarUsuariosAsync(),u=>u.Id==adminA.Id || u.Id==adminB.Id);
             var managerLogin=Assert.IsType<LoginResponseDto>((await Login("qa-gestor-global")).Sesion);Assert.True(managerLogin.SesionPlataforma);
             Identificar(managerLogin.Token);
+            http.SetEndpoint(new Endpoint(_=>Task.CompletedTask,new EndpointMetadataCollection(new RequierePermisoAttribute(ModuloSistema.RolesPlataforma,AccionPermiso.Ver){Plataforma=true}),"global"));
+            Assert.True(await EntradaEmpresaBinding.AplicarAsync(http,scope));
             var nuevo=await gestion.CrearRolAsync(new(){Nombre="QA rol subordinado"});
             await gestion.GuardarMatrizAsync(nuevo.Id,new(){Globales=new(){Conceder("UsuariosPlataforma","Ver")}});
             await Assert.ThrowsAsync<ForbiddenAccessException>(()=>gestion.GuardarMatrizAsync(nuevo.Id,new(){Globales=new(){Conceder("ConfiguracionPlataforma","Editar")}}));
@@ -224,9 +227,21 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             Assert.False(await db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==operador.Id && g.RolId==manager.Id && g.Activa));
             Assert.True(await db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==operador.Id && g.RolId==lector.Id && g.Activa));
             Identificar(managerLogin.Token);
+            Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope));
             await Assert.ThrowsAsync<ForbiddenAccessException>(()=>gestion.CrearRolAsync(new(){Nombre="QA viejo token"}));
             Identificar(global.Token);
             await gestion.EstadoUsuarioAsync(consulta.Id,false);Assert.Null((await Login("qa-lector-global")).Sesion);
+            var aConvertir=await gestion.CrearUsuarioAsync(new(){NombreUsuario="qa-convertir",NombreCompleto="QA Conversión",Password=pass,RolId=lector.Id});
+            var tokenAnterior=Assert.IsType<LoginResponseDto>((await Login("qa-convertir")).Sesion);
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>gestion.ConvertirAdministradorEmpresaAsync(maestro.Id,b.Id,"No convertir maestro"));
+            var convertido=await gestion.ConvertirAdministradorEmpresaAsync(aConvertir.Id,b.Id,"Conversión expresamente autorizada en fixture");
+            Assert.False(await db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==convertido.Id && g.Activa));
+            var membresiaConvertida=await db.UsuarioEmpresas.SingleAsync(m=>m.UsuarioId==convertido.Id && m.EmpresaId==b.Id);
+            Assert.True(await db.ConversionesIdentidadEmpresa.AnyAsync(x=>x.UsuarioEmpresaId==membresiaConvertida.Id));
+            Identificar(tokenAnterior.Token);Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope));
+            var tokenConvertido=Assert.IsType<LoginResponseDto>((await Login("qa-convertir")).Sesion);
+            Assert.False(tokenConvertido.SesionPlataforma);Assert.Equal(b.Id,tokenConvertido.EmpresaEntradaId);
+            Identificar(global.Token);
             var permisoService=new PermisoService(new RolPermisoRepository(db),new RolRepository(db),new PermisoRepository(db),Mock.Of<IAuditoriaService>(),current,scope);
             var loginA=Assert.IsType<LoginResponseDto>((await Login("qa-admin-a")).Sesion);Identificar(loginA.Token);
             Assert.Equal(a.Id,loginA.EmpresaEntradaId);Assert.True(await permisoService.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
@@ -246,6 +261,9 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             var loginB=Assert.IsType<LoginResponseDto>((await Login("qa-admin-b")).Sesion);Identificar(loginB.Token);
             Assert.True(await permisoService.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
             Assert.False(await permisoService.TienePermisoAsync(b.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            var usuarioEmpresaB=new UsuarioAdministracionEmpresaService(db,scope,permisoService,current);
+            var convertidoEditado=await usuarioEmpresaB.ActualizarAsync(b.Id,convertido.Id,new(){NombreUsuario="qa-convertir",NombreCompleto="QA Conversión editada",RolId=convertido.RolId});
+            Assert.Equal("QA Conversión editada",convertidoEditado!.NombreCompleto);
             Assert.False(await db.Usuarios.AnyAsync(u=>u.NombreUsuario=="qa-no-master"||u.NombreUsuario=="qa-sin-plan"||u.NombreUsuario=="qa-subordinado-no"));
         }
         finally{await db.Database.EnsureDeletedAsync();}

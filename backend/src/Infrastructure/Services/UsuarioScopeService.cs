@@ -155,6 +155,10 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             autoridad.Value.modulos.Contains(g.Modulo) && !autoridad.Value.grants.Contains($"{g.Modulo}:{g.Accion}"));
     }
 
+    public Task<bool> VersionSesionVigenteAsync(int version,CancellationToken cancellationToken=default) =>
+        !_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue || version<1 ? Task.FromResult(false) :
+            _context.Usuarios.AsNoTracking().AnyAsync(u=>u.Id==_currentUser.UsuarioId!.Value && u.Activo && !u.Bloqueado && !u.Eliminado && u.VersionSesion==version,cancellationToken);
+
     private bool IdentidadGlobalValida =>
         _currentUser.EstaAutenticado && _currentUser.UsuarioId.HasValue && !_currentUser.EmpresaEntradaId.HasValue && _currentUser.RevisionPlataformaId is null;
 

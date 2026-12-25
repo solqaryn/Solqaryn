@@ -162,4 +162,9 @@ public class UsuariosController : ControllerBase
     public async Task<IActionResult> DesactivarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
         => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.EstadoUsuarioAsync(id,false,ct)));
 
+
+    [HttpPost("plataforma/{id:int}/convertir-empresa")]
+    [RequierePermiso(ModuloSistema.UsuariosPlataforma,AccionPermiso.AsignarRol,Plataforma=true)]
+    public async Task<IActionResult> ConvertirEmpresaPlataforma(int id,[FromBody] ConvertirIdentidadEmpresaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.ConvertirAdministradorEmpresaAsync(id,dto.EmpresaId,dto.Motivo,ct)));
 }

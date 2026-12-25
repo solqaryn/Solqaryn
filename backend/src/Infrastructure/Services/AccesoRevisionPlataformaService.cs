@@ -13,11 +13,23 @@ namespace Solqaryn.Infrastructure.Services;
 public sealed class AccesoRevisionPlataformaService(AppDbContext db, ICurrentUserService current, IUsuarioScopeService scope,
     IJwtService jwt, AccesoAdministrativoDirectoService acceso)
 {
+    public async Task<CatalogoRevisionPlataformaDto> CatalogoAsync(CancellationToken ct=default)
+    {
+        if(!current.EstaAutenticado || !current.EsSesionPlataforma || current.UsuarioId is not int uid ||
+            !await scope.TienePermisoPlataformaAsync(ModuloSistema.RevisionPlataforma,AccionPermiso.Ver,ct))
+            throw new ForbiddenAccessException("Se requiere autorización global de consulta de revisión.");
+        var grants=await UsuarioScopeService.GrantsRevisionVigentes(db,uid).Select(g=>new{g.Modulo,g.Accion}).Distinct().ToListAsync(ct);
+        var empresas=await db.Set<Empresa>().AsNoTracking().Where(e=>e.Activa).OrderBy(e=>e.Nombre)
+            .Select(e=>new EmpresaRevisionResumenDto(e.Id,e.Nombre)).ToListAsync(ct);
+        return new CatalogoRevisionPlataformaDto(empresas,grants.Select(g=>$"{g.Modulo}:{g.Accion}").ToArray());
+    }
+
     public async Task<LoginResponseDto> AbrirAsync(int empresaId,string motivo,CancellationToken ct=default)
     {
         if(!current.EstaAutenticado || !current.EsSesionPlataforma || current.EmpresaEntradaId.HasValue ||
             current.RevisionPlataformaId is not null || current.UsuarioId is not int uid || uid<=0 ||
-            !await scope.TienePermisoPlataformaAsync(ModuloSistema.RevisionPlataforma,AccionPermiso.Crear,ct))
+            !await scope.TienePermisoPlataformaAsync(ModuloSistema.RevisionPlataforma,AccionPermiso.Crear,ct) ||
+            !await scope.TienePermisoPlataformaAsync(ModuloSistema.RevisionPlataforma,AccionPermiso.Ver,ct))
             throw new ForbiddenAccessException("Se requiere autoridad global de revisión vigente.");
         if(empresaId<=0 || string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length>250)
             throw new BusinessRuleException("Seleccione una empresa válida y un motivo de hasta 250 caracteres.");

@@ -20,8 +20,16 @@ public sealed class AccesoAdministrativoDirectoService(AppDbContext db, IJwtServ
         if (!AccesoEmpresaPublicaService.VerificarClave(dto.Password, usuario.PasswordHash) || !usuario.Activo || usuario.Bloqueado) return (null, false);
         var plataforma = await PlataformaAsync(usuario.Id, ct);
         if (plataforma is not null) return (CrearPlataforma(usuario, plataforma), true);
-        // Si una identidad de plataforma perdió su grant, el enlace neutral no la desplaza a una empresa.
-        if (await db.UsuarioRolesPlataforma.AsNoTracking().AnyAsync(a => a.UsuarioId == usuario.Id, ct)) return (null, true);
+        // Una revocación global no implica conversión. Sólo la conversión explícita
+        // registrada en la membresía puede permitir el nuevo ámbito empresarial.
+        if(await db.UsuarioRolesPlataforma.AsNoTracking().AnyAsync(a=>a.UsuarioId==usuario.Id,ct))
+        {
+            if(await db.UsuarioRolesPlataforma.AsNoTracking().AnyAsync(a=>a.UsuarioId==usuario.Id && a.Activa,ct))return(null,true);
+            var convertida=await (from m in db.UsuarioEmpresas.AsNoTracking()
+                join c in db.ConversionesIdentidadEmpresa.AsNoTracking() on m.Id equals c.UsuarioEmpresaId
+                where m.UsuarioId==usuario.Id && m.Activa select m.Id).AnyAsync(ct);
+            if(!convertida)return(null,true);
+        }
         var empresas = await UsuarioScopeService.ContextosTenantValidos(db, usuario.Id).Take(2).ToListAsync(ct);
         if (empresas.Count != 1) return (null, true);
         var empresa = empresas[0];

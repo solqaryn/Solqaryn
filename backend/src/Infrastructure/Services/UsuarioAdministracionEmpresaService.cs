@@ -60,7 +60,9 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
             Rol = r.Nombre, RolId = r.Id, RolNombre = r.Nombre,
             Activo = u.Activo && m.Activa, Bloqueado = u.Bloqueado,
             MotivoBloqueo = _db.UsuarioEmpresas.Count(x => x.UsuarioId == u.Id) == 1 &&
-                !_db.UsuarioRolesPlataforma.Any(g => g.UsuarioId == u.Id) ? u.MotivoBloqueo : null,
+                (!_db.UsuarioRolesPlataforma.Any(g => g.UsuarioId == u.Id) ||
+                     (!_db.UsuarioRolesPlataforma.Any(g=>g.UsuarioId==u.Id && g.Activa) &&
+                      _db.ConversionesIdentidadEmpresa.Any(c=>c.UsuarioEmpresaId==m.Id))) ? u.MotivoBloqueo : null,
             FechaBloqueo = u.FechaBloqueo, FechaCreacion = u.FechaCreacion,
             FechaActualizacion = u.FechaActualizacion
         };
@@ -140,8 +142,11 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
     private async Task<(Usuario Usuario, UsuarioEmpresa Membresia)> ExigirIdentidadExclusivaAsync(int empresaId, int id, CancellationToken ct)
     {
         var result = await ExigirMembresiaAsync(empresaId, id, ct);
+        var historiaGlobal=await _db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==id,ct);
+        var conversionValida=historiaGlobal && !await _db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==id && g.Activa,ct) &&
+            await _db.ConversionesIdentidadEmpresa.AnyAsync(c=>c.UsuarioEmpresaId==result.Membresia.Id,ct);
         if (await _db.UsuarioEmpresas.CountAsync(m => m.UsuarioId == id, ct) != 1 ||
-            await _db.UsuarioRolesPlataforma.AnyAsync(g => g.UsuarioId == id, ct) ||
+            (historiaGlobal && !conversionValida) ||
             !await RolesEmpresa(empresaId).AnyAsync(r => r.Id == result.Usuario.RolId, ct))
             throw new ForbiddenAccessException("No se puede modificar una identidad ajena, compartida o de plataforma.");
         if(!await _scope.PuedeDelegarRolEmpresaAsync(empresaId,result.Membresia.RolId,ct))
@@ -230,9 +235,11 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
                 throw new BusinessRuleException("La nueva contraseña debe ser diferente de la actual.");
             hash = ValidacionIdentidadUsuario.HashPassword(dto.NuevaPassword);
         }
+        var revocar=u.NombreUsuario!=nombre || u.RolId!=r.Id || m.RolId!=r.Id || hash is not null;
         u.NombreUsuario = nombre;
         u.NombreCompleto = completo;
         u.RolId = r.Id;
+        if(revocar)u.RevocarSesiones();
         if (hash is not null) u.PasswordHash = hash;
         m.CambiarRol(r.Id);
         Marcar(u, actor);
@@ -291,7 +298,9 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         var (u, m) = await ExigirIdentidadExclusivaAsync(empresaId, id, ct);
         var r = await RolesEmpresa(empresaId).SingleOrDefaultAsync(x => x.Id == m.RolId, ct)
             ?? throw new ForbiddenAccessException("La membresía no posee un rol empresarial válido.");
+        var anterior=(u.Activo,u.Bloqueado,u.Eliminado);
         mutar(u, m, actor);
+        if(anterior!=(u.Activo,u.Bloqueado,u.Eliminado))u.RevocarSesiones();
         Marcar(u, actor);
         Audit(empresaId, actor, id, accion, nameof(Usuario), descripcion,
             new { EmpresaId = empresaId, u.Activo, u.Bloqueado, u.Eliminado, MembresiaActiva = m.Activa });

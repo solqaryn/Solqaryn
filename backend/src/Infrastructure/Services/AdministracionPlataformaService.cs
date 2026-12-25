@@ -151,8 +151,9 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         }
         var nuevosGlobales=Resolver(dto.Globales,AmbitoAutorizacion.Plataforma,global);
         var nuevasRevisiones=Resolver(dto.Revision,AmbitoAutorizacion.Empresa,revision);
-        if(nuevasRevisiones.Count>0 && !catalogo.Any(p=>nuevosGlobales.Contains(p.Id) && p.Modulo==ModuloSistema.RevisionPlataforma && p.Accion==AccionPermiso.Crear))
-            throw new BusinessRuleException("Los grants de revisión requieren autorización global de apertura en el mismo rol.");
+        if(nuevasRevisiones.Count>0 && (!catalogo.Any(p=>nuevosGlobales.Contains(p.Id) && p.Modulo==ModuloSistema.RevisionPlataforma && p.Accion==AccionPermiso.Crear) ||
+            !catalogo.Any(p=>nuevosGlobales.Contains(p.Id) && p.Modulo==ModuloSistema.RevisionPlataforma && p.Accion==AccionPermiso.Ver)))
+            throw new BusinessRuleException("Los grants de revisión requieren consulta y apertura globales explícitas en el mismo rol.");
         var actuales=await db.RolPermisos.Where(g=>g.RolId==id).ToListAsync(ct);
         var revisiones=await db.RolPermisosRevisionPlataforma.Where(g=>g.RolPlataformaId==id).ToListAsync(ct);
         var antes=actuales.Select(g=>g.PermisoId).ToHashSet();var antesRevision=revisiones.Select(g=>g.PermisoEmpresaId).ToHashSet();
@@ -232,6 +233,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var u=await UsuarioGlobalExclusivoAsync(id,actor,ct);await ExigirNombreUsuarioDisponible(nombre,id,ct);
         var rol=await RolAsignableAsync(dto.RolId??u.RolId,actor,ct);
+        var revocar=rol.Id!=u.RolId || u.NombreUsuario!=nombre || hash is not null;
         if(rol.Id!=u.RolId)
         {
             await ExigirAsync(ModuloSistema.UsuariosPlataforma,AccionPermiso.AsignarRol,ct);
@@ -244,6 +246,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         }
         u.NombreUsuario=nombre;u.NombreCompleto=completo;
         if(hash is not null){u.PasswordHash=hash;await RevocarRevisionesAsync(id,ct);}
+        if(revocar)u.RevocarSesiones();
         u.ActualizadoPorUsuarioId=actor;u.FechaActualizacion=DateTime.UtcNow;
         Auditar(actor,ModuloSistema.UsuariosPlataforma,AccionPermiso.Editar,"Usuario",id,"Edición de usuario de plataforma.",new{u.NombreUsuario,u.RolId,PasswordRestablecida=hash is not null});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Resumen(u,rol.Id,rol.Nombre);
@@ -257,6 +260,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var u=await UsuarioGlobalExclusivoAsync(id,actor,ct);var rol=await ObtenerRolAsync(u.RolId,ct);
         await ExigirDelegableAsync(rol,actor,ct);
         if(activo && !rol.Activo)throw new ForbiddenAccessException("El usuario necesita un rol vigente.");
+        if(u.Activo!=activo)u.RevocarSesiones();
         u.Activo=activo;u.ActualizadoPorUsuarioId=actor;u.FechaActualizacion=DateTime.UtcNow;
         if(!activo)await RevocarRevisionesAsync(id,ct);
         Auditar(actor,ModuloSistema.UsuariosPlataforma,accion,"Usuario",id,"Estado de usuario global actualizado.",new{activo});
@@ -406,5 +410,26 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,"Suscripcion",suscripcion.Id,"Asignación explícita de plan sin cobro externo.",new{PlanAnterior=anterior?.PlanId,PlanNuevo=planId,Modulos=modulos},empresaId);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         return new SuscripcionSaaSDto(suscripcion.Id,plan.Codigo,plan.Nombre,suscripcion.Estado,suscripcion.InicioUtc,suscripcion.FinUtc);
+    }
+
+    public async Task<UsuarioDto> ConvertirAdministradorEmpresaAsync(int id,int empresaId,string motivo,CancellationToken ct=default)
+    {
+        var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,ct);
+        await ExigirAsync(ModuloSistema.UsuariosPlataforma,AccionPermiso.AsignarRol,ct);
+        if(id==actor)throw new ForbiddenAccessException("No se convierte la propia identidad global.");
+        if(string.IsNullOrWhiteSpace(motivo)||motivo.Trim().Length>250)throw new BusinessRuleException("Motivo explícito de conversión obligatorio.");
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var u=await UsuarioGlobalExclusivoAsync(id,actor,ct);
+        if(!u.Activo || u.Bloqueado)throw new ForbiddenAccessException("La identidad no está disponible para conversión.");
+        var rol=await RolAdministradorEmpresaAsync(empresaId,actor,ct);
+        var grants=await db.UsuarioRolesPlataforma.Where(g=>g.UsuarioId==id && g.Activa).ToListAsync(ct);
+        foreach(var g in grants)g.Desactivar();
+        await RevocarRevisionesAsync(id,ct);
+        u.RolId=rol.Id;u.RevocarSesiones();u.ActualizadoPorUsuarioId=actor;u.FechaActualizacion=DateTime.UtcNow;
+        var membresia=new UsuarioEmpresa(id,empresaId,rol.Id){CreadoPorUsuarioId=actor};
+        db.UsuarioEmpresas.Add(membresia);await db.SaveChangesAsync(ct);
+        db.ConversionesIdentidadEmpresa.Add(new ConversionIdentidadEmpresa(membresia.Id,actor,DateTime.UtcNow,motivo));
+        Auditar(actor,ModuloSistema.UsuariosPlataforma,AccionPermiso.AsignarRol,"Usuario",id,"Conversión expresa de identidad a empresa; autoridad global y sesiones revocadas.",new{RolId=rol.Id,GlobalesRevocados=grants.Count,MembresiaId=membresia.Id},empresaId);
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Resumen(u,rol.Id,rol.Nombre);
     }
 }

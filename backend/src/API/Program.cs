@@ -479,10 +479,10 @@ app.UseAuthentication();
 // Do not allow a missing/forged X-Empresa-Id to fall back to a different membership.
 app.Use(async (context, next) =>
 {
-    if ((context.User.HasClaim(c => c.Type == "empresaEntrada" || c.Type == "sesionPlataforma")) &&
+    if (context.User.Identity?.IsAuthenticated==true && context.User.HasClaim(c => c.Type == "id" || c.Type == "empresaEntrada" || c.Type == "sesionPlataforma" || c.Type=="revisionPlataforma") &&
         !await EntradaEmpresaBinding.AplicarAsync(context, context.RequestServices.GetRequiredService<IUsuarioScopeService>()))
     {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.StatusCode = context.Items.ContainsKey("SOLQARYN_SESSION_REVOKED") ? StatusCodes.Status401Unauthorized : StatusCodes.Status403Forbidden;
         context.Response.Headers.CacheControl = "private, no-store";
         return;
     }

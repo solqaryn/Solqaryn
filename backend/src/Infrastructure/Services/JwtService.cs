@@ -65,6 +65,7 @@ public class JwtService : IJwtService
             new(JwtRegisteredClaimNames.Sub, usuario.NombreUsuario),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new("id", usuario.Id.ToString()),
+            new("versionSesion", usuario.VersionSesion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             new("nombreUsuario", usuario.NombreUsuario),
             new("nombreCompleto", usuario.NombreCompleto),
             new("rolId", rolId.ToString()),

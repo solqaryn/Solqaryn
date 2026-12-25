@@ -27,6 +27,8 @@ public static class ValidacionIdentidadUsuario
     {
         if (string.IsNullOrWhiteSpace(password) || password.Length < 10 || password.Length > 128)
             throw new BusinessRuleException("La contraseña debe tener entre 10 y 128 caracteres.");
+        if (System.Text.Encoding.UTF8.GetByteCount(password)>72)
+            throw new BusinessRuleException("La contraseña no puede exceder 72 bytes UTF-8.");
         if (!password.Any(char.IsUpper) || !password.Any(char.IsLower) || !password.Any(char.IsDigit) || !password.Any(c => !char.IsLetterOrDigit(c)))
             throw new BusinessRuleException("La contraseña debe incluir mayúscula, minúscula, número y símbolo.");
     }

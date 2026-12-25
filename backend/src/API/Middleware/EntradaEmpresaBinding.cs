@@ -16,6 +16,11 @@ public static class EntradaEmpresaBinding
     {
         var claims = context.User.FindAll("empresaEntrada").ToArray();
         if (context.User.Identity?.IsAuthenticated != true) return true;
+        var ids=context.User.FindAll("id").ToArray();
+        var versiones=context.User.FindAll("versionSesion").ToArray();
+        if(ids.Length>0 && (ids.Length!=1 || versiones.Length!=1 || !int.TryParse(versiones[0].Value,out var version) || version<1 ||
+            !await scope.VersionSesionVigenteAsync(version,context.RequestAborted)))
+        {context.Items["SOLQARYN_SESSION_REVOKED"]=true;return false;}
         var plataforma = context.User.FindAll("sesionPlataforma").ToArray();
         var revision=context.User.FindAll("revisionPlataforma").ToArray();
         if(revision.Length>0 && (revision.Length!=1 || plataforma.Length!=0 || claims.Length!=1 || !Guid.TryParseExact(revision[0].Value,"N",out _))) return false;

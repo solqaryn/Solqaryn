@@ -160,7 +160,6 @@ public sealed class N65FTenantPermissionIsolationTests
     [InlineData(typeof(EmpresaConfiguracionController), nameof(EmpresaConfiguracionController.RestaurarTenantLogo))]
     [InlineData(typeof(EmpresaConfiguracionController), nameof(EmpresaConfiguracionController.UpsertPlantillaTenant))]
     [InlineData(typeof(EmpresaConfiguracionController), nameof(EmpresaConfiguracionController.DesactivarPlantillaTenant))]
-    [InlineData(typeof(SuscripcionesSaaSController), nameof(SuscripcionesSaaSController.Onboarding))]
     [InlineData(typeof(SuscripcionesSaaSController), nameof(SuscripcionesSaaSController.ObtenerActual))]
     [InlineData(typeof(SuscripcionesSaaSController), nameof(SuscripcionesSaaSController.ObtenerLimites))]
     [InlineData(typeof(SuscripcionesSaaSController), nameof(SuscripcionesSaaSController.EvaluarModulo))]

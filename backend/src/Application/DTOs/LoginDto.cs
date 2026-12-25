@@ -19,3 +19,6 @@ public class LoginResponseDto
     public bool SesionPlataforma { get; set; }
     public string? RevisionPlataformaId { get; set; }
 }
+
+public sealed record EmpresaRevisionResumenDto(int Id,string Nombre);
+public sealed record CatalogoRevisionPlataformaDto(IReadOnlyList<EmpresaRevisionResumenDto> Empresas,IReadOnlyList<string> Permisos);

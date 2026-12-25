@@ -40,6 +40,8 @@ public interface IUsuarioScopeService
     /// </summary>
     Task<UsuarioScopeActual?> ObtenerActualAsync();
 
+    Task<bool> VersionSesionVigenteAsync(int version,CancellationToken cancellationToken=default)=>Task.FromResult(false);
+
     /// <summary>Autoridad global exclusivamente por asignación y grant vigentes; falla cerrado.</summary>
     Task<bool> TienePermisoPlataformaAsync(
         ModuloSistema modulo, AccionPermiso accion,

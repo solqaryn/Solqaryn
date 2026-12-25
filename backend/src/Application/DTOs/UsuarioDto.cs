@@ -87,3 +87,5 @@ public class UpdateUsuarioEmpresaEstadoDto
 {
     public bool Activa { get; set; }
 }
+
+public sealed record ConvertirIdentidadEmpresaDto(int EmpresaId,string Motivo);

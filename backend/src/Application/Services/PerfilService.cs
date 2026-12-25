@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
@@ -9,10 +8,6 @@ namespace Solqaryn.Application.Services;
 
 public class PerfilService : IPerfilService
 {
-    private static readonly Regex NombreUsuarioValido = new(
-        "^[a-zA-Z0-9._-]{3,50}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     private readonly IUsuarioRepository _usuarioRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
@@ -52,8 +47,8 @@ public class PerfilService : IPerfilService
 
     public async Task<PerfilDto> ActualizarPerfilAsync(ActualizarPerfilDto dto)
     {
-        var nombreUsuario = NormalizarNombreUsuario(dto.NombreUsuario);
-        var nombreCompleto = NormalizarNombreCompleto(dto.NombreCompleto);
+        var nombreUsuario = Solqaryn.Application.Common.ValidacionIdentidadUsuario.NormalizarNombreUsuario(dto.NombreUsuario);
+        var nombreCompleto = Solqaryn.Application.Common.ValidacionIdentidadUsuario.NormalizarNombreCompleto(dto.NombreCompleto);
         var usuario = await GetUsuarioActualAsync();
 
         var existente = await _usuarioRepository.GetByNombreUsuarioAsync(nombreUsuario);
@@ -167,7 +162,7 @@ public class PerfilService : IPerfilService
         if (string.IsNullOrWhiteSpace(dto.PasswordActual))
             throw new BusinessRuleException("La contraseña actual es obligatoria.");
 
-        ValidarPasswordSegura(dto.PasswordNueva);
+        Solqaryn.Application.Common.ValidacionIdentidadUsuario.ValidarPasswordSegura(dto.PasswordNueva);
         var usuario = await GetUsuarioActualAsync();
 
         if (!BCrypt.Net.BCrypt.Verify(dto.PasswordActual, usuario.PasswordHash))
@@ -176,7 +171,8 @@ public class PerfilService : IPerfilService
         if (BCrypt.Net.BCrypt.Verify(dto.PasswordNueva, usuario.PasswordHash))
             throw new BusinessRuleException("La nueva contraseña debe ser diferente de la actual.");
 
-        usuario.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.PasswordNueva, workFactor: 12);
+        usuario.PasswordHash = Solqaryn.Application.Common.ValidacionIdentidadUsuario.HashPassword(dto.PasswordNueva);
+        usuario.RevocarSesiones();
         usuario.ActualizadoPorUsuarioId = usuario.Id;
         usuario.FechaActualizacion = DateTime.UtcNow;
 
@@ -191,40 +187,6 @@ public class PerfilService : IPerfilService
             $"El usuario '{usuario.NombreUsuario}' cambió su propia contraseña.",
             usuario.Id,
             entidad: "Usuario");
-    }
-
-    private static string NormalizarNombreUsuario(string valor)
-    {
-        var normalizado = valor?.Trim() ?? string.Empty;
-        if (!NombreUsuarioValido.IsMatch(normalizado))
-            throw new BusinessRuleException(
-                "El nombre de usuario debe tener entre 3 y 50 caracteres y usar únicamente letras, números, punto, guion o guion bajo.");
-
-        return normalizado;
-    }
-
-    private static string NormalizarNombreCompleto(string valor)
-    {
-        var normalizado = Regex.Replace(valor?.Trim() ?? string.Empty, "\\s+", " ");
-        if (normalizado.Length < 3 || normalizado.Length > 150)
-            throw new BusinessRuleException("El nombre completo debe tener entre 3 y 150 caracteres.");
-
-        return normalizado;
-    }
-
-    private static void ValidarPasswordSegura(string password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 10 || password.Length > 128)
-            throw new BusinessRuleException("La nueva contraseña debe tener entre 10 y 128 caracteres.");
-
-        if (!password.Any(char.IsUpper) ||
-            !password.Any(char.IsLower) ||
-            !password.Any(char.IsDigit) ||
-            !password.Any(c => !char.IsLetterOrDigit(c)))
-        {
-            throw new BusinessRuleException(
-                "La nueva contraseña debe incluir mayúscula, minúscula, número y símbolo.");
-        }
     }
 
     private static PerfilDto ToDto(Usuario u) => new()
