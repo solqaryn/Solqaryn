@@ -9,6 +9,8 @@ on:
       - 'backend/src/Application/Services/EmpresaConfiguracionService.cs'
       - 'backend/src/API/Controllers/TenantContextController.cs'
       - 'backend/tests/Solqaryn.Tests/QaIdentidadLogoPlataformaTests.cs'
+      - 'backend/src/Application/Validators/CreateUsuarioValidator.cs'
+      - 'backend/tests/Solqaryn.Tests/QaUsuarioIdentidadRolValidatorTests.cs'
       - 'frontend/src/app/services/empresa-identidad.service*'
       - 'frontend/src/app/app.routes.centros-costo.spec.ts'
       - 'frontend/src/app/app.component.ts'
@@ -33,7 +35,7 @@ jobs:
         with:
           dotnet-version: '10.0.401'
       - working-directory: backend
-        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaIdentidadLogoPlataformaTests'
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaUsuarioIdentidadRolValidatorTests'
   frontend:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04

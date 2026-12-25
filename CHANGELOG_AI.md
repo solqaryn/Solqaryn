@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA validación de alta por rol normalizado
+- Ensayo activo: POST /usuarios/plataforma rechazaba el DTO de la interfaz con RolId legítimo y Rol vacío (validador heredado). Validar formato de RolId, no dos textos hardcodeados; autoridad y asignación siguen en servicios que verifican grants, rol y ámbito. Alta del administrador empresarial deriva su rol institucional en servidor. Pruebas específicas y reensayo de QA pendientes.
+
 ## 2026-12-25 — QA identidad y logo de plataforma independientes
 - Corrige guardado por almacenamiento explícito de plataforma con permiso efectivo y locator propio; no elimina recursos de empresa ni legacy. Identidad del shell se lee por contexto verificado, sin cruzar marca entre empresas y plataforma. Configuración de automatización transversal intacta. Sin DDL ni cambios a datos existentes; rollback por revert. Pendiente CI y verificación desplegada.
 - Revisión temporal: usa el icono institucional de regreso dentro del botón circular, tooltip y nombre accesible «Volver a plataforma», aviso adaptable, foco y prueba de 16 anchos. Sin modificar la acción ni permisos.
