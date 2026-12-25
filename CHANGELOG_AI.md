@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04D prueba unitaria sin dependencia Node
+- Run 51695680769 compiló frontend, pero Angular detuvo el spec por node:crypto (TS2591). Solo el spec sustituye el adaptador de huella con identidad distinta por carga; Chromium conserva WebCrypto SHA-256 real. También espera la generación asíncrona en el ensayo de respuesta vacía. Regresión automática Finanzas 51695680991 SUCCESS. No cambia aplicación ni base.
+
 ## 2026-12-24 — QA UX04D corrección causal de compilación
 - Run 51694920399 y regresión automática 51694920368 se detuvieron antes de pruebas por TS2367 en CxP. Después del diálogo se vuelve a consultar el estado de la cuenta seleccionada, conservando el bloqueo por anulación, identidad, permiso y solicitud pendiente. Sin cambio de esquema ni despliegue.
 

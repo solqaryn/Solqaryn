@@ -1,4 +1,4 @@
-import { webcrypto } from 'node:crypto';
+import { CxpSolicitud } from './cxp-solicitud';
 import { TenantContextService, type TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
@@ -35,7 +35,14 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
   const alerts={confirmar:vi.fn(),solicitarTexto:vi.fn()};
   beforeEach(()=>{
     vi.resetAllMocks();
-    vi.stubGlobal('crypto',webcrypto);
+    // El contrato criptográfico real se verifica en Chromium. En esta unidad aislamos
+    // la dependencia WebCrypto sin colapsar cargas diferentes en una misma huella.
+    const huellas = new Map<string,string>();
+    vi.spyOn(CxpSolicitud,'huella').mockImplementation(async dto=>{
+      const carga=JSON.stringify([dto.tipo,dto.monto,dto.referenciaExterna??null,dto.cuentaBancariaOrigenId??null,dto.cajaSesionOrigenId??null]);
+      if(!huellas.has(carga))huellas.set(carga,(huellas.size+1).toString(16).padStart(64,'0'));
+      return huellas.get(carga)!;
+    });
     sessionStorage.clear();
     grant.set(true);
     contexto.set(tenant(1));
@@ -53,7 +60,7 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     c.ngOnInit();
   });
 
-  afterEach(()=>vi.unstubAllGlobals());
+  afterEach(()=>vi.restoreAllMocks());
 
   it('rechaza metadatos, duplicados, saldos y filas inválidos sin exponer datos y recupera',()=>{
     const valid=pag([row()]);
@@ -274,7 +281,7 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
 
   it('no muestra un éxito ni reenvía generación, reversión o anulación sin respuesta',async()=>{
     c.generacion={facturaProveedorId:11,condicionPago:2,fechaVencimiento:'2027-01-03'};
-    service.generar.mockReturnValueOnce(EMPTY);c.generar();
+    service.generar.mockReturnValueOnce(EMPTY);await c.generar();
     expect(c.operando()).toBe(false);expect(alerts.confirmar).toHaveBeenCalled();expect(service.generar).toHaveBeenCalledTimes(1);
     const original=applied({tipo:1,monto:10,idempotencyKey:'key-empty',referenciaExterna:null,fechaAplicacionUtc:fecha});
     service.getById.mockReturnValueOnce(of(ok(original)));c.seleccionar(1);

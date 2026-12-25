@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -154,7 +155,7 @@ test('UX04D finanzas y CxP: confirmación antes de efectos reales',async({page})
   await expect(cxp.getByRole('button',{name:'Reintentar detalle',exact:true})).toBeVisible();
   expect(applied!.aplicaciones).toHaveLength(1);
   const marker=()=>page.evaluate(()=>Object.entries(sessionStorage).filter(([k])=>k.startsWith('solqaryn.cxp.v1:')));
-  const slotsAntes=await marker();expect(slotsAntes).toHaveLength(1);expect(slotsAntes[0][1]).not.toContain(label);expect(JSON.parse(slotsAntes[0][1]).huella).toMatch(/^[0-9a-f]{64}$/);
+  const slotsAntes=await marker();expect(slotsAntes).toHaveLength(1);expect(slotsAntes[0][1]).not.toContain(label);expect(JSON.parse(slotsAntes[0][1]).huella).toBe(createHash('sha256').update(JSON.stringify([payload!.tipo,payload!.monto,payload!.referenciaExterna??null,payload!.cuentaBancariaOrigenId??null,payload!.cajaSesionOrigenId??null])).digest('hex'));
   await page.unroute(apMatch);
   await page.reload();
   const row=cxp.getByRole('row').filter({has:page.getByRole('cell',{name:String(account.id),exact:true})});
