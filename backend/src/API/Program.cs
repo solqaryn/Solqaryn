@@ -189,6 +189,7 @@ builder.Services.AddSingleton<EntradasEmpresaPublica>();
 builder.Services.AddScoped<AccesoEmpresaPublicaService>();
 builder.Services.AddScoped<AccesoAdministrativoDirectoService>();
 builder.Services.AddScoped<AccesoRevisionPlataformaService>();
+builder.Services.AddScoped<AdministracionPlataformaService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();

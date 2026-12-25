@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -139,4 +140,26 @@ public class UsuariosController : ControllerBase
         TenantPermissionContext.MarkAuthorizedEmpresaId(HttpContext, empresa);
         return empresa;
     }
+
+    [HttpGet("plataforma")]
+    [RequierePermiso(ModuloSistema.UsuariosPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    public async Task<IActionResult> ListarPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<List<UsuarioDto>>.Ok(await servicio.ListarUsuariosAsync(ct)));
+    [HttpPost("plataforma")]
+    [RequierePermiso(ModuloSistema.UsuariosPlataforma,AccionPermiso.Crear,Plataforma=true)]
+    public async Task<IActionResult> CrearPlataforma([FromBody] CreateUsuarioDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.CrearUsuarioAsync(dto,ct)));
+    [HttpPut("plataforma/{id:int}")]
+    [RequierePermiso(ModuloSistema.UsuariosPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> EditarPlataforma(int id,[FromBody] UpdateUsuarioDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.EditarUsuarioAsync(id,dto,ct)));
+    [HttpPatch("plataforma/{id:int}/activar")]
+    [RequierePermiso(ModuloSistema.UsuariosPlataforma,AccionPermiso.Activar,Plataforma=true)]
+    public async Task<IActionResult> ActivarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.EstadoUsuarioAsync(id,true,ct)));
+    [HttpPatch("plataforma/{id:int}/desactivar")]
+    [RequierePermiso(ModuloSistema.UsuariosPlataforma,AccionPermiso.Desactivar,Plataforma=true)]
+    public async Task<IActionResult> DesactivarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.EstadoUsuarioAsync(id,false,ct)));
+
 }

@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -101,4 +102,26 @@ public class RolesController : ControllerBase
 public class DuplicarRolRequest
 {
     public string NuevoNombre { get; set; } = string.Empty;
+
+    [HttpGet("plataforma")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    public async Task<IActionResult> ListarPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<List<RolDto>>.Ok(await servicio.ListarRolesAsync(ct)));
+    [HttpPost("plataforma")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Crear,Plataforma=true)]
+    public async Task<IActionResult> CrearPlataforma([FromBody] CrearRolDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<RolDto>.Ok(await servicio.CrearRolAsync(dto,ct)));
+    [HttpPut("plataforma/{id:int}")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> EditarPlataforma(int id,[FromBody] ActualizarRolDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<RolDto>.Ok(await servicio.EditarRolAsync(id,dto,ct)));
+    [HttpPatch("plataforma/{id:int}/activar")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Activar,Plataforma=true)]
+    public async Task<IActionResult> ActivarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<RolDto>.Ok(await servicio.EstadoRolAsync(id,true,ct)));
+    [HttpPatch("plataforma/{id:int}/desactivar")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Desactivar,Plataforma=true)]
+    public async Task<IActionResult> DesactivarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<RolDto>.Ok(await servicio.EstadoRolAsync(id,false,ct)));
+
 }

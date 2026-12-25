@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -49,34 +50,17 @@ public sealed class SuscripcionesSaaSController : ControllerBase
     }
 
     [HttpPost("onboarding")]
-    [RequierePermiso(ModuloSistema.Configuracion, AccionPermiso.Crear, VincularEmpresaRuta = true)]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar, Plataforma = true)]
     public async Task<IActionResult> Onboarding(
         int empresaId,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         [FromBody] OnboardingSuscripcionSaaSRequest request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(idempotencyKey))
-        {
-            var problem = new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Idempotency-Key requerida",
-                Detail = "Idempotency-Key es obligatorio para onboarding.",
-                Type = "https://httpstatuses.com/400"
-            };
-            problem.Extensions["code"] = SuscripcionSaaSErrorCodes.IdempotencyKeyRequerida;
-
-            return BadRequest(problem);
-        }
-
-        var suscripcion = await _service.OnboardingAsync(
-            empresaId,
-            request,
-            idempotencyKey.Trim(),
-            cancellationToken);
-
-        return Ok(ApiResponse<SuscripcionSaaSDto>.Ok(suscripcion));
+        // La empresa no contrata ni cambia sus propios módulos. La asignación
+        // autorizada usa una sola operación de plataforma y conserva historial.
+        return await Task.FromResult<IActionResult>(StatusCode(StatusCodes.Status410Gone,
+            ApiResponse<object>.Fail("La suscripción se asigna desde la administración de plataforma.")));
     }
 
     [HttpGet("suscripcion")]
@@ -124,4 +108,25 @@ public sealed class SuscripcionesSaaSController : ControllerBase
 
         return Ok(ApiResponse<EntitlementModuloSaaSDto>.Ok(entitlement));
     }
+
+    [HttpGet("~/saas/plataforma/catalogo-modulos")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    public async Task<IActionResult> CatalogoModulosPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<IReadOnlyList<string>>.Ok(await servicio.CatalogoModulosPlataformaAsync(ct)));
+    [HttpGet("~/saas/plataforma/planes")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    public async Task<IActionResult> ListarPlanesPlataforma([FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<List<PlanModulosPlataformaDto>>.Ok(await servicio.ListarPlanesAsync(ct)));
+    [HttpPost("~/saas/plataforma/planes")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Crear,Plataforma=true)]
+    public async Task<IActionResult> CrearPlanPlataforma([FromBody] PlanModulosPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<PlanModulosPlataformaDto>.Ok(await servicio.CrearPlanAsync(dto,ct)));
+    [HttpPut("~/saas/plataforma/planes/{id:int}")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> EditarPlanPlataforma(int id,[FromBody] PlanModulosPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<PlanModulosPlataformaDto>.Ok(await servicio.EditarPlanAsync(id,dto,ct)));
+    [HttpPut("~/saas/plataforma/empresas/{empresaId:int}/plan")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> AsignarPlanPlataforma(int empresaId,[FromBody] AsignarPlanPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<SuscripcionSaaSDto>.Ok(await servicio.AsignarPlanAsync(empresaId,dto.PlanId,ct)));
 }

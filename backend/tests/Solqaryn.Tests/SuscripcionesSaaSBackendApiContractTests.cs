@@ -63,7 +63,7 @@ public class SuscripcionesSaaSBackendApiContractTests
     }
 
     [Theory]
-    [InlineData(nameof(SuscripcionesSaaSController.Onboarding), ModuloSistema.Configuracion, AccionPermiso.Crear)]
+    [InlineData(nameof(SuscripcionesSaaSController.Onboarding), ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar)]
     [InlineData(nameof(SuscripcionesSaaSController.ObtenerActual), ModuloSistema.Configuracion, AccionPermiso.Ver)]
     [InlineData(nameof(SuscripcionesSaaSController.ObtenerLimites), ModuloSistema.Configuracion, AccionPermiso.Ver)]
     public void Endpoints_ExigenPermisoRelacional(
@@ -82,7 +82,7 @@ public class SuscripcionesSaaSBackendApiContractTests
     }
 
     [Fact]
-    public async Task Onboarding_SinIdempotencyKey_DevuelveProblemDetailsEstable()
+    public async Task OnboardingLegacy_NoPermiteQueTenantContratePlan()
     {
         var service = new Mock<ISuscripcionesSaaSService>(MockBehavior.Strict);
         var controller = new SuscripcionesSaaSController(service.Object);
@@ -90,12 +90,11 @@ public class SuscripcionesSaaSBackendApiContractTests
 
         var result = await controller.Onboarding(1, null, request, CancellationToken.None);
 
-        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
-        var problem = Assert.IsType<ProblemDetails>(badRequest.Value);
-        Assert.Equal(400, problem.Status);
-        Assert.Equal("Idempotency-Key requerida", problem.Title);
-        Assert.Equal("Idempotency-Key es obligatorio para onboarding.", problem.Detail);
-        Assert.Equal(SuscripcionSaaSErrorCodes.IdempotencyKeyRequerida, problem.Extensions["code"]);
+        var respuesta=Assert.IsType<ObjectResult>(result);
+        Assert.Equal(410,respuesta.StatusCode);
+        var filtro=typeof(SuscripcionesSaaSController).GetMethod(nameof(SuscripcionesSaaSController.Onboarding))!.GetCustomAttributesData()
+            .Single(x=>x.AttributeType==typeof(RequierePermisoAttribute));
+        Assert.Contains(filtro.NamedArguments,a=>a.MemberName==nameof(RequierePermisoAttribute.Plataforma) && (bool)a.TypedValue.Value!);
         service.VerifyNoOtherCalls();
     }
 }

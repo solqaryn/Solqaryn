@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -119,4 +120,14 @@ public class DuplicarPermisoRequest
 {
     public string NuevoNombre { get; set; } = string.Empty;
     public string NuevaAccion { get; set; } = string.Empty;
+
+    [HttpGet("plataforma/matriz/{rolId:int}")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Ver,Plataforma=true)]
+    public async Task<IActionResult> MatrizPlataforma(int rolId,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<MatrizPlataformaDto>.Ok(await servicio.MatrizAsync(rolId,ct)));
+    [HttpPut("plataforma/matriz/{rolId:int}")]
+    [RequierePermiso(ModuloSistema.RolesPlataforma,AccionPermiso.Administrar,Plataforma=true)]
+    public async Task<IActionResult> GuardarMatrizPlataforma(int rolId,[FromBody] MatrizPlataformaDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<MatrizPlataformaDto>.Ok(await servicio.GuardarMatrizAsync(rolId,dto,ct)));
+
 }

@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -97,4 +98,10 @@ public sealed class EmpresasController : ControllerBase
 
         return Ok(ApiResponse<EmpresaDto>.Ok(empresa, activa ? "Empresa activada correctamente." : "Empresa desactivada correctamente."));
     }
+
+    [HttpPost("plataforma/{id:int}/administrador")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> CrearAdministradorPlataforma(int id,[FromBody] CreateUsuarioDto dto,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        => Ok(ApiResponse<UsuarioDto>.Ok(await servicio.CrearAdministradorEmpresaAsync(id,dto,ct)));
+
 }
