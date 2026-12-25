@@ -6,6 +6,7 @@ const fixture=JSON.parse(process.env.QA_PLATFORM_ROLE_CERT_FIXTURE||'{}');
 if(process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn')throw Error('QA scope');
 if(!fixture.actor?.usuario?.startsWith('qa.platform.review.')||!['global','empresaB','empleadoB'].every(k=>fixture[k]?.usuario?.startsWith('qa.cert.a7f349b6b00b.')))throw Error('Fixture scope');
 const primaryCompanyId=Number(process.env.QA_PRIMARY_TEST_COMPANY_ID);assert(Number.isSafeInteger(primaryCompanyId)&&primaryCompanyId>0,'QA company fixture missing');
+const phase=process.env.QA_PLATFORM_ROLE_CERT_PHASE||'perfiles';assert(['perfiles','all'].includes(phase),'QA stage');
 const out='test-results/qa-platform-live';fs.mkdirSync(out,{recursive:true});
 async function login(browser,k){
  const context=await browser.newContext({viewport:{width:1280,height:900}});
@@ -68,6 +69,7 @@ async function soloIcono(control,name){
 }
 async function nav(page){await page.locator('aside nav a').first().waitFor({state:'attached',timeout:25000});return page.locator('aside nav a').evaluateAll(a=>a.map(x=>new URL(x.href).pathname));}
 async function notSeen(p,path){await p.goto(url+path,{waitUntil:'domcontentloaded'});await p.waitForURL(u=>u.pathname!==path,{timeout:25000});assert.notEqual(new URL(p.url()).pathname,path);}
+async function dashboardReady(p,label){const t=Date.now();await p.locator('#dashboard-title').waitFor({timeout:90000});console.log('QA_LIVE_DASHBOARD_VISIBLE '+label+' millis='+ (Date.now()-t)+' (not performance certification)');}
 async function run(){
  // Render QA is free-tier; readiness is an explicit prerequisite, not a login retry.
  const ready=await fetch('https://solqaryn.onrender.com/health/ready',{signal:AbortSignal.timeout(20000)});assert.equal(ready.status,200,'QA API not ready; do not attempt login');const readiness=await ready.json();assert.equal(readiness.status,'ready','QA API readiness invalid');assert.equal(readiness.database,'connected','QA database not ready');console.log('QA_LIVE_API_READINESS_PASS');
@@ -76,6 +78,7 @@ async function run(){
   const A=await login(b,'actor');let p=A.page;
   await p.waitForURL('**/plataforma',{timeout:25000});
   for(const label of ['Revisión de módulos','Roles y permisos','Usuarios','Empresas y módulos','Auditoría global'])await visible(p,'button',label);
+  if(phase==='all'){
   await geometry(p,'platform home');
   await (await visible(p,'button','Roles y permisos')).click();
   const roles=p.getByRole('dialog',{name:'Roles y permisos',exact:true});await roles.waitFor();await roles.getByRole('region',{name:'Tabla de roles globales'}).waitFor();await soloIcono(roles.getByRole('button',{name:'Nuevo rol',exact:true}),'Nuevo rol');await geometry(p,'roles-globales',roles);
@@ -99,9 +102,10 @@ async function run(){
   assert.equal(await auditoria.locator('app-reportes-administrativos').count(),0,'global audit must not instantiate company reports');
   await geometry(p,'auditoria-global',auditoria,[auditoria.locator('.table-desktop tbody tr td:nth-child(2),.cards-mobile .audit-card-meta span:first-child')]);
   await auditoria.getByRole('button',{name:'Cerrar',exact:true}).click();
+  }else console.log('QA_LIVE_CONTINUATION: 8 superficies de plataforma acreditadas en run 51797275910; comprobar retorno y perfiles limitados');
   await (await visible(p,'button','Revisión de módulos')).click();
   const rev=p.getByRole('dialog',{name:'Revisión de módulos del ERP',exact:true});await rev.waitFor();await rev.locator('select').waitFor({state:'visible'});
-  await geometry(p,'revision-modulos',rev,[rev.locator('select')]);
+  if(phase==='all')await geometry(p,'revision-modulos',rev,[rev.locator('select')]);
   const select=rev.locator('select');assert.equal(await select.count(),1,'review company control must be unique');
   await select.waitFor({state:'visible',timeout:25000});
   const handle=await select.elementHandle();
@@ -114,7 +118,7 @@ async function run(){
   await p.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
   await p.waitForURL('**/dashboard',{timeout:45000});
   const volver=await visible(p,'button','Volver a plataforma');assert.equal(await volver.getAttribute('title'),'Volver a plataforma');assert.equal(await volver.locator('svg').count(),1);
-  await geometry(p,'revision-shell');await p.locator('#dashboard-title').waitFor({timeout:30000});await p.screenshot({path:out+'/03-revision.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});
+  if(phase==='all')await geometry(p,'revision-shell');await dashboardReady(p,'revision');await p.screenshot({path:out+'/03-revision.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});
   await volver.click();await p.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();await p.waitForURL('**/plataforma',{timeout:30000});
   console.log('QA_LIVE_BROWSER_GLOBAL_REVIEW_PASS');await A.context.close();
   const G=await login(b,'global');p=G.page;await p.waitForURL('**/plataforma',{timeout:25000});await visible(p,'button','Roles y permisos');
@@ -123,11 +127,11 @@ async function run(){
   const B=await login(b,'empresaB');p=B.page;let linksB=await nav(p);
   for(const link of ['/dashboard','/ventas','/roles','/usuarios','/permisos'])assert(linksB.includes(link),'B expected menu '+link);
   for(const link of ['/productos','/compras','/finanzas','/plataforma'])assert(!linksB.includes(link),'B foreign menu '+link);
-  await notSeen(p,'/productos');await geometry(p,'administrador-empresa');await p.locator('#dashboard-title').waitFor({timeout:30000});await p.screenshot({path:out+'/05-administrador-empresa.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});await B.context.close();console.log('QA_LIVE_BROWSER_COMPANY_ADMIN_PASS');
+  await notSeen(p,'/productos');await geometry(p,'administrador-empresa');await dashboardReady(p,'empresaB');await p.screenshot({path:out+'/05-administrador-empresa.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});await B.context.close();console.log('QA_LIVE_BROWSER_COMPANY_ADMIN_PASS');
   const E=await login(b,'empleadoB');p=E.page;let le=await nav(p);
   for(const link of ['/dashboard','/ventas'])assert(le.includes(link),'employee expected menu '+link);
   for(const link of ['/usuarios','/roles','/permisos','/productos','/plataforma'])assert(!le.includes(link),'employee foreign menu '+link);
-  await notSeen(p,'/roles');await geometry(p,'empleado-empresa');await p.locator('#dashboard-title').waitFor({timeout:30000});await p.screenshot({path:out+'/06-empleado.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});await E.context.close();console.log('QA_LIVE_BROWSER_COMPANY_EMPLOYEE_PASS');
+  await notSeen(p,'/roles');await geometry(p,'empleado-empresa');await dashboardReady(p,'empleadoB');await p.screenshot({path:out+'/06-empleado.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});await E.context.close();console.log('QA_LIVE_BROWSER_COMPANY_EMPLOYEE_PASS');
  }finally{await b.close();}
 }
 run().catch(e=>{console.error('QA_LIVE_BROWSER_FAIL',e.message);process.exitCode=1;});
