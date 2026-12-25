@@ -2,7 +2,7 @@
 
 ## 2026-12-25 — QA identidad y logo de plataforma independientes
 - Corrige guardado por almacenamiento explícito de plataforma con permiso efectivo y locator propio; no elimina recursos de empresa ni legacy. Identidad del shell se lee por contexto verificado, sin cruzar marca entre empresas y plataforma. Configuración de automatización transversal intacta. Sin DDL ni cambios a datos existentes; rollback por revert. Pendiente CI y verificación desplegada.
-- Revisión temporal: sustituye estilo circular de icono del botón de texto Volver a plataforma por control adaptable, con foco, envoltura y prueba de 16 anchos. Sin modificar la acción ni permisos.
+- Revisión temporal: usa el icono institucional de regreso dentro del botón circular, tooltip y nombre accesible «Volver a plataforma», aviso adaptable, foco y prueba de 16 anchos. Sin modificar la acción ni permisos.
 
 ## 2026-12-24 — QA fundamento de gobierno global y revisión de módulos
 - Candidato aditivo: catálogo explícito de usuarios/roles/revisión/auditoría de plataforma, relación de grants de revisión que referencia permisos ERP existentes con FKs de ámbito, sesión revocable con empresa objetivo. Ninguna asignación automática. No desplegar ni aplicar DDL hasta pruebas y respaldo/restauración/ensayo exactos. Falta conectar servicio e interfaz.

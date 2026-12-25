@@ -92,7 +92,11 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
             @if(auth.esRevisionPlataforma?.()) {
               <section class="review-banner" aria-label="Revisión temporal de plataforma">
                 <span class="review-banner-label" role="status">Revisión temporal de plataforma · {{ identidad.nombreSistema() }}</span>
-                <button type="button" class="review-return-button" (click)="volverPlataforma()" [disabled]="auth.cambioAmbitoEnCurso?.()">Volver a plataforma</button>
+                <button type="button" class="review-return-button shell-icon-button topbar-icon-button" aria-label="Volver a plataforma" title="Volver a plataforma" (click)="volverPlataforma()" [disabled]="auth.cambioAmbitoEnCurso?.()">
+                  <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
               </section>
             }
             <router-outlet></router-outlet>

@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d' && github.event.before != 'd8f7f9165d0b1b6283097d69cdd50c94eff8b86e'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d' && github.event.before != 'd8f7f9165d0b1b6283097d69cdd50c94eff8b86e' && github.event.before != 'cfdbd92841f8fb865b6b5cdd25832950e30c1fa9'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

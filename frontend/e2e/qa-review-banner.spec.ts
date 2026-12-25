@@ -29,6 +29,9 @@ test('QA revisión temporal: aviso y regreso sin desbordes a 16 anchos', async (
   const banner=page.getByRole('region',{name:'Revisión temporal de plataforma'});
   const button=banner.getByRole('button',{name:'Volver a plataforma'});
   await expect(banner).toBeVisible();
+  await expect(button).toHaveAttribute('title','Volver a plataforma');
+  await expect(button.locator('svg[aria-hidden=true]')).toHaveCount(1);
+  await expect(button).toHaveText('');
   await expect(banner.getByRole('status')).toContainText(nombre);
   for (const viewport of RESPONSIVE_VIEWPORTS) {
     await page.setViewportSize({width:viewport.width,height:viewport.height});
@@ -45,6 +48,8 @@ test('QA revisión temporal: aviso y regreso sin desbordes a 16 anchos', async (
     expect(bounds.buttonRight).toBeLessThanOrEqual(bounds.right+1);
     expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.clientWidth+1);
     expect(bounds.buttonHeight).toBeGreaterThanOrEqual(40);
+    expect(bounds.buttonWidth).toBeGreaterThanOrEqual(40);
+    expect(Math.abs(bounds.buttonWidth-bounds.buttonHeight)).toBeLessThanOrEqual(1);
   }
   await button.focus();
   await expect(button).toBeFocused();
