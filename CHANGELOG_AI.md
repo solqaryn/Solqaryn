@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04D corrección causal de compilación
+- Run 51694920399 y regresión automática 51694920368 se detuvieron antes de pruebas por TS2367 en CxP. Después del diálogo se vuelve a consultar el estado de la cuenta seleccionada, conservando el bloqueo por anulación, identidad, permiso y solicitud pendiente. Sin cambio de esquema ni despliegue.
+
 ## 2026-12-24 — QA UX04D confirmación de Finanzas y CxP
 - Auditoría posterior a migración 51694383196 SUCCESS; UX04C cuentas y conciliación 51691911761 SUCCESS (42/42 unitarias, 1/1 Chromium real con API/MySQL desechable). No repetir estos controles aprobados.
 - Finanzas: confirmar apertura/descarte de formulario, movimiento y revisión antes de crear clave persistida o HTTP; verificar contexto, permiso, formulario y método vigentes, conservar solicitud incierta. Anulación verifica nuevamente identidad. CxP: confirmar generación y aplicación; proteger contexto, cuenta, importe, destino y permiso tras modal, no auto cobrar. Solicitud de aplicación se conserva por actor/empresa/cuenta con UUID, instante y huella SHA-256, sin importe ni referencia en almacenamiento. Reconoce aplicación persistida al recargar sin reenviarla; cambios/revocación bloquean operación. Pruebas dirigidas unitarias y Chromium/API/MySQL real con rechazo, altas, readback, pérdida de respuesta y aislamiento. Candidato, no certificado aún.

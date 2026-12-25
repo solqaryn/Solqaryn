@@ -565,7 +565,7 @@ export class CuentasPorPagarComponent implements OnInit {
     this.changing.set(true);
     try {
       const motivo = (await this.alertas.solicitarTexto({ titulo: 'Revertir aplicación', mensaje: 'Confirme el motivo de la reversión.', tipo: 'advertencia', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Revertir' }))?.trim();
-      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeEditar() || !this.puedeVer() || this.seleccionada()!==cuenta || cuenta.estado===4 || this.aplicacionPendiente(cuenta.id) || !cuenta.aplicaciones.some(a => a.idempotencyKey===idempotencyKey && !a.revertida)) { this.changing.set(false); return; }
+      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeEditar() || !this.puedeVer() || this.seleccionada()!==cuenta || this.seleccionada()?.estado===4 || this.aplicacionPendiente(cuenta.id) || !cuenta.aplicaciones.some(a => a.idempotencyKey===idempotencyKey && !a.revertida)) { this.changing.set(false); return; }
       const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la reversión. Consulta el detalle.'); };
       this.service.revertirAplicacion(cuenta.id, { idempotencyKey, motivo, fechaReversionUtc: new Date().toISOString() }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
         next: res => {
@@ -585,7 +585,7 @@ export class CuentasPorPagarComponent implements OnInit {
     this.changing.set(true);
     try {
       const motivo = (await this.alertas.solicitarTexto({ titulo: 'Anular cuenta por pagar', mensaje: 'Esta operación requiere un motivo explícito.', tipo: 'peligro', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Anular' }))?.trim();
-      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeAnular() || !this.puedeVer() || this.seleccionada()!==cuenta || cuenta.estado===4 || this.aplicacionPendiente(cuenta.id)) { this.changing.set(false); return; }
+      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeAnular() || !this.puedeVer() || this.seleccionada()!==cuenta || this.seleccionada()?.estado===4 || this.aplicacionPendiente(cuenta.id)) { this.changing.set(false); return; }
       const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la anulación. Consulta el detalle.'); };
       this.service.anular(cuenta.id, { motivo, fechaAnulacionUtc: new Date().toISOString() }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
         next: res => {
