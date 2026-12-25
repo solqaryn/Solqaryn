@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 import type { Page } from '@playwright/test';
 const API = 'http://localhost:5005';
 const ok = (data: unknown) => ({ success: true, message: 'OK', errors: [], data });
@@ -13,7 +13,7 @@ async function contexto(page: Page): Promise<void> {
     localStorage.setItem('solqaryn_expira_en', '2099-12-31T23:59:59Z');
     localStorage.setItem('solqaryn_empresa_solicitada_id', '1');
   });
-  await page.route(API+'/permisos/mis-permisos/empresa/*', r => r.fulfill({json:ok({esAdministrador:true,permisos:[]})}));
+  await page.route(API+'/permisos/mis-permisos/empresa/*', r => r.fulfill({json:ok(permisosAdministradorVisual())}));
   await page.route(url => url.origin === API && ['/categorias','/marcas','/modelos','/colores','/tallas','/almacenes/activos','/proveedores/activos','/cuentas-por-cobrar'].includes(url.pathname), r=>r.fulfill({json:ok([])}));
   await page.route(url => url.origin === API && ['/transferencias-inventario','/reservas-inventario','/conteos-inventario','/recepciones-compra','/api/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
   await page.route(url => url.origin === API && url.pathname === '/ordenes-compra', r => {

@@ -1,4 +1,4 @@
-import { expect, test, Locator, Page } from './tenant-aware-test';
+import { expect, test, Locator, Page, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 const media = 'https://galerias-qa.invalid/';
@@ -49,7 +49,7 @@ async function setup(page: Page) {
       state.otras++;
       return route.fulfill({ status: 403, json: { success: false, message: 'Escritura no permitida en fixture' } });
     }
-    if (path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({ json: ok({ esAdministrador: true, permisos: [] }) });
+    if (path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({ json: ok(permisosAdministradorVisual()) });
     if (path === '/empresas') return route.fulfill({ json: ok([{ id: 1, nombre: 'Empresa QA', activa: true }]) });
     if (path === '/categorias' || path === '/categorias/activas') return route.fulfill({ json: ok([categoria]) });
     if (path === '/categorias/41') return route.fulfill({ json: ok(categoria) });

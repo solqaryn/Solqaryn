@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 const ruta = API + '/sucursales/41/galeria/empresas/1';
@@ -21,7 +21,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     let imagenes = [{ id: a, portada: true }, { id: b, portada: false }];
     let escrituras = 0, datosGuardados = 0, payload = '', sinServicio = false;
     const peticiones: { url: string; auth: string | undefined; empresa: string | undefined }[] = [];
-    await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok({ esAdministrador: true, permisos: [] }) }));
+    await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok(permisosAdministradorVisual()) }));
     await page.route(url => url.origin === API && url.pathname === '/empresas', r => r.fulfill({ json: ok([{ id: 1, nombre: 'Empresa QA', activa: true }]) }));
     await page.route(url => url.origin === API && url.pathname === '/sucursales', r => r.fulfill({ json: ok({ items: [sucursal], total: 1, pagina: 1, tamanoPagina: 10, totalPaginas: 1 }) }));
     await page.route(API + '/sucursales/41', r => {

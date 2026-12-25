@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 const a = 'a'.repeat(32), b = 'b'.repeat(32), c = 'c'.repeat(32), version = 'd'.repeat(32);
@@ -49,7 +49,7 @@ for (const {tipo, item, titulo} of [
           return route.fulfill({contentType:'image/png',body:png,headers:{'cache-control':'no-store'}});
         }
         if(method!=='GET') { otras++; return route.fulfill({status:403,json:{success:false,message:'Fixture de solo lectura'}}); }
-        if(path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({json:ok({esAdministrador:true,permisos:[]})});
+        if(path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({json:ok(permisosAdministradorVisual())});
         if(path==='/empresas') return route.fulfill({json:ok([{id:1,nombre:'Empresa QA',activa:true}])});
         if(path==='/'+tipo) return route.fulfill({json:ok(tipo==='proveedores'?[item]:pagina(item))});
         if(path==='/'+tipo+'/41') return route.fulfill({json:ok(item)});

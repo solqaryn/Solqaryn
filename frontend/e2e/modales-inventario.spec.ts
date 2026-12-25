@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 const API = 'http://localhost:5005';
 const ok = (data: unknown) => ({ success: true, message: 'OK', errors: [], data });
 const base = { id: 41, numero: 'INV-QA-41', fechaCreacion: '2026-11-25T12:00:00Z', detalles: [], observaciones: 'QA' };
@@ -21,7 +21,7 @@ for (const caso of casos) for (const viewport of [{width:1280,height:900},{width
     let registro = { ...caso.dato };
     let escrituras = 0;
     let puedeMutar = true;
-    await page.route(API+'/permisos/mis-permisos/empresa/*', r=>r.fulfill({json:ok(puedeMutar ? {esAdministrador:true,permisos:[]} : {esAdministrador:false,permisos:['MovimientosInventario:Ver']})}));
+    await page.route(API+'/permisos/mis-permisos/empresa/*', r=>r.fulfill({json:ok(puedeMutar ? permisosAdministradorVisual() : {esAdministrador:false,permisos:['MovimientosInventario:Ver']})}));
     await page.route(API+'/almacenes/activos',r=>r.fulfill({json:ok([{id:1,codigo:'ALM-1',nombre:'Origen',sucursalNombre:'QA',activo:true},{id:2,codigo:'ALM-2',nombre:'Destino',sucursalNombre:'QA',activo:true}])}));
     await page.route(API+'/categorias/activas',r=>r.fulfill({json:ok([])}));
     await page.route(API+'/ubicaciones-almacen/activas**',r=>r.fulfill({json:ok([])}));

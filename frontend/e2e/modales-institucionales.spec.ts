@@ -1,4 +1,4 @@
-import { expect, test, Locator } from './tenant-aware-test';
+import { expect, test, Locator, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 function ok(data: unknown) { return { success: true, message: 'OK', errors: [], data }; }
@@ -71,7 +71,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     let posts = 0;
     let patches = 0;
     let tallas = [{ id: 1, tipo: 'Talla', nombre: 'M', descripcion: 'Talla de prueba', orden: 0, activo: true, totalProductos: 0, totalModelos: 0, fechaCreacion: '', fechaActualizacion: '' }];
-    await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok({ esAdministrador: true, permisos: [] }) }));
+    await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok(permisosAdministradorVisual()) }));
     await page.route(API + '/tallas', async r => {
       if (r.request().method() === 'POST') {
         posts++;

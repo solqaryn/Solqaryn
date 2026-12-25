@@ -1,4 +1,4 @@
-import { expect, test, Page } from './tenant-aware-test';
+import { expect, test, Page, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 const ok = (data: unknown) => ({ success: true, message: 'OK', errors: [], data });
@@ -74,7 +74,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
           otrasEscrituras++;
           return route.fulfill({ status: 403, json: { success: false, message: 'Escritura no prevista' } });
         }
-        if (path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({ json: ok({ esAdministrador: true, permisos: [] }) });
+        if (path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({ json: ok(permisosAdministradorVisual()) });
         if (path === '/categorias') {
           leidas.add(path);
           return route.fulfill({ json: ok(categorias) });

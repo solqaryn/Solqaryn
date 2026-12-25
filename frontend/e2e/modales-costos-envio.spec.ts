@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 const ok = (data: unknown) => ({ success: true, message: 'OK', errors: [], data });
@@ -24,7 +24,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     let rechazarEliminacion = true;
     const rechazo = (message: string, data: unknown = null) => ({success:false,message,errors:[],data});
     let item = { id: 1, nombre: 'Tarifa QA', ciudad: 'Ciudad QA', monto: 25, prioridad: 1, esPredeterminado: false, activo: true, estaVigente: true, fechaCreacion: '2026-11-27T12:00:00Z', fechaActualizacion: '2026-11-27T12:00:00Z' };
-    await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok({ esAdministrador: true, permisos: [] }) }));
+    await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok(permisosAdministradorVisual()) }));
     await page.route(API + '/costos-envio/administracion', r => {
       if (rechazarListado) { rechazarListado = false; return r.fulfill({ json: rechazo('Lectura rechazada.', [item]) }); }
       return r.fulfill({ json: ok([item]) });

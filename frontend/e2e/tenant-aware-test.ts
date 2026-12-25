@@ -60,3 +60,50 @@ export const test = base.extend({
 });
 
 export * from '@playwright/test';
+
+/**
+ * Fixture de administrador empresarial visual: proyección explícita de las 239
+ * combinaciones empresariales verificadas del catálogo normalizado de QA
+ * (25-12-2026; esquema 134). Únicamente para respuestas mock de UI;
+ * no se usa en autenticación real ni en pruebas de permisos restringidos.
+ * El indicador esAdministrador no concede acciones por sí solo.
+ */
+const permisosVisualesPorModulo: Readonly<Record<string, readonly string[]>> = {
+  Dashboard: ["Ver"],
+  Productos: ["Ver","Crear","Editar","Actualizar","Activar","Desactivar","EliminarLogico","EliminarPermanente","Exportar","Duplicar"],
+  Categorias: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente"],
+  Compras: ["Ver","Crear","Editar","Confirmar","Anular","EliminarLogico","Aprobar","Rechazar","Exportar","Imprimir","ConsultarHistorial","Cerrar","Reabrir"],
+  Ventas: ["Ver","Crear","Editar","Confirmar","Anular","EliminarLogico","EliminarPermanente","Aprobar","Rechazar","Exportar","Imprimir","ConsultarHistorial","Duplicar","ExonerarEnvio","Cerrar","Reabrir"],
+  Facturacion: ["Ver","Crear","Anular","Exportar","Imprimir","Administrar","CambiarEstado","Aplicar","Compartir"],
+  Finanzas: ["Ver","Crear","Editar","Anular","Activar","Desactivar","EliminarLogico","Aprobar","Exportar","Imprimir","Administrar","Importar","Cerrar","Reabrir"],
+  Inventario: ["Ver","Crear","Editar","Confirmar","Anular","Exportar"],
+  Proveedores: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente","ConsultarHistorial"],
+  Clientes: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente","Exportar","ConsultarHistorial"],
+  Usuarios: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","AsignarRol","RestablecerContrasena","CambiarEstado"],
+  Auditoria: ["Ver","Exportar"],
+  Configuracion: ["Ver","Crear","Editar","Activar","Desactivar","Administrar","Cerrar"],
+  Roles: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente","ConsultarHistorial","Duplicar"],
+  Permisos: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente","Administrar","ConsultarHistorial","Duplicar"],
+  Descuentos: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente","ConsultarHistorial","Aplicar","Duplicar"],
+  Impuestos: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","EliminarPermanente","ConsultarHistorial","Aplicar","Duplicar"],
+  MovimientosInventario: ["Ver","Crear","Editar","Confirmar","Anular","Aprobar","Exportar","CambiarEstado","ConsultarHistorial","Cerrar"],
+  Colores: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  Tallas: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  Marcas: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  Modelos: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  CargasMasivas: ["Ver","Confirmar","Exportar","ConsultarHistorial","Importar"],
+  ReportesAdministrativos: ["Ver","Exportar","Imprimir"],
+  TiposClientes: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","ConsultarHistorial"],
+  InsumosAdministrativos: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico","Exportar","ConsultarHistorial","AjustarStock","RegistrarConsumo"],
+  MetodosPago: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  Sucursales: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  Almacenes: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  UbicacionesAlmacen: ["Ver","Crear","Editar","Activar","Desactivar","EliminarLogico"],
+  Caja: ["Ver","Crear","Actualizar","Activar","Desactivar","Cerrar"],
+};
+export function permisosAdministradorVisual() {
+  return {
+    rol: 'Administrador', esAdministrador: true,
+    permisos: Object.entries(permisosVisualesPorModulo).flatMap(([modulo, acciones]) => acciones.map(accion => modulo + ':' + accion))
+  };
+}

@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 const API = 'http://localhost:5005';
 const ok = (data: unknown) => ({ success: true, message: 'OK', errors: [], data });
 
@@ -21,7 +21,7 @@ for (const modulo of ['ventas', 'compras'] as const) {
       let escrituras = 0;
       let puedeMutar = true;
       const registro = () => ({ id: 1, numeroVenta: numero, numeroCompra: numero, fecha: '2026-11-25T12:00:00Z', fechaCreacion: '2026-11-25T12:00:00Z', clienteNombre: 'Cliente QA', proveedorNombre: 'Proveedor QA', estado, estadoPago: 'Pendiente', metodoPago: 'Efectivo', subtotal: 100, total: 100, impuesto: 0, descuento: 0, importeBruto: 100, importeProductos: 100, costoEnvio: 0, envioExonerado: false, utilidadBruta: 10, detalles: [], descuentosAplicados: [], impuestosAplicados: [] });
-      await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok(puedeMutar ? { esAdministrador: true, permisos: [] } : { esAdministrador: false, permisos: [venta ? 'Ventas:Ver' : 'Compras:Ver'] }) }));
+      await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok(puedeMutar ? permisosAdministradorVisual() : { esAdministrador: false, permisos: [venta ? 'Ventas:Ver' : 'Compras:Ver'] }) }));
       await page.route(url => url.origin === API && url.pathname === '/' + modulo, r => r.fulfill({ json: ok({items: [registro()], totalCount: 1, page: 1, pageSize: 10, totalPages: 1}) }));
       await page.route(API + '/' + modulo + '/1', r => {
         if (r.request().method() === 'DELETE') escrituras++;

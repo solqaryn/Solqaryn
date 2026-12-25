@@ -1,4 +1,4 @@
-import { expect, test } from './tenant-aware-test';
+import { expect, test, permisosAdministradorVisual } from './tenant-aware-test';
 
 const API = 'http://localhost:5005';
 const ok = (data: unknown) => ({ success: true, data, message: 'OK', errors: [] });
@@ -43,7 +43,7 @@ for (const {tipo, item, fuente, etiqueta} of [
             items:[{id:n,fecha:'2026-11-29T14:00:00',referencia:'QA-HIST-' + n,estado:'Confirmada',cantidad:2,importe:null}]})});
         }
         if (path === '/' + tipo + '/41/galeria/empresas/1') return route.fulfill({json:ok({version:'',imagenes:[],retirosPendientes:0})});
-        if (path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({json:ok({esAdministrador:true,permisos:[]})});
+        if (path.startsWith('/permisos/mis-permisos/empresa/')) return route.fulfill({json:ok(permisosAdministradorVisual())});
         if (path === '/empresas') return route.fulfill({json:ok([{id:1,nombre:'Empresa QA',activa:true}])});
         if (path === '/' + tipo) return route.fulfill({json:ok(tipo==='proveedores'?[item]:pagina(item))});
         if (path === '/sucursales/activas') return route.fulfill({json:ok([sucursal])});
