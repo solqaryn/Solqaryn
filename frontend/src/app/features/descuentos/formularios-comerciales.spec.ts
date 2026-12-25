@@ -84,7 +84,8 @@ for (const fiscal of [false,true]) {
       c.reintentarRegistro();expect(c.form.enabled).toBe(true);expect(c.errorCarga()).toBe(false);
     });
     it('bloquea respuesta con el mismo ID pero alcance distinto y exige relectura',async()=>{
-      c.ngOnInit();api.update.mockReturnValueOnce(of(ok({...registro(2),productoIds:[]})));
+      c.ngOnInit();c.form.controls.nombre.setValue('Edición QA');
+      api.update.mockReturnValueOnce(of(ok({...registro(2),nombre:'Edición QA',productoIds:[]})));
       await c.submit();await c.submit();
       expect(api.update).toHaveBeenCalledTimes(1);expect(c.guardadoIncierto()).toBe(true);
       expect(c.form.disabled).toBe(true);expect(router.navigate).not.toHaveBeenCalled();
@@ -92,25 +93,33 @@ for (const fiscal of [false,true]) {
       expect(c.form.controls.productoIdsTexto.value).toBe('9, 10');
     });
     it('rechaza una mutación vacía y evita repetirla',async()=>{
-      c.ngOnInit();api.update.mockReturnValueOnce(EMPTY);await c.submit();await c.submit();
+      c.ngOnInit();c.form.controls.nombre.setValue('Edición QA');
+      api.update.mockReturnValueOnce(EMPTY);await c.submit();await c.submit();
       expect(api.update).toHaveBeenCalledTimes(1);expect(c.guardadoIncierto()).toBe(true);
       expect(c.saving()).toBe(false);expect(router.navigate).not.toHaveBeenCalled();
     });
     it('no escribe si cambia la ruta durante la confirmación',async()=>{
-      c.ngOnInit();let confirmar!:(v:boolean)=>void;
+      c.ngOnInit();c.form.controls.nombre.setValue('Edición QA');let confirmar!:(v:boolean)=>void;
       alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>confirmar=r));
-      const pendiente=c.submit();params.next(convertToParamMap({id:'3'}));confirmar(true);await pendiente;
+      const pendiente=c.submit();expect(alerts.confirmar).toHaveBeenCalledTimes(1);
+      params.next(convertToParamMap({id:'3'}));confirmar(true);await pendiente;
       expect(api.update).not.toHaveBeenCalled();expect(c.form.controls.nombre.value).toBe(registro(3).nombre);
     });
     it('no escribe si se pierde el contexto de empresa durante la confirmación',async()=>{
-      c.ngOnInit();let confirmar!:(v:boolean)=>void;
+      c.ngOnInit();c.form.controls.nombre.setValue('Edición QA');let confirmar!:(v:boolean)=>void;
       alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>confirmar=r));
-      const pendiente=c.submit();ctx.set({...ctx()!,empresaId:2});confirmar(true);await pendiente;
+      const pendiente=c.submit();expect(alerts.confirmar).toHaveBeenCalledTimes(1);
+      ctx.set({...ctx()!,empresaId:2});confirmar(true);await pendiente;
       expect(api.update).not.toHaveBeenCalled();
     });
     it('acepta respuesta con todos los campos y alcance coincidentes',async()=>{
       c.ngOnInit();await c.submit();
-      expect(api.update).toHaveBeenCalledTimes(1);
+      expect(alerts.confirmar).not.toHaveBeenCalled();
+      expect(api.update).not.toHaveBeenCalled();
+      c.form.controls.nombre.setValue('Edición QA');
+      api.update.mockReturnValueOnce(of(ok({...registro(2),nombre:'Edición QA'})));
+      await c.submit();
+      expect(api.update).toHaveBeenCalledExactlyOnceWith(2,expect.objectContaining({nombre:'Edición QA',productoIds:[9,10]}));
       expect(router.navigate).toHaveBeenCalledWith([fiscal?'/impuestos':'/descuentos']);
     });
     it('rechaza la carga con una bandera comercial ausente',()=>{
@@ -149,9 +158,11 @@ for (const fiscal of [false,true]) {
       expect(c.form.disabled).toBe(true);expect(router.navigate).not.toHaveBeenCalled();
     });
     it('descarta respuesta tardía de escritura tras volver a alta',async()=>{
-      c.ngOnInit();const anterior=new Subject<ReturnType<typeof ok<ReturnType<typeof registro>>>>();
+      c.ngOnInit();c.form.controls.nombre.setValue('Edición QA');
+      const anterior=new Subject<ReturnType<typeof ok<ReturnType<typeof registro>>>>();
       api.update.mockReturnValueOnce(anterior);await c.submit();
-      params.next(convertToParamMap({}));anterior.next(ok(registro(2)));anterior.complete();
+      expect(api.update).toHaveBeenCalledTimes(1);
+      params.next(convertToParamMap({}));anterior.next(ok({...registro(2),nombre:'Edición QA'}));anterior.complete();
       expect(router.navigate).not.toHaveBeenCalled();expect(c.form.controls.nombre.value).toBe('');
       expect(c.form.controls.productoIdsTexto.value).toBe('');
     });

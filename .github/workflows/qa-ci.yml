@@ -224,7 +224,7 @@ jobs:
           python3 .github/qa/qa-ui01-lote10-inventario.py backend
 
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '5122d3fc80a22808bc601ff60b50b3d73b2d0c36'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '325682782b442447f8c7fafa05494e74ae2dee53'
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -264,7 +264,7 @@ jobs:
 
 
   homologacion-administrativa-mysql:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '5122d3fc80a22808bc601ff60b50b3d73b2d0c36'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '325682782b442447f8c7fafa05494e74ae2dee53'
     name: Aislamiento, archivado y asignación de planes en MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,23 +300,23 @@ jobs:
           retention-days: 14
 
   backend-equivalence-homologacion:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5122d3fc80a22808bc601ff60b50b3d73b2d0c36'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '325682782b442447f8c7fafa05494e74ae2dee53'
     name: Backend y MySQL aprobados - equivalencia causal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 5
+          fetch-depth: 6
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '5122d3fc80a22808bc601ff60b50b3d73b2d0c36'
+          test "$(git rev-parse HEAD^)" = '325682782b442447f8c7fafa05494e74ae2dee53'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --quiet b6399fc11c344d7679541435eb6198f1a91ef35c HEAD -- backend
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/asientos-contables/asientos-contables.component.spec.ts' 'frontend/src/app/features/inventario/listados-inventario-residuales.spec.ts' 'frontend/src/app/features/inventario/reserva-inventario-form.component.spec.ts' 'frontend/src/app/features/productos/trazabilidad-variante-panel.component.spec.ts' | sort > "$RUNNER_TEMP/qa-expected-files"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/descuentos/formularios-comerciales.spec.ts' | sort > "$RUNNER_TEMP/qa-expected-files"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-actual-files"
           diff -u "$RUNNER_TEMP/qa-expected-files" "$RUNNER_TEMP/qa-actual-files"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51817704738)
@@ -425,75 +425,94 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: .
         run: python3 .github/qa/qa-ui01-lote06-formularios.py frontend-equivalence
+      - name: Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas
+        id: homologacion_unit_equivalence
+        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '325682782b442447f8c7fafa05494e74ae2dee53'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '325682782b442447f8c7fafa05494e74ae2dee53'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/descuentos/formularios-comerciales.spec.ts' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-unit-files-actual"
+          diff -u "$RUNNER_TEMP/qa-unit-files-expected" "$RUNNER_TEMP/qa-unit-files-actual"
+          run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51821121959)
+          jq -e '.head_sha=="325682782b442447f8c7fafa05494e74ae2dee53" and .head_branch=="qa" and .status=="completed" and .run_attempt==1' <<< "$run"
+          job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160208321659)
+          jq -e --argjson required '["Regresión de límite de galerías de categorías","Regresión de galería privada de sucursales","Regresión de galerías privadas de almacenes, ubicaciones y proveedores","Regresión de contrato del historial comercial","Regresión de catálogos y métodos de pago","Regresión de tabla única de Clientes","Regresión de edición y stock inicial de variantes","Regresión de consulta de registros y catálogo de permisos","Regresión de rutas únicas y permisos","Regresión del contrato visual empresarial","Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar","Regresión de operaciones financieras, inventario y configuración","Regresión de listados comerciales de venta","Regresión de cuentas por pagar y aplicaciones no confirmadas","Regresión de lectura y concurrencia de detalles documentales","Regresión dirigida de estados financieros","Regresión dirigida de cuentas bancarias y conciliación","Regresión dirigida de cargas masivas","Regresión dirigida de configuración empresarial","Regresión de portadas y componentes compartidos de Storefront"]' '. as $job | .run_id==51821121959 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Regresión de alcance comercial en descuentos e impuestos"])' <<< "$job"
+          echo "reuse=true" >> "$GITHUB_OUTPUT"
       - name: Regresión de límite de galerías de categorías
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/categorias/categoria-galeria-limites.spec.ts --include=src/app/features/categorias/categoria-form.component.spec.ts
       - name: Regresión de galería privada de sucursales
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/sucursales/sucursal-galeria.component.spec.ts --include=src/app/services/sucursal-galeria.service.spec.ts --include=src/app/features/sucursales/sucursales-list.component.spec.ts --include=src/app/shared/modal-institucional/mutacion-listado.spec.ts
       - name: Regresión de galerías privadas de almacenes, ubicaciones y proveedores
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/shared/registro-galeria/registro-galeria.component.spec.ts --include=src/app/services/registro-galeria.service.spec.ts
       - name: Regresión de contrato del historial comercial
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/services/historial-comercial.service.spec.ts
       - name: Regresión de catálogos y métodos de pago
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/catalogos-producto/catalogo-producto-list.component.spec.ts --include=src/app/features/metodos-pago/metodos-pago.component.spec.ts
       - name: Regresión de tabla única de Clientes
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/clientes/clientes-list.component.spec.ts
       - name: Regresión de edición y stock inicial de variantes
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/productos/producto-form.component.spec.ts --include=src/app/features/productos/producto-detail.component.spec.ts --include=src/app/features/productos/producto-variantes.component.spec.ts --include=src/app/features/productos/productos-list.component.spec.ts
       - name: Regresión de consulta de registros y catálogo de permisos
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/shared/consulta-registro/consulta-registro.spec.ts --include=src/app/shared/modal-institucional/modal-institucional.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/shared/modal-institucional/apertura-ruta-institucional.spec.ts --include=src/app/shared/modal-institucional/apertura-ruta-institucional.directive.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/features/roles/rol-form.component.spec.ts --include=src/app/shared/paginador-institucional.spec.ts --include=src/app/features/inventario/costeo-presentacion.spec.ts
       - name: Regresión de rutas únicas y permisos
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/core/auth/*.spec.ts
       - name: Regresión del contrato visual empresarial
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/services/theme-applier.service.spec.ts
       - name: Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts --include=src/app/features/centros-costo/centros-costo.a11y.spec.ts --include=src/app/features/centros-costo/centros-costo.component.spec.ts --include=src/app/services/centro-costo.service.spec.ts --include=src/app/features/cuentas-por-cobrar/cuentas-por-cobrar.component.spec.ts --include=src/app/features/recepciones-compra/recepcion-compra-form.component.spec.ts --include=src/app/features/recepciones-compra/recepciones-compra-shell.component.spec.ts --include=src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.spec.ts --include=src/app/features/ordenes-compra/ordenes-compra-shell.component.spec.ts --include=src/app/features/compras/three-way-match/three-way-match.component.spec.ts --include=src/app/features/compras/devoluciones-proveedor/devoluciones-proveedor-form.component.spec.ts --include=src/app/features/compras/notas-credito-proveedor/nota-credito-proveedor-form.component.spec.ts --include=src/app/features/periodos-contables/periodos-contables.component.spec.ts
       - name: Recuperación de concurrencia, identidad y catálogos de topología
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend == true) }}
         run: npm run test:unit -- --include=src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts --include=src/app/features/almacenes/topologia-form-contexto.spec.ts
       - name: Regresión de operaciones financieras, inventario y configuración
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/facturas/factura-pagos.component.spec.ts --include=src/app/features/facturas/factura-fiscal-emision.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/inventario/existencia-variante-form.component.spec.ts --include=src/app/features/inventario/reservas-inventario-list.component.spec.ts --include=src/app/features/inventario/reserva-inventario-form.component.spec.ts --include=src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts --include=src/app/features/almacenes/topologia-form-contexto.spec.ts --include=src/app/features/asientos-contables/asientos-contables.component.spec.ts --include=src/app/features/plan-cuentas/plan-cuentas.component.spec.ts --include=src/app/features/configuracion/secuencia-documento-card.component.spec.ts --include=src/app/features/inventario/listados-inventario-residuales.spec.ts --include=src/app/features/productos/trazabilidad-variante-panel.component.spec.ts --include=src/app/features/inventario/costeo-inventario.component.spec.ts
       - name: Regresión de listados comerciales de venta
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/ventas/listados-comerciales.spec.ts --include=src/app/features/ventas/listados-operaciones.spec.ts --include=src/app/features/ventas/detalles-operaciones.spec.ts
       - name: Regresión de cuentas por pagar y aplicaciones no confirmadas
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts
       - name: Regresión de lectura y concurrencia de detalles documentales
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts --include=src/app/features/compras/listados-proveedor.spec.ts
       - name: Regresión administrativa de contexto, paginación y exportación
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote09_admin_backend == true) }}
         run: npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts --include=src/app/features/centro-reportes/centro-reportes.component.spec.ts --include=src/app/features/reportes-inventario/reportes-inventario-contexto.spec.ts --include=src/app/features/reportes-inventario/reportes-comerciales-contexto.spec.ts --include=src/app/features/reportes-compras/reportes-compras.component.spec.ts --include=src/app/features/rentabilidad/rentabilidad.component.spec.ts --include=src/app/features/reportes-inventario/valorizacion/valorizacion.component.spec.ts
       - name: Regresión dirigida de estados financieros
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/estados-financieros/estados-financieros.component.spec.ts --include=src/app/services/estado-financiero.service.spec.ts --include=src/app/services/estado-financiero.redaction.spec.ts --include=src/app/services/estado-financiero.forbidden.spec.ts
       - name: Regresión dirigida de cuentas bancarias y conciliación
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.conciliacion.spec.ts --include=src/app/core/services/cuenta-bancaria.service.spec.ts
       - name: Regresión de alcance comercial en descuentos e impuestos
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
         run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts --include=src/app/features/descuentos/formularios-comerciales.spec.ts
       - name: Regresión dirigida de cargas masivas
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/cargas-masivas/cargas-masivas.component.spec.ts
       - name: Regresión dirigida de configuración empresarial
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/configuracion/configuracion-tenant-contexto.spec.ts --include=src/app/features/configuracion/whatsapp-business-card.component.spec.ts --include=src/app/features/configuracion/suscripcion-saas-card.component.spec.ts
       - name: Compilación de producción con evidencia de tamaño
         shell: bash
@@ -517,7 +536,7 @@ jobs:
           retention-days: 14
       - run: node scripts/validate-environment-routing.mjs
       - name: Regresión de portadas y componentes compartidos de Storefront
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/storefront/storefront-categorias.catalog.spec.ts --include=src/app/features/storefront/storefront-catalog-chrome.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts --include=src/app/features/storefront/storefront-pedido.component.spec.ts
       - name: Instalar Chromium para regresión dirigida de Storefront
         shell: bash

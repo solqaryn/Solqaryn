@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA cierre de pruebas comerciales
+- Descuentos e impuestos ejercitan edición real antes de las respuestas inciertas, alcance ajeno, aceptación concordante y cambios de contexto/ruta; se comprueba que un formulario intacto no confirma ni escribe. El resto de las pruebas unitarias independientes ya aprobaron en 3256827; equivalencia causal exacta por archivos, SHA, job y pasos individuales, sin omitir nueva prueba comercial, compilación, regresión Chromium ni único barrido integral.
+
 ## 2026-12-25 — QA regresiones de finanzas e inventario
 - Ocho expectativas históricas se alinean con los iconos accesibles y aperturas directas; los casos de guardado incierto realizan cambios efectivos previos y comprueban exactamente una escritura, bloqueo posterior y recuperación. Asientos mantiene totales y rechazo efectivo; trazabilidad comprueba no-op además de confirmación real y conservación del borrador.
 - Grupos unitarios independientes continúan tras un fallo de otro grupo cuando lint pasó, sin tolerar fallos ni habilitar compilación, barrido o despliegue si alguno falla. Esto permite obtener la lista completa de defectos en una sola ejecución de diagnóstico. Backend previamente aprobado con equivalencia exacta.
