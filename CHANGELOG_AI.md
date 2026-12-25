@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04J fixture de clasificación empresarial
+- Run 51712163491: seed exacto idempotente PASS, compilación y 8/8 unitarias. Browser no inició descarga: alta cliente B rechazada por ausencia de clasificación activa. Crear clasificación real propia de B en base descartable, verificar que A no accede, usar ID exacto. Sin cambios de aplicación, backend, SQL o permisos.
+
 ## 2026-12-24 — QA UX04J exportación privada de clientes
 - Confirmación previa a generar CSV, contexto/actor y filtros/lista exactos, permiso explícito de servidor consultado después de aceptar y antes de descargar, rechazo sin descarga; neutralización de fórmulas y controles de hoja, comillas CSV. Agregar Clientes.Exportar al catálogo normalizado y seed aditivo e idempotente sólo grants de administradores empresariales activos conforme política existente; ensayo real en MySQL descartable, comparación de otros grants e identidad de dos empresas, ningún dato real ni envío. Candidato no certificado y seed no aplicado a QA activa aún.
 

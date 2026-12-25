@@ -70,7 +70,12 @@ test('UX04J exportación CSV autorizada y sin fórmulas ni datos ajenos',async({
   expect((await perms(lector,1)).permisos).not.toContain('Clientes:Exportar');
   const ownName='=1+1 '+tag,foreignName='@OTRA '+tag;
   const own=await data<{id:number;nombre:string}>(await a.post('/clientes',{data:{nombre:ownName,telefono:'+50499999999',correo:'qa@example.invalid'},maxRedirects:0}),'cliente propio');
-  const foreign=await data<{id:number;nombre:string}>(await b.post('/clientes',{data:{nombre:foreignName,correo:'otro@example.invalid'},maxRedirects:0}),'cliente ajeno');
+  // La empresa descartable B debe tener su propia clasificación válida; no
+  // tomar la de la empresa A ni relajar el contrato de clientes.
+  const tipoB=await data<{id:number;activo:boolean;esPredeterminado:boolean}>(await b.post('/tipo-clientes',{data:{nombre:'Clasificacion '+tag,colorHex:'#336699',activo:true,orden:99,esPredeterminado:true},maxRedirects:0}),'clasificación B');
+  expect(tipoB.id).toBeGreaterThan(0);expect(tipoB.activo).toBe(true);expect(tipoB.esPredeterminado).toBe(true);
+  expect([403,404]).toContain((await a.get('/tipo-clientes/'+tipoB.id,{maxRedirects:0})).status());
+  const foreign=await data<{id:number;nombre:string;tipoClienteId:number}>(await b.post('/clientes',{data:{nombre:foreignName,correo:'otro@example.invalid',tipoClienteId:tipoB.id},maxRedirects:0}),'cliente ajeno');expect(foreign.tipoClienteId).toBe(tipoB.id);
   expect(own.nombre).toBe(ownName);expect(foreign.nombre).toBe(foreignName);expect(own.id).not.toBe(foreign.id);
   const downloads:string[]=[];page.on('download',d=>downloads.push(d.suggestedFilename()));
   await start(page);await page.goto('/clientes');await ancho(page,390);
