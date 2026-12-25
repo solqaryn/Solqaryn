@@ -1,0 +1,40 @@
+name: QA - certificación real de usuarios y roles globales
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-plataforma-roles-live.yml'
+      - 'frontend/e2e/qa-platform-role-live.cjs'
+permissions:
+  contents: read
+jobs:
+  chromium:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - run: node scripts/verify-project-scope.mjs
+      - working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install --global npm@11.19.0
+          npm ci
+          npx playwright install --with-deps chromium
+      - working-directory: frontend
+        env:
+          QA_PLATFORM_ROLE_CERT_FIXTURE: ${{ secrets.QA_PLATFORM_ROLE_CERT_FIXTURE }}
+        run: node e2e/qa-platform-role-live.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-platform-roles-live
+          path: frontend/test-results/qa-platform-live/*.png
+          if-no-files-found: warn
+          retention-days: 7
