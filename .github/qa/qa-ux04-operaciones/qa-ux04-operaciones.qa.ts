@@ -61,7 +61,15 @@ async function decision(p:Page,b:Locator,title:string,yes:string,no:string,accep
  expect(writes).toHaveLength(n);await modal.getByRole('button',{name:accept?yes:no,exact:true}).click();await expect(modal).toHaveCount(0);
  if(!accept)expect(writes).toHaveLength(n);
 }
-type Policy={id:number;empresaId:number;metodo:number;estaVigente:boolean;vigenteHastaUtc?:string|null;motivo:string};
+type Policy={id:number;empresaId:number;metodo:number;estaVigente:boolean;vigenteDesdeUtc:string;vigenteHastaUtc?:string|null;motivo:string;fechaCreacion:string;fechaActualizacion:string};
+function mysqlUtc(value:string):string{
+ const m=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,7}))?Z?$/.exec(value);
+ expect(m,'timestamp UTC del contrato').not.toBeNull();
+ return m![1]+'.'+(m![2]??'').padEnd(6,'0').slice(0,6)+'Z';
+}
+function politicaCanonica(p:Policy|null){
+ return p===null?null:{...p,vigenteDesdeUtc:mysqlUtc(p.vigenteDesdeUtc),vigenteHastaUtc:p.vigenteHastaUtc?mysqlUtc(p.vigenteHastaUtc):null,fechaCreacion:mysqlUtc(p.fechaCreacion),fechaActualizacion:mysqlUtc(p.fechaActualizacion)};
+}
 type Centro={id:number;codigo:string;nombre:string;activo:boolean};
 type Carga={id:number;estado:string;filasValidas:number;puedeConfirmarse:boolean};
 test('UX04G confirmar costeo, centro de costo y expediente de carga',async({page})=>{
@@ -84,11 +92,12 @@ test('UX04G confirmar costeo, centro de costo y expediente de carga',async({page
   const pr=response(page,pol,'PUT');await decision(page,change,'Confirmar política de costeo','Aplicar política','Volver',true,writes);
   const nueva=await data<Policy>(await pr,'política real');expect(nueva.empresaId).toBe(1);expect(nueva.metodo).toBe(next!.id);
   await expect(page.getByText('Política actualizada y vigencia verificada.',{exact:true})).toBeVisible();
-  expect(await politica(a)).toEqual(nueva);expect(await politica(b)).toEqual(foreign);
+  expect(politicaCanonica(await politica(a))).toEqual(politicaCanonica(nueva));expect(await politica(b)).toEqual(foreign);
   const historia=await read<{items:Policy[]}>(a,'/costeo-inventario/politicas',{page:1,pageSize:20});
   if(before)expect(historia.items.find(x=>x.id===before.id)?.estaVigente).toBe(false);
   const centros='/centros-costo',centro=await data<Centro>(await a.post(centros,{data:{codigo:label,nombre:label,tipo:2},maxRedirects:0}),'centro sintético');
   const otro=await data<Centro>(await b.post(centros,{data:{codigo:label,nombre:label,tipo:2},maxRedirects:0}),'centro segunda empresa');
+  const otroPersistido=await read<Centro>(b,centros+'/'+otro.id);expect(otroPersistido).toMatchObject({id:otro.id,codigo:label,activo:true});
   await page.goto(centros);await ancho(page,390);
   await page.getByLabel('Buscar centros de costo',{exact:true}).fill(label);await page.getByRole('button',{name:'Buscar',exact:true}).click();
   const row=page.getByRole('row').filter({has:page.getByText(label,{exact:true}).first()});
@@ -100,7 +109,7 @@ test('UX04G confirmar costeo, centro de costo y expediente de carga',async({page
   const activate=row.getByRole('switch',{name:'Activar '+label,exact:true});
   await decision(page,activate,'Activar centro de costo','Activar','Volver',false,writes);expect((await read<Centro>(a,centros+'/'+centro.id)).activo).toBe(false);
   const ac=response(page,centros+'/'+centro.id+'/activar','PATCH');await decision(page,activate,'Activar centro de costo','Activar','Volver',true,writes);expect((await data<Centro>(await ac,'activación')).activo).toBe(true);
-  expect(await read<Centro>(b,centros+'/'+otro.id)).toEqual(otro);
+  expect(await read<Centro>(b,centros+'/'+otro.id)).toEqual(otroPersistido);
   expect([403,404]).toContain((await b.get(centros+'/'+centro.id,{maxRedirects:0})).status());
   const cargas='/cargas-masivas';
   const history=async(c:APIRequestContext)=>read<{items:Carga[];totalCount:number}>(c,cargas,{page:1,pageSize:20});

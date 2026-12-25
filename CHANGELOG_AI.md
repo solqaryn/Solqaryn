@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04G precisión temporal en readback
+- 51704740431 55/55 unitarias; costeo aceptó y releyó política real (UI verificada); el ensayo comparó representación .NET de 7 decimales/Z con MySQL 6 decimales/UTC implícito. Comparar UTC a precisión física de 6 decimales conservando el resto de campos; estado del centro ajeno se coteja con su propia lectura persistida. Solo prueba, sin aplicación ni esquema.
+
 ## 2026-12-24 — QA UX04G acciones de costeo, centros y cargas
 - UX04F 51703376258 SUCCESS: backend26/26, frontend27/27, Chromium 1/1 19,4 s, incluido caso de aplicación revertida por segundo actor y recuperación exacta sin duplicación.
 - Costeo: confirmar antes de cambiar versión, revalidar método, motivo, catálogo, política y contexto. Centros de costo: confirmar activar/desactivar conservando estado servidor, identidad y permiso. Carga masiva: confirmar antes de subir/registrar expediente de validación; archivo, tipo, configuración y contexto exactos. Se preserva confirmación de filas, controles de servidor y readback. Pruebas unitarias y visual real con dos empresas. Sin cambios backend ni esquema; candidato no certificado.
