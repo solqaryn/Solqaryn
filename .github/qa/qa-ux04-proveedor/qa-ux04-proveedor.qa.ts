@@ -206,7 +206,12 @@ test('UX04E proveedor: confirmación y anulación de devolución y nota',async({
       expect((await ar).request().postDataJSON()).toEqual({motivo:tag+'-ANULAR'});
       expect(state(await browserData<Document>(await ar,'anulación real'),c)).toBe('Anulada');
       expect(state(await read(admin,endpoint),c)).toBe('Anulada');
-      await page.reload();await expect(host.getByText('Anulada',{exact:true})).toBeVisible();
+      const reread=response(page,endpoint);await page.reload();
+      const reloaded=await browserData<Document>(await reread,'lectura posterior a recarga');
+      expect(reloaded.id).toBe(draft.id);expect(state(reloaded,c)).toBe('Anulada');
+      if(c.kind==='return')await expect(host.locator('.page-header p').filter({hasText:/ · Anulada$/})).toHaveCount(1);
+      else await expect(host.locator('dd').filter({hasText:/^Anulada$/})).toBeVisible();
+      await expect(host.getByRole('button',{name:'Anular',exact:true})).toHaveCount(0);
       expect(writes.filter(x=>x==='POST '+transicion)).toHaveLength(1);
       expect(writes.filter(x=>x==='POST '+endpoint+'/anular')).toHaveLength(1);
     }

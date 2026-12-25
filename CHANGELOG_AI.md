@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04E comprobación exacta de recarga proveedor
+- Run 51698298638: 30/30 unitarias; devolución confirmada/anulada con API y persistencia correctas, verificación visual falló por buscar Anulada aislado cuando el encabezado contiene proveedor y estado. Solo prueba: validar respuesta autenticada tras recarga, ID y estado, encabezado real o valor de detalle, ausencia de botón Anular. No cambia aplicación.
+
 ## 2026-12-24 — QA UX04E transiciones proveedor
 - UX04D 51696405506 SUCCESS: 41/41 unitarias, Chromium 1/1 real API/MySQL (23,1 s), hash independiente SHA-256, recuperación tras recarga sin duplicados. Finanzas automática 51696405621 SUCCESS.
 - Devolución proveedor: confirmar y anular; nota crédito proveedor: registrar y anular; confirmación institucional anterior a HTTP, lock modal, versión documental, identidad, empresa, permisos, estado y motivo exacto revalidados, rechazo sin escritura. Pruebas dirigidas de rechazo, concurrencia, contexto/permiso, cambio de motivo y recorrido real de dos empresas. Candidato UX04E, no certificado.
