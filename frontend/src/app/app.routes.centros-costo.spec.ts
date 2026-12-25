@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Component } from '@angular/core';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Router, Routes, NavigationEnd, NavigationSkipped, NavigationSkippedCode, ActivatedRoute, UrlTree, provideRouter } from '@angular/router';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { AppComponent } from './app.component';
 import { AppNavigationMenuComponent } from './shared/navigation/app-navigation-menu.component';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
@@ -224,7 +224,7 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
     const dependencias = [
       { isAuthenticated: () => false },
       {},
-      { usarPlataforma: vi.fn() },
+      { usarPlataforma: vi.fn(), cargar: vi.fn(() => of({})) },
       { detener: vi.fn() },
       {},
       { url: '/productos', events, routerState: { snapshot: { root: { firstChild: null } } } },

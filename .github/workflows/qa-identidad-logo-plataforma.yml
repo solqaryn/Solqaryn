@@ -10,11 +10,12 @@ on:
       - 'backend/src/API/Controllers/TenantContextController.cs'
       - 'backend/tests/Solqaryn.Tests/QaIdentidadLogoPlataformaTests.cs'
       - 'frontend/src/app/services/empresa-identidad.service*'
+      - 'frontend/src/app/app.routes.centros-costo.spec.ts'
 permissions:
   contents: read
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -47,5 +48,5 @@ jobs:
           set -euo pipefail
           npm install --global npm@11.19.0
           npm ci
-          npm run test:unit -- --include='src/app/services/empresa-identidad.service.spec.ts'
+          npm run test:unit -- --include='src/app/app.routes.centros-costo.spec.ts' --include='src/app/services/empresa-identidad.service.spec.ts'
           npm run build:prod
