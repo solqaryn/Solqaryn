@@ -18,8 +18,7 @@ public sealed class N21SolicitudCompraRbacRegressionTests
             .ReturnsAsync(false);
 
         var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
-        scope.Setup(x => x.ObtenerActualAsync())
-            .ReturnsAsync(new UsuarioScopeActual(7, 99, "Administrador", EsAdministrador: true));
+        RbacTenantTestScope.Configure(scope, new UsuarioScopeActual(7, 99, "Administrador", EsAdministrador: true), ModuloSistema.Compras);
 
         var service = CrearServicio(rolPermisos.Object, scope.Object);
 
@@ -41,8 +40,7 @@ public sealed class N21SolicitudCompraRbacRegressionTests
             .ReturnsAsync(true);
 
         var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
-        scope.Setup(x => x.ObtenerActualAsync())
-            .ReturnsAsync(new UsuarioScopeActual(11, 5, "Comprador", EsAdministrador: false));
+        RbacTenantTestScope.Configure(scope, new UsuarioScopeActual(11, 5, "Comprador", EsAdministrador: false), ModuloSistema.Compras);
 
         var service = CrearServicio(rolPermisos.Object, scope.Object);
 
@@ -59,7 +57,7 @@ public sealed class N21SolicitudCompraRbacRegressionTests
     {
         var rolPermisos = new Mock<IRolPermisoRepository>(MockBehavior.Strict);
         var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
-        scope.Setup(x => x.ObtenerActualAsync()).ReturnsAsync((UsuarioScopeActual?)null);
+        RbacTenantTestScope.ConfigureMissing(scope);
 
         var service = CrearServicio(rolPermisos.Object, scope.Object);
 

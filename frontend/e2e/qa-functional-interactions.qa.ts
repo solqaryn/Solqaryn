@@ -71,7 +71,7 @@ function credentials() {
 }
 
 async function login(page: Page): Promise<void> {
-  const login = credentials();
+  const login = { ...credentials(), nombreUsuario: process.env.PHASE7_BROWSER_ADMIN_USERNAME ?? credentials().nombreUsuario };
   await page.goto('/login');
   await page.locator('input[formcontrolname="nombreUsuario"]').fill(login.nombreUsuario);
   await page.locator('input[formcontrolname="password"]').fill(login.password);

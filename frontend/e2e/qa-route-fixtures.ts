@@ -468,16 +468,12 @@ export async function prepareRouteFixtures(): Promise<void> {
       }
       bind('/inventario/costeo', '/inventario/costeo');
     });
-    // Real onboarding through the authenticated tenant API, only after
-    // commercial fixtures so subscription entitlements cannot alter their setup.
+    // La asignación de módulos ya fue creada por el fixture explícito antes de las operaciones.
+    // El usuario empresarial verifica su propia suscripción, sin autoasignarse un plan.
     await family(families.saas, async () => {
       const base = '/saas/tenants/1';
-      const created = await call(base + '/onboarding', 'POST', {
-        planCodigo: 'QA_ROUTE_AUDIT',
-        inicioUtc: new Date(Date.now() - 60_000).toISOString()
-      });
       const actual = await call(base + '/suscripcion');
-      if (idOf(actual) !== idOf(created) || actual.planCodigo !== 'QA_ROUTE_AUDIT') {
+      if (!idOf(actual) || actual.planCodigo !== 'QA_ROUTE_AUDIT') {
         throw new Error('Suscripción vigente de QA no acreditada');
       }
       const limites = await call(base + '/limites');

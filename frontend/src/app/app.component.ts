@@ -42,7 +42,11 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               <a routerLink="/plataforma" (click)="cerrarSidebar(true)">Administración de plataforma</a>
               @if(auth.puedePlataforma("ConfiguracionPlataforma","Ver")) { <a routerLink="/plataforma/configuracion" (click)="cerrarSidebar(true)">Configuración global</a> }
             } @else {
-              <app-navigation-menu (enlaceActualSeleccionado)="cerrarSidebar(true)" />
+              @defer (on immediate) {
+                <app-navigation-menu (enlaceActualSeleccionado)="cerrarSidebar(true)" />
+              } @placeholder {
+                <span role="status">Cargando menú...</span>
+              }
             }
           </nav>
         </aside>

@@ -46,8 +46,7 @@ public sealed class N37NotaCreditoClienteSecurityAuditTests
             .ReturnsAsync(false);
 
         var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
-        scope.Setup(x => x.ObtenerActualAsync())
-            .ReturnsAsync(new UsuarioScopeActual(7, 99, "Administrador", EsAdministrador: true));
+        RbacTenantTestScope.Configure(scope, new UsuarioScopeActual(7, 99, "Administrador", EsAdministrador: true), ModuloSistema.Ventas);
 
         var service = new PermisoService(
             rolPermisos.Object,

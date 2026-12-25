@@ -42,7 +42,10 @@ public sealed class N610FFeatureFlagsSecurityTests
 
         Assert.NotNull(moduloField);
         Assert.NotNull(accionField);
-        Assert.Equal(ModuloSistema.Configuracion, (ModuloSistema)moduloField!.GetValue(attribute)!);
+        var plataforma = methodName == nameof(SuscripcionesSaaSController.Onboarding);
+        Assert.Equal(plataforma ? ModuloSistema.ConfiguracionPlataforma : ModuloSistema.Configuracion,
+            (ModuloSistema)moduloField!.GetValue(attribute)!);
+        Assert.Equal(plataforma, attribute!.Plataforma);
         Assert.Equal(expectedAction, (AccionPermiso)accionField!.GetValue(attribute)!);
     }
 }

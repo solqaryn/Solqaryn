@@ -13,6 +13,7 @@ using Solqaryn.API.Filters;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Domain.Enums;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -64,10 +65,12 @@ public sealed class QaPaymentCatalogTenantReadTests
             scope.Setup(x => x.ObtenerUnicoActualAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Membership);
         else
             scope.Setup(x => x.ObtenerActualAsync(31, It.IsAny<CancellationToken>())).ReturnsAsync(Membership);
-        using var services = new ServiceCollection().AddSingleton(scope.Object).BuildServiceProvider();
+        var permisos = new Mock<IPermisoService>(MockBehavior.Strict);
+        permisos.Setup(x => x.TienePermisoAsync(31, ModuloSistema.Ventas, AccionPermiso.Ver)).ReturnsAsync(true);
+        using var services = new ServiceCollection().AddSingleton(scope.Object).AddSingleton(permisos.Object).BuildServiceProvider();
         var context = Context(services, header);
         var accessor = new HttpContextAccessor { HttpContext = context.HttpContext };
-        var filter = new RequiereMembresiaEmpresaLecturaAttribute();
+        var filter = new RequiereMembresiaEmpresaLecturaAttribute(ModuloSistema.Ventas);
         var invoked = false;
         try
         {
@@ -85,8 +88,24 @@ public sealed class QaPaymentCatalogTenantReadTests
             Assert.True(invoked);
             Assert.False(context.HttpContext.Items.ContainsKey(AppDbContext.AuthorizedCommercialReadEmpresaItemKey));
             scope.VerifyAll();
+            permisos.VerifyAll();
         }
         finally { accessor.HttpContext = null; }
+    }
+
+    [Fact]
+    public async Task VerifiedMembershipWithoutOperationalGrantIsDenied()
+    {
+        var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
+        scope.Setup(x=>x.ObtenerActualAsync(31, It.IsAny<CancellationToken>())).ReturnsAsync(Membership);
+        var permiso = new Mock<IPermisoService>(MockBehavior.Strict);
+        permiso.Setup(x=>x.TienePermisoAsync(31,ModuloSistema.Ventas,AccionPermiso.Ver)).ReturnsAsync(false);
+        using var services = new ServiceCollection().AddSingleton(scope.Object).AddSingleton(permiso.Object).BuildServiceProvider();
+        var context = Context(services,"31");
+        await Assert.ThrowsAsync<ForbiddenAccessException>(()=>new RequiereMembresiaEmpresaLecturaAttribute(ModuloSistema.Ventas)
+            .OnActionExecutionAsync(context,()=>throw new InvalidOperationException("No se debe consultar el catálogo.")));
+        Assert.False(context.HttpContext.Items.ContainsKey(AppDbContext.AuthorizedCommercialReadEmpresaItemKey));
+        permiso.VerifyAll();
     }
 
     [Theory]

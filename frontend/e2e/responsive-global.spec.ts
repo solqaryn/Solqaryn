@@ -12,7 +12,7 @@ import type { BancoLookup, MetodoPago } from '../src/app/core/models/metodo-pago
 import { REQUIRED_QA_WIDTHS, RESPONSIVE_ROUTES, RESPONSIVE_VIEWPORTS } from '../src/app/testing/qa-responsive-catalog';
 export { RESPONSIVE_ROUTES, RESPONSIVE_VIEWPORTS } from '../src/app/testing/qa-responsive-catalog';
 
-const ADMIN_USERNAME = process.env['PHASE7_ADMIN_USERNAME'];
+const ADMIN_USERNAME = process.env['PHASE7_BROWSER_ADMIN_USERNAME'];
 const ADMIN_PASSWORD = process.env['PHASE7_ADMIN_PASSWORD'];
 const subset = process.env['QA_RESPONSIVE_WIDTHS']?.split(',').map(Number);
 if (subset && (subset.some(width => !RESPONSIVE_VIEWPORTS.some(viewport => viewport.width === width)) || new Set(subset).size !== subset.length)) {

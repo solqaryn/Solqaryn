@@ -27,7 +27,7 @@ public class N04RbacRelacionalTests
     {
         var repo = new Mock<IRolPermisoRepository>(MockBehavior.Strict);
         var scope = new Mock<IUsuarioScopeService>();
-        scope.Setup(x => x.ObtenerActualAsync()).ReturnsAsync((UsuarioScopeActual?)null);
+        RbacTenantTestScope.ConfigureMissing(scope);
 
         var service = CrearServicio(repo, scope);
 
@@ -43,8 +43,7 @@ public class N04RbacRelacionalTests
         repo.Setup(x => x.TienePermisoPorRolIdAsync(rolId, ModuloSistema.Productos, AccionPermiso.Editar))
             .ReturnsAsync(false);
         var scope = new Mock<IUsuarioScopeService>();
-        scope.Setup(x => x.ObtenerActualAsync())
-            .ReturnsAsync(new UsuarioScopeActual(1, rolId, "Administrador", true));
+        RbacTenantTestScope.Configure(scope, new UsuarioScopeActual(1, rolId, "Administrador", true), ModuloSistema.Productos);
 
         var service = CrearServicio(repo, scope);
 
@@ -60,8 +59,7 @@ public class N04RbacRelacionalTests
         repo.Setup(x => x.TienePermisoPorRolIdAsync(rolId, ModuloSistema.CargasMasivas, AccionPermiso.Importar))
             .ReturnsAsync(true);
         var scope = new Mock<IUsuarioScopeService>();
-        scope.Setup(x => x.ObtenerActualAsync())
-            .ReturnsAsync(new UsuarioScopeActual(2, rolId, "Operador", false));
+        RbacTenantTestScope.Configure(scope, new UsuarioScopeActual(2, rolId, "Operador", false), ModuloSistema.CargasMasivas);
 
         var service = CrearServicio(repo, scope);
 
@@ -110,5 +108,25 @@ public class N04RbacRelacionalTests
             Assert.Contains(AccionPermiso.Cerrar, acciones);
             Assert.Contains(AccionPermiso.Reabrir, acciones);
         }
+    }
+}
+
+internal static class RbacTenantTestScope
+{
+    // Real contract: an explicit, verified company and enabled module, not the legacy base role.
+    internal static void Configure(Mock<IUsuarioScopeService> scope, UsuarioScopeActual actor, ModuloSistema module)
+    {
+        const int empresaId = 31;
+        scope.Setup(x => x.ObtenerActualAsync()).ReturnsAsync(actor with { EmpresaId = empresaId });
+        scope.Setup(x => x.ObtenerActualAsync(empresaId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(actor.UsuarioId, empresaId, actor.RolId, actor.RolNombre, actor.EsAdministrador));
+        scope.Setup(x => x.ObtenerModulosHabilitadosEmpresaAsync(empresaId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { module });
+    }
+
+    internal static void ConfigureMissing(Mock<IUsuarioScopeService> scope)
+    {
+        scope.Setup(x => x.ObtenerActualAsync()).ReturnsAsync((UsuarioScopeActual?)null);
+        scope.Setup(x => x.ObtenerUnicoActualAsync(It.IsAny<CancellationToken>())).ReturnsAsync((UsuarioTenantScopeActual?)null);
     }
 }

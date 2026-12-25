@@ -20,7 +20,7 @@ function sqlLiteral(value: string): string {
 }
 
 /**
- * Materializa exclusivamente en CI la membresía tenant del SeedAdmin dentro de
+ * Materializa exclusivamente en CI la autoridad empresarial separada del maestro dentro de
  * la base MySQL descartable del workflow. Los permisos productivos permanecen
  * fail-closed: este bootstrap no existe en runtime de la aplicación y sólo se
  * ejecuta cuando GitHub Actions expone CI=true y una conexión de prueba.
@@ -29,8 +29,10 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
   if (!process.env['CI']) return;
 
   const connectionString = process.env['ConnectionStrings__DefaultConnection'];
-  const username = process.env['SeedAdmin__Username'] ?? process.env['PHASE7_ADMIN_USERNAME'];
-  if (!connectionString || !username) return;
+  const username = process.env['PHASE7_ADMIN_USERNAME'];
+  const seedUsername = process.env['SeedAdmin__Username'];
+  const browserUsername = process.env['PHASE7_BROWSER_ADMIN_USERNAME'];
+  if (!connectionString || !username || !seedUsername || !browserUsername) throw new Error('Se requieren identidades CI de plataforma y empresa separadas.');
 
   const requestedTenantId = Number.parseInt(tenantId, 10);
   if (!Number.isInteger(requestedTenantId) || requestedTenantId <= 0) {
@@ -48,9 +50,36 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     throw new Error('No se pudo resolver host, database y user para el bootstrap tenant E2E.');
   }
 
+  if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
+      host !== '127.0.0.1' || port !== '3306' || database !== 'solqaryn_qa_route_audit' || user !== 'root' ||
+      new Set([username, seedUsername, browserUsername]).size !== 3 || !/^[A-Za-z0-9_.-]{3,50}$/.test(username) ||
+      !/^[A-Za-z0-9_.-]{3,50}$/.test(seedUsername) || !/^[A-Za-z0-9_.-]{3,50}$/.test(browserUsername)) {
+    throw new Error('Bootstrap rechazado: solo identidades distintas de MySQL desechable QA.');
+  }
   const safeUsername = sqlLiteral(username);
+  const safeSeed = sqlLiteral(seedUsername);
+  const safeBrowser = sqlLiteral(browserUsername);
   const sql = `
+    START TRANSACTION;
     SET @tenant_id = ${requestedTenantId};
+    SET @enterprise_role = (SELECT Id FROM Roles WHERE Ambito=1 AND EmpresaId IS NULL AND EsSistema=1 AND EsAdministrador=1 AND Activo=1 AND Eliminado=0);
+    INSERT INTO Usuarios (NombreUsuario,PasswordHash,NombreCompleto,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+    SELECT '${safeUsername}',u.PasswordHash,'Administrador API QA',@enterprise_role,1,0,0,UTC_TIMESTAMP(6)
+    FROM Usuarios u JOIN UsuarioRolesPlataforma a ON a.UsuarioId=u.Id AND a.Activa=1
+    JOIN Roles r ON r.Id=a.RolId AND r.Ambito=2 AND r.EsSistema=1 AND r.EsAdministrador=1
+    WHERE u.NombreUsuario='${safeSeed}' AND u.Activo=1 AND NOT EXISTS (SELECT 1 FROM Usuarios WHERE NombreUsuario='${safeUsername}');
+    INSERT INTO Usuarios (NombreUsuario,PasswordHash,NombreCompleto,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+    SELECT '${safeBrowser}',u.PasswordHash,'Administrador navegador QA',@enterprise_role,1,0,0,UTC_TIMESTAMP(6)
+    FROM Usuarios u WHERE u.NombreUsuario='${safeUsername}' AND u.RolId=@enterprise_role
+    AND @tenant_id=1 AND NOT EXISTS (SELECT 1 FROM Usuarios WHERE NombreUsuario='${safeBrowser}');
+    INSERT INTO Planes(Codigo,Nombre,Activo,FechaCreacion,FechaActualizacion)
+    SELECT 'QA_ROUTE_AUDIT','Plan integral desechable de CI',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+    WHERE NOT EXISTS(SELECT 1 FROM Planes WHERE Codigo='QA_ROUTE_AUDIT');
+    SET @plan_id=(SELECT Id FROM Planes WHERE Codigo='QA_ROUTE_AUDIT' AND Activo=1);
+    INSERT INTO PlanModulos(PlanId,PlanCodigo,ModuloClave,Activo,FechaCreacion,FechaActualizacion)
+    SELECT @plan_id,'QA_ROUTE_AUDIT',claves.ModuloClave,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+    FROM (SELECT DISTINCT SUBSTRING_INDEX(Codigo,'.',1) ModuloClave FROM Permisos WHERE Ambito=1 AND Activo=1 AND Eliminado=0) claves
+    WHERE NOT EXISTS(SELECT 1 FROM PlanModulos pm WHERE pm.PlanId=@plan_id AND pm.ModuloClave=claves.ModuloClave);
     INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
     SELECT @tenant_id, CONCAT('CI Tenant ', @tenant_id), 1, UTC_TIMESTAMP(), UTC_TIMESTAMP()
     WHERE NOT EXISTS (SELECT 1 FROM Empresas WHERE Id = @tenant_id);
@@ -58,6 +87,10 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     UPDATE Empresas
     SET Activa = 1, FechaActualizacion = UTC_TIMESTAMP()
     WHERE Id = @tenant_id;
+
+    INSERT INTO Suscripciones(EmpresaId,PlanId,Estado,InicioUtc,FechaCreacion,FechaActualizacion)
+    SELECT @tenant_id,@plan_id,1,UTC_TIMESTAMP(6)-INTERVAL 1 MINUTE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+    WHERE NOT EXISTS(SELECT 1 FROM Suscripciones WHERE EmpresaId=@tenant_id AND Estado=1 AND (FinUtc IS NULL OR FinUtc>UTC_TIMESTAMP(6)));
 
     UPDATE UsuarioEmpresas ue
     INNER JOIN Usuarios u ON u.Id = ue.UsuarioId
@@ -70,13 +103,14 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
     SELECT u.Id, @tenant_id, u.RolId, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP()
     FROM Usuarios u
-    WHERE u.NombreUsuario = '${safeUsername}'
-      AND NOT EXISTS (
+    WHERE (u.NombreUsuario = '${safeUsername}' OR (u.NombreUsuario = '${safeBrowser}' AND @tenant_id=1))
+      AND u.RolId=@enterprise_role AND NOT EXISTS (
         SELECT 1
         FROM UsuarioEmpresas ue
         WHERE ue.UsuarioId = u.Id
           AND ue.EmpresaId = @tenant_id
       );
+    COMMIT;
   `;
 
   const mysqlArgs = [
@@ -100,6 +134,9 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     FROM UsuarioEmpresas ue
     INNER JOIN Usuarios u ON u.Id = ue.UsuarioId
     INNER JOIN Empresas e ON e.Id = ue.EmpresaId
+    INNER JOIN Roles r ON r.Id=ue.RolId AND r.Ambito=1 AND r.EsSistema=1
+    INNER JOIN Suscripciones s ON s.EmpresaId=e.Id AND s.Estado=1 AND s.InicioUtc<=UTC_TIMESTAMP(6) AND (s.FinUtc IS NULL OR s.FinUtc>UTC_TIMESTAMP(6))
+    INNER JOIN Planes p ON p.Id=s.PlanId AND p.Codigo='QA_ROUTE_AUDIT' AND p.Activo=1
     WHERE u.NombreUsuario = '${safeUsername}'
       AND ue.EmpresaId = ${requestedTenantId}
       AND ue.Activa = 1
@@ -111,6 +148,14 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     { encoding: 'utf8', env: mysqlEnv }
   ).trim();
 
+  const identitySql = `
+    SELECT CONCAT(
+      (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeSeed}' AND m.Activa=1), ':',
+      (SELECT COUNT(*) FROM UsuarioRolesPlataforma a JOIN Usuarios u ON u.Id=a.UsuarioId WHERE u.NombreUsuario IN ('${safeUsername}','${safeBrowser}') AND a.Activa=1), ':',
+      (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeBrowser}' AND m.Activa=1), ':',
+      (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeBrowser}' AND m.Activa=1 AND m.EmpresaId=1));`;
+  const identities=execFileSync('mysql',[...mysqlArgs,'-e',identitySql],{encoding:'utf8',env:mysqlEnv}).trim();
+  if(identities!=='0:0:1:1')throw new Error('Separación de identidades de CI no acreditada.');
   if (membershipCount !== '1') {
     throw new Error(
       `Bootstrap tenant E2E inválido para ${username}: membresías activas=${membershipCount || '0'}.`
