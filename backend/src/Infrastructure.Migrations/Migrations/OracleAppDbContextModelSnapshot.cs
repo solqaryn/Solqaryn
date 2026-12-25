@@ -9423,7 +9423,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_Roles_EmpresaId");
 
                     b.Property<int>("PropietarioClave").ValueGeneratedOnAddOrUpdate().HasColumnType("int")
-                        .HasComputedColumnSql("COALESCE(`EmpresaId`,0)", stored:true);
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`,0)", stored:false);
                     b.HasIndex("Ambito","PropietarioClave","NombreNormalizado").IsUnique()
                         .HasDatabaseName("UX_Roles_Ambito_Propietario_Nombre");
 

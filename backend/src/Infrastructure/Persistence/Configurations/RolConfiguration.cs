@@ -34,7 +34,7 @@ public class RolConfiguration : IEntityTypeConfiguration<Rol>
 
         // Clave de propietario calculada por MySQL: los null de plataforma/plantilla
         // no eluden la unicidad; cada empresa mantiene su propio espacio de nombres.
-        builder.Property<int>("PropietarioClave").HasComputedColumnSql("COALESCE(`EmpresaId`,0)", stored:true);
+        builder.Property<int>("PropietarioClave").HasComputedColumnSql("COALESCE(`EmpresaId`,0)", stored:false);
         builder.HasIndex("Ambito","PropietarioClave","NombreNormalizado").IsUnique()
             .HasDatabaseName("UX_Roles_Ambito_Propietario_Nombre");
         builder.HasIndex(r => r.EmpresaId).HasDatabaseName("IX_Roles_EmpresaId");

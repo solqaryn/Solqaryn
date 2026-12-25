@@ -9,7 +9,7 @@ public sealed class QaIdentidadDiferenciada:Migration
 {
     protected override void Up(MigrationBuilder m)
     {
-        m.AddColumn<int>(name:"PropietarioClave",table:"Roles",type:"int",nullable:false,computedColumnSql:"COALESCE(`EmpresaId`,0)",stored:true);
+        m.AddColumn<int>(name:"PropietarioClave",table:"Roles",type:"int",nullable:false,computedColumnSql:"COALESCE(`EmpresaId`,0)",stored:false);
         m.CreateIndex(name:"UX_Roles_Ambito_Propietario_Nombre",table:"Roles",columns:new[]{"Ambito","PropietarioClave","NombreNormalizado"},unique:true);
         m.DropIndex(name:"IX_Roles_NombreNormalizado",table:"Roles");
         m.AddColumn<int>(name:"VersionSesion",table:"Usuarios",type:"int",nullable:false,defaultValue:1);

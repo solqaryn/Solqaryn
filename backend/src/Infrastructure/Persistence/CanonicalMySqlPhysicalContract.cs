@@ -91,7 +91,7 @@ public static class CanonicalMySqlPhysicalContract
         var propietario=await db.Database.SqlQueryRaw<long>("""
             SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Roles' AND COLUMN_NAME='PropietarioClave'
-              AND DATA_TYPE='int' AND EXTRA LIKE '%STORED GENERATED%' AND GENERATION_EXPRESSION LIKE '%EmpresaId%'
+              AND DATA_TYPE='int' AND EXTRA='VIRTUAL GENERATED' AND REPLACE(REPLACE(LOWER(GENERATION_EXPRESSION),'`',''),' ','')='coalesce(empresaid,0)'
             """).SingleAsync(ct);
         var llave=await db.Database.SqlQueryRaw<long>("""
             SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()

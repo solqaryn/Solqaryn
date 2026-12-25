@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Probar identidad diferenciada con diagnóstico físico exacto
+      - name: Probar índice único virtual y contrato físico exacto
         working-directory: backend
         run: |
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~MySql_IdentidadDiferenciada_NombreRolPorPropietario_VersionYConversionFisicas'
