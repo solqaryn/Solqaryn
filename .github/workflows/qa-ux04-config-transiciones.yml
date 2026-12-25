@@ -212,7 +212,9 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               cp ../.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts e2e/
-              sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-ux04-config-transiciones.qa.ts'/" playwright.qa-responsive.config.ts > playwright.qa-ux04-config-transiciones.config.ts
+              sed -e "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-ux04-config-transiciones.qa.ts'/" -e '/origins: .*solqaryn_empresa_solicitada_id/c\      origins: []' playwright.qa-responsive.config.ts > playwright.qa-ux04-config-transiciones.config.ts
+              grep -Fq 'origins: []' playwright.qa-ux04-config-transiciones.config.ts
+              ! grep -Fq 'solqaryn_empresa_solicitada_id' playwright.qa-ux04-config-transiciones.config.ts
               PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-ux04-config-transiciones.xml npx playwright test --config=playwright.qa-ux04-config-transiciones.config.ts --workers=1 --retries=0 --reporter=list,junit
               python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-ux04-config-transiciones.xml").iter("testcase")); assert len(c)==1 and c[0].attrib["name"]=="UX04H configuración: confirmación de correo, empresa, secuencia y suscripción" and all(c[0].find(k) is None for k in ("failure","error","skipped")); print("QA_UX04H_CONFIG_VISUAL=PASS cases=1")'
               exit 0

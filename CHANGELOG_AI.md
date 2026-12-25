@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04H navegador sin precarga de empresa
+- Run 51706667351 58/58 unitarias; regresión correo/automatización51706667222 SUCCESS. Chromium detuvo el inicio por localStorage preseleccionado del config responsive. Config generado exclusivo UX04H sin precarga, conserva verificación anónima y selección real del contexto de cada empresa. Sin cambios de aplicación ni esquema.
+
 ## 2026-12-24 — QA UX04H transiciones de configuración
 - UX04G 51706008173 SUCCESS: 55/55 unitarias y Chromium 1/1 20,5 s, coste/versiones, centros y expediente de carga; rechazo sin escritura y aislamiento.
 - Correo empresarial confirma ante registro de expediente, revalida borrador y contexto antes de clave/HTTP. Administración plataforma confirma activar/desactivar empresa exacta y sesión. Secuencia confirma consumir número, conserva ámbito/contador al rechazar. Suscripción confirma plan y fecha antes de clave idempotente. Pruebas de rechazo, cambios de identidad y datos, y flujo aislado dos empresas. SMTP loopback y credenciales ficticias; no cobros ni mensajes externos. Sin backend/esquema; candidato no certificado.
