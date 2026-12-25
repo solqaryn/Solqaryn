@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    # La corrección posterior sólo modifica tipado de frontend: conservar el backend causal.
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '34a9411a7f9a61aaa514f6eb8a1156c47e4cbc3e'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:

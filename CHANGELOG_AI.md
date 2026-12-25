@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA acceso directo: tipado de claims
+- La prueba 51723094103 frontend detectó TS4111; declarar explícitamente los claims de ámbito sin alterar la lógica. Revalidación causal del frontend; conservar el backend en curso.
+
 ## 2026-12-24 — QA acceso administrativo directo, candidato
 - Separar acceso neutral de plataforma (asignaciones y grants vigentes) del contexto empresarial único o por dirección verificada. Sin selector ni ID manual, sin membresías ficticias, sin cambio de esquema. Sesión global limitada a endpoints globales verificados y perfil propio; conservar binding empresarial y renovación sin cambio de ámbito. Pruebas dirigidas pendientes de certificación.
 

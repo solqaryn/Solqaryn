@@ -42,7 +42,7 @@ export class AuthService {
     } catch { return null; }
   });
 
-  private claims(token: string | null): Record<string, unknown> {
+  private claims(token: string | null): {empresaEntrada?: unknown; sesionPlataforma?: unknown} {
     try { const raw=token?.split('.')[1]; const data=raw ? JSON.parse(atob(raw.replace(/-/g,'+').replace(/_/g,'/'))) : {}; return data && typeof data==='object' && !Array.isArray(data) ? data : {}; }
     catch { return {}; }
   }
