@@ -31,6 +31,8 @@ using Microsoft.Net.Http.Headers;
 var builder = WebApplication.CreateBuilder(args);
 var port = Environment.GetEnvironmentVariable("PORT");
 var isRender = string.Equals(Environment.GetEnvironmentVariable("RENDER"), "true", StringComparison.OrdinalIgnoreCase);
+var isVps = builder.Configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps";
+if(isVps&&(isRender||!builder.Environment.IsStaging()||Environment.GetEnvironmentVariable("SOLQARYN_ENV")!="QA"))throw new InvalidOperationException("Hostinger sólo autorizado para candidato QA configurado.");
 RenderEnvironmentContractSnapshot? renderEnvironmentContract = null;
 if (isRender) renderEnvironmentContract = RenderEnvironmentContractGuard.ValidateProcessEnvironment(builder.Environment.EnvironmentName);
 if (!string.IsNullOrWhiteSpace(port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
@@ -43,6 +45,13 @@ builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLi
 builder.Services.AddValidatorsFromAssemblyContaining<CreateProductoValidator>();
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection no configurado.");
 if (isRender) EnvironmentDatabaseGuard.ValidateRenderBinding(builder.Environment.EnvironmentName, connectionString);
+IPAddress? proxyVps=null;
+if(isVps)
+{
+    var mysql=new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(connectionString);
+    if(mysql.Database!="solqaryn_qa"||mysql.Server!="mysql"||mysql.SslMode!=MySql.Data.MySqlClient.MySqlSslMode.VerifyFull||mysql.AllowLoadLocalInfile||string.Equals(mysql.UserID,"root",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Conexión privada QA Hostinger no autorizada.");
+    if(!IPAddress.TryParse(builder.Configuration["TiendaPublicacion:VpsGatewayIp"],out proxyVps)||proxyVps.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork||!proxyVps.ToString().StartsWith("172.29.20.",StringComparison.Ordinal))throw new InvalidOperationException("Gateway QA no autorizado.");
+}
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(options =>
@@ -349,12 +358,33 @@ builder.Services.AddScoped<ITiendaDireccionLectura, TiendaDireccionLectura>();
 builder.Services.AddScoped<ITiendaDirectorioLectura, TiendaDireccionLectura>();
 builder.Services.AddScoped<TiendaDireccionResolver>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
-builder.Services.AddHttpClient<ITiendaDominioVerifier, VercelTiendaDominioVerifier>(client =>
+builder.Services.AddSingleton(_=>TenantBackupContract.Cargar());
+builder.Services.AddScoped<TenantBackupEntitlement>();
+builder.Services.AddScoped<ITenantBackupAttachmentWriter,TenantBackupAttachmentWriter>();
+builder.Services.AddScoped<TenantBackupSnapshotWriter>();
+builder.Services.AddSingleton<TenantBackupKeyRing>();
+builder.Services.AddScoped<TenantBackupFileStore>(sp=>new TenantBackupFileStore(sp.GetRequiredService<IConfiguration>()["RespaldoEmpresa:Directorio"]??throw new InvalidOperationException("Volumen de respaldo no provisionado.")));
+builder.Services.AddScoped<TenantBackupManagementService>();
+if(builder.Configuration.GetValue<bool>("TiendaPublicacion:VpsReconciliadorActivo"))builder.Services.AddHostedService<HostingerIngressReconciler>();
+if(isVps&&builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))throw new InvalidOperationException("Las migraciones VPS requieren respaldo y autorización previa.");
+if(builder.Configuration.GetValue<bool>("RespaldoEmpresa:TrabajadorActivo"))
+    builder.Services.AddHostedService<TenantBackupWorker>();
+builder.Services.AddHttpClient<VercelTiendaDominioVerifier>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(12);
         client.MaxResponseContentBufferSize = 64 * 1024;
-    })
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<HostingerVpsDominioVerifier>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(12);
+        client.MaxResponseContentBufferSize = 64 * 1024;
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<ITiendaDominioVerifier>(sp => (sp.GetRequiredService<IConfiguration>()["TiendaPublicacion:ProveedorHosting"] ?? "vercel-qa") switch
+{
+    "hostinger-vps" => sp.GetRequiredService<HostingerVpsDominioVerifier>(),
+    "vercel-qa" => sp.GetRequiredService<VercelTiendaDominioVerifier>(),
+    _ => throw new InvalidOperationException("Proveedor de publicación no reconocido.")
+});
 builder.Services.AddScoped<IEmpresaDocumentoIdentity, EmpresaDocumentoIdentity>();
 builder.Services.AddScoped<IFinanzasRegistroAtomico, FinanzasRegistroAtomico>();
 builder.Services.AddScoped<IFinanzasService, FinanzasService>();
@@ -430,6 +460,19 @@ if (isRender)
 else
 {
     var forwardedHeadersOptions = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto, ForwardLimit = 1 };
+    if(isVps)
+    {
+        forwardedHeadersOptions.KnownProxies.Clear();
+        forwardedHeadersOptions.KnownIPNetworks.Clear();
+        forwardedHeadersOptions.KnownProxies.Add(proxyVps!);
+        app.Use(async(context,next)=>
+        {
+            var remote=context.Connection.RemoteIpAddress;
+            if(remote?.IsIPv4MappedToIPv6==true)remote=remote.MapToIPv4();
+            if(remote?.Equals(proxyVps)!=true&&!(remote is not null&&IPAddress.IsLoopback(remote)&&context.Request.Path=="/health")){context.Response.StatusCode=403;return;}
+            await next();
+        });
+    }
     app.UseForwardedHeaders(forwardedHeadersOptions);
 }
 if (!app.Environment.IsDevelopment()) app.UseHsts();
@@ -451,7 +494,7 @@ app.UseMiddleware<RequestObservabilityMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.Use(async (context, next) => { context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff"); context.Response.Headers.TryAdd("X-Frame-Options", "DENY"); context.Response.Headers.TryAdd("Referrer-Policy", "no-referrer"); context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()"); await next(); });
 var swaggerEnabled = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"); if (swaggerEnabled) { app.UseSwagger(); app.UseSwaggerUI(); }
-if (!isRender) app.UseHttpsRedirection();
+if (!isRender && !isVps) app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy"); app.UseRateLimiter();
 var maintenanceEnabled = app.Configuration.GetValue<bool>("Maintenance:Enabled");
 if (maintenanceEnabled)

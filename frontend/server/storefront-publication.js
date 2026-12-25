@@ -8,7 +8,7 @@ const MODES = Object.freeze({ slug: 'slug', subdomain: 'subdominio', custom: 'do
 // Only classifies a public lookup; the browser or resolver result must never be
 // treated as a credential for checkout, account, or access to private records.
 async function resolvePublication(req, pathname, options = {}) {
-  const { binding = resolveEnvironmentBinding(), subdomainRoot, fetchImpl = fetch, customHosts=[] } = options;
+  const { binding = resolveEnvironmentBinding(), subdomainRoot, fetchImpl = fetch, customHosts=[], managedDomains=false } = options;
   // The standard HTTP host is used by the edge; do not consume a client's
   // forwarded-host, Origin, Referer or company selector as store authority.
   const address = classifyStorefrontAddress({
@@ -43,8 +43,8 @@ async function resolvePublication(req, pathname, options = {}) {
         (portada.errorCategorias !== undefined && typeof portada.errorCategorias !== 'boolean') ||
         (portada.errorDestacados !== undefined && typeof portada.errorDestacados !== 'boolean'))
       return { status: 503 };
-    const isPublicQa=binding.environment==='QA' && binding.publicOrigin==='https://solqarynqa.cloud';
-    const principal=isPublicQa?canonicalBase(data,customHosts):undefined;
+    const isPublicQa=binding.environment==='QA' && (binding.provider==='hostinger-vps'||binding.publicOrigin==='https://solqarynqa.cloud');
+    const principal=isPublicQa?canonicalBase(data,customHosts,managedDomains,binding):undefined;
     if(isPublicQa&&!principal)return {status:503};
     return { status: 200, slug: data.slug, ambito: data.ambito, basePath: address.basePath, portada, principal };
   } catch {

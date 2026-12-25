@@ -1,6 +1,7 @@
 
 import { Component, OnInit, Input, inject, signal, computed, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -15,10 +16,13 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.model';
 
+const SECCIONES_AUTOMATIZACION = {"recordatorios":["diasBorradorVentaAlerta","diasBorradorCompraAlerta","diasCargaPendienteAlerta","diasMovimientoFinancieroPendienteAlerta"],"sugerencias":["limiteSugerencias","limiteAutocompletado"],"panel":["mostrarRecordatoriosDashboard"]} as const;
+type SeccionAutomatizacion = keyof typeof SECCIONES_AUTOMATIZACION;
+
 @Component({
   selector: 'app-automatizacion-configuracion-card',
   standalone: true,
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card automation-settings" aria-labelledby="m12-config-title">
       <div class="heading">
@@ -31,32 +35,25 @@ import { AutomatizacionConfiguracion } from '../../core/models/automatizacion.mo
         <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
       }
       @else {
-        <form [formGroup]="form" (ngSubmit)="guardar()">
+        <form [formGroup]="form" (ngSubmit)="$event.preventDefault()">
           <div class="automation-group"><h3><mat-icon aria-hidden="true">notifications</mat-icon> Recordatorios de pendientes</h3><p class="hint">Días transcurridos antes de mostrar un aviso de seguimiento.</p><div class="grid">
             <mat-form-field appearance="outline"><mat-label>Ventas en borrador (días)</mat-label><input matInput type="number" min="1" max="90" formControlName="diasBorradorVentaAlerta"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Compras en borrador (días)</mat-label><input matInput type="number" min="1" max="180" formControlName="diasBorradorCompraAlerta"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Cargas pendientes (días)</mat-label><input matInput type="number" min="1" max="30" formControlName="diasCargaPendienteAlerta"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Movimientos financieros pendientes (días)</mat-label><input matInput type="number" min="1" max="180" formControlName="diasMovimientoFinancieroPendienteAlerta"></mat-form-field>
-            </div></div><div class="automation-group"><h3><mat-icon aria-hidden="true">search</mat-icon> Sugerencias y autocompletado</h3><p class="hint">Límites de resultados que se ofrecen en las ayudas de búsqueda y captura de datos.</p><div class="grid"><mat-form-field appearance="outline"><mat-label>Máximo de sugerencias</mat-label><input matInput type="number" min="5" max="100" formControlName="limiteSugerencias"></mat-form-field>
+            </div>@if(puedeEditar()){<div class="section-actions"><button mat-icon-button type="button" (click)="cancelar('recordatorios')" [disabled]="!modificada('recordatorios') || saving() || confirmando()" aria-label="Cancelar cambios de recordatorios" matTooltip="Cancelar cambios"><mat-icon>undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('recordatorios')" [disabled]="!modificada('recordatorios') || !validaSeccion('recordatorios') || saving() || confirmando()" aria-label="Guardar recordatorios" matTooltip="Guardar esta tarjeta"><mat-icon>save</mat-icon></button></div>}</div><div class="automation-group"><h3><mat-icon aria-hidden="true">search</mat-icon> Sugerencias y autocompletado</h3><p class="hint">Límites de resultados que se ofrecen en las ayudas de búsqueda y captura de datos.</p><div class="grid"><mat-form-field appearance="outline"><mat-label>Máximo de sugerencias</mat-label><input matInput type="number" min="5" max="100" formControlName="limiteSugerencias"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Máximo de autocompletado</mat-label><input matInput type="number" min="5" max="50" formControlName="limiteAutocompletado"></mat-form-field>
-          </div></div>
-          <div class="automation-group"><h3><mat-icon aria-hidden="true">dashboard</mat-icon> Panel de seguimiento</h3><label class="toggle"><input type="checkbox" formControlName="mostrarRecordatoriosDashboard"> Mostrar recordatorios operativos en Dashboard</label></div>
+          </div>@if(puedeEditar()){<div class="section-actions"><button mat-icon-button type="button" (click)="cancelar('sugerencias')" [disabled]="!modificada('sugerencias') || saving() || confirmando()" aria-label="Cancelar cambios de sugerencias" matTooltip="Cancelar cambios"><mat-icon>undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('sugerencias')" [disabled]="!modificada('sugerencias') || !validaSeccion('sugerencias') || saving() || confirmando()" aria-label="Guardar sugerencias" matTooltip="Guardar esta tarjeta"><mat-icon>save</mat-icon></button></div>}</div>
+          <div class="automation-group"><h3><mat-icon aria-hidden="true">dashboard</mat-icon> Panel de seguimiento</h3><label class="toggle"><input type="checkbox" formControlName="mostrarRecordatoriosDashboard"> Mostrar recordatorios operativos en Dashboard</label>@if(puedeEditar()){<div class="section-actions"><button mat-icon-button type="button" (click)="cancelar('panel')" [disabled]="!modificada('panel') || saving() || confirmando()" aria-label="Cancelar cambios de panel" matTooltip="Cancelar cambios"><mat-icon>undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('panel')" [disabled]="!modificada('panel') || !validaSeccion('panel') || saving() || confirmando()" aria-label="Guardar panel" matTooltip="Guardar esta tarjeta"><mat-icon>save</mat-icon></button></div>}</div>
           <p class="hint">Las operaciones masivas solo presentan una vista previa; cualquier operación real requiere confirmación en su módulo.</p>
           @if (!puedeEditar()) { <p class="readonly"><mat-icon>info</mat-icon> Necesitas autorización de plataforma para modificar estos valores globales.</p> }
-          @if (error()) { <p class="error">{{ error() }}</p> }
-          @if (puedeEditar()) {
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando()">
-              @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>automation</mat-icon> }
-              Guardar automatización
-            </button>
-          }
         </form>
       }
     </section>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .automation-settings{margin:24px 0;padding:24px}.heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.heading h2{margin:0 0 6px}.heading p{margin:0;max-width:760px}.heading>span{font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:12px}.grid mat-form-field{min-width:0;width:100%}.automation-group{padding:14px;border:1px solid var(--color-border);border-radius:10px;margin:14px 0;min-width:0}.automation-group h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--color-heading);font-size:15px}.automation-group h3 mat-icon{flex:0 0 24px;color:var(--color-primary)}.version-label{font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere}.toggle{display:flex;gap:10px;align-items:center;margin:4px 0 14px}.hint{opacity:.78}.readonly{display:flex;gap:8px;align-items:center}.error{color:var(--color-danger)}button{min-height:44px}.loading{display:flex;justify-content:center;padding:24px}@media(max-width:600px){.automation-settings{padding:18px}.heading{flex-direction:column}}
+    .section-actions{display:flex;justify-content:flex-end;gap:8px}.automation-settings{margin:24px 0;padding:24px}.heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.heading h2{margin:0 0 6px}.heading p{margin:0;max-width:760px}.heading>span{font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:12px}.grid mat-form-field{min-width:0;width:100%}.automation-group{padding:14px;border:1px solid var(--color-border);border-radius:10px;margin:14px 0;min-width:0}.automation-group h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--color-heading);font-size:15px}.automation-group h3 mat-icon{flex:0 0 24px;color:var(--color-primary)}.version-label{font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere}.toggle{display:flex;gap:10px;align-items:center;margin:4px 0 14px}.hint{opacity:.78}.readonly{display:flex;gap:8px;align-items:center}.error{color:var(--color-danger)}button{min-height:44px}.loading{display:flex;justify-content:center;padding:24px}@media(max-width:600px){.automation-settings{padding:18px}.heading{flex-direction:column}}
   `]
 })
 export class AutomatizacionConfiguracionCardComponent implements OnInit {
@@ -91,6 +88,21 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
     mostrarRecordatoriosDashboard: [true]
   });
 
+  private base?: ReturnType<AutomatizacionConfiguracionCardComponent['form']['getRawValue']>;
+  private revisionGuardada?: string | null;
+  modificada(seccion: SeccionAutomatizacion): boolean { return !!this.base && SECCIONES_AUTOMATIZACION[seccion].some(k=>this.form.controls[k].value!==this.base![k]); }
+  validaSeccion(seccion: SeccionAutomatizacion): boolean { return SECCIONES_AUTOMATIZACION[seccion].every(k=>this.form.controls[k].valid); }
+  async cancelar(seccion: SeccionAutomatizacion): Promise<void> {
+    const base=this.base, sesion=this.auth.generacionSesion(), borrador=JSON.stringify(this.form.getRawValue());
+    if(!base || !this.puedeEditar() || !this.modificada(seccion)) return;
+    await ejecutarConfirmacionInstitucional({
+      ocupado:this.confirmando,autoridad:()=>this.auth.isAuthenticated()&&sesion===this.auth.generacionSesion()?sesion:null,
+      permisoVigente:()=>this.puedeEditar(),datosVigentes:()=>base===this.base&&borrador===JSON.stringify(this.form.getRawValue()),
+      solicitar:()=>this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Descartar cambios','Solo se descartan los cambios de esta tarjeta.')),
+      aceptar:v=>v===true,ejecutar:async()=>this.form.patchValue(Object.fromEntries(SECCIONES_AUTOMATIZACION[seccion].map(k=>[k,base[k]])))
+    });
+  }
+
   constructor(private readonly service: AutomatizacionService, private readonly snackBar: MatSnackBar) {
     this.form.disable({ emitEvent: false });
   }
@@ -122,6 +134,7 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
         if (!vigente()) return;
         if (res?.success === true && this.valida(res.data)) {
           this.form.patchValue(res.data, { emitEvent: false });
+          this.base=this.form.getRawValue(); this.revisionGuardada=res.data.revision;
           this.version.set(res.data.versionReglas);
           this.cargada.set(true);
         } else this.error.set(res?.message || 'No se pudo verificar la configuración global.');
@@ -135,22 +148,23 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
     });
   }
 
-  async guardar(): Promise<void> {
-    if (!this.puedeEditar() || this.loading() || this.form.invalid || this.saving() || this.confirmando()) return;
-    const v = this.form.getRawValue(), revision = this.revision, sesion = this.auth.generacionSesion();
-    const borrador = JSON.stringify(v);
+  async guardar(seccion?: SeccionAutomatizacion): Promise<void> {
+    if (!seccion || !this.base || !this.puedeEditar() || this.loading() || !this.validaSeccion(seccion) || !this.modificada(seccion) || this.saving() || this.confirmando()) return;
+    const actual=this.form.getRawValue(), base=this.base, v={...base,...Object.fromEntries(SECCIONES_AUTOMATIZACION[seccion].map(k=>[k,actual[k]]))}, revision = this.revision, sesion = this.auth.generacionSesion();
+    const borrador = JSON.stringify(actual);
     const vigente = () => !this.destroyRef.destroyed && this.auth.isAuthenticated() && sesion === this.auth.generacionSesion() && revision === this.revision;
     const resultado = await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => vigente() ? sesion : null,
       permisoVigente: () => this.puedeEditar(),
-      datosVigentes: () => !this.loading() && !this.saving() && this.form.valid && borrador === JSON.stringify(this.form.getRawValue()),
-      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('guardar', 'Automatización global de plataforma', 'Se modificarán los umbrales globales de recordatorios y sugerencias. No se ejecutarán movimientos comerciales.')),
+      datosVigentes: () => !this.loading() && !this.saving() && this.validaSeccion(seccion) && borrador === JSON.stringify(this.form.getRawValue()),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('guardar', 'Automatización global de plataforma', 'Se guardará únicamente esta tarjeta; no se ejecutarán movimientos comerciales.')),
       aceptar: valor => valor === true,
       ejecutar: () => new Promise<void>(resolve => {
           this.saving.set(true); this.error.set(null);
           this.sincronizarFormulario();
           defer(() => this.service.updateConfiguracion({
+            seccion,revision:this.revisionGuardada,
             diasBorradorVentaAlerta: Number(v.diasBorradorVentaAlerta), diasBorradorCompraAlerta: Number(v.diasBorradorCompraAlerta),
             diasCargaPendienteAlerta: Number(v.diasCargaPendienteAlerta), diasMovimientoFinancieroPendienteAlerta: Number(v.diasMovimientoFinancieroPendienteAlerta),
             limiteSugerencias: Number(v.limiteSugerencias), limiteAutocompletado: Number(v.limiteAutocompletado), mostrarRecordatoriosDashboard: !!v.mostrarRecordatoriosDashboard
@@ -160,8 +174,11 @@ export class AutomatizacionConfiguracionCardComponent implements OnInit {
               if (!vigente()) { this.cargada.set(false); this.sincronizarFormulario(); return; }
               if (this.puedeEditar() && res?.success === true && this.valida(res.data)) {
                 this.form.patchValue(res.data, { emitEvent: false });
+                this.base=this.form.getRawValue(); this.revisionGuardada=res.data.revision;
+                const pendientes=(Object.keys(actual) as (keyof typeof actual)[]).filter(k=>!(SECCIONES_AUTOMATIZACION[seccion] as readonly string[]).includes(k)&&actual[k]!==base[k]);
+                this.form.patchValue(Object.fromEntries(pendientes.map(k=>[k,actual[k]])));
                 this.version.set(res.data.versionReglas);
-                this.snackBar.open('Automatización transversal actualizada.', 'Cerrar', { duration: 3500 });
+                void this.alerts.notificar({titulo:'Configuración guardada',mensaje:'Se actualizó únicamente esta tarjeta.',tipo:'success'});
               } else {
                 this.cargada.set(false);
                 this.error.set(res?.message || 'No se pudo acreditar el guardado. Recarga la configuración.');

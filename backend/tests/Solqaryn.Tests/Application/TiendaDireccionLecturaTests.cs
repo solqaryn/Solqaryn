@@ -22,11 +22,13 @@ public sealed class TiendaDireccionLecturaTests
         var ahora = new DateTime(2026, 12, 23, 0, 0, 0, DateTimeKind.Utc);
         var pa = new TiendaPublicacion {
             EmpresaId = a.Id, Slug = "empresa-uno", Publicada = true,
+            SlugAutorizado=true, SlugHabilitado=true, SlugPrivadoHabilitado=true, SubdominioAutorizado=true, DominioPropioAutorizado=true, DominioPropioHabilitado=true,
             SubdominioHabilitado = true, DominioPropio = "empresa-uno.example.org",
-            DominioVerificadoUtc = ahora.AddHours(-1), DominioValidoHastaUtc = ahora.AddHours(23),
+            DominioProveedorVerificado="vercel-qa", DominioVerificadoUtc = ahora.AddHours(-1), DominioValidoHastaUtc = ahora.AddHours(23),
         };
         var pb = new TiendaPublicacion {
             EmpresaId = b.Id, Slug = "empresa-dos", Publicada = true,
+            SlugAutorizado=true, SlugHabilitado=true, DominioPropioAutorizado=true, DominioPropioHabilitado=true,
             DominioPropio = "empresa-dos.example.org"
         };
         db.Set<TiendaPublicacion>().AddRange(pa, pb);
@@ -46,10 +48,17 @@ public sealed class TiendaDireccionLecturaTests
         pa.DominioValidoHastaUtc = ahora; // Inclusive expiry; not valid at boundary.
         await db.SaveChangesAsync();
         Assert.Null(await Buscar(ModalidadDireccionTienda.Dominio, pa.DominioPropio!));
+        pa.SlugHabilitado=false; pa.SubdominioAutorizado=false; pa.SubdominioHabilitado=false;
+        await db.SaveChangesAsync();
+        Assert.Null(await Buscar(ModalidadDireccionTienda.Slug,pa.Slug));
+        Assert.Equal(a.Id,(await sut.BuscarPrivadaAsync(ModalidadDireccionTienda.Slug,pa.Slug,ahora,default))?.EmpresaId);
+        Assert.Null(await Buscar(ModalidadDireccionTienda.Subdominio,pa.Slug));
+        Assert.DoesNotContain((await sut.BuscarAsync(null,1,ahora,default)).Empresas,e=>e.Slug==pa.Slug);
         pa.Publicada = false;
         await db.SaveChangesAsync();
         Assert.Null(await Buscar(ModalidadDireccionTienda.Slug, pa.Slug));
         Assert.Null(await Buscar(ModalidadDireccionTienda.Subdominio, pa.Slug));
+        Assert.Equal(a.Id,(await sut.BuscarPrivadaAsync(ModalidadDireccionTienda.Slug,pa.Slug,ahora,default))?.EmpresaId);
         b.Desactivar();
         await db.SaveChangesAsync();
         Assert.Null(await Buscar(ModalidadDireccionTienda.Slug, pb.Slug));

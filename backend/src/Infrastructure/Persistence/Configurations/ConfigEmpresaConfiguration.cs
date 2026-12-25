@@ -56,6 +56,11 @@ public sealed class ConfigEmpresaConfiguration : IEntityTypeConfiguration<Config
             .HasMaxLength(500);
 
         builder.Property(x => x.IdentidadVisualJson).HasColumnType("longtext");
+        builder.Property(x => x.Facebook).HasMaxLength(500);
+        builder.Property(x => x.Instagram).HasMaxLength(500);
+        builder.Property(x => x.WhatsApp).HasMaxLength(25);
+        builder.Property(x => x.SitioWeb).HasMaxLength(500);
+        builder.Property(x => x.TikTok).HasMaxLength(500);
 
         builder.Property(x => x.Version)
             .HasDefaultValue(1L)

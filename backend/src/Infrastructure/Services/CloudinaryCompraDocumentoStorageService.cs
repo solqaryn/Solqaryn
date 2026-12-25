@@ -84,6 +84,8 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
+        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(archivo);
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
@@ -183,6 +185,8 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         string resourceType,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         ArgumentNullException.ThrowIfNull(tenant);
         if (string.IsNullOrWhiteSpace(publicId))
             throw new ArgumentException("El publicId es obligatorio.", nameof(publicId));

@@ -20,6 +20,8 @@ public sealed class TiendaIdentidadPublicaDto
     public string? WhatsApp { get; init; }
     public string? Facebook { get; init; }
     public string? Instagram { get; init; }
+    public string? TikTok { get; init; }
+    public string? SitioWeb { get; init; }
     public string? LogoUrl { get; init; }
     public string Moneda { get; init; } = "HNL";
     public bool EncabezadoActivo { get; init; }

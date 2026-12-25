@@ -99,6 +99,14 @@ public sealed class EmpresasController : ControllerBase
         return Ok(ApiResponse<EmpresaDto>.Ok(empresa, activa ? "Empresa activada correctamente." : "Empresa desactivada correctamente."));
     }
 
+    [HttpPost("plataforma/{id:int}/cerrar-accesos")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Desactivar,Plataforma=true)]
+    public async Task<IActionResult> CerrarAccesos(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        =>Ok(ApiResponse<int>.Ok(await servicio.CerrarAccesosEmpresaAsync(id,ct),"Accesos empresariales cerrados."));
+    [HttpPost("plataforma/{id:int}/cerrar-suscripcion")]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,Plataforma=true)]
+    public async Task<IActionResult> CerrarSuscripcion(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)
+        =>Ok(ApiResponse<int>.Ok(await servicio.CerrarSuscripcionEmpresaAsync(id,ct),"Suscripción interna cerrada."));
     [HttpDelete("plataforma/{id:int}")]
     [RequierePermiso(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,Plataforma=true)]
     public async Task<IActionResult> EliminarPlataforma(int id,[FromServices] AdministracionPlataformaService servicio,CancellationToken ct)

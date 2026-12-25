@@ -65,49 +65,68 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
     public async Task<EmpresaConfiguracionDto> UpdateAsync(UpdateEmpresaConfiguracionDto dto)
     {
-        if (string.IsNullOrWhiteSpace(dto.NombreComercial))
-            throw new BusinessRuleException("El nombre comercial es obligatorio.");
-        if (string.IsNullOrWhiteSpace(dto.NombreVisibleSistema))
-            throw new BusinessRuleException("El nombre visible del sistema es obligatorio.");
-
         var config = await GetOrCreateAsync();
+        var seccion = dto.Seccion;
+        if (seccion is not null && seccion is not ("general" or "contacto" or "redes" or "textos" or "facturacion"))
+            throw new BusinessRuleException("Sección de configuración no válida.");
+        if (seccion is not null && dto.Revision != Revision(config))
+            throw new ConflictException("La configuración cambió desde la última lectura. Recarga antes de guardar.");
         var anterior = ToDto(config);
-
-        config.NombreComercial = dto.NombreComercial.Trim();
-        config.RazonSocial = Limpiar(dto.RazonSocial);
-        config.Eslogan = dto.Eslogan?.Trim() ?? string.Empty;
-        config.RTN = Limpiar(dto.RTN);
-        config.Telefono = Limpiar(dto.Telefono);
-        config.Correo = Limpiar(dto.Correo);
-        config.Direccion = Limpiar(dto.Direccion);
-        config.SitioWeb = Limpiar(dto.SitioWeb);
-        config.Facebook = Limpiar(dto.Facebook);
-        config.Instagram = Limpiar(dto.Instagram);
-        config.WhatsApp = Limpiar(dto.WhatsApp);
-        config.NombreVisibleSistema = dto.NombreVisibleSistema.Trim();
-        config.DescripcionSistema = string.IsNullOrWhiteSpace(dto.DescripcionSistema)
-            ? "Administrativo"
-            : dto.DescripcionSistema.Trim();
-        config.MensajeLogin = string.IsNullOrWhiteSpace(dto.MensajeLogin)
-            ? $"Inicia sesión para administrar {config.NombreVisibleSistema}"
-            : dto.MensajeLogin.Trim();
-        config.Copyright = string.IsNullOrWhiteSpace(dto.Copyright)
-            ? $"© {DateTime.UtcNow.Year} {config.NombreVisibleSistema}. Todos los derechos reservados."
-            : dto.Copyright.Trim();
-        config.MostrarCopyright = dto.MostrarCopyright;
-        config.UsarAnioAutomaticoCopyright = dto.UsarAnioAutomaticoCopyright;
-        config.EncabezadoActivo = dto.EncabezadoActivo;
-        config.EncabezadoTexto = Limpiar(dto.EncabezadoTexto);
-        config.PiePaginaActivo = dto.PiePaginaActivo;
-        config.PiePaginaTexto = Limpiar(dto.PiePaginaTexto);
-        config.Moneda = string.IsNullOrWhiteSpace(dto.Moneda) ? "HNL" : dto.Moneda.Trim().ToUpperInvariant();
-        config.ZonaHoraria = string.IsNullOrWhiteSpace(dto.ZonaHoraria) ? "America/Tegucigalpa" : dto.ZonaHoraria.Trim();
-        config.FormatoFecha = string.IsNullOrWhiteSpace(dto.FormatoFecha) ? "dd/MM/yyyy" : dto.FormatoFecha.Trim();
-        config.InformacionFiscal = Limpiar(dto.InformacionFiscal);
-        config.TextoLegal = Limpiar(dto.TextoLegal);
-        config.TextoFactura = Limpiar(dto.TextoFactura);
-        config.TextoReportes = Limpiar(dto.TextoReportes);
-        config.FechaActualizacion = DateTime.UtcNow;
+        if (seccion is null or "general")
+        {
+            if (string.IsNullOrWhiteSpace(dto.NombreComercial) || string.IsNullOrWhiteSpace(dto.NombreVisibleSistema))
+                throw new BusinessRuleException("El nombre comercial y el nombre visible son obligatorios.");
+            config.NombreComercial = dto.NombreComercial.Trim();
+            config.RazonSocial = Limpiar(dto.RazonSocial);
+            config.Eslogan = dto.Eslogan?.Trim() ?? string.Empty;
+            config.NombreVisibleSistema = dto.NombreVisibleSistema.Trim();
+            config.DescripcionSistema = string.IsNullOrWhiteSpace(dto.DescripcionSistema)
+                ? "Administrativo"
+                : dto.DescripcionSistema.Trim();
+        }
+        if (seccion is null or "contacto")
+        {
+            config.RTN = Limpiar(dto.RTN);
+            config.Telefono = Limpiar(dto.Telefono);
+            config.Correo = Limpiar(dto.Correo);
+            config.Direccion = Limpiar(dto.Direccion);
+            config.SitioWeb = IdentidadVisualEmpresaCodec.SitioWebSeguro(dto.SitioWeb);
+            if (config.SitioWeb?.Length > 250) throw new BusinessRuleException("El sitio web admite hasta 250 caracteres.");
+        }
+        if (seccion is null or "redes")
+        {
+            var redes=IdentidadVisualEmpresaCodec.Leer(IdentidadVisualEmpresaCodec.Guardar(new IdentidadVisualEmpresaDto {
+                Facebook=dto.Facebook,Instagram=dto.Instagram,WhatsApp=dto.WhatsApp,TikTok=dto.TikTok
+            }))!;
+            if(redes.Facebook?.Length>250||redes.Instagram?.Length>250)throw new BusinessRuleException("Facebook e Instagram admiten hasta 250 caracteres.");
+            config.Facebook=redes.Facebook; config.Instagram=redes.Instagram; config.WhatsApp=redes.WhatsApp; config.TikTok=redes.TikTok;
+        }
+        if (seccion is null or "textos")
+        {
+            config.Copyright = string.IsNullOrWhiteSpace(dto.Copyright)
+                ? $"© {DateTime.UtcNow.Year} {config.NombreVisibleSistema}. Todos los derechos reservados."
+                : dto.Copyright.Trim();
+            config.MostrarCopyright = dto.MostrarCopyright;
+            config.UsarAnioAutomaticoCopyright = dto.UsarAnioAutomaticoCopyright;
+            config.EncabezadoActivo = dto.EncabezadoActivo;
+            config.EncabezadoTexto = Limpiar(dto.EncabezadoTexto);
+            config.PiePaginaActivo = dto.PiePaginaActivo;
+            config.PiePaginaTexto = Limpiar(dto.PiePaginaTexto);
+        }
+        if (seccion is null or "facturacion")
+        {
+            config.MensajeLogin = string.IsNullOrWhiteSpace(dto.MensajeLogin)
+                ? $"Inicia sesión para administrar {config.NombreVisibleSistema}"
+                : dto.MensajeLogin.Trim();
+            config.Moneda = string.IsNullOrWhiteSpace(dto.Moneda) ? "HNL" : dto.Moneda.Trim().ToUpperInvariant();
+            config.ZonaHoraria = string.IsNullOrWhiteSpace(dto.ZonaHoraria) ? "America/Tegucigalpa" : dto.ZonaHoraria.Trim();
+            config.FormatoFecha = string.IsNullOrWhiteSpace(dto.FormatoFecha) ? "dd/MM/yyyy" : dto.FormatoFecha.Trim();
+            config.InformacionFiscal = Limpiar(dto.InformacionFiscal);
+            config.TextoLegal = Limpiar(dto.TextoLegal);
+            config.TextoFactura = Limpiar(dto.TextoFactura);
+            config.TextoReportes = Limpiar(dto.TextoReportes);
+        }
+        config.FechaActualizacion = NuevaRevision();
 
         _repository.Update(config);
         await _repository.SaveChangesAsync();
@@ -136,7 +155,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         var (url, publicId) = await _imageStorage.UploadPlataformaLogoAsync(logo);
         config.LogoUrl = url;
         config.LogoPublicId = publicId;
-        config.FechaActualizacion = DateTime.UtcNow;
+        config.FechaActualizacion = NuevaRevision();
 
         _repository.Update(config);
         if (!await _repository.SaveChangesAsync())
@@ -169,7 +188,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
         config.LogoUrl = null;
         config.LogoPublicId = null;
-        config.FechaActualizacion = DateTime.UtcNow;
+        config.FechaActualizacion = NuevaRevision();
         _repository.Update(config);
         if (!await _repository.SaveChangesAsync())
             throw new BusinessRuleException("No se pudo guardar la identidad de plataforma.");
@@ -207,8 +226,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     {
         var (empresaRepository, scopeService) = TenantDependencies();
         await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
+        if (dto.Seccion is not null && dto.Seccion is not ("datos" or "redes" or "tema" or "localizacion" or "impuestos" or "correo"))
+            throw new BusinessRuleException("Sección de configuración no válida.");
         ValidarTenant(dto);
-        var identidadVisual = dto.IdentidadVisual is null ? null : IdentidadVisualEmpresaCodec.Guardar(dto.IdentidadVisual);
 
         var empresa = await GetEmpresaAsync(empresaRepository, empresaId, cancellationToken);
         var config = await GetOrCreateTenantConfigAsync(empresaId, cancellationToken);
@@ -217,19 +237,41 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
         var anterior = await BuildTenantDtoAsync(empresaRepository, empresaId, cancellationToken, empresa, config);
 
-        empresa.CambiarNombre(dto.Nombre);
-        empresa.ActualizarIdentidadLegal(dto.Rtn, dto.Direccion, empresa.LogoUrl, empresa.LogoPublicId);
-        config.Moneda = dto.Moneda.Trim().ToUpperInvariant();
-        config.ZonaHoraria = dto.ZonaHoraria.Trim();
-        config.ImpuestosJson = dto.ImpuestosJson.Trim();
-        config.EmisionJson = dto.EmisionJson.Trim();
-        config.CorreoRemitente = Limpiar(dto.CorreoRemitente);
-        config.CorreoNombreRemitente = Limpiar(dto.CorreoNombreRemitente);
-        if (identidadVisual is not null)
-            config.IdentidadVisualJson = identidadVisual;
+        if (dto.Seccion is null or "datos")
+        {
+            empresa.CambiarNombre(dto.Nombre);
+            empresa.ActualizarDatosAlta(dto.RazonSocial,dto.CorreoContacto);
+            empresa.ActualizarIdentidadLegal(dto.Rtn, dto.Direccion, empresa.LogoUrl, empresa.LogoPublicId);
+            empresaRepository.Update(empresa);
+        }
+        if (dto.Seccion is null or "localizacion")
+        {
+            config.Moneda = dto.Moneda.Trim().ToUpperInvariant();
+            config.ZonaHoraria = dto.ZonaHoraria.Trim();
+        }
+        if (dto.Seccion is null or "impuestos")
+        {
+            config.ImpuestosJson = dto.ImpuestosJson.Trim();
+            config.EmisionJson = dto.EmisionJson.Trim();
+        }
+        if (dto.Seccion is null or "correo")
+        {
+            config.CorreoRemitente = Limpiar(dto.CorreoRemitente);
+            config.CorreoNombreRemitente = Limpiar(dto.CorreoNombreRemitente);
+        }
+        if (dto.IdentidadVisual is { } visual && (dto.Seccion is null or "redes" or "tema"))
+        {
+            var actual = IdentidadVisualEmpresaCodec.LeerConfig(config) ?? new IdentidadVisualEmpresaDto();
+            if (dto.Seccion == "tema")
+            {
+                visual.Facebook = actual.Facebook; visual.Instagram = actual.Instagram;
+                visual.TikTok = actual.TikTok; visual.WhatsApp = actual.WhatsApp; visual.SitioWeb = actual.SitioWeb;
+            }
+            if (dto.Seccion == "redes") visual.Tema = actual.Tema;
+            IdentidadVisualEmpresaCodec.AplicarConfig(config, IdentidadVisualEmpresaCodec.Guardar(visual));
+        }
         config.Version++;
 
-        empresaRepository.Update(empresa);
         _repository.UpdateTenant(config);
         if (!await _repository.SaveChangesAsync())
             throw new BusinessRuleException("No se pudo guardar la configuración tenant.");
@@ -448,8 +490,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         return new ConfigEmpresaTenantDto
         {
             EmpresaId = empresaId,
-            IdentidadVisual = IdentidadVisualEmpresaCodec.Leer(config.IdentidadVisualJson),
+            IdentidadVisual = IdentidadVisualEmpresaCodec.LeerConfig(config),
             Nombre = empresa.Nombre,
+            RazonSocial=empresa.RazonSocial, CorreoContacto=empresa.CorreoContacto,
             Rtn = empresa.Rtn,
             Direccion = empresa.Direccion,
             LogoUrl = empresa.LogoUrl,
@@ -506,6 +549,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private static void ValidarTenant(UpdateConfigEmpresaTenantDto dto)
     {
         NormalizarRequerido(dto.Nombre, "El nombre de la empresa es obligatorio.", 200);
+        EmpresaService.ValidarDatosAlta(dto.RazonSocial,dto.CorreoContacto,dto.Rtn,dto.Direccion);
         var moneda = NormalizarRequerido(dto.Moneda, "La moneda es obligatoria.", 3);
         if (moneda.Length != 3 || moneda.Any(c => !char.IsLetter(c)))
             throw new BusinessRuleException("La moneda debe usar un código alfabético de 3 caracteres.");
@@ -576,9 +620,13 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private static string? Limpiar(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    private static DateTime NuevaRevision() => new(DateTime.UtcNow.Ticks / 10 * 10, DateTimeKind.Utc);
+    private static string Revision(EmpresaConfiguracion c) => c.FechaActualizacion.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     private static EmpresaConfiguracionDto ToDto(EmpresaConfiguracion c) => new()
     {
         Id = c.Id,
+        Revision = Revision(c),
         NombreComercial = c.NombreComercial,
         RazonSocial = c.RazonSocial,
         Eslogan = c.Eslogan,
@@ -590,6 +638,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         Facebook = c.Facebook,
         Instagram = c.Instagram,
         WhatsApp = c.WhatsApp,
+        TikTok = c.TikTok,
         LogoUrl = c.LogoUrl,
         NombreVisibleSistema = c.NombreVisibleSistema,
         DescripcionSistema = c.DescripcionSistema,

@@ -195,9 +195,26 @@ public class AppDbContext : DbContext
             throw new ForbiddenAccessException("Use la operación transaccional de galería de sucursal.");
     }
 
+    private void ValidarEscriturasRespaldo()
+    {
+        if(!CommercialRequestRequiresTenant)return;
+        foreach(var entry in ChangeTracker.Entries().Where(e=>(e.Entity is AgendaRespaldoEmpresa or TrabajoRespaldoEmpresa) && (e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)))
+        {
+            // HTTP empresarial sólo crea agenda/trabajo pendiente. El trabajador
+            // de respaldo independiente posee el ciclo de ejecución y vencimiento.
+            var owner=entry.Entity is AgendaRespaldoEmpresa agenda?agenda.EmpresaId:((TrabajoRespaldoEmpresa)entry.Entity).EmpresaId;
+            if(AuthorizedEmpresaId is not int id||owner!=id||
+               (entry.State!=EntityState.Added&&Convert.ToInt32(entry.Property("EmpresaId").OriginalValue)!=id)||
+               entry.State==EntityState.Deleted||
+               entry.Entity is TrabajoRespaldoEmpresa job&&(entry.State!=EntityState.Added||job.Estado!=EstadoRespaldoEmpresa.Pendiente))
+                throw new ForbiddenAccessException("Operación de respaldo fuera de su autoridad.");
+        }
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ExigirEscriturasGaleriaPorRepositorio();
+        ValidarEscriturasRespaldo();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
             (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -212,6 +229,7 @@ public class AppDbContext : DbContext
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ExigirEscriturasGaleriaPorRepositorio();
+        ValidarEscriturasRespaldo();
         await ContabilidadAlcanceEstandar.ValidateWritesAsync(this, cancellationToken);
         await ValidateCentroCostoWritesAsync(cancellationToken);
         await ValidateCreditoClienteWritesAsync(cancellationToken);
@@ -619,6 +637,8 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.Entity<AgendaRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
+        modelBuilder.Entity<TrabajoRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();
         cajaTesoreria.Property<int?>("EmpresaId");
         cajaTesoreria.HasIndex("EmpresaId").HasDatabaseName("IX_Cajas_Tesoreria_EmpresaId");

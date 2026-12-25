@@ -50,6 +50,7 @@ public sealed class AutomatizacionService : IAutomatizacionService
             MostrarRecordatoriosDashboard = reader.GetBoolean(6),
             VersionReglas = VersionReglas,
             FechaActualizacion = reader.IsDBNull(7) ? null : reader.GetDateTime(7),
+            Revision = reader.IsDBNull(7) ? null : reader.GetDateTime(7).ToString("yyyy-MM-dd HH:mm:ss.ffffff", System.Globalization.CultureInfo.InvariantCulture),
             ActualizadoPor = reader.IsDBNull(8) ? null : reader.GetString(8)
         };
     }
@@ -63,6 +64,8 @@ public sealed class AutomatizacionService : IAutomatizacionService
                 ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar, cancellationToken))
             throw new ForbiddenAccessException("Se requiere autorización explícita de plataforma.");
 
+        if (request.Seccion is not null && request.Seccion is not ("recordatorios" or "sugerencias" or "panel"))
+            throw new BusinessRuleException("Sección de automatización inválida.");
         ValidarConfiguracion(request);
         var connection = _db.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)
@@ -71,17 +74,19 @@ public sealed class AutomatizacionService : IAutomatizacionService
         await using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE AutomatizacionConfiguraciones
-            SET DiasBorradorVentaAlerta = @venta,
-                DiasBorradorCompraAlerta = @compra,
-                DiasCargaPendienteAlerta = @carga,
-                DiasMovimientoFinancieroPendienteAlerta = @finanzas,
-                LimiteSugerencias = @sugerencias,
-                LimiteAutocompletado = @autocomplete,
-                MostrarRecordatoriosDashboard = @mostrar,
+            SET DiasBorradorVentaAlerta = CASE WHEN @seccion IS NULL OR @seccion='recordatorios' THEN @venta ELSE DiasBorradorVentaAlerta END,
+                DiasBorradorCompraAlerta = CASE WHEN @seccion IS NULL OR @seccion='recordatorios' THEN @compra ELSE DiasBorradorCompraAlerta END,
+                DiasCargaPendienteAlerta = CASE WHEN @seccion IS NULL OR @seccion='recordatorios' THEN @carga ELSE DiasCargaPendienteAlerta END,
+                DiasMovimientoFinancieroPendienteAlerta = CASE WHEN @seccion IS NULL OR @seccion='recordatorios' THEN @finanzas ELSE DiasMovimientoFinancieroPendienteAlerta END,
+                LimiteSugerencias = CASE WHEN @seccion IS NULL OR @seccion='sugerencias' THEN @sugerencias ELSE LimiteSugerencias END,
+                LimiteAutocompletado = CASE WHEN @seccion IS NULL OR @seccion='sugerencias' THEN @autocomplete ELSE LimiteAutocompletado END,
+                MostrarRecordatoriosDashboard = CASE WHEN @seccion IS NULL OR @seccion='panel' THEN @mostrar ELSE MostrarRecordatoriosDashboard END,
                 FechaActualizacion = UTC_TIMESTAMP(6),
                 ActualizadoPor = @usuario
-            WHERE Id = 1;
+            WHERE Id = 1 AND (@seccion IS NULL OR DATE_FORMAT(FechaActualizacion,'%Y-%m-%d %H:%i:%s.%f') <=> @revision);
             """;
+        AgregarParametro(command, "@seccion", (object?)request.Seccion ?? DBNull.Value);
+        AgregarParametro(command, "@revision", (object?)request.Revision ?? DBNull.Value);
         AgregarParametro(command, "@venta", request.DiasBorradorVentaAlerta);
         AgregarParametro(command, "@compra", request.DiasBorradorCompraAlerta);
         AgregarParametro(command, "@carga", request.DiasCargaPendienteAlerta);
@@ -92,7 +97,7 @@ public sealed class AutomatizacionService : IAutomatizacionService
         AgregarParametro(command, "@usuario", _currentUser.NombreUsuario ?? "sistema");
         var affected = await command.ExecuteNonQueryAsync(cancellationToken);
         if (affected != 1)
-            throw new BusinessRuleException("No fue posible actualizar la configuración M12.");
+            throw new ConflictException("La configuración de automatización cambió en otra sesión. Recarga la versión vigente.");
         return await GetConfiguracionAsync(cancellationToken);
     }
 

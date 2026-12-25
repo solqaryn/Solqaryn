@@ -27,6 +27,7 @@ public interface ITiendaDireccionLectura
 {
     Task<DireccionTiendaResuelta?> BuscarPublicadaAsync(
         ModalidadDireccionTienda modalidad, string clave, DateTime ahoraUtc, CancellationToken ct);
+    Task<DireccionTiendaResuelta?> BuscarPrivadaAsync(ModalidadDireccionTienda modalidad,string clave,DateTime ahoraUtc,CancellationToken ct) => Task.FromResult<DireccionTiendaResuelta?>(null);
 }
 
 /// <summary>
@@ -35,8 +36,9 @@ public interface ITiendaDireccionLectura
 /// </summary>
 public sealed class TiendaDireccionResolver(ITiendaDireccionLectura lectura, TimeProvider reloj)
 {
-    public Task<DireccionTiendaResuelta?> ResolverAsync(
-        ModalidadDireccionTienda modalidad, string? clave, CancellationToken ct)
+    public Task<DireccionTiendaResuelta?> ResolverAsync(ModalidadDireccionTienda modalidad,string? clave,CancellationToken ct) => ResolverInternoAsync(modalidad,clave,false,ct);
+    public Task<DireccionTiendaResuelta?> ResolverPrivadaAsync(ModalidadDireccionTienda modalidad,string? clave,CancellationToken ct) => ResolverInternoAsync(modalidad,clave,true,ct);
+    private Task<DireccionTiendaResuelta?> ResolverInternoAsync(ModalidadDireccionTienda modalidad,string? clave,bool privada,CancellationToken ct)
     {
         if (string.IsNullOrEmpty(clave) || clave.Length > 253)
             return Task.FromResult<DireccionTiendaResuelta?>(null);
@@ -60,7 +62,7 @@ public sealed class TiendaDireccionResolver(ITiendaDireccionLectura lectura, Tim
         // La entrada ya debe venir canónica del borde. No aceptamos formas
         // ambiguas que el propio host/plataforma nunca debería generar.
         return normalizada is not null && string.Equals(normalizada, clave, StringComparison.Ordinal)
-            ? lectura.BuscarPublicadaAsync(modalidad, normalizada, reloj.GetUtcNow().UtcDateTime, ct)
+            ? (privada ? lectura.BuscarPrivadaAsync(modalidad,normalizada,reloj.GetUtcNow().UtcDateTime,ct) : lectura.BuscarPublicadaAsync(modalidad, normalizada, reloj.GetUtcNow().UtcDateTime, ct))
             : Task.FromResult<DireccionTiendaResuelta?>(null);
     }
 }

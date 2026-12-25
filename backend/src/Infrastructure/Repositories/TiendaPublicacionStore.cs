@@ -8,29 +8,43 @@ using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Repositories;
 
-public sealed class TiendaPublicacionStore(AppDbContext db, IAuditoriaService auditoria) : ITiendaPublicacionStore
+public sealed class TiendaPublicacionStore(AppDbContext db, IAuditoriaService auditoria, ICurrentUserService current, IUsuarioScopeService scope) : ITiendaPublicacionStore
 {
-    private void Validar(int empresa)
+    private async Task ValidarAsync(int empresa, bool mutar, CancellationToken ct)
     {
-        if (db.AuthorizedEmpresaId != empresa || empresa <= 0)
+        if (empresa <= 0 || !current.EstaAutenticado)
             throw new ForbiddenAccessException("No hay una empresa autorizada.");
+        if (current.EsSesionPlataforma && current.EmpresaEntradaId is null &&
+            current.RevisionPlataformaId is null && db.AuthorizedEmpresaId is null &&
+            await scope.TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma,
+                mutar ? AccionPermiso.Editar : AccionPermiso.Ver, ct))
+            return;
+        if (!mutar && !current.EsSesionPlataforma && db.AuthorizedEmpresaId == empresa) return;
+        throw new ForbiddenAccessException("Se requiere autorización de plataforma para administrar la publicación.");
     }
 
-    public Task<bool> EmpresaActivaAsync(int empresa, CancellationToken ct)
+    public Task AutorizarMutacionAsync(int empresaId,CancellationToken ct)=>ValidarAsync(empresaId,true,ct);
+    public async Task AuditarVinculacionAsync(int empresaId,string estado,CancellationToken ct)
     {
-        Validar(empresa);
-        return db.Set<Empresa>().AnyAsync(e => e.Id == empresa && e.Activa, ct);
+        await ValidarAsync(empresaId,true,ct);
+        await auditoria.RegistrarEstrictoAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,"Vinculación de dominio de empresa.",empresaId,entidad:nameof(TiendaPublicacion),valoresNuevos:new {Estado=estado});
     }
 
-    public Task<TiendaPublicacion?> LeerAsync(int empresa, CancellationToken ct)
+    public async Task<bool> EmpresaActivaAsync(int empresa, CancellationToken ct)
     {
-        Validar(empresa);
-        return db.Set<TiendaPublicacion>().AsNoTracking().SingleOrDefaultAsync(x => x.EmpresaId == empresa, ct);
+        await ValidarAsync(empresa, false, ct);
+        return await db.Set<Empresa>().AnyAsync(e => e.Id == empresa && e.Activa && !e.Eliminado, ct);
+    }
+
+    public async Task<TiendaPublicacion?> LeerAsync(int empresa, CancellationToken ct)
+    {
+        await ValidarAsync(empresa, false, ct);
+        return await db.Set<TiendaPublicacion>().AsNoTracking().SingleOrDefaultAsync(x => x.EmpresaId == empresa, ct);
     }
 
     public async Task GuardarAsync(TiendaPublicacion registro, string? versionAnterior, CancellationToken ct)
     {
-        Validar(registro.EmpresaId);
+        await ValidarAsync(registro.EmpresaId, true, ct);
         var antes = await LeerAsync(registro.EmpresaId, ct);
         if (antes?.Version != versionAnterior)
             throw new ConflictException("La publicación cambió. Recarga antes de guardar.");
@@ -47,7 +61,7 @@ public sealed class TiendaPublicacionStore(AppDbContext db, IAuditoriaService au
                 entry.Property(x => x.Version).OriginalValue = versionAnterior;
             }
             await db.SaveChangesAsync(ct);
-            await auditoria.RegistrarEstrictoAsync(ModuloSistema.Configuracion, AccionPermiso.Editar,
+            await auditoria.RegistrarEstrictoAsync(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar,
                 "Registro de tienda actualizado.", registro.EmpresaId, entidad: nameof(TiendaPublicacion),
                 valoresAnteriores: antes is null ? null : Auditoria(antes), valoresNuevos: Auditoria(registro));
             await tx.CommitAsync(ct);
@@ -63,6 +77,6 @@ public sealed class TiendaPublicacionStore(AppDbContext db, IAuditoriaService au
     }
 
     private static object Auditoria(TiendaPublicacion x) =>
-        new { x.EmpresaId, x.Slug, x.Publicada, x.SubdominioHabilitado, x.DominioPropio,
+        new { x.EmpresaId, x.Slug, x.Publicada, x.SlugAutorizado, x.SubdominioAutorizado, x.DominioPropioAutorizado, x.SlugHabilitado, x.SubdominioHabilitado, x.DominioPropioHabilitado, x.SlugPrivadoHabilitado, x.SubdominioPrivadoHabilitado, x.DominioPropioPrivadoHabilitado, x.DominioPropio,
             x.Principal, x.DominioVerificadoUtc, x.DominioValidoHastaUtc };
 }

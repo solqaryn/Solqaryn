@@ -6,6 +6,7 @@ using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Solqaryn.Infrastructure.Services;
 
@@ -45,15 +46,27 @@ public sealed class EntradasEmpresaPublica(TimeProvider reloj)
     }
 }
 
-public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt, EntradasEmpresaPublica entradas, TiendaDireccionResolver resolver)
+public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt, EntradasEmpresaPublica entradas, TiendaDireccionResolver resolver, IConfiguration? cfg=null)
 {
-    public static string Origen(ModalidadDireccionTienda modalidad, string direccion) => modalidad switch
+    public static string Origen(ModalidadDireccionTienda modalidad, string direccion, string raiz="solqarynqa.cloud") => modalidad switch
     {
-        ModalidadDireccionTienda.Slug => "https://solqarynqa.cloud",
-        ModalidadDireccionTienda.Subdominio => "https://" + direccion + ".solqarynqa.cloud",
+        ModalidadDireccionTienda.Slug => "https://" + raiz,
+        ModalidadDireccionTienda.Subdominio => "https://" + direccion + "." + raiz,
         ModalidadDireccionTienda.Dominio => "https://" + direccion,
         _ => throw new ArgumentOutOfRangeException(nameof(modalidad))
     };
+
+    private string RaizPublica()
+    {
+        if(cfg?["TiendaPublicacion:ProveedorHosting"]!="hostinger-vps")return "solqarynqa.cloud";
+        var raiz=cfg["TiendaPublicacion:VpsPublicHost"];
+        if(string.IsNullOrWhiteSpace(raiz)||raiz!=raiz.ToLowerInvariant()||
+            Uri.CheckHostName(raiz)!=UriHostNameType.Dns||!raiz.Contains('.')||
+            raiz=="solqaryn.com"||raiz.EndsWith(".solqaryn.com",StringComparison.Ordinal)||
+            raiz.EndsWith(".vercel.app",StringComparison.Ordinal)||raiz.EndsWith(".onrender.com",StringComparison.Ordinal))
+            throw new InvalidOperationException("Raíz pública del VPS QA no autorizada.");
+        return raiz;
+    }
 
     // Even an inactive membership is an identity collision, not a reason to
     // silently prefer a different customer identity for the same identifier.
@@ -65,10 +78,24 @@ public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt
 
     public async Task<string?> CrearEntradaAsync(Usuario usuario, int empresa, ModalidadDireccionTienda modalidad, string direccion, string clave, CancellationToken ct)
     {
+        if ((await resolver.ResolverPrivadaAsync(modalidad,direccion,ct))?.EmpresaId!=empresa) return null;
         if (!VerificarClave(clave, usuario.PasswordHash) || !usuario.Activo || usuario.Bloqueado || usuario.Eliminado) return null;
         var contexto = await UsuarioScopeService.ContextosTenantValidos(db, usuario.Id, empresa).SingleOrDefaultAsync(ct);
         if (contexto is null) return null;
-        return entradas.Emitir(usuario.Id, empresa, modalidad, direccion, Origen(modalidad, direccion), usuario.PasswordHash);
+        return entradas.Emitir(usuario.Id, empresa, modalidad, direccion, Origen(modalidad, direccion, RaizPublica()), usuario.PasswordHash);
+    }
+
+    private static readonly Lazy<string> HashSimuladoPrivado=new(()=>BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString(),workFactor:12));
+    public async Task<string?> IniciarPrivadaAsync(ModalidadDireccionTienda modalidad,string direccion,string identificador,string clave,CancellationToken ct)
+    {
+        var destino=await resolver.ResolverPrivadaAsync(modalidad,direccion,ct);
+        if(destino is null) return null;
+        var personal=await BuscarPersonalAsync(destino.EmpresaId,identificador,ct);
+        if(personal.Count!=1 || await db.TiendaCuentasCliente.AnyAsync(c=>c.EmpresaId==destino.EmpresaId&&c.CorreoNormalizado==identificador,ct))
+        {
+            VerificarClave(clave,HashSimuladoPrivado.Value);return null;
+        }
+        return await CrearEntradaAsync(personal[0],destino.EmpresaId,modalidad,direccion,clave,ct);
     }
 
     public bool Preparar(string? codigo, string? origen) => entradas.Leer(codigo, origen, false) is not null;
@@ -77,7 +104,7 @@ public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt
     {
         var ticket = entradas.Leer(codigo, origen, true);
         if (ticket is null) return null;
-        var direccion = await resolver.ResolverAsync(ticket.Modalidad, ticket.Direccion, ct);
+        var direccion = await resolver.ResolverPrivadaAsync(ticket.Modalidad, ticket.Direccion, ct);
         if (direccion?.EmpresaId != ticket.EmpresaId) return null;
         var nombre = await db.Usuarios.AsNoTracking().Where(u => u.Id == ticket.UsuarioId).Select(u => u.NombreUsuario.ToLower()).SingleOrDefaultAsync(ct);
         if (nombre is null || await db.TiendaCuentasCliente.AnyAsync(c => c.EmpresaId == ticket.EmpresaId && c.CorreoNormalizado == nombre, ct)) return null;

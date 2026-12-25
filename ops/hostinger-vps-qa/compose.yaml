@@ -1,0 +1,151 @@
+# QA migration candidate only. Do not run on the current VPS until separately authorized.
+name: solqaryn-vps-qa
+services:
+  proxy:
+    image: ${TRAEFIK_IMAGE:?Provide reviewed pinned Traefik image digest}
+    profiles: ["qa-vps"]
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --providers.file.directory=/dynamic
+      - --providers.file.watch=true
+      - --api.dashboard=false
+      - --certificatesresolvers.httpqa.acme.email=${ACME_EMAIL:?Provide authorized certificate contact}
+      - --certificatesresolvers.httpqa.acme.storage=/acme/acme.json
+      - --certificatesresolvers.httpqa.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.httpqa.acme.caserver=${ACME_CA_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
+      - --log.level=WARN
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ${VPS_RUNTIME_DIRECTORY:?Provide private runtime directory}/proxy:/dynamic:ro
+      - ${VPS_RUNTIME_DIRECTORY:?Provide private runtime directory}/acme:/acme
+    networks:
+      edge: {ipv4_address: 172.29.10.2}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 256m
+    cpus: 0.35
+  gateway:
+    profiles: ["qa-vps"]
+    build: {context: ../.., dockerfile: frontend/Dockerfile.vps-qa}
+    environment:
+      SOLQARYN_ENV: QA
+      SOLQARYN_HOSTING: hostinger-vps
+      VPS_PUBLIC_ORIGIN: https://${VPS_PUBLIC_HOST:?Provide QA public hostname}
+      VPS_ADMIN_ORIGIN: https://${VPS_ADMIN_HOST:?Provide QA administrative hostname}
+      VPS_API_UPSTREAM: http://api:8080
+      VPS_PROXY_IP: 172.29.10.2
+    volumes:
+      - ${VPS_RUNTIME_DIRECTORY:?Provide private runtime directory}/policy:/run/gateway-policy:ro
+    networks:
+      edge: {ipv4_address: 172.29.10.3}
+      private: {ipv4_address: 172.29.20.3}
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    tmpfs: ["/tmp"]
+    mem_limit: 512m
+    cpus: 0.65
+  api:
+    profiles: ["qa-vps"]
+    build: {context: ../.., dockerfile: backend/Dockerfile.vps-qa}
+    env_file: ${VPS_QA_API_ENV:?Provide private QA-only config}
+    environment: &common-api
+      ASPNETCORE_ENVIRONMENT: Staging
+      SOLQARYN_ENV: QA
+      Database__ApplyMigrationsOnStartup: "false"
+      TiendaPublicacion__ProveedorHosting: hostinger-vps
+      TiendaPublicacion__VpsPublicHost: ${VPS_PUBLIC_HOST:?}
+      TiendaPublicacion__VpsAdminHost: ${VPS_ADMIN_HOST:?}
+      TiendaPublicacion__VpsGatewayIp: 172.29.20.3
+      TiendaPublicacion__VpsIngressIps: ${VPS_INGRESS_IPS:?Provide authorized IPv4 and optional IPv6}
+      TiendaPublicacion__VpsReconciliadorActivo: "false"
+      RespaldoEmpresa__TrabajadorActivo: "false"
+      RespaldoEmpresa__Operativo: ${VPS_BACKUP_OPERATIVE:-false}
+      RespaldoEmpresa__Directorio: /var/lib/solqaryn-backups
+    depends_on:
+      mysql: {condition: service_healthy}
+    secrets:
+      - {source: api_db, target: connection_db}
+      - backup_key
+    volumes:
+      - ${VPS_RUNTIME_DIRECTORY:?}/backups:/var/lib/solqaryn-backups:ro
+      - ${VPS_RUNTIME_DIRECTORY:?}/mysql-ca:/run/mysql-ca:ro
+    networks: {private: {ipv4_address: 172.29.20.5}}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 2048m
+    cpus: 1.25
+  control:
+    profiles: ["qa-vps"]
+    build: {context: ../.., dockerfile: backend/Dockerfile.vps-qa}
+    env_file: ${VPS_QA_CONTROL_ENV:?Provide private QA control config}
+    environment:
+      <<: *common-api
+      TiendaPublicacion__VpsReconciliadorActivo: "true"
+      TiendaPublicacion__VpsPolicyDirectory: /run/gateway-policy
+      TiendaPublicacion__VpsProxyDirectory: /run/proxy-policy
+      RespaldoEmpresa__TrabajadorActivo: ${VPS_BACKUP_OPERATIVE:-false}
+      RespaldoEmpresa__HostLectura: mysql
+      RespaldoEmpresa__HostCuentaLectura: 172.29.20.10
+    depends_on:
+      mysql: {condition: service_healthy}
+    secrets:
+      - {source: control_db, target: connection_db}
+      - backup_reader_db
+      - backup_key
+    volumes:
+      - ${VPS_RUNTIME_DIRECTORY:?}/backups:/var/lib/solqaryn-backups:rw
+      - ${VPS_RUNTIME_DIRECTORY:?}/policy:/run/gateway-policy:rw
+      - ${VPS_RUNTIME_DIRECTORY:?}/proxy:/run/proxy-policy:rw
+      - ${VPS_RUNTIME_DIRECTORY:?}/mysql-ca:/run/mysql-ca:ro
+    networks: {private: {ipv4_address: 172.29.20.10}}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 1024m
+    cpus: 0.65
+  mysql:
+    profiles: ["qa-vps"]
+    image: ${MYSQL_IMAGE:?Provide pinned MySQL 8.4.13 image digest}
+    # Existing data must be restored into an isolated volume and verified before use.
+    # Never mount the current Hostinger data directory.
+    env_file: ${VPS_QA_MYSQL_ENV:?Provide separate QA database initialization config}
+    command:
+      - --require-secure-transport=ON
+      - --ssl-ca=/run/mysql-certs/ca.pem
+      - --ssl-cert=/run/mysql-certs/server-cert.pem
+      - --ssl-key=/run/mysql-certs/server-key.pem
+      - --innodb-buffer-pool-size=1536M
+    volumes:
+      - qa_mysql_data:/var/lib/mysql
+      - ${VPS_RUNTIME_DIRECTORY:?}/mysql-certs:/run/mysql-certs:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    networks: {private: {ipv4_address: 172.29.20.4}}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3072m
+    cpus: 1.25
+networks:
+  edge:
+    ipam: {config: [{subnet: 172.29.10.0/24}]}
+  private:
+    ipam: {config: [{subnet: 172.29.20.0/24}]}
+volumes:
+  qa_mysql_data: {}
+secrets:
+  api_db: {file: "${VPS_QA_API_DB_SECRET:?}"}
+  control_db: {file: "${VPS_QA_CONTROL_DB_SECRET:?}"}
+  backup_reader_db: {file: "${VPS_QA_READER_DB_SECRET:?}"}
+  backup_key: {file: "${VPS_QA_BACKUP_KEY_SECRET:?}"}

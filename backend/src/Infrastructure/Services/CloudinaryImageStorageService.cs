@@ -111,6 +111,8 @@ public class CloudinaryImageStorageService : IImageStorageService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
+        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(file);
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
@@ -122,6 +124,8 @@ public class CloudinaryImageStorageService : IImageStorageService
         IFormFile file,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(file);
         cancellationToken.ThrowIfCancellationRequested();
@@ -195,6 +199,8 @@ public class CloudinaryImageStorageService : IImageStorageService
         string publicId,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         ArgumentNullException.ThrowIfNull(tenant);
         if (string.IsNullOrWhiteSpace(publicId))
             throw new ArgumentException("El publicId es obligatorio.", nameof(publicId));
@@ -272,7 +278,8 @@ public class CloudinaryImageStorageService : IImageStorageService
         // La respuesta de Cloudinary se materializa antes de liberar HttpClient/HttpResponseMessage.
         // Devolver directamente response.Content.ReadAsStreamAsync() dejaba al controlador con
         // un stream cuya conexión podía cerrarse al salir de este método.
-        using var httpClient = new HttpClient();
+        using var handler=new HttpClientHandler { AllowAutoRedirect=false };
+        using var httpClient = new HttpClient(handler) { Timeout=TimeSpan.FromSeconds(30) };
         try
         {
             using var response = await httpClient.GetAsync(
@@ -282,10 +289,16 @@ public class CloudinaryImageStorageService : IImageStorageService
             if (!response.IsSuccessStatusCode) return null;
 
             var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            const long max=15L*1024*1024;
+            if(response.Content.Headers.ContentLength is long size&&size>max)return null;
             var memory = new MemoryStream();
-            await response.Content.CopyToAsync(memory, cancellationToken);
-            memory.Position = 0;
-            return (memory, contentType);
+            try{
+                await using var input=await response.Content.ReadAsStreamAsync(cancellationToken);
+                var buffer=new byte[64*1024];long count=0;
+                while(true){int n=await input.ReadAsync(buffer.AsMemory(),cancellationToken);if(n==0)break;count+=n;if(count>max){memory.Dispose();return null;}await memory.WriteAsync(buffer.AsMemory(0,n),cancellationToken);}
+                if(count==0){memory.Dispose();return null;}
+                memory.Position=0;return(memory,contentType);
+            }catch{memory.Dispose();throw;}
         }
         catch (OperationCanceledException)
         {

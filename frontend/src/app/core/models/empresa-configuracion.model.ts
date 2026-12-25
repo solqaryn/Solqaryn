@@ -1,5 +1,6 @@
 export interface EmpresaConfiguracion {
   id: number;
+  revision?: string;
   nombreComercial: string;
   razonSocial?: string;
   eslogan: string;
@@ -11,6 +12,7 @@ export interface EmpresaConfiguracion {
   facebook?: string;
   instagram?: string;
   whatsApp?: string;
+  tikTok?: string;
   logoUrl?: string;
   nombreVisibleSistema: string;
   descripcionSistema: string;
@@ -31,4 +33,4 @@ export interface EmpresaConfiguracion {
   textoReportes?: string;
 }
 
-export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'>;
+export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string };

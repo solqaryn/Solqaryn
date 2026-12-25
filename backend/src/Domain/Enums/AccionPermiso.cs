@@ -32,5 +32,8 @@ public enum AccionPermiso
     ExonerarEnvio = 26,
     Importar = 27,
     Cerrar = 28,
-    Reabrir = 29
+    Reabrir = 29,
+    VerRespaldos = 30,
+    GestionarRespaldos = 31,
+    DescargarRespaldo = 32
 }

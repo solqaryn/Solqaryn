@@ -1,5 +1,6 @@
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Domain.Security;
+using Solqaryn.Domain.Entities;
 using Microsoft.AspNetCore.Http;
 
 namespace Solqaryn.Application.Interfaces;
@@ -14,13 +15,25 @@ namespace Solqaryn.Application.Interfaces;
 /// </summary>
 public sealed record StorageTenantContext
 {
-    private StorageTenantContext(int empresaId, int usuarioId)
+    private StorageTenantContext(int empresaId, int usuarioId, bool respaldo=false)
     {
         EmpresaId = empresaId;
         UsuarioId = usuarioId;
+        SoloLecturaRespaldo = respaldo;
     }
 
     public int EmpresaId { get; }
+    public bool SoloLecturaRespaldo { get; }
+
+    internal static StorageTenantContext DesdeTrabajoRespaldo(TrabajoRespaldoEmpresa job,string lease,DateTime utc)
+    {
+        if(job.EmpresaId<=0||job.Estado!=EstadoRespaldoEmpresa.Procesando||job.Lease!=lease||job.LeaseHastaUtc is null||job.LeaseHastaUtc<=utc||utc.Kind!=DateTimeKind.Utc)throw new ForbiddenAccessException("Trabajo de respaldo no acreditado.");
+        return new StorageTenantContext(job.EmpresaId,0,true);
+    }
+    public void ExigirEscritura()
+    {
+        if(SoloLecturaRespaldo)throw new ForbiddenAccessException("El trabajador de respaldo no puede modificar archivos.");
+    }
 
     /// <summary>
     /// Actor autenticado que originó la operación. Es metadato de autorización/

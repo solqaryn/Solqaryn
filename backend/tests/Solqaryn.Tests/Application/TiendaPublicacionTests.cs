@@ -46,10 +46,10 @@ public sealed class TiendaPublicacionTests
         Assert.False(a.Publicada);
         Assert.Null(a.Version);
         await Assert.ThrowsAsync<BusinessRuleException>(() => s.GuardarAsync(2,
-            new("empresa-1", false, false, null, "slug", null), default));
+            new("empresa-1", false, false, null, "slug", null, true, false, true, false, false, true, false, false), default));
         await Assert.ThrowsAsync<BusinessRuleException>(() => s.GuardarAsync(1,
-            new("comercio-a", true, false, null, "subdominio", null), default));
-        var vigente = await s.GuardarAsync(1, new("comercio-a", true, true, null, "subdominio", null), default);
+            new("comercio-a", true, false, null, "subdominio", null, true, false, true, false, false, true, false, false), default));
+        var vigente = await s.GuardarAsync(1, new("comercio-a", true, true, null, "subdominio", null, true, false, true, true, false, true, true, false), default);
         Assert.True(vigente.Publicada);
         Assert.Equal("subdominio", vigente.Principal);
         Assert.False((await s.LeerAsync(2, default)).Publicada);
@@ -62,7 +62,7 @@ public sealed class TiendaPublicacionTests
         var proof = new Proof();
         var clock = new Clock();
         var s = new TiendaPublicacionService(new Store(), proof, clock);
-        var edit = new EditarPublicacionTienda("comercio-a", true, false, "tienda-uno.com", "slug", null);
+        var edit = new EditarPublicacionTienda("comercio-a", true, false, "tienda-uno.com", "slug", null, true, true, true, false, true, true, false, true);
         var pending = await s.GuardarAsync(1, edit, default);
         Assert.Equal("pendiente", pending.EstadoDominio);
         Assert.Equal("_solqaryn-verificacion.tienda-uno.com", pending.DesafioNombre);
@@ -86,6 +86,28 @@ public sealed class TiendaPublicacionTests
         Assert.Null(reemplazo.DominioVerificadoUtc);
     }
 
+    [Fact]
+    public async Task No_permite_habilitar_modalidad_no_contratada_ni_fallback_no_autorizado()
+    {
+        var s = new TiendaPublicacionService(new Store(), new Proof { Completo=true }, new Clock());
+        var edit = new EditarPublicacionTienda("comercio-a", false, false, "tienda-uno.com", "dominio", null,
+            false, true, false, false, true, false, false, true);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => s.GuardarAsync(1, edit with { SlugHabilitado=true }, default));
+        var pendiente=await s.GuardarAsync(1, edit, default);
+        Assert.Equal("ninguna",pendiente.Principal);
+        var verificado=await s.VerificarDominioAsync(1,pendiente.Version,default);
+        var activo=await s.GuardarAsync(1,edit with { Publicada=true,Version=verificado.Version },default);
+        Assert.Equal("dominio",activo.Principal);
+        var tenant=await s.LeerTenantAsync(1,default);
+        Assert.Equal("",tenant.Slug);
+        Assert.Null(tenant.DesafioNombre);Assert.Null(tenant.DesafioValor);Assert.Null(tenant.Version);
+        var deshabilitado=await s.GuardarAsync(1,edit with { DominioPropioHabilitado=false,Principal="ninguna",Version=activo.Version },default);
+        Assert.Equal("tienda-uno.com",deshabilitado.DominioPropio);
+        Assert.True(deshabilitado.DominioPropioAutorizado);Assert.False(deshabilitado.DominioPropioHabilitado);
+        Assert.Equal(activo.DesafioValor,deshabilitado.DesafioValor);
+        Assert.Equal("ninguna",deshabilitado.Principal);
+    }
+
     private sealed class Proof : ITiendaDominioVerifier
     {
         public bool Completo { get; set; }
@@ -101,6 +123,8 @@ public sealed class TiendaPublicacionTests
     private sealed class Store : ITiendaPublicacionStore
     {
         private readonly Dictionary<int, TiendaPublicacion> datos = [];
+        public Task AutorizarMutacionAsync(int empresa,CancellationToken ct)=>Task.CompletedTask;
+        public Task AuditarVinculacionAsync(int empresa,string estado,CancellationToken ct)=>Task.CompletedTask;
         public Task<bool> EmpresaActivaAsync(int empresa, CancellationToken ct) => Task.FromResult(empresa is 1 or 2);
         public Task<TiendaPublicacion?> LeerAsync(int empresa, CancellationToken ct) =>
             Task.FromResult(datos.TryGetValue(empresa, out var x) ? Copia(x) : null);
@@ -115,7 +139,9 @@ public sealed class TiendaPublicacionTests
         private static TiendaPublicacion Copia(TiendaPublicacion x) => new()
         {
             EmpresaId = x.EmpresaId, Slug = x.Slug, Publicada = x.Publicada, SubdominioHabilitado = x.SubdominioHabilitado,
-            DominioPropio = x.DominioPropio, DesafioDns = x.DesafioDns, DominioVerificadoUtc = x.DominioVerificadoUtc,
+            SlugAutorizado=x.SlugAutorizado, SubdominioAutorizado=x.SubdominioAutorizado, DominioPropioAutorizado=x.DominioPropioAutorizado, SlugHabilitado=x.SlugHabilitado, DominioPropioHabilitado=x.DominioPropioHabilitado,
+            SlugPrivadoHabilitado=x.SlugPrivadoHabilitado, SubdominioPrivadoHabilitado=x.SubdominioPrivadoHabilitado, DominioPropioPrivadoHabilitado=x.DominioPropioPrivadoHabilitado,
+            DominioPropio = x.DominioPropio, DominioProveedorVerificado=x.DominioProveedorVerificado, DominioProveedorPreparado=x.DominioProveedorPreparado, DominioDnsAcreditadoHastaUtc=x.DominioDnsAcreditadoHastaUtc, DesafioDns = x.DesafioDns, DominioVerificadoUtc = x.DominioVerificadoUtc,
             DominioValidoHastaUtc = x.DominioValidoHastaUtc, Principal = x.Principal, Version = x.Version
         };
     }

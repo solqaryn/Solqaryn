@@ -1,0 +1,17 @@
+FROM node:24.24.0-bookworm-slim AS build
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+COPY frontend/scripts/verify-toolchain.mjs scripts/verify-toolchain.mjs
+RUN test "$(node --version)" = "v24.24.0" && npm install -g npm@11.19.0 && npm ci --no-audit --no-fund
+COPY frontend/ .
+RUN npm run build:prod && npm exec -- ng build --configuration publicQa --stats-json && node public-qa/package-build.mjs
+FROM node:24.24.0-bookworm-slim
+WORKDIR /app/frontend
+ENV NODE_ENV=production
+COPY --from=build /src/frontend/dist/solqaryn-frontend/browser/ /srv/admin/
+COPY --from=build /src/frontend/dist/public-qa-deployment/public/ /srv/public/
+COPY --from=build /src/frontend/server/ ./server/
+COPY --from=build /src/frontend/api/entrada-empresa.js ./api/entrada-empresa.js
+USER node
+EXPOSE 8080
+ENTRYPOINT ["node","server/vps-gateway.js"]

@@ -11,11 +11,14 @@ public sealed class AutomatizacionConfiguracionDto
     public bool MostrarRecordatoriosDashboard { get; set; } = true;
     public string VersionReglas { get; set; } = "M12.1";
     public DateTime? FechaActualizacion { get; set; }
+    public string? Revision { get; set; }
     public string? ActualizadoPor { get; set; }
 }
 
 public sealed class ActualizarAutomatizacionConfiguracionRequest
 {
+    public string? Seccion { get; set; }
+    public string? Revision { get; set; }
     public int DiasBorradorVentaAlerta { get; set; }
     public int DiasBorradorCompraAlerta { get; set; }
     public int DiasCargaPendienteAlerta { get; set; }

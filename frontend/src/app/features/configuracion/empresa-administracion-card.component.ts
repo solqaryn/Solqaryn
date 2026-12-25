@@ -14,6 +14,7 @@ import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/sl
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { defaultIfEmpty, defer, finalize, take } from 'rxjs';
+import { clasificarResultadoError, mensajeConfirmado, RechazoOperacion } from '../../shared/alerts/resultado-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,6 +27,7 @@ interface EmpresaRaiz {
   id: number;
   nombre: string;
   activa: boolean;
+  razonSocial?:string|null; correoContacto?:string|null; rtn?:string|null; direccion?:string|null;
   fechaCreacion: string;
   fechaActualizacion: string;
 }
@@ -53,7 +55,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
       <div class="header-row">
         <div>
           <h2 id="empresa-admin-title">Empresas</h2>
-          <p class="hint">Administra las empresas raíz disponibles en el sistema.</p>
+          <p class="hint">Paso 1: registra la identidad mínima de la empresa. Después, asigna plan, administrador y modalidades de acceso desde Empresas y módulos.</p>
         </div>
         @if (puedeCrear()) {
           <button mat-icon-button color="primary" type="button" (click)="nueva()" [disabled]="!directorioVerificado() || ocupada() || loading()" aria-label="Nueva empresa" matTooltip="Nueva empresa" title="Nueva empresa"><mat-icon aria-hidden="true">add_business</mat-icon></button>
@@ -74,9 +76,9 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
       </div>
 
       @if (error()) {
-        <div class="state error" role="alert">
-          <mat-icon>error_outline</mat-icon>
-          <span>{{ error() }}</span>
+        <div class="state" role="status">
+          <mat-icon>sync_problem</mat-icon>
+          <span>Directorio pendiente de verificación.</span>
           <button mat-icon-button type="button" (click)="cargar()" [disabled]="ocupada()" aria-label="Reintentar" matTooltip="Reintentar" title="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else if (loading()) {
@@ -127,13 +129,21 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
         <h2 mat-dialog-title>{{ editingId() ? 'Editar empresa' : 'Nueva empresa' }}</h2>
         <mat-dialog-content class="app-dialog-layout__body">
           <mat-form-field appearance="outline">
-            <mat-label>Nombre</mat-label>
+            <mat-label>Nombre comercial</mat-label>
             <input matInput formControlName="nombre" maxlength="200" autocomplete="organization" />
             <mat-hint align="end">{{ form.controls.nombre.value?.length || 0 }}/200</mat-hint>
             @if (form.controls.nombre.hasError('required')) { <mat-error>El nombre es obligatorio.</mat-error> }
             @if (form.controls.nombre.hasError('whitespace')) { <mat-error>El nombre no puede contener solo espacios.</mat-error> }
           </mat-form-field>
-          @if(error()){<p class="state error" role="alert">{{error()}}</p>}
+          @if(!editingId()){
+            <p class="hint">Datos básicos de alta. La empresa puede completar y actualizar su propia identidad desde Configuración.</p>
+            <mat-form-field appearance="outline"><mat-label>Razón social (si aplica)</mat-label><input matInput formControlName="razonSocial" maxlength="250" autocomplete="organization"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Identificador fiscal (si aplica)</mat-label><input matInput formControlName="rtn" maxlength="50"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500" autocomplete="street-address"></textarea></mat-form-field>
+            <p class="hint">No solicites contraseña del proveedor de dominio, redes sociales, datos financieros ni credenciales empresariales aquí.</p>
+          }
+
         </mat-dialog-content>
         <mat-dialog-actions align="end">
           <button mat-icon-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()" aria-label="Cancelar" matTooltip="Cancelar" title="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
@@ -189,6 +199,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   private readonly grants = signal<CapacidadesConfiguracionPlataforma>({ ver: false, editar: false, crear: false, activar: false, desactivar: false, eliminar:false });
   private readonly grantSesion = signal<number | null>(null);
   private revision = 0;
+  private relecturaPendiente: number | null = null;
   private cargaRequestId = 0;
   private detalleRequestId = 0;
   private iniciado = false;
@@ -230,7 +241,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   readonly formVisible = signal(false);
   readonly operandoId = signal<number | null>(null);
   readonly ocupada = computed(() => this.confirmando() || this.saving() || this.operandoId() !== null);
-  readonly form = this.fb.group({ nombre: ['', [Validators.required, Validators.maxLength(200), this.noWhitespaceValidator]] });
+  readonly form = this.fb.group({ nombre: ['', [Validators.required, Validators.maxLength(200), this.noWhitespaceValidator]], razonSocial:['',Validators.maxLength(250)], rtn:['',Validators.maxLength(50)], correoContacto:['',[Validators.email,Validators.maxLength(254)]], direccion:['',Validators.maxLength(500)] });
 
   private readonly vigilarSesion = effect(() => {
     const sesion = this.auth.generacionSesion();
@@ -248,7 +259,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   }
 
   private invalidar(): void {
-    ++this.revision; ++this.cargaRequestId; ++this.detalleRequestId;
+    ++this.revision; ++this.cargaRequestId; ++this.detalleRequestId; this.relecturaPendiente=null;
     this.lecturaValida.set(false); this.filas.set([]); this.cerrarDetalle();
     this.loading.set(false); this.saving.set(false); this.operandoId.set(null);
     this.error.set(null); this.resetEditor();
@@ -270,6 +281,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
 
   cargar(): void {
     if (!this.puedeVer() || this.ocupada()) return;
+    this.relecturaPendiente=null;
     const revision = this.revision, requestId = ++this.cargaRequestId;
     ++this.detalleRequestId; this.detalleActual.set(null);
     this.lecturaValida.set(false); this.filas.set([]); this.resetEditor();
@@ -287,11 +299,11 @@ export class EmpresaAdministracionCardComponent implements OnInit {
         if (res?.success !== true || !Array.isArray(data) ||
             !data.every(item => this.valida(item) && this.coincideFiltro(item)) ||
             new Set(data.map(item => item.id)).size !== data.length) {
-          this.error.set(res?.message || 'No se pudo verificar el directorio empresarial.'); return;
+          this.error.set('directorio'); void this.alerts.notificar({titulo:'Consulta no confirmada',mensaje:mensajeConfirmado(res?.message,'No se pudo verificar el directorio empresarial.'),tipo:'error'}); return;
         }
         this.filas.set(data); this.lecturaValida.set(true);
       },
-      error: err => { if (vigente()) this.error.set(err.error?.message ?? 'No se pudieron cargar las empresas.'); }
+      error: err => { if (vigente()) { this.error.set('directorio'); void this.alerts.notificar({titulo:'Consulta no confirmada',mensaje:clasificarResultadoError(err).mensaje,tipo:'error'}); } }
     });
   }
 
@@ -311,12 +323,12 @@ export class EmpresaAdministracionCardComponent implements OnInit {
       next: res => {
         if (!vigente()) return;
         if (res?.success !== true || !this.valida(res.data) || res.data.id !== id) {
-          this.error.set(res?.message || 'No se pudo verificar el detalle de la empresa.'); return;
+          void this.alerts.notificar({titulo:'Consulta no confirmada',mensaje:mensajeConfirmado(res?.message,'No se pudo verificar el detalle de la empresa.'),tipo:'error'}); return;
         }
         this.detalleActual.set(res.data);
         if(this.detalleEmpresaModal&&!this.detalleRef){const ref=this.dialog.open(this.detalleEmpresaModal,modalInstitucional('m',{ariaLabel:'Detalle de empresa'}));this.detalleRef=ref;ref.afterClosed().pipe(take(1),takeUntilDestroyed(this.destroyRef)).subscribe(()=>{if(this.detalleRef===ref){this.detalleRef=undefined;this.detalleActual.set(null);}});}
       },
-      error: err => { if (vigente()) this.error.set(err.error?.message ?? 'No se pudo cargar el detalle de la empresa.'); }
+      error: err => { if (vigente()) void this.alerts.notificar({titulo:'Consulta no confirmada',mensaje:clasificarResultadoError(err).mensaje,tipo:'error'}); }
     });
   }
 
@@ -325,23 +337,24 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   private async confirmarEdicion(accion: AccionConfirmacion, detalle: string, permiso: () => boolean,
       ejecutar: () => Promise<void>, adicional: () => boolean = () => true): Promise<void> {
     const revision = this.revision, sesion = this.grantSesion(), id = this.editingId(), visible = this.formVisible();
-    const borrador = this.form.controls.nombre.value;
+    const borrador = JSON.stringify(this.form.getRawValue());
     const resultado = await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.vigente(revision) && sesion === this.grantSesion() ? sesion : null,
       permisoVigente: () => this.directorioVerificado() && permiso(),
       datosVigentes: () => !this.loading() && !this.saving() && this.operandoId() === null &&
-        id === this.editingId() && visible === this.formVisible() && borrador === this.form.controls.nombre.value && adicional(),
+        id === this.editingId() && visible === this.formVisible() && borrador === JSON.stringify(this.form.getRawValue()) && adicional(),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Administración de empresas de la plataforma', detalle)),
       aceptar: valor => valor === true,
       ejecutar
     });
     if (resultado.estado === 'error-confirmacion' && this.vigente(revision))
-      this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+      void this.alerts.notificar({titulo:'Confirmación no abierta',mensaje:'No se enviaron cambios.',tipo:'error'});
+    this.reanudarConsultaPendiente();
   }
 
   private nombreInicial = '';
-  hayCambios():boolean{return (this.form.controls.nombre.value?.trim()??'')!==this.nombreInicial;}
+  hayCambios():boolean{const v=this.form.getRawValue();return (v.nombre?.trim()??'')!==this.nombreInicial || (this.editingId()===null && [v.razonSocial,v.rtn,v.correoContacto,v.direccion].some(x=>!!x?.trim()));}
   async nueva(): Promise<void> {
     if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
     if(this.formVisible()){await this.cancelarEdicion();if(this.formVisible())return;}
@@ -371,9 +384,24 @@ export class EmpresaAdministracionCardComponent implements OnInit {
       () => this.editingId() === null ? this.puedeCrear() : this.puedeEditar(), async () => this.resetEditor());
   }
 
-  private recuperacion(message: string): void {
-    this.lecturaValida.set(false); this.filas.set([]); this.cerrarDetalle(); this.resetEditor();
-    this.error.set(message + ' Actualiza el directorio antes de volver a operar.');
+  private recuperacion(error: unknown): void {
+    const resultado = clasificarResultadoError(error);
+    if (resultado.rechazado) {
+      void this.alerts.notificar({titulo:'Operación no ejecutada',mensaje:resultado.mensaje,tipo:'error'});
+      return;
+    }
+    this.lecturaValida.set(false); this.cerrarDetalle(); this.resetEditor();
+    this.error.set('directorio');
+    const revision=this.revision;
+    void this.alerts.notificar({titulo:'Resultado no confirmado',mensaje:resultado.mensaje,tipo:'warning'}).catch(()=>undefined).then(()=>{
+      if(!this.vigente(revision))return;
+      this.relecturaPendiente=revision;this.reanudarConsultaPendiente();
+    });
+  }
+
+  private reanudarConsultaPendiente():void{
+    if(this.relecturaPendiente===null||!this.vigente(this.relecturaPendiente)||this.ocupada())return;
+    this.relecturaPendiente=null;this.cargar();
   }
 
   async guardar(): Promise<void> {
@@ -381,7 +409,8 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     const id = this.editingId();
     if (!this.directorioVerificado() || !this.formVisible() || this.ocupada() ||
         (id === null ? !this.puedeCrear() : !this.puedeEditar() || !this.empresas().some(item => item.id === id))) return;
-    const nombre = this.form.controls.nombre.value?.trim() ?? '';
+    const data=this.form.getRawValue();const nombre = data.nombre?.trim() ?? '';
+    const alta={nombre,...(data.razonSocial?.trim()?{razonSocial:data.razonSocial.trim()}:{}),...(data.rtn?.trim()?{rtn:data.rtn.trim()}:{}),...(data.correoContacto?.trim()?{correoContacto:data.correoContacto.trim()}:{}),...(data.direccion?.trim()?{direccion:data.direccion.trim()}:{})};
     if (!nombre || this.form.invalid) { this.form.controls.nombre.markAsTouched(); return; }
     const revision = this.revision;
     const permiso = () => id === null ? this.puedeCrear() : this.puedeEditar();
@@ -392,7 +421,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
       permiso, () => new Promise<void>(resolve => {
           this.saving.set(true); this.form.disable({ emitEvent: false }); this.error.set(null); this.cerrarDetalle();
           const request = () => id === null
-            ? this.http.post<ApiResponse<EmpresaRaiz>>(this.apiUrl, { nombre })
+            ? this.http.post<ApiResponse<EmpresaRaiz>>(this.apiUrl, alta)
             : this.http.put<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}`, { nombre });
           defer(request).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
             finalize(() => { if (autorizada()) { this.saving.set(false); this.form.enable({ emitEvent: false }); } resolve(); })
@@ -401,16 +430,17 @@ export class EmpresaAdministracionCardComponent implements OnInit {
               if (!autorizada()) return;
               if (res?.success !== true || !this.valida(res.data) || res.data.nombre !== nombre ||
                   (id !== null && res.data.id !== id) || (id === null && this.empresas().some(item => item.id === res.data.id))) {
-                this.recuperacion(res?.message || 'No se pudo acreditar el guardado.'); return;
+                this.recuperacion(res?.success===false ? new RechazoOperacion(res.message || 'No se pudo guardar.') : new Error('Resultado no confirmado')); return;
               }
               this.saving.set(false); this.resetEditor();
-              this.snackBar.open(id === null ? 'Empresa creada.' : 'Empresa actualizada.', 'Cerrar', { duration: 3500 });
+              this.filas.update(items => [...items.filter(item=>item.id!==res.data.id),res.data].filter(item=>this.coincideFiltro(item)));
+              void this.alerts.notificar({titulo:'Operación realizada',mensaje:id===null?'Empresa creada correctamente.':'Empresa actualizada correctamente.',tipo:'success'});
               guardado = true;
             },
-            error: err => { if (autorizada()) this.recuperacion(err.error?.message ?? 'No se pudo acreditar el guardado.'); }
+            error: err => { if (autorizada()) this.recuperacion(err); }
           });
       }), () => this.form.valid && (id === null || this.empresas().some(item => item.id === id)));
-    if (guardado && autorizada()) this.cargar();
+    if (guardado && autorizada()) this.error.set(null);
   }
 
   async eliminar(empresa:EmpresaRaiz):Promise<void>{
@@ -426,16 +456,17 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     }
     this.error.set(null);++this.detalleRequestId;
     this.http.delete<ApiResponse<boolean>>(`${this.apiUrl}/plataforma/${id}`).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef),
-      finalize(()=>{if(autorizada())this.operandoId.set(null);})
+      finalize(()=>{if(autorizada()){this.operandoId.set(null);this.reanudarConsultaPendiente();}})
     ).subscribe({
       next:res=>{
         if(!autorizada())return;
-        if(res?.success!==true||res.data!==true){this.recuperacion(res?.message||'No se pudo acreditar la eliminación.');return;}
+        if(res?.success!==true||res.data!==true){this.recuperacion(res?.success===false ? new RechazoOperacion(res.message || 'No se pudo eliminar.') : new Error('Resultado no confirmado'));return;}
         this.filas.update(items=>items.filter(item=>item.id!==id));
         if(this.detalleActual()?.id===id)this.cerrarDetalle();
         if(this.editingId()===id)this.resetEditor();
+        void this.alerts.notificar({titulo:'Eliminación confirmada',mensaje:'La empresa se archivó correctamente.',tipo:'success'});
       },
-      error:err=>{if(autorizada())this.recuperacion(err.error?.message??'No se pudo acreditar la eliminación.');}
+      error:err=>{if(autorizada())this.recuperacion(err);}
     });
   }
 
@@ -460,19 +491,20 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     this.error.set(null);++this.detalleRequestId;
     this.http.patch<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}/${accion}`, {}).pipe(
       defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
-      finalize(() => { if (autorizada()) this.operandoId.set(null); })
+      finalize(() => { if (autorizada()) {this.operandoId.set(null);this.reanudarConsultaPendiente();} })
     ).subscribe({
       next: res => {
         if (!autorizada()) return;
         if (res?.success !== true || !this.valida(res.data) || res.data.id !== id || res.data.activa !== activa) {
-          this.recuperacion(res?.message || 'No se pudo acreditar el cambio de estado.'); return;
+          this.recuperacion(res?.success===false ? new RechazoOperacion(res.message || 'No se pudo cambiar el estado.') : new Error('Resultado no confirmado')); return;
         }
         const data = res.data;
         this.filas.update(items => items.map(item => item.id === id ? data : item).filter(item => this.coincideFiltro(item)));
         this.detalleActual.update(value => value?.id === id ? data : value);
         if (this.editingId() === id) this.resetEditor();
+        void this.alerts.notificar({titulo:'Estado actualizado',mensaje:activa?'Empresa activada correctamente.':'Empresa desactivada correctamente.',tipo:'success'});
       },
-      error: err => { if (autorizada()) this.recuperacion(err.error?.message ?? `No se pudo ${accion} la empresa.`); }
+      error: err => { if (autorizada()) this.recuperacion(err); }
     });
   }
 

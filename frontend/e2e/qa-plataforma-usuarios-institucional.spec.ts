@@ -106,6 +106,9 @@ test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y 
   await modal.getByRole('button',{name:'Guardar usuario'}).click();
   await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios'}).click();
   await expect(modal).toHaveCount(0);await expect(tabla.getByRole('cell',{name:'Usuario QA editado',exact:true})).toBeVisible();expect(writes).toBe(1);
+  await expect(page.locator('app-alert-dialog')).toContainText('Operación confirmada');
+  await verificarAccionIconica(page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}),'Aceptar');
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
   await page.getByRole('button',{name:'Nuevo usuario'}).click();
   await expect(page.locator('app-alert-dialog')).toHaveCount(0);
   const nuevo=page.getByRole('dialog',{name:'Nuevo usuario de plataforma'});
@@ -124,6 +127,11 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   const api='http://localhost:5005',ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
   const caps=['RevisionPlataforma:Ver','RevisionPlataforma:Crear','RolesPlataforma:Ver','RolesPlataforma:Crear','RolesPlataforma:Administrar','ConfiguracionPlataforma:Ver','ConfiguracionPlataforma:Crear','ConfiguracionPlataforma:Editar','AuditoriaPlataforma:Ver'];
   const rol={id:9,nombre:'Rol QA',activo:true,esSistema:false,esAdministrador:false,cantidadUsuarios:1,cantidadPermisos:2};
+  let publicacion={slug:'empresa-qa',publicada:false,slugAutorizado:true,subdominioAutorizado:true,dominioPropioAutorizado:true,
+    slugHabilitado:true,subdominioHabilitado:false,dominioPropioHabilitado:false,slugPrivadoHabilitado:true,subdominioPrivadoHabilitado:false,dominioPropioPrivadoHabilitado:false,
+    dominioPropio:'qa-empresa.example',estadoDominio:'pendiente',principal:'slug',principalConfigurada:'slug',
+    desafioNombre:'_solqaryn-verificacion',desafioValor:'valor-qa-sintetico',dominioVerificadoUtc:null,dominioValidoHastaUtc:null,version:'v1'};
+  let escriturasPublicacion=0;
   await page.addInitScript(()=>{
     localStorage.setItem('solqaryn_token','fixture.'+btoa(JSON.stringify({id:1,sesionPlataforma:'true'}))+'.fixture');
     localStorage.setItem('solqaryn_user','admin');
@@ -139,8 +147,17 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
       '/empresas/plataforma':[{id:9,nombre:'Empresa QA',activa:true,fechaCreacion:'2026-01-01T00:00:00Z',fechaActualizacion:'2026-01-01T00:00:00Z'}],
       '/saas/plataforma/planes':[{id:9,codigo:'QA',nombre:'Plan QA',activo:true,modulos:['USUARIOS','ROLES','PERMISOS']}],
       '/saas/plataforma/catalogo-modulos':['USUARIOS','ROLES','PERMISOS'],'/saas/plataforma/empresas/9/plan':{empresaId:9,planId:9,planNombre:'Plan QA',planActivo:true,suscripcionId:17},'/auditoria/plataforma':[],
-      '/empresa-configuracion/publica':{nombreVisibleSistema:'SOLQARYN QA'}
+      '/empresa-configuracion/publica':{nombreVisibleSistema:'SOLQARYN QA'},
+      '/saas/plataforma/empresas/9/publicacion':publicacion
     };
+    if(path==='/saas/plataforma/empresas/9/publicacion'&&route.request().method()==='PUT'){
+      escriturasPublicacion++;const cuerpo=route.request().postDataJSON();
+      expect(cuerpo.version).toBe('v1');expect(cuerpo.principal).toBe('subdominio');
+      expect(cuerpo.slugHabilitado).toBe(true);expect(cuerpo.slugPrivadoHabilitado).toBe(true);
+      expect(cuerpo.subdominioHabilitado).toBe(true);expect(cuerpo.dominioPropioHabilitado).toBe(false);
+      publicacion={...publicacion,...cuerpo,principalConfigurada:cuerpo.principal,version:'v2'};
+      return route.fulfill({json:ok(publicacion)});
+    }
     return route.fulfill({json:ok(data[path]??[])});
   });
   await page.goto('/plataforma');
@@ -172,8 +189,8 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await expect(planes.getByRole('region',{name:'Empresas para asignación de módulos'}).getByRole('cell',{name:'Empresa QA',exact:true})).toBeVisible();
   await verificarTablaAdaptable(planes.getByRole('region',{name:'Tabla de planes de módulos'}));
   await verificarTablaAdaptable(planes.getByRole('region',{name:'Empresas para asignación de módulos'}));
-  await expect(planes.getByRole('switch',{name:'Activo: Empresa QA'})).toBeChecked();
-  await expect(planes.getByRole('switch',{name:'Activo: Empresa QA'})).toBeDisabled();
+  await expect(planes.getByRole('switch',{name:'Desactivar Empresa QA'})).toBeChecked();
+  await expect(planes.getByRole('switch',{name:'Desactivar Empresa QA'})).toBeDisabled();
   await expect(planes.getByRole('switch',{name:'Activo: Plan QA'})).toBeChecked();
   await expect(planes.getByRole('switch',{name:'Activo: Plan QA'})).toBeDisabled();
   await verificarAccionIconica(planes.getByRole('button',{name:'Nuevo plan',exact:true}),'Nuevo plan');
@@ -186,6 +203,26 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await expect(asignacion.getByRole('button',{name:'Asignar plan'})).toBeDisabled();
   await asignacion.getByRole('button',{name:'Cancelar',exact:true}).click();
   await expect(asignacion).toHaveCount(0);await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  await verificarAccionIconica(planes.getByRole('button',{name:'Modalidad de publicación de Empresa QA'}),'Modalidad de publicación de Empresa QA');
+  await planes.getByRole('button',{name:'Modalidad de publicación de Empresa QA'}).click();
+  const publicacionModal=page.getByRole('dialog',{name:'Modalidad de publicación de Empresa QA'});
+  await expect(publicacionModal).toBeVisible();
+  await expect(publicacionModal.getByRole('switch',{name:'Slug contratado'})).toBeChecked();
+  await expect(publicacionModal.getByRole('switch',{name:'Subdominio contratado'})).toBeChecked();
+  await expect(publicacionModal.getByRole('switch',{name:'Dominio propio contratado'})).toBeChecked();
+  await expect(publicacionModal).toContainText('valor-qa-sintetico');
+  await expect(publicacionModal.getByRole('button',{name:'Guardar modalidades'})).toBeDisabled();
+  await publicacionModal.getByRole('switch',{name:'Subdominio público'}).click();
+  await publicacionModal.getByRole('combobox',{name:'Dirección principal'}).click();
+  await page.getByRole('option',{name:'Subdominio',exact:true}).click();
+  await publicacionModal.getByRole('button',{name:'Guardar modalidades'}).click();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Guardar cambios'}).click();
+  await expect(page.locator('app-alert-dialog')).toContainText('Operación confirmada');
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
+  await expect(publicacionModal.getByRole('button',{name:'Guardar modalidades'})).toBeDisabled();
+  expect(escriturasPublicacion).toBe(1);
+  await publicacionModal.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await expect(publicacionModal).toHaveCount(0);
 });
 
 

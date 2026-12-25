@@ -1,5 +1,5 @@
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, TemplateRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,9 +7,9 @@ import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { HttpErrorResponse } from '@angular/common/http';
+import { clasificarResultadoError, RechazoOperacion } from '../../shared/alerts/resultado-institucional';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatDialog, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
-import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { EmpresaConfiguracionService, CapacidadesConfiguracionPlataforma } from '../../services/empresa-configuracion.service';
 import { TemaVisualService } from '../../services/tema-visual.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
@@ -25,13 +25,16 @@ import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacio
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { AutomatizacionConfiguracionCardComponent } from './automatizacion-configuracion-card.component';
 import { EmailEmpresarialCardComponent } from './email-empresarial-card.component';
-import { EmpresaAdministracionCardComponent } from './empresa-administracion-card.component';
 import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion-tenant-card.component';
 import { TiendaPublicacionCardComponent } from './tienda-publicacion-card.component';
 import { EmpresaConfiguracionPlantillasTenantCardComponent } from './empresa-configuracion-plantillas-tenant-card.component';
 import { SecuenciaDocumentoCardComponent } from './secuencia-documento-card.component';
 import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component';
+import { RespaldoEmpresaCardComponent } from './respaldo-empresa-card.component';
 import { WhatsappBusinessCardComponent } from './whatsapp-business-card.component';
+
+const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
+type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 
 @Component({
   selector: 'app-configuracion',
@@ -44,16 +47,15 @@ import { WhatsappBusinessCardComponent } from './whatsapp-business-card.componen
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatDialogModule,
     AutomatizacionConfiguracionCardComponent,
     EmailEmpresarialCardComponent,
-    EmpresaAdministracionCardComponent,
     EmpresaConfiguracionTenantCardComponent,
     TiendaPublicacionCardComponent,
     EmpresaConfiguracionPlantillasTenantCardComponent,
     SecuenciaDocumentoCardComponent,
     SuscripcionSaaSCardComponent,
-    WhatsappBusinessCardComponent
+    WhatsappBusinessCardComponent,
+    RespaldoEmpresaCardComponent
 ],
   templateUrl: './configuracion.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -63,20 +65,12 @@ export class ConfiguracionComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly tenantContext = inject(TenantContextService);
   private readonly muestraTema = viewChild<ElementRef<HTMLElement>>('muestraTema');
-  private readonly empresasConfiguracionModal = viewChild<TemplateRef<unknown>>('empresasConfiguracionModal');
-  private readonly dialog = inject(MatDialog);
-  private empresasRef?:MatDialogRef<unknown>;
-  abrirEmpresas():void{
-    const template=this.empresasConfiguracionModal();
-    if(!template||this.empresasRef||!this.esSesionPlataforma()||!this.capacidadesPlataforma().ver||this.confirmando()||this.loading())return;
-    const ref=this.dialog.open(template,modalInstitucional('xl',{ariaLabel:'Gestionar empresas'}));this.empresasRef=ref;
-    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(()=>{if(this.empresasRef===ref)this.empresasRef=undefined;});
-  }
-  cerrarEmpresas():void{this.empresasRef?.close(false);}
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly confirmando = signal(false);
   readonly requiereRecarga = signal(false);
+  readonly recargando = signal(false);
+  private tarjetaRecuperacion?: SeccionPlataforma | 'logo' | 'tema';
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private sesionCargada: number | null = null;
@@ -99,10 +93,11 @@ export class ConfiguracionComponent implements OnInit {
     telefono: [''],
     correo: ['', Validators.email],
     direccion: [''],
-    sitioWeb: [''],
+    sitioWeb: ['', Validators.maxLength(250)],
     facebook: [''],
     instagram: [''],
     whatsApp: [''],
+    tikTok: ['', Validators.maxLength(500)],
     nombreVisibleSistema: ['', Validators.required],
     descripcionSistema: [''],
     mensajeLogin: [''],
@@ -122,7 +117,29 @@ export class ConfiguracionComponent implements OnInit {
     textoReportes: ['']
   });
 
+  private baseFormulario?: ReturnType<ConfiguracionComponent['form']['getRawValue']>;
+  private revision?: string;
   readonly campos = CAMPOS_TEMA;
+  seccionModificada(seccion: SeccionPlataforma): boolean {
+    return !!this.baseFormulario && SECCIONES_PLATAFORMA[seccion].some(k => this.form.controls[k].value !== this.baseFormulario![k]);
+  }
+  seccionValida(seccion: SeccionPlataforma): boolean {
+    return SECCIONES_PLATAFORMA[seccion].every(k => this.form.controls[k].valid);
+  }
+  async cancelarSeccion(seccion: SeccionPlataforma): Promise<void> {
+    if (!this.permisoPlataforma() || !this.seccionModificada(seccion) || !this.baseFormulario || this.confirmando()) return;
+    const base = this.baseFormulario, sesion = this.sesionCargada;
+    const borrador = JSON.stringify(this.form.getRawValue());
+    await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.sesionVigente(sesion) ? sesion : null,
+      permisoVigente: () => this.permisoPlataforma(),
+      datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar', 'Descartar cambios de esta tarjeta', 'Las demás tarjetas conservarán sus cambios.')),
+      aceptar: valor => valor === true,
+      ejecutar: async () => this.form.patchValue(Object.fromEntries(SECCIONES_PLATAFORMA[seccion].map(k => [k,base[k]])))
+    });
+  }
   readonly loadingTema = signal(true);
   readonly guardandoTema = signal(false);
   readonly restaurandoTema = signal(false);
@@ -141,17 +158,21 @@ export class ConfiguracionComponent implements OnInit {
     effect(() => {
       const sesion = this.auth.generacionSesion();
       const autenticada = this.auth.isAuthenticated();
+      const plataforma = this.esSesionPlataforma();
       untracked(() => {
-        if (this.sesionCargada === null || autenticada && sesion === this.sesionCargada) return;
+        if (this.sesionCargada === null || autenticada && plataforma && sesion === this.sesionCargada) return;
         this.sesionCargada = null;
         this.datosCargados = false;
+        this.baseFormulario = undefined;
+        this.revision = undefined;
+        this.tarjetaRecuperacion=undefined;
+        this.requiereRecarga.set(false);this.recargando.set(false);
         this.temaCargado = false;
         this.puedeEditar.set(false);
         this.capacidadesPlataforma.set({ ver: false, editar: false, crear: false, activar: false, desactivar: false });
         this.form.reset();
         this.form.disable();
         this.limpiarLogoSeleccionado();
-        this.empresasRef?.close(false);
         this.logoUrl.set(undefined);
         this.tema = this.temaVacio();
         this.temaOriginal = this.temaVacio();
@@ -170,7 +191,9 @@ export class ConfiguracionComponent implements OnInit {
 
   ngOnInit(): void {
     this.form.disable();
-    this.destroyRef.onDestroy(() => {this.limpiarLogoSeleccionado();this.empresasRef?.close(false);});
+    this.destroyRef.onDestroy(() => {this.limpiarLogoSeleccionado();});
+    // Un contexto empresarial jamás solicita siquiera capacidades ni datos de configuración global.
+    if (!this.esSesionPlataforma()) { this.loading.set(false); this.loadingTema.set(false); return; }
     const sesion = this.auth.generacionSesion();
     this.empresaService.capacidadesPlataforma().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
@@ -194,7 +217,7 @@ export class ConfiguracionComponent implements OnInit {
   }
 
   private sesionVigente(sesion: number | null): boolean {
-    return sesion !== null && !this.destroyRef.destroyed && this.auth.isAuthenticated() &&
+    return sesion !== null && !this.destroyRef.destroyed && this.auth.isAuthenticated() && this.esSesionPlataforma() &&
       sesion === this.auth.generacionSesion();
   }
 
@@ -233,9 +256,12 @@ export class ConfiguracionComponent implements OnInit {
     this.logoSeleccionado = undefined;
   }
 
-  private cargarEmpresa(config: EmpresaConfiguracion): void {
+  private cargarEmpresa(config: EmpresaConfiguracion, preservar?: SeccionPlataforma | 'logo'): void {
+    const anterior = this.form.getRawValue();
+    const base = this.baseFormulario;
+    this.revision = config.revision;
     this.logoUrl.set(config.logoUrl);
-    this.limpiarLogoSeleccionado();
+    if (!preservar || preservar === 'logo') this.limpiarLogoSeleccionado();
     this.form.patchValue({
       nombreComercial: config.nombreComercial,
       razonSocial: config.razonSocial ?? '',
@@ -248,6 +274,7 @@ export class ConfiguracionComponent implements OnInit {
       facebook: config.facebook ?? '',
       instagram: config.instagram ?? '',
       whatsApp: config.whatsApp ?? '',
+      tikTok: config.tikTok ?? '',
       nombreVisibleSistema: config.nombreVisibleSistema,
       descripcionSistema: config.descripcionSistema ?? '',
       mensajeLogin: config.mensajeLogin ?? '',
@@ -266,6 +293,12 @@ export class ConfiguracionComponent implements OnInit {
       textoFactura: config.textoFactura ?? '',
       textoReportes: config.textoReportes ?? ''
     });
+    this.baseFormulario = this.form.getRawValue();
+    if (preservar && base) {
+      const claves = (Object.keys(anterior) as (keyof typeof anterior)[]).filter(k =>
+        (preservar === 'logo' || !(SECCIONES_PLATAFORMA[preservar] as readonly string[]).includes(k)) && anterior[k] !== base[k]);
+      this.form.patchValue(Object.fromEntries(claves.map(k => [k, anterior[k]])));
+    }
   }
 
   private permisoPlataforma(): boolean {
@@ -276,8 +309,9 @@ export class ConfiguracionComponent implements OnInit {
   private async confirmarCambio<T>(accion: AccionConfirmacion, detalle: string,
     datosVigentes: () => boolean, ocupado: WritableSignal<boolean>,
     peticion: () => Observable<ApiResponse<T>>, aplicar: (data: T) => void,
-    error: WritableSignal<string | null>): Promise<void> {
+    error: WritableSignal<string | null>, tarjeta: SeccionPlataforma | 'logo' | 'tema'): Promise<void> {
     const sesion = this.sesionCargada;
+    let aviso: {titulo:string;mensaje:string;tipo:'error'|'warning'}|undefined;
     const resultado = await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.sesionVigente(sesion) ? sesion : null,
@@ -291,32 +325,73 @@ export class ConfiguracionComponent implements OnInit {
         try {
           const res = await firstValueFrom(defer(peticion).pipe(takeUntilDestroyed(this.destroyRef), defaultIfEmpty(null)));
           if (!this.permisoPlataforma()) return;
+          if (res?.success === false) throw new RechazoOperacion(res.message || 'La operación no pudo ejecutarse.');
           if (!res || res.success !== true || !res.data || !datosVigentes()) throw new Error('Resultado no confirmado');
           aplicar(res.data);
-        } catch {
+        } catch (fallo) {
           if (this.permisoPlataforma()) {
-            this.requiereRecarga.set(true);
-            this.form.disable();
-            error.set('No se pudo confirmar el resultado. Recarga la configuración antes de volver a intentar.');
+            const clasificacion=clasificarResultadoError(fallo);
+            const revisar=!clasificacion.rechazado || fallo instanceof HttpErrorResponse && [401,403,409].includes(fallo.status);
+            if(revisar){this.tarjetaRecuperacion=tarjeta;this.requiereRecarga.set(true);this.form.disable();}
+            error.set(null);
+            aviso={titulo:clasificacion.rechazado?'Operación no ejecutada':'Resultado no confirmado',mensaje:revisar?`${clasificacion.mensaje} Se consultará la configuración vigente.`:clasificacion.mensaje,tipo:clasificacion.rechazado?'error':'warning'};
           }
         } finally { ocupado.set(false); }
       }
     });
     if (resultado.estado === 'error-confirmacion' && this.permisoPlataforma())
-      error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+      void this.alerts.notificar({titulo:'No se enviaron cambios',mensaje:'No se pudo abrir la confirmación.',tipo:'error'});
+    if(aviso&&this.sesionVigente(sesion)){
+      await this.alerts.notificar(aviso).catch(()=>undefined);
+      if(this.requiereRecarga()&&this.sesionVigente(sesion))await this.recargarVerificado();
+    }
   }
 
-  guardar(): Promise<void> | void {
-    if (!this.permisoPlataforma() || !this.datosCargados || this.form.invalid) return;
-    const v = this.form.getRawValue();
-    const borrador = JSON.stringify(v);
-    return this.confirmarCambio('guardar', 'Se guardará la configuración global de la plataforma.',
-      () => this.datosCargados && this.form.valid && borrador === JSON.stringify(this.form.getRawValue()),
+  async recargarVerificado():Promise<void>{
+    const sesion=this.sesionCargada,tarjeta=this.tarjetaRecuperacion;
+    if(!tarjeta||!this.sesionVigente(sesion)||this.recargando()||this.confirmando()||!this.requiereRecarga())return;
+    this.recargando.set(true);
+    try{
+      const caps=await firstValueFrom(this.empresaService.capacidadesPlataforma().pipe(takeUntilDestroyed(this.destroyRef),defaultIfEmpty(null)));
+      if(!this.sesionVigente(sesion))return;
+      if(caps?.success===true&&caps.data&&!caps.data.ver){
+        this.capacidadesPlataforma.set(caps.data);this.puedeEditar.set(false);this.datosCargados=false;this.temaCargado=false;
+        this.baseFormulario=undefined;this.revision=undefined;this.tarjetaRecuperacion=undefined;this.form.reset();this.form.disable();
+        this.limpiarLogoSeleccionado();this.logoUrl.set(undefined);this.requiereRecarga.set(false);return;
+      }
+      if(caps?.success!==true||!caps.data?.ver)throw new Error('Autoridad no confirmada');
+      this.capacidadesPlataforma.set(caps.data);this.puedeEditar.set(caps.data.editar===true);
+      if(tarjeta==='tema'){
+        const res=await firstValueFrom(this.temaVisualService.get().pipe(takeUntilDestroyed(this.destroyRef),defaultIfEmpty(null)));
+        if(!this.sesionVigente(sesion))return;
+        if(res?.success!==true||!res.data)throw new Error('Tema no confirmado');
+        this.tema={...res.data};this.temaOriginal={...res.data};this.refrescarTemaEfectivo();
+      }else{
+        const res=await firstValueFrom(this.empresaService.get().pipe(takeUntilDestroyed(this.destroyRef),defaultIfEmpty(null)));
+        if(!this.sesionVigente(sesion))return;
+        if(res?.success!==true||!res.data?.revision)throw new Error('Configuración no confirmada');
+        this.cargarEmpresa(res.data,tarjeta);this.identidadService.refrescarDespuesDeGuardar(res.data);
+      }
+      this.tarjetaRecuperacion=undefined;this.requiereRecarga.set(false);if(this.puedeEditar())this.form.enable();
+    }catch{
+      if(this.sesionVigente(sesion))void this.alerts.notificar({titulo:'Consulta pendiente',mensaje:'No se pudo verificar la configuración. Usa Recargar configuración para volver a consultar, sin repetir escrituras.',tipo:'warning'});
+    }finally{if(this.sesionVigente(sesion))this.recargando.set(false);}
+  }
+
+  guardar(seccion?: SeccionPlataforma): Promise<void> | void {
+    if (!seccion || !this.permisoPlataforma() || !this.datosCargados || !this.seccionValida(seccion) || !this.seccionModificada(seccion) || !this.baseFormulario || !this.revision) return;
+    const actual = this.form.getRawValue();
+    const v = {...this.baseFormulario, ...Object.fromEntries(SECCIONES_PLATAFORMA[seccion].map(k=>[k,actual[k]]))};
+    const revision = this.revision;
+    const borrador = JSON.stringify(actual);
+    return this.confirmarCambio('guardar', 'Solo se guardarán los cambios de esta tarjeta.',
+      () => this.datosCargados && this.seccionValida(seccion) && revision === this.revision && borrador === JSON.stringify(this.form.getRawValue()),
       this.saving, () => this.empresaService.update({
+      seccion, revision,
       nombreComercial: v.nombreComercial!, razonSocial: v.razonSocial || undefined, eslogan: v.eslogan || '',
       rtn: v.rtn || undefined, telefono: v.telefono || undefined, correo: v.correo || undefined,
       direccion: v.direccion || undefined, sitioWeb: v.sitioWeb || undefined, facebook: v.facebook || undefined,
-      instagram: v.instagram || undefined, whatsApp: v.whatsApp || undefined, nombreVisibleSistema: v.nombreVisibleSistema!,
+      instagram: v.instagram || undefined, whatsApp: v.whatsApp || undefined, tikTok: v.tikTok || undefined, nombreVisibleSistema: v.nombreVisibleSistema!,
       descripcionSistema: v.descripcionSistema || '', mensajeLogin: v.mensajeLogin || '', copyright: v.copyright!,
       mostrarCopyright: !!v.mostrarCopyright, usarAnioAutomaticoCopyright: !!v.usarAnioAutomaticoCopyright,
       encabezadoActivo: !!v.encabezadoActivo, encabezadoTexto: v.encabezadoTexto || undefined,
@@ -325,10 +400,9 @@ export class ConfiguracionComponent implements OnInit {
       informacionFiscal: v.informacionFiscal || undefined, textoLegal: v.textoLegal || undefined,
       textoFactura: v.textoFactura || undefined, textoReportes: v.textoReportes || undefined
     }), data => {
-        this.cargarEmpresa(data); this.identidadService.refrescarDespuesDeGuardar(data);
-        this.successMessage.set('Configuración guardada correctamente.');
-        this.snackBar.open('Configuración de plataforma actualizada.', 'Cerrar', { duration: 4000 });
-      }, this.errorMessage);
+        this.cargarEmpresa(data,seccion); this.identidadService.refrescarDespuesDeGuardar(data);
+        void this.alerts.notificar({titulo:'Configuración guardada',mensaje:'Se guardó únicamente esta tarjeta.',tipo:'success'});
+      }, this.errorMessage,seccion);
   }
 
   seleccionarLogo(event: Event): void {
@@ -337,8 +411,8 @@ export class ConfiguracionComponent implements OnInit {
     const file = input.files?.[0];
     if (!file) return;
     const permitidos = ['image/png', 'image/jpeg', 'image/webp'];
-    if (!permitidos.includes(file.type)) { this.errorMessage.set('El logo debe ser PNG, JPG o WEBP.'); input.value = ''; return; }
-    if (file.size === 0 || file.size > 5 * 1024 * 1024) { this.errorMessage.set('El logo debe contener una imagen de hasta 5 MB.'); input.value = ''; return; }
+    if (!permitidos.includes(file.type)) { void this.alerts.notificar({titulo:'Archivo no válido',mensaje:'El logo debe ser PNG, JPG o WEBP.',tipo:'error'}); input.value = ''; return; }
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) { void this.alerts.notificar({titulo:'Archivo no válido',mensaje:'El logo debe contener una imagen de hasta 5 MB.',tipo:'error'}); input.value = ''; return; }
     this.limpiarLogoSeleccionado(); this.logoSeleccionado = file; this.logoPreview.set(URL.createObjectURL(file)); this.errorMessage.set(null);
   }
 
@@ -347,24 +421,24 @@ export class ConfiguracionComponent implements OnInit {
     const logo = this.logoUrl();
     const borrador = JSON.stringify(this.form.getRawValue());
     if (!this.datosCargados || !file) return;
-    return this.confirmarCambio('guardar', 'Se cargará el logo seleccionado de la plataforma y se recargarán sus datos. Guarda antes los demás cambios.',
+    return this.confirmarCambio('guardar', 'Se cargará el logo seleccionado de la plataforma sin afectar cambios pendientes de las demás tarjetas.',
       () => this.datosCargados && this.logoSeleccionado === file && this.logoUrl() === logo &&
         borrador === JSON.stringify(this.form.getRawValue()), this.uploadingLogo,
       () => this.empresaService.updateLogo(file), data => {
-        this.cargarEmpresa(data); this.identidadService.refrescarDespuesDeGuardar(data);
-        this.snackBar.open('Logo actualizado correctamente.', 'Cerrar', { duration: 4000 });
-      }, this.errorMessage);
+        this.cargarEmpresa(data,'logo'); this.identidadService.refrescarDespuesDeGuardar(data);
+        void this.alerts.notificar({titulo:'Logo actualizado',mensaje:'El logo se guardó correctamente.',tipo:'success'});
+      }, this.errorMessage,'logo');
   }
 
   restaurarLogo(): Promise<void> {
     const logo = this.logoUrl();
     const borrador = JSON.stringify(this.form.getRawValue());
-    return this.confirmarCambio('restaurar', 'Se quitará el logo actual de la plataforma y se recargarán sus datos. Guarda antes los demás cambios.',
+    return this.confirmarCambio('restaurar', 'Se quitará el logo actual sin descartar cambios de las demás tarjetas.',
       () => this.datosCargados && logo === this.logoUrl() && borrador === JSON.stringify(this.form.getRawValue()), this.uploadingLogo,
       () => this.empresaService.restaurarLogo(), data => {
-        this.cargarEmpresa(data); this.identidadService.refrescarDespuesDeGuardar(data);
-        this.snackBar.open('Logo restaurado correctamente.', 'Cerrar', { duration: 4000 });
-      }, this.errorMessage);
+        this.cargarEmpresa(data,'logo'); this.identidadService.refrescarDespuesDeGuardar(data);
+        void this.alerts.notificar({titulo:'Logo restaurado',mensaje:'El logo se restauró correctamente.',tipo:'success'});
+      }, this.errorMessage,'logo');
   }
 
   previsualizar(): void {
@@ -384,8 +458,8 @@ export class ConfiguracionComponent implements OnInit {
       () => this.temaCargado && borrador === JSON.stringify(this.tema), this.guardandoTema,
       () => this.temaVisualService.update(tema), data => {
         this.tema = { ...data }; this.temaOriginal = { ...data }; this.refrescarTemaEfectivo();
-        this.snackBar.open('Colores predeterminados de la plataforma actualizados.', 'Cerrar', { duration: 4000 });
-      }, this.errorTema);
+        void this.alerts.notificar({titulo:'Colores actualizados',mensaje:'Se guardaron los colores de plataforma.',tipo:'success'});
+      }, this.errorTema,'tema');
   }
 
   async cancelarTema(): Promise<void> {
@@ -408,7 +482,7 @@ export class ConfiguracionComponent implements OnInit {
       () => this.temaCargado && borrador === JSON.stringify(this.tema), this.restaurandoTema,
       () => this.temaVisualService.restaurar(), data => {
         this.tema = { ...data }; this.temaOriginal = { ...data }; this.refrescarTemaEfectivo();
-        this.snackBar.open('Tema visual restaurado a los valores predeterminados.', 'Cerrar', { duration: 4000 });
-      }, this.errorTema);
+        void this.alerts.notificar({titulo:'Colores restaurados',mensaje:'Se restauraron los colores predeterminados de la plataforma.',tipo:'success'});
+      }, this.errorTema,'tema');
   }
 }

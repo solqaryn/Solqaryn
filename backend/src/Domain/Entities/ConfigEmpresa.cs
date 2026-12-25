@@ -54,6 +54,11 @@ public sealed class ConfigEmpresa : AuditableEntity
     /// Token monotónico de concurrencia de aplicación.
     /// </summary>
     public string? IdentidadVisualJson { get; set; }
+    public string? Facebook { get; set; }
+    public string? Instagram { get; set; }
+    public string? WhatsApp { get; set; }
+    public string? SitioWeb { get; set; }
+    public string? TikTok { get; set; }
     public long Version { get; set; } = 1;
 
     public ICollection<PlantillaCorreoEmpresa> PlantillasCorreo { get; private set; } = new List<PlantillaCorreoEmpresa>();

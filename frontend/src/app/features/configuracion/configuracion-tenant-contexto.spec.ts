@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { ThemeApplierService } from '../../services/theme-applier.service';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -36,13 +37,13 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     restaurarTenantLogo: vi.fn(), upsertTenantPlantilla: vi.fn(), desactivarTenantPlantilla: vi.fn()
   };
   const snack = { open: vi.fn() };
-  const alerts = { confirmar: vi.fn() };
+  const alerts = { confirmar: vi.fn(), notificar: vi.fn() };
 
   beforeEach(() => {
     vi.resetAllMocks();
     contextoVerificado.set(ctx(1));
     grants.set(['Ver', 'Editar']);
-    alerts.confirmar.mockResolvedValue(true);
+    alerts.confirmar.mockResolvedValue(true); alerts.notificar.mockResolvedValue(undefined);
     api.getTenant.mockImplementation((id: number) => of(ok(id)));
     api.updateTenant.mockReturnValue(of(ok(1, 4)));
     api.upsertTenantPlantilla.mockReturnValue(of(ok(1, 4)));
@@ -53,6 +54,7 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
       { provide: PermisosRuntimeService, useValue: { puede: (_: string, accion: string) => grants().includes(accion) } },
       { provide: EmpresaConfiguracionService, useValue: api },
       { provide: MatSnackBar, useValue: snack },
+      { provide: ThemeApplierService, useValue: { aplicarTemaGuardado: vi.fn() } },
       { provide: AppAlertService, useValue: alerts }
     ] });
   });
@@ -72,16 +74,17 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     expect(c.contextoCargado()).toBe(true);
     expect(c.form.controls.nombre.value).toBe('Empresa 1');
     c.form.controls.nombre.setValue('Edición');
-    await c.guardar();
+    await c.guardar('datos');
     expect(api.updateTenant).toHaveBeenCalledWith(1, expect.objectContaining({ nombre: 'Edición', version: 3 }));
-    expect(snack.open).toHaveBeenCalledTimes(1);
+    expect(alerts.notificar).toHaveBeenCalledTimes(1);
   });
 
   it('bloquea una segunda escritura mientras está pendiente la primera', async () => {
     const pending = new Subject<ApiResponse<ConfigEmpresaTenant>>();
     api.updateTenant.mockReturnValueOnce(pending);
     const c = config();
-    const escritura = c.guardar(); c.guardar(); c.eliminarLogo();
+    c.form.controls.nombre.setValue('Cambio real');
+    const escritura = c.guardar('datos'); c.guardar('datos'); c.eliminarLogo();
     expect(api.updateTenant).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(api.updateTenant).toHaveBeenCalledTimes(1);
@@ -96,7 +99,7 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     alerts.confirmar.mockResolvedValue(false);
     const logo = c.logoUrl();
     const event = { target: { files: [new File(['imagen'], 'logo.png', { type: 'image/png' })], value: 'logo.png' } } as unknown as Event;
-    for (const accion of [() => c.guardar(), () => c.subirLogo(event), () => c.eliminarLogo()]) {
+    for (const accion of [() => c.guardar('datos'), () => c.subirLogo(event), () => c.eliminarLogo()]) {
       await accion();
     }
     expect(alerts.confirmar).toHaveBeenCalledTimes(3);
@@ -133,7 +136,8 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     ]) {
       let aceptar!: (value: boolean) => void;
       alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => aceptar = resolve));
-      const guardar = c.guardar();
+      c.form.controls.nombre.setValue('Cambio real');
+      const guardar = c.guardar('datos');
       cambiar();
       aceptar(true);
       await guardar;
@@ -148,7 +152,7 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     const c = config();
     expect(c.contextoCargado()).toBe(false);
     expect(c.error()).toBe('Rechazado');
-    c.guardar(); expect(api.updateTenant).not.toHaveBeenCalled();
+    c.guardar('datos'); expect(api.updateTenant).not.toHaveBeenCalled();
   });
 
   it('no habilita una lectura sin respuesta y permite recuperar', () => {
@@ -167,7 +171,8 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
     contextoVerificado.set({ ...ctx(1), usuarioId: 8 });
     TestBed.tick();
     old.next(ok(1, 99)); old.complete();
-    await c.guardar();
+    c.form.controls.nombre.setValue('Cambio real');
+    await c.guardar('datos');
     expect(api.getTenant).toHaveBeenCalledTimes(2);
     expect(api.updateTenant).toHaveBeenCalledWith(1, expect.objectContaining({ version: 3 }));
   });
@@ -175,22 +180,42 @@ describe('QA lote 30: identidad de configuración y plantillas', () => {
   it('no anuncia éxito por una mutación que devuelve otra empresa y exige recarga', async () => {
     api.updateTenant.mockReturnValueOnce(of(ok(2, 4)));
     const c = config();
-    await c.guardar(); await c.guardar(); await c.eliminarLogo();
+    api.getTenant.mockReturnValueOnce(EMPTY);
+    c.form.controls.nombre.setValue('Cambio real');c.form.controls.tikTok.setValue('https://www.tiktok.com/@pendiente');
+    await c.guardar('datos'); await c.guardar('datos'); await c.eliminarLogo();
     expect(c.conflict()).toBe(true);
-    expect(c.form.controls.nombre.value).toBe('Empresa 1');
-    expect(snack.open).not.toHaveBeenCalled();
+    expect(c.form.controls.nombre.value).toBe('Cambio real');
+    expect(alerts.notificar).toHaveBeenCalledWith(expect.objectContaining({tipo:'warning'}));
     expect(api.updateTenant).toHaveBeenCalledTimes(1);
     expect(api.restaurarTenantLogo).not.toHaveBeenCalled();
+    api.getTenant.mockReturnValueOnce(of(ok(1,5)));await c.recargarConflicto();
+    expect(c.conflict()).toBe(false);expect(c.form.controls.nombre.value).toBe('Empresa 1');
+    expect(c.form.controls.tikTok.value).toBe('https://www.tiktok.com/@pendiente');
+    expect(api.updateTenant).toHaveBeenCalledTimes(1);
   });
 
   it('bloquea escritura al revocar permisos sin depender de la vista', () => {
     const c = config();
     grants.set(['Ver']);
-    c.guardar(); c.eliminarLogo();
+    c.guardar('datos'); c.eliminarLogo();
     expect(api.updateTenant).not.toHaveBeenCalled();
     expect(api.restaurarTenantLogo).not.toHaveBeenCalled();
     TestBed.tick();
     expect(c.form.disabled).toBe(true);
+  });
+
+  it('preserva redes pendientes al guardar datos y descarta solo la tarjeta elegida',async()=>{
+    const c=config();
+    c.form.controls.nombre.setValue('Empresa modificada');
+    c.form.controls.tikTok.setValue('https://www.tiktok.com/@empresa');
+    api.updateTenant.mockReturnValueOnce(of({...ok(1,4),data:{...data(1,4),nombre:'Empresa modificada'}}));
+    await c.guardar('datos');
+    expect(api.updateTenant).toHaveBeenCalledWith(1,expect.objectContaining({seccion:'datos',nombre:'Empresa modificada',version:3}));
+    expect(c.form.controls.tikTok.value).toBe('https://www.tiktok.com/@empresa');
+    expect(c.seccionModificada('redes')).toBe(true);
+    await c.cancelarSeccion('redes');
+    expect(c.form.controls.tikTok.value).toBe('');
+    expect(api.updateTenant).toHaveBeenCalledTimes(1);
   });
 
   it('vacía plantillas y borradores anteriores ante cambio de empresa y error HTTP', async () => {

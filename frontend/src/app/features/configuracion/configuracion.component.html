@@ -4,7 +4,8 @@
 @if (loading()) {
   <div class="loading"><mat-spinner></mat-spinner></div>
 } @else {
-  @if (capacidadesPlataforma().ver) {
+  @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
+  @if (requiereRecarga()) { <button mat-icon-button type="button" (click)="recargarVerificado()" [disabled]="recargando() || confirmando()" aria-label="Recargar configuración" title="Recargar configuración" matTooltip="Consultar configuración vigente"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
   <h2>Identidad global de la plataforma</h2>
   @if (!puedeEditar()) {
     <p class="hint readonly-hint">
@@ -12,7 +13,7 @@
     </p>
   }
 
-  <form [formGroup]="form" (ngSubmit)="guardar()" class="form-card identity-settings-grid">
+  <form [formGroup]="form" (ngSubmit)="$event.preventDefault()" class="form-card identity-settings-grid">
     <section class="card settings-section">
       <h2><mat-icon aria-hidden="true">badge</mat-icon> Información general</h2><p class="section-description">Nombre, descripción e identidad institucional de la plataforma.</p>
       <div class="fields-grid">
@@ -22,10 +23,7 @@
         <mat-form-field appearance="outline"><mat-label>Nombre visible del sistema</mat-label><input matInput formControlName="nombreVisibleSistema"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Descripción del sistema</mat-label><textarea matInput formControlName="descripcionSistema" rows="2"></textarea></mat-form-field>
       </div>
-    </section>
-
-    <section class="card settings-section">
-      <h2><mat-icon aria-hidden="true">image</mat-icon> Logo e identidad visual</h2><p class="section-description">Logo exclusivo de SOLQARYN, independiente de las empresas.</p>
+      <h3 class="logo-subtitle"><mat-icon aria-hidden="true">image</mat-icon> Logo de SOLQARYN</h3><p class="section-description">Logo exclusivo de SOLQARYN, independiente de las empresas.</p>
       <div class="logo-row">
         @if (logoPreview() || logoUrl()) { <img [src]="logoPreview() || logoUrl()" class="logo-preview" alt="Logo de la plataforma"> }
         @else { <div class="logo-preview placeholder"><mat-icon>store</mat-icon></div> }
@@ -41,6 +39,7 @@
           }
         </div>
       </div>
+      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('general')" [disabled]="!seccionModificada('general') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de general" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('general')" [disabled]="!seccionValida('general') || !seccionModificada('general') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar general" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
     <section class="card settings-section">
@@ -48,18 +47,21 @@
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="telefono"></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>WhatsApp</mat-label><input matInput formControlName="whatsApp"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput formControlName="correo">@if (form.get('correo')?.hasError('email')) { <mat-error>Correo no válido.</mat-error> }</mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Sitio web</mat-label><input matInput formControlName="sitioWeb"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2"></textarea></mat-form-field>
       </div>
+      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('contacto')" [disabled]="!seccionModificada('contacto') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de contacto" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('contacto')" [disabled]="!seccionValida('contacto') || !seccionModificada('contacto') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar contacto" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
     <section class="card settings-section">
       <h2><mat-icon aria-hidden="true">public</mat-icon> Redes sociales</h2><p class="section-description">Perfiles oficiales de la plataforma.</p>
       <div class="fields-grid">
-        <mat-form-field appearance="outline" class="full-width"><mat-label>Facebook</mat-label><input matInput formControlName="facebook"></mat-form-field>
-        <mat-form-field appearance="outline" class="full-width"><mat-label>Instagram</mat-label><input matInput formControlName="instagram"></mat-form-field>
+        <mat-form-field appearance="outline" class="full-width"><mat-label>Facebook</mat-label><input matInput type="url" maxlength="250" placeholder="https://www.facebook.com/…" formControlName="facebook"></mat-form-field>
+        <mat-form-field appearance="outline" class="full-width"><mat-label>Instagram</mat-label><input matInput type="url" maxlength="250" placeholder="https://www.instagram.com/…" formControlName="instagram"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>WhatsApp</mat-label><input matInput type="tel" maxlength="25" placeholder="+código de país y número" formControlName="whatsApp"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>TikTok</mat-label><input matInput type="url" formControlName="tikTok" maxlength="500" placeholder="https://www.tiktok.com/@…"></mat-form-field>
       </div>
+      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
     <section class="card settings-section">
@@ -73,6 +75,7 @@
         <mat-form-field appearance="outline" class="full-width"><mat-label>Texto del pie de página</mat-label><textarea matInput formControlName="piePaginaTexto" rows="2"></textarea></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Copyright</mat-label><textarea matInput formControlName="copyright" rows="2"></textarea></mat-form-field>
       </div>
+      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('textos')" [disabled]="!seccionModificada('textos') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de textos" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('textos')" [disabled]="!seccionValida('textos') || !seccionModificada('textos') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar textos" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
     <section class="card settings-section">
@@ -87,20 +90,11 @@
         <mat-form-field appearance="outline" class="full-width"><mat-label>Texto para facturas</mat-label><textarea matInput formControlName="textoFactura" rows="2"></textarea></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Texto para reportes</mat-label><textarea matInput formControlName="textoReportes" rows="2"></textarea></mat-form-field>
       </div>
+      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('facturacion')" [disabled]="!seccionModificada('facturacion') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de facturacion" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('facturacion')" [disabled]="!seccionValida('facturacion') || !seccionModificada('facturacion') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar facturacion" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
-    <div class="card settings-footer">
-      <p class="hint">Guardar datos de identidad actualiza información general, contacto, redes, textos y formatos. El logo, los colores y los recordatorios se guardan por separado.</p>
-      @if (successMessage()) { <p class="success" role="status">{{ successMessage() }}</p> }
-      @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
-      @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || requiereRecarga()" [attr.aria-label]="saving() ? 'Guardando...' : 'Guardar configuración'" [title]="saving() ? 'Guardando...' : 'Guardar configuración'" [matTooltip]="saving() ? 'Guardando...' : 'Guardar configuración'"><mat-icon>save</mat-icon></button></div> }
-    </div>
   </form>
 
-  <section class="card settings-entry">
-    <div><h2><mat-icon aria-hidden="true">business</mat-icon> Empresas registradas</h2><p>Consulta y administra las empresas desde el gestor institucional, sin mezclar sus datos con los ajustes globales.</p></div>
-    <button mat-icon-button color="primary" type="button" (click)="abrirEmpresas()" [disabled]="confirmando()||loading()" aria-label="Gestionar empresas" title="Gestionar empresas" matTooltip="Gestionar empresas"><mat-icon aria-hidden="true">business</mat-icon></button>
-  </section>
   }
   @if (!esSesionPlataforma()) {
   <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
@@ -109,13 +103,14 @@
   <app-whatsapp-business-card></app-whatsapp-business-card>
   <app-email-empresarial-card></app-email-empresarial-card>
   <app-suscripcion-saas-card></app-suscripcion-saas-card>
+  <app-respaldo-empresa-card></app-respaldo-empresa-card>
   <app-secuencia-documento-card></app-secuencia-documento-card>
   }
-  @if (capacidadesPlataforma().ver) {
+  @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
     <app-automatizacion-configuracion-card [edicionAutorizada]="capacidadesPlataforma().editar"></app-automatizacion-configuracion-card>
   }
 
-  @if (capacidadesPlataforma().ver) {
+  @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
   <div class="card tema-card">
     <h2 class="section-title">Colores predeterminados de la plataforma</h2>
     <p class="subtitle">Se usan en el acceso al sistema y donde la empresa no haya definido sus propios colores.</p>
@@ -138,7 +133,7 @@
           </div>
         }
       </div>
-      @if (errorTema()) { <p class="error">{{ errorTema() }}</p> }
+
       <div class="form-actions">
         <button mat-icon-button color="primary" [disabled]="guardandoTema() || confirmando() || requiereRecarga()" (click)="guardarTema()" aria-label="Guardar colores" title="Guardar colores" matTooltip="Guardar colores">@if (guardandoTema()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
         <button mat-icon-button [disabled]="confirmando() || requiereRecarga()" (click)="cancelarTema()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
@@ -148,5 +143,3 @@
   </div>
   }
 }
-
-<ng-template #empresasConfiguracionModal><div class="app-dialog-layout"><h2 mat-dialog-title>Gestionar empresas</h2><mat-dialog-content class="app-dialog-layout__body"><app-empresa-administracion-card [capacidades]="capacidadesPlataforma()"></app-empresa-administracion-card></mat-dialog-content><mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cerrarEmpresas()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions></div></ng-template>

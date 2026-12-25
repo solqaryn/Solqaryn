@@ -90,7 +90,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         if (config is not null && config.EmpresaId != empresaId)
             return null;
 
-        var identidad = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson);
+        var identidad = IdentidadVisualEmpresaCodec.LeerConfig(config);
         // La identidad y el contexto empresarial ya se comprobaron. Las dos lecturas
         // comerciales se mantienen secuenciales (DbContext no admite concurrencia).
         // Si una falla, la otra conserva su resultado y la UI ofrece reintentar sólo esa sección.
@@ -107,7 +107,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
                 Moneda = config?.Moneda ?? "HNL",
                 WhatsApp = identidad?.WhatsApp,
                 Facebook = identidad?.Facebook,
-                Instagram = identidad?.Instagram
+                Instagram = identidad?.Instagram,
+                TikTok = identidad?.TikTok,
+                SitioWeb = identidad?.SitioWeb
             },
             Tema = identidad?.Tema ?? new TemaVisualDto(),
             Categorias = categorias.Take(6).ToList(),
@@ -162,6 +164,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             WhatsApp = identidadTenant?.WhatsApp,
             Facebook = identidadTenant?.Facebook,
             Instagram = identidadTenant?.Instagram,
+            TikTok = identidadTenant?.TikTok,
+            SitioWeb = identidadTenant?.SitioWeb,
             LogoUrl = configuracion.LogoUrl,
             Moneda = configuracion.Moneda,
             EncabezadoActivo = configuracion.EncabezadoActivo,
@@ -182,7 +186,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             return null;
 
         var config = await _configuracionesTenant.GetTenantAsync(empresaId, cancellationToken);
-        return config?.EmpresaId == empresaId ? IdentidadVisualEmpresaCodec.Leer(config.IdentidadVisualJson) : null;
+        return config?.EmpresaId == empresaId ? IdentidadVisualEmpresaCodec.LeerConfig(config) : null;
     }
 
     private async Task<List<CategoriaCatalogoPublicoDto>> ObtenerCategoriasCoreAsync(

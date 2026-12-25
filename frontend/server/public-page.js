@@ -1,6 +1,7 @@
 'use strict';
 const {classifyJourney}=require('./public-journey');
-const {ROOT,resolvePublicIdentity}=require('./public-directory');
+const {resolvePublicIdentity}=require('./public-directory');
+const {QA}=require('./hosting-publication-binding');
 const PUBLIC=new Set(['inicio','productos','ofertas','categorias','categoria','producto']);
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function pageMetadata(html,{title,canonical}){
@@ -10,10 +11,11 @@ function pageMetadata(html,{title,canonical}){
 }
 async function dispatchPage(req,html,options={}){
  const path=req.query?.ruta;
+ const binding=options.binding||QA,ROOT=new URL(binding.publicOrigin).hostname;
  if(req.method!=='GET'&&req.method!=='HEAD')return {status:405};
  if(typeof path!=='string')return {status:404};
  if(req.headers?.host===ROOT&&path==='/')return {status:200,html:pageMetadata(html,{title:'Directorio de empresas | SOLQARYN',canonical:`https://${ROOT}/`})};
- const route=classifyJourney({host:req.headers?.host,pathname:path},{customHosts:options.customHosts||[]});
+ const route=classifyJourney({host:req.headers?.host,pathname:path},{customHosts:options.customHosts||[],root:ROOT});
  if(!route||route.legacy)return {status:404,html};
  const r=await resolvePublicIdentity(route,options);if(r.status!==200)return {status:r.status,html};
  const suffix=route.page==='inicio'?'':route.canonical.slice(route.basePath.length);

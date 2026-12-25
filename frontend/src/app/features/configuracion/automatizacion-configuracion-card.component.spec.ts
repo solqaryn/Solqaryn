@@ -16,13 +16,13 @@ describe('QA lote 30: automatización global y autorización de plataforma', () 
   };
   const api = { getConfiguracion: vi.fn(), updateConfiguracion: vi.fn() };
   const snack = { open: vi.fn() };
-  const alerts={confirmar:vi.fn()};
+  const alerts={confirmar:vi.fn(),notificar:vi.fn()};
   const sesion=signal(0);
   const ok = { success: true, data, message: '', errors: [] };
 
   beforeEach(() => {
     vi.resetAllMocks();
-    sesion.set(0);alerts.confirmar.mockResolvedValue(true);
+    sesion.set(0);alerts.confirmar.mockResolvedValue(true);alerts.notificar.mockResolvedValue(undefined);
     api.getConfiguracion.mockReturnValue(of(ok));
     api.updateConfiguracion.mockReturnValue(of(ok));
     TestBed.configureTestingModule({ providers: [
@@ -42,33 +42,34 @@ describe('QA lote 30: automatización global y autorización de plataforma', () 
   it('no concede escritura por defecto, incluso llamando al método directamente', () => {
     const c = create();
     expect(c.form.disabled).toBe(true);
-    c.guardar();
+    c.guardar('sugerencias');
     expect(api.updateConfiguracion).not.toHaveBeenCalled();
   });
 
   it('permite edición explícita de plataforma después de una lectura válida', async () => {
     const c = create(true);
     expect(c.form.enabled).toBe(true);
-    await c.guardar();
+    c.form.controls.limiteSugerencias.setValue(25);
+    await c.guardar('sugerencias');
     expect(api.updateConfiguracion).toHaveBeenCalledTimes(1);
-    expect(snack.open).toHaveBeenCalledTimes(1);
+    expect(alerts.notificar).toHaveBeenCalledTimes(1);
   });
 
   it('bloquea escritura al revocar la capacidad antes de guardar', () => {
     const c = create(true);
     c.edicionAutorizada = false;
     expect(c.form.disabled).toBe(true);
-    c.guardar();
+    c.guardar('sugerencias');
     expect(api.updateConfiguracion).not.toHaveBeenCalled();
   });
 
   it('rechaza un sobre fallido o una respuesta vacía y permite recargar', () => {
     api.getConfiguracion.mockReturnValueOnce(of({ ...ok, success: false }));
     const c = create(true);
-    expect(c.cargada()).toBe(false); c.guardar();
+    expect(c.cargada()).toBe(false); c.guardar('sugerencias');
     api.getConfiguracion.mockReturnValueOnce(EMPTY);
     c.cargar();
-    expect(c.loading()).toBe(false); c.guardar();
+    expect(c.loading()).toBe(false); c.guardar('sugerencias');
     expect(api.updateConfiguracion).not.toHaveBeenCalled();
     c.cargar();
     expect(c.form.enabled).toBe(true);
@@ -78,24 +79,39 @@ describe('QA lote 30: automatización global y autorización de plataforma', () 
     const pending = new Subject<typeof ok>();
     api.updateConfiguracion.mockReturnValueOnce(pending);
     const c = create(true);
-    const op=c.guardar(); c.guardar();
+    c.form.controls.limiteSugerencias.setValue(25);
+    const op=c.guardar('sugerencias'); c.guardar('sugerencias');
     expect(api.updateConfiguracion).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(api.updateConfiguracion).toHaveBeenCalledTimes(1);
     c.edicionAutorizada = false;
     pending.next(ok); pending.complete(); await op;
-    expect(snack.open).not.toHaveBeenCalled();
+    expect(alerts.notificar).not.toHaveBeenCalled();
     expect(c.form.disabled).toBe(true);
   });
   it('rechaza sin enviar cambios y conserva el borrador',async()=>{
     const c=create(true);c.form.controls.limiteSugerencias.setValue(25);
-    alerts.confirmar.mockResolvedValue(false);await c.guardar();
+    alerts.confirmar.mockResolvedValue(false);await c.guardar('sugerencias');
     expect(api.updateConfiguracion).not.toHaveBeenCalled();expect(c.form.controls.limiteSugerencias.value).toBe(25);
+  });
+  it('solo guarda sugerencias sin arrastrar un recordatorio no guardado',async()=>{
+    const c=create(true);
+    c.form.controls.limiteSugerencias.setValue(25);
+    c.form.controls.diasBorradorVentaAlerta.setValue(5);
+    api.updateConfiguracion.mockReturnValueOnce(of({...ok,data:{...data,limiteSugerencias:25}}));
+    await c.guardar('sugerencias');
+    expect(api.updateConfiguracion).toHaveBeenCalledWith(expect.objectContaining({seccion:'sugerencias',limiteSugerencias:25,diasBorradorVentaAlerta:2}));
+    expect(c.form.controls.diasBorradorVentaAlerta.value).toBe(5);
+    expect(c.modificada('recordatorios')).toBe(true);
+    await c.cancelar('recordatorios');
+    expect(c.form.controls.diasBorradorVentaAlerta.value).toBe(2);
+    expect(api.updateConfiguracion).toHaveBeenCalledTimes(1);
   });
   it('rechaza la aceptación tardía si se cambió de sesión',async()=>{
     const c=create(true);let aceptar!:(v:boolean)=>void;
     alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
-    const op=c.guardar();sesion.set(1);aceptar(true);await op;
+    c.form.controls.limiteSugerencias.setValue(25);
+    const op=c.guardar('sugerencias');sesion.set(1);aceptar(true);await op;
     expect(api.updateConfiguracion).not.toHaveBeenCalled();
   });
 

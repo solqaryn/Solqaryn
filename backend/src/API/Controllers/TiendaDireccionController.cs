@@ -53,6 +53,15 @@ public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, 
         }
     }
 
+    [HttpGet("entrada-privada")]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> EntradaPrivada([FromQuery]string? modalidad,[FromQuery]string? direccion,CancellationToken ct)
+    {
+        var tipo=modalidad switch {"slug"=>ModalidadDireccionTienda.Slug,"subdominio"=>ModalidadDireccionTienda.Subdominio,"dominio"=>ModalidadDireccionTienda.Dominio,_=>(ModalidadDireccionTienda?)null};
+        if(!tipo.HasValue||Request.Query.Keys.Any(k=>k!="modalidad"&&k!="direccion")||Request.Query["modalidad"].Count!=1||Request.Query["direccion"].Count!=1||db.CommercialReadEmpresaId.HasValue)return NotFound();
+        return await resolver.ResolverPrivadaAsync(tipo.Value,direccion,ct) is null?NotFound():NoContent();
+    }
+
     [HttpGet("directorio")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Directorio([FromQuery] string? q, [FromQuery] int pagina=1, CancellationToken ct=default)

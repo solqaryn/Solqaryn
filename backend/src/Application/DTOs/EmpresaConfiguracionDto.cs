@@ -2,6 +2,7 @@ namespace Solqaryn.Application.DTOs;
 
 public class EmpresaConfiguracionDto
 {
+    public string? Revision { get; set; }
     public int Id { get; set; }
     public string NombreComercial { get; set; } = string.Empty;
     public string? RazonSocial { get; set; }
@@ -14,6 +15,7 @@ public class EmpresaConfiguracionDto
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? TikTok { get; set; }
     public string? LogoUrl { get; set; }
     public string NombreVisibleSistema { get; set; } = string.Empty;
     public string DescripcionSistema { get; set; } = string.Empty;
@@ -36,6 +38,8 @@ public class EmpresaConfiguracionDto
 
 public class UpdateEmpresaConfiguracionDto
 {
+    public string? Seccion { get; set; }
+    public string? Revision { get; set; }
     public string NombreComercial { get; set; } = string.Empty;
     public string? RazonSocial { get; set; }
     public string Eslogan { get; set; } = string.Empty;
@@ -47,6 +51,7 @@ public class UpdateEmpresaConfiguracionDto
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? TikTok { get; set; }
     public string NombreVisibleSistema { get; set; } = string.Empty;
     public string DescripcionSistema { get; set; } = string.Empty;
     public string MensajeLogin { get; set; } = string.Empty;
@@ -75,6 +80,8 @@ public sealed class ConfigEmpresaTenantDto
     public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
     public int EmpresaId { get; set; }
     public string Nombre { get; set; } = string.Empty;
+    public string? RazonSocial { get; set; }
+    public string? CorreoContacto { get; set; }
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
     public string? LogoUrl { get; set; }
@@ -91,8 +98,11 @@ public sealed class ConfigEmpresaTenantDto
 
 public sealed class UpdateConfigEmpresaTenantDto
 {
+    public string? Seccion { get; set; }
     public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
     public string Nombre { get; set; } = string.Empty;
+    public string? RazonSocial { get; set; }
+    public string? CorreoContacto { get; set; }
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
     public string Moneda { get; set; } = "HNL";
@@ -122,8 +132,10 @@ public sealed class UpdatePlantillaCorreoEmpresaDto
 
 public sealed class IdentidadVisualEmpresaDto
 {
+    public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? TikTok { get; set; }
     public TemaVisualDto? Tema { get; set; }
 }

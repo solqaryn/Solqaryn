@@ -26,7 +26,7 @@ public sealed class EmpresaService : IEmpresaService
     public async Task<List<EmpresaDto>> ListAsync(bool? activa = null, CancellationToken cancellationToken = default)
     {
         var empresas = await _repository.ListAsync(activa, cancellationToken);
-        return empresas.Select(ToDto).ToList();
+        return empresas.Select(x=>ToDto(x,false)).ToList();
     }
 
     public async Task<EmpresaDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
@@ -45,12 +45,15 @@ public sealed class EmpresaService : IEmpresaService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
+        ValidarDatosAlta(dto.RazonSocial,dto.CorreoContacto,dto.Rtn,dto.Direccion);
+        empresa.ActualizarDatosAlta(dto.RazonSocial,dto.CorreoContacto);
+        empresa.ActualizarIdentidadLegal(dto.Rtn,dto.Direccion,null,null);
         await _repository.AddAsync(empresa, cancellationToken);
         if (!await _repository.SaveChangesAsync(cancellationToken))
             throw new BusinessRuleException("No se pudo crear la empresa.");
 
         await _auditoria.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Crear,
             $"Empresa creada: {empresa.Nombre}",
             empresa.Id,
@@ -74,7 +77,7 @@ public sealed class EmpresaService : IEmpresaService
             throw new BusinessRuleException("No se pudo actualizar la empresa.");
 
         await _auditoria.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Editar,
             $"Empresa actualizada: {empresa.Nombre}",
             empresa.Id,
@@ -100,7 +103,7 @@ public sealed class EmpresaService : IEmpresaService
             throw new BusinessRuleException("No se pudo cambiar el estado de la empresa.");
 
         await _auditoria.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             activa ? AccionPermiso.Activar : AccionPermiso.Desactivar,
             $"Empresa {(activa ? "activada" : "desactivada")}: {empresa.Nombre}",
             empresa.Id,
@@ -128,15 +131,29 @@ public sealed class EmpresaService : IEmpresaService
         return valor;
     }
 
+    internal static void ValidarDatosAlta(string? razonSocial,string? correoContacto,string? rtn,string? direccion)
+    {
+        if(razonSocial?.Trim().Length>250 || direccion?.Trim().Length>500 || rtn?.Trim().Length>50)
+            throw new BusinessRuleException("Los datos de identidad de la empresa exceden los límites permitidos.");
+        if(!string.IsNullOrWhiteSpace(correoContacto))
+        {
+            var correo=correoContacto.Trim();
+            if(correo.Length>254 || !System.Net.Mail.MailAddress.TryCreate(correo,out var mail) || mail.Address!=correo)
+                throw new BusinessRuleException("El correo de contacto no es válido.");
+        }
+    }
+
     private static void ValidarId(int id)
     {
         if (id <= 0) throw new BusinessRuleException("El identificador de empresa debe ser mayor que cero.");
     }
 
-    private static EmpresaDto ToDto(Empresa empresa) => new()
+    private static EmpresaDto ToDto(Empresa empresa,bool incluirDatos=true) => new()
     {
         Id = empresa.Id,
         Nombre = empresa.Nombre,
+        RazonSocial = incluirDatos ? empresa.RazonSocial : null, CorreoContacto=incluirDatos ? empresa.CorreoContacto : null,
+        Rtn=incluirDatos ? empresa.Rtn : null, Direccion=incluirDatos ? empresa.Direccion : null,
         Activa = empresa.Activa,
         FechaCreacion = empresa.FechaCreacion,
         FechaActualizacion = empresa.FechaActualizacion

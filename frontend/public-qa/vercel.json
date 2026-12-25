@@ -20,6 +20,9 @@
     "api/public-page.js": {
       "maxDuration": 30,
       "includeFiles": "public/index.html"
+    },
+    "api/private-entry.js": {
+      "maxDuration": 30
     }
   },
   "routes": [
@@ -44,6 +47,10 @@
     {
       "src": "/servicio-publico/directorio",
       "dest": "/api/directorio"
+    },
+    {
+      "src": "(/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?/)?acceso)",
+      "dest": "/api/private-entry?ruta=$1"
     },
     {
       "src": "/servicio-publico/([A-Za-z0-9/-]{1,250})",

@@ -14,6 +14,7 @@ public class EmpresaConfiguracion
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? TikTok { get; set; }
     public string? LogoUrl { get; set; }
     public string? LogoPublicId { get; set; }
     public string NombreVisibleSistema { get; set; } = "SOLQARYN";

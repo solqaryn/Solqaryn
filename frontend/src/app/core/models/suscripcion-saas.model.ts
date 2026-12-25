@@ -32,6 +32,7 @@ export interface OnboardingSuscripcionSaaS {
   inicioUtc: string;
 }
 
-export interface PlanModulosPlataforma {id:number;codigo:string;nombre:string;activo:boolean;asignado?:boolean;modulos:string[];}
+export interface RespaldoPlanPlataforma {habilitado:boolean;retencionSemanas:number|null;maxMiB:number|null;}
+export interface PlanModulosPlataforma {id:number;codigo:string;nombre:string;activo:boolean;asignado?:boolean;modulos:string[];respaldos?:RespaldoPlanPlataforma|null;}
 
 export interface PlanActualEmpresaPlataforma {empresaId:number;planId:number|null;planNombre:string|null;planActivo:boolean|null;suscripcionId:number|null;}

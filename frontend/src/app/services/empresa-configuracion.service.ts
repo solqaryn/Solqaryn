@@ -24,6 +24,7 @@ export interface IdentidadShellEmpresa {
   facebook?: string | null;
   instagram?: string | null;
   whatsApp?: string | null;
+  tikTok?: string | null;
 }
 
 export interface WhatsAppPublico {
@@ -39,9 +40,11 @@ export interface PlantillaCorreoEmpresa {
 }
 
 export interface IdentidadVisualEmpresa {
+  sitioWeb?: string | null;
   facebook?: string | null;
   instagram?: string | null;
   whatsApp?: string | null;
+  tikTok?: string | null;
   tema?: Partial<TemaVisual> | null;
 }
 
@@ -49,6 +52,8 @@ export interface ConfigEmpresaTenant {
   identidadVisual?: IdentidadVisualEmpresa | null;
   empresaId: number;
   nombre: string;
+  razonSocial?: string | null;
+  correoContacto?: string | null;
   rtn?: string | null;
   direccion?: string | null;
   logoUrl?: string | null;
@@ -64,8 +69,11 @@ export interface ConfigEmpresaTenant {
 }
 
 export interface ActualizarConfigEmpresaTenant {
+  seccion?: string;
   identidadVisual?: IdentidadVisualEmpresa;
   nombre: string;
+  razonSocial?: string | null;
+  correoContacto?: string | null;
   rtn?: string | null;
   direccion?: string | null;
   moneda: string;

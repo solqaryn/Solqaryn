@@ -1,7 +1,7 @@
 'use strict';
 const { classifyJourney } = require('./public-journey');
 const MODES = Object.freeze({slug:'slug',subdomain:'subdominio',custom:'dominio'});
-const UPSTREAM = 'https://solqaryn.onrender.com';
+const {QA}=require('./hosting-publication-binding');
 const SLUG = '[A-Za-z0-9-]{1,180}';
 const ID = '[1-9][0-9]{0,9}';
 const productQuery = new Set(['page','pageSize','search','categoriaId','colorId','tallaId','marcaId','modeloId','agotado','esDestacado','sortBy','sortDirection','soloDisponibles','soloOfertas','precioMinimo','precioMaximo']);
@@ -33,17 +33,17 @@ function textHeader(headers,name) {
   const value=headers?.[name];
   return typeof value==='string'?value:undefined;
 }
-async function dispatchJourneyApi(req,{customHosts=[],fetchImpl=fetch}={}) {
+async function dispatchJourneyApi(req,{customHosts=[],fetchImpl=fetch,binding=QA}={}) {
   const bad=(status)=>({status,body:null});
   const host=textHeader(req.headers,'host');
-  const route=classifyJourney({host,pathname:req.query?.ruta},{customHosts});
+  const route=classifyJourney({host,pathname:req.query?.ruta},{customHosts,root:new URL(binding.publicOrigin).hostname});
   if(!route||route.legacy)return bad(404);
   const operation=matchOperation(req.method,req.query?.operacion);
   if(!operation)return bad(404);
   if(req.headers?.authorization!==undefined||req.headers?.['x-empresa-id']!==undefined||
      req.headers?.['x-solqaryn-public-mode']!==undefined||req.headers?.['x-solqaryn-public-address']!==undefined)
      return bad(403);
-  const url=new URL(operation.path,UPSTREAM);const parameters=req.query||{};
+  const url=new URL(operation.path,binding.apiUpstream);const parameters=req.query||{};
   for(const [key,value] of Object.entries(parameters)){
     if(key==='ruta'||key==='operacion')continue;
     if(!operation.query.has(key)||typeof value!=='string'||value.length>256)return bad(400);

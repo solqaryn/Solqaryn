@@ -90,6 +90,8 @@ export class StorefrontIdentidadService {
       whatsApp: bootstrap.identidad.whatsApp || undefined,
       facebook: bootstrap.identidad.facebook || undefined,
       instagram: bootstrap.identidad.instagram || undefined,
+      tikTok: bootstrap.identidad.tikTok || undefined,
+      sitioWeb: bootstrap.identidad.sitioWeb || undefined,
       logoUrl: bootstrap.identidad.logoUrl || undefined,
       telefono: bootstrap.identidad.telefono || undefined,
       correo: bootstrap.identidad.correo || undefined,
@@ -103,13 +105,13 @@ export class StorefrontIdentidadService {
     // Solo el bootstrap acredita de qué tienda proviene el destino de contacto.
     if (revision === this.revision) {
       this._bootstrap.set(null);
-      this._config.set({ ...this._config(), whatsApp: undefined, facebook: undefined, instagram: undefined });
+      this._config.set({ ...this._config(), whatsApp: undefined, facebook: undefined, instagram: undefined, tikTok: undefined, sitioWeb: undefined });
       this.cargada = false;
     }
     return this.empresaService.getPublica().pipe(
       map((res) => ({
         ...STORE_DEFAULT_CONFIG, ...(res.success ? res.data : {}),
-        whatsApp: undefined, facebook: undefined, instagram: undefined
+        whatsApp: undefined, facebook: undefined, instagram: undefined, tikTok: undefined, sitioWeb: undefined
       })),
       catchError(() => of(STORE_DEFAULT_CONFIG)),
       tap((config) => { if (revision === this.revision) this._config.set(config); }),

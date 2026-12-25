@@ -20,7 +20,7 @@ export class AutomatizacionService {
     return this.http.get<ApiResponse<AutomatizacionConfiguracion>>(`${this.apiUrl}/configuracion`);
   }
 
-  updateConfiguracion(config: Omit<AutomatizacionConfiguracion, 'versionReglas' | 'fechaActualizacion' | 'actualizadoPor'>): Observable<ApiResponse<AutomatizacionConfiguracion>> {
+  updateConfiguracion(config: Omit<AutomatizacionConfiguracion, 'versionReglas' | 'fechaActualizacion' | 'actualizadoPor'> & { seccion?: string; revision?: string | null }): Observable<ApiResponse<AutomatizacionConfiguracion>> {
     return this.http.put<ApiResponse<AutomatizacionConfiguracion>>(`${this.apiUrl}/configuracion`, config);
   }
 

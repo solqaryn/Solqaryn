@@ -123,3 +123,5 @@
 }
 
 .settings-footer { padding: 14px 18px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }.settings-entry { box-sizing:border-box; margin-top:18px; padding:20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }.settings-entry h2{margin:0 0 8px;display:flex;align-items:center;gap:8px;color:var(--color-heading);font-size:17px}.settings-entry h2 mat-icon{color:var(--color-primary)}.settings-entry p{color:var(--color-text-muted);margin:0;max-width:600px;overflow-wrap:anywhere}@media(max-width:480px){.settings-entry button{width:100%}}
+
+.logo-subtitle { display:flex;align-items:center;gap:8px;font-size:14px;margin:14px 0 8px;color:var(--color-heading); }

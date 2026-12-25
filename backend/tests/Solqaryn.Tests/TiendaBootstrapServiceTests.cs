@@ -112,10 +112,11 @@ public sealed class TiendaBootstrapServiceTests
         var key = "empresa:11";
         var resolver = new Mock<IPublicStoreTenantKeyProvider>();
         resolver.Setup(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => key);
-        var fila = new ConfigEmpresa(11) { IdentidadVisualJson = IdentidadVisualEmpresaCodec.Guardar(new IdentidadVisualEmpresaDto
+        var fila = new ConfigEmpresa(11);
+        IdentidadVisualEmpresaCodec.AplicarConfig(fila,IdentidadVisualEmpresaCodec.Guardar(new IdentidadVisualEmpresaDto
         {
-            WhatsApp = "+50400000011", Instagram = "https://www.instagram.com/qa-a"
-        }) };
+            WhatsApp = "+50400000011", Instagram = "https://www.instagram.com/qa-a", TikTok="https://www.tiktok.com/@qa-a"
+        }));
         var configs = new Mock<IEmpresaConfiguracionRepository>();
         configs.Setup(x => x.GetTenantAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(fila);
         var sut = new TiendaBootstrapService(empresa.Object, tema.Object, categorias.Object, catalogo.Object,
@@ -123,12 +124,14 @@ public sealed class TiendaBootstrapServiceTests
         var a = (await sut.ObtenerAsync()).Identidad;
         Assert.Equal("+50400000011", a.WhatsApp);
         Assert.NotNull(a.Instagram);
+        Assert.Equal("https://www.tiktok.com/@qa-a",a.TikTok);
         key = "empresa:12";
         var b = (await sut.ObtenerAsync()).Identidad;
         Assert.Null(b.WhatsApp);
         Assert.Null(b.Instagram);
+        Assert.Null(b.TikTok);
         key = "empresa:11";
-        fila.IdentidadVisualJson = null;
+        fila.IdentidadVisualJson = null; fila.WhatsApp=null; fila.Instagram=null; fila.TikTok=null;
         Assert.Null((await sut.ObtenerAsync()).Identidad.WhatsApp);
         key = "public-config:1";
         Assert.Null((await sut.ObtenerAsync()).Identidad.WhatsApp);

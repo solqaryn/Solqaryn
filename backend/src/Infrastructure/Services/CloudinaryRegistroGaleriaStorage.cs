@@ -51,6 +51,8 @@ public sealed class CloudinaryRegistroGaleriaStorage : IRegistroGaleriaStorage
     public async Task<string> SubirAsync(StorageTenantContext tenant, RegistroGaleriaClave clave, string imagenId,
         IFormFile archivo, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limite.CancelAfter(TimeSpan.FromSeconds(45));
         ct = limite.Token;
@@ -106,6 +108,8 @@ public sealed class CloudinaryRegistroGaleriaStorage : IRegistroGaleriaStorage
 
     public async Task RetirarAsync(StorageTenantContext tenant, RegistroGaleriaClave clave, string imagenId, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limite.CancelAfter(TimeSpan.FromSeconds(45));
         ct = limite.Token;

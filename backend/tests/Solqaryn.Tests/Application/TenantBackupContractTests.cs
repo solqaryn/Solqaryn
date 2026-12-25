@@ -1,0 +1,31 @@
+using Solqaryn.Infrastructure.Persistence;
+using Xunit;
+namespace Solqaryn.Tests.Application;
+public sealed class TenantBackupContractTests
+{
+    [Fact]
+    public void ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas()
+    {
+        var c=TenantBackupContract.Cargar();var schema=c.EsquemaEsperado();var consultas=c.Preparar(schema,c.MigracionBase);
+        Assert.Equal(153,schema.Count);Assert.Equal(133,consultas.Count);
+        Assert.Equal("weekly",c.Frecuencia);
+        Assert.All(consultas,q=>{Assert.Contains("@empresa",q.Sql);Assert.DoesNotContain("SELECT *",q.Sql);Assert.NotEmpty(q.Columnas);});
+        foreach(var tabla in new[]{"EmpresaConfiguraciones","UsuarioRolesPlataforma","SesionesRevisionPlataforma","TiendaSesionesCliente","EnlacesPublicosFactura","MensajesOutbox","WebhooksEntrantes","Planes"})
+            Assert.DoesNotContain(consultas,q=>q.Tabla==tabla);
+        var usuario=Assert.Single(consultas,q=>q.Tabla=="Usuarios");Assert.DoesNotContain("PasswordHash",usuario.Columnas);Assert.Contains("NOT EXISTS",usuario.Sql);
+        var publicacion=Assert.Single(consultas,q=>q.Tabla=="TiendasPublicadas");Assert.True(publicacion.SoloReferencia);Assert.DoesNotContain("DesafioDns",publicacion.Columnas);
+        var auditoria=Assert.Single(consultas,q=>q.Tabla=="RegistrosAuditoria");Assert.DoesNotContain("ValoresNuevos",auditoria.Columnas);Assert.Contains("t.AmbitoAutoridad=1",auditoria.Sql);
+    }
+    [Fact]
+    public void ColumnaNuevaTablaNuevaOFaltaNoPermitenRespaldar()
+    {
+        var c=TenantBackupContract.Cargar();var schema=c.EsquemaEsperado().ToDictionary(x=>x.Key,x=>x.Value);
+        Assert.Throws<InvalidOperationException>(()=>c.Preparar(schema,"otra-migracion"));
+        schema["Usuarios"]=schema["Usuarios"].Append("NuevaCredencial").ToArray();
+        Assert.Throws<InvalidOperationException>(()=>c.Preparar(schema,c.MigracionBase));
+        schema=c.EsquemaEsperado().ToDictionary(x=>x.Key,x=>x.Value);schema.Add("OtraTabla",new[]{"Id"});
+        Assert.Throws<InvalidOperationException>(()=>c.Preparar(schema,c.MigracionBase));
+        schema=c.EsquemaEsperado().ToDictionary(x=>x.Key,x=>x.Value);schema.Remove("ConfigEmpresas");
+        Assert.Throws<InvalidOperationException>(()=>c.Preparar(schema,c.MigracionBase));
+    }
+}

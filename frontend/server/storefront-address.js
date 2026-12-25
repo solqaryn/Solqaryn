@@ -45,4 +45,15 @@ function isDedicatedQaStoreHost(value, binding) {
     host !== new URL(binding.publicOrigin).hostname && !host.endsWith('.vercel.app');
 }
 
-module.exports = { classifyStorefrontAddress, isDedicatedQaStoreHost };
+// This only permits a candidate host to be looked up. The authenticated
+// registry and its live proofs remain the sole authority for data/access.
+function registryOptions(req,env=process.env) {
+  const customHosts=(env.QA_PUBLIC_CUSTOM_HOSTS||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const managedDomains=env.QA_REGISTRY_DOMAINS_ENABLED==='true';
+  const host=normalizedHost(req.headers?.host);
+  if(managedDomains&&host&&host===req.headers.host&&host!=='solqarynqa.cloud'&&!host.endsWith('.solqarynqa.cloud')&&
+    !host.endsWith('.vercel.app')&&!host.endsWith('.onrender.com')&&!host.endsWith('.internal')&&!host.endsWith('.local')&&
+    !host.endsWith('.solqaryn.com')&&host!=='solqaryn.com'&&!customHosts.includes(host))customHosts.push(host);
+  return {customHosts,managedDomains};
+}
+module.exports = { classifyStorefrontAddress, isDedicatedQaStoreHost, registryOptions };

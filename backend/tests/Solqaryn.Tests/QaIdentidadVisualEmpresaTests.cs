@@ -58,6 +58,63 @@ public sealed class QaIdentidadVisualEmpresaTests
     }
 
     [Fact]
+    public void Redes_normalizadas_no_se_mezclan_con_tema_ni_otra_empresa()
+    {
+        var a=new ConfigEmpresa(1);var b=new ConfigEmpresa(2);
+        IdentidadVisualEmpresaCodec.AplicarConfig(a,IdentidadVisualEmpresaCodec.Guardar(new(){
+            TikTok="https://www.tiktok.com/@qa-a", SitioWeb="https://qa-a.example/",
+            Facebook="https://www.facebook.com/qa-a",
+            Tema=new TemaVisualDto{ColorPrimario="#123456"}
+        }));
+        IdentidadVisualEmpresaCodec.AplicarConfig(b,IdentidadVisualEmpresaCodec.Guardar(new(){
+            TikTok="https://www.tiktok.com/@qa-b", SitioWeb="https://qa-b.example/", Instagram="https://www.instagram.com/qa-b"
+        }));
+        Assert.Equal("https://www.tiktok.com/@qa-a",a.TikTok);
+        Assert.Equal("https://www.tiktok.com/@qa-b",b.TikTok);
+        Assert.Equal("https://qa-a.example/",IdentidadVisualEmpresaCodec.LeerConfig(a)!.SitioWeb);
+        Assert.Equal("https://qa-b.example/",IdentidadVisualEmpresaCodec.LeerConfig(b)!.SitioWeb);
+        Assert.Throws<BusinessRuleException>(()=>IdentidadVisualEmpresaCodec.SitioWebSeguro("javascript:alert(1)"));
+        Assert.Throws<BusinessRuleException>(()=>IdentidadVisualEmpresaCodec.SitioWebSeguro("https://user:password@qa-a.example/"));
+        Assert.DoesNotContain("TikTok",a.IdentidadVisualJson!);
+        Assert.Equal("#123456",IdentidadVisualEmpresaCodec.LeerConfig(a)!.Tema!.ColorPrimario);
+        Assert.Null(IdentidadVisualEmpresaCodec.LeerConfig(a)!.Instagram);
+        Assert.Null(IdentidadVisualEmpresaCodec.LeerConfig(b)!.Facebook);
+        Assert.Throws<BusinessRuleException>(()=>IdentidadVisualEmpresaCodec.TikTokSeguro("https://tiktok.com.evil.invalid/qa"));
+        Assert.Throws<BusinessRuleException>(()=>IdentidadVisualEmpresaCodec.TikTokSeguro("javascript:alert(1)"));
+        Assert.Throws<BusinessRuleException>(()=>IdentidadVisualEmpresaCodec.TikTokSeguro("http://tiktok.com/qa"));
+    }
+
+    [Fact]
+    public async Task Guardar_tarjeta_global_no_escribe_campos_ajenos_y_rechaza_revision_vencida()
+    {
+        var registro = new EmpresaConfiguracion
+        {
+            Id=1, NombreComercial="SOLQARYN", Correo="qa@example.invalid", Moneda="HNL",
+            TikTok="https://www.tiktok.com/@qa-inicial", FechaActualizacion=new DateTime(2026,12,24,0,0,0,DateTimeKind.Utc)
+        };
+        var repo = new Mock<IEmpresaConfiguracionRepository>();
+        repo.Setup(x=>x.GetActivaAsync()).ReturnsAsync(registro);
+        repo.Setup(x=>x.SaveChangesAsync()).ReturnsAsync(true);
+        var servicio = new EmpresaConfiguracionService(repo.Object,Mock.Of<IImageStorageService>(),Mock.Of<IAuditoriaService>());
+        var anterior = await servicio.GetActivaAsync();
+        var guardado = await servicio.UpdateAsync(new()
+        {
+            Seccion="redes",Revision=anterior.Revision,NombreComercial="NO DEBE CAMBIAR",Correo="otro@example.invalid",
+            Moneda="USD",TikTok="https://www.tiktok.com/@qa-nuevo",Facebook="https://www.facebook.com/qa-global"
+        });
+        Assert.Equal("SOLQARYN",guardado.NombreComercial);
+        Assert.Equal("qa@example.invalid",guardado.Correo);
+        Assert.Equal("HNL",guardado.Moneda);
+        Assert.Equal("https://www.tiktok.com/@qa-nuevo",guardado.TikTok);
+        Assert.NotEqual(anterior.Revision,guardado.Revision);
+        await Assert.ThrowsAsync<ConflictException>(()=>servicio.UpdateAsync(new(){Seccion="redes",Revision=anterior.Revision,TikTok="https://www.tiktok.com/@qa-obsoleto"}));
+        Assert.Equal("https://www.tiktok.com/@qa-nuevo",registro.TikTok);
+        await Assert.ThrowsAsync<BusinessRuleException>(()=>servicio.UpdateAsync(new(){Seccion="redes",Revision=guardado.Revision,Facebook="javascript:alert(1)"}));
+        await Assert.ThrowsAsync<BusinessRuleException>(()=>servicio.UpdateAsync(new(){Seccion="contacto",Revision=guardado.Revision,SitioWeb="http://qa.example/"}));
+        repo.Verify(x=>x.SaveChangesAsync(),Times.Once);
+    }
+
+    [Fact]
     public async Task Tema_de_otra_empresa_se_rechaza_antes_de_leer_configuracion()
     {
         var alcance = new Mock<IUsuarioScopeService>();
@@ -80,20 +137,37 @@ public sealed class QaIdentidadVisualEmpresaTests
         {
             await using var db = new AppDbContext(options);
             await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
-            const string anterior = "20261220154434_QaTesoreriaP5";
-            const string actual = "20261222170500_QaIdentidadVisualEmpresa";
+            // Fixture fisico de la version QA inmediatamente anterior a las dos migraciones.
+            // La prueba historica de identidad de 2026-12-22 ya fue certificada; este caso
+            // demuestra que las nuevas migraciones preservan sus datos sin intentar un Down
+            // destructivo de respaldos. Solo la base descartable creada por este test.
+            var nombreBase = db.Database.GetDbConnection().Database;
+            Assert.StartsWith("test_qa_identidad_",nombreBase);
             var a = new Empresa("Empresa A QA identidad");
             var b = new Empresa("Empresa B QA identidad");
             db.AddRange(a, b);
             await db.SaveChangesAsync();
-            db.AddRange(new ConfigEmpresa(a.Id) { Moneda = "HNL", Version = 2 },
-                new ConfigEmpresa(b.Id) { Moneda = "USD", Version = 3 });
+            db.AddRange(new ConfigEmpresa(a.Id) { Moneda = "HNL", Version = 2,
+                IdentidadVisualJson=IdentidadVisualEmpresaCodec.Guardar(new() {
+                    Facebook="https://www.facebook.com/qa-a", TikTok="https://www.tiktok.com/@qa-a",
+                    SitioWeb="https://qa-a.example/",Tema=new TemaVisualDto {ColorPrimario="#112233"}}) },
+                new ConfigEmpresa(b.Id) { Moneda = "USD", Version = 3,
+                IdentidadVisualJson=IdentidadVisualEmpresaCodec.Guardar(new() {
+                    Instagram="https://www.instagram.com/qa-b/",Tema=new TemaVisualDto {ColorPrimario="#445566"}}) });
             await db.SaveChangesAsync();
-            var migrator = db.GetService<IMigrator>();
-            await migrator.MigrateAsync(anterior);
-            await migrator.MigrateAsync(actual);
-            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             db.ChangeTracker.Clear();
+            Assert.Equal(0L,await db.Database.SqlQueryRaw<long>("SELECT (SELECT COUNT(*) FROM AgendasRespaldoEmpresa)+(SELECT COUNT(*) FROM TrabajosRespaldoEmpresa)+(SELECT COUNT(*) FROM TiendasPublicadas)+(SELECT COUNT(*) FROM EmpresaConfiguraciones) AS Value").SingleAsync());
+            Assert.Equal(0L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ConfigEmpresas WHERE Facebook IS NOT NULL OR Instagram IS NOT NULL OR WhatsApp IS NOT NULL OR TikTok IS NOT NULL OR SitioWeb IS NOT NULL").SingleAsync());
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE TrabajosRespaldoEmpresa");
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE AgendasRespaldoEmpresa");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE TiendasPublicadas DROP COLUMN SlugAutorizado,DROP COLUMN SubdominioAutorizado,DROP COLUMN DominioPropioAutorizado,DROP COLUMN SlugHabilitado,DROP COLUMN DominioPropioHabilitado,DROP COLUMN SlugPrivadoHabilitado,DROP COLUMN SubdominioPrivadoHabilitado,DROP COLUMN DominioPropioPrivadoHabilitado,DROP COLUMN DominioProveedorVerificado,DROP COLUMN DominioProveedorPreparado,DROP COLUMN DominioDnsAcreditadoHastaUtc");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ConfigEmpresas DROP COLUMN Facebook,DROP COLUMN Instagram,DROP COLUMN WhatsApp,DROP COLUMN TikTok,DROP COLUMN SitioWeb");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE EmpresaConfiguraciones DROP COLUMN TikTok");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE Empresas DROP COLUMN RazonSocial,DROP COLUMN CorreoContacto");
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM __EFMigrationsHistory WHERE MigrationId IN ('20261225200000_QaModalidadesRedesEmpresa','20261225202000_QaRespaldoEmpresa')");
+            Assert.Equal(new[]{"20261225200000_QaModalidadesRedesEmpresa","20261225202000_QaRespaldoEmpresa"},(await db.Database.GetPendingMigrationsAsync()).ToArray());
+            await db.Database.MigrateAsync();
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             var repository = new EmpresaConfiguracionRepository(db);
             var configA = (await repository.GetTenantAsync(a.Id))!;
             var configB = (await repository.GetTenantAsync(b.Id))!;
@@ -101,26 +175,17 @@ public sealed class QaIdentidadVisualEmpresaTests
             Assert.Equal("USD", configB.Moneda);
             Assert.Equal(2L, configA.Version);
             Assert.Equal(3L, configB.Version);
-            Assert.Null(configA.IdentidadVisualJson);
-            Assert.Null(configB.IdentidadVisualJson);
-            configA.IdentidadVisualJson = IdentidadVisualEmpresaCodec.Guardar(new() {
-                Facebook = "https://www.facebook.com/qa-a",
-                Tema = new TemaVisualDto { ColorPrimario = "#112233" }
-            });
-            configB.IdentidadVisualJson = IdentidadVisualEmpresaCodec.Guardar(new() {
-                Instagram = "https://www.instagram.com/qa-b/",
-                Tema = new TemaVisualDto { ColorPrimario = "#445566" }
-            });
-            configA.Version++;
-            configB.Version++;
-            await db.SaveChangesAsync();
-            db.ChangeTracker.Clear();
-            var marcaA = IdentidadVisualEmpresaCodec.Leer((await repository.GetTenantAsync(a.Id))!.IdentidadVisualJson)!;
-            var marcaB = IdentidadVisualEmpresaCodec.Leer((await repository.GetTenantAsync(b.Id))!.IdentidadVisualJson)!;
-            Assert.Equal("#112233", marcaA.Tema!.ColorPrimario);
-            Assert.Equal("#445566", marcaB.Tema!.ColorPrimario);
-            Assert.Null(marcaA.Instagram);
-            Assert.Null(marcaB.Facebook);
+            Assert.Equal("https://www.facebook.com/qa-a",configA.Facebook);
+            Assert.Equal("https://www.tiktok.com/@qa-a",configA.TikTok);
+            Assert.Equal("https://qa-a.example/",configA.SitioWeb);
+            Assert.Equal("https://www.instagram.com/qa-b/",configB.Instagram);
+            Assert.Null(configA.Instagram);
+            Assert.Null(configB.Facebook);
+            Assert.Null(configB.TikTok);
+            Assert.Null(configB.SitioWeb);
+            Assert.Equal("#112233", IdentidadVisualEmpresaCodec.Leer(configA.IdentidadVisualJson)!.Tema!.ColorPrimario);
+            Assert.Equal("#445566", IdentidadVisualEmpresaCodec.Leer(configB.IdentidadVisualJson)!.Tema!.ColorPrimario);
+            Assert.DoesNotContain("TikTok",configA.IdentidadVisualJson!);
         }
         finally
         {

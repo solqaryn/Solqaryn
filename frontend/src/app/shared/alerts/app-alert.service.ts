@@ -21,6 +21,7 @@ export interface AppAlertData {
   tipo?: AppAlertKind | LegacyAlertKind;
   confirmarTexto?: string;
   cancelarTexto?: string;
+  soloAceptar?: boolean;
   entrada?: { etiqueta: string; valor?: string; requerida?: boolean };
 }
 
@@ -56,10 +57,10 @@ export interface AppAlertData {
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-        <button class="app-alert__cancel" mat-icon-button type="button" (click)="cancelar()"
+        @if(!data.soloAceptar){<button class="app-alert__cancel" mat-icon-button type="button" (click)="cancelar()"
           [attr.aria-label]="etiquetaCancelar" [matTooltip]="etiquetaCancelar" [title]="etiquetaCancelar">
           <mat-icon aria-hidden="true">{{ iconoCancelar }}</mat-icon>
-        </button>
+        </button>}
         <button
           class="app-alert__confirm"
           [class.app-alert__confirm--danger]="tipoNormalizado === 'error'"
@@ -299,7 +300,7 @@ export class AppAlertService {
       id, role: 'dialog',
       ariaDescribedBy: id + '-mensaje' + (data.detalle ? ' ' + id + '-detalle' : ''),
       data: { ...data, tipo: data.tipo ?? 'confirm' },
-      autoFocus: data.entrada ? 'first-tabbable' : '.app-alert__cancel'
+      autoFocus: data.entrada ? 'first-tabbable' : data.soloAceptar ? '.app-alert__confirm' : '.app-alert__cancel'
     })).afterClosed(), { defaultValue: null });
     // Material restores focus as the overlay closes. A caller may still have
     // its opener disabled until the awaited rejection releases its busy state.
@@ -314,6 +315,11 @@ export class AppAlertService {
   async confirmar(data: AppAlertData): Promise<boolean> {
     const result = await this.abrir(data);
     return result === true;
+  }
+
+  /** Resultado de una operación, no una segunda decisión de escritura. */
+  async notificar(data: AppAlertData): Promise<void> {
+    await this.abrir({ ...data, entrada: undefined, soloAceptar: true, confirmarTexto: 'Aceptar', tipo: data.tipo ?? 'info' });
   }
 
   async solicitarTexto(data: AppAlertData): Promise<string | null> {

@@ -15,10 +15,10 @@ describe('N6.1.E Empresa administration UX', () => {
   const generacionSesion = signal(1);
   const caps = { ver: true, crear: true, editar: true, activar: true, desactivar: true };
   const snackBar = { open: vi.fn() };
-  const alerts = { confirmar: vi.fn() };
+  const alerts = { confirmar: vi.fn(), notificar: vi.fn() };
 
   beforeEach(() => {
-    vi.clearAllMocks(); generacionSesion.set(1);alerts.confirmar.mockResolvedValue(true);
+    vi.clearAllMocks(); generacionSesion.set(1);alerts.confirmar.mockResolvedValue(true);alerts.notificar.mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
       providers: [
@@ -90,7 +90,7 @@ describe('N6.1.E Empresa administration UX', () => {
     const component = createComponent();
     cargarValida(component, []);
     await component.nueva();
-    component.form.setValue({ nombre: '   ' });
+    component.form.patchValue({ nombre: '   ' });
     component.guardar();
 
     expect(component.form.controls.nombre.hasError('whitespace')).toBe(true);
@@ -109,6 +109,7 @@ describe('N6.1.E Empresa administration UX', () => {
 
     expect(component.empresas()[0].activa).toBe(false);
     expect(component.operandoId()).toBeNull();
+    expect(alerts.notificar).toHaveBeenCalledWith(expect.objectContaining({tipo:'success',titulo:'Estado actualizado'}));
   });
   const endpoint = `${environment.apiUrl}/empresas`;
   const fila = (id = 7, activa = true, nombre = 'Empresa Siete') => ({ id, nombre, activa, fechaCreacion: '', fechaActualizacion: '' });
@@ -152,24 +153,25 @@ describe('N6.1.E Empresa administration UX', () => {
 
   it('serializa escrituras, exige respuesta exacta y bloquea un reintento incierto', async () => {
     const c = createComponent(); cargarValida(c);
-    await c.nueva(); c.form.setValue({ nombre: 'Nueva' }); const op=c.guardar(); c.guardar(); await c.cambiarActivo(fila(), false);
+    await c.nueva(); c.form.patchValue({ nombre: 'Nueva' }); const op=c.guardar(); c.guardar(); await c.cambiarActivo(fila(), false);
     await Promise.resolve();
     const request = httpMock.expectOne(endpoint);
-    request.flush({ ...ok(fila(8,true,'Nueva')), success: false }); await op;
-    expect(snackBar.open).not.toHaveBeenCalled();
+    request.flush(ok(fila(8,true,'Nombre discordante'))); await op;
+    expect(alerts.notificar).toHaveBeenCalledWith(expect.objectContaining({tipo:'warning',titulo:'Resultado no confirmado'}));
     expect(c.directorioVerificado()).toBe(false);
     c.guardar(); await c.cambiarActivo(fila(), false);
-    httpMock.expectNone(r => r.url.startsWith(endpoint));
-    expect(c.error()).toContain('Actualiza el directorio');
+    const consulta=httpMock.expectOne(endpoint+'/plataforma');expect(consulta.request.method).toBe('GET');
+    httpMock.expectNone(r => r.method!=='GET'&&r.url.startsWith(endpoint));
+    consulta.flush(ok([fila()]));expect(c.directorioVerificado()).toBe(true);expect(c.error()).toBeNull();
   });
 
   it('descarta la respuesta de escritura si la capacidad se revoca mientras está pendiente', async () => {
     const c = createComponent(); cargarValida(c);
-    await c.editar(fila()); c.form.setValue({ nombre: 'Actualizada' }); const op=c.guardar(); await Promise.resolve();
+    await c.editar(fila()); c.form.patchValue({ nombre: 'Actualizada' }); const op=c.guardar(); await Promise.resolve();
     const request = httpMock.expectOne(endpoint+'/7');
     c.capacidades = { ...caps, ver: false };
     request.flush(ok(fila(7,true,'Actualizada'))); await op;
-    expect(snackBar.open).not.toHaveBeenCalled(); expect(c.empresas()).toEqual([]);
+    expect(alerts.notificar).not.toHaveBeenCalledWith(expect.objectContaining({tipo:'success'})); expect(c.empresas()).toEqual([]);
     expect(c.saving()).toBe(false); expect(c.formVisible()).toBe(false);
   });
 
@@ -192,18 +194,18 @@ describe('N6.1.E Empresa administration UX', () => {
     expect(c.operandoId()).toBeNull();
   });
 
-  it('rechaza abrir creación/edición, guardar y cancelar sin escritura o pérdida de borrador',async()=>{
+  it('abre creación/edición directamente y confirma solo guardar o descartar cambios',async()=>{
     const c=createComponent();cargarValida(c);
     alerts.confirmar.mockResolvedValue(false);
-    await c.nueva();await c.editar(fila());expect(c.formVisible()).toBe(false);
-    alerts.confirmar.mockResolvedValue(true);await c.editar(fila());
-    c.form.setValue({nombre:'Borrador QA'});alerts.confirmar.mockResolvedValue(false);
+    await c.nueva();expect(c.formVisible()).toBe(true);await c.cancelarEdicion();
+    await c.editar(fila());expect(c.formVisible()).toBe(true);expect(alerts.confirmar).not.toHaveBeenCalled();
+    c.form.patchValue({nombre:'Borrador QA'});alerts.confirmar.mockResolvedValue(false);
     await c.guardar();await c.cancelarEdicion();
     expect(c.formVisible()).toBe(true);expect(c.form.controls.nombre.value).toBe('Borrador QA');
     httpMock.expectNone(r=>r.method!=='GET');
   });
   it('no envía cambios si se revoca la sesión durante la confirmación',async()=>{
-    const c=createComponent();cargarValida(c);await c.editar(fila());
+    const c=createComponent();cargarValida(c);await c.editar(fila());c.form.controls.nombre.setValue('Cambio real');
     let aceptar!:(v:boolean)=>void;alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
     const op=c.guardar();generacionSesion.set(2);aceptar(true);await op;
     httpMock.expectNone(r=>r.method!=='GET');

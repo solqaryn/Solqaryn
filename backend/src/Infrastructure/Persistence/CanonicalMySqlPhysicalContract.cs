@@ -38,6 +38,8 @@ public static class CanonicalMySqlPhysicalContract
         await AdoptFreshRevisionPlataformaAsync(db, cancellationToken);
         await AdoptFreshIdentidadDiferenciadaAsync(db,cancellationToken);
         await AdoptFreshArchivadoEmpresasPlanesAsync(db,cancellationToken);
+        await AdoptFreshModalidadesRedesEmpresaAsync(db,cancellationToken);
+        await AdoptFreshRespaldoEmpresaAsync(db,cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -86,6 +88,59 @@ public static class CanonicalMySqlPhysicalContract
 
     // EnsureCreated already built the current schema. Adopt this migration only
     // in the empty, verified fresh bootstrap; existing databases still run Up.
+    private static async Task AdoptFreshRespaldoEmpresaAsync(AppDbContext db,CancellationToken ct)
+    {
+        var rows=await db.Database.SqlQueryRaw<long>("SELECT (SELECT COUNT(*) FROM AgendasRespaldoEmpresa)+(SELECT COUNT(*) FROM TrabajosRespaldoEmpresa) AS Value").SingleAsync(ct);
+        var columns=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+            AND ((TABLE_NAME='AgendasRespaldoEmpresa' AND (
+                (COLUMN_NAME IN ('EmpresaId','DiaUtc','HoraUtc') AND DATA_TYPE='int' AND IS_NULLABLE='NO') OR
+                (COLUMN_NAME='Activa' AND COLUMN_TYPE='tinyint(1)' AND IS_NULLABLE='NO') OR
+                (COLUMN_NAME='Version' AND CHARACTER_MAXIMUM_LENGTH=32 AND IS_NULLABLE='NO')))
+            OR (TABLE_NAME='TrabajosRespaldoEmpresa' AND (
+                (COLUMN_NAME IN ('Id','Version') AND CHARACTER_MAXIMUM_LENGTH=32 AND IS_NULLABLE='NO') OR
+                (COLUMN_NAME IN ('EmpresaId','Estado','Intentos') AND DATA_TYPE='int' AND IS_NULLABLE='NO') OR
+                (COLUMN_NAME IN ('PeriodoUtc','CreadoUtc') AND DATA_TYPE='datetime' AND IS_NULLABLE='NO') OR
+                (COLUMN_NAME IN ('InicioUtc','FinalUtc','ExpiraUtc','LeaseHastaUtc','ArchivoEliminadoUtc') AND DATA_TYPE='datetime' AND IS_NULLABLE='YES') OR
+                (COLUMN_NAME='Lease' AND CHARACTER_MAXIMUM_LENGTH=32 AND IS_NULLABLE='YES') OR
+                (COLUMN_NAME='Bytes' AND DATA_TYPE='bigint' AND IS_NULLABLE='YES') OR
+                (COLUMN_NAME='Sha256' AND CHARACTER_MAXIMUM_LENGTH=64 AND IS_NULLABLE='YES') OR
+                (COLUMN_NAME IN ('CodigoError','ClaveVersion') AND CHARACTER_MAXIMUM_LENGTH=40 AND IS_NULLABLE='YES'))))
+            """).SingleAsync(ct);
+        var checks=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('AgendasRespaldoEmpresa','TrabajosRespaldoEmpresa') AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'
+            AND CONSTRAINT_NAME IN ('CK_AgendasRespaldoEmpresa_Horario','CK_TrabajosRespaldoEmpresa_Estado','CK_TrabajosRespaldoEmpresa_Lease')
+            """).SingleAsync(ct);
+        var unique=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='TrabajosRespaldoEmpresa' AND INDEX_NAME='IX_TrabajosRespaldoEmpresa_EmpresaId_PeriodoUtc' AND NON_UNIQUE=0
+            AND ((SEQ_IN_INDEX=1 AND COLUMN_NAME='EmpresaId') OR (SEQ_IN_INDEX=2 AND COLUMN_NAME='PeriodoUtc'))
+            """).SingleAsync(ct);
+        if(rows!=0||columns!=22||checks!=3||unique!=2)throw new InvalidOperationException("Contrato inicial de respaldos incompatible o no vacío.");
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[]{"20261225202000_QaRespaldoEmpresa","10.0.12"},ct);
+    }
+
+    private static async Task AdoptFreshModalidadesRedesEmpresaAsync(AppDbContext db,CancellationToken ct)
+    {
+        var filas=await db.Database.SqlQueryRaw<long>("SELECT (SELECT COUNT(*) FROM TiendasPublicadas)+(SELECT COUNT(*) FROM ConfigEmpresas)+(SELECT COUNT(*) FROM EmpresaConfiguraciones) AS Value").SingleAsync(ct);
+        var cols=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+            AND ((TABLE_NAME='TiendasPublicadas' AND COLUMN_NAME IN ('SlugAutorizado','SubdominioAutorizado','DominioPropioAutorizado','SlugHabilitado','DominioPropioHabilitado','SlugPrivadoHabilitado','SubdominioPrivadoHabilitado','DominioPropioPrivadoHabilitado') AND COLUMN_TYPE='tinyint(1)' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='0')
+              OR (TABLE_NAME='TiendasPublicadas' AND COLUMN_NAME IN ('DominioProveedorVerificado','DominioProveedorPreparado') AND CHARACTER_MAXIMUM_LENGTH=32 AND IS_NULLABLE='YES')
+              OR (TABLE_NAME='TiendasPublicadas' AND COLUMN_NAME='DominioDnsAcreditadoHastaUtc' AND DATA_TYPE='datetime' AND IS_NULLABLE='YES')
+              OR (TABLE_NAME='ConfigEmpresas' AND COLUMN_NAME IN ('Facebook','Instagram','TikTok','SitioWeb') AND CHARACTER_MAXIMUM_LENGTH=500 AND IS_NULLABLE='YES')
+              OR (TABLE_NAME='ConfigEmpresas' AND COLUMN_NAME='WhatsApp' AND CHARACTER_MAXIMUM_LENGTH=25 AND IS_NULLABLE='YES')
+              OR (TABLE_NAME='EmpresaConfiguraciones' AND COLUMN_NAME='TikTok' AND CHARACTER_MAXIMUM_LENGTH=500 AND IS_NULLABLE='YES')
+              OR (TABLE_NAME='Empresas' AND COLUMN_NAME='RazonSocial' AND CHARACTER_MAXIMUM_LENGTH=250 AND IS_NULLABLE='YES')
+              OR (TABLE_NAME='Empresas' AND COLUMN_NAME='CorreoContacto' AND CHARACTER_MAXIMUM_LENGTH=254 AND IS_NULLABLE='YES'))
+            """).SingleAsync(ct);
+        if(filas!=0 || cols!=19) throw new InvalidOperationException("Contrato inicial de modalidades y redes incompatible o no vacío.");
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[]{"20261225200000_QaModalidadesRedesEmpresa","10.0.12"},ct);
+    }
+
     private static async Task AdoptFreshArchivadoEmpresasPlanesAsync(AppDbContext db,CancellationToken ct)
     {
         var empresas=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Empresas").SingleAsync(ct);

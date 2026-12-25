@@ -22,6 +22,8 @@ public sealed class EmpresaConfiguration : IEntityTypeConfiguration<Empresa>
             .IsRequired()
             .HasMaxLength(200);
 
+        builder.Property(x => x.RazonSocial).HasMaxLength(250);
+        builder.Property(x => x.CorreoContacto).HasMaxLength(254);
         builder.Property(x => x.Rtn)
             .HasColumnName("RTN")
             .HasMaxLength(50);

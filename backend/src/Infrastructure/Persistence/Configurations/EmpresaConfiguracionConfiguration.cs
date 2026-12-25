@@ -10,6 +10,7 @@ public class EmpresaConfiguracionConfiguration : IEntityTypeConfiguration<Empres
     {
         builder.ToTable("EmpresaConfiguraciones");
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.FechaActualizacion).IsConcurrencyToken();
 
         builder.Property(e => e.NombreComercial).IsRequired().HasMaxLength(200);
         builder.Property(e => e.RazonSocial).HasMaxLength(250);
@@ -22,6 +23,7 @@ public class EmpresaConfiguracionConfiguration : IEntityTypeConfiguration<Empres
         builder.Property(e => e.Facebook).HasMaxLength(250);
         builder.Property(e => e.Instagram).HasMaxLength(250);
         builder.Property(e => e.WhatsApp).HasMaxLength(80);
+        builder.Property(e => e.TikTok).HasMaxLength(500);
         builder.Property(e => e.LogoUrl).HasMaxLength(1000);
         builder.Property(e => e.LogoPublicId).HasMaxLength(250);
         builder.Property(e => e.NombreVisibleSistema).IsRequired().HasMaxLength(120);

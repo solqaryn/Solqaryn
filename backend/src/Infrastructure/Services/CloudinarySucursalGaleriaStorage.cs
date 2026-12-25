@@ -50,6 +50,8 @@ public sealed class CloudinarySucursalGaleriaStorage : ISucursalGaleriaStorage
     public async Task<string> SubirAsync(StorageTenantContext tenant, int sucursalId, string imagenId,
         IFormFile archivo, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limite.CancelAfter(TimeSpan.FromSeconds(45));
         ct = limite.Token;
@@ -105,6 +107,8 @@ public sealed class CloudinarySucursalGaleriaStorage : ISucursalGaleriaStorage
 
     public async Task RetirarAsync(StorageTenantContext tenant, int sucursalId, string imagenId, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
+        tenant.ExigirEscritura();
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limite.CancelAfter(TimeSpan.FromSeconds(45));
         ct = limite.Token;

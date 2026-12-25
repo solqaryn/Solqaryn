@@ -1,0 +1,106 @@
+using System.Data;
+using System.Data.Common;
+using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Solqaryn.Application.Interfaces;
+using Solqaryn.Domain.Entities;
+using Solqaryn.Infrastructure.Persistence;
+
+namespace Solqaryn.Infrastructure.Services;
+
+public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,ICompraDocumentoStorageService documentos,
+    ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros):ITenantBackupAttachmentWriter
+{
+    private sealed record Foto(string Id,string? ContentType,string? Url,string? PublicId);
+    private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime);
+    public async Task<IReadOnlyList<TenantBackupSnapshotWriter.Adjunto>> EscribirAsync(StorageTenantContext tenant,TenantBackupContract.Consulta consulta,
+        DbConnection c,DbTransaction tx,ZipArchive zip,long limite,CancellationToken ct)
+    {
+        if(!tenant.SoloLecturaRespaldo)throw new InvalidOperationException("Scope de respaldo exclusivo requerido.");
+        var (sql,galeria)=consulta.Adjuntos switch
+        {
+            "logo-empresa" when consulta.Tabla=="Empresas"=>("SELECT Id,LogoUrl,LogoPublicId FROM Empresas WHERE Id=@empresa",false),
+            "imagen-producto" when consulta.Tabla=="ProductoImagenes"=>("SELECT Id,Url,PublicId FROM ProductoImagenes WHERE EmpresaId=@empresa ORDER BY Id",false),
+            "documento-compra" when consulta.Tabla=="CompraDocumentos"=>("SELECT Id,Url,PublicId FROM CompraDocumentos WHERE EmpresaId=@empresa AND Eliminado=0 ORDER BY Id",false),
+            "galeria-categoria" when consulta.Tabla=="CategoriasGalerias"=>("SELECT CategoriaId,ImagenesJson FROM CategoriasGalerias WHERE EmpresaId=@empresa ORDER BY CategoriaId",true),
+            "galeria-sucursal" when consulta.Tabla=="SucursalesGalerias"=>("SELECT SucursalId,ImagenesJson FROM SucursalesGalerias WHERE EmpresaId=@empresa ORDER BY SucursalId",true),
+            "galeria-almacen" when consulta.Tabla=="AlmacenesGalerias"=>("SELECT AlmacenId,ImagenesJson FROM AlmacenesGalerias WHERE EmpresaId=@empresa ORDER BY AlmacenId",true),
+            "galeria-ubicacion" when consulta.Tabla=="UbicacionesAlmacenGalerias"=>("SELECT UbicacionAlmacenId,ImagenesJson FROM UbicacionesAlmacenGalerias WHERE EmpresaId=@empresa ORDER BY UbicacionAlmacenId",true),
+            "galeria-proveedor" when consulta.Tabla=="ProveedoresGalerias"=>("SELECT ProveedorId,ImagenesJson FROM ProveedoresGalerias WHERE EmpresaId=@empresa ORDER BY ProveedorId",true),
+            _=>throw new InvalidOperationException("Adjunto no homologado.")
+        };
+        var refs=new List<Referencia>();
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.Transaction=tx;cmd.CommandText=sql;cmd.CommandTimeout=120;var p=cmd.CreateParameter();p.ParameterName="@empresa";p.Value=tenant.EmpresaId;p.DbType=DbType.Int32;cmd.Parameters.Add(p);
+            await using var reader=await cmd.ExecuteReaderAsync(ct);
+            while(await reader.ReadAsync(ct))
+            {
+                var id=reader.GetInt32(0);
+                if(id<=0)throw new InvalidOperationException("Registro de adjunto inválido.");
+                if(galeria)
+                {
+                    if(reader.IsDBNull(1))throw new InvalidOperationException("Galería sin contrato.");
+                    var raw=reader.GetString(1);if(raw.Length>64*1024)throw new InvalidOperationException("Metadatos de galería exceden límite.");
+                    var fotos=JsonSerializer.Deserialize<List<Foto>>(raw)??throw new InvalidOperationException("Galería inválida.");
+                    if(fotos.Count>5||fotos.Any(f=>f is null||!Guid.TryParseExact(f.Id,"N",out var guid)||f.Id!=guid.ToString("N"))||
+                        fotos.Select(f=>f.Id).Distinct(StringComparer.Ordinal).Count()!=fotos.Count)throw new InvalidOperationException("Referencias de galería inválidas.");
+                    for(int i=0;i<fotos.Count;i++)
+                    {
+                        var f=fotos[i];if(consulta.Adjuntos=="galeria-categoria"&&(string.IsNullOrWhiteSpace(f.Url)||string.IsNullOrWhiteSpace(f.PublicId)))throw new InvalidOperationException("Imagen de categoría incompleta.");
+                        if(consulta.Adjuntos!="galeria-categoria"&&f.ContentType is not ("image/jpeg" or "image/png" or "image/webp"))throw new InvalidOperationException("MIME de galería no autorizado.");
+                        refs.Add(new(id,f.Id,i,f.Url,f.ContentType));
+                    }
+                }
+                else
+                {
+                    var url=reader.IsDBNull(1)?null:reader.GetString(1);var locator=reader.IsDBNull(2)?null:reader.GetString(2);
+                    if(consulta.Adjuntos=="logo-empresa"&&string.IsNullOrEmpty(url)&&string.IsNullOrEmpty(locator))continue;
+                    if(string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(locator))throw new InvalidOperationException("Referencia de archivo incompleta.");
+                    refs.Add(new(id,"original",0,url,null));
+                }
+                if(refs.Count>100000)throw new InvalidOperationException("Cantidad de adjuntos excede capacidad.");
+            }
+        }
+        var ret=new List<TenantBackupSnapshotWriter.Adjunto>();long total=0;
+        foreach(var r in refs)
+        {
+            (Stream Contenido,string ContentType)? bytes;
+            switch(consulta.Adjuntos)
+            {
+                case "logo-empresa" or "imagen-producto" or "galeria-categoria":
+                    bytes=await imagenes.DownloadAsync(tenant,r.Url!,ct);break;
+                case "documento-compra":
+                    bytes=await documentos.DownloadAsync(tenant,r.Url!,ct);break;
+                case "galeria-sucursal":
+                    var suc=await sucursales.DescargarAsync(tenant,r.Registro,r.Id,r.Mime!,ct);bytes=suc is null?null:(suc.Contenido,suc.ContentType);break;
+                default:
+                    var tipo=consulta.Adjuntos switch{"galeria-almacen"=>TipoRegistroGaleria.Almacen,"galeria-ubicacion"=>TipoRegistroGaleria.UbicacionAlmacen,"galeria-proveedor"=>TipoRegistroGaleria.Proveedor,_=>throw new InvalidOperationException("No autorizado.")};
+                    var reg=await registros.DescargarAsync(tenant,new RegistroGaleriaClave(tipo,r.Registro),r.Id,r.Mime!,ct);bytes=reg is null?null:(reg.Contenido,reg.ContentType);break;
+            }
+            if(bytes is null)throw new IOException("Archivo tenant no disponible; la copia no se certificará.");
+            await using var source=bytes.Value.Contenido;
+            if(r.Mime is not null&&bytes.Value.ContentType!=r.Mime)throw new IOException("MIME de adjunto no coincide.");
+            if(bytes.Value.ContentType.Length>100||bytes.Value.ContentType.Any(char.IsControl))throw new IOException("MIME de adjunto inválido.");
+            var registro=r.Registro.ToString(CultureInfo.InvariantCulture);
+            var route="adjuntos/"+consulta.Tabla+"/"+registro+"/"+r.Id+".bin";
+            await using var dest=zip.CreateEntry(route,CompressionLevel.NoCompression).Open();
+            using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);var buffer=new byte[64*1024];long count=0;
+            try{
+                while(true)
+                {
+                    int n=await source.ReadAsync(buffer.AsMemory(),ct);if(n==0)break;
+                    count=checked(count+n);total=checked(total+n);
+                    if(total>limite)throw new IOException("Cuota de adjuntos excedida.");
+                    sha.AppendData(buffer,0,n);await dest.WriteAsync(buffer.AsMemory(0,n),ct);
+                }
+                if(count<=0)throw new IOException("Adjunto vacío.");
+                ret.Add(new(consulta.Tabla,registro,route,bytes.Value.ContentType,count,Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant(),r.Orden));
+            }
+            finally{CryptographicOperations.ZeroMemory(buffer);}
+        }
+        return ret;
+    }
+}

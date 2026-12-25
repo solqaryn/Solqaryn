@@ -135,6 +135,8 @@
         <div><b>Catálogo</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a [href]="enlaces.contacto">Contacto</a>
           @if (identidad.config().facebook; as facebook) { <a [href]="facebook" target="_blank" rel="noopener noreferrer">Facebook</a> }
           @if (identidad.config().instagram; as instagram) { <a [href]="instagram" target="_blank" rel="noopener noreferrer">Instagram</a> }
+          @if (identidad.config().tikTok; as tikTok) { <a [href]="tikTok" target="_blank" rel="noopener noreferrer">TikTok</a> }
+          @if (identidad.config().sitioWeb; as web) { <a [href]="web" target="_blank" rel="noopener noreferrer">Sitio web</a> }
         </div>
         <div><b>Compra</b>@if (!portadaPublicada()) { <a [href]="enlaces.carrito">Carrito</a> }@if (permiteWhatsapp()) { <span>WhatsApp habilitado como canal de contacto</span> } @if (permiteTarjeta()) { <span>Tarjeta sujeta a configuración segura</span> }</div>
       </div>

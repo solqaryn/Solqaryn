@@ -4,6 +4,10 @@ public sealed class EmpresaDto
 {
     public int Id { get; set; }
     public string Nombre { get; set; } = string.Empty;
+    public string? RazonSocial { get; set; }
+    public string? CorreoContacto { get; set; }
+    public string? Rtn { get; set; }
+    public string? Direccion { get; set; }
     public bool Activa { get; set; }
     public DateTime FechaCreacion { get; set; }
     public DateTime FechaActualizacion { get; set; }
@@ -12,6 +16,10 @@ public sealed class EmpresaDto
 public sealed class CreateEmpresaDto
 {
     public string Nombre { get; set; } = string.Empty;
+    public string? RazonSocial { get; set; }
+    public string? CorreoContacto { get; set; }
+    public string? Rtn { get; set; }
+    public string? Direccion { get; set; }
 }
 
 public sealed class UpdateEmpresaDto

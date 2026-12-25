@@ -1,7 +1,6 @@
 'use strict';
 const PROJECT='prj_BIjoIFQz2oSHCosjj7lcc5blck9E';
-const ADMIN='https://solqarynqa-nu.vercel.app';
-const UPSTREAM='https://solqaryn.onrender.com';
+const {QA}=require('../server/hosting-publication-binding');
 const CODE=/^[0-9a-f]{64}$/;
 const PROOF=/^[A-Za-z0-9_-]{1,600}$/;
 const BRIDGE_SCRIPT="const p=document.getElementById('p5-proof');try{sessionStorage.setItem('solqaryn_entrada_empresa_pendiente',p.value)}catch{}p.remove();location.replace('/login?acceso=empresa')";
@@ -19,13 +18,14 @@ function body(req) {
   const p=new URLSearchParams(raw);if([...p.keys()].length!==1||p.getAll('codigo').length!==1)return null;
   return {codigo:p.get('codigo')};
 }
-async function call(path,data,fetchImpl) {
-  return fetchImpl(UPSTREAM+'/auth/entrada-publica/'+path,{method:'POST',redirect:'error',cache:'no-store',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(22000)});
+async function call(path,data,fetchImpl,binding) {
+  return fetchImpl(binding.apiUpstream+'/auth/entrada-publica/'+path,{method:'POST',redirect:'error',cache:'no-store',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(22000)});
 }
-async function handle(req,res,{env=process.env,fetchImpl=fetch}={}) {
+async function handle(req,res,{env=process.env,fetchImpl=fetch,binding=QA}={}) {
+  const ADMIN=binding.adminOrigin;
   res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Robots-Tag','noindex, nofollow');
   const deny=(status=401)=>res.status(status).end();
-  if(env.VERCEL_PROJECT_ID!==PROJECT||req.headers?.host!==new URL(ADMIN).host)return deny(404);
+  if((binding.provider!=='hostinger-vps'&&env.VERCEL_PROJECT_ID!==PROJECT)||binding.environment!=='QA'||req.headers?.host!==new URL(ADMIN).host)return deny(404);
   if(req.method!=='POST')return deny(405);
   const origin=req.headers.origin;const data=body(req);
   if(!validOrigin(origin)||!data||typeof data!=='object'||Array.isArray(data))return deny(403);
@@ -34,7 +34,7 @@ async function handle(req,res,{env=process.env,fetchImpl=fetch}={}) {
     try {
       const value=JSON.parse(Buffer.from(data.prueba,'base64url').toString('utf8'));
       if(!value||Object.keys(value).length!==2||!CODE.test(value.codigo)||!validOrigin(value.origen)||value.origen===ADMIN)return deny();
-      const response=await call('canjear',value,fetchImpl);
+      const response=await call('canjear',value,fetchImpl,binding);
       if(!response.ok){console.warn('P5_ENTRADA_UPSTREAM_STATUS',response.status);return deny(response.status===429?429:401);}
       const result=await response.json();
       if(!result?.success||!Number.isSafeInteger(result.data?.empresaEntradaId)||result.data.empresaEntradaId<=0||typeof result.data?.token!=='string')return deny();
@@ -43,7 +43,7 @@ async function handle(req,res,{env=process.env,fetchImpl=fetch}={}) {
   }
   if(!(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded')||Object.keys(data).length!==1||typeof data.codigo!=='string'||!CODE.test(data.codigo))return deny(403);
   try {
-    if((await call('preparar',{codigo:data.codigo,origen:origin},fetchImpl)).status!==204)return deny();
+    if((await call('preparar',{codigo:data.codigo,origen:origin},fetchImpl,binding)).status!==204)return deny();
     const value=Buffer.from(JSON.stringify({codigo:data.codigo,origen:origin})).toString('base64url');
     // One-use proof, only in the administrative origin/tab. No credentials or
     // JWT enter a URL or public browser storage. The consumer removes the proof

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -16,7 +17,7 @@ public sealed class VercelTiendaDominioVerifier(HttpClient client, IConfiguratio
 {
     public async Task<bool> VerificarAsync(string dominio, string desafio, CancellationToken ct)
     {
-        if (cfg.GetValue<bool>("TiendaPublicacion:QaEdgeProofEnabled"))
+        if (!cfg.GetValue<bool>("TiendaPublicacion:GestionVercelHabilitada") && cfg.GetValue<bool>("TiendaPublicacion:QaEdgeProofEnabled"))
             return await VerificarQaEdgeAsync(dominio, desafio, ct);
 
         var token = cfg["TiendaPublicacion:VercelToken"];
@@ -25,6 +26,7 @@ public sealed class VercelTiendaDominioVerifier(HttpClient client, IConfiguratio
         var rama = cfg["TiendaPublicacion:VercelGitBranch"];
         var ingreso = cfg["TiendaPublicacion:VercelTlsIngress"];
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(proyecto) ||
+            (cfg.GetValue<bool>("TiendaPublicacion:GestionVercelHabilitada") && !GestionQaValida()) ||
             string.IsNullOrWhiteSpace(equipo) || string.IsNullOrWhiteSpace(rama) || string.IsNullOrWhiteSpace(ingreso) ||
             !(ingreso == "cname.vercel-dns.com" || ingreso.EndsWith(".vercel-dns.com", StringComparison.Ordinal)))
             return false;
@@ -46,7 +48,7 @@ public sealed class VercelTiendaDominioVerifier(HttpClient client, IConfiguratio
             if (asociado is null || !Verdadero(asociado.RootElement, "verified") ||
                 !Igual(asociado.RootElement, "name", dominio) ||
                 !Igual(asociado.RootElement, "projectId", proyecto) ||
-                !Igual(asociado.RootElement, "gitBranch", rama) ||
+                !(Igual(asociado.RootElement, "gitBranch", rama) || (GestionQaValida() && asociado.RootElement.TryGetProperty("gitBranch",out var branch)&&branch.ValueKind==JsonValueKind.Null)) ||
                 (asociado.RootElement.TryGetProperty("redirect", out var destino) && destino.ValueKind != JsonValueKind.Null))
                 return false;
 
@@ -72,6 +74,90 @@ public sealed class VercelTiendaDominioVerifier(HttpClient client, IConfiguratio
             log.LogWarning("El proveedor no pudo acreditar el dominio de una tienda ({Tipo}).", ex.GetType().Name);
             return false;
         }
+    }
+
+    private bool GestionQaValida() => cfg.GetValue<bool>("TiendaPublicacion:GestionVercelHabilitada") &&
+        cfg["TiendaPublicacion:VercelProjectId"]==QaPublicProject &&
+        cfg["TiendaPublicacion:VercelTeamId"]=="team_XUrQ5DwZvK9Eh3iHmvbWMDG6" &&
+        cfg["TiendaPublicacion:VercelGitBranch"]=="qa" &&
+        !string.IsNullOrWhiteSpace(cfg["TiendaPublicacion:VercelToken"]);
+
+    // No compra, registra ni altera DNS: sólo vincula un nombre ya acreditado a este proyecto QA.
+    public async Task<EstadoVinculacionDominio> VincularAsync(string dominio,string desafio,CancellationToken ct)
+    {
+        static EstadoVinculacionDominio Estado(string e)=>new(e,Array.Empty<DesafioProveedorDominio>());
+        if(!GestionQaValida())return Estado("no-configurado");
+        if(string.IsNullOrEmpty(desafio)||dominio.Length>253||!PublicHost.IsMatch(dominio))return Estado("dominio-invalido");
+        using var budget=CancellationTokenSource.CreateLinkedTokenSource(ct);budget.CancelAfter(TimeSpan.FromSeconds(16));
+        var cancel=budget.Token;var token=cfg["TiendaPublicacion:VercelToken"]!;
+        try {
+            var txt="_solqaryn-verificacion."+dominio;
+            using var dns=await ConsultarAsync("https://cloudflare-dns.com/dns-query?type=TXT&name="+Uri.EscapeDataString(txt),null,cancel);
+            if(dns is null||!CoincideTxt(dns.RootElement,txt,desafio))return Estado("titularidad-pendiente");
+            var project=Uri.EscapeDataString(QaPublicProject);var d=Uri.EscapeDataString(dominio);
+            var team=Uri.EscapeDataString(cfg["TiendaPublicacion:VercelTeamId"]!);
+            var read=$"https://api.vercel.com/v9/projects/{project}/domains/{d}?teamId={team}";
+            var agregar=$"https://api.vercel.com/v10/projects/{project}/domains?teamId={team}";
+            async Task<HttpResponseMessage> Pedir(HttpMethod metodo,string url,object? dato=null)
+            {
+                using var r=new HttpRequestMessage(metodo,url);
+                r.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+                r.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                if(dato is not null)r.Content=JsonContent.Create(dato);
+                return await client.SendAsync(r,cancel);
+            }
+            using var inicial=await Pedir(HttpMethod.Get,read);
+            if(inicial.StatusCode==HttpStatusCode.NotFound){
+                using var nuevo=await Pedir(HttpMethod.Post,agregar,new {name=dominio});
+                if(!nuevo.IsSuccessStatusCode&&nuevo.StatusCode!=HttpStatusCode.Conflict)return Estado("proveedor-no-disponible");
+            }else if(!inicial.IsSuccessStatusCode)return Estado("proveedor-no-disponible");
+            using var actual=await ConsultarAsync(read,token,cancel);
+            if(actual is null||!Igual(actual.RootElement,"name",dominio)||!Igual(actual.RootElement,"projectId",QaPublicProject)||
+                (actual.RootElement.TryGetProperty("redirect",out var redirect)&&redirect.ValueKind!=JsonValueKind.Null)||
+                (actual.RootElement.TryGetProperty("gitBranch",out var branch)&&branch.ValueKind!=JsonValueKind.Null&&!Igual(actual.RootElement,"gitBranch","qa")))
+                return Estado("proveedor-no-confirmado");
+            if(Verdadero(actual.RootElement,"verified"))return await ConfiguracionDnsAsync(actual.RootElement,dominio,d,project,team,token,cancel);
+            // Reintento de verificación no cambia el DNS; devuelve el desafío de Vercel si aún falta.
+            using var intento=await Pedir(HttpMethod.Post,$"https://api.vercel.com/v9/projects/{project}/domains/{d}/verify?teamId={team}");
+            using var resultado=await ConsultarAsync(read,token,cancel);
+            if(resultado is null||!Igual(resultado.RootElement,"name",dominio)||!Igual(resultado.RootElement,"projectId",QaPublicProject))return Estado("proveedor-no-confirmado");
+            if(Verdadero(resultado.RootElement,"verified"))return await ConfiguracionDnsAsync(resultado.RootElement,dominio,d,project,team,token,cancel);
+            var desafios=new List<DesafioProveedorDominio>();
+            if(resultado.RootElement.TryGetProperty("verification",out var array)&&array.ValueKind==JsonValueKind.Array){
+                foreach(var item in array.EnumerateArray().Take(8)){
+                    if(item.TryGetProperty("type",out var tipo)&&tipo.ValueKind==JsonValueKind.String&&tipo.GetString()=="TXT"&&
+                        item.TryGetProperty("domain",out var host)&&host.ValueKind==JsonValueKind.String&&host.GetString() is {Length:>0 and <=253} h&&
+                        item.TryGetProperty("value",out var valor)&&valor.ValueKind==JsonValueKind.String&&valor.GetString() is {Length:>0 and <=512} text)
+                        desafios.Add(new("TXT",h,text));
+                }
+            }
+            return new("proveedor-pendiente",desafios);
+        }catch(Exception ex) when(!ct.IsCancellationRequested && ex is HttpRequestException or JsonException or InvalidOperationException or IOException or OperationCanceledException){
+            log.LogWarning("Vinculación del dominio no confirmada ({Tipo}).",ex.GetType().Name);
+            return Estado("proveedor-no-disponible");
+        }
+    }
+
+    private async Task<EstadoVinculacionDominio> ConfiguracionDnsAsync(JsonElement proyecto,string dominio,string d,string p,string t,string token,CancellationToken ct)
+    {
+        using var config=await ConsultarAsync($"https://api.vercel.com/v6/domains/{d}/config?projectIdOrName={p}&teamId={t}",token,ct);
+        var registros=new List<DesafioProveedorDominio>();
+        if(config is null)return new("dns-pendiente",registros);
+        var root=config.RootElement;
+        bool apex=Igual(proyecto,"apexName",dominio);
+        var tipo=apex?"A":"CNAME";
+        if(root.TryGetProperty(apex?"recommendedIPv4":"recommendedCNAME",out var array)&&array.ValueKind==JsonValueKind.Array)
+            foreach(var fila in array.EnumerateArray().Take(8)){
+                if(!fila.TryGetProperty("rank",out var rank)||!rank.TryGetInt32(out var n)||n!=1||!fila.TryGetProperty("value",out var valor))continue;
+                if(apex&&valor.ValueKind==JsonValueKind.Array)
+                    foreach(var ip in valor.EnumerateArray().Take(4))
+                        if(ip.ValueKind==JsonValueKind.String&&IPAddress.TryParse(ip.GetString(),out var parsed)&&parsed.AddressFamily==AddressFamily.InterNetwork)
+                            registros.Add(new(tipo,dominio,parsed.ToString()));
+                if(!apex&&valor.ValueKind==JsonValueKind.String&&valor.GetString()?.TrimEnd('.') is string cname&&PublicHost.IsMatch(cname)&&
+                    (cname=="cname.vercel-dns.com"||cname.EndsWith(".vercel-dns.com",StringComparison.Ordinal)))
+                    registros.Add(new(tipo,dominio,cname));
+            }
+        return new(root.TryGetProperty("misconfigured",out var mal)&&mal.ValueKind==JsonValueKind.False?"vinculado":"dns-pendiente",registros);
     }
 
     // CA pública + DNS exacto + prueba criptográfica del único proyecto público QA.

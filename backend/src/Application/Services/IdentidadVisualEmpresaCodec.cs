@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
+using Solqaryn.Domain.Entities;
 
 namespace Solqaryn.Application.Services;
 
@@ -20,6 +21,8 @@ public static class IdentidadVisualEmpresaCodec
         {
             Facebook = Red(dto.Facebook, "facebook.com"),
             Instagram = Red(dto.Instagram, "instagram.com"),
+            TikTok = TikTokSeguro(dto.TikTok),
+            SitioWeb = SitioWebSeguro(dto.SitioWeb),
             WhatsApp = whatsapp.Length == 0 ? null : whatsapp,
             Tema = dto.Tema is { } tema ? new TemaVisualDto
             {
@@ -68,6 +71,40 @@ public static class IdentidadVisualEmpresaCodec
         if (value.Length > 0 && !Regex.IsMatch(value, @"\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z"))
             throw new BusinessRuleException("Los colores deben ser hexadecimales, por ejemplo #0369a1.");
         return value;
+    }
+
+    public static string? TikTokSeguro(string? input) => Red(input, "tiktok.com");
+
+    // Las redes se leen de columnas tenant-owned, nunca de configuración global.
+    public static IdentidadVisualEmpresaDto? LeerConfig(ConfigEmpresa? config)
+    {
+        if (config is null) return null;
+        return new IdentidadVisualEmpresaDto {
+            Facebook = config.Facebook, Instagram = config.Instagram,
+            WhatsApp = config.WhatsApp, TikTok = config.TikTok, SitioWeb = config.SitioWeb,
+            Tema = Leer(config.IdentidadVisualJson)?.Tema
+        };
+    }
+
+    public static void AplicarConfig(ConfigEmpresa config, string identidadValidada)
+    {
+        var dto = Leer(identidadValidada) ?? throw new BusinessRuleException("Identidad visual inválida.");
+        config.Facebook = dto.Facebook; config.Instagram = dto.Instagram;
+        config.WhatsApp = dto.WhatsApp; config.TikTok = dto.TikTok; config.SitioWeb = dto.SitioWeb;
+        config.IdentidadVisualJson = dto.Tema is null ? null :
+            JsonSerializer.Serialize(new IdentidadVisualEmpresaDto { Tema = dto.Tema },
+                new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+    }
+
+    public static string? SitioWebSeguro(string? input)
+    {
+        var value = input?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        if (value.Length > 500 || !Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length != 0 ||
+            uri.HostNameType != UriHostNameType.Dns || !uri.IdnHost.Contains('.'))
+            throw new BusinessRuleException("Introduce una dirección web HTTPS válida.");
+        return uri.AbsoluteUri;
     }
 
     private static string? Red(string? input, string dominio)

@@ -3,6 +3,7 @@ using Solqaryn.Application.Common;
 using Solqaryn.API.Middleware;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Services;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -58,6 +59,26 @@ public class AuthController : ControllerBase
             resultado: "Exito");
 
         return Ok(ApiResponse<LoginResponseDto>.Ok(resultado, "Login exitoso."));
+    }
+
+    public sealed record EntradaPrivadaDto(string? Modalidad,string? Direccion,string? Usuario,string? Clave);
+
+    [HttpPost("entrada-privada/iniciar")]
+    [AllowAnonymous]
+    [EnableRateLimiting("AuthLogin")]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> IniciarPrivada([FromBody] EntradaPrivadaDto dto,[FromServices] AccesoEmpresaPublicaService acceso,CancellationToken ct)
+    {
+        var modalidad=dto.Modalidad switch {"slug"=>ModalidadDireccionTienda.Slug,"subdominio"=>ModalidadDireccionTienda.Subdominio,"dominio"=>ModalidadDireccionTienda.Dominio,_=>(ModalidadDireccionTienda?)null};
+        var usuario=dto.Usuario?.Trim().ToLowerInvariant();var clave=dto.Clave;var direccion=dto.Direccion;
+        if(!modalidad.HasValue||string.IsNullOrEmpty(usuario)||usuario.Length>150||string.IsNullOrEmpty(clave)||clave.Length>128||string.IsNullOrEmpty(direccion)||direccion.Length>253||
+            Request.Headers.ContainsKey("X-Empresa-Id")||Request.Headers.ContainsKey("Authorization"))
+            return Unauthorized();
+        var codigo=await acceso.IniciarPrivadaAsync(modalidad.Value,direccion,usuario,clave,ct);
+        await _auditoria.RegistrarAsync(ModuloSistema.Usuarios,AccionPermiso.ConsultarHistorial,
+            codigo is null?"Acceso empresarial privado rechazado.":"Acceso empresarial privado preparado.",
+            entidad:"Sesion",resultado:codigo is null?"Rechazado":"Exito");
+        return codigo is null?Unauthorized():Ok(ApiResponse<object>.Ok(new {codigo}));
     }
 
     public sealed record EntradaDto(string? Codigo, string? Origen);

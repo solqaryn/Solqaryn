@@ -70,6 +70,12 @@ public sealed class Plan : AuditableEntity
         existente.CambiarValor(valorMaximo);
     }
 
+    public void QuitarLimite(string clave)
+    {
+        var normalizada=PlanLimite.NormalizarClave(clave);
+        _limites.RemoveAll(x=>x.Clave==normalizada);
+    }
+
     public void Activar()
     {
         if (Eliminado) throw new InvalidOperationException("Un plan eliminado no puede reactivarse.");

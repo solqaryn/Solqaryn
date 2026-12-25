@@ -1,4 +1,5 @@
 export interface AutomatizacionConfiguracion {
+  revision?: string | null;
   diasBorradorVentaAlerta: number;
   diasBorradorCompraAlerta: number;
   diasCargaPendienteAlerta: number;

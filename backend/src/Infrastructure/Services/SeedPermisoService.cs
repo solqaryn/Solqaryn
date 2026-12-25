@@ -74,7 +74,7 @@ public class SeedPermisoService
         await _context.SaveChangesAsync(ct);
         _context.UsuarioRolesPlataforma.Add(new UsuarioRolPlataforma(cuenta.Id,rol.Id));
         _context.RolPermisos.AddRange(globales.Select(p=>new RolPermiso{RolId=rol.Id,PermisoId=p.Id}));
-        _context.RolPermisosRevisionPlataforma.AddRange(empresariales.Select(p=>new RolPermisoRevisionPlataforma{RolPlataformaId=rol.Id,PermisoEmpresaId=p.Id}));
+        _context.RolPermisosRevisionPlataforma.AddRange(empresariales.Where(p=>!(p.Modulo==ModuloSistema.Configuracion && p.Accion is AccionPermiso.VerRespaldos or AccionPermiso.GestionarRespaldos or AccionPermiso.DescargarRespaldo)).Select(p=>new RolPermisoRevisionPlataforma{RolPlataformaId=rol.Id,PermisoEmpresaId=p.Id}));
         _context.RegistrosAuditoria.Add(new RegistroAuditoria
         {
             NombreUsuario="SYSTEM:SEED_ADMIN_PLATAFORMA", Modulo=ModuloSistema.UsuariosPlataforma,

@@ -12,7 +12,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { defer, finalize, Observable } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { clasificarResultadoError, RechazoOperacion } from '../../shared/alerts/resultado-institucional';
+import { defer, finalize, Observable, firstValueFrom, defaultIfEmpty } from 'rxjs';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { AccionConfirmacion, datosConfirmacionInstitucional, ejecutarConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,6 +22,9 @@ import { ApiResponse } from '../../core/models/api-response.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
+
+const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
+type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
@@ -50,16 +55,18 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
           <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else {
-        <form [formGroup]="form" (ngSubmit)="guardar()" class="tenant-form" aria-label="Configuración de la empresa activa">
-          @if (error()) { <div class="state error" role="alert">{{ error() }}</div> }
-          <div class="section-title"><h3>Datos de empresa</h3><span>Empresa #{{ empresaId() }}</span></div>
+        <form [formGroup]="form" (ngSubmit)="$event.preventDefault()" class="tenant-form" aria-label="Configuración de la empresa activa">
+
+          <section class="tenant-settings-section"><div class="section-title"><h3>Datos de empresa</h3><span>Empresa #{{ empresaId() }}</span></div>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="nombre" maxlength="200" autocomplete="organization"><mat-error>El nombre es obligatorio.</mat-error></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn" maxlength="40"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Razón social</mat-label><input matInput formControlName="razonSocial" maxlength="250" autocomplete="organization"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn" maxlength="50"></mat-form-field>
             <mat-form-field appearance="outline" class="wide"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500"></textarea></mat-form-field>
           </div>
 
-          <h3>Logo</h3>
+          <h3 class="logo-subtitle">Logo</h3>
           <div class="logo-row">
             @if (logoUrl()) {
               <img class="tenant-logo" [src]="logoUrl()" alt="Logo actual de la empresa">
@@ -75,14 +82,18 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             </div>
           </div>
 
-          <h3>Redes sociales y WhatsApp</h3>
+          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('datos')" [disabled]="!seccionModificada('datos') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de datos" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('datos')" [disabled]="!seccionValida('datos') || !seccionModificada('datos') || saving() || confirmando() || conflict()" aria-label="Guardar datos" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section"><h3>Redes sociales</h3>
           <p class="hint">Datos públicos de esta empresa. Guardar el número no abre WhatsApp ni envía mensajes.</p>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Facebook</mat-label><input matInput type="url" formControlName="facebook" maxlength="500" placeholder="https://www.facebook.com/…"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Instagram</mat-label><input matInput type="url" formControlName="instagram" maxlength="500" placeholder="https://www.instagram.com/…"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>TikTok</mat-label><input matInput type="url" formControlName="tikTok" maxlength="500" placeholder="https://www.tiktok.com/@…"></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Sitio web</mat-label><input matInput type="url" formControlName="sitioWeb" maxlength="500" placeholder="https://…"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>WhatsApp de la empresa</mat-label><input matInput type="tel" formControlName="whatsApp" maxlength="25" placeholder="+504…"></mat-form-field>
           </div>
-          <h3>Colores del sistema para esta empresa</h3>
+          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section tenant-settings-wide"><h3>Colores del sistema para esta empresa</h3>
           <p class="hint">Usa un color hexadecimal (por ejemplo, #0369a1). Deja en blanco los que deben seguir usando el tema predeterminado.</p>
           <div class="grid" formGroupName="tema">
             @for (campo of camposTema; track campo.clave) {
@@ -90,20 +101,23 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             }
           </div>
 
-          <h3>Localización y moneda</h3>
+          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('tema')" [disabled]="!seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de tema" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('tema')" [disabled]="!seccionValida('tema') || !seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Guardar tema" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section"><h3>Localización y moneda</h3>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Moneda ISO</mat-label><input matInput formControlName="moneda" maxlength="3"><mat-error>Usa un código ISO de 3 letras.</mat-error></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Zona horaria IANA</mat-label><input matInput formControlName="zonaHoraria" maxlength="100"><mat-error>La zona horaria es obligatoria.</mat-error></mat-form-field>
           </div>
 
-          <h3>Impuestos y emisión</h3>
-          <p class="hint">Introduce la política de impuestos y los parámetros de emisión en formato JSON válido. Guarda los cambios para aplicar la configuración de esta empresa.</p>
+          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('localizacion')" [disabled]="!seccionModificada('localizacion') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de localizacion" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('localizacion')" [disabled]="!seccionValida('localizacion') || !seccionModificada('localizacion') || saving() || confirmando() || conflict()" aria-label="Guardar localizacion" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section"><h3>Impuestos y emisión</h3>
+          <p class="hint">Los maestros de impuestos y secuencias se gestionan en sus módulos respectivos. Los parámetros técnicos adicionales se conservan.</p><details><summary>Parámetros avanzados de impuestos y emisión</summary>
           <div class="grid">
             <mat-form-field appearance="outline" class="wide"><mat-label>Política de impuestos (JSON)</mat-label><textarea matInput formControlName="impuestosJson" rows="5" spellcheck="false"></textarea></mat-form-field>
             <mat-form-field appearance="outline" class="wide"><mat-label>Parámetros de emisión (JSON)</mat-label><textarea matInput formControlName="emisionJson" rows="5" spellcheck="false"></textarea></mat-form-field>
           </div>
 
-          <h3>Correo</h3>
+          </details>@if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('impuestos')" [disabled]="!seccionModificada('impuestos') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de impuestos" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('impuestos')" [disabled]="!seccionValida('impuestos') || !seccionModificada('impuestos') || saving() || confirmando() || conflict()" aria-label="Guardar impuestos" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section"><h3>Correo</h3>
           <div class="mail-status" [class.configured]="correoConfigurado()">
             <mat-icon>{{ correoConfigurado() ? 'verified' : 'info' }}</mat-icon>
             <span>{{ correoConfigurado() ? 'Credencial de correo configurada. El secreto no se muestra.' : 'No hay credencial de correo activa.' }}</span>
@@ -113,7 +127,8 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             <mat-form-field appearance="outline"><mat-label>Nombre del remitente</mat-label><input matInput formControlName="correoNombreRemitente" maxlength="200"></mat-form-field>
           </div>
 
-          <h3>Plantillas</h3>
+          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('correo')" [disabled]="!seccionModificada('correo') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de correo" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('correo')" [disabled]="!seccionValida('correo') || !seccionModificada('correo') || saving() || confirmando() || conflict()" aria-label="Guardar correo" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section"><h3>Plantillas de correo (resumen)</h3>
           @if (plantillas().length === 0) {
             <p class="hint">No hay plantillas de correo configuradas para esta empresa.</p>
           } @else {
@@ -124,28 +139,24 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             </div>
           }
 
+          </section><div class="tenant-settings-wide">
           @if (conflict()) {
-            <div class="conflict" role="alert">
-              <mat-icon>sync_problem</mat-icon>
-              <span>La configuración cambió en otra sesión. Recarga antes de volver a guardar para evitar sobrescritura silenciosa.</span>
-              <button mat-icon-button type="button" (click)="cargar()" aria-label="Recargar versión" title="Recargar versión" matTooltip="Recargar versión"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+            <div class="actions">
+              <button mat-icon-button type="button" (click)="recargarConflicto()" [disabled]="loading() || confirmando()" aria-label="Recargar versión" title="Recargar versión" matTooltip="Recargar versión"><mat-icon aria-hidden="true">refresh</mat-icon></button>
             </div>
           }
 
           @if (!puedeEditar()) {
             <p class="hint readonly"><mat-icon>lock</mat-icon> Vista de solo lectura: falta el permiso Configuración: Editar.</p>
-          } @else {
-            <div class="actions">
-              <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || saving() || confirmando() || conflict()" aria-label="Guardar configuración de la empresa" title="Guardar configuración de la empresa" matTooltip="Guardar configuración de la empresa">@if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
-            </div>
           }
+          </div>
         </form>
       }
     </section>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .tenant-card{margin-top:1.25rem;padding:1.25rem}.header-row,.section-title,.actions,.mail-status,.conflict,.readonly,.logo-row,.logo-actions{display:flex;align-items:center;gap:.75rem}.header-row,.section-title{justify-content:space-between;flex-wrap:wrap}h2,h3{margin:0}.tenant-form{display:grid;gap:1rem}.hint{margin:.25rem 0;opacity:.78}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.wide{grid-column:1/-1}.state{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;text-align:center}.error,.conflict{color:var(--color-error,#b3261e)}.state.error{flex-wrap:wrap}.mail-status,.conflict,.readonly{padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.mail-status.configured{color:#1b5e20}.logo-row{align-items:flex-start;flex-wrap:wrap}.tenant-logo,.logo-placeholder{width:120px;height:72px;border:1px solid rgba(0,0,0,.12);border-radius:8px;object-fit:contain;background:rgba(0,0,0,.02)}.logo-placeholder{display:grid;place-items:center}.logo-actions{flex-wrap:wrap}.templates{display:grid;gap:.5rem}.templates article{display:grid;grid-template-columns:minmax(140px,1fr) auto;gap:.25rem 1rem;padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.templates small{grid-column:1/-1;opacity:.75}.actions{justify-content:flex-end}.readonly{width:fit-content}@media(max-width:760px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.header-row>button,.actions button,.conflict button{width:100%}.conflict{align-items:flex-start;flex-wrap:wrap}.logo-actions{width:100%}.logo-actions button{flex:1}}
+    :host{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}.tenant-card{margin-top:1.25rem;padding:clamp(10px,2vw,20px);width:100%;max-width:100%;min-width:0;box-sizing:border-box}.header-row,.section-title,.actions,.mail-status,.conflict,.readonly,.logo-row,.logo-actions{display:flex;align-items:center;gap:.75rem}.header-row,.section-title{justify-content:space-between;flex-wrap:wrap}h2,h3{margin:0}.tenant-form{display:grid;width:100%;max-width:100%;min-width:0;box-sizing:border-box;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}.tenant-settings-section{min-width:0;width:100%;max-width:100%;box-sizing:border-box;grid-template-columns:minmax(0,1fr);border:1px solid var(--color-border);border-radius:12px;padding:clamp(12px,2vw,20px);display:grid;gap:12px}.tenant-settings-section .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;width:100%;max-width:100%;min-width:0}.grid mat-form-field{min-width:0;width:100%;max-width:100%}.tenant-settings-section h3,.section-title span,.tenant-settings-section .hint{overflow-wrap:anywhere;min-width:0}.tenant-settings-wide{grid-column:1/-1}.tenant-settings-section .logo-subtitle{font-size:1rem}.tenant-form>.state{grid-column:1/-1}.hint{margin:.25rem 0;opacity:.78}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.wide{grid-column:1/-1}.state{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;text-align:center}.error,.conflict{color:var(--color-error,#b3261e)}.state.error{flex-wrap:wrap}.mail-status,.conflict,.readonly{padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.mail-status.configured{color:#1b5e20}.logo-row{align-items:flex-start;flex-wrap:wrap;width:100%;max-width:100%;min-width:0}.tenant-logo,.logo-placeholder{width:120px;height:72px;border:1px solid rgba(0,0,0,.12);border-radius:8px;object-fit:contain;background:rgba(0,0,0,.02)}.logo-placeholder{display:grid;place-items:center}.logo-actions{flex-wrap:wrap;min-width:0;max-width:100%}.templates{display:grid;gap:.5rem}.templates article{display:grid;grid-template-columns:minmax(140px,1fr) auto;gap:.25rem 1rem;padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.templates small{grid-column:1/-1;opacity:.75}.actions{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%}.readonly{width:fit-content}@media(max-width:760px){.tenant-settings-section .grid,.grid{grid-template-columns:minmax(0,1fr)}.wide{grid-column:auto}.header-row>button,.actions button,.conflict button{flex:0 0 auto}.conflict{align-items:flex-start;flex-wrap:wrap}.logo-actions{width:100%}.tenant-logo,.logo-placeholder{max-width:100%;box-sizing:border-box}.templates article{grid-template-columns:minmax(0,1fr) auto}}
   `]
 })
 export class EmpresaConfiguracionTenantCardComponent implements OnInit {
@@ -165,6 +176,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private readonly alerts = inject(AppAlertService);
   readonly error = signal<string | null>(null);
   readonly conflict = signal(false);
+  private seccionRecuperacion?:SeccionEmpresa|'logo';
+  private avisoMutacion?:{titulo:string;mensaje:string;tipo:'warning'|'error'};
   readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
   readonly puedeEditar = computed(() => this.permisos.puede('Configuracion', 'Editar'));
   readonly correoConfigurado = signal(false);
@@ -183,7 +196,9 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
 
   readonly form = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(200)]],
-    rtn: ['', Validators.maxLength(40)],
+    razonSocial: ['', Validators.maxLength(250)],
+    correoContacto: ['', [Validators.email, Validators.maxLength(254)]],
+    rtn: ['', Validators.maxLength(50)],
     direccion: ['', Validators.maxLength(500)],
     moneda: ['HNL', [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)]],
     zonaHoraria: ['America/Tegucigalpa', [Validators.required, Validators.maxLength(100)]],
@@ -194,6 +209,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     facebook: ['', Validators.maxLength(500)],
     instagram: ['', Validators.maxLength(500)],
     whatsApp: ['', Validators.maxLength(25)],
+    tikTok: ['', Validators.maxLength(500)],
+    sitioWeb: ['', Validators.maxLength(500)],
     tema: this.fb.nonNullable.group({
       colorPrimario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
       colorSecundario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
@@ -232,8 +249,10 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   cargar(): void {
     const contexto = this.puedeVer() ? this.tenant.contextoVerificado() : null;
     // A refresh must not race with a write in the same verified context.
-    if (this.saving() && contexto && contexto === this.contextoSolicitado) return;
+    if ((this.saving()||this.confirmando()||this.loading()) && contexto && contexto === this.contextoSolicitado) return;
+    if(contexto&&contexto===this.contextoAplicado()&&this.conflict()&&this.seccionRecuperacion){void this.recargarConflicto();return;}
     const generation = ++this.loadGeneration;
+    this.seccionRecuperacion=undefined;this.avisoMutacion=undefined;
     this.contextoSolicitado = contexto;
     this.contextoAplicado.set(null);
     this.version = 0;
@@ -242,6 +261,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     this.correoConfigurado.set(false);
     this.logoUrl.set(null);
     this.plantillas.set([]);
+    this.baseFormulario = undefined;
     this.form.reset();
     this.form.disable({ emitEvent: false });
     if (!contexto) {
@@ -266,6 +286,31 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     });
   }
 
+  private baseFormulario?: ReturnType<EmpresaConfiguracionTenantCardComponent['form']['getRawValue']>;
+  seccionModificada(seccion: SeccionEmpresa): boolean {
+    if (!this.baseFormulario) return false;
+    const actual = this.form.getRawValue();
+    return SECCIONES_EMPRESA[seccion].some(k => JSON.stringify(actual[k]) !== JSON.stringify(this.baseFormulario![k]));
+  }
+  seccionValida(seccion: SeccionEmpresa): boolean {
+    return SECCIONES_EMPRESA[seccion].every(k => this.form.controls[k].valid);
+  }
+  async cancelarSeccion(seccion: SeccionEmpresa): Promise<void> {
+    if (!this.puedeMutar() || !this.baseFormulario || !this.seccionModificada(seccion)) return;
+    const contexto = this.tenant.contextoVerificado(), generation = this.loadGeneration, base = this.baseFormulario;
+    if (!contexto) return;
+    const borrador = JSON.stringify(this.form.getRawValue());
+    await ejecutarConfirmacionInstitucional({
+      ocupado: this.confirmando,
+      autoridad: () => this.vigente(contexto,generation) ? contexto : null,
+      permisoVigente: () => this.puedeEditar() && !this.conflict(),
+      datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()),
+      solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Descartar cambios de esta tarjeta','Las demás tarjetas conservarán sus cambios.')),
+      aceptar: valor => valor === true,
+      ejecutar: async () => this.form.patchValue(Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k => [k,base[k]])))
+    });
+  }
+
   private vigente(contexto: TenantContextoVerificado, generation: number): boolean {
     return !this.destroyRef.destroyed && generation === this.loadGeneration && contexto === this.tenant.contextoVerificado() && this.puedeVer();
   }
@@ -274,7 +319,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     return this.contextoCargado() && this.puedeEditar() && !this.loading() && !this.saving() && !this.confirmando() && !this.conflict();
   }
 
-  private aplicar(res: ApiResponse<ConfigEmpresaTenant>, contexto: TenantContextoVerificado): boolean {
+  private aplicar(res: ApiResponse<ConfigEmpresaTenant>, contexto: TenantContextoVerificado, preservar?: SeccionEmpresa | 'logo'): boolean {
+    const anterior = this.form.getRawValue(), base = this.baseFormulario;
     const config = res?.data;
     if (res?.success !== true || !config || config.empresaId !== contexto.empresaId ||
         !Number.isSafeInteger(config.version) || config.version < 0 || !Array.isArray(config.plantillasCorreo)) {
@@ -287,6 +333,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     this.logoUrl.set(config.logoUrl ?? null);
     this.form.reset({
       nombre: config.nombre,
+      razonSocial: config.razonSocial ?? '',
+      correoContacto: config.correoContacto ?? '',
       rtn: config.rtn ?? '',
       direccion: config.direccion ?? '',
       moneda: config.moneda,
@@ -298,8 +346,15 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       facebook: config.identidadVisual?.facebook ?? '',
       instagram: config.identidadVisual?.instagram ?? '',
       whatsApp: config.identidadVisual?.whatsApp ?? '',
+      tikTok: config.identidadVisual?.tikTok ?? '',
+      sitioWeb: config.identidadVisual?.sitioWeb ?? '',
       tema: config.identidadVisual?.tema ?? {}
     });
+    this.baseFormulario = this.form.getRawValue();
+    if (preservar && base) {
+      const claves = (Object.keys(anterior) as (keyof typeof anterior)[]).filter(k => (preservar === 'logo' || !(SECCIONES_EMPRESA[preservar] as readonly string[]).includes(k)) && JSON.stringify(anterior[k]) !== JSON.stringify(base[k]));
+      this.form.patchValue(Object.fromEntries(claves.map(k=>[k,anterior[k]])));
+    }
     this.contextoAplicado.set(contexto);
     this.conflict.set(false);
     if (this.puedeEditar() && !this.saving()) this.form.enable({ emitEvent: false });
@@ -307,8 +362,9 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     return true;
   }
 
-  private mutar(contexto: TenantContextoVerificado, peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string): Promise<void> {
+  private mutar(contexto: TenantContextoVerificado, peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string, seccion?: SeccionEmpresa | 'logo'): Promise<void> {
     const generation = this.loadGeneration;
+    this.avisoMutacion=undefined;
     this.saving.set(true);
     this.form.disable({ emitEvent: false });
     this.error.set(null);
@@ -317,34 +373,56 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       this.saving.set(false);
       if (this.contextoCargado() && this.puedeEditar() && !this.conflict()) this.form.enable({ emitEvent: false });
       if (this.vigente(contexto, generation) && !recibida) {
-        this.conflict.set(true);
-        this.error.set(fallback);
+        this.registrarResultadoIncierto(seccion,fallback);
       }
       resolve();
     })).subscribe({
       next: res => {
         recibida = true;
         if (!this.vigente(contexto, generation) || !this.puedeEditar()) return;
-        if (!this.aplicar(res, contexto)) {
-          this.conflict.set(true);
+        if(res?.success===false){this.registrarRechazo(new RechazoOperacion(res.message||fallback),seccion);return;}
+        if (!this.aplicar(res, contexto,seccion)) {
+          this.registrarResultadoIncierto(seccion,'No se verificó la empresa o la versión de la respuesta.');
           return;
         }
 
         this.tema.aplicarTemaGuardado(contexto.empresaId);
-        this.snackBar.open(mensaje, 'Cerrar', { duration: 4000 });
+        void this.alerts.notificar({titulo:'Operación realizada',mensaje,tipo:'success'});
       },
       error: err => {
         recibida = true;
         if (!this.vigente(contexto, generation)) return;
-        // A failed transport can leave an indeterminate server result. Re-read first.
-        this.conflict.set(true);
-        this.error.set(mensajeVisible('configuracion', err.error?.message ?? fallback));
+        this.registrarRechazo(err,seccion);
       }
     }));
   }
 
+  private registrarResultadoIncierto(seccion:SeccionEmpresa|'logo'|undefined,mensaje:string):void{
+    this.conflict.set(true);this.seccionRecuperacion=seccion??'logo';
+    this.avisoMutacion={titulo:'Resultado no confirmado',mensaje:mensaje+' Se consultará la configuración vigente.',tipo:'warning'};
+  }
+  private registrarRechazo(fallo:unknown,seccion:SeccionEmpresa|'logo'|undefined):void{
+    const clasificacion=clasificarResultadoError(fallo);
+    const revisar=!clasificacion.rechazado||fallo instanceof HttpErrorResponse&&[401,403,409].includes(fallo.status);
+    if(revisar){this.conflict.set(true);this.seccionRecuperacion=seccion??'logo';}
+    this.avisoMutacion={titulo:clasificacion.rechazado?'Operación no ejecutada':'Resultado no confirmado',mensaje:clasificacion.mensaje,tipo:clasificacion.rechazado?'error':'warning'};
+  }
+  async recargarConflicto():Promise<void>{
+    const contexto=this.tenant.contextoVerificado(),generation=this.loadGeneration,seccion=this.seccionRecuperacion;
+    if(!contexto||!seccion||!this.vigente(contexto,generation)||!this.conflict()||this.confirmando()||this.saving()||this.loading())return;
+    this.loading.set(true);
+    try{
+      const res=await firstValueFrom(this.empresaService.getTenant(contexto.empresaId).pipe(takeUntilDestroyed(this.destroyRef),defaultIfEmpty(null)));
+      if(!this.vigente(contexto,generation))return;
+      if(!res||!this.aplicar(res,contexto,seccion))throw new Error('Configuración no verificada');
+      this.seccionRecuperacion=undefined;this.tema.aplicarTemaGuardado(contexto.empresaId);
+    }catch{
+      if(this.vigente(contexto,generation))void this.alerts.notificar({titulo:'Consulta pendiente',mensaje:'No se pudo verificar la configuración de la empresa. Vuelve a consultar antes de guardar.',tipo:'warning'});
+    }finally{if(this.vigente(contexto,generation))this.loading.set(false);}
+  }
+
   private confirmarMutacion(contexto: TenantContextoVerificado, accion: AccionConfirmacion, detalle: string,
-      peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string): Promise<void> {
+      peticion: () => Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string, seccion?: SeccionEmpresa | 'logo'): Promise<void> {
     const generation = this.loadGeneration;
     const version = this.version;
     const borrador = JSON.stringify(this.form.getRawValue());
@@ -355,35 +433,42 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       permisoVigente: () => this.puedeEditar() && !this.conflict(),
       datosVigentes: () => !this.loading() && !this.saving() && version === this.version &&
         logo === this.logoUrl() && borrador === JSON.stringify(this.form.getRawValue()) &&
-        (accion !== 'guardar' || this.form.valid),
+        (seccion === 'logo' || !seccion || this.seccionValida(seccion)),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Configuración de la empresa activa', detalle)),
       aceptar: valor => valor === true,
-      ejecutar: () => this.mutar(contexto, peticion, mensaje, fallback)
-    }).then(resultado => {
-      if (resultado.estado === 'error-confirmacion' && this.vigente(contexto, generation))
-        this.error.set('No se pudo abrir la confirmación. No se enviaron cambios.');
+      ejecutar: () => this.mutar(contexto, peticion, mensaje, fallback,seccion)
+    }).then(async resultado => {
+      if(!this.vigente(contexto,generation))return;
+      if (resultado.estado === 'error-confirmacion')void this.alerts.notificar({titulo:'Confirmación no abierta',mensaje:'No se enviaron cambios.',tipo:'error'});
+      const aviso=this.avisoMutacion;this.avisoMutacion=undefined;
+      if(aviso){await this.alerts.notificar(aviso).catch(()=>undefined);if(this.vigente(contexto,generation)&&this.conflict())await this.recargarConflicto();}
     });
   }
 
-  guardar(): Promise<void> | void {
-    if (!this.puedeMutar() || this.form.invalid) return;
+  guardar(seccion?: SeccionEmpresa): Promise<void> | void {
+    if (!seccion || !this.puedeMutar() || !this.seccionValida(seccion) || !this.seccionModificada(seccion) || !this.baseFormulario) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
-    if (!this.jsonValido('impuestosJson') || !this.jsonValido('emisionJson')) return;
-    const value = this.form.getRawValue();
+    if (seccion === 'impuestos' && (!this.jsonValido('impuestosJson') || !this.jsonValido('emisionJson'))) return;
+    const actual = this.form.getRawValue();
+    const value = { ...this.baseFormulario, ...Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k=>[k,actual[k]])) };
     const nombre = value.nombre?.trim(), zonaHoraria = value.zonaHoraria?.trim();
     if (!nombre || !zonaHoraria) return;
-    const visualModificado = this.form.controls.facebook.dirty || this.form.controls.instagram.dirty ||
-      this.form.controls.whatsApp.dirty || this.form.controls.tema.dirty;
+    const visualModificado = seccion === 'redes' || seccion === 'tema';
     const version = this.version;
     return this.confirmarMutacion(contexto, 'guardar', 'Los cambios se guardarán únicamente para la empresa activa.', () => this.empresaService.updateTenant(contexto.empresaId, {
+      seccion,
       ...(visualModificado ? { identidadVisual: {
         facebook: value.facebook?.trim() || null,
         instagram: value.instagram?.trim() || null,
         whatsApp: value.whatsApp?.trim() || null,
+        tikTok: value.tikTok?.trim() || null,
+        sitioWeb: value.sitioWeb?.trim() || null,
         tema: value.tema
       } } : {}),
       nombre,
+      razonSocial: value.razonSocial?.trim() || '',
+      correoContacto: value.correoContacto?.trim() || '',
       rtn: value.rtn?.trim() || null,
       direccion: value.direccion?.trim() || null,
       moneda: value.moneda!.trim().toUpperCase(),
@@ -393,7 +478,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       correoRemitente: value.correoRemitente?.trim() || null,
       correoNombreRemitente: value.correoNombreRemitente?.trim() || null,
       version
-    }), 'Configuración de la empresa actualizada.', 'No se pudo guardar la configuración de la empresa activa.');
+    }), 'Se guardó únicamente esta tarjeta.', 'No se pudo guardar la configuración de la empresa activa.',seccion);
   }
 
   subirLogo(event: Event): Promise<void> | void {
@@ -402,15 +487,15 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     input.value = '';
     const contexto = this.tenant.contextoVerificado();
     if (!file || !contexto || !this.puedeMutar()) return;
-    return this.confirmarMutacion(contexto, 'guardar', 'Se cargará el logo seleccionado de esta empresa y se recargará su configuración. Guarda antes cualquier otro cambio pendiente.', () => this.empresaService.updateTenantLogo(contexto.empresaId, file),
-      'Logo de la empresa actualizado.', 'No se pudo actualizar el logo de la empresa.');
+    return this.confirmarMutacion(contexto, 'guardar', 'Se cargará el logo seleccionado de esta empresa sin afectar los demás cambios pendientes.', () => this.empresaService.updateTenantLogo(contexto.empresaId, file),
+      'Logo de la empresa actualizado.', 'No se pudo actualizar el logo de la empresa.','logo');
   }
 
   eliminarLogo(): Promise<void> | void {
     const contexto = this.tenant.contextoVerificado();
     if (!contexto || !this.puedeMutar() || !this.logoUrl()) return;
-    return this.confirmarMutacion(contexto, 'eliminar', 'Se quitará el logo de esta empresa y se recargará su configuración. Guarda antes cualquier otro cambio pendiente.', () => this.empresaService.restaurarTenantLogo(contexto.empresaId),
-      'Logo de la empresa eliminado.', 'No se pudo eliminar el logo de la empresa.');
+    return this.confirmarMutacion(contexto, 'eliminar', 'Se quitará el logo de esta empresa sin descartar cambios de las demás tarjetas.', () => this.empresaService.restaurarTenantLogo(contexto.empresaId),
+      'Logo de la empresa eliminado.', 'No se pudo eliminar el logo de la empresa.','logo');
   }
 
   private jsonValido(controlName: 'impuestosJson' | 'emisionJson'): boolean {
@@ -422,7 +507,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     } catch {
       control.setErrors({ json: true });
       control.markAsTouched();
-      this.error.set(controlName === 'impuestosJson' ? 'La política de impuestos debe ser JSON válido.' : 'Los parámetros de emisión deben ser JSON válido.');
+      void this.alerts.notificar({titulo:'Dato no válido',mensaje:controlName === 'impuestosJson' ? 'La política de impuestos debe ser JSON válido.' : 'Los parámetros de emisión deben ser JSON válido.',tipo:'error'});
       return false;
     }
   }

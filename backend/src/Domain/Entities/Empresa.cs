@@ -30,6 +30,8 @@ public sealed class Empresa : AuditableEntity
     /// estos datos en ConfigEmpresa.
     /// </summary>
     public string? Rtn { get; private set; }
+    public string? RazonSocial { get; private set; }
+    public string? CorreoContacto { get; private set; }
     public string? Direccion { get; private set; }
     public string? LogoUrl { get; private set; }
     public string? LogoPublicId { get; private set; }
@@ -55,6 +57,12 @@ public sealed class Empresa : AuditableEntity
         Direccion = NormalizarOpcional(direccion);
         LogoUrl = NormalizarOpcional(logoUrl);
         LogoPublicId = NormalizarOpcional(logoPublicId);
+    }
+
+    public void ActualizarDatosAlta(string? razonSocial, string? correoContacto)
+    {
+        if(razonSocial is not null) RazonSocial=NormalizarOpcional(razonSocial);
+        if(correoContacto is not null) CorreoContacto=NormalizarOpcional(correoContacto);
     }
 
     public void Activar()

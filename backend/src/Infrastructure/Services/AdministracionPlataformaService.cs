@@ -289,7 +289,8 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
             throw new BusinessRuleException("El plan debe autorizar explícitamente la administración de usuarios, roles y permisos.");
         var catalogo=await db.Permisos.AsNoTracking().Where(p=>p.Ambito==AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado).ToListAsync(ct);
         var (_,revision)=await AutoridadAsync(actor,ct);
-        if(catalogo.Any(p=>claves.Contains(p.Codigo.Split('.')[0]) && !revision.Contains(Clave(p))))
+        if(TieneLimitesRespaldo(plan))await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.GestionarRespaldos,ct);
+        if(catalogo.Any(p=>!EsPermisoRespaldo(p)&&claves.Contains(p.Codigo.Split('.')[0]) && !revision.Contains(Clave(p))))
             throw new ForbiddenAccessException("No se puede provisionar una empresa con módulos que exceden la autoridad de revisión del actor.");
         var roles=await db.Roles.Where(r=>r.Ambito==AmbitoAutorizacion.Empresa && r.EsSistema && r.EsAdministrador && r.EmpresaId==null && r.Activo && !r.Eliminado).Take(2).ToListAsync(ct);
         return roles.Count==1?roles[0]:throw new InvalidOperationException("No existe un rol administrador empresarial institucional inequívoco.");
@@ -313,10 +314,41 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Resumen(u,rol.Id,rol.Nombre);
     }
 
+    private static bool EsPermisoRespaldo(Permiso p)=>p.Modulo==ModuloSistema.Configuracion &&
+        p.Accion is AccionPermiso.VerRespaldos or AccionPermiso.GestionarRespaldos or AccionPermiso.DescargarRespaldo;
+    private static bool TieneLimitesRespaldo(Plan p)=>p.Limites.Any(x=>x.Clave is TenantBackupEntitlement.Semanal or TenantBackupEntitlement.Retencion or TenantBackupEntitlement.MaxMegabytes);
+    private static RespaldoPlanPlataformaDto RespaldoPlan(Plan p)
+    {
+        var l=TenantBackupEntitlement.Interpretar(p.Limites.ToDictionary(x=>x.Clave,x=>x.ValorMaximo,StringComparer.Ordinal));
+        return l is null?new(false):new(true,l.RetencionSemanas,checked((int)(l.MaxBytes/1048576)));
+    }
+    private async Task ConfigurarRespaldoPlanAsync(Plan plan,RespaldoPlanPlataformaDto? solicitud,ISet<string> modulos,CancellationToken ct)
+    {
+        if(solicitud is null)
+        {
+            if(TieneLimitesRespaldo(plan)&&!modulos.Contains("CONFIGURACION"))throw new BusinessRuleException("Deshabilite explícitamente el respaldo antes de retirar Configuración.");
+            return;
+        }
+        if(!solicitud.Habilitado&&!TieneLimitesRespaldo(plan))return;
+        var existente=RespaldoPlan(plan);
+        if(solicitud==existente&&(!solicitud.Habilitado||modulos.Contains("CONFIGURACION")))return;
+        await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.GestionarRespaldos,ct);
+        if(solicitud.Habilitado)
+        {
+            if(!modulos.Contains("CONFIGURACION")||solicitud.RetencionSemanas is not (>=1 and <=12)||solicitud.MaxMiB is not (>=1 and <=8192))
+                throw new BusinessRuleException("El respaldo semanal requiere Configuración, retención de 1 a 12 semanas y cuota de 1 a 8192 MiB.");
+            plan.DefinirLimite(TenantBackupEntitlement.Semanal,1);plan.DefinirLimite(TenantBackupEntitlement.Retencion,solicitud.RetencionSemanas);
+            plan.DefinirLimite(TenantBackupEntitlement.MaxMegabytes,solicitud.MaxMiB);
+        }
+        else
+        {
+            plan.QuitarLimite(TenantBackupEntitlement.Semanal);plan.QuitarLimite(TenantBackupEntitlement.Retencion);plan.QuitarLimite(TenantBackupEntitlement.MaxMegabytes);
+        }
+    }
     private async Task<Dictionary<string,List<Permiso>>> CatalogoModulosAsync(CancellationToken ct)
     {
         var definiciones=await db.Permisos.AsNoTracking().Where(p=>p.Ambito==AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado).ToListAsync(ct);
-        return definiciones.GroupBy(p=>p.Codigo.Split('.')[0],StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.ToList(),StringComparer.Ordinal);
+        return definiciones.Where(p=>!EsPermisoRespaldo(p)).GroupBy(p=>p.Codigo.Split('.')[0],StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.ToList(),StringComparer.Ordinal);
     }
     private async Task<HashSet<string>> ValidarModulosAsync(int actor,IEnumerable<string> solicitud,CancellationToken ct)
     {
@@ -340,7 +372,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
     }
     private async Task<PlanModulosPlataformaDto> MapPlanAsync(Plan plan,CancellationToken ct)=>new()
     {
-        Id=plan.Id,Codigo=plan.Codigo,Nombre=plan.Nombre,Activo=plan.Activo,
+        Id=plan.Id,Codigo=plan.Codigo,Nombre=plan.Nombre,Activo=plan.Activo,Respaldos=RespaldoPlan(plan),
         Asignado=await db.Set<Suscripcion>().AnyAsync(s=>s.PlanId==plan.Id &&
             (s.Estado==EstadoSuscripcion.Activa || s.Estado==EstadoSuscripcion.Suspendida) &&
             (!s.FinUtc.HasValue || s.FinUtc.Value>DateTime.UtcNow),ct),
@@ -362,9 +394,10 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var modulos=await ValidarModulosAsync(actor,dto.Modulos,ct);
         if(await db.Set<Plan>().AnyAsync(p=>p.Codigo==codigo,ct))throw new BusinessRuleException("El código de plan ya existe.");
         var plan=new Plan(codigo,nombre){CreadoPorUsuarioId=actor};
+        await ConfigurarRespaldoPlanAsync(plan,dto.Respaldos,modulos,ct);
         db.Set<Plan>().Add(plan);await db.SaveChangesAsync(ct);
         db.Set<PlanModulo>().AddRange(modulos.Select(m=>new PlanModulo(plan.Id,plan.Codigo,m){CreadoPorUsuarioId=actor}));
-        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Crear,"Plan",plan.Id,"Plan interno creado con módulos explícitos.",new{plan.Codigo,Modulos=modulos});
+        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Crear,"Plan",plan.Id,"Plan interno creado con módulos explícitos.",new{plan.Codigo,Modulos=modulos,Respaldos=RespaldoPlan(plan)});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await MapPlanAsync(plan,ct);
     }
     public async Task<PlanModulosPlataformaDto> EditarPlanAsync(int id,PlanModulosPlataformaDto dto,CancellationToken ct=default)
@@ -383,10 +416,11 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var (_,revision)=await AutoridadAsync(actor,ct);var catalogo=await CatalogoModulosAsync(ct);
         if(actuales.Where(r=>r.Activo).Any(r=>!catalogo.TryGetValue(r.ModuloClave,out var permisos)||permisos.Any(p=>!revision.Contains(Clave(p)))))
             throw new ForbiddenAccessException("El plan existente supera la autoridad del actor.");
+        await ConfigurarRespaldoPlanAsync(plan,dto.Respaldos,modulos,ct);
         plan.CambiarNombre(nombre);plan.ActualizadoPorUsuarioId=actor;
         foreach(var regla in actuales){if(modulos.Contains(regla.ModuloClave))regla.Activar();else regla.Desactivar();regla.ActualizadoPorUsuarioId=actor;}
         db.Set<PlanModulo>().AddRange(modulos.Except(actuales.Select(r=>r.ModuloClave)).Select(m=>new PlanModulo(id,plan.Codigo,m){CreadoPorUsuarioId=actor}));
-        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,"Plan",id,"Edición de plan sin historial de suscripción.",new{plan.Codigo,Modulos=modulos});
+        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,"Plan",id,"Edición de plan sin historial de suscripción.",new{plan.Codigo,Modulos=modulos,Respaldos=RespaldoPlan(plan)});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await MapPlanAsync(plan,ct);
     }
     public async Task EliminarPlanAsync(int id,CancellationToken ct=default)
@@ -404,10 +438,55 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var catalogo=await CatalogoModulosAsync(ct);var (_,revision)=await AutoridadAsync(actor,ct);
         if(reglas.Any(m=>!catalogo.TryGetValue(m,out var permisos)||permisos.Any(p=>!revision.Contains(Clave(p)))))
             throw new ForbiddenAccessException("El plan excede la autoridad del actor.");
+        if(TieneLimitesRespaldo(plan))await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.GestionarRespaldos,ct);
         plan.EliminarLogicamente();plan.ActualizadoPorUsuarioId=actor;plan.FechaActualizacion=ahora;
         Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,"Plan",id,
             "Archivado lógico de plan sin asignaciones vigentes; relaciones históricas conservadas.",new{plan.Codigo,plan.Activo,plan.Eliminado});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+
+    public async Task<int> CerrarAccesosEmpresaAsync(int id,CancellationToken ct=default)
+    {
+        var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Desactivar,ct);
+        await ExigirAsync(ModuloSistema.UsuariosPlataforma,AccionPermiso.AsignarRol,ct);
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        if(!await db.Set<Empresa>().AnyAsync(e=>e.Id==id&&!e.Activa&&!e.Eliminado,ct))throw new BusinessRuleException("Primero desactive la empresa que desea archivar.");
+        var ahora=DateTime.UtcNow;
+        if(await db.Set<SesionRevisionPlataforma>().AnyAsync(r=>r.EmpresaObjetivoId==id&&r.RevocadaUtc==null&&r.ExpiraUtc>ahora,ct))
+            throw new BusinessRuleException("Cierre las sesiones de revisión de esa empresa antes de retirar accesos.");
+        var membresias=await db.UsuarioEmpresas.Where(m=>m.EmpresaId==id&&m.Activa).ToListAsync(ct);
+        foreach(var m in membresias)
+        {
+            m.Desactivar();m.ActualizadoPorUsuarioId=actor;m.FechaActualizacion=ahora;
+            // No tocar Usuario, su rol global, contraseña, sesiones de otras
+            // empresas ni su versión global. La autoridad tenant se revalida en cada petición.
+            Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Desactivar,"UsuarioEmpresa",m.Id,
+                "Membresía empresarial desactivada por cierre de accesos previo al archivado.",new{m.EmpresaId,m.UsuarioId,m.Activa},id);
+        }
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return membresias.Count;
+    }
+
+    public async Task<int> CerrarSuscripcionEmpresaAsync(int id,CancellationToken ct=default)
+    {
+        var actor=await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,ct);
+        await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.EliminarLogico,ct);
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        if(!await db.Set<Empresa>().AnyAsync(e=>e.Id==id&&!e.Activa&&!e.Eliminado,ct))throw new BusinessRuleException("Primero desactive la empresa que desea archivar.");
+        var ahora=DateTime.UtcNow;
+        var pendientes=await db.Set<Suscripcion>().Where(s=>s.EmpresaId==id&&(s.Estado==EstadoSuscripcion.Activa||s.Estado==EstadoSuscripcion.Suspendida)&&(!s.FinUtc.HasValue||s.FinUtc.Value>ahora)).Take(2).ToListAsync(ct);
+        if(pendientes.Count>1||pendientes.Any(p=>p.InicioUtc>ahora))
+            throw new BusinessRuleException("La empresa tiene suscripciones superpuestas o futuras. Requiere conciliación antes del cierre.");
+        if(pendientes.Count==0){await tx.CommitAsync(ct);return 0;}
+        var suscripcion=pendientes[0];var plan=await db.Set<Plan>().AsNoTracking().SingleAsync(p=>p.Id==suscripcion.PlanId,ct);
+        if(TieneLimitesRespaldo(plan))await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.GestionarRespaldos,ct);
+        var reglas=await db.Set<PlanModulo>().AsNoTracking().Where(p=>p.PlanId==plan.Id&&p.PlanCodigo==plan.Codigo&&p.Activo).Select(p=>p.ModuloClave).ToListAsync(ct);
+        var catalogo=await CatalogoModulosAsync(ct);var (_,revision)=await AutoridadAsync(actor,ct);
+        if(reglas.Any(m=>!catalogo.TryGetValue(m,out var permisos)||permisos.Any(p=>!revision.Contains(Clave(p)))))
+            throw new ForbiddenAccessException("La suscripción excede la autoridad del actor.");
+        suscripcion.Cancelar(ahora);suscripcion.ActualizadoPorUsuarioId=actor;suscripcion.FechaActualizacion=ahora;
+        Auditar(actor,ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Editar,"Suscripcion",suscripcion.Id,
+            "Cierre interno de suscripción de empresa inactiva; no implica cobro ni borrado de historial.",new{suscripcion.EmpresaId,suscripcion.Estado,suscripcion.FinUtc},id);
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return 1;
     }
 
     public async Task EliminarEmpresaAsync(int id,CancellationToken ct=default)
@@ -417,6 +496,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var empresa=await db.Set<Empresa>().SingleOrDefaultAsync(e=>e.Id==id && !e.Eliminado,ct)
             ?? throw new BusinessRuleException("Empresa no disponible.");
         if(empresa.Activa)throw new BusinessRuleException("Desactive la empresa antes de eliminarla.");
+        if(await db.UsuarioEmpresas.AnyAsync(m=>m.EmpresaId==id&&m.Activa,ct))throw new BusinessRuleException("La empresa conserva membresías activas. Cierre sus accesos empresariales antes de archivarla.");
         var ahora=DateTime.UtcNow;
         if(await db.Set<Suscripcion>().AnyAsync(s=>s.EmpresaId==id &&
             (s.Estado==EstadoSuscripcion.Activa || s.Estado==EstadoSuscripcion.Suspendida) &&
@@ -459,6 +539,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         var plan=await db.Set<Plan>().SingleOrDefaultAsync(p=>p.Id==planId && p.Activo && !p.Eliminado,ct)??throw new BusinessRuleException("Seleccione un plan activo.");
         var modulos=await db.Set<PlanModulo>().Where(r=>r.PlanId==plan.Id && r.PlanCodigo==plan.Codigo && r.Activo).Select(r=>r.ModuloClave).ToListAsync(ct);
         await ValidarModulosAsync(actor,modulos,ct);
+        if(TieneLimitesRespaldo(plan))await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.GestionarRespaldos,ct);
         var ahora=DateTime.UtcNow;
         var actuales=await db.Set<Suscripcion>().Where(s=>s.EmpresaId==empresaId && (s.Estado==EstadoSuscripcion.Activa||s.Estado==EstadoSuscripcion.Suspendida) &&
             (!s.FinUtc.HasValue || s.FinUtc.Value>ahora)).ToListAsync(ct);
@@ -472,6 +553,7 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         if(anterior is not null)
         {
             var previo=await db.Set<Plan>().AsNoTracking().SingleAsync(p=>p.Id==anterior.PlanId,ct);
+            if(TieneLimitesRespaldo(previo))await ExigirAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.GestionarRespaldos,ct);
             var reglasPrevias=await db.Set<PlanModulo>().Where(r=>r.PlanId==previo.Id && r.PlanCodigo==previo.Codigo && r.Activo).Select(r=>r.ModuloClave).ToListAsync(ct);
             var catalogo=await CatalogoModulosAsync(ct);var (_,revision)=await AutoridadAsync(actor,ct);
             if(reglasPrevias.Any(m=>!catalogo.TryGetValue(m,out var permisos)||permisos.Any(p=>!revision.Contains(Clave(p)))))

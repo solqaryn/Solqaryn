@@ -163,7 +163,8 @@ public static class CatalogoPermisosBase
         {
             AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar,
             AccionPermiso.Activar, AccionPermiso.Desactivar,
-            AccionPermiso.Administrar, AccionPermiso.Cerrar
+            AccionPermiso.Administrar, AccionPermiso.Cerrar,
+            AccionPermiso.VerRespaldos, AccionPermiso.GestionarRespaldos, AccionPermiso.DescargarRespaldo
         }),
         (ModuloSistema.Descuentos, new[]
         {
@@ -188,7 +189,7 @@ public static class CatalogoPermisosBase
         (ModuloSistema.ConfiguracionPlataforma, new[]
         {
             AccionPermiso.Ver, AccionPermiso.Editar, AccionPermiso.Crear,
-            AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.EliminarLogico
+            AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.EliminarLogico, AccionPermiso.GestionarRespaldos
         }),
         (ModuloSistema.UsuariosPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.AsignarRol, AccionPermiso.RestablecerContrasena }),
         (ModuloSistema.RolesPlataforma, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.Administrar }),

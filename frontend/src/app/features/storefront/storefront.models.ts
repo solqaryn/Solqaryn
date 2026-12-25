@@ -112,6 +112,8 @@ export interface TiendaIdentidadPublica {
   facebook?: string | null;
   instagram?: string | null;
   whatsApp?: string | null;
+  tikTok?: string | null;
+  sitioWeb?: string | null;
   logoUrl?: string | null;
   moneda: string;
   encabezadoActivo: boolean;
