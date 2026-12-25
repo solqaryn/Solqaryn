@@ -9,15 +9,17 @@ is() { [[ "$2" == "$3" ]] || { printf 'QA_AUDIT_FAILED:%s\n' "$1" >&2; exit 1; }
 is db "$(q 'SELECT DATABASE()')" solqaryn_qa
 is version "$(q 'SELECT SUBSTRING_INDEX(VERSION(),"-",1)')" 8.4.13
 is tables "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'")" 148
-is history "$(q 'SELECT COUNT(*) FROM __EFMigrationsHistory')" 130
-is last "$(q 'SELECT MAX(MigrationId) FROM __EFMigrationsHistory')" 20261223133000_QaStorefrontCuentaTenant
-is markers "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId IN ('20261006111818_OracleBaseline','20261128150000_QaCommercialOwnershipV4','20261210190000_QaAccountingOwnershipV11','20261220154434_QaTesoreriaP5','20261222170500_QaIdentidadVisualEmpresa','20261223001500_QaTiendaPublicacion','20261223133000_QaStorefrontCuentaTenant')")" 7
+is history "$(q 'SELECT COUNT(*) FROM __EFMigrationsHistory')" 131
+is last "$(q 'SELECT MAX(MigrationId) FROM __EFMigrationsHistory')" 20261224233000_QaCajaMovimientoIdempotencia
+is markers "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId IN ('20261006111818_OracleBaseline','20261128150000_QaCommercialOwnershipV4','20261210190000_QaAccountingOwnershipV11','20261220154434_QaTesoreriaP5','20261222170500_QaIdentidadVisualEmpresa','20261223001500_QaTiendaPublicacion','20261223133000_QaStorefrontCuentaTenant','20261224233000_QaCajaMovimientoIdempotencia')")" 8
 is triggers "$(q 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')" 35
 is trigger_owner "$(q "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND DEFINER='solqaryn_qa_user@%'")" 35
 is cross_fk "$(q 'SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA<>DATABASE()')" 0
 is owners "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='EmpresaId' AND TABLE_NAME IN ('CuentasContables','PeriodosContables','AsientosContables','AsientoDetalles','ConfiguracionesContables')")" 5
 is owner_fks "$(q "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='EmpresaId' AND REFERENCED_COLUMN_NAME='EmpresaId' AND ORDINAL_POSITION=1 AND CONSTRAINT_NAME IN ('FK_QAC11_01','FK_QAC11_02','FK_QAC11_03','FK_QAC11_04','FK_QAC11_05')")" 5
 is treasury_cols "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND (TABLE_NAME,COLUMN_NAME) IN (('Cajas','EmpresaId'),('CajaMovimientos','CobroFacturaPagoId'),('CajaMovimientos','PagoProveedorAplicacionId'),('CajaMovimientos','ReversionMovimientoId'),('MovimientosFinancieros','ClaveTrasladoCajaHash'),('MovimientosFinancieros','CobroFacturaPagoId'),('MovimientosFinancieros','PagoProveedorAplicacionId'),('MovimientosFinancieros','TrasladoCajaMovimientoId'))")" 8
+is caja_idempotencia_column "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos' AND COLUMN_NAME='ClaveIdempotencia' AND COLUMN_TYPE='varchar(36)' AND IS_NULLABLE='YES' AND COLUMN_DEFAULT IS NULL")" 1
+is caja_idempotencia_index "$(q "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CajaMovimientos' AND INDEX_NAME='UX_CajaMovimientos_Sesion_Clave' AND NON_UNIQUE=0 AND SUB_PART IS NULL")" CajaSesionId,ClaveIdempotencia
 is pub_primary "$(q "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='TiendasPublicadas' AND INDEX_NAME='PRIMARY' AND NON_UNIQUE=0")" EmpresaId
 is pub_slug "$(q "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='TiendasPublicadas' AND INDEX_NAME='UX_TiendasPublicadas_Slug' AND NON_UNIQUE=0")" Slug
 is pub_domain "$(q "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='TiendasPublicadas' AND INDEX_NAME='UX_TiendasPublicadas_Dominio' AND NON_UNIQUE=0")" DominioPropio
@@ -49,5 +51,5 @@ schema_hash="$({
 [[ "$schema_hash" =~ ^[0-9a-f]{64}$ ]] || exit 1
 printf 'QA_HOSTINGER_SCHEMA_SHA256=%s\n' "$schema_hash"
 printf 'QA_HOSTINGER_AUDITOR_SHA256=%s\n' "$(/usr/bin/sha256sum /usr/local/sbin/solqaryn-qa-audit-once | /usr/bin/cut -d' ' -f1)"
-printf '%s\n' 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=148 history=130 triggers=35 accounting_fks=5'
-printf '%s\n' 'QA_HOSTINGER_PUBLICATION_ACCOUNT_TENANCY=PASS' 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' 'QA_DATABASE_WRITES=0'
+printf '%s\n' 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=148 history=131 triggers=35 accounting_fks=5'
+printf '%s\n' 'QA_HOSTINGER_CAJA_IDEMPOTENCIA=PASS' 'QA_HOSTINGER_PUBLICATION_ACCOUNT_TENANCY=PASS' 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' 'QA_DATABASE_WRITES=0'
