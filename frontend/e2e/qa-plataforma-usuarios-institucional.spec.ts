@@ -224,7 +224,7 @@ test('QA marca empresarial: recarga lenta no muestra la identidad global', async
     };
     new MutationObserver(revisar).observe(document, { subtree:true, childList:true, characterData:true });
   });
-  await page.route(logo, route => route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLZsAAAAASUVORK5CYII=','base64')}));
+  await page.route(logo, route => route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#0369a1"/></svg>'}));
   await page.route(url=>url.origin===api, async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/tenant-context/9')

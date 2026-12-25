@@ -4,7 +4,7 @@ describe('P5 shell de acceso empresarial', () => {
   function muestraShell(ruta: string, autenticado: boolean, verificado: boolean, portada = false): boolean {
     const shell = Object.create(AppComponent.prototype) as AppComponent;
     Object.assign(shell, {
-      auth: { isAuthenticated: () => autenticado },
+      auth: { isAuthenticated: () => autenticado, sesionPlataforma: () => false, cambioAmbitoEnCurso: () => false },
       tenantContext: { tieneContextoVerificado: () => verificado },
       router: { url: ruta },
       esPortadaTiendaPublicada: () => portada,
