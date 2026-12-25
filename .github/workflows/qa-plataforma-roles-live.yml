@@ -30,6 +30,7 @@ jobs:
       - working-directory: frontend
         env:
           QA_PLATFORM_ROLE_CERT_FIXTURE: ${{ secrets.QA_PLATFORM_ROLE_CERT_FIXTURE }}
+          QA_PRIMARY_TEST_COMPANY_ID: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: node e2e/qa-platform-role-live.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

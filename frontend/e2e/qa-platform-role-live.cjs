@@ -5,6 +5,7 @@ const url='https://solqarynqa-nu.vercel.app';
 const fixture=JSON.parse(process.env.QA_PLATFORM_ROLE_CERT_FIXTURE||'{}');
 if(process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn')throw Error('QA scope');
 if(!fixture.actor?.usuario?.startsWith('qa.platform.review.')||!['global','empresaB','empleadoB'].every(k=>fixture[k]?.usuario?.startsWith('qa.cert.a7f349b6b00b.')))throw Error('Fixture scope');
+const primaryCompanyId=Number(process.env.QA_PRIMARY_TEST_COMPANY_ID);assert(Number.isSafeInteger(primaryCompanyId)&&primaryCompanyId>0,'QA company fixture missing');
 const out='test-results/qa-platform-live';fs.mkdirSync(out,{recursive:true});
 async function login(browser,k){
  const context=await browser.newContext({viewport:{width:1280,height:900}});
@@ -37,9 +38,9 @@ async function run(){
   await (await visible(p,'button','Revisión de módulos')).click();
   const rev=p.getByRole('dialog',{name:'Revisión de módulos del ERP',exact:true});await rev.waitFor();
   const select=rev.getByLabel('Empresa a revisar',{exact:true});
-  const opciones=await select.locator('option').allTextContents();
-  const nombre=opciones.find(n=>n.replace(/\s/g,'').toLowerCase()==='varistorehn');assert(nombre,'VariStore QA absent');
-  await select.selectOption({label:nombre.trim()});await rev.getByLabel('Motivo de revisión').fill('Certificación visual sintética QA');
+  const opciones=await select.locator('option').evaluateAll(nodes=>nodes.map(n=>({value:n.value,label:n.textContent?.trim()})));
+  const target=opciones.filter(o=>Number(o.value.split(':').at(-1)?.trim())===primaryCompanyId);assert.equal(target.length,1,'QA company not authorized in review catalog');
+  await select.selectOption({value:target[0].value});await rev.getByLabel('Motivo de revisión').fill('Certificación visual sintética QA');
   const links=rev.locator('.module-grid button');assert(await links.count()>=31,'review catalog incomplete');
   await rev.getByRole('button',{name:'Dashboard',exact:true}).click();
   await p.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
