@@ -178,7 +178,12 @@ export async function prepareRouteFixtures(): Promise<void> {
     // These seed identities are read-only. Their existence and authorized
     // detail response must be verified even if the catalogue example is 1.
     await family(['/usuarios/1', '/usuarios/1/editar'], async () => {
-      const usuario = await persisted('/usuarios', 1);
+      const usuarios = await call('/usuarios');
+      if (!Array.isArray(usuarios)) throw new Error('Directorio empresarial no acreditado');
+      const fixture = usuarios.find(u => u.nombreUsuario === process.env.PHASE7_ADMIN_USERNAME);
+      if (!fixture) throw new Error('Identidad empresarial de QA ausente');
+      const usuario = await persisted('/usuarios', idOf(fixture));
+      if(usuario.nombreUsuario!==process.env.PHASE7_ADMIN_USERNAME)throw new Error('Identidad empresarial distinta');
       bind('/usuarios/1', '/usuarios/' + idOf(usuario));
       bind('/usuarios/1/editar', '/usuarios/' + idOf(usuario) + '/editar');
     });

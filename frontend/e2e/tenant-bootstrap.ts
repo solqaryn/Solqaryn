@@ -58,7 +58,9 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
   }
   const safeUsername = sqlLiteral(username);
   const safeSeed = sqlLiteral(seedUsername);
-  const safeBrowser = sqlLiteral(browserUsername);
+  const nombreBrowserTenant = requestedTenantId === 1 ? browserUsername : `${browserUsername}_${requestedTenantId}`;
+  if(!/^[A-Za-z0-9_.-]{3,50}$/.test(nombreBrowserTenant))throw new Error('Identidad de navegador QA inválida.');
+  const safeBrowser = sqlLiteral(nombreBrowserTenant);
   const sql = `
     START TRANSACTION;
     SET @tenant_id = ${requestedTenantId};
@@ -71,7 +73,7 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     INSERT INTO Usuarios (NombreUsuario,PasswordHash,NombreCompleto,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
     SELECT '${safeBrowser}',u.PasswordHash,'Administrador navegador QA',@enterprise_role,1,0,0,UTC_TIMESTAMP(6)
     FROM Usuarios u WHERE u.NombreUsuario='${safeUsername}' AND u.RolId=@enterprise_role
-    AND @tenant_id=1 AND NOT EXISTS (SELECT 1 FROM Usuarios WHERE NombreUsuario='${safeBrowser}');
+    AND NOT EXISTS (SELECT 1 FROM Usuarios WHERE NombreUsuario='${safeBrowser}');
     INSERT INTO Planes(Codigo,Nombre,Activo,FechaCreacion,FechaActualizacion)
     SELECT 'QA_ROUTE_AUDIT','Plan integral desechable de CI',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
     WHERE NOT EXISTS(SELECT 1 FROM Planes WHERE Codigo='QA_ROUTE_AUDIT');
@@ -103,7 +105,7 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
     SELECT u.Id, @tenant_id, u.RolId, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP()
     FROM Usuarios u
-    WHERE (u.NombreUsuario = '${safeUsername}' OR (u.NombreUsuario = '${safeBrowser}' AND @tenant_id=1))
+    WHERE (u.NombreUsuario = '${safeUsername}' OR u.NombreUsuario = '${safeBrowser}')
       AND u.RolId=@enterprise_role AND NOT EXISTS (
         SELECT 1
         FROM UsuarioEmpresas ue
@@ -153,7 +155,7 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
       (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeSeed}' AND m.Activa=1), ':',
       (SELECT COUNT(*) FROM UsuarioRolesPlataforma a JOIN Usuarios u ON u.Id=a.UsuarioId WHERE u.NombreUsuario IN ('${safeUsername}','${safeBrowser}') AND a.Activa=1), ':',
       (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeBrowser}' AND m.Activa=1), ':',
-      (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeBrowser}' AND m.Activa=1 AND m.EmpresaId=1));`;
+      (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeBrowser}' AND m.Activa=1 AND m.EmpresaId=${requestedTenantId}));`;
   const identities=execFileSync('mysql',[...mysqlArgs,'-e',identitySql],{encoding:'utf8',env:mysqlEnv}).trim();
   if(identities!=='0:0:1:1')throw new Error('Separación de identidades de CI no acreditada.');
   if (membershipCount !== '1') {

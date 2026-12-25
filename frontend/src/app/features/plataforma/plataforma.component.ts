@@ -167,14 +167,15 @@ export class PlataformaComponent implements OnInit {
     }
     if(this.vigente(gen)&&this.seccionRef===ref)ref.close(false);
   }
-  private abrirOperacion(template:TemplateRef<unknown>|undefined,titulo:string,tamano:'m'|'l'|'xl',modulo:string,accion:string):void{
+  private abrirOperacion(template:TemplateRef<unknown>|undefined,titulo:string,tamano:'m'|'l'|'xl',modulo:string,accion:string):MatDialogRef<unknown>|undefined{
     if(!template||this.operacionRef||this.usuarioModalRef||!this.seccionRef||!this.puede(modulo,accion))return;
     const ref=this.dialog.open(template,modalInstitucional(tamano,{ariaLabel:titulo}));this.operacionRef=ref;this.operacionGen.set(this.auth.generacionSesion());this.operacionAutoridad.set({modulo,accion});
     ref.afterClosed().subscribe(()=>{if(this.operacionRef!==ref)return;this.operacionRef=undefined;this.operacionGen.set(null);this.operacionAutoridad.set(null);this.rolDetalle=null;this.rolForm={id:0,nombre:'',descripcion:''};this.matriz=null;this.rolMatrizId=0;this.planDetalle=null;this.planForm={id:0,codigo:'',nombre:'',activo:true,modulos:[]};this.empresaPlanId=0;this.planAsignarId=0;this.empresaAdminId=0;this.adminForm={nombreUsuario:'',nombreCompleto:'',password:''};});
+    return ref;
   }
   cerrarConsultaOperacion():void{this.operacionRef?.close(false);}
   capacidadesEmpresas(){return {ver:this.puede('ConfiguracionPlataforma','Ver'),crear:this.puede('ConfiguracionPlataforma','Crear'),editar:this.puede('ConfiguracionPlataforma','Editar'),activar:this.puede('ConfiguracionPlataforma','Activar'),desactivar:this.puede('ConfiguracionPlataforma','Desactivar')};}
-  gestionarEmpresas():void{if(this.ocupado()||this.operacionRef||!this.puede('ConfiguracionPlataforma','Ver'))return;this.abrirOperacion(this.empresasGestionModal,'Gestionar empresas','xl','ConfiguracionPlataforma','Ver');const ref=this.operacionRef;ref?.afterClosed().subscribe(()=>{if(this.auth.sesionPlataforma())void this.recargar();});}
+  gestionarEmpresas():void{if(this.ocupado()||this.operacionRef||!this.puede('ConfiguracionPlataforma','Ver'))return;const ref=this.abrirOperacion(this.empresasGestionModal,'Gestionar empresas','xl','ConfiguracionPlataforma','Ver');ref?.afterClosed().subscribe(()=>{if(this.auth.sesionPlataforma())void this.recargar();});}
   async cancelarOperacionEditor(titulo:string):Promise<void>{
     const ref=this.operacionRef,gen=this.auth.generacionSesion();if(!ref||this.ocupado())return;
     const previo=JSON.stringify([this.rolForm,this.matriz,this.planForm,this.empresaPlanId,this.planAsignarId,this.empresaAdminId,this.adminForm]);this.ocupado.set(true);

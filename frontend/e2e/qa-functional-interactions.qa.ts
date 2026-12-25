@@ -70,8 +70,8 @@ function credentials() {
   return { nombreUsuario: username, password };
 }
 
-async function login(page: Page): Promise<void> {
-  const login = { ...credentials(), nombreUsuario: process.env.PHASE7_BROWSER_ADMIN_USERNAME ?? credentials().nombreUsuario };
+async function login(page: Page, nombreUsuario = process.env.PHASE7_BROWSER_ADMIN_USERNAME ?? credentials().nombreUsuario): Promise<void> {
+  const login = { ...credentials(), nombreUsuario };
   await page.goto('/login');
   await page.locator('input[formcontrolname="nombreUsuario"]').fill(login.nombreUsuario);
   await page.locator('input[formcontrolname="password"]').fill(login.password);
@@ -3168,7 +3168,11 @@ for (const [indice, caso] of catalogosCierre.entries()) {
       for (const id of [0,2147483647]) {
         expect((await api.get(path+'/'+id,{maxRedirects:0})).status()).toBe(404);
       }
-      await page.evaluate(id => localStorage.setItem('solqaryn_empresa_solicitada_id', String(id)),empresa);
+      // El navegador usa una identidad exclusiva emitida para la empresa de este caso.
+      // Una preferencia anterior no debe desplazar la autoridad del token.
+      await page.evaluate(() => localStorage.clear());
+      await login(page, `${process.env.PHASE7_BROWSER_ADMIN_USERNAME}_${empresa}`);
+      await page.evaluate(() => localStorage.setItem('solqaryn_empresa_solicitada_id', '1'));
       const inicial = responseFor(page,path,{buscar:null});
       const marcasInicial = caso.tipo === 'Modelo' ? responseFor(page,'/marcas/activas') : null;
       await page.goto(path);
@@ -5116,7 +5120,7 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     await nombre.fill('x'.repeat(81));
     await expect(save).toBeDisabled();
     await nombre.fill(tag);
-    await expect(editor.getByRole('checkbox',{name:'Acceso total (administrador)'})).not.toBeChecked();
+    await expect(editor.getByRole('checkbox',{name:'Acceso total (administrador)'})).toHaveCount(0);
     await expect(save).toBeEnabled();
     await anchoLote04(page,'roles alta');
     await save.click();

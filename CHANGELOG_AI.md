@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA continuidad de consola institucional
+- Fix de tipado del modal de empresas. Ajuste únicamente de fixtures históricos: cuenta de navegador única por empresa en MySQL aislado, preferencia local falsa no sustituye el ámbito firmado; rutas de usuario consultan registro empresarial acreditado; el rol maestro no es opción de alta. No se modifican permisos, datos activos ni contratos de backend.
+
 ## 2026-12-25 — QA consola de plataforma con patrón institucional
 - Revisión del propietario en QA: centro global con accesos claros y diálogos institucionales XL para revisión temporal, roles, usuarios, empresas/planes y auditoría. Tablas canónicas, filtros, iconos con títulos y nombres accesibles, formularios/detalles/matrices en diálogos específicos, protección de cuenta maestra, confirmaciones y limpieza de borradores/contraseñas. Reutiliza la gestión de empresas existente; no cambia contratos backend, datos, permisos, ni automatización transversal. Pendiente pruebas y despliegue.
 
