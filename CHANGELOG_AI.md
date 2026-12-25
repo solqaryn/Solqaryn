@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA inventario de ruta de plataforma
+- El barrido 51723294157 confirmó 154 inscripciones: 153 anteriores intactas y /plataforma. Clasificar y probar guard global, mantener inventario anterior y ensayo dedicado a 16 anchos. Sólo pruebas y documentación, sin cambios de runtime.
+
 ## 2026-12-24 — QA acceso directo: tipado de claims
 - La prueba 51723094103 frontend detectó TS4111; declarar explícitamente los claims de ámbito sin alterar la lógica. Revalidación causal del frontend; conservar el backend en curso.
 

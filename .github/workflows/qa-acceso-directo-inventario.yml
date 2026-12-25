@@ -1,0 +1,28 @@
+name: QA - inventario y autoridad ruta global
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-acceso-directo-inventario.yml']
+permissions:
+  contents: read
+jobs:
+  rutas:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - working-directory: frontend
+        run: |
+          npm install --global npm@11.19.0
+          npm ci
+          npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/core/guards/plataforma.guard.spec.ts
