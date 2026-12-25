@@ -85,3 +85,5 @@ jobs:
           path: frontend/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+# Recuperacion del control git diff --check de la ejecucion 51850295364.

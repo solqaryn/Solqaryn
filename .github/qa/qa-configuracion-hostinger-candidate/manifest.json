@@ -1,5 +1,5 @@
 {
-  "base": "86e31a3308a95c5c948015ccb54568e5e2b39c52",
+  "base": "278bcaf9ff7bf80b775433ec008dbc93e9bbdcdc",
   "files": [
     "backend/Dockerfile.vps-qa",
     "backend/ops/tenant-backup-manifest.qa.json",
@@ -155,16 +155,8 @@
     "frontendRun": 51849465498,
     "frontendPassed": 16,
     "delta": [
-      "frontend/e2e/qa-configuracion-tarjetas-aislamiento.spec.ts",
-      "frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts",
-      "frontend/src/app/features/configuracion/configuracion-tenant-contexto.spec.ts",
-      "frontend/src/app/features/configuracion/configuracion.component.html",
-      "frontend/src/app/features/configuracion/configuracion.component.ts",
-      "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
-      "frontend/src/app/features/configuracion/respaldo-empresa-card.component.spec.ts",
-      "frontend/src/app/features/configuracion/respaldo-empresa-card.component.ts",
-      "frontend/src/app/features/configuracion/tienda-publicacion-card.component.spec.ts",
-      "frontend/src/app/features/configuracion/tienda-publicacion-card.component.ts"
-    ]
+      "frontend/src/app/features/plataforma/plataforma.component.html"
+    ],
+    "priorGate": 51850295364
   }
 }
