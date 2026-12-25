@@ -1,0 +1,182 @@
+using System.Reflection;
+using Solqaryn.API.Filters;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Xunit;
+
+namespace Solqaryn.Tests;
+
+public sealed class Priority3AuthorizationSurfaceTests
+{
+    private static readonly HashSet<string> AnonymousMethodAllowlist = new(StringComparer.Ordinal)
+    {
+        "Solqaryn.API.Controllers.AuthController.Login",
+        // P5: only opaque, expiring, origin-bound tickets; no ERP session until
+        // the issuer consumes the ticket and revalidates current membership.
+        // Private entry resolves an authorized route and verifies credentials and current
+        // tenant membership before issuing an expiring one-use opaque ticket, never a JWT.
+        "Solqaryn.API.Controllers.AuthController.IniciarPrivada",
+        "Solqaryn.API.Controllers.AuthController.Preparar",
+        "Solqaryn.API.Controllers.AuthController.Canjear",
+        // P2: only the verified public address resolver, not its controller wholesale.
+        "Solqaryn.API.Controllers.TiendaDireccionController.Resolver",
+        "Solqaryn.API.Controllers.TiendaDireccionController.Directorio",
+        "Solqaryn.API.Controllers.TiendaDireccionController.Direccion",
+        "Solqaryn.API.Controllers.EmpresaConfiguracionController.GetPublica",
+        "Solqaryn.API.Controllers.FacturasController.DescargarPdfPublico",
+        "Solqaryn.API.Controllers.TemaVisualController.Get",
+        "Solqaryn.Api.Controllers.InboundWebhooksController.ReceiveAsync",
+        "Solqaryn.API.Controllers.WhatsAppController.Webhook",
+        "Solqaryn.API.Controllers.WhatsAppController.GetPublicoAsync"
+    };
+
+    [Fact]
+    public void EveryControllerEndpointHasExplicitAuthorizationIntent()
+    {
+        var apiAssembly = typeof(Solqaryn.API.Controllers.AuthController).Assembly;
+        var endpoints = apiAssembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type))
+            .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(IsHttpEndpoint)
+                .Select(method => new { Controller = type, Method = method }))
+            .ToList();
+
+        Assert.NotEmpty(endpoints);
+
+        foreach (var endpoint in endpoints)
+        {
+            var controller = endpoint.Controller;
+            var method = endpoint.Method;
+            var endpointName = $"{controller.FullName}.{method.Name}";
+
+            var allowAnonymous = HasAttribute<AllowAnonymousAttribute>(controller, method);
+            var authenticated = HasAttribute<AuthorizeAttribute>(controller, method);
+            var permissionChecked = HasAttribute<RequierePermisoAttribute>(controller, method);
+
+            Assert.True(
+                allowAnonymous || authenticated || permissionChecked,
+                $"Endpoint without explicit authorization intent: {endpointName}");
+
+            if (!allowAnonymous)
+                continue;
+
+            // Storefront customer accounts intentionally use their own opaque
+            // X-Storefront-Session boundary instead of the administrative JWT.
+            // Every private action inside this controller resolves the account
+            // server-side before reading customer data.
+            var explicitlyAllowed = controller.FullName == "Solqaryn.API.Controllers.TiendaController"
+                || controller.FullName == "Solqaryn.API.Controllers.TiendaCuentaController"
+                || AnonymousMethodAllowlist.Contains(endpointName);
+
+            Assert.True(
+                explicitlyAllowed,
+                $"Unexpected anonymous endpoint outside the reviewed allowlist: {endpointName}");
+        }
+    }
+
+    [Fact]
+    public void PermissionProtectedEndpointsCannotAlsoBeAnonymous()
+    {
+        var apiAssembly = typeof(Solqaryn.API.Controllers.AuthController).Assembly;
+        var conflicts = apiAssembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type))
+            .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(IsHttpEndpoint)
+                .Select(method => new { Controller = type, Method = method }))
+            .Where(endpoint =>
+                HasAttribute<AllowAnonymousAttribute>(endpoint.Controller, endpoint.Method) &&
+                HasAttribute<RequierePermisoAttribute>(endpoint.Controller, endpoint.Method))
+            .Select(endpoint => $"{endpoint.Controller.FullName}.{endpoint.Method.Name}")
+            .ToList();
+
+        Assert.True(conflicts.Count == 0,
+            "Endpoints cannot be both anonymous and permission-protected: " + string.Join(", ", conflicts));
+    }
+
+    [Fact]
+    public void P5Handoff_IsPostRateLimitedAndNeverCacheable()
+    {
+        foreach(var name in new[]{"Preparar","Canjear","IniciarPrivada"})
+        {
+            var method=typeof(Solqaryn.API.Controllers.AuthController).GetMethod(name)!;
+            Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
+            Assert.NotNull(method.GetCustomAttribute<AllowAnonymousAttribute>());
+            Assert.Equal("AuthLogin",method.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+            Assert.True(method.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
+        }
+    }
+
+    [Fact]
+    public void PublicAddressResolver_IsReadOnlyRateLimitedAndNeverCacheable()
+    {
+        var controller=typeof(Solqaryn.API.Controllers.TiendaDireccionController);
+        foreach(var nombre in new[]{"Resolver","Directorio","Direccion"})
+        {
+        var method=controller.GetMethod(nombre)!;
+        Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
+        Assert.True(HasAttribute<AllowAnonymousAttribute>(controller,method));
+        Assert.NotNull(controller.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>());
+        Assert.True(method.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
+        }
+    }
+
+    [Theory]
+    [InlineData("X-Empresa-Id", "123")]
+    [InlineData("Authorization", "Bearer forged")]
+    public async Task PrivateEntryRejectsCallerSuppliedScopeOrSession(string header, string value)
+    {
+        var controller = new Solqaryn.API.Controllers.AuthController(null!, null!);
+        controller.ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        controller.Request.Headers[header] = value;
+        // A forbidden header must refuse before resolving credentials, issuing a ticket or auditing success.
+        var result = await controller.IniciarPrivada(new("slug", "empresa-prueba", "usuario", "clave"), null!, default);
+        Assert.IsType<UnauthorizedResult>(result);
+    }
+
+    [Theory]
+    [InlineData("plataforma", "empresa-prueba")]
+    [InlineData("slug", "")]
+    [InlineData("", "empresa-prueba")]
+    public async Task PrivateEntryRejectsInvalidModalityOrEmptyAddress(string modalidad, string direccion)
+    {
+        var controller = new Solqaryn.API.Controllers.AuthController(null!, null!);
+        controller.ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        var result = await controller.IniciarPrivada(new(modalidad, direccion, "usuario", "clave"), null!, default);
+        Assert.IsType<UnauthorizedResult>(result);
+    }
+
+    [Fact]
+    public async Task PrivateEntryDoesNotIssueTicketForUncontractedRouteOrMissingMember()
+    {
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Solqaryn.Infrastructure.Persistence.AppDbContext>();
+        Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(options, Guid.NewGuid().ToString());
+        await using var db = new Solqaryn.Infrastructure.Persistence.AppDbContext(options.Options);
+        var company = new Solqaryn.Domain.Entities.Empresa("Empresa de prueba");
+        db.Set<Solqaryn.Domain.Entities.Empresa>().Add(company);
+        await db.SaveChangesAsync();
+        var publication = new Solqaryn.Domain.Entities.TiendaPublicacion
+        { EmpresaId = company.Id, Slug = "empresa-prueba", SlugAutorizado = true, SlugPrivadoHabilitado = true };
+        db.Set<Solqaryn.Domain.Entities.TiendaPublicacion>().Add(publication);
+        await db.SaveChangesAsync();
+        var resolver = new Solqaryn.Application.Services.TiendaDireccionResolver(
+            new Solqaryn.Infrastructure.Repositories.TiendaDireccionLectura(db), TimeProvider.System);
+        var tickets = new Solqaryn.Infrastructure.Services.EntradasEmpresaPublica(TimeProvider.System);
+        var jwt = new Moq.Mock<Solqaryn.Application.Interfaces.IJwtService>(Moq.MockBehavior.Strict);
+        var service = new Solqaryn.Infrastructure.Services.AccesoEmpresaPublicaService(db, jwt.Object, tickets, resolver);
+        var slug = Solqaryn.Application.Services.ModalidadDireccionTienda.Slug;
+        Assert.Null(await service.IniciarPrivadaAsync(slug, "empresa-prueba", "sin-membresia", "clave", default));
+        publication.SlugPrivadoHabilitado = false;
+        await db.SaveChangesAsync();
+        Assert.Null(await service.IniciarPrivadaAsync(slug, "empresa-prueba", "sin-membresia", "clave", default));
+        Assert.Null(await service.IniciarPrivadaAsync(slug, "Empresa-Prueba", "sin-membresia", "clave", default));
+        jwt.VerifyNoOtherCalls();
+    }
+
+    private static bool IsHttpEndpoint(MethodInfo method) =>
+        method.GetCustomAttributes(inherit: true).OfType<HttpMethodAttribute>().Any();
+
+    private static bool HasAttribute<T>(Type controller, MethodInfo method) where T : Attribute =>
+        controller.GetCustomAttributes(typeof(T), inherit: true).Any() ||
+        method.GetCustomAttributes(typeof(T), inherit: true).Any();
+}

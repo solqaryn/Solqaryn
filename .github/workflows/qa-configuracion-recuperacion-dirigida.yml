@@ -1,0 +1,63 @@
+name: QA - Recuperación dirigida auditoría y acceso privado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-configuracion-recuperacion-dirigida.yml'
+      - '.github/qa/qa-configuracion-recuperacion/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  causal:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar candidato exacto y aplicar solamente los tres archivos de prueba
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = fa3e5612e504ee70ec4672b6c579c70a04c97e51
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          parent='fa3e5612e504ee70ec4672b6c579c70a04c97e51'
+          files=['N61FEmpresaSecurityAuditTests.cs','N61GTenantEmpresaRegressionTests.cs','Priority3AuthorizationSurfaceTests.cs']
+          overlay=Path('.github/qa/qa-configuracion-recuperacion')
+          expected={'.github/workflows/qa-configuracion-recuperacion-dirigida.yml','.github/workflows/qa-ux04-caja.yml'} | {str(overlay/(name+'.txt')) for name in files}
+          actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
+          assert actual==expected, actual
+          for name in files:
+              path=Path('backend/tests/Solqaryn.Tests')/name
+              assert path.read_bytes()==subprocess.check_output(['git','show',parent+':'+str(path)])
+              path.write_bytes((overlay/(name+'.txt')).read_bytes())
+          PY
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Compilar Release y revalidar auditoría, autorización y negativas privadas
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~N61FEmpresaSecurityAuditTests|FullyQualifiedName~N61GTenantEmpresaRegressionTests|FullyQualifiedName~Priority3AuthorizationSurfaceTests' --logger 'trx;LogFileName=qa-configuracion-causal.trx'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-configuracion-causal-trx
+          path: backend/**/TestResults/qa-configuracion-causal.trx
+          if-no-files-found: warn
+          retention-days: 14
