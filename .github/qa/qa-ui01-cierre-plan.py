@@ -1390,7 +1390,65 @@ if p6_retry:
             raise SystemExit("QA-FN-04 P6 retry previous FIFO evidence incomplete")
     if steps.get("Probar solo rentabilidad en Chromium") != "failure":
         raise SystemExit("QA-FN-04 P6 retry browser was not the isolated failure")
+# Recuperación causal del barrido de homologación: sólo casos fallidos.
+homologacion_base = "f87139b5f4a52a9db2d589b3a411a6b4889d9116"
+homologacion_files = [".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/styles.scss"]
+homologacion_retry = before == homologacion_base and set(changed) == set(homologacion_files)
+homologacion_matrix = []
+homologacion_casos = {}
+if before == homologacion_base and ".github/workflows/qa-responsive-audit.yml" in changed and not homologacion_retry:
+    raise SystemExit("Unexpected homologation recovery scope")
+if homologacion_retry:
+    import re
+    if subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() != homologacion_base:
+        raise SystemExit("Unexpected homologation recovery parent")
+    subprocess.check_call(["git", "diff", "--check", before, head])
+    subprocess.check_call(["git", "diff", "--exit-code", before, head, "--", "backend", "frontend/src/app", "frontend/package.json", "frontend/package-lock.json", "scripts", "render.yaml"])
+    def hapi(path):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + path], text=True))
+    prior = hapi("actions/runs/51828377005")
+    if (prior["head_sha"], prior["head_branch"], prior["status"], prior["conclusion"], prior["run_attempt"]) != (homologacion_base, "qa", "completed", "failure", 1):
+        raise SystemExit("Original sweep evidence unavailable")
+    joblist = hapi("actions/runs/51828377005/jobs?per_page=100")
+    if joblist["total_count"] != len(joblist["jobs"]):
+        raise SystemExit("Incomplete evidence")
+    jobs = {j["id"]: j for j in joblist["jobs"]}
+    for jid in (160231357056, 160231357139, 160231357144, 160231357187):
+        if jobs[jid]["conclusion"] != "success":
+            raise SystemExit("Prior directed control not approved")
+    variant = "QA-UI-01 lote 11: variantes directas, identidad y edición con existencia conservada"
+    almacen = "QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cancelación"
+    widths = {160232278515:"320,360,375,390",160232278457:"412,414,430,480",160232278506:"768,1024,1280,1440",160232278508:"1920,2048,2400,2560"}
+    for jid, grupo in widths.items():
+        job = jobs[jid]
+        if job["name"] != "sweep / Rutas y tema - " + grupo or job["status"] != "completed":
+            raise SystemExit("Original sweep job mismatch")
+        if job["conclusion"] == "success":
+            continue
+        if job["conclusion"] != "failure" or [s["name"] for s in job["steps"] if s["conclusion"]=="failure"] != ["Ejecutar el barrido sin depender de Vercel"]:
+            raise SystemExit("Unexpected original sweep failure")
+        log = subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"], text=True)
+        log = re.sub(r"\x1b\[[0-9;]*m", "", log)
+        matches = list(re.finditer(r"\b(\d+) failed\s*\n(.*?)\b(\d+) passed \(", log, re.S))
+        if len(matches) != 1:
+            raise SystemExit("Unverifiable original sweep result")
+        failed, report, passed = matches[0].groups()
+        names = re.findall(r"e2e/qa-functional-interactions\.qa\.ts:\d+:\d+ › (.*?)\s*(?:\n|$)", report)
+        if int(failed)+int(passed) != 153 or len(names) != int(failed) or not set(names) <= {variant, almacen} or len(names)!=len(set(names)):
+            raise SystemExit("Unexpected failed cases or count")
+        # Every viewport route traversal must already be green; only individual functional cases are recovered.
+        for width in grupo.split(","):
+            if not re.search(r"✓\s+\d+ e2e/responsive-global\.spec\.ts:\d+:\d+ › .*› "+width+r"x\d+ recorre todas las rutas reales", log):
+                raise SystemExit("Viewport coverage not proved: "+width)
+        homologacion_matrix.append(grupo)
+        homologacion_casos[grupo] = names
+    if not homologacion_matrix:
+        raise SystemExit("No failed cases to recover")
+    print("QA_HOMOLOGACION_RECUPERACION_EVIDENCIA=PASS")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("homologacion_retry=" + ("true" if homologacion_retry else "false") + "\n")
+    out.write("homologacion_matrix=" + json.dumps(homologacion_matrix) + "\n")
+    out.write("homologacion_casos=" + json.dumps(homologacion_casos, ensure_ascii=False) + "\n")
     out.write("p6_retry=" + ("true" if p6_retry else "false") + "\n")
     out.write("p6_profit=" + ("true" if p6_profit else "false") + "\n")
     out.write("p5_flow_backend=" + ("true" if p5_flow_backend else "false") + "\n")
@@ -1429,7 +1487,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

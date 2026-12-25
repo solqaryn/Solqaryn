@@ -3,6 +3,15 @@ name: QA - Barrido integral de rutas
 on:
   workflow_call:
     inputs:
+      homologacion_retry:
+        type: boolean
+        default: false
+      homologacion_matrix:
+        type: string
+        default: '[]'
+      homologacion_casos:
+        type: string
+        default: '{}'
       catalog_retry:
         description: Recuperación causal exclusiva de CREAR y EDITAR en catálogos
         required: false
@@ -136,7 +145,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        widths: ${{ fromJSON((inputs.catalog_retry || inputs.lote02_granular_retry) && '["768,1024,1280,1440"]' || '["320,360,375,390","412,414,430,480","768,1024,1280,1440","1920,2048,2400,2560"]') }}
+        widths: ${{ fromJSON(inputs.homologacion_retry && inputs.homologacion_matrix || (inputs.catalog_retry || inputs.lote02_granular_retry) && '["768,1024,1280,1440"]' || '["320,360,375,390","412,414,430,480","768,1024,1280,1440","1920,2048,2400,2560"]') }}
     services:
       mysql:
         image: mysql:8.4
@@ -168,6 +177,8 @@ jobs:
       PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       E2E_TENANT_ID: '1'
       QA_RESPONSIVE_WIDTHS: ${{ matrix.widths }}
+      QA_HOMOLOGACION_RETRY: ${{ inputs.homologacion_retry == true }}
+      QA_HOMOLOGACION_CASOS: ${{ inputs.homologacion_casos }}
       QA_CATALOG_RETRY: ${{ inputs.catalog_retry == true }}
       QA_LOTE02_RETRY: ${{ inputs.lote02_retry == true }}
       QA_LOTE02_GRANULAR: ${{ inputs.lote02_granular == true || inputs.lote02_granular_retry == true }}
@@ -268,6 +279,10 @@ jobs:
           bash ../.github/qa/install-chromium.sh --mysql-client
           # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
           # no queda oculto detras de un timeout de nohup/ng serve.
+          if [ "$QA_HOMOLOGACION_RETRY" = true ] && [ "$QA_RESPONSIVE_WIDTHS" = "320,360,375,390" ]; then
+            npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-homologacion-build.log"
+            node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-homologacion-build.log"
+          fi
           npm run build -- --configuration development --source-map=false
           test -s dist/solqaryn-frontend/browser/index.html
       - name: Ejecutar el barrido sin depender de Vercel
@@ -288,7 +303,12 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_LOTE12_TOPOLOGIA_RECOVERY" = true ]; then
+              if [ "$QA_HOMOLOGACION_RETRY" = true ]; then
+                pattern=$(python3 -c 'import json,os,re; cases=json.loads(os.environ["QA_HOMOLOGACION_CASOS"])[os.environ["QA_RESPONSIVE_WIDTHS"]]; assert 1<=len(cases)<=2; print("(?:"+ "|".join(re.escape(x) for x in cases)+")$")')
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-homologacion-recovery.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$pattern"
+                python3 -c 'import os,json,xml.etree.ElementTree as E; esperado=json.loads(os.environ["QA_HOMOLOGACION_CASOS"])[os.environ["QA_RESPONSIVE_WIDTHS"]]; casos=list(E.parse("test-results/qa-homologacion-recovery.xml").iter("testcase")); assert sorted(x.attrib["name"] for x in casos)==sorted(esperado) and all(x.find(k) is None for x in casos for k in ("failure","error","skipped")); print("QA_HOMOLOGACION_RECOVERY_LOCAL=PASS cases="+str(len(casos)))'
+              elif [ "$QA_LOTE12_TOPOLOGIA_RECOVERY" = true ]; then
                 grep='QA-UI-01 (funcional: ubicaciones y catálogo de padres vinculado al almacén|lote 06 (catálogos y formulario recuperables|mutación y respuesta rechazada) /ubicaciones-almacen|lote 12: formularios directos de topología con persistencia y descarte)$'
                 PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote12-recovery.xml \
                   npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
@@ -558,4 +578,13 @@ jobs:
           name: qa-route-audit-${{ strategy.job-index }}
           path: frontend/test-results/**/qa-route-audit.json
           if-no-files-found: warn
+          retention-days: 14
+
+      - name: Conservar resultados puntuales de homologación
+        if: ${{ always() && inputs.homologacion_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-homologacion-recovery-${{ strategy.job-index }}
+          path: frontend/test-results/qa-homologacion-recovery.xml
+          if-no-files-found: error
           retention-days: 14

@@ -240,6 +240,15 @@ mat-icon {
   max-width: calc(100vw - 24px) !important;
 }
 
+/* Un tooltip informa; no debe interceptar clics del formulario ni del modal. */
+.cdk-overlay-popover:has(.mat-mdc-tooltip-surface),
+.cdk-overlay-connected-position-bounding-box:has(.mat-mdc-tooltip-surface),
+.cdk-overlay-pane:has(.mat-mdc-tooltip-surface),
+.mat-mdc-tooltip-panel,
+.mat-mdc-tooltip-surface {
+  pointer-events: none !important;
+}
+
 .cdk-overlay-pane .mat-mdc-dialog-container {
   max-width: 100%;
   max-height: calc(100dvh - 24px);

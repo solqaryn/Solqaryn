@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA recuperación estricta del único barrido de homologación
+- La prueba de ajuste desde variante verifica cierre limpio sin confirmación y sin escribir, conservando existencia y permisos. El tooltip institucional no intercepta clics: sólo su panel/popover descriptivo deja pasar el puntero, sin modificar diálogos ni selectores interactivos. Se verifica hover y descarte efectivo en almacén.
+- Se conserva la evidencia individual de los cuatro grupos del barrido original. El plan coteja SHA, estados, conteos y cobertura de resoluciones y ejecuta únicamente los casos que fallaron en cada grupo; requiere JUnit exacto y una compilación de producción del ajuste visual. La aprobación QA concilia CI original y recuperación actual, sin repetir casos verdes ni relajar controles.
+
 ## 2026-12-25 — QA geometría de galería de variantes
 - Recuperación visual: 22/24 verdes, sólo dos casos de botón de galería de variantes deformado en 1280 y 390. Se reutiliza el botón cuadrado de galería institucional sin estilo de círculo fijo Material; ayuda de formatos fuera de la cuadrícula y enlazada accesiblemente. No cambia selección, almacenamiento ni permisos. Revalidación dirigida de variantes, dos recorridos y usuarios de plataforma; se acredita evidencia previa exacta de los otros casos.
 

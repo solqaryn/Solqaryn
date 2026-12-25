@@ -82,6 +82,9 @@ jobs:
       p5_flow_backend: ${{ steps.plan.outputs.p5_flow_backend }}
       ci: ${{ steps.plan.outputs.ci }}
       sweep: ${{ steps.plan.outputs.sweep }}
+      homologacion_retry: ${{ steps.plan.outputs.homologacion_retry }}
+      homologacion_matrix: ${{ steps.plan.outputs.homologacion_matrix }}
+      homologacion_casos: ${{ steps.plan.outputs.homologacion_casos }}
       priority: ${{ steps.plan.outputs.priority }}
       smoke: ${{ steps.plan.outputs.smoke }}
       one_shot: ${{ steps.plan.outputs.one_shot }}
@@ -182,6 +185,9 @@ jobs:
     if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweep == 'true' && ((needs.plan.outputs.ci == 'true' && needs.ci.result == 'success') || (needs.plan.outputs.ci != 'true' && needs.ci.result == 'skipped')) }}
     uses: ./.github/workflows/qa-responsive-audit.yml
     with:
+      homologacion_retry: ${{ needs.plan.outputs.homologacion_retry == 'true' }}
+      homologacion_matrix: ${{ needs.plan.outputs.homologacion_matrix }}
+      homologacion_casos: ${{ needs.plan.outputs.homologacion_casos }}
       catalog_retry: ${{ needs.plan.outputs.catalog_retry == 'true' }}
       lote02_retry: ${{ needs.plan.outputs.lote02_retry == 'true' }}
       lote02_granular: ${{ needs.plan.outputs.lote02_granular == 'true' }}

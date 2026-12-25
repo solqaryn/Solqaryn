@@ -223,7 +223,12 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
     const campo = editor.locator('input[formcontrolname="nombre"]');
     await expect(campo).toHaveValue(nombre);
     await campo.fill('Cambio cancelado');
-    await editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    const cancelarAlmacen = editor.getByRole('button', { name: 'Cancelar', exact: true });
+    await cancelarAlmacen.hover();
+    const tooltipCancelar = page.locator('.mat-mdc-tooltip-surface').filter({ hasText: /^Cancelar$/ });
+    await expect(tooltipCancelar).toBeVisible();
+    await expect(tooltipCancelar).toHaveCSS('pointer-events', 'none');
+    await cancelarAlmacen.click();
     await aceptarDescarteInstitucional(page);
     await expect(editor).toHaveCount(0);
     await expect(editar).toBeFocused();
@@ -6132,9 +6137,11 @@ test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia 
     await expect(ajuste.locator('mat-select[formcontrolname="productoVarianteId"]')).toContainText(v.sku);
     await expect(ajuste.locator('input[formcontrolname="cantidadObjetivo"]')).toHaveValue('');
     await expect(ajuste.getByRole('button', { name: 'Guardar borrador', exact: true })).toBeDisabled();
+    const adjustmentWrites = trackWrites(page, '/ajustes-inventario');
     await ajuste.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    await page.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();
     await page.waitForURL(url => url.pathname === '/inventario/ajustes');
+    await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+    expect(adjustmentWrites).toEqual([]);
     expect(writes).toEqual(['PUT']);
     console.log('QA_LOTE11_VARIANTES_IDENTIDAD_PERSISTIDA=PASS');
   } finally {

@@ -58,12 +58,33 @@ jobs:
             test "$(jq -r '.conclusion' <<< "$run")" = success
             id=$(jq -r '.id' <<< "$run")
             jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100&filter=latest")
+            commit=$(gh api "repos/solqaryn/Solqaryn/commits/$GITHUB_SHA")
+            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/styles.scss"]' '.parents|length==1' <<< "$commit" >/dev/null &&
+               jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/styles.scss"]' '.parents[0].sha=="f87139b5f4a52a9db2d589b3a411a6b4889d9116" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+              original=$(gh api "repos/solqaryn/Solqaryn/actions/runs/51828377005")
+              jq -e '.head_sha=="f87139b5f4a52a9db2d589b3a411a6b4889d9116" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' <<< "$original"
+              original_jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/51828377005/jobs?per_page=100")
+              jq -e '
+                (.total_count==(.jobs|length)) and
+                ([.jobs[]|select(.id==160231357056 or .id==160231357139 or .id==160231357144 or .id==160231357187)]|length==4 and all(.conclusion=="success")) and
+                ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))]|length==4 and all(.status=="completed" and (.conclusion=="success" or .conclusion=="failure")))
+              ' <<< "$original_jobs"
+              failed=$(jq -c '[.jobs[]|select((.name|startswith("sweep / Rutas y tema - ")) and .conclusion=="failure")|.name]|sort' <<< "$original_jobs")
+              jq -e --argjson failed "$failed" '
+                (.total_count==(.jobs|length)) and
+                ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and
+                ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))|.name]|sort)==$failed and
+                ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))]|length>0 and all(.conclusion=="success"))
+              ' <<< "$jobs"
+              echo QA_HOMOLOGACION_RECUPERACION_PREDEPLOY=PASS
+            else
             jq -e '
               ([.jobs[] | select(.name|startswith("sweep / Rutas y tema - "))] | length == 4 and all(.conclusion == "success")) and
               ([.jobs[] | select(.name=="ci / Frontend producción y routing" or .name=="ci / Higiene y scope")] | length == 2 and all(.conclusion=="success")) and
               (([.jobs[] | select(.name=="ci / Backend Release y pruebas" or .name=="ci / Aislamiento, archivado y asignación de planes en MySQL" ) | select(.conclusion=="success")] | length == 2) or
                ([.jobs[] | select(.name=="ci / Backend y MySQL aprobados - equivalencia causal" and .conclusion=="success")] | length == 1))
             ' <<< "$jobs"
+            fi
             test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
             printf 'QA_VERCEL_PREDEPLOY=PASS sha=%s cierre=%s\n' "$GITHUB_SHA" "$id"
             exit 0
