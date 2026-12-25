@@ -51,12 +51,13 @@ jobs:
           ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=10 -i "$d/key" solqaryn-github-qa-audit@srv2124141.hstgr.cloud audit </dev/null > "$d/result"
           expected="$(sha256sum .github/qa/qa-hostinger-schema-audit.sh | cut -d' ' -f1)"
           grep -Fx "QA_HOSTINGER_AUDITOR_SHA256=$expected" "$d/result"
-          grep -Fx 'QA_HOSTINGER_SCHEMA_SHA256=bfd44a7666f79e1005e3bddca02c92ede5a22fb4600c45d740a8535465a3486b' "$d/result"
-          grep -Fx 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=148 history=132 triggers=35 accounting_fks=5' "$d/result"
+          grep -Fx 'QA_HOSTINGER_SCHEMA_SHA256=8db83f2935a8843700eb78504873fdf734a2392e29d58ab2402bf767efcb3bf7' "$d/result"
+          grep -Fx 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=151 history=134 triggers=35 accounting_fks=5' "$d/result"
           grep -Fx 'QA_HOSTINGER_CAJA_IDEMPOTENCIA=PASS' "$d/result"
           grep -Fx 'QA_HOSTINGER_HISTORIAL_ENVIO_RESULTADO=PASS' "$d/result"
           grep -Fx 'QA_HOSTINGER_PUBLICATION_ACCOUNT_TENANCY=PASS' "$d/result"
+          grep -Fx 'QA_HOSTINGER_PLATFORM_AUTHORITY=PASS' "$d/result"
           grep -Fx 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' "$d/result"
           grep -Fx 'QA_DATABASE_WRITES=0' "$d/result"
-          test "$(wc -l < "$d/result")" = 8
+          test "$(wc -l < "$d/result")" = 9
           echo QA_HOSTINGER_SCHEMA_CERT=PASS
