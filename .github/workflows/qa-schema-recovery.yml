@@ -57,5 +57,5 @@ jobs:
           grep -Fx 'QA_HOSTINGER_PUBLICATION_ACCOUNT_TENANCY=PASS' "$d/result"
           grep -Fx 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' "$d/result"
           grep -Fx 'QA_DATABASE_WRITES=0' "$d/result"
-          test "$(wc -l < "$d/result")" = 6
+          test "$(wc -l < "$d/result")" = 7
           echo QA_HOSTINGER_SCHEMA_CERT=PASS
