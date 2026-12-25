@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA pruebas causales de CxC y órdenes
+- La prueba CxC exige icono institucional y etiqueta accesible de reintento, preservando la recuperación de datos. Órdenes exige apertura directa sin confirmación, rechazo de identidad ajena y revocación; no cambia código de negocio. El backend aprobado se acredita por árbol exacto y evidencia previa; se conserva el único barrido al terminar CI.
+
 ## 2026-12-25 — QA últimos controles de apertura e iconos antes del barrido único
 - Pruebas de rol editan datos reales y mantienen verificaciones de resultado incierto, revocación y respuesta tardía. La directiva de apertura vuelve a comprobar destino y autoridad al estabilizar inputs y bloquea solicitudes concurrentes; no agrega diálogo de confirmación.
 - Iconos residuales de filtros de reportes, estado financiero, retorno a primera página y ventana de impresión con nombre accesible; Automatización transversal queda intacta como fue solicitada. Equivalencia del backend b6399fc se verifica contra el árbol final sin cambios para este conjunto preciso; CI frontend y barrido completo siguen obligatorios.

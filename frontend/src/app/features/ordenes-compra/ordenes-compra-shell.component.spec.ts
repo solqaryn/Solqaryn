@@ -20,16 +20,16 @@ function crear() {
   };
   const proveedores = { getActivos: vi.fn<() => Observable<ApiResponse<Proveedor[]>>>(() => of(catalogo([]))) };
   const contexto={empresaId:1,usuarioId:2,rolId:3},confirmar=vi.fn().mockResolvedValue(true),router={navigate:vi.fn().mockResolvedValue(true)};
-  const permisos={puede:()=>true};
+  const permisos={puede:vi.fn((_modulo:string,_accion:string)=>true)};
   TestBed.configureTestingModule({providers:[{provide:TenantContextService,useValue:{contextoVerificado:()=>contexto}},{provide:PermisosRuntimeService,useValue:permisos},{provide:AppAlertService,useValue:{confirmar}}]});
   const component = TestBed.runInInjectionContext(()=>new OrdenesCompraShellComponent(
     service as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[0],
     proveedores as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[1],
     router as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[2],
-    { puede: () => true } as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[3],
+    permisos as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[3],
     { confirmar: async () => true } as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[4]
   ));
-  return { component, service, proveedores, confirmar, router };
+  return { component, service, proveedores, confirmar, router, permisos };
 }
 
 describe('QA — Órdenes de compra: estados internos de consulta', () => {
@@ -184,11 +184,22 @@ describe('QA — Órdenes de compra: recuperación de detalle y reconciliación 
     component.ngOnDestroy();
   });
 
-  it('confirma alta o edición vigente y no abre registro ajeno a la lista',async()=>{
-    const {component,confirmar,router}=crear();component.ngOnInit();
-    confirmar.mockResolvedValueOnce(false);await component.nuevaOrden();expect(router.navigate).not.toHaveBeenCalled();
-    await component.editarOrden(999);expect(router.navigate).not.toHaveBeenCalled();expect(confirmar).toHaveBeenCalledTimes(1);
-    await component.editarOrden(orden.id);expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/ordenes-compra',orden.id,'editar']);
+  it('abre alta o edición vigente directamente sin confirmación y rechaza registro ajeno o permiso revocado',async()=>{
+    const {component,confirmar,router,permisos}=crear();component.ngOnInit();
+    await component.nuevaOrden();
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/ordenes-compra/nueva']);
+    router.navigate.mockClear();
+    await component.editarOrden(999);
+    expect(router.navigate).not.toHaveBeenCalled();
+    permisos.puede.mockReturnValue(false);
+    await component.nuevaOrden();
+    await component.editarOrden(orden.id);
+    expect(router.navigate).not.toHaveBeenCalled();
+    permisos.puede.mockReturnValue(true);
+    await component.editarOrden(orden.id);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/ordenes-compra',orden.id,'editar']);
+    expect(confirmar).not.toHaveBeenCalled();
+    component.ngOnDestroy();
   });
 
 });

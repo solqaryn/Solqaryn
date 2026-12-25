@@ -74,7 +74,9 @@ describe('CuentasPorCobrarComponent', () => {
     fixture.detectChanges();
 
     const retry: HTMLButtonElement | null = fixture.nativeElement.querySelector('.state.error button');
-    expect(retry?.textContent).toContain('Reintentar');
+    expect(retry?.getAttribute('aria-label')).toBe('Reintentar');
+    expect(retry?.getAttribute('title')).toBe('Reintentar');
+    expect(retry?.querySelector('mat-icon')?.textContent?.trim()).toBe('refresh');
     expect(fixture.nativeElement.textContent).not.toContain('No hay saldos pendientes.');
     expect(fixture.nativeElement.querySelector('.summary')).toBeNull();
     retry?.click();
