@@ -50,7 +50,7 @@ async function run(){
   await p.waitForURL('**/dashboard',{timeout:45000});
   const volver=await visible(p,'button','Volver a plataforma');assert.equal(await volver.getAttribute('title'),'Volver a plataforma');assert.equal(await volver.locator('svg').count(),1);
   await geometry(p,'review shell');await p.screenshot({path:out+'/03-revision.png'});
-  await volver.click();await p.waitForURL('**/plataforma',{timeout:30000});
+  await volver.click();await p.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();await p.waitForURL('**/plataforma',{timeout:30000});
   console.log('QA_LIVE_BROWSER_GLOBAL_REVIEW_PASS');await A.context.close();
   const G=await login(b,'global');p=G.page;await p.waitForURL('**/plataforma',{timeout:25000});await visible(p,'button','Roles y permisos');
   for(const name of ['Usuarios','Revisión de módulos','Empresas y módulos','Auditoría global'])assert.equal(await p.getByRole('button',{name,exact:true}).count(),0,'global limited menu');
