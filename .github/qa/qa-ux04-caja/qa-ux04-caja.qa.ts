@@ -48,6 +48,7 @@ async function start(p:Page){
  expect(login.token).toBeTruthy();
  await p.waitForURL(u=>u.pathname!=='/login',{timeout:45000});
  await expect(p.locator('app-tenant-selector')).toHaveCount(0);
+ return login.token;
 }
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
 async function ancho(p:Page,width:number){
@@ -57,6 +58,7 @@ async function ancho(p:Page,width:number){
 test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplicar',async({page})=>{
  test.setTimeout(180000);
  const a=await actor(1,'e2e_admin'),b=await actor(2,'e2e_admin');
+ let operador:APIRequestContext|undefined;
  try{
   const cajaName='UX04 Caja '+process.env.GITHUB_RUN_ID,bankName='UX04 Cuenta '+process.env.GITHUB_RUN_ID;
   const bankId=Number(process.env.QA_UX04_BANK_ID), moneda=process.env.QA_UX04_CURRENCY!;
@@ -65,7 +67,12 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   expect(bankResponse.ok()).toBe(true);const bank=await bankResponse.json() as {id:number};expect(bank.id).toBeGreaterThan(0);
   type Caja={id:number;nombre:string;estado:number};
   type Sesion={id:number;cajaId:number;estado:number;totalIngresos:number;totalDepositos:number;saldoEsperado:number|null;saldoContado:number|null;movimientos:{id:number;monto:number;referencia:string}[]};
-  await start(page);await page.goto('/finanzas');await page.getByRole('button',{name:'Caja y turnos',exact:true}).click();
+  const tokenOperador=await start(page);
+  operador=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+tokenOperador,'X-Empresa-Id':'1'}});
+  const contextoOperador=await data<{empresaId:number;usuarioId:number}>(await operador.get('/tenant-context/1'),'operador real');
+  const contextoApi=await data<{empresaId:number;usuarioId:number}>(await a.get('/tenant-context/1'),'actor API');
+  expect(contextoOperador.empresaId).toBe(1);expect(contextoOperador.usuarioId).not.toBe(contextoApi.usuarioId);
+  await page.goto('/finanzas');await page.getByRole('button',{name:'Caja y turnos',exact:true}).click();
   const host=page.locator('app-tesoreria-caja'),alert=page.locator('app-alert-dialog');
   const writes:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(r.method()==='POST'&&(match(u,'/cajas')||u.port==='5005'&&(u.pathname.startsWith('/cajas/')||u.pathname==='/operaciones-bancarias/traslados-caja')))writes.push(u.pathname);});
   async function dialog(trigger:Locator,title:string,accept:boolean){
@@ -131,9 +138,11 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   expect(transferResponse.ok(),'traslado HTTP '+transferResponse.status()+': '+String(transferBody.detail??transferBody.message??transferBody.title??'sin detalle').slice(0,160)).toBe(true);
   expect(transferBody.movimientoBancarioId).toBeGreaterThan(0);
   const transferPayload=transferResponse.request().postDataJSON();
-  const sameTransfer=await a.post('/operaciones-bancarias/traslados-caja',{data:transferPayload,maxRedirects:0});
-  expect(sameTransfer.ok(),'replay traslado HTTP '+sameTransfer.status()).toBe(true);
+  const sameTransfer=await operador.post('/operaciones-bancarias/traslados-caja',{data:transferPayload,maxRedirects:0});
+  expect(sameTransfer.ok(),'replay mismo operador HTTP '+sameTransfer.status()).toBe(true);
   expect((await sameTransfer.json() as {movimientoBancarioId:number}).movimientoBancarioId).toBe(transferBody.movimientoBancarioId);
+  expect([400,403]).toContain((await a.post('/operaciones-bancarias/traslados-caja',{data:transferPayload,maxRedirects:0})).status());
+  expect([400,403,404]).toContain((await b.post('/operaciones-bancarias/traslados-caja',{data:transferPayload,maxRedirects:0})).status());
   await expect.poll(async()=>(await data<Sesion>(await a.get(sp),'traslado')).totalDepositos).toBe(10);
   const arqueo=host.getByRole('button',{name:'Iniciar arqueo',exact:true});await dialog(arqueo,'Confirmar inicio de arqueo',false);
   const ar=response(page,sp+'/arqueo','POST');await dialog(arqueo,'Confirmar inicio de arqueo',true);const av=await data<Sesion>(await ar,'arqueo');expect(av.saldoEsperado).toBe(110);
@@ -143,5 +152,5 @@ test('UX04B caja: confirmar ciclo, movimiento recuperable y traslado sin duplica
   const desactivar=host.getByRole('switch',{name:'Desactivar caja',exact:true});await dialog(desactivar,'Confirmar desactivación de caja',false);
   const des=response(page,cp+'/desactivar','POST');await dialog(desactivar,'Confirmar desactivación de caja',true);expect((await data<Caja>(await des,'desactiva')).estado).toBe(1);
   const final=await data<Sesion>(await a.get(sp),'final');expect(final.movimientos).toHaveLength(2);expect(final.totalIngresos).toBe(20);expect(final.totalDepositos).toBe(10);
- }finally{await Promise.all([a.dispose(),b.dispose()]);}
+ }finally{await Promise.all([a.dispose(),b.dispose(),operador?.dispose()]);}
 });
