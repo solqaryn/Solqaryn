@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04J exportación privada de clientes
+- Confirmación previa a generar CSV, contexto/actor y filtros/lista exactos, permiso explícito de servidor consultado después de aceptar y antes de descargar, rechazo sin descarga; neutralización de fórmulas y controles de hoja, comillas CSV. Agregar Clientes.Exportar al catálogo normalizado y seed aditivo e idempotente sólo grants de administradores empresariales activos conforme política existente; ensayo real en MySQL descartable, comparación de otros grants e identidad de dos empresas, ningún dato real ni envío. Candidato no certificado y seed no aplicado a QA activa aún.
+
 ## 2026-12-24 — QA UX04I conciliación del esquema Hostinger
 - 51710776555 SUCCESS 71/71 unitarias y Chromium real 1/1; SQL exacto 51710933465 SHA verificada. Respaldo cifrado, restauración, reproducción de ERROR 1406, dos filas sintéticas preservadas, nuevo estado persistido, aplicación sólo QA y conteos completos conciliados; 132 migraciones, no quedan datos sintéticos. Auditor fijo conserva controles anteriores, exige nueva columna y 8 marcas con TLS; se retira el activador histórico QA V4 del servicio anterior que abortó antes de conexión (51710776551), evidencia fijada en Git y controles de propiedad/Hostinger conservados. Pendiente cierre total UX-04.
 

@@ -1,3 +1,4 @@
+@if(!contextoActivo()){<p role="alert">El contexto empresarial cambió. Vuelve a abrir Clientes.</p>}@else{
 <div class="header-row">
   <h1 class="page-title">Clientes</h1>
   <div class="header-actions">
@@ -6,7 +7,7 @@
         <mat-icon>category</mat-icon> Administrar clasificaciones
       </a>
     }
-    <button mat-stroked-button type="button" (click)="exportarCsv()" [disabled]="loading() || !!errorMessage() || totalCount() === 0">
+    <button mat-stroked-button type="button" (click)="exportarCsv()" [disabled]="!puedeExportar() || exportando() || loading() || !!errorMessage() || totalCount() === 0">
       <mat-icon>download</mat-icon> Exportar CSV
     </button>
     @if (puedeCrear()) {
@@ -147,3 +148,5 @@
     <mat-paginator [length]="totalCount()" [pageSize]="pageSize" [pageIndex]="page - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPageChange($event)"></mat-paginator>
   }
 </div>
+
+}

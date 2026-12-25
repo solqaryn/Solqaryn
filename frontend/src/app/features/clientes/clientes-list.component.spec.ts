@@ -1,3 +1,6 @@
+import { signal } from '@angular/core';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisoService } from '../../services/permiso.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -21,12 +24,14 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
   let fixture: ComponentFixture<ClientesListComponent>;
   let clientes: Cliente[];
   let puedeOperar: boolean;
+  const contexto=signal({empresaId:1,usuarioId:3,rolId:1,rolNombre:'QA',esAdministrador:true});
+  const exportar=signal(true),confirmar=vi.fn(),getMisPermisos=vi.fn();
   const getAll = vi.fn();
   const getTipos = vi.fn();
 
   beforeEach(() => {
     clientes = [cliente];
-    puedeOperar = true;
+    puedeOperar = true;exportar.set(true);contexto.set({empresaId:1,usuarioId:3,rolId:1,rolNombre:'QA',esAdministrador:true});confirmar.mockReset().mockResolvedValue(false);getMisPermisos.mockReset().mockReturnValue(of({success:true,data:{permisos:['Clientes:Ver','Clientes:Exportar'],esAdministrador:true}}));
     getAll.mockReset().mockImplementation(() => of({ success: true, data: clientes }));
     getTipos.mockReset().mockImplementation(() => of({ success: true, data: [] }));
     TestBed.configureTestingModule({
@@ -35,13 +40,15 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
         provideRouter([]),
         { provide: ClienteService, useValue: { getAll } },
         { provide: TipoClienteService, useValue: { getAll: getTipos } },
-        { provide: PermisosRuntimeService, useValue: { puede: () => puedeOperar } },
+        { provide: PermisosRuntimeService, useValue: { puede: (_:string,accion:string) => accion==='Ver'?true:accion==='Exportar'?exportar():puedeOperar } },
+        {provide:TenantContextService,useValue:{contextoVerificado:contexto}},
+        {provide:PermisoService,useValue:{getMisPermisos}},
         { provide: ListNavigationStateService, useValue: {
           restore: (_scope: string, _route: unknown, defaults: object) => defaults,
           persist: vi.fn(), clear: vi.fn()
         } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
-        { provide: AppAlertService, useValue: { confirmar: vi.fn() } }
+        { provide: AppAlertService, useValue: { confirmar } }
       ]
     });
   });
@@ -136,5 +143,26 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
     component.cargarTiposCliente();
     expect(component.tiposError()).toBeNull();
     expect(component.clientes()).toEqual([cliente]);
+  });
+  it('protege exportación con autorización, contexto y confirmación',async()=>{
+    await render();const c=fixture.componentInstance;
+    exportar.set(false);await c.exportarCsv();expect(confirmar).not.toHaveBeenCalled();
+    exportar.set(true);confirmar.mockResolvedValueOnce(false);await c.exportarCsv();expect(confirmar).toHaveBeenCalledTimes(1);
+    let aceptar!:(v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));const p=c.exportarCsv();contexto.set({...contexto(),empresaId:2});
+    aceptar(true);await p;expect(c.puedeExportar()).toBe(false);expect(getMisPermisos).not.toHaveBeenCalled();
+  });
+  it('revalida el permiso explícito con el servidor y no descarga si fue revocado',async()=>{
+    await render();const c=fixture.componentInstance;
+    confirmar.mockResolvedValueOnce(true);
+    getMisPermisos.mockReturnValueOnce(of({success:true,data:{permisos:['Clientes:Ver'],esAdministrador:true}}));
+    const click=vi.spyOn(HTMLAnchorElement.prototype,'click');
+    try{await c.exportarCsv();expect(getMisPermisos).toHaveBeenCalledWith(1);expect(click).not.toHaveBeenCalled();expect(c.exportando()).toBe(false);}
+    finally{click.mockRestore();}
+  });
+  it('neutraliza operadores de fórmula y conserva escapes CSV',async()=>{
+    await render();const cell=(fixture.componentInstance as unknown as {csvCell:(v:string)=>string});
+    for(const v of ['=1+1','+123','-1','@SUM(1)','  =1','\t=1','\r=1'])expect(cell.csvCell(v)).toBe('"\''+v+'"');
+    expect(cell.csvCell('normal"texto')).toBe('"normal""texto"');
   });
 });

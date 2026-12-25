@@ -81,6 +81,14 @@ public class N04CatalogoPermisosRuntimeTests
         Assert.Contains(AccionPermiso.Cerrar, acciones);
     }
 
+    [Fact]
+    public void Clientes_Exportar_EsPermisoExplicitoNoConcedidoAlVendedor()
+    {
+        var acciones = CatalogoPermisosBase.Definicion.Single(x => x.Modulo == ModuloSistema.Clientes).Acciones;
+        Assert.Single(acciones.Where(x => x == AccionPermiso.Exportar));
+        Assert.DoesNotContain((ModuloSistema.Clientes, AccionPermiso.Exportar), CatalogoPermisosBase.DefaultVendedor);
+    }
+
     private static IEnumerable<(ModuloSistema Modulo, AccionPermiso Accion, string Origen)> ExtraerPermisos(
         MemberInfo miembro,
         string origen)

@@ -64,7 +64,7 @@ public static class CatalogoPermisosBase
         {
             AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar,
             AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.EliminarLogico,
-            AccionPermiso.EliminarPermanente, AccionPermiso.ConsultarHistorial
+            AccionPermiso.EliminarPermanente, AccionPermiso.ConsultarHistorial, AccionPermiso.Exportar
         }),
         (ModuloSistema.TiposClientes, new[]
         {

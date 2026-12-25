@@ -15,13 +15,16 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { FormsModule } from '@angular/forms';
-import { debounceTime, Subject, Subscription } from 'rxjs';
+import { debounceTime, Subject, Subscription, firstValueFrom, take, defaultIfEmpty } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { PermisoService } from '../../services/permiso.service';
 import { ClienteService } from '../../services/cliente.service';
 import { TipoClienteService } from '../../services/tipo-cliente.service';
 import { Cliente } from '../../core/models/cliente.model';
 import { TipoCliente } from '../../core/models/tipo-cliente.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 type EstadoClienteFiltro = 'todos' | 'activos' | 'inactivos';
@@ -52,6 +55,12 @@ interface SegmentoClienteResumen {
 })
 export class ClientesListComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant=inject(TenantContextService);
+  private readonly permisosServidor=inject(PermisoService);
+  private readonly contextoInicial=this.tenant.contextoVerificado();
+  readonly exportando=signal(false);
+  contextoActivo():boolean{return !this.destroyRef.destroyed&&this.contextoInicial!==null&&this.tenant.contextoVerificado()===this.contextoInicial&&this.permisosRuntime.puede('Clientes','Ver');}
+  readonly puedeExportar=computed(()=>this.contextoActivo()&&this.permisosRuntime.puede('Clientes','Exportar'));
   private readonly acciones = crearAccionesInstitucionales('Clientes');
   readonly cambiandoEstado = signal(false);
 
@@ -130,13 +139,14 @@ export class ClientesListComponent implements OnInit, OnDestroy {
   }
 
   cargar(): void {
-    if (this.destroyRef.destroyed) return;
+    if (!this.contextoActivo()){this.limpiarResultados();this.loading.set(false);return;}
     this.consulta?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
     this.limpiarResultados();
     this.consulta = this.clienteService.getAll().subscribe({
       next: (res) => {
+        if(!this.contextoActivo()){this.limpiarResultados();this.loading.set(false);return;}
         if (res?.success !== true || !Array.isArray(res.data) ||
             !res.data.every(c => c && Number.isSafeInteger(c.id) && c.id > 0 &&
               typeof c.nombre === 'string' && typeof c.activo === 'boolean' &&
@@ -211,12 +221,30 @@ export class ClientesListComponent implements OnInit, OnDestroy {
     this.aplicarVista();
   }
 
-  exportarCsv(): void {
+  async exportarCsv():Promise<void> {
+    if(!this.puedeExportar()||this.exportando())return;
     if (this.loading() || this.errorMessage() || this.clientesExportables.length === 0) {
       this.snackBar.open('No hay clientes para exportar con los filtros actuales.', 'Cerrar', { duration: 3000 });
       return;
     }
 
+    const contexto=this.tenant.contextoVerificado();
+    if(!contexto)return;
+    const filasOriginales=this.clientesExportables, huella=JSON.stringify(filasOriginales);
+    const filtros=()=>JSON.stringify([this.search,this.estado,this.tipoClienteId,this.sortBy,this.sortDirection]);
+    const filtroOriginal=filtros();
+    const vigente=()=>!this.destroyRef.destroyed&&this.tenant.contextoVerificado()===contexto&&this.puedeExportar()&&!this.loading()&&!this.errorMessage()&&this.clientesExportables===filasOriginales&&JSON.stringify(this.clientesExportables)===huella&&filtros()===filtroOriginal;
+    this.exportando.set(true);
+    try {
+      const aceptado=await this.alerts.confirmar({titulo:'Confirmar exportación de clientes',mensaje:'Se descargará un archivo con datos de contacto e identificación de los clientes filtrados. Consérvalo de forma segura.',tipo:'advertencia',confirmarTexto:'Exportar CSV',cancelarTexto:'Volver'}).catch(()=>false);
+      if(aceptado!==true||!vigente())return;
+      // La autorización del servidor se verifica de nuevo al aceptar, no basta
+      // el permiso en memoria ni la condición de administrador.
+      const permiso=await firstValueFrom(this.permisosServidor.getMisPermisos(contexto.empresaId).pipe(take(1),defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)));
+      if(!vigente())return;
+      if(permiso?.success!==true||!Array.isArray(permiso.data?.permisos)||!permiso.data.permisos.includes('Clientes:Ver')||!permiso.data.permisos.includes('Clientes:Exportar')){
+        this.snackBar.open('No se pudo verificar el permiso de exportación.', 'Cerrar', { duration: 4500 });return;
+      }
     const cabeceras = ['Nombre', 'Telefono', 'Identidad/RTN', 'Correo', 'Direccion', 'Clasificacion', 'Estado', 'Ventas', 'Total vendido'];
     const filas = this.clientesExportables.map((c) => [
       c.nombre,
@@ -240,6 +268,11 @@ export class ClientesListComponent implements OnInit, OnDestroy {
     enlace.download = `clientes-segmentacion-${new Date().toISOString().slice(0, 10)}.csv`;
     enlace.click();
     URL.revokeObjectURL(url);
+    } catch {
+      if(!this.destroyRef.destroyed&&this.tenant.contextoVerificado()===contexto)this.snackBar.open('No se pudo verificar o completar la exportación.', 'Cerrar', { duration: 4500 });
+    } finally {
+      if(!this.destroyRef.destroyed)this.exportando.set(false);
+    }
   }
 
   puedeCambiarEstado(cliente: Cliente): boolean {
@@ -294,7 +327,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
   }
 
   cargarTiposCliente(): void {
-    if (this.destroyRef.destroyed || !this.puedeVerTiposCliente() ||
+    if (!this.contextoActivo() || !this.puedeVerTiposCliente() ||
         !this.permisosRuntime.puede('TiposClientes', 'Ver')) return;
     this.consultaTipos?.unsubscribe();
     this.tiposCatalogo = [];
@@ -303,6 +336,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
     this.completarTiposDesdeClientes();
     this.consultaTipos = this.tipoClienteService.getAll().subscribe({
       next: (res) => {
+        if (!this.contextoActivo()) return;
         if (res?.success !== true || !Array.isArray(res.data) ||
             !res.data.every(t => t && Number.isSafeInteger(t.id) && t.id > 0 &&
               typeof t.nombre === 'string' && typeof t.activo === 'boolean')) {
@@ -313,7 +347,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
         this.tiposLoading.set(false);
         this.completarTiposDesdeClientes();
       },
-      error: () => this.falloTipos()
+      error: () => { if(this.contextoActivo()) this.falloTipos(); }
     });
   }
 
@@ -346,6 +380,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
   }
 
   private aplicarVista(): void {
+    if(!this.contextoActivo()){this.limpiarResultados();return;}
     if (this.loading() || this.errorMessage()) { this.persistirEstado(); return; }
     let data = this.filtrarBase(true);
     const direction = this.sortDirection === 'asc' ? 1 : -1;
@@ -398,8 +433,11 @@ export class ClientesListComponent implements OnInit, OnDestroy {
     this.resumenSegmentos.set(resumen);
   }
 
-  private csvCell(value: string): string {
-    return `"${value.replace(/"/g, '""')}"`;
+  private csvCell(value:string):string{
+    // Comillas CSV no impiden que una hoja interprete una fórmula. El prefijo
+    // de texto neutraliza incluso espacios y controles antes del operador.
+    const seguro=/^[\t\r\n]|^[\s\u0000-\u001f\u007f]*[=+\-@]/u.test(value)?"'"+value:value;
+    return '"'+seguro.replace(/"/g,'""')+'"';
   }
 
   private persistirEstado(): void {
