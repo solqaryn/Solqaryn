@@ -54,9 +54,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
           <p class="hint">Administra las empresas raíz disponibles en el sistema.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="!directorioVerificado() || ocupada() || loading()">
-            <mat-icon>add_business</mat-icon> Nueva empresa
-          </button>
+          <button mat-icon-button color="primary" type="button" (click)="nueva()" [disabled]="!directorioVerificado() || ocupada() || loading()" aria-label="Nueva empresa" matTooltip="Nueva empresa" title="Nueva empresa"><mat-icon aria-hidden="true">add_business</mat-icon></button>
         }
       </div>
 
@@ -70,16 +68,14 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
             <mat-option value="inactivas">Inactivas</mat-option>
           </mat-select>
         </mat-form-field>
-        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || ocupada()">
-          <mat-icon>refresh</mat-icon> Actualizar
-        </button>
+        <button mat-icon-button type="button" (click)="cargar()" [disabled]="loading() || ocupada()" aria-label="Actualizar" matTooltip="Actualizar" title="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       </div>
 
       @if (error()) {
         <div class="state error" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
-          <button mat-button type="button" (click)="cargar()" [disabled]="ocupada()">Reintentar</button>
+          <button mat-icon-button type="button" (click)="cargar()" [disabled]="ocupada()" aria-label="Reintentar" matTooltip="Reintentar" title="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else if (loading()) {
         <div class="state" role="status" aria-live="polite"><mat-spinner diameter="32"></mat-spinner><span>Cargando empresas…</span></div>
@@ -96,15 +92,15 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
                   <td><span class="status" [class.inactive]="!empresa.activa">{{ empresa.activa ? 'Activa' : 'Inactiva' }}</span></td>
                   <td>{{ empresa.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</td>
                   <td class="actions">
-                    <button mat-icon-button type="button" (click)="ver(empresa.id)" [disabled]="ocupada()" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon>visibility</mat-icon></button>
+                    <button mat-icon-button type="button" (click)="ver(empresa.id)" [disabled]="ocupada()" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                     @if (puedeEditar()) {
-                      <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon>edit</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon aria-hidden="true">edit</mat-icon></button>
                     }
                     @if (empresa.activa && puedeDesactivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="ocupada()" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon>block</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="ocupada()" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon aria-hidden="true">block</mat-icon></button>
                     }
                     @if (!empresa.activa && puedeActivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="ocupada()" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon>check_circle</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="ocupada()" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
                     }
                   </td>
                 </tr>
@@ -122,7 +118,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
       <div class="app-dialog-layout"><h2 mat-dialog-title>Detalle de empresa</h2>
         <mat-dialog-content class="app-dialog-layout__body">
           @if(detalle();as d){<div class="detail" role="region" aria-label="Detalle de empresa"><div><strong>{{d.nombre}}</strong><span>{{d.activa?'Activa':'Inactiva'}}</span><span>Actualizada: {{d.fechaActualizacion | date:'dd/MM/yyyy HH:mm'}}</span></div></div>}
-        </mat-dialog-content><mat-dialog-actions align="end"><button mat-button type="button" (click)="cerrarDetalle()">Cerrar</button></mat-dialog-actions>
+        </mat-dialog-content><mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cerrarDetalle()" aria-label="Cerrar" matTooltip="Cerrar" title="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions>
       </div>
     </ng-template>
     <ng-template #editorEmpresaModal>
@@ -139,10 +135,9 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
           @if(error()){<p class="state error" role="alert">{{error()}}</p>}
         </mat-dialog-content>
         <mat-dialog-actions align="end">
-          <button mat-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()">Cancelar</button>
-          <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado()">
-            @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-            {{ editingId() ? 'Guardar cambios' : 'Crear empresa' }}
+          <button mat-icon-button type="button" (click)="cancelarEdicion()" [disabled]="ocupada()" aria-label="Cancelar" matTooltip="Cancelar" title="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+          <button mat-icon-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado()" [attr.aria-label]="editingId() ? 'Guardar cambios' : 'Crear empresa'" [matTooltip]="editingId() ? 'Guardar cambios' : 'Crear empresa'" [title]="editingId() ? 'Guardar cambios' : 'Crear empresa'">
+            @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }
           </button>
         </mat-dialog-actions>
       </form>

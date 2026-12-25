@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA iconografía de acciones de plataforma
+- Consola global y gestor institucional de empresas: acciones compactas de icono único, etiqueta accesible y tooltip; se conservan permisos efectivos, condiciones de deshabilitación, formularios y confirmaciones explícitas. Prueba dirigida de acciones y tooltip sin modificar datos activos. Pendiente validación GitHub de este candidato.
+
 ## 2026-12-25 — QA presentación institucional de configuración global
 - Tarjetas independientes de identidad, logo, contacto, redes, encabezado/pie y textos; campos adaptables y explicación de las acciones de guardado. Gestión de empresas en modal XL existente; iconos de activar/desactivar inequívocos con estado separado. Agrupa y explica los umbrales de automatización operativa sin cambiar sus reglas, valores ni servicios. Ajusta selector visual de plan para coincidencia exacta. TikTok requiere persistencia física y validación propia; aún no se habilita como falso campo. Sin DDL, datos, permisos ni producción.
 

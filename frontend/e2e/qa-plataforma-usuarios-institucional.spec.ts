@@ -1,4 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+
+async function verificarAccionIconica(control: Locator, etiqueta: string) {
+  await expect(control).toBeVisible();
+  await expect(control).toHaveAccessibleName(etiqueta);
+  await expect(control.locator('mat-icon')).toBeVisible();
+  expect(await control.evaluate(el => Array.from(el.childNodes)
+    .filter(n => n.nodeType === Node.TEXT_NODE)
+    .map(n => n.textContent?.trim()).filter(Boolean))).toEqual([]);
+  await expect(control).toHaveAttribute('title', /.+/);
+}
 
 test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y escritura confirmada', async ({page}) => {
   const api='http://localhost:5005';
@@ -35,6 +45,12 @@ test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y 
   await expect(tabla.getByRole('link',{name:'Editar mi perfil'})).toBeVisible();
   const editar=tabla.getByRole('button',{name:'Editar Usuario QA'});
   await expect(editar).toHaveAttribute('title','Editar usuario');
+  await verificarAccionIconica(editar,'Editar Usuario QA');
+  const alta=page.getByRole('button',{name:'Nuevo usuario',exact:true});
+  await verificarAccionIconica(alta,'Nuevo usuario');
+  await alta.hover();
+  await expect(page.locator('.mat-mdc-tooltip-surface').filter({hasText:'Nuevo usuario'})).toBeVisible();
+  await editar.hover();
   await editar.click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
   const modal=page.getByRole('dialog',{name:'Editar usuario de plataforma'});
   await expect(modal).toBeVisible();
@@ -85,10 +101,13 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await expect(revision).toBeVisible();
   await expect(page.locator('.solqaryn-modal--xl')).toHaveCount(1);
   await expect(revision.getByText('Empresa a revisar')).toBeVisible();
+  await verificarAccionIconica(revision.getByRole('button',{name:'Cerrar',exact:true}),'Cerrar');
   await revision.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Roles y permisos',exact:true}).click();
   const roles=page.getByRole('dialog',{name:'Roles y permisos',exact:true});
   await expect(roles.locator('table.app-data-table')).toBeVisible();
+  await verificarAccionIconica(roles.getByRole('button',{name:'Nuevo rol',exact:true}),'Nuevo rol');
+  await verificarAccionIconica(roles.getByRole('button',{name:'Permisos Rol QA'}),'Permisos Rol QA');
   await roles.getByRole('button',{name:'Permisos Rol QA'}).click();
   const matriz=page.getByRole('dialog',{name:'Permisos del rol global'});
   await expect(matriz.getByRole('region',{name:'Permisos globales'})).toBeVisible();
@@ -99,6 +118,9 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   const planes=page.getByRole('dialog',{name:'Empresas y módulos',exact:true});
   await expect(planes.getByRole('region',{name:'Tabla de planes de módulos'}).getByRole('cell',{name:'Plan QA',exact:true})).toBeVisible();
   await expect(planes.getByRole('region',{name:'Empresas para asignación de módulos'}).getByRole('cell',{name:'Empresa QA',exact:true})).toBeVisible();
+  await verificarAccionIconica(planes.getByRole('button',{name:'Nuevo plan',exact:true}),'Nuevo plan');
+  await verificarAccionIconica(planes.getByRole('button',{name:'Gestionar empresas',exact:true}),'Gestionar empresas');
+  await verificarAccionIconica(planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}),'Asignar módulos a Empresa QA');
   await planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Asignar módulos a empresa'})).toBeVisible();
 });

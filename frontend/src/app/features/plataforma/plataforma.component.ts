@@ -2,6 +2,7 @@ import { Component, OnInit, signal, inject, ViewChild, TemplateRef, effect, untr
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -30,7 +31,7 @@ import { PlanModulosPlataforma } from '../../core/models/suscripcion-saas.model'
 
 @Component({
   selector:'app-plataforma',standalone:true,
-  imports:[FormsModule,RouterLink,MatButtonModule,MatIconModule,MatDialogModule,MatFormFieldModule,MatInputModule,MatSelectModule,EmpresaAdministracionCardComponent],
+  imports:[FormsModule,RouterLink,MatButtonModule,MatIconModule,MatTooltipModule,MatDialogModule,MatFormFieldModule,MatInputModule,MatSelectModule,EmpresaAdministracionCardComponent],
   templateUrl:'./plataforma.component.html',
   styleUrl:'./plataforma.component.scss'
 })
