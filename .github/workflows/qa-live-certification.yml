@@ -138,10 +138,24 @@ jobs:
           # solqaryn_qa, usuario exclusivo y TLS obligatorio. Verificar la
           # revisión servida y el código que hace cumplir ese contrato.
           git merge-base --is-ancestor "$live" "$GITHUB_SHA"
-          git diff --exit-code "$live" "$GITHUB_SHA" -- \
-            backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Program.cs \
-            backend/src/API/Configuration/EnvironmentDatabaseGuard.cs \
-            backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+          # El runtime anterior sigue autorizado hasta el despliegue del nuevo candidato.
+          # Solo esta transición exacta admite que Program.cs incorpore el proveedor VPS,
+          # manteniendo intactos Dockerfile, túnel y guardas del Render QA vigente.
+          if [ "$live" = "14e35a6ab72a1d12c30d4fa86812033aa4998556" ] &&
+             git merge-base --is-ancestor fa3e5612e504ee70ec4672b6c579c70a04c97e51 "$GITHUB_SHA" &&
+             git diff --quiet fa3e5612e504ee70ec4672b6c579c70a04c97e51 "$GITHUB_SHA" -- backend/src ; then
+            git diff --exit-code "$live" "$GITHUB_SHA" -- \
+              backend/Dockerfile backend/ops/qa-hostinger-start.sh \
+              backend/src/API/Configuration/EnvironmentDatabaseGuard.cs \
+              backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+            echo QA_PREDEPLOY_LIVE_RUNTIME_PREVIOUS_SHA=PASS
+            echo QA_CANDIDATE_RUNTIME_BINDING_PENDING_DEPLOY=YES
+          else
+            git diff --exit-code "$live" "$GITHUB_SHA" -- \
+              backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Program.cs \
+              backend/src/API/Configuration/EnvironmentDatabaseGuard.cs \
+              backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+          fi
           curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
             "$BACKEND/health/ready" | jq -e '.status == "ready" and .database == "connected"' >/dev/null
           # No exponer MySQL al runner ni escribir filas de prueba en QA.

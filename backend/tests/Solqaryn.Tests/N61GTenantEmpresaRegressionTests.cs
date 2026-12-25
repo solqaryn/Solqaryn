@@ -94,7 +94,7 @@ public sealed class N61GTenantEmpresaRegressionTests
         Assert.NotEqual(0, created.Id);
 
         _auditoria.Verify(x => x.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Crear,
             It.Is<string>(v => v.Contains("QA Svc")),
             It.IsAny<int?>(),
@@ -104,6 +104,10 @@ public sealed class N61GTenantEmpresaRegressionTests
             It.IsAny<string?>(),
             It.IsAny<string>(),
             It.IsAny<string?>()), Times.Once);
+        _auditoria.Verify(x => x.RegistrarAsync(
+            ModuloSistema.Configuracion, It.IsAny<AccionPermiso>(), It.IsAny<string>(),
+            It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(), It.IsAny<object?>(),
+            It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
     }
 
     [Fact]

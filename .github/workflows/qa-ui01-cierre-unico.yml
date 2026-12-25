@@ -82,6 +82,7 @@ jobs:
       p5_flow_backend: ${{ steps.plan.outputs.p5_flow_backend }}
       ci: ${{ steps.plan.outputs.ci }}
       sweep: ${{ steps.plan.outputs.sweep }}
+      configuracion_causal: ${{ steps.plan.outputs.configuracion_causal }}
       homologacion_retry: ${{ steps.plan.outputs.homologacion_retry }}
       homologacion_matrix: ${{ steps.plan.outputs.homologacion_matrix }}
       homologacion_casos: ${{ steps.plan.outputs.homologacion_casos }}
@@ -181,8 +182,8 @@ jobs:
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
       reuse_lote06_frontend: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
   sweep:
-    needs: [plan, ci]
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweep == 'true' && ((needs.plan.outputs.ci == 'true' && needs.ci.result == 'success') || (needs.plan.outputs.ci != 'true' && needs.ci.result == 'skipped')) }}
+    needs: [plan, ci, smoke]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweep == 'true' && (needs.plan.outputs.configuracion_causal != 'true' || needs.smoke.result == 'success') && ((needs.plan.outputs.ci == 'true' && needs.ci.result == 'success') || (needs.plan.outputs.ci != 'true' && needs.ci.result == 'skipped')) }}
     uses: ./.github/workflows/qa-responsive-audit.yml
     with:
       homologacion_retry: ${{ needs.plan.outputs.homologacion_retry == 'true' }}

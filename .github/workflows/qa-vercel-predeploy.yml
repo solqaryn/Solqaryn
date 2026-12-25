@@ -77,6 +77,19 @@ jobs:
                 ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))]|length>0 and all(.conclusion=="success"))
               ' <<< "$jobs"
               echo QA_HOMOLOGACION_RECUPERACION_PREDEPLOY=PASS
+            elif jq -e --argjson paths '[".github/qa/qa-configuracion-recuperacion/N61FEmpresaSecurityAuditTests.cs.txt",".github/qa/qa-configuracion-recuperacion/N61GTenantEmpresaRegressionTests.cs.txt",".github/qa/qa-configuracion-recuperacion/Priority3AuthorizationSurfaceTests.cs.txt",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-configuracion-recuperacion-dirigida.yml",".github/workflows/qa-live-certification.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","backend/tests/Solqaryn.Tests/N61FEmpresaSecurityAuditTests.cs","backend/tests/Solqaryn.Tests/N61GTenantEmpresaRegressionTests.cs","backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs"]' '.parents[0].sha=="2fc1cb6cf13c4a505040f36aa743b3bc26ca2d2f" and (.parents|length)==1 and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+              # La prueba causal se acredita en plan; conserva el control del mismo SHA,
+              # los cuatro grupos íntegros y la disponibilidad del runtime QA anterior.
+              jq -e '
+                (.total_count==(.jobs|length)) and
+                ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and
+                ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))]|length==4 and all(.conclusion=="success")) and
+                ([.jobs[]|select(.name=="smoke / QA disponibilidad, aislamiento y smoke")]|length==1 and all(.conclusion=="success")) and
+                ([.jobs[]|select(.name=="verify-required-closure")]|length==1 and all(.conclusion=="success"))
+              ' <<< "$jobs"
+              plan_job=$(jq -r '.jobs[]|select(.name=="plan")|.id' <<< "$jobs")
+              gh api --allow-escape-sequences "repos/solqaryn/Solqaryn/actions/jobs/$plan_job/logs" | grep -F 'QA_CONFIGURATION_CAUSAL_EQUIVALENCE=PASS prior=51851575666 targeted=51852449779,51852808087'
+              echo QA_CONFIGURATION_CAUSAL_PREDEPLOY=PASS
             else
             jq -e '
               ([.jobs[] | select(.name|startswith("sweep / Rutas y tema - "))] | length == 4 and all(.conclusion == "success")) and

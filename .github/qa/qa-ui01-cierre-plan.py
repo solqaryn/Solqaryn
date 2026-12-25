@@ -1445,7 +1445,73 @@ if homologacion_retry:
     if not homologacion_matrix:
         raise SystemExit("No failed cases to recover")
     print("QA_HOMOLOGACION_RECUPERACION_EVIDENCIA=PASS")
+
+# Configuración QA: recuperación causal de las únicas pruebas no aprobadas.
+configuracion_base = "fa3e5612e504ee70ec4672b6c579c70a04c97e51"
+configuracion_parent = "2fc1cb6cf13c4a505040f36aa743b3bc26ca2d2f"
+configuracion_tests = ["backend/tests/Solqaryn.Tests/N61FEmpresaSecurityAuditTests.cs","backend/tests/Solqaryn.Tests/N61GTenantEmpresaRegressionTests.cs","backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs"]
+configuracion_files = set([".github/qa/qa-configuracion-recuperacion/N61FEmpresaSecurityAuditTests.cs.txt",".github/qa/qa-configuracion-recuperacion/N61GTenantEmpresaRegressionTests.cs.txt",".github/qa/qa-configuracion-recuperacion/Priority3AuthorizationSurfaceTests.cs.txt",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-configuracion-recuperacion-dirigida.yml",".github/workflows/qa-live-certification.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","backend/tests/Solqaryn.Tests/N61FEmpresaSecurityAuditTests.cs","backend/tests/Solqaryn.Tests/N61GTenantEmpresaRegressionTests.cs","backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs"])
+configuracion_causal = before == configuracion_parent and set(changed) == configuracion_files
+if before == configuracion_parent and not configuracion_causal:
+    raise SystemExit("Unexpected QA configuration closure changes")
+if configuracion_causal:
+    import re
+    def config_require(ok,label):
+        if not ok:
+            raise SystemExit("QA_CONFIGURATION_CAUSAL_BLOCKED: " + label)
+    def config_api(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    def config_log(job):
+        return re.sub(r"\x1b\[[0-9;]*m","",subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(job)+"/logs"],text=True))
+    config_require(subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()==configuracion_parent,"parent")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",configuracion_base,head,"--","backend/src","backend/tools","backend/ops","frontend","scripts","render.yaml","ops"])
+    for path in configuracion_tests:
+        overlay=".github/qa/qa-configuracion-recuperacion/"+Path(path).name+".txt"
+        config_require(Path(path).read_bytes()==subprocess.check_output(["git","show",configuracion_parent+":"+overlay]),"test does not match reviewed overlay: "+path)
+        if "Priority3Authorization" not in path:
+            config_require(Path(path).read_bytes()==subprocess.check_output(["git","show","22721ee2cae4f57bdafafd6e5db7981d381f8416:"+overlay]),"audit test evidence not preserved")
+    config_require(set(subprocess.check_output(["git","diff","--name-only",configuracion_base,head,"--","backend"],text=True).splitlines())==set(configuracion_tests),"backend differences")
+    def config_run(runid,sha,conclusion):
+        r=config_api(f"actions/runs/{runid}")
+        config_require((r["head_branch"],r["head_sha"],r["status"],r["conclusion"],r["run_attempt"])==("qa",sha,"completed",conclusion,1),"run "+str(runid))
+    config_run(51851575666,configuracion_base,"failure")
+    for jid in (160305442803,160305577394,160305577441,160305577562):
+        j=config_api(f"actions/jobs/{jid}")
+        config_require(j["run_id"]==51851575666 and j["conclusion"]=="success","prior job "+str(jid))
+    bad=config_api("actions/jobs/160305577535")
+    config_require(bad["run_id"]==51851575666 and bad["conclusion"]=="failure" and len([s for s in bad["steps"] if s["conclusion"]=="failure"])==1 and "dotnet test" in [s["name"] for s in bad["steps"] if s["conclusion"]=="failure"][0],"backend original failure")
+    original=config_log(160305577535)
+    config_require(re.search(r"Failed!\s*- Failed:\s*5, Passed:\s*3068, Skipped:\s*0, Total:\s*3073",original)!=None,"original test count")
+    names=re.findall(r"^.*?\sFailed (Solqaryn\.Tests\.[^\r\n]+?)\s+\[",original,re.M)
+    expected_names=[
+        "Solqaryn.Tests.N61FEmpresaSecurityAuditTests.CambiarEstadoAsync_AuditsTheExactStatePermission(targetState: True, expectedAction: Activar)",
+        "Solqaryn.Tests.N61FEmpresaSecurityAuditTests.CambiarEstadoAsync_AuditsTheExactStatePermission(targetState: False, expectedAction: Desactivar)",
+        "Solqaryn.Tests.N61FEmpresaSecurityAuditTests.CreateAsync_AuditsSuccessfulEmpresaMutation",
+        "Solqaryn.Tests.N61GTenantEmpresaRegressionTests.Application_Service_Mutates_And_Audits",
+        "Solqaryn.Tests.Priority3AuthorizationSurfaceTests.EveryControllerEndpointHasExplicitAuthorizationIntent"]
+    config_require(sorted(names)==sorted(expected_names),"original failed cases")
+    config_run(51852449779,"22721ee2cae4f57bdafafd6e5db7981d381f8416","failure")
+    first=config_log(160308237861)
+    config_require(re.search(r"Failed!\s*- Failed:\s*1, Passed:\s*37, Skipped:\s*0, Total:\s*38",first)!=None and "Unexpected anonymous endpoint outside the reviewed allowlist: Solqaryn.API.Controllers.TiendaDireccionController.EntradaPrivada" in first,"first recovery evidence")
+    config_run(51852808087,"a74a1e3044dfb1bb6e6bd002c3d3ebc7f7fb3719","success")
+    final=config_api("actions/jobs/160309382228")
+    config_require(final["run_id"]==51852808087 and final["conclusion"]=="success","authorization recovery")
+    config_require(re.search(r"Passed!\s*- Failed:\s*0, Passed:\s*10, Skipped:\s*0, Total:\s*10",config_log(160309382228))!=None,"authorization test count")
+    # Causal recovery of the three historical isolated browser/API/MySQL controls.
+    for rid,sha,jobname in (
+        (51853880897,"2fc1cb6cf13c4a505040f36aa743b3bc26ca2d2f","Caja y movimiento idempotente"),
+        (51853430362,"b1ccd5a14455534c20134b464ad110c3db103616","Correo empresa secuencia suscripción"),
+        (51853430314,"b1ccd5a14455534c20134b464ad110c3db103616","Exportación de clientes")):
+        config_run(rid,sha,"success")
+        jobs=config_api(f"actions/runs/{rid}/jobs?per_page=100")
+        config_require(jobs["total_count"]==len(jobs["jobs"]),"incomplete isolated controls")
+        verified=[j for j in jobs["jobs"] if j["name"]==jobname]
+        config_require(len(verified)==1 and verified[0]["conclusion"]=="success" and any(step["name"]=="Recorrido Chromium/API/MySQL real" and step["conclusion"]=="success" for step in verified[0]["steps"]),"isolated browser "+jobname)
+        config_require(any(j["name"]=="required-closure" and j["conclusion"]=="success" for j in jobs["jobs"]),"isolated closure "+jobname)
+    print("QA_CONFIGURATION_CAUSAL_EQUIVALENCE=PASS prior=51851575666 targeted=51852449779,51852808087")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("configuracion_causal=" + ("true" if configuracion_causal else "false") + "\n")
     out.write("homologacion_retry=" + ("true" if homologacion_retry else "false") + "\n")
     out.write("homologacion_matrix=" + json.dumps(homologacion_matrix) + "\n")
     out.write("homologacion_casos=" + json.dumps(homologacion_casos, ensure_ascii=False) + "\n")
@@ -1487,7 +1553,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

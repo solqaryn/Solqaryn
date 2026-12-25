@@ -14,12 +14,18 @@ public sealed class Priority3AuthorizationSurfaceTests
         "Solqaryn.API.Controllers.AuthController.Login",
         // P5: only opaque, expiring, origin-bound tickets; no ERP session until
         // the issuer consumes the ticket and revalidates current membership.
+        // Private entry resolves an authorized route and verifies credentials and current
+        // tenant membership before issuing an expiring one-use opaque ticket, never a JWT.
+        "Solqaryn.API.Controllers.AuthController.IniciarPrivada",
         "Solqaryn.API.Controllers.AuthController.Preparar",
         "Solqaryn.API.Controllers.AuthController.Canjear",
         // P2: only the verified public address resolver, not its controller wholesale.
         "Solqaryn.API.Controllers.TiendaDireccionController.Resolver",
         "Solqaryn.API.Controllers.TiendaDireccionController.Directorio",
         "Solqaryn.API.Controllers.TiendaDireccionController.Direccion",
+        // A private address only answers existence (204/404), with no tenant ID,
+        // catalogue, credentials or authority marker in the response.
+        "Solqaryn.API.Controllers.TiendaDireccionController.EntradaPrivada",
         "Solqaryn.API.Controllers.EmpresaConfiguracionController.GetPublica",
         "Solqaryn.API.Controllers.FacturasController.DescargarPdfPublico",
         "Solqaryn.API.Controllers.TemaVisualController.Get",
@@ -41,6 +47,7 @@ public sealed class Priority3AuthorizationSurfaceTests
 
         Assert.NotEmpty(endpoints);
 
+        var violations = new List<string>();
         foreach (var endpoint in endpoints)
         {
             var controller = endpoint.Controller;
@@ -51,9 +58,8 @@ public sealed class Priority3AuthorizationSurfaceTests
             var authenticated = HasAttribute<AuthorizeAttribute>(controller, method);
             var permissionChecked = HasAttribute<RequierePermisoAttribute>(controller, method);
 
-            Assert.True(
-                allowAnonymous || authenticated || permissionChecked,
-                $"Endpoint without explicit authorization intent: {endpointName}");
+            if (!(allowAnonymous || authenticated || permissionChecked))
+                violations.Add($"Endpoint without explicit authorization intent: {endpointName}");
 
             if (!allowAnonymous)
                 continue;
@@ -66,10 +72,10 @@ public sealed class Priority3AuthorizationSurfaceTests
                 || controller.FullName == "Solqaryn.API.Controllers.TiendaCuentaController"
                 || AnonymousMethodAllowlist.Contains(endpointName);
 
-            Assert.True(
-                explicitlyAllowed,
-                $"Unexpected anonymous endpoint outside the reviewed allowlist: {endpointName}");
+            if (!explicitlyAllowed)
+                violations.Add($"Unexpected anonymous endpoint outside the reviewed allowlist: {endpointName}");
         }
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
     [Fact]
@@ -94,7 +100,7 @@ public sealed class Priority3AuthorizationSurfaceTests
     [Fact]
     public void P5Handoff_IsPostRateLimitedAndNeverCacheable()
     {
-        foreach(var name in new[]{"Preparar","Canjear"})
+        foreach(var name in new[]{"Preparar","Canjear","IniciarPrivada"})
         {
             var method=typeof(Solqaryn.API.Controllers.AuthController).GetMethod(name)!;
             Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
@@ -108,7 +114,7 @@ public sealed class Priority3AuthorizationSurfaceTests
     public void PublicAddressResolver_IsReadOnlyRateLimitedAndNeverCacheable()
     {
         var controller=typeof(Solqaryn.API.Controllers.TiendaDireccionController);
-        foreach(var nombre in new[]{"Resolver","Directorio","Direccion"})
+        foreach(var nombre in new[]{"Resolver","Directorio","Direccion","EntradaPrivada"})
         {
         var method=controller.GetMethod(nombre)!;
         Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
@@ -116,6 +122,69 @@ public sealed class Priority3AuthorizationSurfaceTests
         Assert.NotNull(controller.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>());
         Assert.True(method.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
         }
+    }
+
+    [Theory]
+    [InlineData("X-Empresa-Id", "123")]
+    [InlineData("Authorization", "Bearer forged")]
+    public async Task PrivateEntryRejectsCallerSuppliedScopeOrSession(string header, string value)
+    {
+        var controller = new Solqaryn.API.Controllers.AuthController(null!, null!);
+        controller.ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        controller.Request.Headers[header] = value;
+        // A forbidden header must refuse before resolving credentials, issuing a ticket or auditing success.
+        var result = await controller.IniciarPrivada(new("slug", "empresa-prueba", "usuario", "clave"), null!, default);
+        Assert.IsType<UnauthorizedResult>(result);
+    }
+
+    [Theory]
+    [InlineData("plataforma", "empresa-prueba")]
+    [InlineData("slug", "")]
+    [InlineData("", "empresa-prueba")]
+    public async Task PrivateEntryRejectsInvalidModalityOrEmptyAddress(string modalidad, string direccion)
+    {
+        var controller = new Solqaryn.API.Controllers.AuthController(null!, null!);
+        controller.ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        var result = await controller.IniciarPrivada(new(modalidad, direccion, "usuario", "clave"), null!, default);
+        Assert.IsType<UnauthorizedResult>(result);
+    }
+
+    [Fact]
+    public async Task PrivateEntryDoesNotIssueTicketForUncontractedRouteOrMissingMember()
+    {
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Solqaryn.Infrastructure.Persistence.AppDbContext>();
+        Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(options, Guid.NewGuid().ToString());
+        await using var db = new Solqaryn.Infrastructure.Persistence.AppDbContext(options.Options);
+        var company = new Solqaryn.Domain.Entities.Empresa("Empresa de prueba");
+        db.Set<Solqaryn.Domain.Entities.Empresa>().Add(company);
+        await db.SaveChangesAsync();
+        var publication = new Solqaryn.Domain.Entities.TiendaPublicacion
+        { EmpresaId = company.Id, Slug = "empresa-prueba", SlugAutorizado = true, SlugPrivadoHabilitado = true };
+        db.Set<Solqaryn.Domain.Entities.TiendaPublicacion>().Add(publication);
+        await db.SaveChangesAsync();
+        var resolver = new Solqaryn.Application.Services.TiendaDireccionResolver(
+            new Solqaryn.Infrastructure.Repositories.TiendaDireccionLectura(db), TimeProvider.System);
+        var tickets = new Solqaryn.Infrastructure.Services.EntradasEmpresaPublica(TimeProvider.System);
+        var jwt = new Moq.Mock<Solqaryn.Application.Interfaces.IJwtService>(Moq.MockBehavior.Strict);
+        var service = new Solqaryn.Infrastructure.Services.AccesoEmpresaPublicaService(db, jwt.Object, tickets, resolver);
+        var slug = Solqaryn.Application.Services.ModalidadDireccionTienda.Slug;
+        Assert.Null(await service.IniciarPrivadaAsync(slug, "empresa-prueba", "sin-membresia", "clave", default));
+        var director = new Solqaryn.API.Controllers.TiendaDireccionController(resolver, null!, db,
+            new Solqaryn.Infrastructure.Repositories.TiendaDireccionLectura(db), TimeProvider.System);
+        director.ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        director.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?modalidad=slug&direccion=empresa-prueba");
+        Assert.IsType<NoContentResult>(await director.EntradaPrivada("slug", "empresa-prueba", default));
+        Assert.Empty(director.HttpContext.Items);
+        director.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?modalidad=slug&direccion=empresa-prueba&empresaId=123");
+        Assert.IsType<NotFoundResult>(await director.EntradaPrivada("slug", "empresa-prueba", default));
+        Assert.Empty(director.HttpContext.Items);
+        director.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?modalidad=slug&direccion=empresa-prueba");
+        publication.SlugPrivadoHabilitado = false;
+        await db.SaveChangesAsync();
+        Assert.Null(await service.IniciarPrivadaAsync(slug, "empresa-prueba", "sin-membresia", "clave", default));
+        Assert.Null(await service.IniciarPrivadaAsync(slug, "Empresa-Prueba", "sin-membresia", "clave", default));
+        Assert.IsType<NotFoundResult>(await director.EntradaPrivada("slug", "empresa-prueba", default));
+        jwt.VerifyNoOtherCalls();
     }
 
     private static bool IsHttpEndpoint(MethodInfo method) =>

@@ -102,7 +102,7 @@ public sealed class N61FEmpresaSecurityAuditTests
         await service.CreateAsync(new CreateEmpresaDto { Nombre = "Empresa segura" });
 
         _auditoria.Verify(x => x.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Crear,
             It.Is<string>(value => value.Contains("Empresa creada")),
             It.IsAny<int?>(),
@@ -112,6 +112,10 @@ public sealed class N61FEmpresaSecurityAuditTests
             It.IsAny<string?>(),
             It.IsAny<string>(),
             It.IsAny<string?>()), Times.Once);
+        _auditoria.Verify(x => x.RegistrarAsync(
+            ModuloSistema.Configuracion, It.IsAny<AccionPermiso>(), It.IsAny<string>(),
+            It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(), It.IsAny<object?>(),
+            It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
     }
 
     [Theory]
@@ -136,7 +140,7 @@ public sealed class N61FEmpresaSecurityAuditTests
         await service.CambiarEstadoAsync(7, targetState);
 
         _auditoria.Verify(x => x.RegistrarAsync(
-            ModuloSistema.Configuracion,
+            ModuloSistema.ConfiguracionPlataforma,
             expectedAction,
             It.IsAny<string>(),
             It.IsAny<int?>(),
@@ -146,6 +150,10 @@ public sealed class N61FEmpresaSecurityAuditTests
             It.IsAny<string?>(),
             It.IsAny<string>(),
             It.IsAny<string?>()), Times.Once);
+        _auditoria.Verify(x => x.RegistrarAsync(
+            ModuloSistema.Configuracion, It.IsAny<AccionPermiso>(), It.IsAny<string>(),
+            It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(), It.IsAny<object?>(),
+            It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
     }
 
     [Fact]
