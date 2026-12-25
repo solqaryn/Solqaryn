@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA recuperación causal de interfaz tras MySQL verde
+- Catálogo conserva y verifica contexto de empresa inicial para bloquear aperturas y mutaciones obsoletas. Guardar usuario sin cambios queda deshabilitado. En tarifas se compara huella numérica canónica (47.00 y 47 equivalentes); prueba exige PUT real antes del caso de respuesta incierta.
+- Backend Release y tres pruebas administrativas MySQL aprobadas en b6399fc; 51 casos de aislamiento comercial aprobados. Se acredita equivalencia exacta del backend sin cambios de código, sólo para este conjunto de archivos, con verificación de SHA/run/jobs y fail-closed; no volver a ejecutar pruebas aprobadas para una corrección frontend. El cierre coordinado mantiene su barrido completo posterior a CI aprobado.
+
 ## 2026-12-25 — QA recuperación dirigida de pruebas y esquema inicial de archivado
 - El bootstrap de MySQL vacío basado en EnsureCreated adopta la nueva migración sólo si ambos campos/constraints y permiso coinciden y no existen empresas, planes, suscripciones ni roles; la migración normal de QA activa permanece sin ejecutar y no se omite para bases existentes.
 - Pruebas dirigidas conservan todos los casos de rechazo, revocación, resultado incierto y no escritura, usando cambios reales y aperturas directas; validan los nombres accesibles en vez del texto redundante. Ajuste de navegación de inventario conserva validación de contexto/permiso y descarte real.

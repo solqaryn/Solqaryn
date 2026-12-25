@@ -311,7 +311,15 @@ export class CostosEnvioComponent {
     };
     const id = this.editandoId(), ref = this.modalRef, anterior = JSON.stringify(raw);
     const campos = ['nombre','descripcion','departamento','ciudad','zona','modalidad','monto','prioridad','vigenteDesde','vigenteHasta'];
-    const huellaNativa = (d: FormData) => JSON.stringify(campos.map(campo => d.get(campo)));
+    const huellaNativa = (d: FormData) => JSON.stringify(campos.map(campo => {
+      const dato = d.get(campo);
+      if ((campo === 'monto' || campo === 'prioridad') && typeof dato === 'string') {
+        if (!dato.trim()) return null;
+        const valor = Number(dato);
+        return Number.isFinite(valor) ? valor : ['invalido',dato];
+      }
+      return dato;
+    }));
     const nativo = huellaNativa(datos);
     this.saving.set(true);
     const aceptado = await this.alerts.confirmar({

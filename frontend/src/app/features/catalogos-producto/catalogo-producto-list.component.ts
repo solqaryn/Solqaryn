@@ -77,6 +77,10 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   readonly tipo = this.route.snapshot.data['tipo'] as TipoCatalogoProducto;
   readonly modulo = this.route.snapshot.data['modulo'] as string;
   private readonly acciones = crearAccionesInstitucionales(this.modulo);
+  private readonly contextoInicial = this.acciones.contexto();
+  private contextoVigente(): boolean {
+    return !!this.contextoInicial && this.contextoInicial === this.acciones.contexto();
+  }
   readonly titulo = this.route.snapshot.data['titulo'] as string;
   readonly singular = this.route.snapshot.data['singular'] as string;
   readonly icono = this.route.snapshot.data['icono'] as string;
@@ -127,6 +131,11 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
+      if (!this.contextoVigente()) {
+        this.consulta?.unsubscribe(); this.consultaMarcas?.unsubscribe();
+        this.elementos.set([]); this.marcas.set([]);
+        this.loading.set(false); this.marcasLoading.set(false);
+      }
       if (this.mostrandoFormulario() && this.contextoEditor !== this.acciones.contexto()) {
         this.editorRef?.close(); this.mostrandoFormulario.set(false); this.editandoId.set(null);
       }
@@ -153,13 +162,14 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   cargar(): void {
-    if (this.destroyRef.destroyed) return;
+    if (this.destroyRef.destroyed || !this.contextoVigente()) return;
     this.consulta?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
     this.elementos.set([]);
     this.consulta = this.service.getAll(this.tipo, this.buscar()).subscribe({
       next: res => {
+        if (!this.contextoVigente()) return;
         if (res?.success !== true || !Array.isArray(res.data) ||
             !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
               typeof item.nombre === 'string' && typeof item.activo === 'boolean' && item.tipo === this.tipo)) {
@@ -180,13 +190,14 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   cargarMarcas(): void {
-    if (!this.esModelo || this.destroyRef.destroyed) return;
+    if (!this.esModelo || this.destroyRef.destroyed || !this.contextoVigente()) return;
     this.consultaMarcas?.unsubscribe();
     this.marcasLoading.set(true);
     this.marcasError.set(null);
     this.marcas.set([]);
     this.consultaMarcas = this.service.getActivos('Marca').subscribe({
       next: res => {
+        if (!this.contextoVigente()) return;
         if (res?.success !== true || !Array.isArray(res.data) ||
             !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
               typeof item.nombre === 'string' && item.tipo === 'Marca' && item.activo === true)) {
@@ -212,7 +223,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   async nuevo(): Promise<void> {
-    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
+    if (!this.contextoVigente() || this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
     await this.acciones.ejecutarApertura('Crear',
       async () => {
         this.editandoId.set(null);
@@ -229,7 +240,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   async editar(elemento: CatalogoProducto): Promise<void> {
-    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar() || !this.elementos().includes(elemento)) return;
+    if (!this.contextoVigente() || this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar() || !this.elementos().includes(elemento)) return;
     await this.acciones.ejecutarApertura('Editar',
       async () => {
         this.editandoId.set(elemento.id);
@@ -339,7 +350,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   async cambiarEstado(elemento: CatalogoProducto, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = elemento.activo;
-    if (!this.puedeCambiarEstado(elemento) || this.mutacionPendiente()) return;
+    if (!this.contextoVigente() || !this.puedeCambiarEstado(elemento) || this.mutacionPendiente()) return;
     const contexto = this.acciones.contexto();
     const accion = elemento.activo ? 'Desactivar' : 'Activar';
     if (!this.acciones.vigente(contexto, accion)) return;
@@ -368,7 +379,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   async eliminar(elemento: CatalogoProducto): Promise<void> {
     const contexto = this.acciones.contexto();
-    if (this.mutacionPendiente() || !this.acciones.vigente(contexto, 'EliminarLogico')) return;
+    if (!this.contextoVigente() || this.mutacionPendiente() || !this.acciones.vigente(contexto, 'EliminarLogico')) return;
     this.eliminando.set(true);
     try {
       const confirmado = await this.acciones.confirmar('EliminarLogico', {

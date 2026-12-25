@@ -136,9 +136,11 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(monto).toBeEnabled();
     edicionIncierta = true;
     await monto.fill('47.00');
+    const incierto = page.waitForRequest(r => r.url() === API + '/costos-envio/1' && r.method() === 'PUT');
     await large.getByRole('button', { name: 'Actualizar', exact: true }).click();
     await expect(alert.getByRole('heading', { name: 'Confirmar cambios', exact: true })).toBeVisible();
     await alert.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+    expect((await incierto).postDataJSON().monto).toBe(47);
     await expect(large.getByText('No se pudo confirmar el resultado.', { exact: false })).toBeVisible();
     await expect(large.getByRole('button', { name: 'Actualizar', exact: true })).toBeDisabled();
     await large.getByRole('button', { name: 'Cancelar' }).click();

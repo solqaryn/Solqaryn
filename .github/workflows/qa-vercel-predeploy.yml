@@ -59,7 +59,9 @@ jobs:
             jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100&filter=latest")
             jq -e '
               ([.jobs[] | select(.name|startswith("sweep / Rutas y tema - "))] | length == 4 and all(.conclusion == "success")) and
-              ([.jobs[] | select(.name=="ci / Frontend producción y routing" or .name=="ci / Backend Release y pruebas" or .name=="ci / Higiene y scope" or .name=="ci / Aislamiento, archivado y asignación de planes en MySQL")] | length == 4 and all(.conclusion=="success"))
+              ([.jobs[] | select(.name=="ci / Frontend producción y routing" or .name=="ci / Higiene y scope")] | length == 2 and all(.conclusion=="success")) and
+              (([.jobs[] | select(.name=="ci / Backend Release y pruebas" or .name=="ci / Aislamiento, archivado y asignación de planes en MySQL" ) | select(.conclusion=="success")] | length == 2) or
+               ([.jobs[] | select(.name=="ci / Backend y MySQL aprobados - equivalencia causal" and .conclusion=="success")] | length == 1))
             ' <<< "$jobs"
             test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
             printf 'QA_VERCEL_PREDEPLOY=PASS sha=%s cierre=%s\n' "$GITHUB_SHA" "$id"

@@ -159,7 +159,7 @@
       </div>
       @if(error()){<p class="error" role="alert">{{error()}}</p>}
     </mat-dialog-content>
-    <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cancelarUsuario()" [disabled]="ocupado()" aria-label="Cancelar" matTooltip="Cancelar" title="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="ocupado()||requiereRecarga()||formGlobal.invalid||!usuarioFormValido()" aria-label="Guardar usuario" matTooltip="Guardar usuario" title="Guardar usuario"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions>
+    <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cancelarUsuario()" [disabled]="ocupado()" aria-label="Cancelar" matTooltip="Cancelar" title="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button><button mat-icon-button color="primary" type="submit" [disabled]="ocupado()||requiereRecarga()||formGlobal.invalid||!usuarioFormValido()||!usuarioModificado()" aria-label="Guardar usuario" matTooltip="Guardar usuario" title="Guardar usuario"><mat-icon aria-hidden="true">save</mat-icon></button></mat-dialog-actions>
   </form>
 </ng-template>
 <ng-template #usuarioGlobalDetalleModal>
