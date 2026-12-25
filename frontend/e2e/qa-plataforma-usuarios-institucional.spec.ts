@@ -124,3 +124,48 @@ test('QA consola global: revisión, roles y planes abren modal XL con tablas ins
   await planes.getByRole('button',{name:'Asignar módulos a Empresa QA'}).click();await page.locator('app-alert-dialog').getByRole('button',{name:'Editar',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Asignar módulos a empresa'})).toBeVisible();
 });
+
+
+test('QA auditoría global: reutiliza filtros y paginador institucional sin consultar auditoría empresarial', async ({page}) => {
+  const api='http://localhost:5005',ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
+  const registros=Array.from({length:30},(_,i)=>({id:i+1,fecha:'2026-12-25T00:00:00Z',nombreUsuario:i===29?'Operador QA':'Maestro QA',empresaId:i===29?9:null,modulo:i===29?'RolesPlataforma':'ConfiguracionPlataforma',accion:'Editar',resultado:'Exito',valoresNuevos:'DATOS_PRIVADOS_NO_MOSTRAR'}));
+  let consultasEmpresariales=0;
+  await page.addInitScript(()=>{
+    localStorage.setItem('solqaryn_token','fixture.'+btoa(JSON.stringify({id:1,sesionPlataforma:'true'}))+'.fixture');
+    localStorage.setItem('solqaryn_user','admin');
+    localStorage.setItem('solqaryn_nombre_completo','Maestro QA');
+    localStorage.setItem('solqaryn_rol','Administrador');
+    localStorage.setItem('solqaryn_expira_en','2099-12-31T23:59:59Z');
+  });
+  await page.route(url=>url.origin===api,async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/auditoria'||path.startsWith('/reportes-administrativos')){consultasEmpresariales++;return route.fulfill({status:403,json:ok(null)});}
+    if(path==='/auth/plataforma/capacidades')return route.fulfill({json:ok(['AuditoriaPlataforma:Ver'])});
+    if(path==='/auditoria/plataforma')return route.fulfill({json:ok(registros)});
+    if(path==='/empresa-configuracion/publica')return route.fulfill({json:ok({nombreVisibleSistema:'SOLQARYN QA'})});
+    return route.fulfill({json:ok([])});
+  });
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto('/plataforma');
+  await page.getByRole('button',{name:'Auditoría global',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Auditoría global',exact:true});
+  await expect(dialog.locator('app-auditoria-list')).toBeVisible();
+  await expect(dialog.locator('app-reportes-administrativos')).toHaveCount(0);
+  await expect(dialog.locator('.table-desktop tbody tr')).toHaveCount(25);
+  await expect(dialog.getByRole('button',{name:'Exportar resumen CSV'})).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Mostrar detalle del registro'}).first().click();
+  await expect(dialog.locator('.table-desktop').getByText('Los datos sensibles no forman parte del resumen global.')).toBeVisible();
+  await expect(dialog.getByText('DATOS_PRIVADOS_NO_MOSTRAR')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Ocultar detalle del registro'}).first().click();
+  await dialog.locator('mat-paginator button.mat-mdc-paginator-navigation-next').click();
+  await expect(dialog.locator('.table-desktop tbody tr')).toHaveCount(5);
+  await dialog.getByLabel('Buscar registros').fill('Operador QA');
+  await expect(dialog.locator('.table-desktop tbody tr')).toHaveCount(1);
+  await expect(dialog.locator('.table-desktop tbody tr').first()).toContainText('RolesPlataforma');
+  await dialog.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
+  await expect(dialog.locator('.table-desktop tbody tr')).toHaveCount(25);
+  await page.setViewportSize({width:390,height:844});
+  await expect(dialog.locator('.cards-mobile .audit-card').first()).toBeVisible();
+  expect(await dialog.evaluate(e=>e.scrollWidth <= e.clientWidth+1)).toBe(true);
+  expect(consultasEmpresariales).toBe(0);
+});

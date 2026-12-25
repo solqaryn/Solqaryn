@@ -1,8 +1,8 @@
-<app-reportes-administrativos></app-reportes-administrativos>
+@if (!plataforma()) { <app-reportes-administrativos></app-reportes-administrativos> }
 
-<section class="bitacora-section" aria-labelledby="bitacora-title">
+<section class="bitacora-section" [class.audit-global]="plataforma()" aria-labelledby="bitacora-title">
 <h2 id="bitacora-title" class="page-title">Bitácora detallada</h2>
-<p class="subtitle">Consulta cronológica y filtrable de las acciones realizadas en el sistema.</p>
+<p class="subtitle">{{ plataforma() ? 'Últimas 100 acciones autorizadas de plataforma. Filtros y paginación sobre el resumen; sin cargas privadas.' : 'Consulta cronológica y filtrable de las acciones realizadas en el sistema.' }}</p>
 
 <div class="card filters" aria-label="Filtros de auditoría">
   <mat-form-field appearance="outline">
@@ -25,10 +25,7 @@
     <mat-label>Resultado</mat-label>
     <mat-select [(ngModel)]="filtroResultado" (selectionChange)="aplicarFiltros()">
       <mat-option value="">Todos</mat-option>
-      <mat-option value="Exito">Éxito</mat-option>
-      <mat-option value="Rechazado">Rechazado</mat-option>
-      <mat-option value="Error">Error</mat-option>
-      <mat-option value="Denegado">Denegado</mat-option>
+      @for (resultado of resultados; track resultado) { <mat-option [value]="resultado">{{ resultado === 'Exito' ? 'Éxito' : resultado }}</mat-option> }
     </mat-select>
   </mat-form-field>
 
@@ -46,11 +43,15 @@
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Buscar registros</mat-label>
       <input matInput [(ngModel)]="filtroTexto" (ngModelChange)="programarFiltro()" placeholder="Texto libre..." autocomplete="off">
-      <mat-hint>Usuario, descripción o motivo</mat-hint>
+      <mat-hint>{{ plataforma() ? 'Usuario' : 'Usuario, descripción o motivo' }}</mat-hint>
     </mat-form-field>
-    <button class="filtro-texto__aplicar" mat-icon-button type="button" (click)="aplicarFiltros()" aria-label="Aplicar búsqueda"><mat-icon>search</mat-icon></button>
+    <button class="filtro-texto__aplicar" mat-icon-button type="button" (click)="aplicarFiltros()" aria-label="Aplicar búsqueda" matTooltip="Aplicar búsqueda" title="Aplicar búsqueda"><mat-icon aria-hidden="true">search</mat-icon></button>
   </div>
-  <button class="filtro-limpiar" mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+  @if (plataforma()) {
+    <button class="filtro-limpiar" mat-icon-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros" matTooltip="Limpiar filtros" title="Limpiar filtros"><mat-icon aria-hidden="true">filter_alt_off</mat-icon></button>
+  } @else {
+    <button class="filtro-limpiar" mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+  }
 </div>
 
 <div class="card audit-results-card">
@@ -58,7 +59,11 @@
     <app-feedback-state type="loading" title="Cargando registros de auditoría"></app-feedback-state>
   } @else if (errorMessage()) {
     <app-feedback-state type="error" title="No fue posible cargar los registros de auditoría" [message]="errorMessage() || ''">
-          <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+          @if (plataforma()) {
+            <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" matTooltip="Reintentar" title="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+          } @else {
+            <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+          }
         </app-feedback-state>
   } @else {
     <div class="table-scroll audit-table-scroll" tabindex="0" aria-label="Tabla de registros de auditoría; desplázate horizontalmente cuando sea necesario">
@@ -86,7 +91,8 @@
                   type="button"
                   (click)="toggleDetalle(r.id)"
                   [attr.aria-expanded]="expandidoId() === r.id"
-                  [attr.aria-label]="(expandidoId() === r.id ? 'Ocultar' : 'Mostrar') + ' detalle del registro'">
+                  [attr.aria-label]="(expandidoId() === r.id ? 'Ocultar' : 'Mostrar') + ' detalle del registro'"
+                  [matTooltip]="(expandidoId() === r.id ? 'Ocultar' : 'Mostrar') + ' detalle del registro'">
                   <mat-icon>{{ expandidoId() === r.id ? 'expand_less' : 'expand_more' }}</mat-icon>
                 </button>
               </td>
@@ -96,12 +102,17 @@
                 <td colspan="7">
                   <div class="detalle-panel">
                     <div class="detalle-meta">
+                      @if (plataforma()) {
+                        <span><strong>Ámbito:</strong> {{ r.descripcion }}</span>
+                        <span>Los datos sensibles no forman parte del resumen global.</span>
+                      } @else {
                       <span><strong>IP:</strong> {{ r.ip || '—' }}</span>
                       <span><strong>Motivo:</strong> {{ r.motivo || '—' }}</span>
                       <span><strong>Correlación:</strong> {{ r.correlationId || '—' }}</span>
                       @if (r.error) { <span class="error-text"><strong>Error:</strong> {{ r.error }}</span> }
+                      }
                     </div>
-                    @if (r.valoresAnteriores || r.valoresNuevos) {
+                    @if (!plataforma() && (r.valoresAnteriores || r.valoresNuevos)) {
                       <div class="comparacion">
                         <div>
                           <h4>Antes</h4>
@@ -144,12 +155,17 @@
           @if (expandidoId() === r.id) {
             <div class="detalle-panel">
               <div class="detalle-meta">
+                      @if (plataforma()) {
+                        <span><strong>Ámbito:</strong> {{ r.descripcion }}</span>
+                        <span>Los datos sensibles no forman parte del resumen global.</span>
+                      } @else {
                 <span><strong>IP:</strong> {{ r.ip || '—' }}</span>
                 <span><strong>Motivo:</strong> {{ r.motivo || '—' }}</span>
                 <span><strong>Correlación:</strong> {{ r.correlationId || '—' }}</span>
                 @if (r.error) { <span class="error-text"><strong>Error:</strong> {{ r.error }}</span> }
+                      }
               </div>
-              @if (r.valoresAnteriores || r.valoresNuevos) {
+              @if (!plataforma() && (r.valoresAnteriores || r.valoresNuevos)) {
                 <div class="comparacion">
                   <div><h4>Antes</h4><pre>{{ formatearJson(r.valoresAnteriores) }}</pre></div>
                   <div><h4>Después</h4><pre>{{ formatearJson(r.valoresNuevos) }}</pre></div>

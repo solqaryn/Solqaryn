@@ -107,9 +107,7 @@
 @if(tab==='auditoria'&&tabDisponible('auditoria')){
   <section class="panel"><div class="page-header"><div><h2>Auditoría de plataforma</h2><p>Últimas 100 acciones globales. No muestra secretos ni cargas documentales.</p></div>
     @if(puede('AuditoriaPlataforma','Exportar')){<button mat-icon-button (click)="exportarAuditoria()" [disabled]="ocupado()" type="button" aria-label="Exportar resumen CSV" matTooltip="Exportar resumen CSV" title="Exportar resumen CSV"><mat-icon aria-hidden="true">download</mat-icon></button>}</div>
-    <div class="app-table-shell" role="region" aria-label="Tabla de auditoría de plataforma" tabindex="0"><table class="app-data-table"><thead><tr><th>Fecha</th><th>Usuario</th><th>Módulo</th><th>Acción</th><th>Resultado</th></tr></thead><tbody>
-    @for(r of auditoria;track r.id){<tr><td>{{r.fecha}}</td><td>{{r.nombreUsuario}}</td><td>{{r.modulo}}</td><td>{{r.accion}}</td><td>{{r.resultado}}</td></tr>}@empty{<tr><td colspan="5" class="empty">No hay acciones globales disponibles.</td></tr>}
-    </tbody></table></div><footer class="app-table-footer">{{auditoria.length}} registros</footer>
+    <app-auditoria-list [plataforma]="true"></app-auditoria-list>
   </section>
 }
     </mat-dialog-content>

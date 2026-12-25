@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA bitácora global institucional
+- Reutiliza la misma presentación de bitácora empresarial en el modal global (filtros, paginador, tabla, detalle y tarjetas adaptables). Consulta exclusivamente el resumen global autorizado de hasta 100 registros; el adaptador admite únicamente metadata y no muestra datos privados ni ejecuta reportes empresariales. Conserva exportación global autorizada, control de sesión y permisos. Prueba dirigida de aislamiento, filtros, paginación y mobile; pendiente CI del candidato.
+
 ## 2026-12-25 — QA iconografía de acciones de plataforma
 - Consola global y gestor institucional de empresas: acciones compactas de icono único, etiqueta accesible y tooltip; se conservan permisos efectivos, condiciones de deshabilitación, formularios y confirmaciones explícitas. Prueba dirigida de acciones y tooltip sin modificar datos activos. Pendiente validación GitHub de este candidato.
 

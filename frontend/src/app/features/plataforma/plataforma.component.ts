@@ -21,7 +21,8 @@ import { RolService } from '../../services/rol.service';
 import { UsuarioService } from '../../services/usuario.service';
 import { PermisoService } from '../../services/permiso.service';
 import { EmpresaService, EmpresaResumen } from '../../services/empresa.service';
-import { AuditoriaService,AuditoriaPlataformaResumen } from '../../services/auditoria.service';
+import { AuditoriaService } from '../../services/auditoria.service';
+import { AuditoriaListComponent } from '../auditoria/auditoria-list.component';
 import { SuscripcionSaaSService } from '../../services/suscripcion-saas.service';
 import { ApiResponse } from '../../core/models/api-response.model';
 import { Rol } from '../../core/models/rol.model';
@@ -31,7 +32,7 @@ import { PlanModulosPlataforma } from '../../core/models/suscripcion-saas.model'
 
 @Component({
   selector:'app-plataforma',standalone:true,
-  imports:[FormsModule,RouterLink,MatButtonModule,MatIconModule,MatTooltipModule,MatDialogModule,MatFormFieldModule,MatInputModule,MatSelectModule,EmpresaAdministracionCardComponent],
+  imports:[FormsModule,RouterLink,MatButtonModule,MatIconModule,MatTooltipModule,MatDialogModule,MatFormFieldModule,MatInputModule,MatSelectModule,EmpresaAdministracionCardComponent,AuditoriaListComponent],
   templateUrl:'./plataforma.component.html',
   styleUrl:'./plataforma.component.scss'
 })
@@ -93,7 +94,6 @@ export class PlataformaComponent implements OnInit {
         untracked(()=>this.seccionRef?.close(false));
     });
   }
-  auditoria:AuditoriaPlataformaResumen[]=[];
   readonly ocupado=signal(false);
   readonly loading=signal(false);
   readonly error=signal('');
@@ -127,7 +127,7 @@ export class PlataformaComponent implements OnInit {
         if(r?.success!==true||r.data==null)throw new Error('Lectura no confirmada.');
         aplicar(r.data);
       });
-      this.roles=[];this.usuarios=[];this.empresas=[];this.planes=[];this.modulos=[];this.revisionEmpresas=[];this.revisionPermisos.clear();this.auditoria=[];
+      this.roles=[];this.usuarios=[];this.empresas=[];this.planes=[];this.modulos=[];this.revisionEmpresas=[];this.revisionPermisos.clear();
       if(this.puede('RolesPlataforma','Ver'))tareas.push(leer(this.rolesSvc.getAllPlataforma(),d=>{if(!Array.isArray(d))throw new Error('Roles inválidos');this.roles=d;}));
       if(this.puede('UsuariosPlataforma','Ver'))tareas.push(leer(this.usuariosSvc.getAllPlataforma(),d=>{if(!Array.isArray(d))throw new Error('Usuarios inválidos');this.usuarios=d;}));
       if(this.puede('ConfiguracionPlataforma','Ver')){
@@ -139,7 +139,6 @@ export class PlataformaComponent implements OnInit {
         if(!Array.isArray(d.empresas)||!Array.isArray(d.permisos))throw new Error('Revisión inválida');
         this.revisionEmpresas=d.empresas;this.revisionPermisos=new Set(d.permisos);
       }));
-      if(this.puede('AuditoriaPlataforma','Ver'))tareas.push(leer(this.auditoriaSvc.getPlataforma(),d=>{if(!Array.isArray(d))throw new Error('Auditoría inválida');this.auditoria=d;}));
       const resultados=await Promise.allSettled(tareas);
       if(this.vigente(gen)&&resultados.some(r=>r.status==='rejected')){this.error.set('No se pudo confirmar toda la información. Reintenta la consulta antes de guardar.');this.requiereRecarga.set(true);}
       if(this.vigente(gen)&&!this.tabDisponible(this.tab))this.tab=(['revision','roles','usuarios','planes','auditoria'] as const).find(tab=>this.tabDisponible(tab))??'revision';

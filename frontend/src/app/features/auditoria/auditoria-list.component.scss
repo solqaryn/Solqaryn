@@ -131,3 +131,10 @@
   .audit-card-meta { flex-direction: column; gap: 2px; }
   .detalle-panel { padding: 12px; }
 }
+
+/* La bitácora global vive dentro del modal institucional, no ocupa todo el viewport. */
+.audit-global .filters { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.audit-global .filtro-texto { grid-column: 1 / -1; }
+@media (max-width: 480px) {
+  .audit-global .filters { grid-template-columns: minmax(0, 1fr); }
+}
