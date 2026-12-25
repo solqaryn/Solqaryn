@@ -173,13 +173,38 @@ test('UX04F cliente: devolución y nota con confirmaciones y recuperación real'
   expect((await readNota(admin,n.id)).importeAplicado).toBe(0.5);
   const vp=response(page,application+'/'+applicationId+'/revertir','POST');await decision(page,rev,'Revertir aplicación de crédito','Revertir',true,writes);
   expect((await data<Nota>(await vp,'reversión')).importeAplicado).toBe(0);
+  // Segundo caso: otro administrador revierte la aplicación mientras el primer
+  // navegador conserva una respuesta incierta. El reenvío debe reconocer el histórico.
+  await input.fill('0.25');let segunda:{facturaId:number;importe:number;claveOperacion:string}|undefined,segundoResultado:Nota|undefined;
+  await page.route(matches,async route=>{
+    segunda=route.request().postDataJSON();
+    segundoResultado=await data<Nota>(await route.fetch({maxRedirects:0}),'segunda aplicación');
+    await route.abort('failed');
+  });
+  await decision(page,apply,'Aplicar nota de crédito','Aplicar',true,writes);
+  await expect.poll(()=>segundoResultado?.importeAplicado).toBe(0.25);
+  await expect(note.getByRole('button',{name:'Reintentar esta operación'})).toBeVisible();
+  const segundaId=segundoResultado!.aplicaciones.find(a=>a.claveOperacion===segunda!.claveOperacion)?.id;
+  expect(segundaId).toBeGreaterThan(0);
+  const revertida=await data<Nota>(await otro.post(application+'/'+segundaId+'/revertir',{data:{motivo:tag('otro-revierte')},maxRedirects:0}),'otro operador revierte');
+  expect(revertida.importeAplicado).toBe(0);expect(revertida.saldoAFavor).toBe(1);
+  await page.unroute(matches);
+  const retry=response(page,application,'POST');
+  await decision(page,note.getByRole('button',{name:'Reintentar esta operación'}),'Reintentar operación de crédito','Reintentar',true,writes);
+  expect((await retry).request().postDataJSON()).toEqual(segunda);
+  const conciliada=await data<Nota>(await retry,'repetición de aplicación revertida');
+  expect(conciliada.aplicaciones).toHaveLength(2);
+  expect(conciliada.aplicaciones.find(x=>x.id===segundaId)?.revertidaUtc).toBeTruthy();
+  expect(conciliada.importeAplicado).toBe(0);
+  await expect(note.getByText('Solicitud conciliada: la aplicación anterior ya fue revertida.',{exact:true})).toBeVisible();
+  await expect.poll(marker).toHaveLength(0);
   await note.getByLabel('Motivo de anulación',{exact:true}).fill(tag('anular'));
   const anul=note.getByTestId('anular-nota');
   await decision(page,anul,'Anular nota de crédito de cliente','Anular',false,writes);expect((await readNota(admin,n.id)).estado).toBe('Emitida');
   const np=response(page,endpoint+'/anular','POST');await decision(page,anul,'Anular nota de crédito de cliente','Anular',true,writes);
   expect((await data<Nota>(await np,'anulación nota')).estado).toBe('Anulada');await page.reload();await expect(note.getByTestId('estado-nota')).toHaveText('Anulada');
-  expect((await readNota(admin,n.id)).aplicaciones).toHaveLength(1);
-  expect(writes.filter(x=>x===application)).toHaveLength(1);
+  expect((await readNota(admin,n.id)).aplicaciones).toHaveLength(2);
+  expect(writes.filter(x=>x===application)).toHaveLength(3);
   const final=await data<{saldoPendiente:number}>(await admin.get('/facturas/'+body.facturaId,{maxRedirects:0}),'factura final');
   expect(final.saldoPendiente).toBe(facturaAntes.saldoPendiente);
  }finally{await Promise.all([admin.dispose(),foreign.dispose(),reader.dispose(),otro.dispose()]);}

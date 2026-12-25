@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04F conciliación de aplicación ya revertida
+- Run 51701858956 SUCCESS: backend26/26, frontend26/26, Chromium 1/1 22,7 s (devolución, nota, respuesta perdida, recuperación, recarga, actor limitado/actor autorizado sin clave ajena, reversión y anulación). Hostinger 51701190019 reintento exacto SUCCESS.
+- Hallazgo adicional de revisión: una aplicación histórica revertida puede devolverse al repetir la clave exacta; presentar como conciliada/revertida, no crédito vigente. Prueba dirigida de segundo actor que revierte mientras la respuesta del primero es incierta; reenvío mismo UUID, saldo restaurado y marcador retirado sin duplicar movimiento. Sin cambios backend/esquema.
+
 ## 2026-12-24 — QA UX04F fixture de privacidad y alcance comercial
 - Run 51701190121: 26/26 backend, 26/26 frontend; Chromium devolvió 404 al lector de misma empresa sin titularidad comercial antes de terminar recarga. Se exige expresamente ese rechazo y se crea un segundo administrador legítimo exclusivamente en el MySQL desechable para verificar ausencia de clave de otro actor en una lectura permitida. No se cambia el alcance del lector ni la aplicación. Auditoría remota 51701190019 falló en conexión SSH (Network is unreachable); reintento exclusivamente del job fallido.
 

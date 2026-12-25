@@ -254,10 +254,12 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
     try{
       const pendiente=NotaCreditoSolicitud.leer(this.contextoInicial,nota.id);
       this.solicitudPendiente=!!pendiente;
-      if(pendiente&&nota.aplicaciones?.some(a=>a.claveOperacion===pendiente.clave)){
+      const aplicada=pendiente?nota.aplicaciones?.find(a=>a.claveOperacion===pendiente.clave):undefined;
+      if(pendiente&&aplicada){
         // Identidad exacta emitida por el servidor para el mismo actor y empresa.
         NotaCreditoSolicitud.cerrar(this.contextoInicial,nota.id,pendiente.clave);
         this.solicitudPendiente=false;
+        this.resultado=aplicada.revertidaUtc?'Solicitud conciliada: la aplicación anterior ya fue revertida.':'Solicitud conciliada: la aplicación anterior ya estaba registrada.';
       }
     }catch{this.solicitudPendiente=true;this.errorOperacion='No es posible verificar la solicitud pendiente. No reenvíes otra operación.';}
   }
@@ -341,7 +343,8 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
         this.guardandoOperacion = false;
         this.repetirOperacion = undefined;
         this.nota = respuesta.data;
-        this.resultado = mensaje;
+        this.resultado = clave&&respuesta.data.aplicaciones?.some(a=>a.claveOperacion===clave&&!!a.revertidaUtc)
+          ? 'Solicitud conciliada: la aplicación anterior ya fue revertida.' : mensaje;
       },
       error: (e: unknown) => {
         recibida = true;

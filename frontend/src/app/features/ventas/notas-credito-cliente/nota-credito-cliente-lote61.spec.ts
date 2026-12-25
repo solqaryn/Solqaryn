@@ -180,4 +180,13 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     t.cambiarEmpresa();aceptar(true);await espera;expect(t.acciones).toHaveLength(0);
     expect(sessionStorage.length).toBe(0);
   });
+  it('reconoce la misma aplicación revertida por otro actor sin informar un crédito vigente',async()=>{
+    const t=setup(true);t.detail.ngOnInit();t.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20}});
+    t.detail.importeDestino=10;await t.detail.aplicar();
+    const original=t.acciones[0].args;t.acciones[0].answer.error(new HttpErrorResponse({status:0}));
+    await t.detail.reintentarOperacion();expect(t.acciones[1].args).toEqual(original);
+    t.acciones[1].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20,importeAplicado:0,aplicaciones:[{claveOperacion:original[4],revertidaUtc:'2026-12-25T00:00:00Z'}]}});
+    expect(t.detail.resultado).toBe('Solicitud conciliada: la aplicación anterior ya fue revertida.');
+    expect(t.detail.nota?.saldoAFavor).toBe(20);expect(t.detail.solicitudPendiente).toBe(false);expect(sessionStorage.length).toBe(0);
+  });
 });
