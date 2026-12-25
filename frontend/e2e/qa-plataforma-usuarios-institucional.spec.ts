@@ -74,7 +74,7 @@ test('QA usuarios globales: tabla institucional, iconos, editor, cancelación y 
 
 test('QA consola global: revisión, roles y planes abren modal XL con tablas institucionales', async ({ page }) => {
   const api='http://localhost:5005',ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
-  const caps=['RevisionPlataforma:Ver','RevisionPlataforma:Crear','RolesPlataforma:Ver','RolesPlataforma:Administrar','ConfiguracionPlataforma:Ver','ConfiguracionPlataforma:Editar','AuditoriaPlataforma:Ver'];
+  const caps=['RevisionPlataforma:Ver','RevisionPlataforma:Crear','RolesPlataforma:Ver','RolesPlataforma:Crear','RolesPlataforma:Administrar','ConfiguracionPlataforma:Ver','ConfiguracionPlataforma:Crear','ConfiguracionPlataforma:Editar','AuditoriaPlataforma:Ver'];
   const rol={id:9,nombre:'Rol QA',activo:true,esSistema:false,esAdministrador:false,cantidadUsuarios:1,cantidadPermisos:2};
   await page.addInitScript(()=>{
     localStorage.setItem('solqaryn_token','fixture.'+btoa(JSON.stringify({id:1,sesionPlataforma:'true'}))+'.fixture');
