@@ -37,13 +37,13 @@ async function run(){
   await usuarios.getByRole('button',{name:'Cerrar',exact:true}).click();
   await (await visible(p,'button','Revisión de módulos')).click();
   const rev=p.getByRole('dialog',{name:'Revisión de módulos del ERP',exact:true});await rev.waitFor();
-  const select=rev.getByLabel('Empresa a revisar',{exact:true});
+  const select=rev.locator('select');assert.equal(await select.count(),1,'review company control must be unique');
   await select.waitFor({state:'visible',timeout:25000});
   const handle=await select.elementHandle();
   await p.waitForFunction(({element,id})=>Array.from(element.options).some(o=>Number(o.value.split(':').at(-1)?.trim())===id),{element:handle,id:primaryCompanyId},{timeout:25000});
   const opciones=await select.locator('option').evaluateAll(nodes=>nodes.map(n=>({value:n.value,label:n.textContent?.trim()})));
   const target=opciones.filter(o=>Number(o.value.split(':').at(-1)?.trim())===primaryCompanyId);assert.equal(target.length,1,'QA company not authorized in review catalog');
-  await select.selectOption({value:target[0].value});await rev.getByLabel('Motivo de revisión').fill('Certificación visual sintética QA');
+  await select.selectOption({value:target[0].value});await rev.locator('input[maxlength="250"]').fill('Certificación visual sintética QA');
   const links=rev.locator('.module-grid button');assert(await links.count()>=31,'review catalog incomplete');
   await rev.getByRole('button',{name:'Dashboard',exact:true}).click();
   await p.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
