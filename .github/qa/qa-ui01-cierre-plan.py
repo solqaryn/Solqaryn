@@ -1514,15 +1514,35 @@ if configuracion_causal:
 favicon_base = "45f8093ae2cf70c4fb2d4d3327c80b583dba2b5d"
 favicon_certified = "554cecae72c9a01fe556f78f15d82fe23a28b762"
 favicon_files = {".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-favicon-dirigido.yml", ".github/workflows/qa-ui01-cierre-unico.yml", ".github/workflows/qa-vercel-predeploy.yml", "CHANGELOG_AI.md", "frontend/e2e/qa-configuracion-tarjetas-aislamiento.spec.ts", "frontend/public-qa/test/public-browser.cjs", "frontend/src/app/app-shell-entrada.spec.ts", "frontend/src/app/app.component.ts", "frontend/src/app/core/ui/identity-favicon.spec.ts", "frontend/src/app/core/ui/identity-favicon.ts", "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts", "frontend/src/app/features/storefront/storefront-header.component.scss", "frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts", "frontend/src/app/services/empresa-identidad.service.spec.ts", "frontend/src/app/services/empresa-identidad.service.ts", "frontend/src/main.public-qa.ts"}
-favicon_causal = before == favicon_base and set(changed) == favicon_files
+favicon_recovery_base = "b1b610ca58bfcb967c24f453a824c511f876f2d4"
+favicon_recovery_files = {'frontend/src/app/features/dashboard/dashboard.component.spec.ts', 'frontend/src/app/features/inventario/costeo-inventario.component.spec.ts', '.github/qa/qa-ui01-cierre-plan.py', '.github/workflows/qa-vercel-predeploy.yml', 'frontend/src/app/features/estados-financieros/estados-financieros.accessibility.spec.ts', 'frontend/src/app/features/reportes-inventario/valorizacion/valorizacion.component.spec.ts', 'frontend/src/app/features/ordenes-compra/qa-purchase-editor-recovery.spec.ts', 'frontend/src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts', 'CHANGELOG_AI.md', 'frontend/src/app/services/suscripcion-saas.service.spec.ts', '.github/workflows/qa-favicon-dirigido.yml'}
+favicon_recovery = before == favicon_recovery_base and set(changed) == favicon_recovery_files
+favicon_causal = (before == favicon_base and set(changed) == favicon_files) or favicon_recovery
 if favicon_causal:
-    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=favicon_base:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA favicon parent mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
-    subprocess.check_call(["git","diff","--exit-code",favicon_certified,before,"--","frontend","backend","scripts","render.yaml"])
+    subprocess.check_call(["git","diff","--exit-code",favicon_certified,favicon_base,"--","frontend","backend","scripts","render.yaml"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml"])
     def favicon_api(path):
         return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    if favicon_recovery:
+        if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=favicon_base:
+            raise SystemExit("QA favicon recovery chain mismatch")
+        original=set(subprocess.check_output(["git","diff","--name-only",favicon_base,before],text=True).splitlines())
+        if original!=favicon_files:
+            raise SystemExit("QA favicon original scope mismatch")
+        runtime_changes=subprocess.check_output(["git","diff","--name-only",before,head,"--","frontend"],text=True).splitlines()
+        if not runtime_changes or any(not f.endswith(".spec.ts") for f in runtime_changes):
+            raise SystemExit("QA favicon recovery changed runtime")
+        run=favicon_api("actions/runs/51864012370")
+        job=favicon_api("actions/jobs/160345463847")
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","failure",1,51864012370,"failure"):
+            raise SystemExit("QA favicon recovery evidence mismatch")
+        failed=[step["name"] for step in job["steps"] if step["conclusion"]=="failure"]
+        if failed!=["Calidad, seguridad y revalidacion unitaria"]:
+            raise SystemExit("QA favicon recovery unexpected failure")
+        print("QA_FAVICON_UNIT_RECOVERY=PASS")
     for rid,sha in ((51854615547,favicon_certified),(51854615193,favicon_certified),(51859978565,"1b92b9ba6e504b449bd791e044696cd7dd903ea7")):
         run=favicon_api("actions/runs/"+str(rid))
         if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",sha,"completed","success",1):

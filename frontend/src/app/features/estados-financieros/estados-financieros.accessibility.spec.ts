@@ -57,7 +57,9 @@ describe('EstadosFinancierosComponent accessibility contract', () => {
     expect(legend?.textContent?.trim()).toBe('Filtro');
     expect(button).toBeTruthy();
     expect(button.disabled).toBe(false);
-    expect(button.textContent?.trim()).toBe('Generar estado financiero');
+    expect(button.getAttribute('aria-label')).toBe('Generar estado financiero');
+    expect(button.getAttribute('title')).toBe('Generar estado financiero');
+    expect(button.querySelector('mat-icon')?.textContent?.trim()).toBe('assessment');
   });
 
   it('announces validation errors and loading state through explicit live semantics', () => {

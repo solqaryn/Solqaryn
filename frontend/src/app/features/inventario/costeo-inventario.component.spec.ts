@@ -28,6 +28,7 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
   const confirmar=vi.fn();
   let c: CosteoInventarioComponent;
   beforeEach(() => {
+    TestBed.resetTestingModule();
     vi.resetAllMocks();confirmar.mockResolvedValue(true);
     contexto.set(inicial);
     permisos.puede.mockReturnValue(true);

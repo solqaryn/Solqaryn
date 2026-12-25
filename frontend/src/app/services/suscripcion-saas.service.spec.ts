@@ -31,10 +31,10 @@ describe('SuscripcionSaaSService', () => {
     limits.flush({ success: true, data: { items: [], pagina: 2, tamanoPagina: 25, total: 0 }, message: '', errors: [] });
   });
 
-  it('assigns plans only through the platform route, without changing the tenant request body',()=>{
+  it('assigns plans only through the platform route with optimistic assignment verification',()=>{
     service.asignarPlanPlataforma(11,7).subscribe();
     const request=http.expectOne(`${environment.apiUrl}/saas/plataforma/empresas/11/plan`);
-    expect(request.request.method).toBe('PUT');expect(request.request.body).toEqual({planId:7});
+    expect(request.request.method).toBe('PUT');expect(request.request.body).toEqual({planId:7,suscripcionEsperadaId:null,verificarAsignacion:true});
     request.flush({success:true,data:{},message:'',errors:[]});
     service.obtenerModulos(11).subscribe();const modules=http.expectOne(`${environment.apiUrl}/saas/tenants/11/modulos`);
     expect(modules.request.method).toBe('GET');modules.flush({success:true,data:[],message:'',errors:[]});

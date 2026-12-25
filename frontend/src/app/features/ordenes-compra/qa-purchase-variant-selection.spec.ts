@@ -28,6 +28,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
   let sc: SolicitudesCompraShellComponent;
 
   beforeEach(() => {
+    TestBed.resetTestingModule();
     vi.resetAllMocks();confirmar.mockResolvedValue(true);
     TestBed.configureTestingModule({ providers: [FormBuilder,{provide:TenantContextService,useValue:tenant},{provide:PermisosRuntimeService,useValue:{puede:()=>true}},{provide:AppAlertService,useValue:alertas}] });
     oc = TestBed.runInInjectionContext(() => new OrdenCompraFormComponent(
@@ -36,15 +37,15 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     oc.loading.set(false); // Unit context represents an already loaded editor.
     oc.agregarLinea();
     oc.form.controls.proveedorId.setValue(1);
-    sc = new SolicitudesCompraShellComponent(solicitud as unknown as SolicitudCompraService,
+    sc = TestBed.runInInjectionContext(()=>new SolicitudesCompraShellComponent(solicitud as unknown as SolicitudCompraService,
       {} as ProveedorService, producto as unknown as ProductoService,
       { puede: () => true } as unknown as PermisosRuntimeService, {} as ActivatedRoute,
-      router as unknown as Router, alertas as unknown as AppAlertService,tenant as unknown as TenantContextService);
+      router as unknown as Router, alertas as unknown as AppAlertService,tenant as unknown as TenantContextService));
     sc.modoFormulario.set('nueva');
     sc.agregarLinea();
   });
 
-  afterEach(() => { oc.ngOnDestroy(); sc.ngOnDestroy(); });
+  afterEach(() => { oc?.ngOnDestroy(); sc?.ngOnDestroy(); TestBed.resetTestingModule(); });
 
   it('orden: cancela la respuesta anterior, bloquea durante carga y filtra pertenencia', async () => {
     const vieja = new Subject<ReturnType<typeof respuesta>>(), nueva = new Subject<ReturnType<typeof respuesta>>();

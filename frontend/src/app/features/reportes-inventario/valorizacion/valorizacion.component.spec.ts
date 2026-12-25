@@ -58,6 +58,9 @@ describe('ValorizacionComponent N5.2.G', () => {
     const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
     expect(alert).not.toBeNull();
     expect(alert.textContent).toContain('No se pudo cargar la valorización.');
-    expect(alert.querySelector('button')?.textContent).toContain('Reintentar');
+    const retry = alert.querySelector('button');
+    expect(retry?.getAttribute('aria-label')).toBe('Reintentar');
+    expect(retry?.getAttribute('title')).toBe('Reintentar');
+    expect(retry?.querySelector('mat-icon')?.textContent?.trim()).toBe('refresh');
   });
 });

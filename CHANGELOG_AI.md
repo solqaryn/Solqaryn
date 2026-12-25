@@ -1,6 +1,7 @@
 # CHANGELOG_AI
 
 ## 2026-12-25 — QA favicon por identidad de plataforma y empresa
+- La ejecución inicial del conjunto unitario amplio (51864012370) detectó 21 fallos en siete suites históricas ajenas al logo; comparación local del mismo subconjunto sobre base certificada y candidato produjo 19/19 fallos idénticos (los otros dos fueron contaminación de TestBed al ejecutar en conjunto). Se corrigen exclusivamente fixtures del contexto Angular y aserciones de accesibilidad de iconos/contrato de asignación concurrente, conservando sus comprobaciones negativas. Los 64 casos dirigidos y 1,485/1,485 pruebas del conjunto completo aprobaron localmente; falta revalidación GitHub y Chromium.
 - El portal público aplica el logo de la identidad de publicación verificada como favicon, independiente por dirección y empresa. Al recargar o resolver otra identidad se aplica su logo vigente; sin identidad válida se usa únicamente un icono neutro, no la marca global ni el logo anterior. El administrativo sincroniza el favicon con su ámbito confirmado, neutral durante transferencias, y tras guardar o retirar el logo empresarial. La cabecera pública limita el logo y su marcador alternativo a una geometría circular, sin deformar la imagen. El avatar personal sigue independiente. No cambia autorización, backend, datos, DNS ni rutas.
 
 ## 2026-12-25 — QA recuperación causal de configuración, seguridad y pruebas históricas

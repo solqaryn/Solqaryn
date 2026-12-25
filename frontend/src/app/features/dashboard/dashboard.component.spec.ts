@@ -42,6 +42,7 @@ describe('Dashboard: recuperacion, contexto y confirmacion de preferencias', () 
   const assistant = {getSugerencias: vi.fn()};
   const confirmar = vi.fn(async () => true);
   beforeEach(() => {
+    TestBed.resetTestingModule();
     vi.resetAllMocks();
     confirmar.mockResolvedValue(true);
     ctx.set(empresa(1)); read.set(true); admin.set(true); ventas.set(true);

@@ -35,6 +35,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
   let oc:OrdenCompraFormComponent;
   let sc:SolicitudesCompraShellComponent;
   beforeEach(()=>{
+    TestBed.resetTestingModule();
     vi.resetAllMocks();confirmar.mockResolvedValue(true);
     permits.puede.mockReturnValue(true);
     route.snapshot.paramMap=convertToParamMap({});
@@ -47,12 +48,12 @@ describe('QA: recuperación de carga de editores de compra', () => {
     oc=TestBed.runInInjectionContext(()=>new OrdenCompraFormComponent(
       route as unknown as ActivatedRoute,router as unknown as Router,orders as unknown as OrdenCompraService,
       providers as unknown as ProveedorService,requests as unknown as SolicitudCompraService,products as unknown as ProductoService));
-    sc=new SolicitudesCompraShellComponent(requests as unknown as SolicitudCompraService,
+    sc=TestBed.runInInjectionContext(()=>new SolicitudesCompraShellComponent(requests as unknown as SolicitudCompraService,
       providers as unknown as ProveedorService,products as unknown as ProductoService,
       permits as unknown as PermisosRuntimeService,route as unknown as ActivatedRoute,
-      router as unknown as Router,alertas as unknown as AppAlertService,tenant as unknown as TenantContextService);
+      router as unknown as Router,alertas as unknown as AppAlertService,tenant as unknown as TenantContextService));
   });
-  afterEach(()=>{oc.ngOnDestroy();sc.ngOnDestroy();});
+  afterEach(()=>{oc?.ngOnDestroy();sc?.ngOnDestroy(); TestBed.resetTestingModule();});
 
   it('orden: diferencia transporte, respuesta rechazada y recuperación de catálogos',async()=>{
     products.getPaged.mockReturnValueOnce(throwError(()=>new Error('transporte')))
