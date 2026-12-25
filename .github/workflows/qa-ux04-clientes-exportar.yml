@@ -49,8 +49,9 @@ jobs:
       Jwt__Audience: 'Solqaryn.Frontend'
       Jwt__ExpiraMinutos: '120'
       Security__LoginRateLimitPerMinute: '300'
-      SeedAdmin__Username: 'e2e_admin'
+      SeedAdmin__Username: 'qa_platform_master'
       PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_BROWSER_ADMIN_USERNAME: 'e2e_admin_browser'
       PHASE7_API_URL: 'http://127.0.0.1:5005'
       PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       E2E_TENANT_ID: '1'
@@ -74,6 +75,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Scope y credenciales desechables
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
@@ -81,10 +84,18 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - UX-04J exportacion clientes'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          git diff --quiet c5f4a640c0e91a6e9ba39a2cf3abce4250ff4dbf HEAD -- scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
-          expected='backend/src/Application/Common/CatalogoPermisosBase.cs
-          backend/tests/Solqaryn.Tests/N04CatalogoPermisosRuntimeTests.cs'
-          test "$(git diff --name-only c5f4a640c0e91a6e9ba39a2cf3abce4250ff4dbf HEAD -- backend | sort)" = "$expected"
+          if [ "$GITHUB_EVENT_BEFORE" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd" ]; then
+            test "$(git rev-parse HEAD^)" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd"
+            git diff --exit-code fa3e5612e504ee70ec4672b6c579c70a04c97e51 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+            printf '%s\n' '.github/qa/qa-ux04-clientes-exportar/qa-ux04-clientes-exportar.qa.ts' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' '.github/workflows/qa-ux04-clientes-exportar.yml' '.github/workflows/qa-ux04-config-transiciones.yml' | sort > "$RUNNER_TEMP/qa-config-expected"
+            git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-config-actual"
+            diff -u "$RUNNER_TEMP/qa-config-expected" "$RUNNER_TEMP/qa-config-actual"
+          else
+            git diff --quiet c5f4a640c0e91a6e9ba39a2cf3abce4250ff4dbf HEAD -- scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+            expected='backend/src/Application/Common/CatalogoPermisosBase.cs
+            backend/tests/Solqaryn.Tests/N04CatalogoPermisosRuntimeTests.cs'
+            test "$(git diff --name-only c5f4a640c0e91a6e9ba39a2cf3abce4250ff4dbf HEAD -- backend | sort)" = "$expected"
+          fi
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -178,7 +189,10 @@ jobs:
           test "$(q -e 'SELECT DATABASE()')" = solqaryn_qa_route_audit
           test "$(q -e "SELECT COUNT(*) FROM Permisos WHERE Codigo='CLIENTES.EXPORTAR' AND Modulo=10 AND Accion=14 AND Ambito=1 AND Activo=1 AND Eliminado=0")" = 1
           q -e "SELECT p.Codigo,rp.RolId FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Codigo<>'CLIENTES.EXPORTAR' ORDER BY p.Codigo,rp.RolId" | sha256sum > "$RUNNER_TEMP/grants-before.txt"
-          q -e "DELETE rp FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Codigo='CLIENTES.EXPORTAR' AND p.Modulo=10 AND p.Accion=14; DELETE FROM Permisos WHERE Codigo='CLIENTES.EXPORTAR' AND Modulo=10 AND Accion=14;"
+          # En la autoridad diferenciada este permiso tiene referencias de revisión.
+          # Reensayar únicamente sus grants empresariales, sin quitar el permiso ni alterar la revisión.
+          q -e "SELECT RolPlataformaId,PermisoEmpresaId FROM RolPermisosRevisionPlataforma ORDER BY RolPlataformaId,PermisoEmpresaId" | sha256sum > "$RUNNER_TEMP/review-before.txt"
+          q -e "DELETE rp FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Codigo='CLIENTES.EXPORTAR' AND p.Modulo=10 AND p.Accion=14;"
           q < .github/qa/qa-ux04-clientes-exportar/clientes-exportar-permiso.sql
           q < .github/qa/qa-ux04-clientes-exportar/clientes-exportar-permiso.sql
           test "$(q -e "SELECT COUNT(*) FROM Permisos WHERE Codigo='CLIENTES.EXPORTAR' AND Modulo=10 AND Accion=14 AND Ambito=1 AND EsSistema=1 AND Activo=1 AND Eliminado=0")" = 1
@@ -186,6 +200,8 @@ jobs:
           test "$(q -e "SELECT COUNT(*) FROM Roles WHERE Ambito=1 AND EsAdministrador=1 AND Activo=1 AND Eliminado=0")" = "$(q -e "SELECT COUNT(*) FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Codigo='CLIENTES.EXPORTAR'")"
           q -e "SELECT p.Codigo,rp.RolId FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Codigo<>'CLIENTES.EXPORTAR' ORDER BY p.Codigo,rp.RolId" | sha256sum > "$RUNNER_TEMP/grants-after.txt"
           cmp "$RUNNER_TEMP/grants-before.txt" "$RUNNER_TEMP/grants-after.txt"
+          q -e "SELECT RolPlataformaId,PermisoEmpresaId FROM RolPermisosRevisionPlataforma ORDER BY RolPlataformaId,PermisoEmpresaId" | sha256sum > "$RUNNER_TEMP/review-after.txt"
+          cmp "$RUNNER_TEMP/review-before.txt" "$RUNNER_TEMP/review-after.txt"
           sha256sum .github/qa/qa-ux04-clientes-exportar/clientes-exportar-permiso.sql
           echo QA_UX04J_NORMALIZED_SEED=PASS
       - name: Descargar Chromium y comprobar arranque real

@@ -45,8 +45,8 @@ function response(p:Page,path:string,method:string){return p.waitForResponse(r=>
 async function decision(p:Page,b:Locator,title:string,yes:string,accept:boolean,writes:string[],no='Volver'){
  const n=writes.length;await expect(b).toBeEnabled();await b.click();
  const modal=p.locator('app-alert-dialog');await expect(modal.getByRole('heading',{name:title,exact:true})).toBeVisible();
- expect(writes).toHaveLength(n);await modal.getByRole('button',{name:accept?yes:no,exact:true}).click();await expect(modal).toHaveCount(0);
- if(!accept)expect(writes).toHaveLength(n);
+ expect(writes).toHaveLength(n);await modal.getByRole('button',{name:accept?yes:no,exact:true}).click();await expect(modal.getByRole('heading',{name:title,exact:true})).toHaveCount(0);
+ if(!accept){await expect(modal).toHaveCount(0);expect(writes).toHaveLength(n);}
 }
 async function ancho(p:Page,width:number){await p.setViewportSize({width,height:900});await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);}
 test('UX04H configuración: confirmación de correo, empresa, secuencia y suscripción',async({page,browser})=>{
@@ -79,14 +79,16 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   await page.getByRole('button',{name:'Gestionar empresas',exact:true}).click();
   const empresas=page.locator('app-empresa-administracion-card');
   const row=empresas.locator('tbody tr').filter({hasText:label});
-  const des=row.getByRole('button',{name:'Desactivar empresa',exact:true});
+  const des=row.getByRole('switch',{name:'Desactivar empresa',exact:true});
   const ent='/empresas/'+created.id;
   const leerEmpresa=async()=>data<{id:number;activa:boolean}>(await plat.get('/empresas/plataforma/'+created.id),'empresa');
   await decision(page,des,'Desactivar empresa','Desactivar',false,writes);expect((await leerEmpresa()).activa).toBe(true);
   const d=response(page,ent+'/desactivar','PATCH');await decision(page,des,'Desactivar empresa','Desactivar',true,writes);expect((await data<{activa:boolean}>(await d,'desactivar')).activa).toBe(false);
-  const act=row.getByRole('button',{name:'Activar empresa',exact:true});
+  await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Estado actualizado'})).toBeVisible();await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
+  const act=row.getByRole('switch',{name:'Activar empresa',exact:true});
   await decision(page,act,'Activar empresa','Activar',false,writes);expect((await leerEmpresa()).activa).toBe(false);
   const u=response(page,ent+'/activar','PATCH');await decision(page,act,'Activar empresa','Activar',true,writes);expect((await data<{activa:boolean}>(await u,'activar')).activa).toBe(true);
+  await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Estado actualizado'})).toBeVisible();await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
   await page.getByRole('dialog',{name:'Gestionar empresas',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('dialog',{name:'Empresas y módulos',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
   const p=await second.newPage();await guard(p);await login(p,clienteBrowser,1);await p.goto('/configuracion');await ancho(p,390);
@@ -130,8 +132,12 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   await page.getByRole('button',{name:'Actualizar',exact:true}).click();
   await page.getByRole('button',{name:'Empresas y módulos',exact:true}).click();
   const asignar=page.getByRole('button',{name:'Asignar módulos a '+b!.nombre,exact:true});
-  await decision(page,asignar,'Abrir edición','Editar',true,writes);
+  const beforeOpen=writes.length;await asignar.click();
   const asignacion=page.getByRole('dialog',{name:'Asignar módulos a empresa',exact:true});
+  await expect(asignacion).toBeVisible();expect(writes).toHaveLength(beforeOpen);await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  const vigente=planes.find(p=>p.codigo===secondPlan.planCodigo);expect(vigente).toBeTruthy();
+  await expect(asignacion.getByRole('combobox',{name:'Plan autorizado'})).toContainText(vigente!.nombre);
+  await expect(asignacion.getByRole('button',{name:'Asignar plan',exact:true})).toBeDisabled();
   await asignacion.getByLabel('Plan autorizado',{exact:true}).click();
   await page.getByRole('option',{name:label+' ('+plan.modulos.length+' módulos)',exact:true}).click();
   const enviar=asignacion.getByRole('button',{name:'Asignar plan',exact:true});
@@ -139,6 +145,7 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   expect((await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan sin cambio')).id).toBe(secondPlan.id);
   const ob=response(page,planPath,'PUT');
   await decision(page,enviar,'Confirmar cambios','Guardar cambios',true,writes,'Continuar editando');
+  await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Operación confirmada'})).toBeVisible();await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
   const nuevo=await data<Suscripcion>(await ob,'plan B autorizado');expect(nuevo.planCodigo).toBe(plan.codigo);expect(nuevo.id).not.toBe(secondPlan.id);
   expect((await data<Suscripcion>(await ctx.get('/saas/tenants/1/suscripcion'),'plan original')).id).toBe(firstPlan.id);
   expect((await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan nuevo')).id).toBe(nuevo.id);

@@ -37,17 +37,18 @@ async function post(ctx:APIRequestContext,path:string,body:Record<string,unknown
 }
 
 
-async function start(p:Page,user='e2e_admin'){
+async function start(p:Page, requested?:string){
+ const user=requested??process.env.PHASE7_BROWSER_ADMIN_USERNAME;
+ if(!user || user===process.env.PHASE7_ADMIN_USERNAME || user===process.env.SeedAdmin__Username)throw Error('Identidad empresarial de navegador requerida');
  await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);
  await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
+ const signed=p.waitForResponse(r=>match(new URL(r.url()),'/auth/login')&&r.request().method()==='POST',{timeout:45000});
  await p.locator('button[type="submit"]').click();
- const selector=p.locator('app-tenant-selector');
- await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
- if(await selector.isVisible()){
-  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
-  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
- }
- await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});
+ const login=await data<{empresaEntradaId:number;token:string}>(await signed,'acceso empresarial directo');
+ expect(login.empresaEntradaId).toBe(1);
+ expect(login.token).toBeTruthy();
+ await p.waitForURL(u=>u.pathname!=='/login',{timeout:45000});
+ await expect(p.locator('app-tenant-selector')).toHaveCount(0);
 }
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
 async function ancho(p:Page,width:number){

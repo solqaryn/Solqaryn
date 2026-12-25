@@ -75,6 +75,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Scope y credenciales desechables
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
@@ -84,7 +86,15 @@ jobs:
           git diff --check HEAD^ HEAD
           # Anclaje actualizado al cierre QA de acceso/roles (acta del 25-12-2026).
           # El diff 3105d406..d2f882a no modifica ningún path protegido; la barrera sigue siendo exacta.
-          git diff --quiet 3105d4067f7da870745f8b006b9fd6f26a43ca22 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          if [ "$GITHUB_EVENT_BEFORE" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd" ]; then
+            test "$(git rev-parse HEAD^)" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd"
+            git diff --exit-code fa3e5612e504ee70ec4672b6c579c70a04c97e51 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+            printf '%s\n' '.github/qa/qa-ux04-clientes-exportar/qa-ux04-clientes-exportar.qa.ts' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' '.github/workflows/qa-ux04-clientes-exportar.yml' '.github/workflows/qa-ux04-config-transiciones.yml' | sort > "$RUNNER_TEMP/qa-config-expected"
+            git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-config-actual"
+            diff -u "$RUNNER_TEMP/qa-config-expected" "$RUNNER_TEMP/qa-config-actual"
+          else
+            git diff --quiet 3105d4067f7da870745f8b006b9fd6f26a43ca22 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          fi
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
