@@ -53,9 +53,10 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
  test.setTimeout(360000);
  ensureSeedAdminTenantMembershipForCi('1');ensureSeedAdminTenantMembershipForCi('2');
  const auth=await apiRequest.newContext({baseURL:api});
- const iniciar=async(nombreUsuario:string)=>data<{token:string}>(await auth.post('/auth/login',{data:{nombreUsuario,password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login fixture');
+ const iniciar=async(nombreUsuario:string,accesoDirecto=false)=>data<{token:string;sesionPlataforma?:boolean;empresaEntradaId?:number|null}>(await auth.post('/auth/login',{data:{nombreUsuario,password:process.env.PHASE7_ADMIN_PASSWORD,accesoDirecto},maxRedirects:0}),'login fixture');
  const a=await iniciar(process.env.PHASE7_ADMIN_USERNAME!);
- const global=await iniciar(process.env.SeedAdmin__Username!);
+ const global=await iniciar(process.env.SeedAdmin__Username!,true);
+ expect(global.sesionPlataforma).toBe(true);expect(global.empresaEntradaId??null).toBeNull();
  const plat=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+global.token}});
  const clienteBrowser=process.env.PHASE7_BROWSER_ADMIN_USERNAME!;
  const ctx=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':'1'}});
