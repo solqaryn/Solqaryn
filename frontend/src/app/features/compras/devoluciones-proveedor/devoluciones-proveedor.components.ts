@@ -517,6 +517,21 @@ export class DevolucionProveedorDetailComponent implements OnInit {
   private readonly service = inject(DevolucionProveedorService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly alerts = inject(AppAlertService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && this.contextoInicial !== null && this.contextoInicial === this.tenant.contextoVerificado();
+  }
+  private async autorizarAccion(version: number, titulo: string, mensaje: string, accion: string, vigente: () => boolean): Promise<boolean> {
+    let aceptada = false;
+    try { aceptada = await this.alerts.confirmar({titulo, mensaje, tipo:'advertencia', confirmarTexto:accion, cancelarTexto:'Volver'}) === true; }
+    catch { aceptada = false; }
+    if (!aceptada || !this.contextoVigente() || !this.consulta.vigente(version) || !vigente()) {
+      this.consulta.terminarAccion(version); return false;
+    }
+    return true;
+  }
   private readonly consulta = new DetalleProveedorConsulta<DevolucionProveedor>(
     this.destroyRef, id => this.permisos.puede('Compras', 'Ver') ? this.service.getById(id) : throwError(() => ({ status: 403 })),
     d => this.permisos.puede('Compras', 'Ver') &&
@@ -551,11 +566,12 @@ export class DevolucionProveedorDetailComponent implements OnInit {
   }
   cargar(): void { this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
 
-  confirmar(): void {
+  async confirmar(): Promise<void> {
     const d = this.item();
-    if (!d || !this.esEstado(d.estado,'Borrador') || !this.permisos.puede('Compras','Ver') || !this.permisos.puede('Compras','Confirmar')) return;
+    if (!this.contextoVigente() || !d || !this.esEstado(d.estado,'Borrador') || !this.permisos.puede('Compras','Ver') || !this.permisos.puede('Compras','Confirmar')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
+    if (!await this.autorizarAccion(version,'Confirmar devolución a proveedor','Se registrará la devolución y sus efectos de inventario.','Confirmar',()=>this.item()===d && this.esEstado(d.estado,'Borrador') && this.puedeConfirmar())) return;
     this.service.confirmar(d.id).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => { aplicarTransicionProveedor(this.consulta, version, r, 'Confirmada', this.permisos.puede('Compras', 'Ver')); this.consulta.terminarAccion(version); },
       error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
@@ -563,11 +579,12 @@ export class DevolucionProveedorDetailComponent implements OnInit {
     });
   }
 
-  anular(): void {
+  async anular(): Promise<void> {
     const d = this.item(), motivo = this.motivoAnulacion.trim();
-    if (!d || !motivo || motivo.length > 500 || !this.esEstado(d.estado,'Confirmada') || !this.permisos.puede('Compras','Ver') || !this.permisos.puede('Compras','Anular')) return;
+    if (!this.contextoVigente() || !d || !motivo || motivo.length > 500 || !this.esEstado(d.estado,'Confirmada') || !this.permisos.puede('Compras','Ver') || !this.permisos.puede('Compras','Anular')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
+    if (!await this.autorizarAccion(version,'Anular devolución a proveedor','Se solicitará la anulación con el motivo indicado.','Anular',()=>this.item()===d && this.esEstado(d.estado,'Confirmada') && this.puedeAnular() && this.motivoAnulacion.trim()===motivo)) return;
     this.service.anular(d.id,motivo).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => { if (aplicarTransicionProveedor(this.consulta, version, r, 'Anulada', this.permisos.puede('Compras', 'Ver'))) this.motivoAnulacion = ''; this.consulta.terminarAccion(version); },
       error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },

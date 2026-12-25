@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04E transiciones proveedor
+- UX04D 51696405506 SUCCESS: 41/41 unitarias, Chromium 1/1 real API/MySQL (23,1 s), hash independiente SHA-256, recuperación tras recarga sin duplicados. Finanzas automática 51696405621 SUCCESS.
+- Devolución proveedor: confirmar y anular; nota crédito proveedor: registrar y anular; confirmación institucional anterior a HTTP, lock modal, versión documental, identidad, empresa, permisos, estado y motivo exacto revalidados, rechazo sin escritura. Pruebas dirigidas de rechazo, concurrencia, contexto/permiso, cambio de motivo y recorrido real de dos empresas. Candidato UX04E, no certificado.
+
 ## 2026-12-24 — QA UX04D prueba unitaria sin dependencia Node
 - Run 51695680769 compiló frontend, pero Angular detuvo el spec por node:crypto (TS2591). Solo el spec sustituye el adaptador de huella con identidad distinta por carga; Chromium conserva WebCrypto SHA-256 real. También espera la generación asíncrona en el ensayo de respuesta vacía. Regresión automática Finanzas 51695680991 SUCCESS. No cambia aplicación ni base.
 

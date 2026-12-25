@@ -392,6 +392,21 @@ export class NotaCreditoProveedorDetailComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly alerts = inject(AppAlertService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && this.contextoInicial !== null && this.contextoInicial === this.tenant.contextoVerificado();
+  }
+  private async autorizarAccion(version: number, titulo: string, mensaje: string, accion: string, vigente: () => boolean): Promise<boolean> {
+    let aceptada = false;
+    try { aceptada = await this.alerts.confirmar({titulo, mensaje, tipo:'advertencia', confirmarTexto:accion, cancelarTexto:'Volver'}) === true; }
+    catch { aceptada = false; }
+    if (!aceptada || !this.contextoVigente() || !this.consulta.vigente(version) || !vigente()) {
+      this.consulta.terminarAccion(version); return false;
+    }
+    return true;
+  }
   private readonly consulta = new DetalleProveedorConsulta<NotaCreditoProveedor>(
     this.destroyRef, id => this.permisos.puede('Compras', 'Ver') ? this.service.getById(id) : throwError(() => ({ status: 403 })),
     d => this.permisos.puede('Compras', 'Ver') &&
@@ -424,11 +439,12 @@ export class NotaCreditoProveedorDetailComponent implements OnInit {
 
   cargar(): void { this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
 
-  registrar(id: number): void {
+  async registrar(id: number): Promise<void> {
     const n = this.nota();
-    if (!n || n.id !== id || !this.esBorrador(n) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Confirmar')) return;
+    if (!this.contextoVigente() || !n || n.id !== id || !this.esBorrador(n) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Confirmar')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
+    if (!await this.autorizarAccion(version,'Registrar nota de crédito de proveedor','Se registrará la nota de crédito indicada.','Registrar',()=>this.nota()===n && this.esBorrador(n) && this.puedeRegistrar())) return;
     this.service.registrar(id).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
         if (aplicarTransicionProveedor(this.consulta, version, r, 'Registrada', this.permisos.puede('Compras', 'Ver'))) this.snack.open('Nota registrada.', 'Cerrar', { duration: 3000 });
@@ -439,11 +455,12 @@ export class NotaCreditoProveedorDetailComponent implements OnInit {
     });
   }
 
-  anular(id: number): void {
+  async anular(id: number): Promise<void> {
     const n = this.nota(), motivo = this.motivoAnulacion.value?.trim();
-    if (!n || n.id !== id || !motivo || this.motivoAnulacion.invalid || !this.esRegistrada(n) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Anular')) return;
+    if (!this.contextoVigente() || !n || n.id !== id || !motivo || this.motivoAnulacion.invalid || !this.esRegistrada(n) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Anular')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
+    if (!await this.autorizarAccion(version,'Anular nota de crédito de proveedor','Se solicitará la anulación con el motivo indicado.','Anular',()=>this.nota()===n && this.esRegistrada(n) && this.puedeAnular() && !this.motivoAnulacion.invalid && this.motivoAnulacion.value?.trim()===motivo)) return;
     this.service.anular(id, motivo).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
         if (aplicarTransicionProveedor(this.consulta, version, r, 'Anulada', this.permisos.puede('Compras', 'Ver'))) {
