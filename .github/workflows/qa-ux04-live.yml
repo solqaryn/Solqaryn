@@ -14,7 +14,7 @@ jobs:
   deployed:
     name: Chromium sobre QA desplegado exacto
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: QA
     timeout-minutes: 15
     steps:
@@ -30,6 +30,11 @@ jobs:
           base=100555c5bc5599b658f0ea4eaf6be5e06ee02228
           git merge-base --is-ancestor "$base" "$GITHUB_SHA"
           test "$(git diff --name-only "$base" "$GITHUB_SHA" | sort)" = "$(printf '%s\n' '.github/qa/qa-ux04-live/qa-ux04-live.mjs' '.github/workflows/qa-ux04-live.yml' 'CHANGELOG_AI.md' | sort)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Preparar Chromium de pruebas
         working-directory: frontend
         run: |

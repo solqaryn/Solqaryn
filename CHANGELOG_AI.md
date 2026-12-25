@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04 toolchain exacto del ensayo LIVE
+- La corrida 51720055881 detuvo la instalación antes de abrir Chromium por Node/npm del runner no coincidentes. Fijar el runner y Node 24.21.0 de la validación dirigida aprobada, conservar íntegros los controles del ensayo. Sin cambios de aplicación.
+
 ## 2026-12-24 — QA UX04 comprobación desplegada dirigida
 - Después del cierre coordinado 51713099128 (3.022 backend, 172 frontend, cuatro grupos de 153 recorridos), ambos servicios QA sirven el SHA 100555c5. Se incorpora únicamente un ensayo Chromium real de exportación y permisos con dos empresas sintéticas, sin datos reales, sin reejecutar la batería verde ni modificar la aplicación. La credencial temporal se limita al entorno QA y se retira al finalizar. QA exclusivamente, no producción.
 
