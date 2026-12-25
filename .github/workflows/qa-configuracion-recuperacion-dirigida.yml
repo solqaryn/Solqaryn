@@ -16,14 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 4
           persist-credentials: false
       - name: Verificar candidato exacto y aplicar solamente los tres archivos de prueba
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 22721ee2cae4f57bdafafd6e5db7981d381f8416
+          test "$(git rev-parse HEAD^)" = 29f1727506827231767a008a5a858c88fb88a9a7
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
@@ -33,8 +33,8 @@ jobs:
           parent='fa3e5612e504ee70ec4672b6c579c70a04c97e51'
           files=['N61FEmpresaSecurityAuditTests.cs','N61GTenantEmpresaRegressionTests.cs','Priority3AuthorizationSurfaceTests.cs']
           overlay=Path('.github/qa/qa-configuracion-recuperacion')
-          expected={'.github/workflows/qa-configuracion-recuperacion-dirigida.yml',str(overlay/'Priority3AuthorizationSurfaceTests.cs.txt')}
-          previous='22721ee2cae4f57bdafafd6e5db7981d381f8416'
+          expected={'.github/workflows/qa-configuracion-recuperacion-dirigida.yml'}
+          previous='29f1727506827231767a008a5a858c88fb88a9a7'
           actual=set(subprocess.check_output(['git','diff','--name-only',previous,'HEAD'],text=True).splitlines())
           assert set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD','--','backend','frontend','scripts','render.yaml'],text=True).splitlines())==set()
           assert actual==expected, actual
