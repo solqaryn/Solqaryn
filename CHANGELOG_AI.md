@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04I conciliación del esquema Hostinger
+- 51710776555 SUCCESS 71/71 unitarias y Chromium real 1/1; SQL exacto 51710933465 SHA verificada. Respaldo cifrado, restauración, reproducción de ERROR 1406, dos filas sintéticas preservadas, nuevo estado persistido, aplicación sólo QA y conteos completos conciliados; 132 migraciones, no quedan datos sintéticos. Auditor fijo conserva controles anteriores, exige nueva columna y 8 marcas con TLS; se retira el activador histórico QA V4 del servicio anterior que abortó antes de conexión (51710776551), evidencia fijada en Git y controles de propiedad/Hostinger conservados. Pendiente cierre total UX-04.
+
 ## 2026-12-24 — QA UX04I longitud del estado de intento WhatsApp
 - Run 51709935433: compilación y 71/71 unitarias PASS; Chromium acreditó contabilización y enlace temporal real, detuvo auditoría WhatsApp HTTP no exitoso. Contrato de estado WHATSAPP_CLIENT_OPEN_REQUESTED excede varchar(20) en configuración y snapshot; ampliar a varchar(50) preservando historial, sin reenviar ni modificar estados. Down no permite truncar. UI indica intento de apertura y enlace alternativo condicional, no bloqueo ni entrega inferidos. Prueba verifica longitud física, una fila en aceptación y cero al rechazar, destino enmascarado, no tráfico externo. Sólo QA; migración aún no aplicada a QA activa.
 
