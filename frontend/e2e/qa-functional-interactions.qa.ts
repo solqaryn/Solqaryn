@@ -780,8 +780,12 @@ test('QA-UI-01 punto 2: clientes poblados, paginación, orden y CSV completo', a
     const descending = [...names].reverse();
     await expectTableNames(table, 1, descending.slice(0, 10));
     // Exportar desde la primera página debe incluir las doce filas filtradas.
-    const downloaded = page.waitForEvent('download');
-    await main.getByRole('button', { name: 'Exportar CSV', exact: true }).click();
+    const exportar = main.getByRole('button', { name: 'Exportar CSV', exact: true });
+    await exportar.click();
+    const confirmacionCSV=page.locator('app-alert-dialog');
+    await expect(confirmacionCSV.getByRole('heading',{name:'Confirmar exportación de clientes',exact:true})).toBeVisible();
+    const downloaded=page.waitForEvent('download');
+    await confirmacionCSV.getByRole('button',{name:'Exportar CSV',exact:true}).click();
     const download = await downloaded;
     expect(download.suggestedFilename()).toMatch(/^clientes-segmentacion-\d{4}-\d{2}-\d{2}\.csv$/);
     expect(await download.failure()).toBeNull();
@@ -793,7 +797,10 @@ test('QA-UI-01 punto 2: clientes poblados, paginación, orden y CSV completo', a
     const lines = csv.split('\r\n');
     expect(lines[0]).toBe('"Nombre","Telefono","Identidad/RTN","Correo","Direccion","Clasificacion","Estado","Ventas","Total vendido"');
     expect(lines.slice(1)).toHaveLength(12);
-    const csvCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const csvCell = (value: string) => {
+      const seguro = /^[\t\r\n]|^[\s\u0000-\u001f\u007f]*[=+\-@]/u.test(value) ? "'" + value : value;
+      return '"' + seguro.replace(/"/g, '""') + '"';
+    };
     const expected = [...persisted].reverse().map(c => [
       c.nombre, c.telefono ?? '', c.identidadORTN ?? '', c.correo ?? '', c.direccion ?? '',
       c.tipoClienteNombre, c.activo ? 'Activo' : 'Inactivo', String(c.totalVentas), c.totalVendido.toFixed(2)
@@ -2409,17 +2416,17 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
       await expect(host.getByRole('heading',{name:prefix+String(after[field]),exact:true})).toBeVisible();
       await expect(host).toHaveAttribute('data-qa-detail-instance','retained');
     }
-    async function uiTransition(path:string,suffix:string,button:string,modalTitle?:string,modalButton?:string,motivo?:string){
+    async function uiTransition(path:string,suffix:string,button:string,modalTitle?:string,modalButton?:string,motivo?:string,motivoEnPagina=false){
       const endpoint=path+suffix;
       const host=page.locator('main');
       const trigger=host.getByRole('button',{name:button,exact:true});
-      const modal=page.locator('.solqaryn-modal--s');
-      if(motivo&&!modalTitle)await host.getByRole('textbox',{name:'Motivo de anulación',exact:true}).fill(motivo);
+      const modal=page.locator('app-alert-dialog');
+      if(motivo&&(!modalTitle||motivoEnPagina))await host.getByRole('textbox',{name:'Motivo de anulación',exact:true}).fill(motivo);
       const response=responseFor(page,endpoint,{},'POST');
       await trigger.click();
       if(modalTitle){
         await expect(modal.getByRole('heading',{name:modalTitle,exact:true})).toBeVisible();
-        if(motivo)await modal.getByRole('textbox',{name:'Motivo',exact:true}).fill(motivo);
+        if(motivo&&!motivoEnPagina)await modal.getByRole('textbox',{name:'Motivo',exact:true}).fill(motivo);
         await modal.getByRole('button',{name:modalButton||button,exact:true}).click();
       }
       const saved=await data<ClosureRecord>(await response);
@@ -2474,7 +2481,7 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     await data<ProviderReturn>(await a.put(returnPath, { data: updateReturn }));
     await closingDenied(reader, b, returnPath + '/confirmar');
     await openDetail(returnPath,'/devoluciones-proveedor/1','numeroDevolucion','','app-devolucion-proveedor-detail');
-    await uiTransition(returnPath,'/confirmar','Confirmar');
+    await uiTransition(returnPath,'/confirmar','Confirmar','Confirmar devolución a proveedor','Confirmar');
     const confirmedReturn = await closingRead<ProviderReturn>(a, returnPath);
     expect([2, 'Confirmada']).toContain(confirmedReturn.estado);
     expect(confirmedReturn.facturaProveedorId).toBe(invoice.id);
@@ -2494,7 +2501,7 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     await data<Note>(await a.put(notePath, { data: noteUpdate }));
     await closingDenied(reader, b, notePath + '/registrar');
     await openDetail(notePath,'/notas-credito-proveedor/1','numeroNotaCredito','Nota de crédito ','app-nota-credito-proveedor-detail');
-    await uiTransition(notePath,'/registrar','Registrar');
+    await uiTransition(notePath,'/registrar','Registrar','Registrar nota de crédito de proveedor','Registrar');
     const registeredNote = await closingRead<Note>(a, notePath);
     expect([2, 'Registrada']).toContain(registeredNote.estado);
     expect(registeredNote.facturaProveedorId).toBe(invoice.id);
@@ -2509,7 +2516,7 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
       const read=responseFor(page,path);
       await page.goto(path);
       await data<ClosureRecord>(await read);
-      await uiTransition(path,'/anular','Anular',path===invoicePath?'Anular factura de proveedor':undefined,path===invoicePath?'Anular factura':undefined,body.motivo);
+      await uiTransition(path,'/anular','Anular',path===invoicePath?'Anular factura de proveedor':path===returnPath?'Anular devolución a proveedor':'Anular nota de crédito de proveedor',path===invoicePath?'Anular factura':'Anular',body.motivo,path!==invoicePath);
       const actual = await closingRead<ClosureRecord>(a, path);
       expect([3, 'Anulada']).toContain(actual.estado);
       expect(actual.motivoAnulacion).toBe(body.motivo);

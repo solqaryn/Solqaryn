@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04 regresión histórica con confirmaciones activas
+- Barridos de 51706667668: 152/153 en grupos terminados, único fallo común al esperar POST de devolución proveedor sin aceptar nuevo diálogo (línea 2477). Adaptar transiciones de devolución/nota y anulación a confirmaciones reales, mantener motivo presentado y todos los comprobantes, estados y restricciones. Actualizar escenario de CSV existente para aceptar confirmación y comprobar neutralización exacta, conservar las doce filas, orden y campos. Sólo pruebas; no reducir aserciones ni seguridad; el barrido final se ejecuta con el candidato vigente, sin repetir manualmente los anteriores.
+
 ## 2026-12-24 — QA UX04J fixture de clasificación empresarial
 - Run 51712163491: seed exacto idempotente PASS, compilación y 8/8 unitarias. Browser no inició descarga: alta cliente B rechazada por ausencia de clasificación activa. Crear clasificación real propia de B en base descartable, verificar que A no accede, usar ID exacto. Sin cambios de aplicación, backend, SQL o permisos.
 
