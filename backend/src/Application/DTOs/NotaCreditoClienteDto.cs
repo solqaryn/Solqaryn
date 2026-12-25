@@ -32,7 +32,7 @@ public sealed class NotaCreditoClienteDto
 }
 
 public sealed record AplicacionNotaCreditoClienteDto(int Id, int FacturaId, decimal Importe,
-    DateTime AplicadaUtc, DateTime? RevertidaUtc, string? MotivoReversion);
+    DateTime AplicadaUtc, DateTime? RevertidaUtc, string? MotivoReversion, string? ClaveOperacion = null);
 
 public sealed class EmitirNotaCreditoClienteDto
 {

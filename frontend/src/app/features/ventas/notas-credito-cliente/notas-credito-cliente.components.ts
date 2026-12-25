@@ -1,6 +1,7 @@
 import { AperturaRutaInstitucionalDirective } from '../../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { descartarRutaInstitucional } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { NotaCreditoSolicitud } from './nota-credito-solicitud';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, ChangeDetectionStrategy, inject, signal } from '@angular/core';
@@ -72,6 +73,7 @@ export class NotasCreditoClienteHomeComponent {
   standalone: true,
   imports: [DatePipe, DecimalPipe, FormsModule, RouterLink],
   template: `
+    @if(!contextoVigente()){<p role="alert">La empresa cambió. Vuelve a abrir el documento.</p>}@else{
     <section class="page">
       <div class="hero">
         <div><h1>Detalle de nota de crédito</h1><p class="muted">Información registrada en la nota.</p></div>
@@ -79,6 +81,7 @@ export class NotasCreditoClienteHomeComponent {
       </div>
       @if (cargando) { <div class="card" role="status">Cargando nota…</div> }
       @if (error) { <div class="alert" role="alert">{{ error }} @if (reintentable) { <button class="btn secondary" type="button" (click)="reintentar()">Reintentar consulta</button> }</div> }
+      @if (solicitudPendiente) { <p class="alert" role="status">Hay una aplicación pendiente de conciliación. Vuelve a utilizar la misma factura e importe; no registres una segunda aplicación.</p> }
       @if (nota; as n) {
         <article class="card facts" aria-label="Detalle de la nota de crédito">
           <div class="fact"><strong>ID</strong>{{ n.id }}</div>
@@ -115,7 +118,7 @@ export class NotasCreditoClienteHomeComponent {
                 <input id="retorno-nota" type="number" min="1" step="1" [(ngModel)]="devolucionId" [disabled]="ocupada">
               </div>
               <div class="actions">
-                <button type="button" class="btn primary" (click)="emitir()" [disabled]="ocupada || (devolucionId != null && !esId(devolucionId))" data-testid="emitir-nota">Emitir nota interna</button>
+                <button type="button" class="btn primary" (click)="emitir()" [disabled]="ocupada || solicitudPendiente || (devolucionId != null && !esId(devolucionId))" data-testid="emitir-nota">Emitir nota interna</button>
               </div>
             }
             @if (n.estado === 'Emitida' && permisos.puede('Facturacion','Aplicar') && (n.saldoAFavor ?? 0) > 0) {
@@ -144,7 +147,7 @@ export class NotasCreditoClienteHomeComponent {
                         <label [for]="'motivo-reversion-' + a.id">Motivo para revertir aplicación {{ a.id }}</label>
                         <input [id]="'motivo-reversion-' + a.id" maxlength="500" [(ngModel)]="motivosReversion[a.id]" [disabled]="ocupada">
                       </div>
-                      <button type="button" class="btn secondary" [disabled]="ocupada || !motivosReversion[a.id]?.trim()" (click)="revertir(a.id)">Revertir aplicación</button>
+                      <button type="button" class="btn secondary" [disabled]="ocupada || solicitudPendiente || !motivosReversion[a.id]?.trim()" (click)="revertir(a.id)">Revertir aplicación</button>
                     }
                   </li>
                 }
@@ -155,12 +158,12 @@ export class NotasCreditoClienteHomeComponent {
                 <label for="motivo-anula-nota">Motivo de anulación</label>
                 <input id="motivo-anula-nota" maxlength="500" [(ngModel)]="motivoAnulacion" [disabled]="ocupada">
               </div>
-              <button type="button" class="btn secondary" [disabled]="ocupada || !motivoAnulacion.trim()" (click)="anular()" data-testid="anular-nota">Anular nota</button>
+              <button type="button" class="btn secondary" [disabled]="ocupada || solicitudPendiente || !motivoAnulacion.trim()" (click)="anular()" data-testid="anular-nota">Anular nota</button>
             }
           </section>
         }
       }
-    </section>
+    </section>}
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [PANEL_STYLES]
@@ -171,6 +174,25 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
   error = '';
   reintentable = false;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly alerts = inject(AppAlertService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private epoch = 0;
+  solicitudPendiente = false;
+  contextoVigente():boolean {
+    return !this.destroyRef.destroyed && this.contextoInicial !== null && this.contextoInicial === this.tenant.contextoVerificado();
+  }
+  private async autorizar(nota:NotaCreditoCliente,titulo:string,mensaje:string,accion:string,vigente:()=>boolean):Promise<boolean>{
+    if(this.ocupada||!this.contextoVigente()||this.nota!==nota||!vigente())return false;
+    const version=this.epoch;
+    this.guardandoOperacion=true;
+    let aceptada=false;
+    try{aceptada=await this.alerts.confirmar({titulo,mensaje,tipo:'advertencia',confirmarTexto:accion,cancelarTexto:'Volver'})===true;}
+    catch{aceptada=false;}
+    if(this.epoch!==version||this.destroyRef.destroyed)return false;
+    this.guardandoOperacion=false;
+    return aceptada&&this.contextoVigente()&&this.nota===nota&&vigente();
+  }
   private readonly recargar = new Subject<void>();
   readonly permisos = inject(PermisosRuntimeService);
   readonly esId = idValido;
@@ -192,6 +214,8 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
   ngOnInit(): void {
     this.route.paramMap.pipe(
       switchMap(params => {
+        this.epoch++;
+        this.solicitudPendiente = false;
         this.guardandoOperacion = false;
         this.errorOperacion = '';
         this.resultado = '';
@@ -201,7 +225,7 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
         this.motivoAnulacion = '';
         const valor = params.get('id') ?? '';
         const id = /^[0-9]+$/.test(valor) ? Number(valor) : NaN;
-        if (!idValido(id)) return of({ cargando: false, error: 'Identificador de nota inválido.', reintento: false });
+        if (!this.contextoVigente() || !idValido(id)) return of({ cargando: false, error: 'Identificador de nota inválido.', reintento: false });
         return this.recargar.pipe(startWith(undefined), switchMap(() => this.service.getById(id).pipe(
           map(r => r?.success === true && r.data?.id === id && idValido(r.data.facturaId) && idValido(r.data.ventaId)
             ? { cargando: false, nota: r.data, error: '', reintento: false }
@@ -217,62 +241,103 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
       }),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(estado => {
-      this.nota = 'nota' in estado ? estado.nota as NotaCreditoCliente : undefined;
+      this.nota = this.contextoVigente() && 'nota' in estado ? estado.nota as NotaCreditoCliente : undefined;
       if (this.nota && !this.facturaDestino) this.facturaDestino = this.nota.facturaId;
+      if(this.nota)this.conciliarSolicitud(this.nota);
       this.cargando = estado.cargando;
       this.error = estado.error;
       this.reintentable = estado.reintento;
     });
   }
+  private conciliarSolicitud(nota:NotaCreditoCliente):void{
+    if(!this.contextoInicial||!this.contextoVigente())return;
+    try{
+      const pendiente=NotaCreditoSolicitud.leer(this.contextoInicial,nota.id);
+      this.solicitudPendiente=!!pendiente;
+      if(pendiente&&nota.aplicaciones?.some(a=>a.claveOperacion===pendiente.clave)){
+        // Identidad exacta emitida por el servidor para el mismo actor y empresa.
+        NotaCreditoSolicitud.cerrar(this.contextoInicial,nota.id,pendiente.clave);
+        this.solicitudPendiente=false;
+      }
+    }catch{this.solicitudPendiente=true;this.errorOperacion='No es posible verificar la solicitud pendiente. No reenvíes otra operación.';}
+  }
   reintentar(): void { if (this.reintentable) this.recargar.next(); }
-  emitir(): void {
-    const id = this.nota?.id; const devolucion = this.devolucionId ?? null;
-    if (!idValido(id) || this.nota?.estado !== 'Borrador' || !this.permisos.puede('Ventas','Confirmar') ||
-       (devolucion !== null && !idValido(devolucion))) return;
-    this.operar(id, () => this.service.emitir(id, devolucion), 'Nota emitida.');
+  async emitir():Promise<void>{
+    const nota=this.nota,id=nota?.id,devolucion=this.devolucionId??null;
+    const permitido=()=>this.permisos.puede('Ventas','Confirmar');
+    if(this.solicitudPendiente||!nota||!idValido(id)||nota.estado!=='Borrador'||!permitido()||(devolucion!==null&&!idValido(devolucion)))return;
+    if(!await this.autorizar(nota,'Emitir nota de crédito de cliente','Se emitirá esta nota de crédito.','Emitir',()=>permitido()&&this.nota?.estado==='Borrador'&&(this.devolucionId??null)===devolucion))return;
+    this.operar(id,()=>this.service.emitir(id,devolucion),'Nota emitida.',permitido);
   }
-  aplicar(): void {
-    const id = this.nota?.id, factura = this.facturaDestino, importe = this.importeDestino;
-    if (!idValido(id) || !idValido(factura) || !montoValido(importe) || !this.aplicacionValida ||
-        this.nota?.estado !== 'Emitida' || !this.permisos.puede('Facturacion','Aplicar') || this.ocupada) return;
-    const clave = crypto.randomUUID();
-    this.operar(id, () => this.service.aplicar(id, factura, importe, clave), 'Crédito aplicado a la factura.');
+  async aplicar():Promise<void>{
+    const nota=this.nota,id=nota?.id,factura=this.facturaDestino,importe=this.importeDestino;
+    const permitido=()=>this.permisos.puede('Facturacion','Aplicar');
+    if(!nota||!idValido(id)||!idValido(factura)||!montoValido(importe)||!this.aplicacionValida||nota.estado!=='Emitida'||!permitido()||this.ocupada)return;
+    if(!await this.autorizar(nota,'Aplicar nota de crédito','Se aplicará el importe indicado a la factura seleccionada.','Aplicar',()=>permitido()&&this.nota?.estado==='Emitida'&&this.facturaDestino===factura&&this.importeDestino===importe&&this.aplicacionValida))return;
+    if(!this.contextoInicial)return;
+    this.guardandoOperacion=true;
+    let clave:string;
+    const version=this.epoch;
+    try{
+      const anterior=NotaCreditoSolicitud.leer(this.contextoInicial,id);
+      const huella=await NotaCreditoSolicitud.huella(factura,importe);
+      if(!this.contextoVigente()||this.epoch!==version||this.nota!==nota||!permitido()||this.facturaDestino!==factura||this.importeDestino!==importe||!this.aplicacionValida){if(this.epoch===version)this.guardandoOperacion=false;return;}
+      if(anterior&&anterior.huella!==huella){this.errorOperacion='Existe una solicitud pendiente: usa exactamente la misma factura e importe.';this.guardandoOperacion=false;return;}
+      clave=anterior?.clave??crypto.randomUUID();
+      NotaCreditoSolicitud.guardar(this.contextoInicial,id,{clave,huella},anterior);
+      this.solicitudPendiente=true;
+    }catch{if(this.epoch===version){this.guardandoOperacion=false;this.errorOperacion='No fue posible conservar la identidad de la aplicación. No se envió.';}return;}
+    this.guardandoOperacion=false;
+    this.operar(id,()=>this.service.aplicar(id,factura,importe,clave),'Crédito aplicado a la factura.',permitido,clave);
+
   }
-  revertir(aplicacionId: number): void {
-    const id = this.nota?.id, motivo = this.motivosReversion[aplicacionId]?.trim() ?? '';
-    if (!idValido(id) || !idValido(aplicacionId) || !motivo || motivo.length > 500 ||
-        !this.permisos.puede('Facturacion','Anular') || this.nota?.estado !== 'Emitida') return;
-    this.operar(id, () => this.service.revertir(id, aplicacionId, motivo), 'Aplicación revertida.');
+  async revertir(aplicacionId:number):Promise<void>{
+    const nota=this.nota,id=nota?.id,motivo=this.motivosReversion[aplicacionId]?.trim()??'';
+    const permitido=()=>this.permisos.puede('Facturacion','Anular');
+    if(this.solicitudPendiente||!nota||!idValido(id)||!idValido(aplicacionId)||!motivo||motivo.length>500||!permitido()||nota.estado!=='Emitida')return;
+    if(!await this.autorizar(nota,'Revertir aplicación de crédito','Se revertirá la aplicación seleccionada con el motivo indicado.','Revertir',()=>permitido()&&this.nota?.estado==='Emitida'&&this.motivosReversion[aplicacionId]?.trim()===motivo))return;
+    this.operar(id,()=>this.service.revertir(id,aplicacionId,motivo),'Aplicación revertida.',permitido);
   }
-  anular(): void {
-    const id = this.nota?.id, motivo = this.motivoAnulacion.trim();
-    if (!idValido(id) || !motivo || motivo.length > 500 || this.nota?.estado !== 'Emitida' ||
-        (this.nota?.importeAplicado ?? 0) !== 0 || !this.permisos.puede('Ventas','Anular')) return;
-    this.operar(id, () => this.service.anular(id, motivo), 'Nota anulada.');
+  async anular():Promise<void>{
+    const nota=this.nota,id=nota?.id,motivo=this.motivoAnulacion.trim();
+    const permitido=()=>this.permisos.puede('Ventas','Anular');
+    if(this.solicitudPendiente||!nota||!idValido(id)||!motivo||motivo.length>500||nota.estado!=='Emitida'||(nota.importeAplicado??0)!==0||!permitido())return;
+    if(!await this.autorizar(nota,'Anular nota de crédito de cliente','Se solicitará la anulación con el motivo indicado.','Anular',()=>permitido()&&this.nota?.estado==='Emitida'&&(this.nota?.importeAplicado??0)===0&&this.motivoAnulacion.trim()===motivo))return;
+    this.operar(id,()=>this.service.anular(id,motivo),'Nota anulada.',permitido);
   }
-  reintentarOperacion(): void {
-    if (this.guardandoOperacion || !this.repetirOperacion) return;
-    const repeticion = this.repetirOperacion;
-    this.repetirOperacion = undefined;
-    repeticion();
+  async reintentarOperacion():Promise<void>{
+    if(this.guardandoOperacion||!this.repetirOperacion||!this.contextoVigente())return;
+    const repeticion=this.repetirOperacion,nota=this.nota,version=this.epoch;
+    if(!nota)return;
+    this.guardandoOperacion=true;
+    let aceptada=false;
+    try{aceptada=await this.alerts.confirmar({titulo:'Reintentar operación de crédito',mensaje:'Se reenviará exactamente la misma solicitud anterior, no los datos editados.',tipo:'advertencia',confirmarTexto:'Reintentar',cancelarTexto:'Volver'})===true;}
+    catch{aceptada=false;}
+    if(this.destroyRef.destroyed||this.epoch!==version)return;
+    this.guardandoOperacion=false;
+    if(!aceptada||!this.contextoVigente()||this.nota!==nota||this.repetirOperacion!==repeticion)return;
+    this.repetirOperacion=undefined;repeticion();
   }
-  private operar(id: number, run: () => Observable<ApiResponse<NotaCreditoCliente>>, mensaje: string): void {
+  private operar(id:number,run:()=>Observable<ApiResponse<NotaCreditoCliente>>,mensaje:string,permiso:()=>boolean,clave?:string):void {
+    if(!this.contextoVigente()||!permiso()||this.nota?.id!==id)return;
+    const version=this.epoch;
     if (this.ocupada) return;
     this.guardandoOperacion = true;
     this.resultado = ''; this.errorOperacion = '';
-    const mismaNota = () => this.nota?.id === id;
+    const mismaNota = () => this.contextoVigente() && this.epoch===version && this.nota?.id === id;
     const incertidumbre = () => {
       if (!mismaNota()) return;
       this.guardandoOperacion = false;
       this.errorOperacion = 'No se pudo confirmar el resultado. Podés reintentar exactamente la misma operación.';
-      this.repetirOperacion = () => this.operar(id, run, mensaje);
+      this.repetirOperacion = () => {if(permiso()&&mismaNota())this.operar(id,run,mensaje,permiso,clave);else{this.errorOperacion='El permiso o contexto dejó de estar vigente.';}};
     };
     let recibida = false;
     run().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: respuesta => {
         recibida = true;
         if (!mismaNota()) return;
-        if (!respuesta?.success || respuesta.data?.id !== id) { incertidumbre(); return; }
+        if (!respuesta?.success || respuesta.data?.id !== id || (clave&&!respuesta.data.aplicaciones?.some(a=>a.claveOperacion===clave))) { incertidumbre(); return; }
+        if(clave){this.conciliarSolicitud(respuesta.data);if(this.solicitudPendiente){incertidumbre();return;}}
         this.guardandoOperacion = false;
         this.repetirOperacion = undefined;
         this.nota = respuesta.data;
@@ -283,6 +348,8 @@ export class NotaCreditoClienteDetailComponent implements OnInit {
         if (!mismaNota()) return;
         if (e instanceof HttpErrorResponse && [400, 401, 403, 404, 409, 422].includes(e.status)) {
           this.guardandoOperacion = false;
+          // Un rechazo definitivo no acredita inexistencia de una solicitud anterior.
+          // La lectura/reintento con la misma clave sigue siendo exigible.
           this.errorOperacion = e.status === 403 ? 'No tenés permiso para esta operación.' :
             'No se pudo realizar la operación. Revisá el estado, la factura y los montos.';
         } else incertidumbre();

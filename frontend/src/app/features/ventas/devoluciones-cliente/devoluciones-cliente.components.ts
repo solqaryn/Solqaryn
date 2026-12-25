@@ -296,7 +296,7 @@ interface DestinoDevolucionEdicion {
           (click)="agregarDestino(l)">Separar unidades en otro destino</button>}
       </fieldset>
     }
-    <div class="actions"><button mat-button type="button" [disabled]="acting()" (click)="limpiarOpciones()">Volver</button>
+    <div class="actions"><button mat-button type="button" [disabled]="acting()" (click)="cancelarOpciones()">Volver</button>
       <button mat-flat-button type="button" data-testid="confirmar-devolucion-fisica" [disabled]="acting()||!payloadFisico()"
         (click)="confirmarFisica()">Confirmar destino y devolución</button></div>
   </section>}
@@ -310,6 +310,21 @@ export class DevolucionClienteDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly alerts = inject(AppAlertService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && this.contextoInicial !== null && this.contextoInicial === this.tenant.contextoVerificado();
+  }
+  private async autorizarAccion(version:number,titulo:string,mensaje:string,accion:string,vigente:()=>boolean):Promise<boolean>{
+    let aceptada=false;
+    try{aceptada=await this.alerts.confirmar({titulo,mensaje,tipo:'advertencia',confirmarTexto:accion,cancelarTexto:'Volver'})===true;}
+    catch{aceptada=false;}
+    if(!aceptada||!this.contextoVigente()||!this.consulta.vigente(version)||!vigente()){
+      this.consulta.terminarAccion(version);return false;
+    }
+    return true;
+  }
   private readonly consulta = new DetalleDocumentalConsulta<DevolucionCliente>(
     this.destroyRef, id => this.service.getById(id),
     d => Number.isSafeInteger(d.ventaId) && Number.isFinite(d.montoReferencia) && typeof d.fechaCreacion === 'string' &&
@@ -337,8 +352,8 @@ export class DevolucionClienteDetailComponent implements OnInit {
     });
   }
   cargar(): void { this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
-  puedeConfirmar(): boolean { return this.permisos.puede('Ventas','Confirmar'); }
-  puedeAnular(): boolean { return this.permisos.puede('Ventas','Anular'); }
+  puedeConfirmar(): boolean { return this.contextoVigente() && this.permisos.puede('Ventas','Ver') && this.permisos.puede('Ventas','Confirmar'); }
+  puedeAnular(): boolean { return this.contextoVigente() && this.permisos.puede('Ventas','Ver') && this.permisos.puede('Ventas','Anular'); }
 
   confirmar(): void {
     const d = this.item();
@@ -351,8 +366,9 @@ export class DevolucionClienteDetailComponent implements OnInit {
       next: r => {
         recibida = true;
         if (!this.consulta.vigente(version)) return;
+        if(!this.puedeConfirmar()||this.item()!==d||!this.esBorrador(d.estado)){this.consulta.terminarAccion(version);return;}
         if (r.success && r.data?.habilitada === false) {
-          this.enviarConfirmacion(d.id, version);
+          void this.confirmarEnvio(d,version);
           return;
         }
         const opciones = r.data;
@@ -380,11 +396,18 @@ export class DevolucionClienteDetailComponent implements OnInit {
       }
     });
   }
-  confirmarFisica(): void {
+  async confirmarFisica(): Promise<void> {
     const d = this.item(), payload = this.payloadFisico();
     if (!d || !payload || !this.puedeConfirmar() || !this.esBorrador(d.estado)) return;
     const version = this.consulta.iniciarAccion();
-    if (version !== null) this.enviarConfirmacion(d.id, version, payload);
+    if (version !== null) await this.confirmarEnvio(d,version,payload);
+  }
+  async cancelarOpciones():Promise<void>{
+    const opciones=this.opciones(),payload=JSON.stringify(this.destinos),d=this.item();
+    if(!opciones||!d||!this.puedeConfirmar())return;
+    const version=this.consulta.iniciarAccion();if(version===null)return;
+    if(!await this.autorizarAccion(version,'Descartar destinos de devolución','Se descartarán las selecciones de destino sin registrar la devolución.','Descartar',()=>this.item()===d&&this.opciones()===opciones&&JSON.stringify(this.destinos)===payload&&this.puedeConfirmar()))return;
+    this.limpiarOpciones();this.consulta.terminarAccion(version);
   }
   limpiarOpciones(): void { this.opciones.set(null); this.opcionesError.set(''); this.destinos = []; }
   filasDetalle(id: number): DestinoDevolucionEdicion[] { return this.destinos.filter(x => x.detalleId===id); }
@@ -427,6 +450,11 @@ export class DevolucionClienteDetailComponent implements OnInit {
     }
     return lineas.length ? {lineas} : null;
   }
+  private async confirmarEnvio(d:DevolucionCliente,version:number,payload?:ConfirmarDevolucionFisica):Promise<void>{
+    const huella=JSON.stringify(payload??null),opciones=this.opciones();
+    if(!await this.autorizarAccion(version,'Confirmar devolución de cliente',payload?'Se registrará la devolución con los destinos físicos indicados.':'Se registrará la devolución documental indicada.','Confirmar',()=>this.item()===d&&this.puedeConfirmar()&&this.esBorrador(d.estado)&&this.opciones()===opciones&&(!payload||JSON.stringify(this.payloadFisico())===huella)))return;
+    this.enviarConfirmacion(d.id,version,payload);
+  }
   private enviarConfirmacion(id: number, version: number, payload?: ConfirmarDevolucionFisica): void {
     this.service.confirmar(id,payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => { if (this.consulta.aplicarAccion(version,r)) this.limpiarOpciones(); this.consulta.terminarAccion(version); },
@@ -439,11 +467,12 @@ export class DevolucionClienteDetailComponent implements OnInit {
       }
     });
   }
-  anular(): void {
+  async anular(): Promise<void> {
     const d = this.item(), motivo = this.motivo.trim();
-    if (!d || !this.puedeAnular() || !this.esConfirmada(d.estado) || !motivo) return;
+    if (!d || !this.puedeAnular() || !this.esConfirmada(d.estado) || !motivo || motivo.length>500) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
+    if(!await this.autorizarAccion(version,'Anular devolución de cliente','Se solicitará la anulación con el motivo indicado.','Anular',()=>this.item()===d&&this.puedeAnular()&&this.esConfirmada(d.estado)&&this.motivo.trim()===motivo))return;
     this.service.anular(d.id,motivo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => { if (this.consulta.aplicarAccion(version,r)) this.motivo = ''; this.consulta.terminarAccion(version); },
       error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },

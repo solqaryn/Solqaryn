@@ -1,3 +1,5 @@
+import { AppAlertService } from '../../../shared/alerts/app-alert.service';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -12,11 +14,15 @@ describe('Devolución física de cliente', () => {
       detalles:[{id:7,ventaDetalleId:1,cantidad:2,montoReferencia:200,resolucion:'Cambio'}]};
     const lineas=[{detalleId:7,cantidad:2,almacenOrigen:'Bodega',ubicacionOrigen:'A-1',requiereTraza:true,
       partidas:[{partidaId:93,lote:'LOTE-ORIGEN',serie:null,cantidadRestante:2}]}];
+    let contexto={empresaId:1,usuarioId:2,rolId:3};
+    const confirmar=vi.fn().mockResolvedValue(true);
+    const cambiarEmpresa=()=>{contexto={...contexto,empresaId:2};};
     const envios: (ConfirmarDevolucionFisica | undefined)[]=[];
     TestBed.configureTestingModule({providers:[
       {provide:ActivatedRoute,useValue:{paramMap:of(convertToParamMap({id:34})),
         snapshot:{paramMap:convertToParamMap({id:34})}}},
       {provide:PermisosRuntimeService,useValue:{puede:()=>true}},
+      {provide:AppAlertService,useValue:{confirmar}},{provide:TenantContextService,useValue:{contextoVerificado:()=>contexto}},
       {provide:DevolucionClienteService,useValue:{
         getById:()=>of({success:true,data:d}),
         opcionesFisicas:()=>modo==='sin-opciones' ? throwError(()=>new Error('offline')) :
@@ -28,10 +34,10 @@ describe('Devolución física de cliente', () => {
     ]});
     const c=TestBed.runInInjectionContext(()=>new DevolucionClienteDetailComponent());
     c.ngOnInit();
-    return {c,envios};
+    return {c,envios,confirmar,cambiarEmpresa};
   }
 
-  it('envía la misma partida repartida en apta y Cuarentena, solo tras cuadrar la cantidad',()=>{
+  it('envía la misma partida repartida en apta y Cuarentena, solo tras cuadrar la cantidad',async()=>{
     const {c,envios}=preparar('fisico');
     c.confirmar();
     expect(envios).toEqual([]);
@@ -44,7 +50,7 @@ describe('Devolución física de cliente', () => {
     apta.partidas[93]=1;
     expect(c.payloadFisico()).toBeNull();
     cuarentena.partidas[93]=1;
-    c.confirmarFisica();
+    await c.confirmarFisica();
     expect(envios).toEqual([{lineas:[
       {devolucionDetalleId:7,disposicion:1,cantidad:1,almacenCuarentenaId:null,ubicacionCuarentenaId:null,
         partidas:[{partidaSalidaId:93,cantidad:1}]},
@@ -53,12 +59,21 @@ describe('Devolución física de cliente', () => {
     ]}]);
   });
 
-  it('conserva la confirmación documental solo cuando el servidor devuelve módulo deshabilitado',()=>{
-    const {c,envios}=preparar('documental'); c.confirmar(); expect(envios).toEqual([undefined]);
+  it('conserva la confirmación documental solo cuando el servidor devuelve módulo deshabilitado',async()=>{
+    const {c,envios}=preparar('documental'); c.confirmar(); await vi.waitFor(()=>expect(envios).toEqual([undefined]));
   });
 
   it('no intenta confirmar si no puede leer las opciones',()=>{
     const {c,envios}=preparar('sin-opciones'); c.confirmar();
     expect(envios).toEqual([]); expect(c.opcionesError()).toContain('No se envió la confirmación');
+  });
+  it('no envía la transición documental al rechazar o cambiar empresa durante el modal',async()=>{
+    const {c,envios,confirmar,cambiarEmpresa}=preparar('documental');
+    confirmar.mockResolvedValueOnce(false);c.confirmar();await vi.waitFor(()=>expect(c.acting()).toBe(false));
+    expect(envios).toEqual([]);
+    let aceptar!:(v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));c.confirmar();
+    expect(envios).toEqual([]);cambiarEmpresa();aceptar(true);
+    await vi.waitFor(()=>expect(c.acting()).toBe(false));expect(envios).toEqual([]);
   });
 });

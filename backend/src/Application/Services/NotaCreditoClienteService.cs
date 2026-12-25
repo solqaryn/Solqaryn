@@ -289,7 +289,8 @@ public sealed class NotaCreditoClienteService : INotaCreditoClienteService
         dto.EmitidaUtc = emision.EmitidaUtc;
         dto.AnuladaUtc = emision.AnuladaUtc;
         dto.Aplicaciones = aplicaciones.Select(x => new AplicacionNotaCreditoClienteDto(
-            x.Id, x.FacturaId, x.Importe, x.AplicadaUtc, x.RevertidaUtc, x.MotivoReversion)).ToArray();
+            x.Id, x.FacturaId, x.Importe, x.AplicadaUtc, x.RevertidaUtc, x.MotivoReversion,
+            x.AplicadaPorUsuarioId == _currentUser.UsuarioId ? x.ClaveOperacion : null)).ToArray();
         return dto;
     }
 

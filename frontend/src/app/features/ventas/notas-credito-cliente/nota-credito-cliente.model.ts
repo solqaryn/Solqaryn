@@ -34,4 +34,5 @@ export interface AplicacionNotaCreditoCliente {
   aplicadaUtc: string;
   revertidaUtc?: string | null;
   motivoReversion?: string | null;
+  claveOperacion?: string | null;
 }

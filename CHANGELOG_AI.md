@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04F devoluciones y notas de cliente
+- UX04E 51699511722 SUCCESS: 30/30 unitarias y recorrido Chromium 1/1 (23,7 s) con API/MySQL real, recarga y aislamiento.
+- Confirmación de devolución de cliente física/documental, descarte de destinos y anulación; clave de contexto, estado, documento, permiso y payload antes de enviar. Nota de crédito: emisión, aplicación, reversión, anulación y reintento explícito. Aplicación conserva UUID y huella por empresa/usuario/nota, no factura/importe; readback autenticado devuelve la clave solo al actor de esa aplicación. La columna ya existe: sin migración. Ensayo unitario, backend e2e con anulación, pérdida de respuesta, recarga, reenvío exacto y lector sin clave. Candidato no certificado.
+
 ## 2026-12-24 — QA UX04E comprobación exacta de recarga proveedor
 - Run 51698298638: 30/30 unitarias; devolución confirmada/anulada con API y persistencia correctas, verificación visual falló por buscar Anulada aislado cuando el encabezado contiene proveedor y estado. Solo prueba: validar respuesta autenticada tras recarga, ID y estado, encabezado real o valor de detalle, ausencia de botón Anular. No cambia aplicación.
 

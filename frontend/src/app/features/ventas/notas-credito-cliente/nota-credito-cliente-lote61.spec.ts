@@ -1,3 +1,4 @@
+import { NotaCreditoSolicitud } from './nota-credito-solicitud';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -9,6 +10,16 @@ import { NotaCreditoClienteService } from './nota-credito-cliente.service';
 import { NotaCreditoClienteDetailComponent, NotaCreditoClienteFormComponent, NotasCreditoClienteHomeComponent } from './notas-credito-cliente.components';
 
 describe('QA lote 61: nota de crédito de cliente', () => {
+  beforeEach(()=>{
+    sessionStorage.clear();
+    const huellas=new Map<string,string>();
+    vi.spyOn(NotaCreditoSolicitud,'huella').mockImplementation(async (factura,importe)=>{
+      const carga=JSON.stringify([factura,importe]);
+      if(!huellas.has(carga))huellas.set(carga,(huellas.size+1).toString(16).padStart(64,'0'));
+      return huellas.get(carga)!;
+    });
+  });
+  afterEach(()=>vi.restoreAllMocks());
   function setup(conPermisos = false) {
     const param = new BehaviorSubject(convertToParamMap({id: '14'}));
     const writes: Array<{body: unknown; answer: Subject<unknown>}> = [];
@@ -96,39 +107,39 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     await t.form.guardar(); expect(t.writes.length).toBe(1); expect(t.destinations).toEqual([]);
   });
 
-  it('conserva la clave de aplicación en un reintento después de una respuesta incierta', () => {
+  it('conserva la clave de aplicación en un reintento después de una respuesta incierta', async () => {
     const t = setup(true); t.detail.ngOnInit();
     t.reads[0].answer.next({success:true, data:{...data(14), estado:'Emitida', saldoAFavor:20}});
-    t.detail.importeDestino = 12.50; t.detail.aplicar(); t.detail.aplicar();
+    t.detail.importeDestino = 12.50; const primera=t.detail.aplicar(); await t.detail.aplicar(); await primera;
     expect(t.acciones.length).toBe(1);
     expect(t.acciones[0].args.slice(0, 4)).toEqual(['aplicar',14,14,12.5]);
     t.acciones[0].answer.error(new HttpErrorResponse({status:0}));
     t.detail.facturaDestino = 27; t.detail.importeDestino = 5;
-    t.detail.aplicar();
+    await t.detail.aplicar();
     expect(t.acciones.length).toBe(1);
-    t.detail.reintentarOperacion();
+    await t.detail.reintentarOperacion();
     expect(t.acciones[1].args).toEqual(t.acciones[0].args);
-    t.acciones[1].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:7.50}});
+    t.acciones[1].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:7.50,aplicaciones:[{claveOperacion:t.acciones[0].args[4]}]}});
     expect(t.detail.nota?.saldoAFavor).toBe(7.50);
     expect(t.detail.ocupada).toBe(false);
   });
-  it('no aplica sin permiso, con más precisión de la moneda o por sobre el saldo', () => {
+  it('no aplica sin permiso, con más precisión de la moneda o por sobre el saldo', async () => {
     const a = setup(); a.detail.ngOnInit();
     a.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20}});
-    a.detail.importeDestino = 10; a.detail.aplicar();
+    a.detail.importeDestino = 10; await a.detail.aplicar();
     expect(a.acciones.length).toBe(0);
     TestBed.resetTestingModule();
     const b = setup(true); b.detail.ngOnInit();
     b.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20}});
-    b.detail.importeDestino = 10.001; b.detail.aplicar();
-    b.detail.importeDestino = 20.01; b.detail.aplicar();
+    b.detail.importeDestino = 10.001; await b.detail.aplicar();
+    b.detail.importeDestino = 20.01; await b.detail.aplicar();
     expect(b.acciones.length).toBe(0);
   });
-  it('no toma una respuesta de otra nota y exige motivo para deshacer una aplicación', () => {
+  it('no toma una respuesta de otra nota y exige motivo para deshacer una aplicación', async () => {
     const t = setup(true); t.detail.ngOnInit();
     t.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:10,importeAplicado:4}});
-    t.detail.revertir(5); t.detail.anular(); expect(t.acciones.length).toBe(0);
-    t.detail.motivosReversion[5]='   motivo de QA   '; t.detail.revertir(5);
+    await t.detail.revertir(5); await t.detail.anular(); expect(t.acciones.length).toBe(0);
+    t.detail.motivosReversion[5]='   motivo de QA   '; await t.detail.revertir(5);
     expect(t.acciones[0].args).toEqual(['revertir',14,5,'motivo de QA']);
     t.param.next(convertToParamMap({id:'15'}));
     t.reads[1].answer.next({success:true,data:{...data(15),estado:'Borrador'}});
@@ -158,5 +169,15 @@ describe('QA lote 61: nota de crédito de cliente', () => {
     const pendiente=p.form.cancelar();await p.form.guardar();p.form.dto.motivo='Nuevo';aceptar(true);await pendiente;
     expect(p.destinations).toEqual([]);expect(p.writes).toHaveLength(0);
     await p.form.cancelar();expect(p.destinations).toEqual([['/notas-credito-cliente']]);expect(p.writes).toHaveLength(0);
+  });
+  it('no aplica al rechazar ni al cambiar importe o empresa mientras confirma',async()=>{
+    const t=setup(true);t.detail.ngOnInit();t.reads[0].answer.next({success:true,data:{...data(14),estado:'Emitida',saldoAFavor:20}});
+    t.detail.importeDestino=10;t.confirmar.mockResolvedValueOnce(false);await t.detail.aplicar();expect(t.acciones).toHaveLength(0);
+    let aceptar!:(v:boolean)=>void;
+    t.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));let espera=t.detail.aplicar();
+    t.detail.importeDestino=11;aceptar(true);await espera;expect(t.acciones).toHaveLength(0);
+    t.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));espera=t.detail.aplicar();
+    t.cambiarEmpresa();aceptar(true);await espera;expect(t.acciones).toHaveLength(0);
+    expect(sessionStorage.length).toBe(0);
   });
 });
