@@ -24,7 +24,7 @@ public sealed class AccesoRevisionPlataformaService(AppDbContext db, ICurrentUse
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var usuario=await db.Usuarios.SingleOrDefaultAsync(u=>u.Id==uid && u.Activo && !u.Bloqueado && !u.Eliminado,ct);
         var rol=await UsuarioScopeService.GrantsRevisionVigentes(db,uid).OrderBy(g=>g.RolId).FirstOrDefaultAsync(ct);
-        if(usuario is null || rol is null || !await db.Set<Empresa>().AnyAsync(e=>e.Id==empresaId && e.Activa && !e.Eliminado,ct))
+        if(usuario is null || rol is null || !await db.Set<Empresa>().AnyAsync(e=>e.Id==empresaId && e.Activa,ct))
             throw new ForbiddenAccessException("No existe una autoridad de revisión válida para la empresa.");
         var ahora=DateTime.UtcNow;
         var anteriores=await db.SesionesRevisionPlataforma.Where(s=>s.UsuarioId==uid && s.RevocadaUtc==null && s.ExpiraUtc>ahora).ToListAsync(ct);

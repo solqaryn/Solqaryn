@@ -179,7 +179,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         var vigente=await _context.SesionesRevisionPlataforma.AsNoTracking().AnyAsync(s=>
             s.Id==id && s.UsuarioId==usuarioId && s.EmpresaObjetivoId==empresaId &&
             s.RevocadaUtc==null && s.CreadaUtc<=ahora && s.ExpiraUtc>ahora,ct);
-        if (!vigente || !await _context.Set<Empresa>().AsNoTracking().AnyAsync(e=>e.Id==empresaId && e.Activa && !e.Eliminado,ct))
+        if (!vigente || !await _context.Set<Empresa>().AsNoTracking().AnyAsync(e=>e.Id==empresaId && e.Activa,ct))
             return null;
         var grant=await GrantsRevisionVigentes(_context,usuarioId).OrderBy(g=>g.RolId).FirstOrDefaultAsync(ct);
         return grant is null ? null : new UsuarioTenantScopeActual(usuarioId,empresaId,grant.RolId,grant.RolNombre,false){EsRevisionPlataforma=true};
