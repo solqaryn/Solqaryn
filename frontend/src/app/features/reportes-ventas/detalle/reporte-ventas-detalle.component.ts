@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { PagedResult } from '../../../core/models/api-response.model';
@@ -6,7 +9,7 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
 @Component({
   selector: 'app-reporte-ventas-detalle',
   standalone: true,
-  imports: [CommonModule],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, CommonModule],
   template: `
     <section class="detail-card" aria-labelledby="reporte-ventas-detalle-title">
       <h2 id="reporte-ventas-detalle-title">Detalle de ventas</h2>
@@ -18,7 +21,7 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
       } @else if (!detalle || detalle.items.length === 0) {
         <p class="empty" role="status">No hay ventas para los filtros seleccionados.</p>
         @if (detalle && detalle.page > 1) {
-          <button type="button" (click)="irPagina(1)">Volver a la primera página</button>
+          <button mat-icon-button type="button" (click)="irPagina(1)" aria-label="Volver a la primera página" title="Volver a la primera página" matTooltip="Volver a la primera página"><mat-icon aria-hidden="true">first_page</mat-icon></button>
         }
       } @else {
         <div class="table-scroll" tabindex="0" aria-label="Tabla desplazable de detalle de ventas">

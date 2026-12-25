@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA últimos controles de apertura e iconos antes del barrido único
+- Pruebas de rol editan datos reales y mantienen verificaciones de resultado incierto, revocación y respuesta tardía. La directiva de apertura vuelve a comprobar destino y autoridad al estabilizar inputs y bloquea solicitudes concurrentes; no agrega diálogo de confirmación.
+- Iconos residuales de filtros de reportes, estado financiero, retorno a primera página y ventana de impresión con nombre accesible; Automatización transversal queda intacta como fue solicitada. Equivalencia del backend b6399fc se verifica contra el árbol final sin cambios para este conjunto preciso; CI frontend y barrido completo siguen obligatorios.
+
 ## 2026-12-25 — QA recuperación causal de interfaz tras MySQL verde
 - Catálogo conserva y verifica contexto de empresa inicial para bloquear aperturas y mutaciones obsoletas. Guardar usuario sin cambios queda deshabilitado. En tarifas se compara huella numérica canónica (47.00 y 47 equivalentes); prueba exige PUT real antes del caso de respuesta incierta.
 - Backend Release y tres pruebas administrativas MySQL aprobadas en b6399fc; 51 casos de aislamiento comercial aprobados. Se acredita equivalencia exacta del backend sin cambios de código, sólo para este conjunto de archivos, con verificación de SHA/run/jobs y fail-closed; no volver a ejecutar pruebas aprobadas para una corrección frontend. El cierre coordinado mantiene su barrido completo posterior a CI aprobado.

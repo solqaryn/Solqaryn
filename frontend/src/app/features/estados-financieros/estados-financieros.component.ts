@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { CommonModule } from '@angular/common';
 import { Component, inject, ChangeDetectionStrategy, DestroyRef, effect } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,7 +18,7 @@ import { EstadoFinancieroService } from '../../services/estado-financiero.servic
 @Component({
   selector: 'app-estados-financieros',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, CommonModule, ReactiveFormsModule],
   templateUrl: './estados-financieros.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './estados-financieros.component.scss',

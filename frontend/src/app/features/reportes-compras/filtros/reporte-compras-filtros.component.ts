@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -19,7 +22,7 @@ type ReporteComprasSelectorControl = 'proveedorId' | 'productoId' | 'productoVar
 @Component({
   selector: 'app-reporte-compras-filtros',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, ReactiveFormsModule],
   template: `
     <form class="filter-grid" [formGroup]="form" (ngSubmit)="emitir()" aria-label="Filtros del reporte de compras">
       <label>Desde<input type="date" formControlName="desdeUtc" /></label>
@@ -46,7 +49,7 @@ type ReporteComprasSelectorControl = 'proveedorId' | 'productoId' | 'productoVar
         </select>
       </label>
 
-      <button type="submit" [disabled]="disabled || form.invalid || rangoInvalido || cargandoSelectores">Aplicar filtros</button>
+      <button mat-icon-button type="submit" [disabled]="disabled || form.invalid || rangoInvalido || cargandoSelectores" aria-label="Aplicar filtros" title="Aplicar filtros" matTooltip="Aplicar filtros"><mat-icon aria-hidden="true">filter_alt</mat-icon></button>
 
       @if (cargandoSelectores) {
         <p class="status" role="status">Cargando opciones de filtros…</p>
@@ -63,7 +66,7 @@ type ReporteComprasSelectorControl = 'proveedorId' | 'productoId' | 'productoVar
   styles: [
     `.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem;align-items:end}`,
     `.filter-grid label{display:grid;gap:.25rem}`,
-    `.filter-grid input,.filter-grid select,.filter-grid button{min-height:2.5rem;max-width:100%}`,
+    `.filter-grid input,.filter-grid select{min-height:2.5rem;max-width:100%}`,
     `.status,.error{grid-column:1/-1;margin:0}`,
     `.error{color:#b91c1c}`,
   ],

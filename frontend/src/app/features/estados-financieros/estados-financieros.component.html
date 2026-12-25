@@ -35,8 +35,8 @@
       </div>
     }
 
-    <button type="submit" [disabled]="loading || !contextoVigente">
-      {{ loading ? 'Generando…' : 'Generar estado financiero' }}
+    <button mat-icon-button type="submit" [disabled]="loading || !contextoVigente" [attr.aria-label]="loading ? 'Generando…' : 'Generar estado financiero'" [title]="loading ? 'Generando…' : 'Generar estado financiero'" [matTooltip]="loading ? 'Generando…' : 'Generar estado financiero'">
+      <mat-icon aria-hidden="true">{{ loading ? 'hourglass_top' : 'assessment' }}</mat-icon>
     </button>
   </form>
 

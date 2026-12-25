@@ -26,16 +26,19 @@ describe('Apertura institucional de ruta',()=>{
     return {contexto,permiso,confirmar,navigateByUrl,fixture,button};
   }
   it('abre una única ruta directamente sin confirmación',async()=>{
-    const p=setup();p.button.click();p.button.click();await p.fixture.whenStable();
+    const p=setup();
+    let navegar!:(valor:boolean)=>void;p.navigateByUrl.mockReturnValueOnce(new Promise<boolean>(r=>navegar=r));
+    p.button.click();p.button.click();
+    await vi.waitFor(()=>expect(p.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/ordenes-compra/7/editar'));
+    p.button.click();expect(p.navigateByUrl).toHaveBeenCalledTimes(1);navegar(true);await p.fixture.whenStable();
     expect(p.confirmar).not.toHaveBeenCalled();
-    expect(p.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/ordenes-compra/7/editar');
   });
   it('descarta aperturas obsoletas si cambian destino, empresa o permiso',async()=>{
     const p=setup();p.button.click();
-    p.fixture.componentInstance.ruta.set(['/ordenes-compra',8,'editar']);p.fixture.detectChanges();await p.fixture.whenStable();
+    p.fixture.componentInstance.ruta.set(['/ordenes-compra',8,'editar']);p.fixture.detectChanges();await new Promise(r=>setTimeout(r,5));await p.fixture.whenStable();
     expect(p.navigateByUrl).not.toHaveBeenCalled();
-    p.button.click();p.permiso.set(false);await p.fixture.whenStable();expect(p.navigateByUrl).not.toHaveBeenCalled();p.permiso.set(true);
-    p.button.click();p.contexto.set({empresaId:2,usuarioId:2,rolId:3});await p.fixture.whenStable();
+    p.button.click();p.permiso.set(false);await new Promise(r=>setTimeout(r,5));await p.fixture.whenStable();expect(p.navigateByUrl).not.toHaveBeenCalled();p.permiso.set(true);
+    p.button.click();p.contexto.set({empresaId:2,usuarioId:2,rolId:3});await new Promise(r=>setTimeout(r,5));await p.fixture.whenStable();
     expect(p.navigateByUrl).not.toHaveBeenCalled();p.button.click();await p.fixture.whenStable();
     expect(p.confirmar).not.toHaveBeenCalled();expect(p.navigateByUrl).not.toHaveBeenCalled();
   });

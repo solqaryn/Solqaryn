@@ -58,16 +58,17 @@ describe('Formulario de roles: identidad y resultado confirmado', () => {
   });
   it('protege el rol de sistema y no permite mutar',async()=>{
     api.getById.mockReturnValueOnce(of(ok({...rol(2),esSistema:true})));c.ngOnInit();
+    c.form.controls.nombre.setValue('Rol alterado');
     await c.submit();expect(c.esSistema()).toBe(true);expect(api.update).not.toHaveBeenCalled();
   });
   it('no envia una actualización si cambia la ruta durante la confirmación',async()=>{
-    c.ngOnInit();let confirmar!:(valor:boolean)=>void;
+    c.ngOnInit();c.form.controls.descripcion.setValue('Cambio QA');let confirmar!:(valor:boolean)=>void;
     alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>confirmar=r));
     const pendiente=c.submit();params.next(convertToParamMap({id:'3'}));confirmar(true);await pendiente;
     expect(api.update).not.toHaveBeenCalled();expect(c.form.controls.nombre.value).toBe('Rol QA 3');
   });
   it('bloquea el reenvío de una edición incierta hasta releer',async()=>{
-    c.ngOnInit();api.update.mockReturnValueOnce(of(ok({...rol(2),descripcion:'Otra'})));
+    c.ngOnInit();c.form.controls.descripcion.setValue('Cambio QA');api.update.mockReturnValueOnce(of(ok({...rol(2),descripcion:'Otra'})));
     await c.submit();await c.submit();
     expect(api.update).toHaveBeenCalledTimes(1);expect(c.form.disabled).toBe(true);
     expect(c.guardadoIncierto()).toBe(true);expect(router.navigate).not.toHaveBeenCalled();
@@ -81,25 +82,26 @@ describe('Formulario de roles: identidad y resultado confirmado', () => {
     expect(c.guardadoIncierto()).toBe(true);expect(router.navigate).not.toHaveBeenCalled();
   });
   it('descarta una mutación tardía del identificador anterior',async()=>{
-    c.ngOnInit();const anterior=new Subject<ApiResponse<Rol>>();
+    c.ngOnInit();c.form.controls.descripcion.setValue('Cambio QA');const anterior=new Subject<ApiResponse<Rol>>();
     api.update.mockReturnValueOnce(anterior);await c.submit();
     params.next(convertToParamMap({id:'3'}));anterior.next(ok(rol(2)));anterior.complete();
     expect(router.navigate).not.toHaveBeenCalled();expect(c.form.controls.nombre.value).toBe('Rol QA 3');
   });
   it('no guarda cuando pierde autorización durante confirmación',async()=>{
-    c.ngOnInit();let confirmar!:(valor:boolean)=>void;
+    c.ngOnInit();c.form.controls.descripcion.setValue('Cambio QA');let confirmar!:(valor:boolean)=>void;
     alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>confirmar=r));
     const pendiente=c.submit();ctx.set({...ctx()!,empresaId:2});confirmar(true);await pendiente;
     expect(api.update).not.toHaveBeenCalled();
   });
   it('reconcilia una respuesta de transporte fallida y permite consultar de nuevo',async()=>{
-    c.ngOnInit();api.update.mockReturnValueOnce(throwError(()=>({status:503})));
+    c.ngOnInit();c.form.controls.descripcion.setValue('Cambio QA');api.update.mockReturnValueOnce(throwError(()=>({status:503})));
     await c.submit();expect(c.errorCarga()).toBe(true);expect(c.saving()).toBe(false);
     c.reintentarRegistro();expect(c.guardadoIncierto()).toBe(false);expect(c.form.enabled).toBe(true);
   });
   it('navega al listado solo cuando el resultado coincide con lo enviado',async()=>{
-    c.ngOnInit();await c.submit();
-    expect(api.update).toHaveBeenCalledWith(2,{nombre:'Rol QA 2',descripcion:'Descripción QA'});
+    c.ngOnInit();c.form.controls.descripcion.setValue('Cambio QA');
+    api.update.mockReturnValueOnce(of(ok({...rol(2),descripcion:'Cambio QA'})));await c.submit();
+    expect(api.update).toHaveBeenCalledWith(2,{nombre:'Rol QA 2',descripcion:'Cambio QA'});
     expect(router.navigate).toHaveBeenCalledWith(['/roles']);
   });
 });

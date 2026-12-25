@@ -44,7 +44,9 @@ export class AperturaRutaInstitucionalDirective {
     if (!vigente()) return;
     this.pendiente.set(true);
     try {
-      await Promise.resolve();
+      // Esperar un turno de eventos permite consolidar los inputs de Angular
+      // y evita navegación doble o con destino revocado en el mismo evento.
+      await new Promise<void>(resolver => setTimeout(resolver, 0));
       if (vigente()) await this.router.navigateByUrl(tree);
     } finally {
       this.pendiente.set(false);

@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { Component, EventEmitter, Input, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -36,7 +39,7 @@ type ReporteVentasSelectorControl =
 @Component({
   selector: 'app-reporte-ventas-filtros',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, ReactiveFormsModule],
   template: `
     <form class="filter-grid" [formGroup]="form" (ngSubmit)="emitir()" aria-label="Filtros del reporte de ventas">
       <label>Desde<input type="date" formControlName="desde" /></label>
@@ -63,7 +66,7 @@ type ReporteVentasSelectorControl =
         </select>
       </label>
 
-      <button type="submit" [disabled]="form.invalid || rangoInvalido || cargandoSelectores">Aplicar filtros</button>
+      <button mat-icon-button type="submit" [disabled]="form.invalid || rangoInvalido || cargandoSelectores" aria-label="Aplicar filtros" title="Aplicar filtros" matTooltip="Aplicar filtros"><mat-icon aria-hidden="true">filter_alt</mat-icon></button>
 
       @if (cargandoSelectores) {
         <p class="status" role="status">Cargando opciones de filtros…</p>
@@ -80,7 +83,7 @@ type ReporteVentasSelectorControl =
   styles: [
     `:host{display:block;min-width:0}.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:.75rem;align-items:end;min-width:0}`,
     `.filter-grid label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:.25rem}`,
-    `.filter-grid input,.filter-grid select,.filter-grid button{min-height:2.5rem;min-width:0;width:100%;max-width:100%;box-sizing:border-box}`,
+    `.filter-grid input,.filter-grid select{min-height:2.5rem;min-width:0;width:100%;max-width:100%;box-sizing:border-box}`,
     `.status,.error{grid-column:1/-1;margin:0}`,
     `.error{color:#b91c1c}`,
   ],

@@ -224,7 +224,7 @@ jobs:
           python3 .github/qa/qa-ui01-lote10-inventario.py backend
 
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != 'b6399fc11c344d7679541435eb6198f1a91ef35c'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != 'fe1bd339c29a8cf2c6e02936c48a5030fe476823'
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -264,7 +264,7 @@ jobs:
 
 
   homologacion-administrativa-mysql:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != 'b6399fc11c344d7679541435eb6198f1a91ef35c'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != 'fe1bd339c29a8cf2c6e02936c48a5030fe476823'
     name: Aislamiento, archivado y asignación de planes en MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,23 +300,23 @@ jobs:
           retention-days: 14
 
   backend-equivalence-homologacion:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b6399fc11c344d7679541435eb6198f1a91ef35c'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fe1bd339c29a8cf2c6e02936c48a5030fe476823'
     name: Backend y MySQL aprobados - equivalencia causal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'b6399fc11c344d7679541435eb6198f1a91ef35c'
+          test "$(git rev-parse HEAD^)" = 'fe1bd339c29a8cf2c6e02936c48a5030fe476823'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
-          git diff --quiet HEAD^ HEAD -- backend
-          printf '%s\n' '.github/workflows/qa-ci.yml' '.github/workflows/qa-vercel-predeploy.yml' 'CHANGELOG_AI.md' 'frontend/e2e/modales-costos-envio.spec.ts' 'frontend/src/app/features/catalogos-producto/catalogo-producto-list.component.ts' 'frontend/src/app/features/costos-envio/costos-envio.component.ts' 'frontend/src/app/features/plataforma/plataforma.component.html' | sort > "$RUNNER_TEMP/qa-expected-files"
+          git diff --quiet b6399fc11c344d7679541435eb6198f1a91ef35c HEAD -- backend
+          printf '%s\n' '.github/workflows/qa-ci.yml' '.github/workflows/qa-vercel-predeploy.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/estados-financieros/estados-financieros.component.html' 'frontend/src/app/features/estados-financieros/estados-financieros.component.ts' 'frontend/src/app/features/facturas/factura-view.component.ts' 'frontend/src/app/features/rentabilidad/filtros/rentabilidad-filtros.component.ts' 'frontend/src/app/features/reportes-compras/filtros/reporte-compras-filtros.component.ts' 'frontend/src/app/features/reportes-inventario/shared/components/reporte-inventario-filtro-base.component.ts' 'frontend/src/app/features/reportes-ventas/detalle/reporte-ventas-detalle.component.ts' 'frontend/src/app/features/reportes-ventas/filtros/reporte-ventas-filtros.component.ts' 'frontend/src/app/features/roles/rol-form.component.spec.ts' 'frontend/src/app/shared/modal-institucional/apertura-ruta-institucional.directive.spec.ts' 'frontend/src/app/shared/modal-institucional/apertura-ruta-institucional.directive.ts' | sort > "$RUNNER_TEMP/qa-expected-files"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-actual-files"
           diff -u "$RUNNER_TEMP/qa-expected-files" "$RUNNER_TEMP/qa-actual-files"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51817704738)

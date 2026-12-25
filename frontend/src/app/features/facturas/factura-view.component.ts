@@ -725,7 +725,7 @@ export class FacturaViewComponent implements OnInit {
       <li>Si el controlador exige un alto fijo, crea un tamaño personalizado de aproximadamente <strong>${ancho} × ${altoDriver} mm</strong>.</li>
       <li>Si Chrome no muestra esas opciones, usa “Imprimir mediante el sistema de diálogo” (Ctrl+Shift+P).</li>
     </ol>
-    <button id="abrir-pdf" type="button">Abrir PDF e imprimir</button>
+    <button id="abrir-pdf" type="button" aria-label="Abrir PDF e imprimir" title="Abrir PDF e imprimir"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v4H6zM5 9h14a3 3 0 0 1 3 3v5h-4v4H6v-4H2v-5a3 3 0 0 1 3-3zm3 6v4h8v-4H8zm11-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg></button>
     <small>La aplicación no puede modificar desde el navegador la configuración del controlador POS instalado en Windows.</small>
   </main>
 </body>
