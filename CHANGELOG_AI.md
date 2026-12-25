@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA geometría de galería de variantes
+- Recuperación visual: 22/24 verdes, sólo dos casos de botón de galería de variantes deformado en 1280 y 390. Se reutiliza el botón cuadrado de galería institucional sin estilo de círculo fijo Material; ayuda de formatos fuera de la cuadrícula y enlazada accesiblemente. No cambia selección, almacenamiento ni permisos. Revalidación dirigida de variantes, dos recorridos y usuarios de plataforma; se acredita evidencia previa exacta de los otros casos.
+
 ## 2026-12-25 — QA lectura segura de evidencia visual
 - El controlador de GitHub CLI rechazó códigos de color del registro anterior; la descarga se admite únicamente a archivo temporal, se eliminan secuencias de color al analizarlo y se conservan SHA, pasos, conteos y lista exacta de fallos. No cambia ninguna regla de acceso ni aserción.
 

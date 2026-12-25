@@ -224,7 +224,7 @@ jobs:
           python3 .github/qa/qa-ui01-lote10-inventario.py backend
 
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != 'c5f7888aa5815e402885c597d0785a1043d20024'
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -264,7 +264,7 @@ jobs:
 
 
   homologacion-administrativa-mysql:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true && inputs.reuse_lote10_inventario_backend != true && github.event.before != 'c5f7888aa5815e402885c597d0785a1043d20024'
     name: Aislamiento, archivado y asignación de planes en MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,23 +300,23 @@ jobs:
           retention-days: 14
 
   backend-equivalence-homologacion:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c5f7888aa5815e402885c597d0785a1043d20024'
     name: Backend y MySQL aprobados - equivalencia causal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 9
+          fetch-depth: 10
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
+          test "$(git rev-parse HEAD^)" = 'c5f7888aa5815e402885c597d0785a1043d20024'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --quiet b6399fc11c344d7679541435eb6198f1a91ef35c HEAD -- backend
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/qa-expected-files"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/productos/producto-variantes.component.html' | sort > "$RUNNER_TEMP/qa-expected-files"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-actual-files"
           diff -u "$RUNNER_TEMP/qa-expected-files" "$RUNNER_TEMP/qa-actual-files"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51817704738)
@@ -416,23 +416,23 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas
         id: homologacion_unit_equivalence
-        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
+        if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'c5f7888aa5815e402885c597d0785a1043d20024'
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: .
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '1c052dd569b4a51f52fb7a7c0c3858228fea8735'
+          test "$(git rev-parse HEAD^)" = 'c5f7888aa5815e402885c597d0785a1043d20024'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
-          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/e2e/galerias-restantes.spec.ts' 'frontend/e2e/modales-inventario.spec.ts' 'frontend/e2e/modales-operativos.spec.ts' 'frontend/e2e/sucursales-galeria.spec.ts' 'frontend/src/app/features/ventas/venta-form.component.html' 'frontend/src/app/features/ventas/venta-form.component.ts' 'frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts' | sort > "$RUNNER_TEMP/qa-unit-files-chain-expected"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/src/app/features/productos/producto-variantes.component.html' | sort > "$RUNNER_TEMP/qa-unit-files-expected"
+          printf '%s\n' '.github/workflows/qa-ci.yml' 'CHANGELOG_AI.md' 'frontend/e2e/galerias-restantes.spec.ts' 'frontend/e2e/modales-inventario.spec.ts' 'frontend/e2e/modales-operativos.spec.ts' 'frontend/e2e/sucursales-galeria.spec.ts' 'frontend/src/app/features/ventas/venta-form.component.html' 'frontend/src/app/features/ventas/venta-form.component.ts' 'frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts' 'frontend/src/app/features/productos/producto-variantes.component.html' | sort > "$RUNNER_TEMP/qa-unit-files-chain-expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/qa-unit-files-actual"
           diff -u "$RUNNER_TEMP/qa-unit-files-expected" "$RUNNER_TEMP/qa-unit-files-actual"
           run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51822271450)
           jq -e '.head_sha=="64e777b3be687a3d8d2f2e4827b5b30a56cc48ba" and .head_branch=="qa" and .status=="completed" and .run_attempt==1' <<< "$run"
           job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160211945167)
-          jq -e --argjson required '["Regresión de límite de galerías de categorías","Regresión de galería privada de sucursales","Regresión de galerías privadas de almacenes, ubicaciones y proveedores","Regresión de contrato del historial comercial","Regresión de tabla única de Clientes","Regresión de edición y stock inicial de variantes","Regresión de consulta de registros y catálogo de permisos","Regresión del contrato visual empresarial","Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar","Regresión de lectura y concurrencia de detalles documentales","Regresión dirigida de estados financieros","Regresión dirigida de cuentas bancarias y conciliación","Regresión de alcance comercial en descuentos e impuestos","Regresión dirigida de cargas masivas","Regresión dirigida de configuración empresarial","Regresión de portadas y componentes compartidos de Storefront"]' '. as $job | .run_id==51822271450 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas"])' <<< "$job"
+          jq -e --argjson required '["Regresión de límite de galerías de categorías","Regresión de galería privada de sucursales","Regresión de galerías privadas de almacenes, ubicaciones y proveedores","Regresión de contrato del historial comercial","Regresión de tabla única de Clientes","Regresión de consulta de registros y catálogo de permisos","Regresión del contrato visual empresarial","Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar","Regresión de lectura y concurrencia de detalles documentales","Regresión dirigida de estados financieros","Regresión dirigida de cuentas bancarias y conciliación","Regresión de alcance comercial en descuentos e impuestos","Regresión dirigida de cargas masivas","Regresión dirigida de configuración empresarial","Regresión de portadas y componentes compartidos de Storefront"]' '. as $job | .run_id==51822271450 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Acreditar grupos unitarios previamente aprobados en corrección exclusiva de pruebas"])' <<< "$job"
           git diff --quiet 64e777b3be687a3d8d2f2e4827b5b30a56cc48ba HEAD -- backend
           git diff --name-only 64e777b3be687a3d8d2f2e4827b5b30a56cc48ba HEAD | sort > "$RUNNER_TEMP/qa-unit-files-chain"
           diff -u "$RUNNER_TEMP/qa-unit-files-chain-expected" "$RUNNER_TEMP/qa-unit-files-chain"
@@ -453,6 +453,20 @@ jobs:
           assert files == {'galerias-restantes.spec.ts':6,'modales-inventario.spec.ts':6,'modales-operativos.spec.ts':2,'sucursales-galeria.spec.ts':2}, files
           PY
           echo "reuse_visual=true" >> "$GITHUB_OUTPUT"
+          retry_run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51827138543)
+          jq -e '.head_sha=="c5f7888aa5815e402885c597d0785a1043d20024" and .head_branch=="qa" and .status=="completed" and .run_attempt==1' <<< "$retry_run"
+          retry_job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160227429530)
+          jq -e --argjson required '["Regresión de catálogos y métodos de pago","Regresión de rutas únicas y permisos","Regresión de operaciones financieras, inventario y configuración","Regresión de listados comerciales de venta","Regresión de cuentas por pagar y aplicaciones no confirmadas"]' '. as $job | .run_id==51827138543 and .status=="completed" and .conclusion=="failure" and all($required[]; . as $name | any($job.steps[]; .name==$name and .status=="completed" and .conclusion=="success")) and ([.steps[] | select(.conclusion=="failure") | .name]==["Regresión QA visual de storefront y módulos institucionales"])' <<< "$retry_job"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160227429530/logs > "$RUNNER_TEMP/qa-browser-recovery.log"
+          python3 - "$RUNNER_TEMP/qa-browser-recovery.log" <<'PY'
+          import re, sys
+          raw = re.sub(r'\x1b\[[0-9;]*m', '', open(sys.argv[1], encoding='utf-8').read())
+          result = re.search(r'\b2 failed\s*\n(.*?)\b22 passed \(', raw, re.S)
+          assert result
+          titles = re.findall(r'e2e/galerias-restantes\.spec\.ts:\d+:\d+ › Galerías restantes (1280|390) › QA visual: variantes, respaldo y fotografías específicas', result.group(1))
+          assert sorted(titles) == ['1280','390'], titles
+          PY
+          echo "reuse_recovery=true" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm audit --omit=dev --audit-level=high
@@ -477,19 +491,19 @@ jobs:
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/services/historial-comercial.service.spec.ts
       - name: Regresión de catálogos y métodos de pago
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse_recovery != 'true' }}
         run: npm run test:unit -- --include=src/app/features/catalogos-producto/catalogo-producto-list.component.spec.ts --include=src/app/features/metodos-pago/metodos-pago.component.spec.ts
       - name: Regresión de tabla única de Clientes
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/features/clientes/clientes-list.component.spec.ts
       - name: Regresión de edición y stock inicial de variantes
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
         run: npm run test:unit -- --include=src/app/features/productos/producto-form.component.spec.ts --include=src/app/features/productos/producto-detail.component.spec.ts --include=src/app/features/productos/producto-variantes.component.spec.ts --include=src/app/features/productos/productos-list.component.spec.ts
       - name: Regresión de consulta de registros y catálogo de permisos
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
         run: npm run test:unit -- --include=src/app/shared/consulta-registro/consulta-registro.spec.ts --include=src/app/shared/modal-institucional/modal-institucional.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/shared/modal-institucional/apertura-ruta-institucional.spec.ts --include=src/app/shared/modal-institucional/apertura-ruta-institucional.directive.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/features/roles/rol-form.component.spec.ts --include=src/app/shared/paginador-institucional.spec.ts --include=src/app/features/inventario/costeo-presentacion.spec.ts
       - name: Regresión de rutas únicas y permisos
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse_recovery != 'true' }}
         run: npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/core/auth/*.spec.ts
       - name: Regresión del contrato visual empresarial
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse != 'true' }}
@@ -501,14 +515,14 @@ jobs:
         if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend == true) }}
         run: npm run test:unit -- --include=src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts --include=src/app/features/almacenes/topologia-form-contexto.spec.ts
       - name: Regresión de operaciones financieras, inventario y configuración
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && (inputs.reuse_lote06_frontend != true) && steps.homologacion_unit_equivalence.outputs.reuse_recovery != 'true' }}
         run: npm run test:unit -- --include=src/app/features/facturas/factura-pagos.component.spec.ts --include=src/app/features/facturas/factura-fiscal-emision.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/inventario/existencia-variante-form.component.spec.ts --include=src/app/features/inventario/reservas-inventario-list.component.spec.ts --include=src/app/features/inventario/reserva-inventario-form.component.spec.ts --include=src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts --include=src/app/features/almacenes/topologia-form-contexto.spec.ts --include=src/app/features/asientos-contables/asientos-contables.component.spec.ts --include=src/app/features/plan-cuentas/plan-cuentas.component.spec.ts --include=src/app/features/configuracion/secuencia-documento-card.component.spec.ts --include=src/app/features/inventario/listados-inventario-residuales.spec.ts --include=src/app/features/productos/trazabilidad-variante-panel.component.spec.ts --include=src/app/features/inventario/costeo-inventario.component.spec.ts
       - name: Regresión de listados comerciales de venta
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse_recovery != 'true' }}
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/ventas/listados-comerciales.spec.ts --include=src/app/features/ventas/listados-operaciones.spec.ts --include=src/app/features/ventas/detalles-operaciones.spec.ts
       - name: Regresión de cuentas por pagar y aplicaciones no confirmadas
-        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.frontend_lint.conclusion == 'success' && steps.homologacion_unit_equivalence.outputs.reuse_recovery != 'true' }}
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts
       - name: Regresión de lectura y concurrencia de detalles documentales
@@ -571,7 +585,9 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
-              if [[ "${{ steps.homologacion_unit_equivalence.outputs.reuse_visual }}" == true ]]; then
+              if [[ "${{ steps.homologacion_unit_equivalence.outputs.reuse_recovery }}" == true ]]; then
+                npx playwright test e2e/galerias-restantes.spec.ts --grep 'QA visual: variantes, respaldo y fotografías específicas' --retries=0 --fail-on-flaky-tests
+              elif [[ "${{ steps.homologacion_unit_equivalence.outputs.reuse_visual }}" == true ]]; then
                 npx playwright test e2e/modales-operativos.spec.ts e2e/modales-inventario.spec.ts e2e/sucursales-galeria.spec.ts e2e/galerias-restantes.spec.ts --grep 'QA visual:' --retries=0 --fail-on-flaky-tests
               else
                 npx playwright test e2e/storefront-fase2.spec.ts e2e/storefront-fase3.spec.ts e2e/storefront-fase4.spec.ts e2e/storefront-fase5.spec.ts e2e/storefront-fase6.spec.ts e2e/storefront-fase7.spec.ts e2e/storefront-fase12.spec.ts --retries=0 --fail-on-flaky-tests

@@ -234,9 +234,12 @@
         }
         @if (!variante.esTecnica && espaciosImagenesVariante > 0) {
           <input #variantFileInput type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="operando() || cargandoImagenes()" (change)="onImagenesVarianteSelected($event)">
-          <button class="gallery-upload" type="button" [disabled]="operando() || cargandoImagenes()" (click)="variantFileInput.click()" mat-icon-button [attr.aria-label]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'" [title]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'" [matTooltip]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'"><mat-icon aria-hidden="true">add_photo_alternate</mat-icon></button><small>JPG, PNG o WebP</small>
+          <button class="gallery-upload" type="button" [disabled]="operando() || cargandoImagenes()" (click)="variantFileInput.click()" aria-describedby="variante-galeria-formatos" [attr.aria-label]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'" [title]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'" [matTooltip]="imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes'"><mat-icon aria-hidden="true">add_photo_alternate</mat-icon></button>
         }
       </div>
+      @if (!variante.esTecnica && espaciosImagenesVariante > 0) {
+        <p id="variante-galeria-formatos" class="gallery-help">JPG, PNG o WebP</p>
+      }
       @if (subiendoImagenes()) { <div class="gallery-progress" role="status"><mat-spinner diameter="24"></mat-spinner> Guardando imágenes…</div> }
     }
   </section>
