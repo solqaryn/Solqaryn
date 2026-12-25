@@ -11,7 +11,6 @@ import { AppNavigationMenuComponent } from './shared/navigation/app-navigation-m
 import { rutaSinParametros } from './shared/navigation/app-navigation-menu.config';
 import { esPortadaPublicada } from './features/storefront/storefront-publicacion-route';
 import { StorefrontSeoService } from './features/storefront/storefront-seo.service';
-import { StorefrontIdentidadService } from './features/storefront/storefront-identidad.service';
 import { firstValueFrom } from 'rxjs';
 import { PerformanceBaselineService } from './core/performance/performance-baseline.service';
 
@@ -154,7 +153,6 @@ export class AppComponent implements OnDestroy {
     private router: Router,
     private themeApplier: ThemeApplierService,
     private seo: StorefrontSeoService,
-    private tiendaIdentidad: StorefrontIdentidadService,
     private performanceBaseline: PerformanceBaselineService,
     @Inject(DOCUMENT) private document: Document,
     @Optional() private injector?: Injector
@@ -184,6 +182,7 @@ export class AppComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    ++this.revisionTemaRuta;
     this.sessionActivity.detener();
     this.document.body.style.removeProperty('overflow');
   }
@@ -289,12 +288,7 @@ export class AppComponent implements OnDestroy {
     }
     if (this.esRutaTienda(url)) {
       this.themeApplier.aplicarTemaPlataforma();
-      this.tiendaIdentidad.cargar().subscribe((bootstrap) => {
-        if (revision !== this.revisionTemaRuta) return;
-        if (bootstrap) this.themeApplier.aplicar(bootstrap.tema);
-        else this.themeApplier.aplicarTemaGuardado();
-        this.seo.aplicarRuta(url, this.tiendaIdentidad.config().nombreComercial || 'Tienda');
-      });
+      void this.aplicarIdentidadTienda(url,revision);
       return;
     }
 
@@ -312,6 +306,28 @@ export class AppComponent implements OnDestroy {
     }
 
     this.seo.aplicarNoIndex('SOLQARYN');
+  }
+
+  /** La identidad de comercio no forma parte de la carga inicial administrativa.
+   * La revisión impide que una carga diferida vuelva a aplicar una marca tras navegar. */
+  private async aplicarIdentidadTienda(url:string, revision:number):Promise<void>{
+    try{
+      const {StorefrontIdentidadService}=await import('./features/storefront/storefront-identidad.service');
+      if(revision!==this.revisionTemaRuta)return;
+      const identidad=this.injector?.get(StorefrontIdentidadService,null);
+      if(!identidad){this.themeApplier.aplicarTemaGuardado();this.seo.aplicarNoIndex('Tienda');return;}
+      identidad.cargar().subscribe(bootstrap=>{
+        if(revision!==this.revisionTemaRuta)return;
+        if(bootstrap)this.themeApplier.aplicar(bootstrap.tema);
+        else this.themeApplier.aplicarTemaGuardado();
+        this.seo.aplicarRuta(url,identidad.config().nombreComercial||'Tienda');
+      });
+    }catch{
+      if(revision===this.revisionTemaRuta){
+        this.themeApplier.aplicarTemaGuardado();
+        this.seo.aplicarNoIndex('Tienda');
+      }
+    }
   }
 
   private esRutaTienda(url: string): boolean {

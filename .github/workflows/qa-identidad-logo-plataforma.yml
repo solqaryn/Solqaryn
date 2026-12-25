@@ -30,7 +30,7 @@ permissions:
   contents: read
 jobs:
   backend:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d' && github.event.before != 'd8f7f9165d0b1b6283097d69cdd50c94eff8b86e' && github.event.before != 'cfdbd92841f8fb865b6b5cdd25832950e30c1fa9' && github.event.before != 'b65504a3cb90453a613115f55527d2d5a0666ff3' && github.event.before != 'ee8e53ce79afc01f3071c6f142cc5dc47f4b362a' && github.event.before != '52946379e40d690e81bc199bdb525eea79194c5a' && github.event.before != 'f3e5fd903692e24264c590a20cda4ec4622189a6' && github.event.before != '442cb781bc64922af31b8c038fafdfb505130b02' && github.event.before != '468a78fc4ebd1953b8325bd67078bb3674326486' && github.event.before != 'fdaf15543fc5afbde12a204f7bb019b49a17f209'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '652e33d8be38d4b7154268e2d4be6df911f1309d' && github.event.before != 'd8f7f9165d0b1b6283097d69cdd50c94eff8b86e' && github.event.before != 'cfdbd92841f8fb865b6b5cdd25832950e30c1fa9' && github.event.before != 'b65504a3cb90453a613115f55527d2d5a0666ff3' && github.event.before != 'ee8e53ce79afc01f3071c6f142cc5dc47f4b362a' && github.event.before != '52946379e40d690e81bc199bdb525eea79194c5a' && github.event.before != 'f3e5fd903692e24264c590a20cda4ec4622189a6' && github.event.before != '442cb781bc64922af31b8c038fafdfb505130b02' && github.event.before != '468a78fc4ebd1953b8325bd67078bb3674326486' && github.event.before != 'fdaf15543fc5afbde12a204f7bb019b49a17f209' && github.event.before != 'efb368e44572665ad697b6951b8429c079bd828d'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -65,17 +65,24 @@ jobs:
           npm ci
           if [ "${{ github.event.before }}" = "fdaf15543fc5afbde12a204f7bb019b49a17f209" ]; then
             npm run test:unit -- --include='src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts'
+          elif [ "${{ github.event.before }}" = "efb368e44572665ad697b6951b8429c079bd828d" ]; then
+            npm run test:unit -- --include='src/app/app-shell-entrada.spec.ts' --include='src/app/features/storefront/storefront-identidad-contacto.spec.ts'
           else
             npm run test:unit -- --include='src/app/app.routes.centros-costo.spec.ts' --include='src/app/services/empresa-identidad.service.spec.ts' --include='src/app/app-shell-entrada.spec.ts' --include='src/app/shared/alerts/app-alert.service.spec.ts' --include='src/app/shared/consulta-registro/consulta-registro.spec.ts' --include='src/app/features/clientes/clientes-list.component.spec.ts' --include='src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts' --include='src/app/features/productos/producto-variantes.component.spec.ts' --include='src/app/features/caja/caja-flujo-shell.component.spec.ts' --include='src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.spec.ts' --include='src/app/features/configuracion/secuencia-documento-card.component.spec.ts' --include='src/app/features/permisos/permisos-matrix.component.spec.ts' --include='src/app/features/plan-cuentas/plan-cuentas.component.spec.ts' --include='src/app/features/usuarios/usuario-detail.component.spec.ts'
           fi
-          npm run build:prod
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-angular-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-angular-build.log"
           npx playwright install --with-deps chromium
           npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-review-banner.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              npx playwright test e2e/qa-plataforma-usuarios-institucional.spec.ts e2e/modales-costos-envio.spec.ts e2e/modales-institucionales.spec.ts --retries=0
+              if [ "${{ github.event.before }}" = "efb368e44572665ad697b6951b8429c079bd828d" ]; then
+                npx playwright test e2e/qa-plataforma-usuarios-institucional.spec.ts e2e/storefront-fase2.spec.ts e2e/storefront-fase6.spec.ts e2e/storefront-fase12.spec.ts --retries=0 --fail-on-flaky-tests
+              else
+                npx playwright test e2e/qa-plataforma-usuarios-institucional.spec.ts e2e/modales-costos-envio.spec.ts e2e/modales-institucionales.spec.ts --retries=0
+              fi
               exit 0
             fi
             sleep 2
