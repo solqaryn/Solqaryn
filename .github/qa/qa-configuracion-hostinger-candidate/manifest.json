@@ -1,5 +1,5 @@
 {
-  "base": "278bcaf9ff7bf80b775433ec008dbc93e9bbdcdc",
+  "base": "edeb0c6b547e429974615c45d9b64cbb8c047a97",
   "files": [
     "backend/Dockerfile.vps-qa",
     "backend/ops/tenant-backup-manifest.qa.json",
@@ -155,8 +155,8 @@
     "frontendRun": 51849465498,
     "frontendPassed": 16,
     "delta": [
-      "frontend/src/app/features/plataforma/plataforma.component.html"
+      "frontend/src/app/features/configuracion/configuracion.component.html"
     ],
-    "priorGate": 51850295364
+    "priorGate": 51850473511
   }
 }

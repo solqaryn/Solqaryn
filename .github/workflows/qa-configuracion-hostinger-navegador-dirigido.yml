@@ -87,3 +87,4 @@ jobs:
           retention-days: 7
 
 # Recuperacion del control git diff --check de la ejecucion 51850295364.
+# Recuperacion de fin de archivo 51850473511; verificacion completa de terminaciones.
