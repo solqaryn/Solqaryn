@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04 comprobación desplegada dirigida
+- Después del cierre coordinado 51713099128 (3.022 backend, 172 frontend, cuatro grupos de 153 recorridos), ambos servicios QA sirven el SHA 100555c5. Se incorpora únicamente un ensayo Chromium real de exportación y permisos con dos empresas sintéticas, sin datos reales, sin reejecutar la batería verde ni modificar la aplicación. La credencial temporal se limita al entorno QA y se retira al finalizar. QA exclusivamente, no producción.
+
 ## 2026-12-24 — QA UX04 regresión histórica con confirmaciones activas
 - Barridos de 51706667668: 152/153 en grupos terminados, único fallo común al esperar POST de devolución proveedor sin aceptar nuevo diálogo (línea 2477). Adaptar transiciones de devolución/nota y anulación a confirmaciones reales, mantener motivo presentado y todos los comprobantes, estados y restricciones. Actualizar escenario de CSV existente para aceptar confirmación y comprobar neutralización exacta, conservar las doce filas, orden y campos. Sólo pruebas; no reducir aserciones ni seguridad; el barrido final se ejecuta con el candidato vigente, sin repetir manualmente los anteriores.
 
