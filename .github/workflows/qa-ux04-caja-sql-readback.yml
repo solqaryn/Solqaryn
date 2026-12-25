@@ -1,0 +1,36 @@
+name: QA - UX04B SQL exacto solo lectura
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ux04-caja-sql-readback.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar alcance y extraer artefacto aprobado sin reconstruir ni compilar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-ux04-caja-sql-readback.yml'
+          node scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/51688049217 --jq '[.head_sha,.head_branch,.conclusion]|join(":")' | grep -Fx 'b3a9dc012d6fd93fe217e513373d2eeda6a5478e:qa:success'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/17810281501 --jq '[.name,.digest,.expired]|join(":")' | grep -Fx 'qa-ux04-caja-migration-51688049217:sha256:5555ea81b6549de492c2a642cbea17c70566efe4d0a969bde5fceab28fb7a7d1:false'
+          dest="$RUNNER_TEMP/ux04b-sql"
+          gh run download 51688049217 -R solqaryn/Solqaryn -n qa-ux04-caja-migration-51688049217 -D "$dest"
+          file="$dest/qa-ux04b-caja.sql"
+          printf '%s  %s\n' '3f8ab0339a9929902b5cc3a01603cef779da0ccd54542f8264e2d2faa3c2d0cb' "$file" | sha256sum -c -
+          test "$(find "$dest" -type f | wc -l)" = 1
+          echo "QA_UX04B_SQL_B64=$(base64 -w0 "$file")"
