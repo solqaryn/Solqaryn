@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA conciliación de aserciones históricas de estado protegido
+- Las pruebas integrales de catálogos, roles protegidos y lote 02 ahora exigen un interruptor visible, deshabilitado y con `aria-checked` coherente para perfiles sin autorización de cambio. Para el actor autorizado, exigen el interruptor habilitado; tras cambiar el estado verifican que el permiso inverso no se concede. Se conservan las pruebas de RBAC, recarga, operaciones, escrituras y rechazo del servidor.
+- Cambio solo de pruebas/documentación, sin modificación del frontend desplegable, API ni datos. El barrido anterior detectó expectativas antiguas de ausencia de interruptor; estas ya no representan el criterio del propietario.
+
 ## 2026-12-25 — QA corrección de inicialización de prueba de switch bancario
 - La prueba nueva de estado de solo lectura ahora ejecuta la detección inicial del componente antes de inspeccionar la tabla. Candidato anterior: 126/127 unitarias, único fallo por fixture aún sin render. Se conserva la lógica de aplicación, permisos y estado. Revalidar caso bancario y compilación/Chromium que aún no llegaron a ejecutarse.
 

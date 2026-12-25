@@ -3092,8 +3092,9 @@ for (const caso of catalogosCierre) {
         await expect(lectorRow.getByRole('button',{name:'Ver '+editado,exact:true})).toBeVisible();
         await expect(lectorRow.getByRole('button',{name:'Editar '+editado,exact:true})).toHaveCount(0);
         await expect(lectorRow.getByRole('button',{name:'Eliminar '+editado,exact:true})).toHaveCount(0);
-        await expect(lectorRow.getByRole('switch')).toHaveCount(0);
-        await expect(lectorRow).toContainText('Activo');
+        await expect(lectorRow.getByRole('switch')).toHaveCount(1);
+        await expect(lectorRow.getByRole('switch')).toBeDisabled();
+        await expect(lectorRow.getByRole('switch')).toBeChecked();
       } finally { await lectorContext.close(); }
 
       const control = rowFor(editado).getByRole('switch',{name:'Desactivar '+editado,exact:true});
@@ -3720,8 +3721,9 @@ for (const action of QA_CATALOG_ACTIONS) {
             await expect(editar).toHaveCount(action==='EDITAR'?1:0);
             await expect(eliminar).toHaveCount(action==='ELIMINARLOGICO'?1:0);
             const permiteEstado = action===(activo?'DESACTIVAR':'ACTIVAR');
-            await expect(toggle).toHaveCount(permiteEstado?1:0);
-            if (!permiteEstado) await expect(fila(nombre)).toContainText(activo?'Activo':'Inactivo');
+            await expect(toggle).toHaveCount(1);
+            await expect(toggle).toHaveAttribute('aria-checked',String(activo));
+            if (permiteEstado) await expect(toggle).toBeEnabled(); else await expect(toggle).toBeDisabled();
             await expect(fila(nombre).getByRole('button',{name:'Ver '+nombre,exact:true})).toBeVisible();
             const writes = trackWrites(restricted,path);
             const modal = restricted.locator('.solqaryn-modal--s');
@@ -3776,8 +3778,10 @@ for (const action of QA_CATALOG_ACTIONS) {
               expect((await data<CatalogoCierre>(await completed)).activo).toBe(!activo);
               expect((await closingRead<CatalogoCierre>(admin,endpoint)).activo).toBe(!activo);
               // El actor no dispone del permiso inverso.
-              await expect(fila(nombre).getByRole('switch')).toHaveCount(0);
-              await expect(fila(nombre)).toContainText(!activo?'Activo':'Inactivo');
+              const estadoInverso=fila(nombre).getByRole('switch');
+              await expect(estadoInverso).toHaveCount(1);
+              await expect(estadoInverso).toBeDisabled();
+              await expect(estadoInverso).toHaveAttribute('aria-checked',String(!activo));
               expect(writes).toEqual(['PATCH']);
             } else {
               await eliminar.click();
@@ -4105,7 +4109,11 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
               await expect(crear).toHaveCount(role === 'CREAR' ? 1 : 0);
               await expect(editar).toHaveCount(role === 'EDITAR' ? 1 : 0);
               await expect(eliminar).toHaveCount(role === 'ELIMINARLOGICO' ? 1 : 0);
-              await expect(cambio).toHaveCount(role === (activo ? 'DESACTIVAR' : 'ACTIVAR') ? 1 : 0);
+              const estadoVisible=fila(nombre).getByRole('switch');
+              await expect(estadoVisible).toHaveCount(1);
+              await expect(estadoVisible).toHaveAttribute('aria-checked',String(activo));
+              if(role === (activo ? 'DESACTIVAR' : 'ACTIVAR')) {await expect(cambio).toBeEnabled();}
+              else {await expect(estadoVisible).toBeDisabled();}
 
               const writes = trackWrites(restricted, caso.path);
               if (role === 'CREAR' || role === 'EDITAR') {
@@ -4172,16 +4180,11 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
                   { id: creado.id, nombre, [caso.campo]: !activo }
                 ]);
                 await expect(fila(nombre)).toHaveCount(1);
-                await expect(fila(nombre).getByRole('switch')).toHaveCount(0);
-                // El texto exacto se comprueba en la celda de estado: la plantilla
-                // de Sucursales contiene espacios/saltos alrededor de la interpolación.
-                const textoEstado = caso.campo === 'activa'
-                  ? (activo ? 'Inactiva' : 'Activa') : (activo ? 'Inactivo' : 'Activo');
-                const badgeEstado = fila(nombre).locator('td.app-col-center span.badge');
-                await expect(badgeEstado).toHaveCount(1);
-                await expect(badgeEstado).toBeVisible();
-                await expect(badgeEstado).toHaveText(textoEstado, { useInnerText: true });
-                await expect(badgeEstado).toHaveClass(activo ? /\bmuted\b/ : /\bsuccess\b/);
+                const estadoSoloLectura = fila(nombre).getByRole('switch');
+                await expect(estadoSoloLectura).toHaveCount(1);
+                await expect(estadoSoloLectura).toBeVisible();
+                await expect(estadoSoloLectura).toBeDisabled();
+                await expect(estadoSoloLectura).toHaveAttribute('aria-checked',String(!activo));
                 expect(writes).toEqual(['PATCH']);
               } else if (role === 'ELIMINARLOGICO') {
                 await eliminar.click();
@@ -4233,7 +4236,9 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
       expect(await data<RegistroLote02>(await api.get('/clientes/' + cliente.id))).toMatchObject({ tipoClienteId: propio.id });
       await filtro.fill(sistema!.nombre);
       await expect(fila(sistema!.nombre)).toHaveCount(1);
-      await expect(fila(sistema!.nombre).getByRole('switch')).toHaveCount(0);
+      await expect(fila(sistema!.nombre).getByRole('switch')).toHaveCount(1);
+      await expect(fila(sistema!.nombre).getByRole('switch')).toBeDisabled();
+      await expect(fila(sistema!.nombre).getByRole('switch')).toBeChecked();
       await expect(fila(sistema!.nombre).locator('button[title="Eliminar"]')).toHaveCount(0);
       expect((await api.patch('/tipo-clientes/' + sistema!.id + '/desactivar', { data: {} })).status()).toBe(400);
       expect((await api.delete('/tipo-clientes/' + sistema!.id)).status()).toBe(400);
@@ -5106,7 +5111,9 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     expect(sistema, 'Rol de sistema real').toBeDefined();
     const protectedRow = row(sistema!.nombre);
     await expect(protectedRow.getByRole('button',{name:'Editar '+sistema!.nombre,exact:true})).toHaveCount(0);
-    await expect(protectedRow.getByRole('switch')).toHaveCount(0);
+    await expect(protectedRow.getByRole('switch')).toHaveCount(1);
+    await expect(protectedRow.getByRole('switch')).toBeDisabled();
+    await expect(protectedRow.getByRole('switch')).toHaveAttribute('aria-checked',String(sistema!.activo));
     await expect(protectedRow.getByRole('button',{name:'Eliminar '+sistema!.nombre,exact:true})).toHaveCount(0);
     expect((await denied.get('/roles')).status()).toBe(403);
     expect((await denied.get('/roles/'+sistema!.id)).status()).toBe(403);
