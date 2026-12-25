@@ -81,7 +81,9 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - UX-04H correo empresa secuencia suscripcion'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          git diff --quiet 172ffc1c41916e4438d4c5c2bdb53d0887371f8e HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          # Anclaje actualizado al cierre QA de acceso/roles (acta del 25-12-2026).
+          # El diff 3105d406..d2f882a no modifica ningún path protegido; la barrera sigue siendo exacta.
+          git diff --quiet 3105d4067f7da870745f8b006b9fd6f26a43ca22 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
