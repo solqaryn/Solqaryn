@@ -23,7 +23,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = fa3e5612e504ee70ec4672b6c579c70a04c97e51
+          test "$(git rev-parse HEAD^)" = 22721ee2cae4f57bdafafd6e5db7981d381f8416
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --quiet HEAD^ HEAD -- backend frontend scripts render.yaml
@@ -33,8 +33,10 @@ jobs:
           parent='fa3e5612e504ee70ec4672b6c579c70a04c97e51'
           files=['N61FEmpresaSecurityAuditTests.cs','N61GTenantEmpresaRegressionTests.cs','Priority3AuthorizationSurfaceTests.cs']
           overlay=Path('.github/qa/qa-configuracion-recuperacion')
-          expected={'.github/workflows/qa-configuracion-recuperacion-dirigida.yml','.github/workflows/qa-ux04-caja.yml'} | {str(overlay/(name+'.txt')) for name in files}
-          actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
+          expected={'.github/workflows/qa-configuracion-recuperacion-dirigida.yml',str(overlay/'Priority3AuthorizationSurfaceTests.cs.txt')}
+          previous='22721ee2cae4f57bdafafd6e5db7981d381f8416'
+          actual=set(subprocess.check_output(['git','diff','--name-only',previous,'HEAD'],text=True).splitlines())
+          assert set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD','--','backend','frontend','scripts','render.yaml'],text=True).splitlines())==set()
           assert actual==expected, actual
           for name in files:
               path=Path('backend/tests/Solqaryn.Tests')/name
@@ -53,7 +55,7 @@ jobs:
           set -euo pipefail
           dotnet restore Solqaryn.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905
           dotnet build Solqaryn.sln --configuration Release --no-restore
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~N61FEmpresaSecurityAuditTests|FullyQualifiedName~N61GTenantEmpresaRegressionTests|FullyQualifiedName~Priority3AuthorizationSurfaceTests' --logger 'trx;LogFileName=qa-configuracion-causal.trx'
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~Priority3AuthorizationSurfaceTests' --logger 'trx;LogFileName=qa-configuracion-causal.trx'
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

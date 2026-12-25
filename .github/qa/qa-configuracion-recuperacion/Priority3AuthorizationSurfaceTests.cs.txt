@@ -23,6 +23,9 @@ public sealed class Priority3AuthorizationSurfaceTests
         "Solqaryn.API.Controllers.TiendaDireccionController.Resolver",
         "Solqaryn.API.Controllers.TiendaDireccionController.Directorio",
         "Solqaryn.API.Controllers.TiendaDireccionController.Direccion",
+        // A private address only answers existence (204/404), with no tenant ID,
+        // catalogue, credentials or authority marker in the response.
+        "Solqaryn.API.Controllers.TiendaDireccionController.EntradaPrivada",
         "Solqaryn.API.Controllers.EmpresaConfiguracionController.GetPublica",
         "Solqaryn.API.Controllers.FacturasController.DescargarPdfPublico",
         "Solqaryn.API.Controllers.TemaVisualController.Get",
@@ -44,6 +47,7 @@ public sealed class Priority3AuthorizationSurfaceTests
 
         Assert.NotEmpty(endpoints);
 
+        var violations = new List<string>();
         foreach (var endpoint in endpoints)
         {
             var controller = endpoint.Controller;
@@ -54,9 +58,8 @@ public sealed class Priority3AuthorizationSurfaceTests
             var authenticated = HasAttribute<AuthorizeAttribute>(controller, method);
             var permissionChecked = HasAttribute<RequierePermisoAttribute>(controller, method);
 
-            Assert.True(
-                allowAnonymous || authenticated || permissionChecked,
-                $"Endpoint without explicit authorization intent: {endpointName}");
+            if (!(allowAnonymous || authenticated || permissionChecked))
+                violations.Add($"Endpoint without explicit authorization intent: {endpointName}");
 
             if (!allowAnonymous)
                 continue;
@@ -69,10 +72,10 @@ public sealed class Priority3AuthorizationSurfaceTests
                 || controller.FullName == "Solqaryn.API.Controllers.TiendaCuentaController"
                 || AnonymousMethodAllowlist.Contains(endpointName);
 
-            Assert.True(
-                explicitlyAllowed,
-                $"Unexpected anonymous endpoint outside the reviewed allowlist: {endpointName}");
+            if (!explicitlyAllowed)
+                violations.Add($"Unexpected anonymous endpoint outside the reviewed allowlist: {endpointName}");
         }
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
     [Fact]
@@ -111,7 +114,7 @@ public sealed class Priority3AuthorizationSurfaceTests
     public void PublicAddressResolver_IsReadOnlyRateLimitedAndNeverCacheable()
     {
         var controller=typeof(Solqaryn.API.Controllers.TiendaDireccionController);
-        foreach(var nombre in new[]{"Resolver","Directorio","Direccion"})
+        foreach(var nombre in new[]{"Resolver","Directorio","Direccion","EntradaPrivada"})
         {
         var method=controller.GetMethod(nombre)!;
         Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
@@ -166,10 +169,21 @@ public sealed class Priority3AuthorizationSurfaceTests
         var service = new Solqaryn.Infrastructure.Services.AccesoEmpresaPublicaService(db, jwt.Object, tickets, resolver);
         var slug = Solqaryn.Application.Services.ModalidadDireccionTienda.Slug;
         Assert.Null(await service.IniciarPrivadaAsync(slug, "empresa-prueba", "sin-membresia", "clave", default));
+        var director = new Solqaryn.API.Controllers.TiendaDireccionController(resolver, null!, db,
+            new Solqaryn.Infrastructure.Repositories.TiendaDireccionLectura(db), TimeProvider.System);
+        director.ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        director.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?modalidad=slug&direccion=empresa-prueba");
+        Assert.IsType<NoContentResult>(await director.EntradaPrivada("slug", "empresa-prueba", default));
+        Assert.Empty(director.HttpContext.Items);
+        director.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?modalidad=slug&direccion=empresa-prueba&empresaId=123");
+        Assert.IsType<NotFoundResult>(await director.EntradaPrivada("slug", "empresa-prueba", default));
+        Assert.Empty(director.HttpContext.Items);
+        director.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?modalidad=slug&direccion=empresa-prueba");
         publication.SlugPrivadoHabilitado = false;
         await db.SaveChangesAsync();
         Assert.Null(await service.IniciarPrivadaAsync(slug, "empresa-prueba", "sin-membresia", "clave", default));
         Assert.Null(await service.IniciarPrivadaAsync(slug, "Empresa-Prueba", "sin-membresia", "clave", default));
+        Assert.IsType<NotFoundResult>(await director.EntradaPrivada("slug", "empresa-prueba", default));
         jwt.VerifyNoOtherCalls();
     }
 
