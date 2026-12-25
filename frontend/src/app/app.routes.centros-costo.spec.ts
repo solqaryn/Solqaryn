@@ -230,7 +230,6 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
       { url: '/productos', events, routerState: { snapshot: { root: { firstChild: null } } } },
       { aplicarTemaPlataforma: vi.fn() },
       { aplicarNoIndex: vi.fn() },
-      {},
       { start: vi.fn() },
       document
     ] as unknown as ConstructorParameters<typeof AppComponent>;

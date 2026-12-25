@@ -37,6 +37,7 @@ public static class CanonicalMySqlPhysicalContract
         await AdoptFreshCajaMovimientoIdempotenciaAsync(db, cancellationToken);
         await AdoptFreshRevisionPlataformaAsync(db, cancellationToken);
         await AdoptFreshIdentidadDiferenciadaAsync(db,cancellationToken);
+        await AdoptFreshArchivadoEmpresasPlanesAsync(db,cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -81,6 +82,35 @@ public static class CanonicalMySqlPhysicalContract
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
             new object[] {"20261225044500_QaAutoridadRevisionPlataforma","10.0.12"},ct);
+    }
+
+    // EnsureCreated already built the current schema. Adopt this migration only
+    // in the empty, verified fresh bootstrap; existing databases still run Up.
+    private static async Task AdoptFreshArchivadoEmpresasPlanesAsync(AppDbContext db,CancellationToken ct)
+    {
+        var empresas=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Empresas").SingleAsync(ct);
+        var planes=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Planes").SingleAsync(ct);
+        var suscripciones=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Suscripciones").SingleAsync(ct);
+        var roles=await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Roles").SingleAsync(ct);
+        var columnas=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('Empresas','Planes') AND COLUMN_NAME='Eliminado'
+             AND COLUMN_TYPE='tinyint(1)' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='0'
+            """).SingleAsync(ct);
+        var checks=await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+             WHERE TABLE_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'
+               AND ((TABLE_NAME='Empresas' AND CONSTRAINT_NAME='CK_Empresas_Eliminado_Inactivo')
+                 OR (TABLE_NAME='Planes' AND CONSTRAINT_NAME='CK_Planes_Eliminado_Inactivo'))
+            """).SingleAsync(ct);
+        var permiso=await db.Permisos.IgnoreQueryFilters().CountAsync(p=>
+            p.Modulo==Solqaryn.Domain.Enums.ModuloSistema.ConfiguracionPlataforma &&
+            p.Accion==Solqaryn.Domain.Enums.AccionPermiso.EliminarLogico &&
+            p.Ambito==Solqaryn.Domain.Enums.AmbitoAutorizacion.Plataforma && p.Activo && !p.Eliminado,ct);
+        if(empresas!=0 || planes!=0 || suscripciones!=0 || roles!=0 || columnas!=2 || checks!=2 || permiso!=1)
+            throw new InvalidOperationException("Contrato inicial de archivado incompatible o no vacío.");
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[]{"20261225164000_QaArchivadoEmpresasPlanes","10.0.12"},ct);
     }
 
     private static async Task AdoptFreshIdentidadDiferenciadaAsync(AppDbContext db,CancellationToken ct)

@@ -1,7 +1,6 @@
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
-import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
@@ -47,7 +46,6 @@ const MAX_IMAGENES_VARIANTE = 5;
 })
 export class ProductoVariantesComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Productos');
-  private readonly aperturaInventario=crearAperturaRutaInstitucional('Inventario');
   private readonly router = inject(Router);
   readonly mutando = signal(false);
   private readonly fb = inject(FormBuilder);
@@ -465,14 +463,12 @@ export class ProductoVariantesComponent implements OnInit {
         const aceptar=await this.editor.confirmar('Editar',{titulo:'Descartar cambios',mensaje:'¿Abrir el ajuste de inventario?',detalle:'Se descartarán solo los cambios sin guardar de la variante.',confirmarTexto:'Descartar cambios',cancelarTexto:'Continuar editando'});
         if(!aceptar||!this.vigente(id,revision)||edicion!==this.editandoId()||datos!==JSON.stringify(this.form.getRawValue())||galeria!==this.imagenVariante())return;
       }
-      const resultado=await this.aperturaInventario.abrir('Crear',()=>this.vigente(id,revision)&&
-        this.puedeAjustarVariante(variante)&&edicion===this.editandoId()&&datos===JSON.stringify(this.form.getRawValue())&&galeria===this.imagenVariante(),
-        ()=>this.router.navigate([ruta],{queryParams:{productoId:id,productoVarianteId:variante.id}}),
-        'Se abrirá el editor de inventario de esta variante. Los datos sin guardar del formulario actual se descartarán; los registrados se conservan.');
-      if(resultado.estado==='ejecutada'&&resultado.resultado===true)this.editor.cerrar(false);
-      else if(resultado.estado==='resultado-incierto'||(resultado.estado==='ejecutada'&&resultado.resultado!==true)){
-        if(this.vigente(id,revision))this.errorMessage.set('No se pudo abrir el editor de inventario.');
-      }
+      if(!this.vigente(id,revision)||!this.puedeAjustarVariante(variante)||edicion!==this.editandoId()||datos!==JSON.stringify(this.form.getRawValue())||galeria!==this.imagenVariante())return;
+      const abierto=await this.router.navigate([ruta],{queryParams:{productoId:id,productoVarianteId:variante.id}});
+      if(abierto)this.editor.cerrar(false);
+      else if(this.vigente(id,revision))this.errorMessage.set('No se pudo abrir el editor de inventario.');
+    } catch {
+      if(this.vigente(id,revision))this.errorMessage.set('No se pudo abrir el editor de inventario.');
     } finally {
       if(this.vigente(id,revision))this.ajustandoId.set(null);
     }

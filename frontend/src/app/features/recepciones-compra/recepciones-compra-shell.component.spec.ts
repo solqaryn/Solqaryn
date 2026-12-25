@@ -217,10 +217,10 @@ describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/recepciones-compra', 41]);
   });
 
-  it('confirma apertura explícita de recepción y no navega al rechazar',async()=>{
+  it('abre el formulario de recepción sin una confirmación previa',async()=>{
     const {component,router,confirmar}=crear(['Compras:Ver','Compras:Crear']);component.ngOnInit();
-    confirmar.mockResolvedValueOnce(false);await component.nuevaRecepcion();expect(router.navigate).not.toHaveBeenCalled();
     await component.nuevaRecepcion();expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/recepciones-compra/nueva']);
+    expect(confirmar).not.toHaveBeenCalled();
   });
 
 });

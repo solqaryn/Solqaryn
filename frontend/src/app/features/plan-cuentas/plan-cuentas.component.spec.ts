@@ -57,10 +57,10 @@ describe('Plan de cuentas: integridad y contexto vigente', () => {
     expect(component.errorConsulta()).toBeTruthy();
   });
 
-  it('confirma apertura y permite rechazar descarte y guardado sin escritura', async () => {
-    confirmar.mockResolvedValueOnce(false);
-    await component.nuevo();expect(component.mostrarFormulario()).toBe(false);
-    await component.nuevo();component.form.patchValue({codigo:'200',nombre:'Cuenta QA'});
+  it('abre directamente y permite rechazar descarte y guardado sin escritura', async () => {
+    await component.nuevo();expect(component.mostrarFormulario()).toBe(true);
+    expect(confirmar).not.toHaveBeenCalled();
+    component.form.patchValue({codigo:'200',nombre:'Cuenta QA'});
     confirmar.mockResolvedValueOnce(false);
     await component.guardar();expect(servicio.create).not.toHaveBeenCalled();
     confirmar.mockResolvedValueOnce(false);

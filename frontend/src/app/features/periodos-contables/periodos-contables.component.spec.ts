@@ -180,10 +180,9 @@ describe('QA — períodos contables: rechazos de la API', () => {
     expect(component.errorConsulta()).toBeNull();
   });
 
-  it('rechaza apertura, descarte y creación sin modificar la fecha ni enviar POST', async () => {
-    alerts.confirmar.mockResolvedValueOnce(false);
-    await component.alternarAlta();expect(component.mostrarAlta()).toBe(false);
-    await component.alternarAlta();component.alta.patchValue({fechaInicio:'2098-01-01',fechaFin:'2098-01-31'});
+  it('abre directamente y permite rechazar descarte y creación sin POST', async () => {
+    await component.alternarAlta();expect(component.mostrarAlta()).toBe(true);expect(alerts.confirmar).not.toHaveBeenCalled();
+    component.alta.patchValue({fechaInicio:'2098-01-01',fechaFin:'2098-01-31'});
     alerts.confirmar.mockResolvedValueOnce(false);
     await component.crear();expect(service.create).not.toHaveBeenCalled();
     alerts.confirmar.mockResolvedValueOnce(false);await component.alternarAlta();

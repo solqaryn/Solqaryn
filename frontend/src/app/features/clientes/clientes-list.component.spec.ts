@@ -120,7 +120,7 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('No fue posible cargar los clientes');
     expect(root.querySelector('table')).toBeNull();
     expect(root.querySelector('mat-paginator')).toBeNull();
-    expect(Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes('Exportar CSV'))?.disabled).toBe(true);
+    expect((root.querySelector('button[aria-label="Exportar CSV"]') as HTMLButtonElement | null)?.disabled).toBe(true);
     component.search = cliente.nombre;
     getAll.mockReturnValueOnce(throwError(() => new Error('transporte')));
     component.cargar();

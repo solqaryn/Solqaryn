@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA recuperación dirigida de pruebas y esquema inicial de archivado
+- El bootstrap de MySQL vacío basado en EnsureCreated adopta la nueva migración sólo si ambos campos/constraints y permiso coinciden y no existen empresas, planes, suscripciones ni roles; la migración normal de QA activa permanece sin ejecutar y no se omite para bases existentes.
+- Pruebas dirigidas conservan todos los casos de rechazo, revocación, resultado incierto y no escritura, usando cambios reales y aperturas directas; validan los nombres accesibles en vez del texto redundante. Ajuste de navegación de inventario conserva validación de contexto/permiso y descarte real.
+
 ## 2026-12-25 — QA reparación causal previa al barrido único
 - Pruebas de Usuarios actualizadas al nuevo contrato de apertura directa; mantienen descarte real, no mutación y rechazo sin autoridad. Material de recepción incluye los módulos de iconos/tooltips en ambos componentes standalone.
 - La carga diferida de identidad conserva la aserción textual original del tema de bootstrap. Prevalidación Vercel reutiliza únicamente CI y cuatro grupos del cierre coordinado exacto del mismo SHA, sin repetir barridos ni reducir controles.

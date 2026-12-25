@@ -249,20 +249,19 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     component.ngOnDestroy();
   });
 
-  it('rechazo de apertura y descarte conserva el borrador y no emite escrituras',async()=>{
-    const c=componentFor('Talla');confirmar.mockResolvedValueOnce(false);
-    await c.nuevo();expect(c.mostrandoFormulario()).toBe(false);
-    await c.nuevo();c.form.controls.nombre.setValue('Borrador');
+  it('abre directamente y rechazar descarte conserva el borrador sin escrituras',async()=>{
+    const c=componentFor('Talla');
+    await c.nuevo();expect(c.mostrandoFormulario()).toBe(true);expect(confirmar).not.toHaveBeenCalled();
+    c.form.controls.nombre.setValue('Borrador');
     confirmar.mockResolvedValueOnce(false);await c.cancelar();
     expect(c.mostrandoFormulario()).toBe(true);expect(c.form.controls.nombre.value).toBe('Borrador');
     expect(service.create).not.toHaveBeenCalled();expect(service.update).not.toHaveBeenCalled();
     await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);
   });
-  it('no abre un editor obsoleto si la empresa cambia durante la decisión',async()=>{
-    const c=componentFor('Talla');let aceptar!:(v:boolean)=>void;
-    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
-    const op=c.nuevo();contexto={empresaId:2,usuarioId:1,rolId:1};aceptar(true);await op;
-    expect(c.mostrandoFormulario()).toBe(false);
+  it('no abre un editor obsoleto si la empresa cambió',async()=>{
+    const c=componentFor('Talla');contexto={empresaId:2,usuarioId:1,rolId:1};
+    await c.nuevo();expect(c.mostrandoFormulario()).toBe(false);
+    expect(confirmar).not.toHaveBeenCalled();
   });
 
 });

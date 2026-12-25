@@ -183,9 +183,10 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     expect(component.contextoVigente()).toBe(false);
   });
 
-  it('rechaza alta, edición y descarte sin alterar datos persistidos', async () => {
+  it('abre edición y alta directamente; protege guardar y descartar', async () => {
     const c=createComponent();c.puedeCrear.set(true);c.puedeEditar.set(true);c.items.set([item]);
-    alerts.confirmar.mockResolvedValueOnce(false);await c.editar(item);expect(c.mostrandoFormulario()).toBe(false);
+    await c.editar(item);expect(c.mostrandoFormulario()).toBe(true);expect(alerts.confirmar).not.toHaveBeenCalled();
+    await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);expect(alerts.confirmar).not.toHaveBeenCalled();
     await c.nuevo();c.form.patchValue({codigo:'CC-08',nombre:'Centro QA',tipo:TipoCentroCosto.Proyecto});
     alerts.confirmar.mockResolvedValueOnce(false);await c.guardar();expect(service.create).not.toHaveBeenCalled();
     alerts.confirmar.mockResolvedValueOnce(false);await c.cancelar();

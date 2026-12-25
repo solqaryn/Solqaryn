@@ -217,19 +217,19 @@ describe('QA-UI-01 /metodos-pago: contratos de formulario, autoridad y persisten
     await c.cancelar();
     expect(c.mostrandoFormulario()).toBe(false);
   });
-  it('no abre ni descarta sin confirmación; no emite solicitud de guardado',async()=>{
-    const c=component();confirmar.mockResolvedValueOnce(false);await c.nuevo();
-    expect(c.mostrandoFormulario()).toBe(false);await draft(c);
+  it('abre directamente y protege el descarte sin escritura',async()=>{
+    const c=component();await draft(c);
+    expect(c.mostrandoFormulario()).toBe(true);expect(confirmar).not.toHaveBeenCalled();
     confirmar.mockResolvedValueOnce(false);await c.cancelar();
     expect(c.mostrandoFormulario()).toBe(true);expect(c.form.controls.nombre.value).toBe('Método QA');
     expect(service.create).not.toHaveBeenCalled();expect(service.update).not.toHaveBeenCalled();
     await c.cancelar();expect(c.mostrandoFormulario()).toBe(false);
   });
-  it('no abre la edición si cambia el permiso durante el diálogo',async()=>{
-    const c=component();let aceptar!:(v:boolean)=>void;
-    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
-    const op=c.editar(c.metodos()[0]);grants.set(new Set(['Ver']));aceptar(true);await op;
+  it('no abre la edición sin permiso vigente',async()=>{
+    const c=component();const metodo=c.metodos()[0];grants.set(new Set(['Ver']));
+    await c.editar(metodo);
     expect(c.mostrandoFormulario()).toBe(false);expect(service.update).not.toHaveBeenCalled();
+    expect(confirmar).not.toHaveBeenCalled();
   });
 
 });

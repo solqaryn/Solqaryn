@@ -102,6 +102,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     expect(component.form.controls.almacenInicialId.value).toBeNull();
     expect(component.form.controls.cantidad.disabled).toBe(true);
     expect(component.form.getRawValue().cantidad).toBe(5);
+    component.form.controls.precio.setValue(21);
     await component.guardar();
     expect(service.actualizarVariante).toHaveBeenCalledWith(9, 12,
       expect.objectContaining({ almacenInicialId: null, cantidad: 5, tallaId: 4 }));
@@ -111,6 +112,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   it('rechaza una edición si se cancela la confirmación', async () => {
     const component = crearComponente();
     await component.editar(variante);
+    component.form.controls.precio.setValue(22);
     confirmar.mockResolvedValue(false);
     await component.guardar();
     expect(service.actualizarVariante).not.toHaveBeenCalled();
@@ -291,12 +293,11 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   });
 
 
-  it('no abre edición rechazada y conserva el borrador al cancelar el descarte', async () => {
+  it('abre edición directa y conserva el borrador al cancelar el descarte', async () => {
     const c = crearComponente();
-    confirmar.mockResolvedValueOnce(false);
     await c.editar(variante);
-    expect(c.editandoId()).toBeNull();
-    await c.editar(variante);
+    expect(c.editandoId()).toBe(variante.id);
+    expect(confirmar).not.toHaveBeenCalled();
     c.form.controls.precio.setValue(23);
     confirmar.mockResolvedValueOnce(false);
     await c.cancelar();
@@ -311,6 +312,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   it('no guarda una edición modificada durante el diálogo', async () => {
     const c = crearComponente();
     await c.editar(variante);
+    c.form.controls.precio.setValue(23);
     let resolver!: (valor:boolean)=>void;
     confirmar.mockReturnValueOnce(new Promise<boolean>(r => resolver=r));
     const pendiente=c.guardar();

@@ -205,12 +205,12 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
     expect(router.navigate).not.toHaveBeenCalled();
     expect(api.ajustarStockProducto).not.toHaveBeenCalled();
   });
-  it('rechaza apertura de ajuste y revocación durante la confirmación sin navegar ni escribir',async()=>{
+  it('abre ajuste directamente cuando autorizado y no navega al revocar permiso',async()=>{
     api.getById.mockReturnValueOnce(of({success:true,data:simple()}));
     const c=preparar();
-    confirmarApertura.mockResolvedValueOnce(false);await c.ajustarStockProducto();expect(router.navigate).not.toHaveBeenCalled();
-    confirmarApertura.mockImplementationOnce(async()=>{permisoAjuste.set(false);return true;});
-    await c.ajustarStockProducto();expect(router.navigate).not.toHaveBeenCalled();expect(api.ajustarStockProducto).not.toHaveBeenCalled();
+    permisoAjuste.set(false);await c.ajustarStockProducto();expect(router.navigate).not.toHaveBeenCalled();
+    permisoAjuste.set(true);await c.ajustarStockProducto();expect(router.navigate).toHaveBeenCalledTimes(1);
+    expect(confirmarApertura).not.toHaveBeenCalled();expect(api.ajustarStockProducto).not.toHaveBeenCalled();
   });
 
 });

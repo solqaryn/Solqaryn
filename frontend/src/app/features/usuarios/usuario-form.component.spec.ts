@@ -104,14 +104,14 @@ describe('Edicion de usuario: autoridad, identidad y confirmacion', () => {
     expect(api.update).not.toHaveBeenCalled();expect(c.cargado()).toBe(false);
   });
   it('no confirma exito ante una envoltura fallida o identidad incorrecta',async()=>{
-    c.ngOnInit();api.update.mockReturnValueOnce(of({...respuesta(registro(7)),success:false}));
+    c.ngOnInit();c.form.controls.nombreCompleto.setValue('Cambio QA');api.update.mockReturnValueOnce(of({...respuesta(registro(7)),success:false}));
     await c.guardar();expect(snack.open).not.toHaveBeenCalled();expect(router.navigate).not.toHaveBeenCalled();
     expect(c.errorConsulta()).toBeTruthy();expect(c.cargado()).toBe(false);
-    c.reintentar();api.update.mockReturnValueOnce(of(respuesta(registro(8))));await c.guardar();
+    c.reintentar();c.form.controls.nombreCompleto.setValue('Cambio QA');api.update.mockReturnValueOnce(of(respuesta(registro(8))));await c.guardar();
     expect(snack.open).not.toHaveBeenCalled();expect(c.errorConsulta()).toBeTruthy();
   });
   it('exige relectura tras respuesta perdida y no repite la escritura',async()=>{
-    c.ngOnInit();api.update.mockReturnValueOnce(throwError(()=>({status:503})));
+    c.ngOnInit();c.form.controls.nombreCompleto.setValue('Cambio QA');api.update.mockReturnValueOnce(throwError(()=>({status:503})));
     await c.guardar();await c.guardar();
     expect(api.update).toHaveBeenCalledTimes(1);expect(c.cargado()).toBe(false);
     c.reintentar();expect(c.cargado()).toBe(true);

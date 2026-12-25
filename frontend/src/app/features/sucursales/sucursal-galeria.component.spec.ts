@@ -139,7 +139,8 @@ describe('SucursalGaleria: validación y contexto privado', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.gallery-item')).toHaveLength(2);
     expect(root.querySelector('.gallery-item.principal .badge-principal')?.textContent).toContain('Portada');
-    expect(root.querySelector('.gallery-upload')?.textContent).toContain('Agregar foto');
+    expect(root.querySelector('.gallery-upload')?.getAttribute('aria-label')).toBe('Agregar foto');
+    expect(root.querySelector('.gallery-upload mat-icon')?.textContent).toContain('add_photo_alternate');
     expect(root.querySelector('input[type=file]')?.hasAttribute('hidden')).toBe(true);
     componente.quitar(0);
     fixture.detectChanges();

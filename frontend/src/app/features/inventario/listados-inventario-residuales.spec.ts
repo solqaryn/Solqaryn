@@ -255,12 +255,13 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     expect(componente.dialogAjuste()).toBeNull();
     componente.ngOnDestroy();
   });
-  it('exige confirmación de nueva existencia y no abre una fila obsoleta',async()=>{
+  it('abre nueva existencia directamente y no abre una fila obsoleta',async()=>{
     const registro={id:9,productoVarianteId:4,almacenId:2,ubicacionAlmacenId:null,varianteSku:'SKU-QA',productoNombre:'Producto QA',stockFisico:5,stockReservado:2,stockDisponible:3,stockTransito:0,stockMinimo:0,stockMaximo:null};
     const service={getPaged:vi.fn(()=>of(pagina([registro],25)))};
     const c=TestBed.runInInjectionContext(()=>new ExistenciasVarianteListComponent(service as unknown as ExistenciaVarianteService,permisos as unknown as PermisosRuntimeService,router as unknown as Router));c.cargar();
-    confirmarApertura.mockResolvedValueOnce(false);await c.nueva();expect(router.navigate).not.toHaveBeenCalled();
-    await c.editar({...c.existencias()[0],id:999});expect(router.navigate).not.toHaveBeenCalled();expect(confirmarApertura).toHaveBeenCalledTimes(1);
+    await c.nueva();expect(router.navigate).toHaveBeenCalledTimes(1);
+    await c.editar({...c.existencias()[0],id:999});expect(router.navigate).toHaveBeenCalledTimes(1);expect(confirmarApertura).not.toHaveBeenCalled();
+    vi.mocked(router.navigate).mockClear();
     await c.editar(c.existencias()[0]);expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/inventario/existencias',9,'editar']);
     c.ngOnDestroy();
   });
@@ -294,10 +295,7 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
         ? new ReservaInventarioDetailComponent(route, router, servicio as unknown as ReservaInventarioService, permisos as unknown as PermisosRuntimeService)
         : new TransferenciaDetailComponent(route, router, servicio as unknown as TransferenciaInventarioService, permisos as unknown as PermisosRuntimeService));
     c.ngOnInit();
-    alertas.confirmar.mockResolvedValueOnce(false);
-    await c.editar();
-    expect(router.navigate).not.toHaveBeenCalled();
-    alertas.confirmar.mockImplementationOnce(async () => { permisos.puede.mockReturnValue(false); return true; });
+    permisos.puede.mockReturnValue(false);
     await c.editar();
     expect(router.navigate).not.toHaveBeenCalled();
     permisos.puede.mockReturnValue(true);

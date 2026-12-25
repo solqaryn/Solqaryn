@@ -161,6 +161,7 @@ describe('Catálogo y matriz de permisos', () => {
     const i = {rol:'Vendedor',modulo:'Productos',accion:'Ver',permitido:true};
     const anterior = new Subject<ApiResponse<PermisoMatrizItem[]>>();
     componente.ngOnInit();primera.next(ok([i]));
+    componente.toggle(componente.items()[0]);
     updateMatriz.mockReturnValueOnce(anterior);await componente.guardar();
     contexto.set({...contexto()!,empresaId:2});
     expect(componente.contextoAutorizado()).toBe(false);
@@ -192,6 +193,7 @@ describe('Catálogo y matriz de permisos', () => {
   it('serializa confirmaciones y no envía si se revoca la autoridad mientras el diálogo está abierto', async () => {
     const { componente, primera, updateMatriz, alertas, administrar } = preparar([vendedor]);
     componente.ngOnInit();primera.next(ok([{rol:'Vendedor',modulo:'Productos',accion:'Ver',permitido:true}]));
+    componente.toggle(componente.items()[0]);
     let resolver!: (valor:boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => resolver=r));
     const pendiente=componente.guardar();await componente.guardar();
@@ -204,6 +206,7 @@ describe('Catálogo y matriz de permisos', () => {
   it('no confirma un reemplazo para una empresa distinta tras abrir el diálogo', async () => {
     const { componente, primera, updateMatriz, alertas, contexto } = preparar([vendedor]);
     componente.ngOnInit();primera.next(ok([{rol:'Vendedor',modulo:'Productos',accion:'Ver',permitido:true}]));
+    componente.toggle(componente.items()[0]);
     let resolver!: (valor:boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => resolver=r));
     const pendiente=componente.guardar();
@@ -215,11 +218,11 @@ describe('Catálogo y matriz de permisos', () => {
   it('invalida un borrador alterado después de solicitar confirmación', async () => {
     const { componente, primera, updateMatriz, alertas } = preparar([vendedor]);
     const i = {rol:'Vendedor',modulo:'Productos',accion:'Ver',permitido:true};
-    componente.ngOnInit();primera.next(ok([i]));
+    componente.ngOnInit();primera.next(ok([i]));componente.toggle(componente.items()[0]);
     let resolver!: (valor:boolean) => void;
     alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => resolver=r));
     const pendiente=componente.guardar();
-    componente.items.set([{...i,permitido:false}]);resolver(true);await pendiente;
+    componente.items.set([{...i,permitido:true}]);resolver(true);await pendiente;
     expect(updateMatriz).not.toHaveBeenCalled();
     expect(componente.saving()).toBe(false);
   });

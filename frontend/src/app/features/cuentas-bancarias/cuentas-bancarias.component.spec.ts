@@ -548,11 +548,11 @@ describe('CuentasBancariasComponent', () => {
     expect(component.loading()).toBe(false);
   });
 
-  it('rechaza alta y descarte bancario sin enviar información', async () => {
+  it('abre directamente y permite rechazar el descarte bancario sin enviar información', async () => {
     permisos.puede.mockReturnValue(true);fixture.detectChanges();
-    confirmar.mockResolvedValueOnce(false);await component.alternarFormulario();
-    expect(component.mostrarFormulario()).toBe(false);
-    await component.alternarFormulario();component.formulario.setValue({bancoId:1,nombre:'QA Banco',numeroCuenta:'0000',moneda:'HNL',saldoInicial:0});
+    await component.alternarFormulario();
+    expect(component.mostrarFormulario()).toBe(true);expect(confirmar).not.toHaveBeenCalled();
+    component.formulario.setValue({bancoId:1,nombre:'QA Banco',numeroCuenta:'0000',moneda:'HNL',saldoInicial:0});
     confirmar.mockResolvedValueOnce(false);await component.guardarCuenta();expect(cuentaService.create).not.toHaveBeenCalled();
     confirmar.mockResolvedValueOnce(false);await component.alternarFormulario();
     expect(component.formulario.controls.nombre.value).toBe('QA Banco');
