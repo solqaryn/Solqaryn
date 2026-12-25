@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA corrección de inicialización de prueba de switch bancario
+- La prueba nueva de estado de solo lectura ahora ejecuta la detección inicial del componente antes de inspeccionar la tabla. Candidato anterior: 126/127 unitarias, único fallo por fixture aún sin render. Se conserva la lógica de aplicación, permisos y estado. Revalidar caso bancario y compilación/Chromium que aún no llegaron a ejecutarse.
+
 ## 2026-12-25 — QA homologación específica de estados binarios (continuación)
 - Se conserva el interruptor institucional de Productos en los estados de activación de tarifas, variantes, cuentas bancarias, cajas, clasificaciones y consultas de planes, roles, personas, permisos, secuencias y plantillas. Estados de inventario, vigencias, turnos y fases comerciales permanecen separados.
 - Los controles sin autoridad de modificación son de solo lectura; las acciones permitidas conservan confirmación, estado previo hasta respuesta y las guardas existentes. Las consultas representan únicamente valores booleanos de activación como interruptor; no cambian los datos ni la API.

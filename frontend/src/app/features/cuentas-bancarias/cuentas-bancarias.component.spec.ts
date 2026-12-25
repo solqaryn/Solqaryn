@@ -119,6 +119,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('representa estado binario con interruptores deshabilitados sin permiso', () => {
+    fixture.detectChanges();
     const switches=Array.from(fixture.nativeElement.querySelectorAll('mat-slide-toggle button[role="switch"]')) as HTMLButtonElement[];
     expect(switches).toHaveLength(2);
     expect(switches.map(x=>x.getAttribute('aria-checked'))).toEqual(['true','false']);
