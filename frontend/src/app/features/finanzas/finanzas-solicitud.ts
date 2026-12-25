@@ -11,6 +11,10 @@ export class FinanzasSolicitud {
     return 'solqaryn_finanzas_solicitud:' + ctx.empresaId + ':' + ctx.usuarioId + ':' + tipo;
   }
 
+  static existe(ctx: TenantContextoVerificado, tipo: TipoSolicitudFinanciera): boolean {
+    return sessionStorage.getItem(this.slot(ctx,tipo)) !== null;
+  }
+
   static obtener(ctx: TenantContextoVerificado, tipo: TipoSolicitudFinanciera): string {
     const slot = this.slot(ctx, tipo);
     const anterior = sessionStorage.getItem(slot);

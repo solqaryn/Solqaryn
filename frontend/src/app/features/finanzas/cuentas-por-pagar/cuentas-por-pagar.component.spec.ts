@@ -1,7 +1,9 @@
+import { webcrypto } from 'node:crypto';
+import { TenantContextService, type TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CuentasPorPagarComponent } from './cuentas-por-pagar.component';
 import { CuentasPorPagarService } from '../../../core/services/cuentas-por-pagar.service';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
@@ -27,11 +29,16 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
   let c:CuentasPorPagarComponent;
   const service={buscar:vi.fn(),getById:vi.fn(),generar:vi.fn(),aplicar:vi.fn(),revertirAplicacion:vi.fn(),anular:vi.fn()};
   const grant=signal(true);
+  const contexto=signal<TenantContextoVerificado|null>(null);
+  const tenant=(empresaId:number):TenantContextoVerificado=>({empresaId,usuarioId:9,rolId:1,rolNombre:'QA',esAdministrador:true});
   const permissions={puede:vi.fn()};
   const alerts={confirmar:vi.fn(),solicitarTexto:vi.fn()};
   beforeEach(()=>{
     vi.resetAllMocks();
+    vi.stubGlobal('crypto',webcrypto);
+    sessionStorage.clear();
     grant.set(true);
+    contexto.set(tenant(1));
     permissions.puede.mockImplementation(()=>grant());
     alerts.confirmar.mockResolvedValue(true);
     alerts.solicitarTexto.mockResolvedValue('Motivo QA');
@@ -40,11 +47,13 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     TestBed.configureTestingModule({providers:[
       {provide:CuentasPorPagarService,useValue:service},
       {provide:PermisosRuntimeService,useValue:permissions},
-      {provide:AppAlertService,useValue:alerts}
+      {provide:AppAlertService,useValue:alerts},{provide:TenantContextService,useValue:{contextoVerificado:contexto}}
     ]});
     c=TestBed.runInInjectionContext(()=>new CuentasPorPagarComponent());
     c.ngOnInit();
   });
+
+  afterEach(()=>vi.unstubAllGlobals());
 
   it('rechaza metadatos, duplicados, saldos y filas inválidos sin exponer datos y recupera',()=>{
     const valid=pag([row()]);
@@ -109,22 +118,22 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     c.cargar();expect(c.seleccionada()).toBeNull();
   });
 
-  it('revoca la información y bloquea lecturas y operaciones sin permiso',()=>{
+  it('revoca la información y bloquea lecturas y operaciones sin permiso',async()=>{
     c.seleccionar(1);permissions.puede.mockReturnValue(false);
     service.buscar.mockClear();service.getById.mockClear();c.cargar();
     expect(c.items()).toEqual([]);expect(c.seleccionada()).toBeNull();expect(c.listError()).toBe(true);
-    c.seleccionar(1);c.generar();c.registrarAplicacion();
+    c.seleccionar(1);await c.generar();await c.registrarAplicacion();
     expect(service.buscar).not.toHaveBeenCalled();expect(service.getById).not.toHaveBeenCalled();
     expect(service.generar).not.toHaveBeenCalled();expect(service.aplicar).not.toHaveBeenCalled();
   });
 
-  it('valida generación y bloquea nuevas operaciones y navegación durante la solicitud',()=>{
+  it('valida generación y bloquea nuevas operaciones y navegación durante la solicitud',async()=>{
     c.generacion={facturaProveedorId:1.5,condicionPago:2,fechaVencimiento:'2027-01-03'};
-    c.generar();c.generacion.facturaProveedorId=11;c.generacion.fechaVencimiento='2027-02-31';
-    c.generar();expect(service.generar).not.toHaveBeenCalled();
+    await c.generar();c.generacion.facturaProveedorId=11;c.generacion.fechaVencimiento='2027-02-31';
+    await c.generar();expect(service.generar).not.toHaveBeenCalled();
     c.generacion.fechaVencimiento='2027-01-03';
     const pending=new Subject<ApiResponse<CuentaPorPagarDto>>();
-    service.generar.mockReturnValueOnce(pending);c.generar();c.generar();
+    service.generar.mockReturnValueOnce(pending);await c.generar();await c.generar();
     service.getById.mockClear();service.buscar.mockClear();c.seleccionar(2);c.cargar();
     expect(service.generar).toHaveBeenCalledTimes(1);
     expect(service.getById).not.toHaveBeenCalled();expect(service.buscar).not.toHaveBeenCalled();
@@ -133,18 +142,18 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     expect(alerts.confirmar).toHaveBeenCalled();
   });
 
-  it('reintenta una aplicación no confirmada con exactamente la misma clave y carga',()=>{
+  it('reintenta una aplicación no confirmada con exactamente la misma clave y carga',async()=>{
     c.seleccionar(1);c.aplicacion={tipo:1,monto:10,referenciaExterna:' QA '};
     service.aplicar.mockReturnValueOnce(throwError(()=>({status:503})));
-    c.registrarAplicacion();
+    await c.registrarAplicacion();
     const original=service.aplicar.mock.calls[0][1] as AplicarCuentaPorPagarDto;
     expect(c.seleccionada()).toBeNull();expect(c.detalleError()).toContain('No se pudo confirmar');
     expect(c.listaDesactualizada()).toBe(true);expect(c.items()).toEqual([]);
     c.reintentarDetalle();expect(c.aplicacion.monto).toBe(10);expect(c.listaDesactualizada()).toBe(false);
-    c.aplicacion.monto=11;c.registrarAplicacion();expect(service.aplicar).toHaveBeenCalledTimes(1);
+    c.aplicacion.monto=11;await c.registrarAplicacion();expect(service.aplicar).toHaveBeenCalledTimes(1);
     c.aplicacion.monto=10;
     const pending=new Subject<ApiResponse<CuentaPorPagarDto>>();
-    service.aplicar.mockReturnValueOnce(pending);c.registrarAplicacion();c.registrarAplicacion();c.seleccionar(2);
+    service.aplicar.mockReturnValueOnce(pending);await c.registrarAplicacion();await c.registrarAplicacion();c.seleccionar(2);
     expect(service.aplicar).toHaveBeenCalledTimes(2);
     expect(service.aplicar.mock.calls[1]).toEqual([1,original]);expect(c.seleccionada()?.id).toBe(1);
     const result=applied(original);
@@ -153,9 +162,9 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     expect(c.aplicacion.monto).toBeNull();
   });
 
-  it('reconcilia una respuesta perdida mediante el detalle sin reenviar una aplicación persistida',()=>{
+  it('reconcilia una respuesta perdida mediante el detalle sin reenviar una aplicación persistida',async()=>{
     c.seleccionar(1);c.aplicacion={tipo:1,monto:5,referenciaExterna:'QA'};
-    service.aplicar.mockReturnValueOnce(throwError(()=>({status:503})));c.registrarAplicacion();
+    service.aplicar.mockReturnValueOnce(throwError(()=>({status:503})));await c.registrarAplicacion();
     const sent=service.aplicar.mock.calls[0][1] as AplicarCuentaPorPagarDto;
     const persisted=applied(sent);
     service.buscar.mockReturnValueOnce(of(pag([persisted,row(2)])));
@@ -164,10 +173,10 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     expect(service.aplicar).toHaveBeenCalledTimes(1);
   });
 
-  it('bloquea aplicaciones superiores al saldo y respuestas de otra cuenta',()=>{
+  it('bloquea aplicaciones superiores al saldo y respuestas de otra cuenta',async()=>{
     c.seleccionar(1);c.aplicacion={tipo:1,monto:101,referenciaExterna:''};
-    c.registrarAplicacion();expect(service.aplicar).not.toHaveBeenCalled();
-    c.aplicacion.monto=1;service.aplicar.mockReturnValueOnce(of(ok(row(2))));c.registrarAplicacion();
+    await c.registrarAplicacion();expect(service.aplicar).not.toHaveBeenCalled();
+    c.aplicacion.monto=1;service.aplicar.mockReturnValueOnce(of(ok(row(2))));await c.registrarAplicacion();
     expect(c.seleccionada()).toBeNull();expect(c.detalleError()).toContain('No se pudo confirmar');
   });
 
@@ -181,13 +190,13 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     resolve(null);await pending;expect(service.anular).not.toHaveBeenCalled();expect(c.operando()).toBe(false);
   });
 
-  it('recarga el listado y el detalle auténtico tras una generación válida',()=>{
+  it('recarga el listado y el detalle auténtico tras una generación válida',async()=>{
     c.generacion={facturaProveedorId:13,condicionPago:2,fechaVencimiento:'2027-01-03'};
     const created=row(3);
     service.generar.mockReturnValueOnce(of(ok(created)));
     service.buscar.mockReturnValueOnce(of(pag([row(1),row(2),created])));
     service.getById.mockReturnValueOnce(of(ok(created)));
-    c.generar();
+    await c.generar();
     expect(service.generar).toHaveBeenCalledWith({facturaProveedorId:13,condicionPago:2,fechaVencimientoUtc:'2027-01-03T00:00:00.000Z'});
     expect(service.getById).toHaveBeenLastCalledWith(3);
     expect(c.seleccionada()).toEqual(created);expect(c.operando()).toBe(false);
@@ -242,10 +251,10 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     c.reintentarDetalle();expect(c.seleccionada()?.id).toBe(1);
   });
 
-  it('no acepta una aplicación revertida como confirmación de pago',()=>{
+  it('no acepta una aplicación revertida como confirmación de pago',async()=>{
     c.seleccionar(1);c.aplicacion={tipo:1,monto:10,referenciaExterna:'QA'};
     const pending=new Subject<ApiResponse<CuentaPorPagarDto>>();service.aplicar.mockReturnValueOnce(pending);
-    c.registrarAplicacion();
+    await c.registrarAplicacion();
     const dto=service.aplicar.mock.calls[0][1] as AplicarCuentaPorPagarDto;
     const reversed=row(1,{aplicaciones:applied(dto).aplicaciones.map(a=>({...a,revertida:true}))});
     pending.next(ok(reversed));pending.complete();
@@ -255,9 +264,9 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     expect(service.aplicar).toHaveBeenCalledTimes(1);
   });
 
-  it('conserva la clave y exige reconciliación si una aplicación finaliza sin respuesta',()=>{
+  it('conserva la clave y exige reconciliación si una aplicación finaliza sin respuesta',async()=>{
     c.seleccionar(1);c.aplicacion={tipo:1,monto:10,referenciaExterna:'QA'};
-    service.aplicar.mockReturnValueOnce(EMPTY);c.registrarAplicacion();
+    service.aplicar.mockReturnValueOnce(EMPTY);await c.registrarAplicacion();
     expect(c.operando()).toBe(false);expect(c.listaDesactualizada()).toBe(true);expect(c.seleccionada()).toBeNull();
     expect(c.aplicacionPendiente(1)).toBe(true);c.reintentarDetalle();expect(c.aplicacion.monto).toBe(10);
     expect(service.aplicar).toHaveBeenCalledTimes(1);
@@ -287,4 +296,21 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     c.cargar();expect(c.items()).toHaveLength(2);
   });
 
+  it('no genera ni aplica al rechazar; revalida empresa y payload tras aceptar',async()=>{
+    c.generacion={facturaProveedorId:11,condicionPago:2,fechaVencimiento:'2027-01-03'};
+    alerts.confirmar.mockResolvedValueOnce(false);
+    await c.generar();expect(service.generar).not.toHaveBeenCalled();
+    c.seleccionar(1);c.aplicacion={tipo:1,monto:10,referenciaExterna:'QA'};
+    alerts.confirmar.mockResolvedValueOnce(false);
+    await c.registrarAplicacion();expect(service.aplicar).not.toHaveBeenCalled();
+    expect(c.aplicacionPendiente(1)).toBe(false);
+    let aceptar!:(v:boolean)=>void;
+    alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const espera=c.registrarAplicacion();
+    expect(c.operando()).toBe(true);expect(service.aplicar).not.toHaveBeenCalled();
+    contexto.set(tenant(2));aceptar(true);await espera;
+    expect(service.aplicar).not.toHaveBeenCalled();
+    expect(c.puedeVer()).toBe(false);
+    expect(c.aplicacionPendiente(1)).toBe(false);
+  });
 });

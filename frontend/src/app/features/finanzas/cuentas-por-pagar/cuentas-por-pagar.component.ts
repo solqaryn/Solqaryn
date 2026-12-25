@@ -1,3 +1,5 @@
+import { CxpSolicitud, type CxpSolicitudPendiente } from './cxp-solicitud';
+import { TenantContextService } from '../../../core/auth/tenant-context.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
@@ -192,7 +194,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
             }
             @if (puedeEditar() && cuenta.estado !== 3 && cuenta.estado !== 4) {
               <div class="apply-form">
-                <h3>Registrar aplicación</h3>
+                <h3>Registrar aplicación</h3>@if (aplicacionPendiente(cuenta.id)) {<p role="status">Hay una solicitud pendiente. Consulta el resultado y conserva los datos originales antes de reintentar.</p>}
                 <mat-form-field appearance="outline">
                   <mat-label>Tipo</mat-label>
                   <mat-select [(ngModel)]="aplicacion.tipo" (selectionChange)="destinoTesoreria={}">
@@ -203,7 +205,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
                 <mat-form-field appearance="outline"><mat-label>Referencia</mat-label><input matInput maxlength="200" [(ngModel)]="aplicacion.referenciaExterna" /></mat-form-field>
                 @if (aplicacion.tipo === 1 && (permiteBancoTesoreria() || permiteCajaTesoreria())) {
                   <app-destino-tesoreria [permiteBanco]="permiteBancoTesoreria()" [permiteCaja]="permiteCajaTesoreria()"
-                    [moneda]="cuenta.moneda" [identidad]="cuenta.id" [salida]="true" [inactivo]="operando() || aplicacionPendiente(cuenta.id)"
+                    [moneda]="cuenta.moneda" [identidad]="cuenta.id" [salida]="true" [inactivo]="operando()"
                     [cuentaElegida]="destinoTesoreria.cuenta" [sesionElegida]="destinoTesoreria.sesion" (seleccion)="destinoTesoreria=$event" />
                 }
                 <button mat-flat-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="operando() || loading() || detalleLoading()">Aplicar</button>
@@ -243,6 +245,8 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
 })
 export class CuentasPorPagarComponent implements OnInit {
   private readonly service = inject(CuentasPorPagarService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly alertas = inject(AppAlertService);
 
@@ -275,6 +279,7 @@ export class CuentasPorPagarComponent implements OnInit {
       if (!this.puedeVer()) {
         untracked(() => {
           this.listRequest?.unsubscribe();
+          if (this.tenant.contextoVerificado() !== this.contextoInicial) this.pendientes.clear();
           this.limpiarDetalle();
           this.items.set([]);
           this.total.set(0);
@@ -287,12 +292,19 @@ export class CuentasPorPagarComponent implements OnInit {
   }
 
   ngOnInit(): void { this.cargar(); }
-  puedeVer(): boolean { return this.permisos.puede('Finanzas','Ver'); }
+  puedeVer(): boolean { return !this.destroyRef.destroyed && !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Finanzas','Ver'); }
   puedeCrear(): boolean { return this.puedeVer() && this.permisos.puede('Finanzas','Crear'); }
   puedeEditar(): boolean { return this.puedeVer() && this.permisos.puede('Finanzas','Editar'); }
   puedeAnular(): boolean { return this.puedeVer() && this.permisos.puede('Finanzas','Anular'); }
   operando(): boolean { return this.generating() || this.applying() || this.changing(); }
-  aplicacionPendiente(id: number): boolean { return this.pendientes.has(id); }
+  aplicacionPendiente(id: number): boolean {
+    if (this.pendientes.has(id)) return true;
+    try {return !!this.contextoInicial && CxpSolicitud.leer(this.contextoInicial,id)!==null;}catch{return true;}
+  }
+  private cerrarPendiente(id:number,clave:string):void {
+    if(!this.contextoInicial)throw new Error('Contexto CxP no verificado');
+    CxpSolicitud.cerrar(this.contextoInicial,id,clave);this.pendientes.delete(id);
+  }
 
   private cuentaValida(value: CuentaPorPagarDto | null | undefined): value is CuentaPorPagarDto {
     return !!value && [value.id,value.facturaProveedorId,value.proveedorId].every(idComercial)
@@ -407,15 +419,22 @@ export class CuentasPorPagarComponent implements OnInit {
           fail(); return;
         }
         const pendiente = this.pendientes.get(id);
+        let persistida:CxpSolicitudPendiente|null;
+        try {persistida=this.contextoInicial?CxpSolicitud.leer(this.contextoInicial,id):null;}catch{fail();return;}
         if (pendiente) {
           const aplicada = value.aplicaciones.find(a => a.idempotencyKey === pendiente.idempotencyKey);
           if (aplicada) {
             if (aplicada.tipo !== pendiente.tipo || aplicada.monto !== pendiente.monto
                 || (aplicada.referenciaExterna ?? null) !== (pendiente.referenciaExterna ?? null)) { fail(); return; }
-            this.pendientes.delete(id);
+            try{this.cerrarPendiente(id,pendiente.idempotencyKey);}catch{fail();return;}
           } else {
             this.aplicacion = { tipo: pendiente.tipo, monto: pendiente.monto, referenciaExterna: pendiente.referenciaExterna ?? '' };
+            this.destinoTesoreria = { cuenta: pendiente.cuentaBancariaOrigenId, sesion: pendiente.cajaSesionOrigenId };
           }
+        }
+        if(!pendiente && persistida){
+          const existente=value.aplicaciones.find(a=>a.idempotencyKey===persistida!.clave);
+          if(existente){try{this.cerrarPendiente(id,persistida.clave);}catch{fail();return;}}
         }
         this.seleccionada.set(value);
         this.detalleLoading.set(false);
@@ -442,15 +461,19 @@ export class CuentasPorPagarComponent implements OnInit {
     else this.notificar(mensaje);
   }
 
-  generar(): void {
+  async generar(): Promise<void> {
     if (this.operando() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || !this.puedeCrear() || !this.puedeVer()) return;
     const {facturaProveedorId,condicionPago,fechaVencimiento} = this.generacion;
     if (!idComercial(facturaProveedorId) || ![1,2].includes(condicionPago)) { this.notificar('Ingrese una factura de proveedor y una condición válidas.'); return; }
     const date = condicionPago === 2 ? new Date(fechaVencimiento+'T00:00:00Z') : null;
     if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(fechaVencimiento) || !Number.isFinite(date.getTime())
         || date.toISOString().slice(0,10) !== fechaVencimiento)) { this.notificar('La cuenta a crédito requiere fecha de vencimiento válida.'); return; }
-    this.limpiarDetalle();
+    const datos=JSON.stringify(this.generacion);
+    const seleccion=this.seleccionada();
     this.generating.set(true);
+    const aceptado=await this.alertas.confirmar({titulo:'Confirmar cuenta por pagar', mensaje:'¿Generar la cuenta por pagar de la factura indicada?', detalle:'No registra pagos automáticamente.', confirmarTexto:'Generar',cancelarTexto:'Volver'}).catch(()=>false);
+    if (!aceptado || !this.puedeCrear() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || this.seleccionada()!==seleccion || JSON.stringify(this.generacion)!==datos) {this.generating.set(false);return;}
+    this.limpiarDetalle();
     this.service.generar({ facturaProveedorId, condicionPago, fechaVencimientoUtc: date?.toISOString() ?? null }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.generating.set(false))).subscribe({
       next: res => {
         this.generating.set(false);
@@ -474,25 +497,49 @@ export class CuentasPorPagarComponent implements OnInit {
     return this.permisos.puede('Caja','Crear') && this.permisos.puede('Caja','Ver');
   }
 
-  registrarAplicacion(): void {
+  async registrarAplicacion(): Promise<void> {
     const cuenta = this.seleccionada();
     if (this.operando() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || !cuenta || !this.puedeEditar() || !this.puedeVer()) return;
     const {tipo,monto,referenciaExterna} = this.aplicacion;
     if(tipo===1 && this.destinoTesoreria.pendiente){this.notificar('Selecciona la cuenta o el turno antes de aplicar.');return;}
     const referencia = referenciaExterna.trim() || null;
     const anterior = this.pendientes.get(cuenta.id);
+    let persistida:CxpSolicitudPendiente|null;
+    try{persistida=this.contextoInicial?CxpSolicitud.leer(this.contextoInicial,cuenta.id):null;}catch{this.notificar('No se pudo verificar la identidad de la solicitud.');return;}
     if (anterior && (anterior.tipo !== tipo || anterior.monto !== monto || anterior.referenciaExterna !== referencia)) {
       this.notificar('Existe una aplicación pendiente de comprobar. Reintenta con los mismos datos.'); return;
     }
     if (![1,2,3,4].includes(tipo) || typeof monto !== 'number' || !Number.isFinite(monto) || monto < 0.0001
-        || (referencia?.length ?? 0) > 200 || cuenta.estado === 4 || (!anterior && (cuenta.estado === 3 || monto > cuenta.saldo))) {
+        || (referencia?.length ?? 0) > 200 || cuenta.estado === 4 || (!anterior && !persistida && (cuenta.estado === 3 || monto > cuenta.saldo))) {
       this.notificar('Verifica el tipo, monto, saldo y referencia de la aplicación.'); return;
     }
-    const dto: AplicarCuentaPorPagarDto = anterior ?? { tipo,monto,referenciaExterna:referencia,idempotencyKey:this.nuevaIdempotencia(),fechaAplicacionUtc:new Date().toISOString(),
-      cuentaBancariaOrigenId: tipo === 1 && this.permiteBancoTesoreria() ? this.destinoTesoreria.cuenta : undefined,
-      cajaSesionOrigenId: tipo === 1 && this.permiteCajaTesoreria() ? this.destinoTesoreria.sesion : undefined };
-    this.pendientes.set(cuenta.id,dto);
+    const destino={cuentaBancariaOrigenId: tipo === 1 && this.permiteBancoTesoreria() ? this.destinoTesoreria.cuenta : undefined,
+      cajaSesionOrigenId: tipo === 1 && this.permiteCajaTesoreria() ? this.destinoTesoreria.sesion : undefined};
+    if (anterior && (anterior.cuentaBancariaOrigenId!==destino.cuentaBancariaOrigenId || anterior.cajaSesionOrigenId!==destino.cajaSesionOrigenId)) {
+      this.notificar('Conserva el destino original de la aplicación pendiente.');return;
+    }
+    const datos=JSON.stringify(this.aplicacion), destinoOriginal=JSON.stringify(this.destinoTesoreria);
     this.applying.set(true);
+    const aceptado=await this.alertas.confirmar({titulo:(anterior||persistida)?'Confirmar recuperación de aplicación':'Confirmar aplicación',
+      mensaje:'¿Registrar '+this.tipoAplicacionLabel(tipo)+' por '+monto.toString()+' '+cuenta.moneda+' en la cuenta seleccionada?',
+      confirmarTexto:'Aplicar',cancelarTexto:'Volver'}).catch(()=>false);
+    if (!aceptado || !this.puedeEditar() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || this.seleccionada()!==cuenta ||
+        JSON.stringify(this.aplicacion)!==datos || JSON.stringify(this.destinoTesoreria)!==destinoOriginal || this.pendientes.get(cuenta.id)!==anterior ||
+        (destino.cuentaBancariaOrigenId!==undefined && !this.permiteBancoTesoreria()) ||
+        (destino.cajaSesionOrigenId!==undefined && !this.permiteCajaTesoreria())) {this.applying.set(false);return;}
+    let dto:AplicarCuentaPorPagarDto;
+    try{
+      if(!this.contextoInicial)throw new Error('Contexto no verificado');
+      const actual=CxpSolicitud.leer(this.contextoInicial,cuenta.id);
+      if(JSON.stringify(actual)!==JSON.stringify(persistida))throw new Error('Solicitud cambió');
+      dto=anterior??{tipo,monto,referenciaExterna:referencia,idempotencyKey:actual?.clave??this.nuevaIdempotencia(),fechaAplicacionUtc:actual?.fecha??new Date().toISOString(),...destino};
+      const huella=await CxpSolicitud.huella(dto);
+      if(!this.puedeEditar()||this.seleccionada()!==cuenta||JSON.stringify(this.aplicacion)!==datos||JSON.stringify(this.destinoTesoreria)!==destinoOriginal)
+        {this.applying.set(false);return;}
+      if(actual&&actual.huella!==huella){this.applying.set(false);this.notificar('La solicitud pendiente exige los mismos datos y destino.');return;}
+      CxpSolicitud.guardar(this.contextoInicial,cuenta.id,{clave:dto.idempotencyKey,fecha:dto.fechaAplicacionUtc,huella},actual);
+      this.pendientes.set(cuenta.id,dto);
+    }catch{this.applying.set(false);this.notificar('No fue posible conservar la identidad del envío. No se registró ninguna aplicación.');return;}
     const fail = () => {
       this.applying.set(false);
       this.operacionIncierta(cuenta.id,'No se pudo confirmar la aplicación. Consulta el detalle antes de reintentar.');
@@ -503,7 +550,7 @@ export class CuentasPorPagarComponent implements OnInit {
           && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda);
         if (!row || !row.aplicaciones.some(a => a.idempotencyKey === dto.idempotencyKey && !a.revertida && a.tipo === dto.tipo
             && a.monto === dto.monto && (a.referenciaExterna ?? null) === dto.referenciaExterna)) { fail(); return; }
-        this.pendientes.delete(cuenta.id);
+        try{this.cerrarPendiente(cuenta.id,dto.idempotencyKey);}catch{fail();return;}
         this.applying.set(false);
         this.cargar(row.id);
       },
@@ -514,11 +561,11 @@ export class CuentasPorPagarComponent implements OnInit {
   async revertir(idempotencyKey: string): Promise<void> {
     const cuenta = this.seleccionada();
     if (this.operando() || this.loading() || !cuenta || !this.puedeEditar() || !this.puedeVer() || cuenta.estado === 4
-        || !cuenta.aplicaciones.some(a => a.idempotencyKey === idempotencyKey && !a.revertida) || this.pendientes.has(cuenta.id)) return;
+        || !cuenta.aplicaciones.some(a => a.idempotencyKey === idempotencyKey && !a.revertida) || this.aplicacionPendiente(cuenta.id)) return;
     this.changing.set(true);
     try {
       const motivo = (await this.alertas.solicitarTexto({ titulo: 'Revertir aplicación', mensaje: 'Confirme el motivo de la reversión.', tipo: 'advertencia', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Revertir' }))?.trim();
-      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeEditar() || !this.puedeVer()) { this.changing.set(false); return; }
+      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeEditar() || !this.puedeVer() || this.seleccionada()!==cuenta || cuenta.estado===4 || this.aplicacionPendiente(cuenta.id) || !cuenta.aplicaciones.some(a => a.idempotencyKey===idempotencyKey && !a.revertida)) { this.changing.set(false); return; }
       const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la reversión. Consulta el detalle.'); };
       this.service.revertirAplicacion(cuenta.id, { idempotencyKey, motivo, fechaReversionUtc: new Date().toISOString() }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
         next: res => {
@@ -534,11 +581,11 @@ export class CuentasPorPagarComponent implements OnInit {
   async anular(): Promise<void> {
     const cuenta = this.seleccionada();
     if (this.operando() || this.loading() || !cuenta || !this.puedeAnular() || !this.puedeVer() || cuenta.estado === 4
-        || this.pendientes.has(cuenta.id)) return;
+        || this.aplicacionPendiente(cuenta.id)) return;
     this.changing.set(true);
     try {
       const motivo = (await this.alertas.solicitarTexto({ titulo: 'Anular cuenta por pagar', mensaje: 'Esta operación requiere un motivo explícito.', tipo: 'peligro', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Anular' }))?.trim();
-      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeAnular() || !this.puedeVer()) { this.changing.set(false); return; }
+      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeAnular() || !this.puedeVer() || this.seleccionada()!==cuenta || cuenta.estado===4 || this.aplicacionPendiente(cuenta.id)) { this.changing.set(false); return; }
       const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la anulación. Consulta el detalle.'); };
       this.service.anular(cuenta.id, { motivo, fechaAnulacionUtc: new Date().toISOString() }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
         next: res => {

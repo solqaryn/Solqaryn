@@ -1,3 +1,4 @@
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { Component, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -40,6 +41,7 @@ type OrdenMovimientoFinanciero = 'fecha' | 'concepto' | 'tipo' | 'monto';
 export class FinanzasComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly alerts = inject(AppAlertService);
   private carga = 0;
   private operacion = 0;
   private inicializado = false;
@@ -259,7 +261,33 @@ export class FinanzasComponent implements OnInit {
     }
   }
 
-  registrarMovimiento(selector?: MetodoPagoSelectComponent): void {
+  async alternarFormulario(tipo: TipoSolicitudFinanciera): Promise<void> {
+    const contexto=this.tenant.contextoVerificado();
+    if (!contexto || !this.datosVigentes() || this.loading() || this.operacionPendiente() || !this.puedeCrearMovimiento() ||
+        (tipo==='revision' && !this.esAdministrador())) return;
+    const abierto=tipo==='movimiento'?this.mostrarFormMovimiento:this.mostrarFormRevision;
+    const formulario=tipo==='movimiento'?this.movimientoForm:this.revisionForm;
+    const anterior=abierto(), datos=JSON.stringify(formulario.getRawValue());
+    if(anterior){try{if(FinanzasSolicitud.existe(contexto,tipo)){this.error.set('Consulta primero el resultado de la solicitud pendiente. No descartes sus datos.');return;}}
+      catch{this.error.set('No se pudo verificar la solicitud pendiente.');return;}}
+    const op=++this.operacion;this.operacionPendiente.set(true);
+    try{
+      const aceptar=await this.alerts.confirmar({titulo:anterior?'Descartar cambios':tipo==='movimiento'?'Abrir movimiento manual':'Abrir revisión financiera',
+        mensaje:anterior?'¿Cerrar y descartar los cambios sin enviar?':'¿Abrir el formulario? Aún no se guardará ningún dato.',
+        confirmarTexto:anterior?'Descartar cambios':'Abrir formulario',cancelarTexto:anterior?'Continuar editando':'Volver'});
+      if(aceptar!==true || this.destroyRef.destroyed || !this.operacionVigente(contexto,op,'Crear') || abierto()!==anterior ||
+        (tipo==='revision'&&!this.esAdministrador()) || JSON.stringify(formulario.getRawValue())!==datos) return;
+      if(anterior&&FinanzasSolicitud.existe(contexto,tipo))return;
+      if(anterior){
+        if(tipo==='movimiento')this.movimientoForm.reset({tipo:'Egreso',categoria:'GastoOperativo',metodoPago:'Efectivo'});
+        else this.revisionForm.reset({estadoRevision:'Revisado'});
+      }
+      abierto.set(!anterior);
+    } catch { /* No write or discard on dismiss/error. */ }
+    finally {this.finalizarOperacion(op);}
+  }
+
+  async registrarMovimiento(selector?: MetodoPagoSelectComponent): Promise<void> {
     if (selector && (selector.loading() || selector.esValorHistorico() ||
         (selector.value() ?? '') !== (this.movimientoForm.controls.metodoPago.value ?? ''))) return;
     if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.puedeCrearMovimiento() || this.movimientoForm.invalid) return;
@@ -284,9 +312,16 @@ export class FinanzasComponent implements OnInit {
       this.error.set('El servidor todavía no confirma el soporte de solicitudes persistentes. Consulta nuevamente antes de registrar.');
       return;
     }
-    const clave = this.clavePendiente(contexto, 'movimiento');
-    if (!clave) return;
+    const datos = JSON.stringify(value);
     this.operacionPendiente.set(true);
+    const aceptado = await this.alerts.confirmar({titulo: 'Confirmar movimiento financiero', mensaje: '¿Registrar el movimiento financiero indicado? Importe: ' + payload.monto.toString() + '. Método: ' + (payload.metodoPago ?? 'no indicado'), confirmarTexto: 'Registrar', cancelarTexto: 'Volver'}).catch(()=>false);
+    if (!aceptado || this.destroyRef.destroyed || !vigente() || this.loading() || this.resumen()?.solicitudesPersistentes !== true ||
+        this.movimientoForm.invalid || JSON.stringify(this.movimientoForm.getRawValue()) !== datos ||
+        (selector && (selector.loading() || selector.esValorHistorico() || (selector.value() ?? '') !== (this.movimientoForm.controls.metodoPago.value ?? '')))) {
+      this.finalizarOperacion(operacion); return;
+    }
+    const clave = this.clavePendiente(contexto, 'movimiento');
+    if (!clave) { this.finalizarOperacion(operacion); return; }
     this.error.set(null);
     this.finanzasService.registrarManual(payload, clave).pipe(
       switchMap(res => {
@@ -330,7 +365,7 @@ export class FinanzasComponent implements OnInit {
     }));
     ref.afterClosed().pipe(
       switchMap((motivo: string | undefined) => {
-        if (!motivo?.trim() || !vigente()) return of(null);
+        if (!motivo?.trim() || !vigente() || this.destroyRef.destroyed || !this.movimientosOrigen.includes(m) || m.esAutomatico || m.estado === 'Anulado') return of(null);
         const motivoLimpio = motivo.trim();
         if (motivoLimpio.length > 500) {
           this.error.set('El motivo de anulación excede 500 caracteres.');
@@ -364,7 +399,7 @@ export class FinanzasComponent implements OnInit {
     });
   }
 
-  registrarRevision(): void {
+  async registrarRevision(): Promise<void> {
     if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.esAdministrador() ||
         !this.puedeCrearMovimiento() || this.revisionForm.invalid) return;
     if (this.confirmacionRevisionPendiente()) {
@@ -388,9 +423,15 @@ export class FinanzasComponent implements OnInit {
       this.error.set('El servidor todavía no confirma el soporte de solicitudes persistentes. Consulta nuevamente antes de registrar.');
       return;
     }
-    const clave = this.clavePendiente(contexto, 'revision');
-    if (!clave) return;
+    const datos = JSON.stringify(value);
     this.operacionPendiente.set(true);
+    const aceptado = await this.alerts.confirmar({titulo: 'Confirmar revisión financiera', mensaje: '¿Registrar la revisión del período ' + payload.fechaDesde + ' a ' + payload.fechaHasta + '?', confirmarTexto: 'Registrar', cancelarTexto: 'Volver'}).catch(()=>false);
+    if (!aceptado || this.destroyRef.destroyed || !vigente() || this.loading() || this.resumen()?.solicitudesPersistentes !== true ||
+        this.revisionForm.invalid || JSON.stringify(this.revisionForm.getRawValue()) !== datos) {
+      this.finalizarOperacion(operacion); return;
+    }
+    const clave = this.clavePendiente(contexto, 'revision');
+    if (!clave) { this.finalizarOperacion(operacion); return; }
     this.error.set(null);
     this.finanzasService.registrarRevision(payload, clave).pipe(
       switchMap(res => {
