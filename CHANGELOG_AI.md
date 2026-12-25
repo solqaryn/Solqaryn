@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA ingreso directo, Chromium descartable
+- Ensayo específico del nuevo ámbito global, dieciséis anchos, empresa única y rechazo de ambigüedad sobre MySQL local, sin credenciales ni datos reales. Complementa, no sustituye, la prueba desplegada. Sin cambios de runtime.
+
 ## 2026-12-24 — QA inventario de ruta de plataforma
 - El barrido 51723294157 confirmó 154 inscripciones: 153 anteriores intactas y /plataforma. Clasificar y probar guard global, mantener inventario anterior y ensayo dedicado a 16 anchos. Sólo pruebas y documentación, sin cambios de runtime.
 

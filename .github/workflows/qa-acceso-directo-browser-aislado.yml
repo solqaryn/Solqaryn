@@ -1,0 +1,118 @@
+name: QA - Chromium acceso global y empresarial descartable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-acceso-directo-browser-aislado.yml']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_direct_local
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_direct_local;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Scope y credenciales sólo locales
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          case "$ConnectionStrings__DefaultConnection" in "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_direct_local;"*"SslMode=Required;") ;; *) exit 1;; esac
+          node scripts/verify-project-scope.mjs
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nJwt__Secret=%s\n' "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: API y esquema descartable
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet build Solqaryn.sln --configuration Release
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/qa-direct-api.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 90); do
+            kill -0 "$pid" || exit 1
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - name: Preparar navegador y frontend
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install --global npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          npm run build -- --configuration development --source-map=false
+      - name: Crear únicamente identidades sintéticas en MySQL descartable
+        env:
+          MYSQL_PWD: qa-local-fixture-only
+        run: |
+          set -euo pipefail
+          db=solqaryn_qa_direct_local
+          mysql=(mysql --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=root --batch --skip-column-names "$db")
+          test "$("${mysql[@]}" -e "SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario='e2e_admin'")" = 1
+          test "$("${mysql[@]}" -e "SELECT COUNT(*) FROM Permisos WHERE Codigo='CONFIGURACIONPLATAFORMA.VER' AND Ambito=2 AND Activo=1 AND Eliminado=0")" = 1
+          test "$("${mysql[@]}" -e "SELECT COUNT(*) FROM Permisos WHERE Codigo='DASHBOARD.VER' AND Ambito=1 AND Activo=1 AND Eliminado=0")" = 1
+          ids="$("${mysql[@]}" < .github/qa/qa-direct-login-isolated/seed.sql)"
+          read -r a b <<< "$ids"
+          test "$("${mysql[@]}" -e "SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario LIKE 'qalogin1234567890%'")" = 5
+          export FIXTURE_A="$a" FIXTURE_B="$b"
+          umask 077
+          export QA_DIRECT_LOCAL_FIXTURE="$RUNNER_TEMP/qa-direct-login-fixture.json"
+          python3 - <<'PY'
+          import json,os
+          tag='qalogin1234567890'
+          actors=[dict(kind=k,user=tag+k,password=os.environ['SeedAdmin__Password']) for k in ['global','dual','single','multi','none']]
+          with open(os.environ['QA_DIRECT_LOCAL_FIXTURE'],'w') as f:
+              json.dump(dict(tag=tag,a=int(os.environ['FIXTURE_A']),b=int(os.environ['FIXTURE_B']),actors=actors),f)
+          PY
+          printf 'QA_DIRECT_LOCAL_FIXTURE=%s\n' "$QA_DIRECT_LOCAL_FIXTURE" >> "$GITHUB_ENV"
+      - name: Chromium real y dieciséis anchos de la plataforma
+        run: |
+          set -euo pipefail
+          (cd frontend && node scripts/serve-qa-audit.mjs) > "$RUNNER_TEMP/direct-frontend.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$QA_DIRECT_LOCAL_FIXTURE"' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:4200/login >/dev/null; then break; fi
+            sleep 2
+          done
+          node .github/qa/qa-direct-login-isolated/qa-direct-login-isolated.mjs
