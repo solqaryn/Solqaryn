@@ -150,7 +150,7 @@ public class SeedPermisoService
     {
         var administradores = await _context.Roles
             .IgnoreQueryFilters()
-            .Where(r => r.Ambito == AmbitoAutorizacion.Empresa && r.EsAdministrador && r.Activo && !r.Eliminado)
+            .Where(r => r.Ambito == AmbitoAutorizacion.Empresa && r.EsSistema && r.EmpresaId == null && r.EsAdministrador && r.Activo && !r.Eliminado)
             .ToListAsync();
         if (administradores.Count == 0) return;
 

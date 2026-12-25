@@ -301,4 +301,13 @@ describe('QA session, tenant and permissions: current authority only', () => {
     login('new'); pending.error({ status: 401 });
     expect(activity.cerrarPor401).not.toHaveBeenCalled();
   });
+  it('no permite a un administrador acciones excluidas de su plan', () => {
+    verify();
+    load(['Finanzas:Ver'], true);
+    expect(permissions.esAdministrador()).toBe(true);
+    expect(permissions.puede('Finanzas','Ver')).toBe(true);
+    expect(permissions.puede('Finanzas','Crear')).toBe(false);
+    expect(permissions.puede('Productos','Ver')).toBe(false);
+    expect(permissions.rutaInicialPermitida()).toBe('/finanzas');
+  });
 });

@@ -6,6 +6,8 @@ using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services;
+using Solqaryn.Infrastructure.Repositories;
+using MySql.EntityFrameworkCore.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Moq;
@@ -180,4 +182,71 @@ public sealed class QaFn05TenantRoleOwnershipTests
         }
     }
 
+
+    [Fact]
+    [Trait("Category","Integration")]
+    public async Task MySql_ModulosVigentes_IntersectanRolAdministrador_DelegacionYAislamiento()
+    {
+        var options=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(
+            $"Server=localhost;Port=3306;Database=test_qa_modulos_{Guid.NewGuid():N};User=root;Password=root;",
+            mysql=>mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        await using var db=new AppDbContext(options);
+        try
+        {
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            await new SeedPermisoService(db).SeedDefaultsAsync();
+            var a=new Empresa("QA módulos A");var b=new Empresa("QA módulos B");
+            db.AddRange(a,b);await db.SaveChangesAsync();
+            var admin=await db.Roles.SingleAsync(r=>r.EsSistema && r.EsAdministrador && r.Ambito==AmbitoAutorizacion.Empresa);
+            var limitadoA=new Rol{Nombre="QA delegado A",NombreNormalizado="QA DELEGADO A",EmpresaId=a.Id,Activo=true};
+            var limitadoB=new Rol{Nombre="QA delegado B",NombreNormalizado="QA DELEGADO B",EmpresaId=b.Id,Activo=true};
+            db.Roles.AddRange(limitadoA,limitadoB);await db.SaveChangesAsync();
+            var u=new Usuario{NombreUsuario="qa-modulos-admin",NombreCompleto="QA Admin módulos",RolId=admin.Id,PasswordHash="fixture",Activo=true};
+            db.Usuarios.Add(u);await db.SaveChangesAsync();
+            db.UsuarioEmpresas.AddRange(new UsuarioEmpresa(u.Id,a.Id,admin.Id),new UsuarioEmpresa(u.Id,b.Id,admin.Id));
+            await db.SaveChangesAsync();
+            var empresaEntrada=a.Id;
+            var current=new Mock<ICurrentUserService>();
+            current.SetupGet(x=>x.EstaAutenticado).Returns(true);
+            current.SetupGet(x=>x.UsuarioId).Returns(u.Id);
+            current.SetupGet(x=>x.EmpresaEntradaId).Returns(()=>empresaEntrada);
+            var scope=new UsuarioScopeService(db,current.Object);
+            var permisos=new PermisoService(new RolPermisoRepository(db),new RolRepository(db),new PermisoRepository(db),Mock.Of<IAuditoriaService>(),current.Object,scope);
+            Assert.False(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.Empty((await permisos.GetMisPermisosAsync(a.Id)).Permisos);
+            var planA=new Plan("QA-MOD-A","QA módulos A");var planB=new Plan("QA-MOD-B","QA módulos B");
+            db.AddRange(planA,planB);await db.SaveChangesAsync();
+            var ventas=new PlanModulo(planA.Id,planA.Codigo,"VENTAS");
+            db.AddRange(ventas,new PlanModulo(planA.Id,planA.Codigo,"USUARIOS"),
+                new PlanModulo(planA.Id,planA.Codigo,"ROLES"),new PlanModulo(planA.Id,planA.Codigo,"PERMISOS"),
+                new PlanModulo(planB.Id,planB.Codigo,"PRODUCTOS"));
+            db.AddRange(new Suscripcion(a.Id,planA.Id,DateTime.UtcNow.AddMinutes(-1)),new Suscripcion(b.Id,planB.Id,DateTime.UtcNow.AddMinutes(-1)));
+            await db.SaveChangesAsync();
+            Assert.True(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.False(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Productos,AccionPermiso.Ver));
+            Assert.False(await permisos.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
+            var mis=await permisos.GetMisPermisosAsync(a.Id);
+            Assert.True(mis.EsAdministrador); Assert.Contains("Ventas:Ver",mis.Permisos);
+            Assert.DoesNotContain("Productos:Ver",mis.Permisos);
+            Assert.Equal(mis.Permisos.Order(),(await permisos.GetMisPermisosAsync()).Permisos.Order());
+            var matriz=await permisos.GetMatrizEmpresaAsync(limitadoA.Id,a.Id);
+            Assert.Contains(matriz,x=>x.Modulo=="Ventas" && x.Accion=="Ver");
+            Assert.DoesNotContain(matriz,x=>x.Modulo=="Productos");
+            static UpdatePermisoMatrizDto Grant(string modulo)=>new(){Permisos=new(){new(){Modulo=modulo,Accion="Ver",Permitido=true}}};
+            await permisos.UpdateMatrizEmpresaAsync(limitadoA.Id,Grant("Ventas"),a.Id);
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>permisos.UpdateMatrizEmpresaAsync(limitadoA.Id,Grant("Productos"),a.Id));
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>permisos.UpdateMatrizEmpresaAsync(limitadoB.Id,Grant("Ventas"),a.Id));
+            var delegado=await db.RolPermisos.Include(g=>g.Permiso).SingleAsync(g=>g.RolId==limitadoA.Id);
+            Assert.Equal(ModuloSistema.Ventas,delegado.Permiso.Modulo);
+            empresaEntrada=b.Id;
+            Assert.True(await permisos.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
+            Assert.False(await permisos.TienePermisoAsync(b.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.False(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            empresaEntrada=a.Id;
+            ventas.Desactivar();await db.SaveChangesAsync();
+            Assert.False(await permisos.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.DoesNotContain("Ventas:Ver",(await permisos.GetMisPermisosAsync(a.Id)).Permisos);
+        }
+        finally{await db.Database.EnsureDeletedAsync();}
+    }
 }

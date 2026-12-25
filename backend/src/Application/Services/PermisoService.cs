@@ -56,8 +56,14 @@ public class PermisoService : IPermisoService
         var rol = await ExigirRolMatrizAsync(rolId, empresaId, modificar: false);
 
         var existentes = await _repository.GetByRolIdAsync(rolId);
+        var habilitados = empresaId.HasValue
+            ? (await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId.Value)).ToHashSet()
+            : null;
+        var autoridad = empresaId.HasValue
+            ? (await GetMisPermisosAsync(empresaId.Value)).Permisos.ToHashSet(StringComparer.Ordinal)
+            : null;
         var catalogo = (await _permisoRepository.GetAllAsync())
-            .Where(p => p.Activo && !p.Eliminado && (!empresaId.HasValue || p.Ambito == AmbitoAutorizacion.Empresa))
+            .Where(p => p.Activo && !p.Eliminado && (!empresaId.HasValue || p.Ambito == AmbitoAutorizacion.Empresa && habilitados!.Contains(p.Modulo) && autoridad!.Contains($"{p.Modulo}:{p.Accion}")))
             .OrderBy(p => p.Modulo)
             .ThenBy(p => p.Accion)
             .ToList();
@@ -83,8 +89,14 @@ public class PermisoService : IPermisoService
         if (!rol.Activo)
             throw new BusinessRuleException("No se pueden asignar permisos a un rol inactivo.");
 
+        var habilitados = empresaId.HasValue
+            ? (await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId.Value)).ToHashSet()
+            : null;
+        var autoridad = empresaId.HasValue
+            ? (await GetMisPermisosAsync(empresaId.Value)).Permisos.ToHashSet(StringComparer.Ordinal)
+            : null;
         var catalogoActivo = (await _permisoRepository.GetAllAsync())
-            .Where(p => p.Activo && !p.Eliminado && (!empresaId.HasValue || p.Ambito == AmbitoAutorizacion.Empresa))
+            .Where(p => p.Activo && !p.Eliminado && (!empresaId.HasValue || p.Ambito == AmbitoAutorizacion.Empresa && habilitados!.Contains(p.Modulo)))
             .ToList();
         var nuevaMatriz = new List<RolPermiso>();
         var permisoIds = new HashSet<int>();
@@ -100,6 +112,10 @@ public class PermisoService : IPermisoService
 
             if (empresaId.HasValue && permiso.Ambito != AmbitoAutorizacion.Empresa)
                 throw new ForbiddenAccessException("No se puede asignar un permiso de plataforma a un rol empresarial.");
+
+            if (empresaId.HasValue &&
+                (!habilitados!.Contains(permiso.Modulo) || !autoridad!.Contains($"{permiso.Modulo}:{permiso.Accion}")))
+                throw new ForbiddenAccessException("No se puede delegar un permiso fuera del plan o de la autoridad efectiva del actor.");
 
             if (!permisoIds.Add(permiso.Id))
                 throw new BusinessRuleException($"El permiso '{permiso.Codigo}' viene duplicado en la solicitud.");
@@ -121,6 +137,15 @@ public class PermisoService : IPermisoService
             }
         }
 
+        if (empresaId.HasValue)
+        {
+            // Un actor limitado tampoco puede modificar un rol más potente, ni
+            // siquiera para quitarle grants visibles; los módulos suspendidos no confieren autoridad.
+            var anteriores = await _repository.GetByRolIdAsync(rolId);
+            foreach (var anterior in anteriores.Where(x=>x.Permiso is {Activo:true,Eliminado:false} && habilitados!.Contains(x.Permiso.Modulo)))
+                if (!autoridad!.Contains($"{anterior.Permiso.Modulo}:{anterior.Permiso.Accion}"))
+                    throw new ForbiddenAccessException("No se puede modificar un rol con autoridad superior a la propia.");
+        }
         var matrizAnterior = await GetMatrizCoreAsync(rolId, empresaId);
         await _repository.ReemplazarMatrizPorRolIdAsync(rolId, nuevaMatriz);
         var matrizNueva = await GetMatrizCoreAsync(rolId, empresaId);
@@ -165,9 +190,8 @@ public class PermisoService : IPermisoService
     public async Task<MisPermisosDto> GetMisPermisosAsync()
     {
         var alcance = await _usuarioScope.ObtenerActualAsync();
-        return alcance is null
-            ? PermisosVacios()
-            : await ConstruirMisPermisosAsync(alcance.RolId, alcance.RolNombre, alcance.EsAdministrador);
+        var empresaId = alcance?.EmpresaId ?? (await _usuarioScope.ObtenerUnicoActualAsync())?.EmpresaId;
+        return empresaId.HasValue ? await GetMisPermisosAsync(empresaId.Value) : PermisosVacios();
     }
 
     public async Task<MisPermisosDto> GetMisPermisosAsync(int empresaId)
@@ -175,15 +199,14 @@ public class PermisoService : IPermisoService
         var alcance = await _usuarioScope.ObtenerActualAsync(empresaId);
         return alcance is null
             ? PermisosVacios()
-            : await ConstruirMisPermisosAsync(alcance.RolId, alcance.RolNombre, alcance.EsAdministrador, soloEmpresa: true);
+            : await ConstruirMisPermisosAsync(alcance.RolId, alcance.RolNombre, alcance.EsAdministrador, empresaId);
     }
 
     public async Task<bool> TienePermisoAsync(ModuloSistema modulo, AccionPermiso accion)
     {
         var alcance = await _usuarioScope.ObtenerActualAsync();
-        if (alcance is null) return false;
-
-        return await _repository.TienePermisoPorRolIdAsync(alcance.RolId, modulo, accion);
+        var empresaId = alcance?.EmpresaId ?? (await _usuarioScope.ObtenerUnicoActualAsync())?.EmpresaId;
+        return empresaId.HasValue && await TienePermisoAsync(empresaId.Value,modulo,accion);
     }
 
     public async Task<bool> TienePermisoAsync(int empresaId, ModuloSistema modulo, AccionPermiso accion)
@@ -191,8 +214,7 @@ public class PermisoService : IPermisoService
         if (empresaId <= 0) return false;
 
         var alcance = await _usuarioScope.ObtenerActualAsync(empresaId);
-        if (alcance is null) return false;
-
+        if (alcance is null || !(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId)).Contains(modulo)) return false;
         return await _repository.TienePermisoPorRolIdAsync(alcance.RolId, modulo, accion);
     }
 
@@ -213,12 +235,13 @@ public class PermisoService : IPermisoService
         int rolId,
         string rolNombre,
         bool esAdministrador,
-        bool soloEmpresa = false)
+        int empresaId)
     {
+        var habilitados=(await _usuarioScope.ObtenerModulosHabilitadosEmpresaAsync(empresaId)).ToHashSet();
         var filas = await _repository.GetByRolIdAsync(rolId);
         var permisos = filas
             .Where(p => p.Permiso is { Activo: true, Eliminado: false } &&
-                (!soloEmpresa || p.Permiso.Ambito == AmbitoAutorizacion.Empresa))
+                p.Permiso.Ambito == AmbitoAutorizacion.Empresa && habilitados.Contains(p.Permiso.Modulo))
             .Select(p => $"{p.Permiso.Modulo}:{p.Permiso.Accion}")
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

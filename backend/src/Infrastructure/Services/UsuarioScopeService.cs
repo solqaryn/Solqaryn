@@ -36,7 +36,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             var efectivo = await ObtenerActualAsync(empresaAutorizada);
             return efectivo is not null && efectivo.EmpresaId == empresaAutorizada
                 ? new UsuarioScopeActual(efectivo.UsuarioId, efectivo.RolId,
-                    efectivo.RolNombre, efectivo.EsAdministrador)
+                    efectivo.RolNombre, efectivo.EsAdministrador) { EmpresaId=efectivo.EmpresaId }
                 : null;
         }
 
@@ -86,6 +86,30 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             .ToListAsync(cancellationToken);
 
         return candidatos.Count == 1 ? candidatos[0] : null;
+    }
+
+    public async Task<IReadOnlyList<ModuloSistema>> ObtenerModulosHabilitadosEmpresaAsync(int empresaId,
+        CancellationToken cancellationToken = default)
+    {
+        if (await ObtenerActualAsync(empresaId,cancellationToken) is null) return Array.Empty<ModuloSistema>();
+        var ahora=DateTime.UtcNow;
+        // Dos suscripciones simultáneas son ambiguas: no escoger el plan más permisivo.
+        var suscripciones=await _context.Set<Suscripcion>().AsNoTracking()
+            .Where(s=>s.EmpresaId==empresaId && s.Estado==EstadoSuscripcion.Activa && s.InicioUtc<=ahora &&
+                (!s.FinUtc.HasValue || s.FinUtc.Value>ahora)).Select(s=>s.PlanId).Take(2).ToListAsync(cancellationToken);
+        if(suscripciones.Count!=1)return Array.Empty<ModuloSistema>();
+        var plan=await _context.Set<Plan>().AsNoTracking()
+            .SingleOrDefaultAsync(p=>p.Id==suscripciones[0] && p.Activo,cancellationToken);
+        if(plan is null)return Array.Empty<ModuloSistema>();
+        var reglas = await _context.Set<PlanModulo>().AsNoTracking()
+            .Where(r=>r.PlanId==plan.Id && r.PlanCodigo==plan.Codigo && r.Activo)
+            .Select(r=>r.ModuloClave).Distinct().ToListAsync(cancellationToken);
+        var claves = reglas.ToHashSet(StringComparer.Ordinal);
+        var definiciones=await _context.Permisos.AsNoTracking().Where(p=>p.Ambito==AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado)
+            .Select(p=>new{p.Modulo,p.Codigo}).ToListAsync(cancellationToken);
+        // La clave canónica proviene del catálogo persistido; una regla desconocida no habilita nada.
+        return definiciones.Where(p=>p.Codigo.IndexOf('.')>0 && claves.Contains(p.Codigo.Split('.')[0]))
+            .Select(p=>p.Modulo).Distinct().ToArray();
     }
 
     private bool IdentidadGlobalValida =>

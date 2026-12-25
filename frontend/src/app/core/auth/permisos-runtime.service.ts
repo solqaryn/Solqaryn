@@ -107,15 +107,13 @@ export class PermisosRuntimeService {
 
   puede(modulo: string, accion: string): boolean {
     if (!this.cargado()) return false;
-    if (this.esAdministrador()) return true;
     return this._permisos().has(`${modulo}:${accion}`);
   }
 
   rutaInicialPermitida(): string | null {
     if (!this.cargado()) return null;
-    if (this.esAdministrador()) return '/dashboard';
     return RUTAS_PROTEGIDAS.find(item =>
-      !('soloAdministrador' in item) && this.puede(item.modulo, item.accion)
+      (!('soloAdministrador' in item) || this.esAdministrador()) && this.puede(item.modulo, item.accion)
     )?.ruta ?? null;
   }
 }

@@ -10,7 +10,10 @@ public sealed record UsuarioScopeActual(
     int UsuarioId,
     int RolId,
     string RolNombre,
-    bool EsAdministrador);
+    bool EsAdministrador)
+{
+    public int? EmpresaId { get; init; }
+}
 
 /// <summary>
 /// Contexto tenant verificado server-side. EmpresaId y RolId proceden de una
@@ -44,6 +47,10 @@ public interface IUsuarioScopeService
 
     Task<IReadOnlyList<string>> ObtenerPermisosPlataformaAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
+    /// <summary>Únicamente módulos de un plan vigente con regla explícita y catálogo empresarial.</summary>
+    Task<IReadOnlyList<ModuloSistema>> ObtenerModulosHabilitadosEmpresaAsync(int empresaId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ModuloSistema>>(Array.Empty<ModuloSistema>());
 
     /// <summary>
     /// Resuelve el contexto efectivo para la empresa solicitada a partir de
