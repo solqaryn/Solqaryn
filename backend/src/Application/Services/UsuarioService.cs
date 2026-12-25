@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
@@ -10,10 +9,6 @@ namespace Solqaryn.Application.Services;
 
 public class UsuarioService : IUsuarioService
 {
-    private static readonly Regex NombreUsuarioValido = new(
-        "^[a-zA-Z0-9._-]{3,50}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     private readonly IUsuarioRepository _repository;
     private readonly IRolRepository _rolRepository;
     private readonly IEmpresaRepository _empresaRepository;
@@ -80,9 +75,9 @@ public class UsuarioService : IUsuarioService
 
     public async Task<UsuarioDto> CreateAsync(CreateUsuarioDto dto)
     {
-        var nombreUsuario = NormalizarNombreUsuario(dto.NombreUsuario);
-        var nombreCompleto = NormalizarNombreCompleto(dto.NombreCompleto);
-        ValidarPasswordSegura(dto.Password);
+        var nombreUsuario = ValidacionIdentidadUsuario.NormalizarNombreUsuario(dto.NombreUsuario);
+        var nombreCompleto = ValidacionIdentidadUsuario.NormalizarNombreCompleto(dto.NombreCompleto);
+        ValidacionIdentidadUsuario.ValidarPasswordSegura(dto.Password);
 
         if (await _repository.GetByNombreUsuarioAsync(nombreUsuario) is not null)
             throw new BusinessRuleException("Ya existe un usuario con ese nombre de usuario.");
@@ -92,7 +87,7 @@ public class UsuarioService : IUsuarioService
         {
             NombreUsuario = nombreUsuario,
             NombreCompleto = nombreCompleto,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password, workFactor: 12),
+            PasswordHash = ValidacionIdentidadUsuario.HashPassword(dto.Password),
             RolId = rol.Id,
             RolEntidad = rol,
             Activo = true,
@@ -118,8 +113,8 @@ public class UsuarioService : IUsuarioService
         var usuario = await _repository.GetByIdAsync(id);
         if (usuario is null) return null;
 
-        var nombreUsuario = NormalizarNombreUsuario(dto.NombreUsuario);
-        var nombreCompleto = NormalizarNombreCompleto(dto.NombreCompleto);
+        var nombreUsuario = ValidacionIdentidadUsuario.NormalizarNombreUsuario(dto.NombreUsuario);
+        var nombreCompleto = ValidacionIdentidadUsuario.NormalizarNombreCompleto(dto.NombreCompleto);
         var existente = await _repository.GetByNombreUsuarioAsync(nombreUsuario);
         if (existente is not null && existente.Id != usuario.Id)
             throw new BusinessRuleException("Ya existe otro usuario con ese nombre de usuario.");
@@ -148,11 +143,11 @@ public class UsuarioService : IUsuarioService
         var huboResetPassword = !string.IsNullOrWhiteSpace(dto.NuevaPassword);
         if (huboResetPassword)
         {
-            ValidarPasswordSegura(dto.NuevaPassword!);
+            ValidacionIdentidadUsuario.ValidarPasswordSegura(dto.NuevaPassword!);
             if (BCrypt.Net.BCrypt.Verify(dto.NuevaPassword!, usuario.PasswordHash))
                 throw new BusinessRuleException("La nueva contraseña debe ser diferente de la actual.");
 
-            usuario.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NuevaPassword!, workFactor: 12);
+            usuario.PasswordHash = ValidacionIdentidadUsuario.HashPassword(dto.NuevaPassword!);
         }
 
         _repository.Update(usuario);
@@ -411,30 +406,6 @@ public class UsuarioService : IUsuarioService
         var otrosAdmins = await _repository.ContarAdministradoresActivosAsync(excluirUsuarioId: usuario.Id);
         if (otrosAdmins == 0)
             throw new BusinessRuleException($"No se puede {accion} este usuario: es el único administrador activo del sistema.");
-    }
-
-    private static string NormalizarNombreUsuario(string valor)
-    {
-        var normalizado = valor?.Trim() ?? string.Empty;
-        if (!NombreUsuarioValido.IsMatch(normalizado))
-            throw new BusinessRuleException("El nombre de usuario debe tener entre 3 y 50 caracteres y usar únicamente letras, números, punto, guion o guion bajo.");
-        return normalizado;
-    }
-
-    private static string NormalizarNombreCompleto(string valor)
-    {
-        var normalizado = Regex.Replace(valor?.Trim() ?? string.Empty, "\\s+", " ");
-        if (normalizado.Length < 3 || normalizado.Length > 150)
-            throw new BusinessRuleException("El nombre completo debe tener entre 3 y 150 caracteres.");
-        return normalizado;
-    }
-
-    private static void ValidarPasswordSegura(string password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 10 || password.Length > 128)
-            throw new BusinessRuleException("La contraseña debe tener entre 10 y 128 caracteres.");
-        if (!password.Any(char.IsUpper) || !password.Any(char.IsLower) || !password.Any(char.IsDigit) || !password.Any(c => !char.IsLetterOrDigit(c)))
-            throw new BusinessRuleException("La contraseña debe incluir mayúscula, minúscula, número y símbolo.");
     }
 
     private static UsuarioDto ToDto(Usuario u) => new()

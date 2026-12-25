@@ -38,7 +38,7 @@ jobs:
       - name: Probar modelo, arranque canónico, RBAC existente y constraints MySQL
         working-directory: backend
         run: |
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPlataformaRevisionFoundationTests|FullyQualifiedName~PlatformAuthorityFoundationTests|FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~SeedPermisoServiceTests|FullyQualifiedName~PermisoSeedServiceTests|FullyQualifiedName~N04CatalogoPermisosRuntimeTests|FullyQualifiedName~QaFn05TenantRoleOwnershipTests'
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPlataformaRevisionFoundationTests|FullyQualifiedName~ProductionDataRepairTenantIntegrationTests|FullyQualifiedName~PlatformAuthorityFoundationTests|FullyQualifiedName~QaFn05ConfiguracionPlataformaTests|FullyQualifiedName~SeedPermisoServiceTests|FullyQualifiedName~PermisoSeedServiceTests|FullyQualifiedName~N04CatalogoPermisosRuntimeTests|FullyQualifiedName~QaFn05TenantRoleOwnershipTests'
       - name: Generar SQL exacto sin grants
         working-directory: backend
         run: |

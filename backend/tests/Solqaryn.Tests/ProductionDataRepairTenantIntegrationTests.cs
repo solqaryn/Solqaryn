@@ -1,5 +1,6 @@
 using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -90,6 +91,13 @@ public sealed class ProductionDataRepairTenantIntegrationTests
             db.Usuarios.Add(usuario);
             await db.SaveChangesAsync();
 
+            var global = new Rol { Nombre="QA Plataforma", NombreNormalizado="QA PLATAFORMA", Ambito=AmbitoAutorizacion.Plataforma };
+            db.Roles.Add(global); await db.SaveChangesAsync();
+            var maestro = new Usuario { NombreUsuario="qa-global-repair", NombreCompleto="QA Global", RolId=global.Id, PasswordHash="fixture" };
+            var historialGlobal = new Usuario { NombreUsuario="qa-legacy-global-repair", NombreCompleto="QA Global histórico", RolId=rol.Id, PasswordHash="fixture" };
+            db.Usuarios.AddRange(maestro,historialGlobal); await db.SaveChangesAsync();
+            db.UsuarioRolesPlataforma.AddRange(new UsuarioRolPlataforma(maestro.Id,global.Id),new UsuarioRolPlataforma(historialGlobal.Id,global.Id));
+            await db.SaveChangesAsync();
             Assert.Equal(0, await db.Set<Empresa>().CountAsync());
             Assert.Equal(0, await db.UsuarioEmpresas.CountAsync());
 
@@ -101,7 +109,8 @@ public sealed class ProductionDataRepairTenantIntegrationTests
                     !u.Bloqueado &&
                     u.RolId > 0 &&
                     u.RolEntidad.Activo &&
-                    !u.RolEntidad.Eliminado &&
+                    !u.RolEntidad.Eliminado && u.RolEntidad.Ambito==AmbitoAutorizacion.Empresa &&
+                    !db.UsuarioRolesPlataforma.Any(g=>g.UsuarioId==u.Id) &&
                     !db.UsuarioEmpresas.Any(m => m.UsuarioId == u.Id))
                 .CountAsync();
             Assert.True(candidatosEsperados >= 1);
@@ -143,6 +152,7 @@ public sealed class ProductionDataRepairTenantIntegrationTests
             Assert.Equal(1, segunda.EmpresaConfiguracionesActivas);
             Assert.Null(segunda.EmpresaMaterializadaId);
             Assert.Equal(0, segunda.MembresiasLegacyCreadas);
+            Assert.False(await db.UsuarioEmpresas.AnyAsync(m=>m.UsuarioId==maestro.Id || m.UsuarioId==historialGlobal.Id));
         }
         finally
         {

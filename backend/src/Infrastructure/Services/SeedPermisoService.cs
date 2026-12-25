@@ -1,3 +1,4 @@
+using System.Data;
 using Solqaryn.Application.Common;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
@@ -38,6 +39,51 @@ public class SeedPermisoService
             await SeedVendedorInicialAsync(roles.Vendedor);
 
         await _context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Bootstrap inicial explícito. Nunca eleva por nombre una cuenta existente,
+    /// ni crea una membresía para el administrador maestro. El secreto proviene
+    /// de la configuración protegida del instalador; no existe contraseña por defecto.
+    /// </summary>
+    public async Task<bool> ProvisionarAdministradorMaestroInicialAsync(string? usuario, string? password, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(password)) return false;
+        await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (await _context.Usuarios.IgnoreQueryFilters().AnyAsync(ct) ||
+            await _context.UsuarioRolesPlataforma.AnyAsync(ct) ||
+            await _context.Roles.IgnoreQueryFilters().AnyAsync(r=>r.Ambito==AmbitoAutorizacion.Plataforma, ct))
+            return false;
+        var nombre = ValidacionIdentidadUsuario.NormalizarNombreUsuario(string.IsNullOrWhiteSpace(usuario) ? "admin" : usuario);
+        var hash = ValidacionIdentidadUsuario.HashPassword(password);
+        var permisos = await _context.Permisos.IgnoreQueryFilters().Where(p=>p.Activo && !p.Eliminado).ToListAsync(ct);
+        var globales = permisos.Where(p=>p.Ambito==AmbitoAutorizacion.Plataforma).ToList();
+        var empresariales = permisos.Where(p=>p.Ambito==AmbitoAutorizacion.Empresa).ToList();
+        if (globales.Count != CatalogoPermisosBase.DefinicionPlataforma.Sum(x=>x.Acciones.Length) || empresariales.Count == 0)
+            throw new InvalidOperationException("Catálogo de autoridad inicial incompleto.");
+        var rol = new Rol
+        {
+            Nombre="Administrador de plataforma", NombreNormalizado="ADMINISTRADOR DE PLATAFORMA",
+            Descripcion="Rol maestro de instalación; autoridad explícita, sin membresía empresarial.",
+            EsSistema=true, EsAdministrador=true, Ambito=AmbitoAutorizacion.Plataforma, Activo=true
+        };
+        _context.Roles.Add(rol);
+        await _context.SaveChangesAsync(ct);
+        var cuenta = new Usuario { NombreUsuario=nombre, NombreCompleto="Administrador de plataforma", RolId=rol.Id, PasswordHash=hash, Activo=true };
+        _context.Usuarios.Add(cuenta);
+        await _context.SaveChangesAsync(ct);
+        _context.UsuarioRolesPlataforma.Add(new UsuarioRolPlataforma(cuenta.Id,rol.Id));
+        _context.RolPermisos.AddRange(globales.Select(p=>new RolPermiso{RolId=rol.Id,PermisoId=p.Id}));
+        _context.RolPermisosRevisionPlataforma.AddRange(empresariales.Select(p=>new RolPermisoRevisionPlataforma{RolPlataformaId=rol.Id,PermisoEmpresaId=p.Id}));
+        _context.RegistrosAuditoria.Add(new RegistroAuditoria
+        {
+            NombreUsuario="SYSTEM:SEED_ADMIN_PLATAFORMA", Modulo=ModuloSistema.UsuariosPlataforma,
+            Accion=AccionPermiso.Crear, Entidad="Usuario", ReferenciaId=cuenta.Id,
+            Descripcion="Instalación inicial autorizada del administrador maestro de plataforma."
+        });
+        await _context.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
     }
 
     private async Task<(Rol Administrador, Rol Vendedor, bool VendedorCreado)> SeedRolesSistemaAsync()

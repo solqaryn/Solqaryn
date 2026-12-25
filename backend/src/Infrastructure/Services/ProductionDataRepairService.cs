@@ -1,4 +1,5 @@
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,7 +28,9 @@ public class ProductionDataRepairService
             SET `Eliminado` = FALSE
             WHERE `Eliminado` = TRUE
               AND `FechaEliminacion` IS NULL
-              AND `EliminadoPorUsuarioId` IS NULL;
+              AND `EliminadoPorUsuarioId` IS NULL
+              AND EXISTS (SELECT 1 FROM Roles r WHERE r.Id=Usuarios.RolId AND r.Ambito=1)
+              AND NOT EXISTS (SELECT 1 FROM UsuarioRolesPlataforma g WHERE g.UsuarioId=Usuarios.Id);
             """);
 
         var empresasTotales = await _context.Set<Empresa>()
@@ -119,6 +122,9 @@ public class ProductionDataRepairService
                 u.RolId > 0 &&
                 u.RolEntidad.Activo &&
                 !u.RolEntidad.Eliminado &&
+                u.RolEntidad.Ambito == AmbitoAutorizacion.Empresa &&
+                (!u.RolEntidad.EmpresaId.HasValue || u.RolEntidad.EmpresaId == empresaUnica.Id) &&
+                !_context.UsuarioRolesPlataforma.Any(g => g.UsuarioId == u.Id) &&
                 !_context.UsuarioEmpresas.Any(m => m.UsuarioId == u.Id))
             .Select(u => new
             {

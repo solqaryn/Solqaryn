@@ -66,4 +66,36 @@ public sealed class QaPlataformaRevisionFoundationTests
         }
         finally{await db.Database.EnsureDeletedAsync();}
     }
+
+    [Fact]
+    [Trait("Category","Integration")]
+    public async Task MySql_BootstrapMaestro_ExplicitoTotal_SinEmpresa_YNoElevaExistentes()
+    {
+        var options=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(
+            $"Server=localhost;Port=3306;Database=test_qa_maestro_{Guid.NewGuid():N};User=root;Password=root;",
+            mysql=>mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        await using var db=new AppDbContext(options);
+        try
+        {
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var seed=new SeedPermisoService(db);await seed.SeedDefaultsAsync();
+            Assert.False(await seed.ProvisionarAdministradorMaestroInicialAsync(null,null));
+            Assert.Empty(await db.Usuarios.ToListAsync());
+            Assert.True(await seed.ProvisionarAdministradorMaestroInicialAsync(null,"QA-Initial-Provision-Only!2026"));
+            var usuario=await db.Usuarios.SingleAsync();
+            Assert.Equal("admin",usuario.NombreUsuario);
+            Assert.True(BCrypt.Net.BCrypt.Verify("QA-Initial-Provision-Only!2026",usuario.PasswordHash));
+            var hash=usuario.PasswordHash;
+            var rol=await db.Roles.SingleAsync(r=>r.Id==usuario.RolId);
+            Assert.Equal(AmbitoAutorizacion.Plataforma,rol.Ambito);Assert.True(rol.EsSistema && rol.EsAdministrador);
+            Assert.Single(await db.UsuarioRolesPlataforma.Where(g=>g.UsuarioId==usuario.Id && g.RolId==rol.Id && g.Activa).ToListAsync());
+            Assert.Empty(await db.UsuarioEmpresas.ToListAsync());
+            Assert.Equal(await db.Permisos.CountAsync(p=>p.Ambito==AmbitoAutorizacion.Plataforma && p.Activo && !p.Eliminado),await db.RolPermisos.CountAsync(p=>p.RolId==rol.Id));
+            Assert.Equal(await db.Permisos.CountAsync(p=>p.Ambito==AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado),await db.RolPermisosRevisionPlataforma.CountAsync(p=>p.RolPlataformaId==rol.Id));
+            Assert.False(await seed.ProvisionarAdministradorMaestroInicialAsync("otro","QA-No-Elevation-Secret!2026"));
+            Assert.False(await seed.ProvisionarAdministradorMaestroInicialAsync("admin","QA-No-Overwrite-Secret!2026"));
+            Assert.Equal(hash,(await db.Usuarios.SingleAsync()).PasswordHash);
+        }
+        finally {await db.Database.EnsureDeletedAsync();}
+    }
 }

@@ -599,13 +599,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         repairResult.EmpresaMaterializadaId,
         repairResult.MembresiasLegacyCreadas);
     var seedPermisoService = new SeedPermisoService(db); await seedPermisoService.SeedDefaultsAsync();
-    var adminUsername = app.Configuration["SeedAdmin:Username"]?.Trim(); var adminPassword = app.Configuration["SeedAdmin:Password"];
-    if (!string.IsNullOrWhiteSpace(adminUsername) && !string.IsNullOrWhiteSpace(adminPassword) && !await db.Usuarios.AnyAsync(u => u.NombreUsuario == adminUsername))
-    {
-        var adminRolId = await db.Roles.Where(r => r.EsAdministrador && r.Activo && !r.Eliminado).OrderBy(r => r.Id).Select(r => r.Id).FirstOrDefaultAsync();
-        if (adminRolId <= 0) throw new InvalidOperationException("No existe un rol administrador dinámico activo para SeedAdmin.");
-        db.Usuarios.Add(new Usuario { NombreUsuario = adminUsername, NombreCompleto = "Administrador", PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword), RolId = adminRolId, Activo = true, FechaCreacion = DateTime.UtcNow }); await db.SaveChangesAsync();
-    }
+    await seedPermisoService.ProvisionarAdministradorMaestroInicialAsync(
+        app.Configuration["SeedAdmin:Username"], app.Configuration["SeedAdmin:Password"]);
     // No use of HTTP authority for startup fiscal maintenance. Explicitly
     // create an offline context; the service provisions only persisted active
     // companies and never recreates or reactivates administrative deletions.

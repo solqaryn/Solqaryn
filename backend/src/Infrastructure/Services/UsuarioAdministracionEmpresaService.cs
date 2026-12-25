@@ -1,5 +1,4 @@
 using System.Data;
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Solqaryn.Application.Common;
@@ -145,31 +144,6 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         return result;
     }
 
-    private static string NombreUsuario(string? value)
-    {
-        var normalized = value?.Trim() ?? string.Empty;
-        if (!Regex.IsMatch(normalized, "^[a-zA-Z0-9._-]{3,50}$", RegexOptions.CultureInvariant))
-            throw new BusinessRuleException("El nombre de usuario debe tener entre 3 y 50 caracteres y usar letras, números, punto, guion o guion bajo.");
-        return normalized;
-    }
-
-    private static string NombreCompleto(string? value)
-    {
-        var normalized = Regex.Replace(value?.Trim() ?? string.Empty, "\\s+", " ");
-        if (normalized.Length < 3 || normalized.Length > 150)
-            throw new BusinessRuleException("El nombre completo debe tener entre 3 y 150 caracteres.");
-        return normalized;
-    }
-
-    private static string HashPassword(string password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 10 || password.Length > 128 ||
-            !password.Any(char.IsUpper) || !password.Any(char.IsLower) ||
-            !password.Any(char.IsDigit) || !password.Any(c => !char.IsLetterOrDigit(c)))
-            throw new BusinessRuleException("La contraseña debe tener entre 10 y 128 caracteres e incluir mayúscula, minúscula, número y símbolo.");
-        return BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
-    }
-
     private async Task ExigirNombreDisponibleAsync(string nombre, int? id, CancellationToken ct)
     {
         var normalized = nombre.ToLowerInvariant();
@@ -208,12 +182,12 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         var actor = await ExigirAsync(empresaId, AccionPermiso.Crear, ct);
         await _permisos.VerificarPermisoAsync(empresaId, ModuloSistema.Usuarios, AccionPermiso.AsignarRol);
         var r = await RolValidoAsync(empresaId, dto.RolId, ct);
-        var nombre = NombreUsuario(dto.NombreUsuario);
+        var nombre = ValidacionIdentidadUsuario.NormalizarNombreUsuario(dto.NombreUsuario);
         await ExigirNombreDisponibleAsync(nombre, null, ct);
         var u = new Usuario
         {
-            NombreUsuario = nombre, NombreCompleto = NombreCompleto(dto.NombreCompleto),
-            PasswordHash = HashPassword(dto.Password), RolId = r.Id,
+            NombreUsuario = nombre, NombreCompleto = ValidacionIdentidadUsuario.NormalizarNombreCompleto(dto.NombreCompleto),
+            PasswordHash = ValidacionIdentidadUsuario.HashPassword(dto.Password), RolId = r.Id,
             Activo = true, CreadoPorUsuarioId = actor
         };
         _db.Usuarios.Add(u);
@@ -239,16 +213,16 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
             throw new BusinessRuleException("No puedes retirar tu propia autoridad administrativa.");
         if (m.RolId != r.Id || u.RolId != r.Id)
             await _permisos.VerificarPermisoAsync(empresaId, ModuloSistema.Usuarios, AccionPermiso.AsignarRol);
-        var nombre = NombreUsuario(dto.NombreUsuario);
+        var nombre = ValidacionIdentidadUsuario.NormalizarNombreUsuario(dto.NombreUsuario);
         await ExigirNombreDisponibleAsync(nombre, id, ct);
-        var completo = NombreCompleto(dto.NombreCompleto);
+        var completo = ValidacionIdentidadUsuario.NormalizarNombreCompleto(dto.NombreCompleto);
         string? hash = null;
         if (!string.IsNullOrWhiteSpace(dto.NuevaPassword))
         {
             await _permisos.VerificarPermisoAsync(empresaId, ModuloSistema.Usuarios, AccionPermiso.RestablecerContrasena);
             if (BCrypt.Net.BCrypt.Verify(dto.NuevaPassword, u.PasswordHash))
                 throw new BusinessRuleException("La nueva contraseña debe ser diferente de la actual.");
-            hash = HashPassword(dto.NuevaPassword);
+            hash = ValidacionIdentidadUsuario.HashPassword(dto.NuevaPassword);
         }
         u.NombreUsuario = nombre;
         u.NombreCompleto = completo;
