@@ -31,7 +31,27 @@ async function geometry(page,label,dialog,mask=[]){
    const inside=await dialog.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth,body:Array.from(el.querySelectorAll('mat-dialog-content')).map(x=>({client:x.clientWidth,scroll:x.scrollWidth}))}));
    assert(inside.scroll<=inside.client+2,label+' modal '+width+' overflow '+(inside.scroll-inside.client));
    assert(inside.body.every(x=>x.scroll<=x.client+2),label+' contenido modal '+width+' overflow');
-   if([320,390,1280,1920].includes(width))await page.screenshot({path:out+'/'+label+'-'+width+'.png',mask});
+   if(width<=900){
+    const stacks=await dialog.locator('.app-data-table--stacked').evaluateAll(tables=>tables.map(table=>{
+     const row=table.querySelector('tbody > tr');
+     if(!row||row.querySelector('td.empty'))return true;
+     const r=row.getBoundingClientRect(),cells=[...row.querySelectorAll('td[data-label]')].filter(x=>getComputedStyle(x).display!=='none');
+     return getComputedStyle(row).display==='grid'&&cells.length>0&&cells.every(cell=>cell.getBoundingClientRect().width>=r.width-30&&getComputedStyle(cell,'::before').content!=='none')&&[...row.querySelectorAll('button,a')].filter(x=>x.getClientRects().length).every(x=>{const b=x.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1});
+    }));
+    assert(stacks.every(Boolean),label+' mobile table labels/cell width/actions '+width);
+   }
+   if([320,390,1280,1920].includes(width)){
+    // Redact private values rather than overlaying the full (possibly scrolled) table.
+    const redaction={
+      'usuarios-globales': '[data-label="Usuario"],[data-label="Nombre completo"]',
+      'empresas-planes':'[data-label="Empresa"],[data-label="Código"]',
+      'gestion-empresas':'[data-label="Nombre"]',
+      'auditoria-global':'.table-desktop tbody tr td:nth-child(2),.cards-mobile .audit-card-meta span:first-child',
+      'revision-modulos':'.platform-modal-body select'
+    }[label];
+    const style=redaction?redaction+' { color:transparent !important; text-shadow:none !important; } '+redaction.split(',').map(x=>x+' > strong').join(',')+' { color:transparent !important; text-shadow:none !important; }':'';
+    await page.screenshot({path:out+'/'+label+'-'+width+'.png',animations:'disabled',style});
+   }
   }
  }
  await page.setViewportSize({width:1280,height:900});
@@ -50,7 +70,7 @@ async function nav(page){await page.locator('aside nav a').first().waitFor({stat
 async function notSeen(p,path){await p.goto(url+path,{waitUntil:'domcontentloaded'});await p.waitForURL(u=>u.pathname!==path,{timeout:25000});assert.notEqual(new URL(p.url()).pathname,path);}
 async function run(){
  // Render QA is free-tier; readiness is an explicit prerequisite, not a login retry.
- const ready=await fetch('https://solqaryn.onrender.com/health',{signal:AbortSignal.timeout(20000)});assert.equal(ready.status,200,'QA API not ready; do not attempt login');assert.equal((await ready.json()).status,'ok','QA API readiness invalid');console.log('QA_LIVE_API_READINESS_PASS');
+ const ready=await fetch('https://solqaryn.onrender.com/health/ready',{signal:AbortSignal.timeout(20000)});assert.equal(ready.status,200,'QA API not ready; do not attempt login');const readiness=await ready.json();assert.equal(readiness.status,'ready','QA API readiness invalid');assert.equal(readiness.database,'connected','QA database not ready');console.log('QA_LIVE_API_READINESS_PASS');
  const b=await chromium.launch({headless:true});
  try{
   const A=await login(b,'actor');let p=A.page;
@@ -80,7 +100,7 @@ async function run(){
   await geometry(p,'auditoria-global',auditoria,[auditoria.locator('.table-desktop tbody tr td:nth-child(2),.cards-mobile .audit-card-meta span:first-child')]);
   await auditoria.getByRole('button',{name:'Cerrar',exact:true}).click();
   await (await visible(p,'button','Revisión de módulos')).click();
-  const rev=p.getByRole('dialog',{name:'Revisión de módulos del ERP',exact:true});await rev.waitFor();
+  const rev=p.getByRole('dialog',{name:'Revisión de módulos del ERP',exact:true});await rev.waitFor();await rev.locator('select').waitFor({state:'visible'});
   await geometry(p,'revision-modulos',rev,[rev.locator('select')]);
   const select=rev.locator('select');assert.equal(await select.count(),1,'review company control must be unique');
   await select.waitFor({state:'visible',timeout:25000});
@@ -94,20 +114,20 @@ async function run(){
   await p.locator('app-alert-dialog').getByRole('button',{name:'Abrir formulario',exact:true}).click();
   await p.waitForURL('**/dashboard',{timeout:45000});
   const volver=await visible(p,'button','Volver a plataforma');assert.equal(await volver.getAttribute('title'),'Volver a plataforma');assert.equal(await volver.locator('svg').count(),1);
-  await geometry(p,'revision-shell');await p.screenshot({path:out+'/03-revision.png'});
+  await geometry(p,'revision-shell');await p.locator('#dashboard-title').waitFor({timeout:30000});await p.screenshot({path:out+'/03-revision.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});
   await volver.click();await p.locator('app-alert-dialog').getByRole('button',{name:'Descartar cambios',exact:true}).click();await p.waitForURL('**/plataforma',{timeout:30000});
   console.log('QA_LIVE_BROWSER_GLOBAL_REVIEW_PASS');await A.context.close();
   const G=await login(b,'global');p=G.page;await p.waitForURL('**/plataforma',{timeout:25000});await visible(p,'button','Roles y permisos');
   for(const name of ['Usuarios','Revisión de módulos','Empresas y módulos','Auditoría global'])assert.equal(await p.getByRole('button',{name,exact:true}).count(),0,'global limited menu');
-  await geometry(p,'global-limitado');await p.screenshot({path:out+'/04-global-limitado.png'});await G.context.close();console.log('QA_LIVE_BROWSER_GLOBAL_LIMITED_PASS');
+  await geometry(p,'global-limitado');await p.getByText('Cargando permisos y configuración...', {exact:true}).waitFor({state:'hidden',timeout:30000});await p.screenshot({path:out+'/04-global-limitado.png',animations:'disabled'});await G.context.close();console.log('QA_LIVE_BROWSER_GLOBAL_LIMITED_PASS');
   const B=await login(b,'empresaB');p=B.page;let linksB=await nav(p);
   for(const link of ['/dashboard','/ventas','/roles','/usuarios','/permisos'])assert(linksB.includes(link),'B expected menu '+link);
   for(const link of ['/productos','/compras','/finanzas','/plataforma'])assert(!linksB.includes(link),'B foreign menu '+link);
-  await notSeen(p,'/productos');await geometry(p,'administrador-empresa');await p.screenshot({path:out+'/05-administrador-empresa.png'});await B.context.close();console.log('QA_LIVE_BROWSER_COMPANY_ADMIN_PASS');
+  await notSeen(p,'/productos');await geometry(p,'administrador-empresa');await p.locator('#dashboard-title').waitFor({timeout:30000});await p.screenshot({path:out+'/05-administrador-empresa.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});await B.context.close();console.log('QA_LIVE_BROWSER_COMPANY_ADMIN_PASS');
   const E=await login(b,'empleadoB');p=E.page;let le=await nav(p);
   for(const link of ['/dashboard','/ventas'])assert(le.includes(link),'employee expected menu '+link);
   for(const link of ['/usuarios','/roles','/permisos','/productos','/plataforma'])assert(!le.includes(link),'employee foreign menu '+link);
-  await notSeen(p,'/roles');await geometry(p,'empleado-empresa');await p.screenshot({path:out+'/06-empleado.png'});await E.context.close();console.log('QA_LIVE_BROWSER_COMPANY_EMPLOYEE_PASS');
+  await notSeen(p,'/roles');await geometry(p,'empleado-empresa');await p.locator('#dashboard-title').waitFor({timeout:30000});await p.screenshot({path:out+'/06-empleado.png',animations:'disabled',style:'.dashboard-shell article,.dashboard-shell .metric-grid { visibility:hidden !important; }'});await E.context.close();console.log('QA_LIVE_BROWSER_COMPANY_EMPLOYEE_PASS');
  }finally{await b.close();}
 }
 run().catch(e=>{console.error('QA_LIVE_BROWSER_FAIL',e.message);process.exitCode=1;});
