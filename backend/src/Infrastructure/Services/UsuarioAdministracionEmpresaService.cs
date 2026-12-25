@@ -49,8 +49,23 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         r.Ambito == AmbitoAutorizacion.Empresa &&
         (r.EmpresaId == empresaId || (r.EmpresaId == null && r.EsSistema)));
 
+    // Una membresía global histórica no concede visibilidad ni permite
+    // reactivar la identidad desde el tenant. La conversión explícita es la
+    // única que transfiere una identidad de plataforma al ámbito empresarial.
+    private IQueryable<UsuarioEmpresa> MembresiasAdministrables(int empresaId) =>
+        _db.UsuarioEmpresas.Where(m => m.EmpresaId == empresaId &&
+            (!_db.UsuarioRolesPlataforma.Any(g => g.UsuarioId == m.UsuarioId) ||
+             (!_db.UsuarioRolesPlataforma.Any(g => g.UsuarioId == m.UsuarioId && g.Activa) &&
+              _db.ConversionesIdentidadEmpresa.Any(c => c.UsuarioEmpresaId == m.Id))));
+
+    // Se conserva la vinculación activa legítima de una identidad compartida
+    // para poder retirarla; al desvincularla deja de ser consultable en el tenant.
+    private IQueryable<UsuarioEmpresa> MembresiasVisibles(int empresaId) =>
+        _db.UsuarioEmpresas.Where(m => m.EmpresaId == empresaId &&
+            (m.Activa || MembresiasAdministrables(empresaId).Any(e => e.Id == m.Id)));
+
     private IQueryable<UsuarioDetalleDto> UsuariosEmpresa(int empresaId) =>
-        from m in _db.UsuarioEmpresas.AsNoTracking()
+        from m in MembresiasVisibles(empresaId).AsNoTracking()
         join u in _db.Usuarios.AsNoTracking() on m.UsuarioId equals u.Id
         join r in RolesEmpresa(empresaId).AsNoTracking() on m.RolId equals r.Id
         where m.EmpresaId == empresaId && !u.Eliminado && !r.Eliminado
@@ -132,7 +147,7 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
 
     private async Task<(Usuario Usuario, UsuarioEmpresa Membresia)> ExigirMembresiaAsync(int empresaId, int id, CancellationToken ct)
     {
-        var m = await _db.UsuarioEmpresas.SingleOrDefaultAsync(x => x.UsuarioId == id && x.EmpresaId == empresaId, ct);
+        var m = await MembresiasVisibles(empresaId).SingleOrDefaultAsync(x => x.UsuarioId == id, ct);
         if (m is null) throw new ForbiddenAccessException("La membresía no pertenece a la empresa autorizada.");
         var u = await _db.Usuarios.SingleOrDefaultAsync(x => x.Id == id && !x.Eliminado, ct);
         if (u is null) throw new ForbiddenAccessException("La membresía no está disponible.");
@@ -142,11 +157,8 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
     private async Task<(Usuario Usuario, UsuarioEmpresa Membresia)> ExigirIdentidadExclusivaAsync(int empresaId, int id, CancellationToken ct)
     {
         var result = await ExigirMembresiaAsync(empresaId, id, ct);
-        var historiaGlobal=await _db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==id,ct);
-        var conversionValida=historiaGlobal && !await _db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==id && g.Activa,ct) &&
-            await _db.ConversionesIdentidadEmpresa.AnyAsync(c=>c.UsuarioEmpresaId==result.Membresia.Id,ct);
         if (await _db.UsuarioEmpresas.CountAsync(m => m.UsuarioId == id, ct) != 1 ||
-            (historiaGlobal && !conversionValida) ||
+            !await MembresiasAdministrables(empresaId).AnyAsync(m => m.Id == result.Membresia.Id, ct) ||
             !await RolesEmpresa(empresaId).AnyAsync(r => r.Id == result.Usuario.RolId, ct))
             throw new ForbiddenAccessException("No se puede modificar una identidad ajena, compartida o de plataforma.");
         if(!await _scope.PuedeDelegarRolEmpresaAsync(empresaId,result.Membresia.RolId,ct))
@@ -315,8 +327,8 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
     public async Task<List<UsuarioEmpresaDto>> GetEmpresasAsync(int empresaId, int id, CancellationToken ct = default)
     {
         await ExigirAsync(empresaId, AccionPermiso.Ver, ct, administrar: false);
-        return (await _db.UsuarioEmpresas.AsNoTracking()
-            .Where(m => m.EmpresaId == empresaId && m.UsuarioId == id &&
+        return (await MembresiasVisibles(empresaId).AsNoTracking()
+            .Where(m => m.UsuarioId == id &&
                 _db.Usuarios.Any(u => u.Id == id && !u.Eliminado))
             .ToListAsync(ct)).Select(MembresiaDto).ToList();
     }
@@ -339,6 +351,11 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
             await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
         var actor = await ExigirAsync(empresaId, accion, ct);
         var (u, m) = await ExigirMembresiaAsync(empresaId, id, ct);
+        // El tenant puede retirar una vinculación global vigente, pero no
+        // apropiarse de ella, cambiarle el rol ni restaurarla por identificador.
+        if ((rolId.HasValue || activa == true) &&
+            !await MembresiasAdministrables(empresaId).AnyAsync(e => e.Id == m.Id, ct))
+            throw new ForbiddenAccessException("La membresía no está disponible.");
         if(!await _scope.PuedeDelegarRolEmpresaAsync(empresaId,m.RolId,ct))
             throw new ForbiddenAccessException("La membresía tiene una autoridad superior a la propia.");
         if (restaurar)

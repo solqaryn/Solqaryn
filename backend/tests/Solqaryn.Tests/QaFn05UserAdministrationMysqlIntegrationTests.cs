@@ -86,6 +86,43 @@ public sealed class QaFn05UserAdministrationMysqlIntegrationTests
             await db.SaveChangesAsync();
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.EliminarAsync(a.Id, platformUser.Id));
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UpdateEstadoAsync(a.Id, platformUser.Id, false));
+
+            // Administrador global con una vinculación empresarial legacy:
+            // puede desvincularse, sin exponer ni conceder control sobre su identidad.
+            platformGrant.Activar();
+            await db.SaveChangesAsync();
+            Assert.Contains(await service.GetAllAsync(a.Id), u => u.Id == platformUser.Id);
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.CambiarRolEmpresaAsync(a.Id, platformUser.Id, av.Id));
+            Assert.False((await service.CambiarEstadoEmpresaAsync(a.Id, platformUser.Id, false)).Activa);
+
+            Assert.DoesNotContain(await service.GetAllAsync(a.Id), u => u.Id == platformUser.Id);
+            var oculto = await service.GetPagedAsync(a.Id, new PagedRequest { Search = "qa_platform", PageSize = 20 });
+            Assert.Equal(0, oculto.TotalCount);
+            Assert.Empty(oculto.Items);
+            Assert.Null(await service.GetByIdAsync(a.Id, platformUser.Id));
+            Assert.Empty(await service.GetEmpresasAsync(a.Id, platformUser.Id));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.CambiarEstadoEmpresaAsync(a.Id, platformUser.Id, true));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.AsignarEmpresaAsync(a.Id, platformUser.Id, av.Id));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.CambiarRolEmpresaAsync(a.Id, platformUser.Id, av.Id));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.EliminarAsync(a.Id, platformUser.Id));
+            Assert.True((await db.UsuarioRolesPlataforma.AsNoTracking().SingleAsync(g => g.UsuarioId == platformUser.Id)).Activa);
+            Assert.False((await db.UsuarioEmpresas.AsNoTracking().SingleAsync(m => m.UsuarioId == platformUser.Id)).Activa);
+            Assert.True((await db.Usuarios.AsNoTracking().SingleAsync(u => u.Id == platformUser.Id)).Activo);
+
+            // La conversión explícita de una identidad global sí pertenece
+            // al tenant, incluso cuando su membresía se deja inactiva.
+            var converted = new Usuario { NombreUsuario = "qa_convertido", NombreCompleto = "Identidad convertida", PasswordHash = "fixture", RolId = av.Id };
+            db.Usuarios.Add(converted); await db.SaveChangesAsync();
+            var convertedGrant = new UsuarioRolPlataforma(converted.Id, platformRole.Id);
+            convertedGrant.Desactivar();
+            var convertedMembership = new UsuarioEmpresa(converted.Id, a.Id, av.Id);
+            convertedMembership.Desactivar();
+            db.AddRange(convertedGrant, convertedMembership); await db.SaveChangesAsync();
+            db.ConversionesIdentidadEmpresa.Add(new ConversionIdentidadEmpresa(convertedMembership.Id, actor.Id, DateTime.UtcNow, "Conversión QA expresa"));
+            await db.SaveChangesAsync();
+            Assert.Contains(await service.GetAllAsync(a.Id), u => u.Id == converted.Id && !u.Activo);
+            Assert.NotNull(await service.GetByIdAsync(a.Id, converted.Id));
+            Assert.False(Assert.Single(await service.GetEmpresasAsync(a.Id, converted.Id)).Activa);
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.CambiarEstadoEmpresaAsync(a.Id, actor.Id, false));
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.CambiarRolEmpresaAsync(a.Id, actor.Id, av.Id));
 
@@ -104,6 +141,7 @@ public sealed class QaFn05UserAdministrationMysqlIntegrationTests
             Assert.False((await service.UpdateEstadoAsync(a.Id, created.Id, false)).Activo);
             Assert.True((await service.UpdateEstadoAsync(a.Id, created.Id, true)).Activo);
             await service.CambiarEstadoEmpresaAsync(a.Id, shared.Id, false);
+            Assert.Contains(await service.GetAllAsync(a.Id), u => u.Id == shared.Id && !u.Activo);
             await service.AsignarEmpresaAsync(a.Id, shared.Id, av.Id);
             await service.EliminarAsync(a.Id, created.Id);
 
@@ -114,7 +152,7 @@ public sealed class QaFn05UserAdministrationMysqlIntegrationTests
             Assert.Equal(br.Id, (await db.Usuarios.SingleAsync(u => u.Id == shared.Id)).RolId);
             Assert.False((await db.Usuarios.SingleAsync(u => u.Id == foreign.Id)).Eliminado);
             var audit = await db.RegistrosAuditoria.AsNoTracking().Where(r => r.Modulo == ModuloSistema.Usuarios).ToListAsync();
-            Assert.Equal(9, audit.Count);
+            Assert.Equal(10, audit.Count);
             Assert.All(audit, r =>
             {
                 Assert.Equal(a.Id, r.EmpresaId);

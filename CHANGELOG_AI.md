@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA aislamiento de identidad desvinculada en Usuarios
+- El listado, paginación/búsqueda, detalle y lectura de membresías empresariales excluyen identidades globales tras desvincularlas; la relación histórica permanece para auditoría.
+- Una vinculación global preexistente puede retirarse, pero no cambiarse de rol ni restaurarse desde un administrador empresarial. Las identidades empresariales inactivas y las conversiones explícitas conservan su administración legítima.
+- Regresión dirigida en `QaFn05UserAdministrationMysqlIntegrationTests`: no exposición ni reactivación por identificador, sin eliminar cuenta/autoridad global, aislamiento A/B y conversión explícita. Sin cambios de API pública, DDL ni datos activos; rollback por revert. Candidato QA pendiente de CI y verificación desplegada.
+
 ## 2026-12-25 — QA legibilidad de tablas de administración en móvil
 - Homologación autenticada detectó compresión de columnas a 320/390 px aunque la geometría del modal pasó. La tabla institucional conserva una única fuente de filas, acciones y permisos; su variante opt-in presenta fichas etiquetadas en móvil, sin duplicar componentes ni ocultar opciones, y mantiene la tabla en escritorio. Se refuerza el control visual de anchura de celdas, acciones y desbordamiento. Sin cambios de API, roles, datos, producción ni migraciones.
 
