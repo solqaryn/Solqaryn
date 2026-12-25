@@ -99,6 +99,7 @@ public sealed class QaFn05UserAdministrationMysqlIntegrationTests
             var oculto = await service.GetPagedAsync(a.Id, new PagedRequest { Search = "qa_platform", PageSize = 20 });
             Assert.Equal(0, oculto.TotalCount);
             Assert.Empty(oculto.Items);
+            Assert.DoesNotContain((await service.GetPagedAsync(a.Id, new PagedRequest { PageSize = 20 })).Items, u => u.Id == platformUser.Id);
             Assert.Null(await service.GetByIdAsync(a.Id, platformUser.Id));
             Assert.Empty(await service.GetEmpresasAsync(a.Id, platformUser.Id));
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.CambiarEstadoEmpresaAsync(a.Id, platformUser.Id, true));
