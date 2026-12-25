@@ -327,18 +327,18 @@ describe('CuentasBancariasComponent', () => {
     expect(component.loading()).toBe(false);
   });
 
-  it('bloquea activar/desactivar cuando RBAC no lo permite', () => {
+  it('bloquea activar/desactivar cuando RBAC no lo permite', async () => {
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
-    component.activar(cuenta);
-    component.desactivar(cuenta);
+    await component.activar(cuenta);
+    await component.desactivar(cuenta);
 
     expect(cuentaService.activar).not.toHaveBeenCalled();
     expect(cuentaService.desactivar).not.toHaveBeenCalled();
   });
 
-  it('ejecuta activar y desactivar cuando RBAC lo permite y recarga', () => {
+  it('ejecuta activar y desactivar cuando RBAC lo permite y recarga', async () => {
     permisos.puede.mockReturnValue(true);
     fixture.detectChanges();
     cuentaService.getAll.mockClear();
@@ -346,8 +346,8 @@ describe('CuentasBancariasComponent', () => {
     cuentaService.desactivar.mockReturnValue(of(undefined));
     const cuenta = cuentasPage.items[0];
 
-    component.activar(cuentasPage.items[1]);
-    component.desactivar(cuenta);
+    await component.activar(cuentasPage.items[1]);
+    await component.desactivar(cuenta);
 
     expect(cuentaService.activar).toHaveBeenCalledWith(cuentasPage.items[1].id);
     expect(cuentaService.desactivar).toHaveBeenCalledWith(cuenta.id);
@@ -495,19 +495,19 @@ describe('CuentasBancariasComponent', () => {
     expect(component.loading()).toBe(false);
   });
 
-  it('rechaza operaciones simultáneas y permisos revocados', () => {
+  it('rechaza operaciones simultáneas y permisos revocados', async () => {
     permisos.puede.mockReturnValue(true);
     fixture.detectChanges();
     const respuesta = new Subject<void>();
     cuentaService.activar.mockReturnValue(respuesta);
-    component.activar(cuentasPage.items[1]);
-    component.activar(cuentasPage.items[1]);
-    component.desactivar(cuentasPage.items[0]);
+    await component.activar(cuentasPage.items[1]);
+    await component.activar(cuentasPage.items[1]);
+    await component.desactivar(cuentasPage.items[0]);
     expect(cuentaService.activar).toHaveBeenCalledTimes(1);
     expect(cuentaService.desactivar).not.toHaveBeenCalled();
     respuesta.complete();
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver');
-    component.activar(cuentasPage.items[1]);
+    await component.activar(cuentasPage.items[1]);
     expect(cuentaService.activar).toHaveBeenCalledTimes(1);
     expect(component.submitting()).toBe(false);
   });
@@ -558,5 +558,24 @@ describe('CuentasBancariasComponent', () => {
     const pendiente=component.guardarCuenta();permisos.puede.mockImplementation((_m,a)=>a==='Ver');aceptar(true);await pendiente;
     expect(cuentaService.update).not.toHaveBeenCalled();
     expect(component.submitting()).toBe(false);
+  });
+  it('rechaza cambios de estado sin escribir y verifica el contexto después de aceptar', async () => {
+    permisos.puede.mockReturnValue(true);
+    fixture.detectChanges();
+    confirmar.mockResolvedValueOnce(false);
+    await component.activar(cuentasPage.items[1]);
+    expect(cuentaService.activar).not.toHaveBeenCalled();
+    confirmar.mockResolvedValueOnce(false);
+    await component.desactivar(cuentasPage.items[0]);
+    expect(cuentaService.desactivar).not.toHaveBeenCalled();
+    let aceptar!: (v:boolean)=>void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente = component.activar(cuentasPage.items[1]);
+    expect(cuentaService.activar).not.toHaveBeenCalled();
+    contexto.set({ usuarioId: 1, empresaId: 2, rolId: 1, rolNombre: 'QA', esAdministrador: false });
+    aceptar(true);
+    await pendiente;
+    expect(cuentaService.activar).not.toHaveBeenCalled();
+    expect(component.ocupado()).toBe(false);
   });
 });

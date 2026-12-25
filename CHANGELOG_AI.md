@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX-04C confirmación de cuentas bancarias y conciliaciones
+- UX04B run 51688049217 SUCCESS: SQL exacto, backend 22/22, frontend 5/5 y Chromium real 1/1 (incluye recuperación/replay concurrente, traslado, arqueo y cierre). Migración activa sigue pendiente de respaldo/copia/conciliación y acceso Hostinger, no desplegar backend incompatible.
+- UX04C candidato: confirmar activación/desactivación, apertura/cierre/reapertura de períodos, importación de extracto y registro de coincidencias antes de enviar. Bloqueo de operación, revalidación de empresa, identidad de cuenta, permiso, estado y payload capturado; rechazo sin POST. Mantener API, reglas contables y claves de idempotencia existentes. Adaptar unitarias y recorrido real Chromium/API/MySQL aislado con dos contextos, saldos, coincidencias, reapertura y rechazo, sin transacciones externas ni cambios de esquema.
+
 ## 2026-12-24 — QA UX-04B fixture de moneda y diagnóstico del traslado
 - Run 51686812168 aprobó SQL exacto, backend 22/22, frontend 5/5; Chromium aprobó el ciclo hasta traslado, que recibió HTTP no exitoso. El fixture tomaba HNL como fallback sin garantizar la fila ConfigEmpresas que el servicio exige. Inicializar de manera explícita sólo la empresa sintética desechable si falta; consultar moneda persistida, informar status y detalle de rechazo del traslado, verificar replay concurrente del manual y replay exacto de traslado. No cambiar autorización, dinero, contrato comercial ni código de aplicación. Auditoría SSH reintentada 51686812077 SUCCESS.
 

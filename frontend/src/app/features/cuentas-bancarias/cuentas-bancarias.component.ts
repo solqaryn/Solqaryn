@@ -129,7 +129,18 @@ export class CuentasBancariasComponent implements OnInit {
   readonly reconMovementRows = signal<ImportacionMovimientoDto[]>([]);
   readonly reconMatchRows = signal<MatchDto[]>([]);
 
-  readonly ocupado = () => this.submitting() || this.reconSubmitting() || this.reconLoading();
+  private readonly confirmandoOperacion = signal(false);
+  readonly ocupado = () => this.submitting() || this.reconSubmitting() || this.reconLoading() || this.confirmandoOperacion();
+
+  private async confirmarOperacion(titulo: string, mensaje: string, confirmarTexto: string, vigente: () => boolean): Promise<boolean> {
+    if (this.ocupado() || !this.contextoVigente() || !vigente()) return false;
+    this.confirmandoOperacion.set(true);
+    try {
+      const aceptado = await this.alerts.confirmar({ titulo, mensaje, confirmarTexto, cancelarTexto: 'Volver' });
+      return aceptado === true && this.contextoVigente() && vigente();
+    } catch { return false; }
+    finally { this.confirmandoOperacion.set(false); }
+  }
 
   contextoVigente(): boolean {
     return !this.destroyRef.destroyed && !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Finanzas', 'Ver');
@@ -391,19 +402,24 @@ export class CuentasBancariasComponent implements OnInit {
     this.mostrarFormulario.set(true);
   }
 
-  activar(cuenta: CuentaBancaria): void {
-    this.cambiarEstado(cuenta, true);
+  activar(cuenta: CuentaBancaria): Promise<void> {
+    return this.cambiarEstado(cuenta, true);
   }
 
-  desactivar(cuenta: CuentaBancaria): void {
-    this.cambiarEstado(cuenta, false);
+  desactivar(cuenta: CuentaBancaria): Promise<void> {
+    return this.cambiarEstado(cuenta, false);
   }
 
-  private cambiarEstado(cuenta: CuentaBancaria, activar: boolean): void {
+  private async cambiarEstado(cuenta: CuentaBancaria, activar: boolean): Promise<void> {
     const actual = this.cuentas().find(c => c.id === cuenta.id);
     if (!actual || this.ocupado() || this.mostrarFormulario() ||
         (activar ? !this.puedeActivar() || actual.estado !== EstadoCuentaBancaria.Inactiva
                  : !this.puedeDesactivar() || actual.estado !== EstadoCuentaBancaria.Activa)) return;
+    const mismaCuenta = () => this.cuentas().find(c => c.id === actual.id) === actual && !this.mostrarFormulario() &&
+      (activar ? this.puedeActivar() && actual.estado === EstadoCuentaBancaria.Inactiva : this.puedeDesactivar() && actual.estado === EstadoCuentaBancaria.Activa);
+    if (!await this.confirmarOperacion(activar ? 'Confirmar activación' : 'Confirmar desactivación',
+      activar ? '¿Activar la cuenta bancaria seleccionada?' : '¿Desactivar la cuenta bancaria seleccionada?',
+      activar ? 'Activar' : 'Desactivar', mismaCuenta) || !mismaCuenta() || this.ocupado()) return;
     this.errorMessage.set(null);
     this.submitting.set(true);
     const solicitud = activar ? this.cuentaService.activar(actual.id) : this.cuentaService.desactivar(actual.id);
@@ -466,7 +482,7 @@ export class CuentasBancariasComponent implements OnInit {
       });
   }
 
-  abrirPeriodoConciliacion(periodo:string,inicial:number,final:number):void {
+  async abrirPeriodoConciliacion(periodo:string,inicial:number,final:number):Promise<void> {
     const cuenta=this.reconSelectedAccount();
     if (!cuenta || !this.http || !this.puedeCrear() || this.ocupado() || this.reconLoading()) return;
     const m=/^(\d{4})-(0[1-9]|1[0-2])$/.exec(periodo);
@@ -474,6 +490,8 @@ export class CuentasBancariasComponent implements OnInit {
       this.reconError.set('Indicá el período y ambos saldos del extracto con dos decimales como máximo.');
       return;
     }
+    const vigente = () => this.puedeCrear() && this.reconSelectedAccount() === cuenta && this.cuentas().includes(cuenta);
+    if (!await this.confirmarOperacion('Confirmar apertura', `¿Abrir el período ${periodo}? Saldo inicial: ${inicial} ${cuenta.moneda}; saldo final: ${final} ${cuenta.moneda}.`, 'Abrir período', vigente) || !vigente() || this.ocupado()) return;
     this.reconError.set(null);
     this.reconSuccess.set(false);
     this.reconSubmitting.set(true);
@@ -495,7 +513,7 @@ export class CuentasBancariasComponent implements OnInit {
       });
   }
 
-  cambiarPeriodoConciliacion(periodo:PeriodoConciliacionVista,reabrir:boolean,motivo=''):void {
+  async cambiarPeriodoConciliacion(periodo:PeriodoConciliacionVista,reabrir:boolean,motivo=''):Promise<void> {
     const cuenta=this.reconSelectedAccount();
     const motivoLimpio=motivo.trim();
     if(!cuenta||!this.http||this.ocupado()||periodo.cuentaBancariaId!==cuenta.id||
@@ -508,6 +526,9 @@ export class CuentasBancariasComponent implements OnInit {
     const base={cuentaBancariaId:cuenta.id,anio:Number(p[1]),mes:Number(p[2]),
       idempotencyKey:`${accion}-${periodo.id}`};
     const dto=reabrir?{...base,motivoReapertura:motivoLimpio}:{...base,saldoFinalEstadoCuenta:periodo.saldoFinalBanco};
+    const vigente = () => this.reconSelectedAccount() === cuenta && this.cuentas().includes(cuenta) && this.reconPeriodos().includes(periodo) &&
+      (reabrir ? this.puedeReabrirPeriodo() && periodo.estado === 'Completada' : this.puedeCerrarPeriodo() && periodo.estado === 'EnProceso');
+    if (!await this.confirmarOperacion(reabrir ? 'Confirmar reapertura' : 'Confirmar cierre', reabrir ? '¿Reabrir el período de conciliación seleccionado con el motivo indicado?' : '¿Cerrar el período de conciliación seleccionado?', reabrir ? 'Reabrir' : 'Cerrar período', vigente) || !vigente() || this.ocupado()) return;
     this.reconError.set(null);this.reconSuccess.set(false);this.reconSubmitting.set(true);
     this.conciliacion=this.http.post<{exitoso:boolean;mensaje:string;diferenciasPendientes?:string[]}>(
       `${environment.apiUrl}/conciliaciones-bancarias/${accion}`,dto)
@@ -525,10 +546,14 @@ export class CuentasBancariasComponent implements OnInit {
       });
   }
 
-  importarEstadoCuenta(idempotencyKey: string, movimientos: ImportacionMovimientoDto[]): void {
+  async importarEstadoCuenta(idempotencyKey: string, movimientos: ImportacionMovimientoDto[]): Promise<void> {
     if (!this.puedeImportar() || !this.permisos.puede('Finanzas', 'Importar') || !this.http || this.ocupado()) return;
     const cuenta = this.reconSelectedAccount();
     if (!cuenta || !this.cuentas().some(c => c.id === cuenta.id)) return;
+
+    const movimientosConfirmados = movimientos.map(row => ({...row}));
+    const vigente = () => this.reconSelectedAccount() === cuenta && this.cuentas().includes(cuenta) && this.permisos.puede('Finanzas', 'Importar') && this.contextoVigente() && JSON.stringify(movimientos) === JSON.stringify(movimientosConfirmados);
+    if (!await this.confirmarOperacion('Confirmar importación', `¿Importar ${movimientosConfirmados.length} registro(s) de la cuenta seleccionada?`, 'Importar', vigente) || !vigente() || this.ocupado()) return;
 
     this.reconSubmitting.set(true);
     this.reconError.set(null);
@@ -540,7 +565,7 @@ export class CuentasBancariasComponent implements OnInit {
     const dto: ImportacionEstadoCuentaDto = {
       cuentaBancariaId: cuenta.id,
       idempotencyKey,
-      movimientos
+      movimientos: movimientosConfirmados
     };
 
     this.conciliacion = this.http.post<{errores:string[];movimientosImportados:number;movimientosDuplicadosIgnorados:number}>(`${environment.apiUrl}/conciliaciones-bancarias/importaciones-estado-cuenta`, dto)
@@ -562,17 +587,21 @@ export class CuentasBancariasComponent implements OnInit {
             return;
           }
           this.reconSuccess.set(true);
-          if(resultado.movimientosImportados===movimientos.length)this.reconMovementRows.set(movimientos);
-          this.reconEmpty.set(movimientos.length === 0);
+          if(resultado.movimientosImportados===movimientosConfirmados.length)this.reconMovementRows.set(movimientosConfirmados);
+          this.reconEmpty.set(movimientosConfirmados.length === 0);
         },
         error: (err) => { if (this.contextoVigente() && this.reconSelectedAccount()?.id === cuenta.id) this.reconError.set(this.extractErrorMessage(err, 'Error al importar estado de cuenta.')); }
       });
   }
 
-  registrarMatches(idempotencyKey: string, matches: MatchDto[]): void {
+  async registrarMatches(idempotencyKey: string, matches: MatchDto[]): Promise<void> {
     if (!this.puedeCrear() || !this.permisos.puede('Finanzas', 'Crear') || !this.http || this.ocupado()) return;
     const cuenta = this.reconSelectedAccount();
     if (!cuenta || !this.cuentas().some(c => c.id === cuenta.id)) return;
+
+    const matchesConfirmados = matches.map(row => ({...row}));
+    const vigente = () => this.reconSelectedAccount() === cuenta && this.cuentas().includes(cuenta) && this.permisos.puede('Finanzas', 'Crear') && this.contextoVigente() && JSON.stringify(matches) === JSON.stringify(matchesConfirmados);
+    if (!await this.confirmarOperacion('Confirmar coincidencias', `¿Registrar ${matchesConfirmados.length} registro(s) de la cuenta seleccionada?`, 'Registrar', vigente) || !vigente() || this.ocupado()) return;
 
     this.reconSubmitting.set(true);
     this.reconError.set(null);
@@ -584,7 +613,7 @@ export class CuentasBancariasComponent implements OnInit {
     const dto: RegistrarMatchesDto = {
       cuentaBancariaId: cuenta.id,
       idempotencyKey,
-      matches
+      matches: matchesConfirmados
     };
 
     this.conciliacion = this.http.post<{errores:string[];matchesExitosos:number}>(`${environment.apiUrl}/conciliaciones-bancarias/matches`, dto)
@@ -599,10 +628,10 @@ export class CuentasBancariasComponent implements OnInit {
           if (resultado.errores.length) { this.reconError.set(resultado.errores[0]); return; }
           if (!resultado.matchesExitosos) { this.reconEmpty.set(true); return; }
           this.reconSuccess.set(true);
-          if (resultado.matchesExitosos===matches.length) this.reconMatchRows.set(matches);
-          this.reconEmpty.set(matches.length === 0);
+          if (resultado.matchesExitosos===matchesConfirmados.length) this.reconMatchRows.set(matchesConfirmados);
+          this.reconEmpty.set(matchesConfirmados.length === 0);
         },
-        error: (err) => { if (this.contextoVigente() && this.reconSelectedAccount()?.id === cuenta.id) this.reconError.set(this.extractErrorMessage(err, 'Error al registrar matches.')); }
+        error: (err) => { if (this.contextoVigente() && this.reconSelectedAccount()?.id === cuenta.id) this.reconError.set(this.extractErrorMessage(err, 'Error al registrar coincidencias.')); }
       });
   }
 
