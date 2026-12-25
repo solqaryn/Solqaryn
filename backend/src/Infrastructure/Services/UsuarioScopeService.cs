@@ -111,7 +111,13 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         return permisos.OrderBy(p=>p.Modulo).ThenBy(p=>p.Accion).Select(p=>$"{p.Modulo}:{p.Accion}").ToArray();
     }
 
-    internal sealed record GrantPlataformaVigente(int RolId, string RolNombre, ModuloSistema Modulo, AccionPermiso Accion);
+    internal sealed class GrantPlataformaVigente
+    {
+        public int RolId { get; init; }
+        public string RolNombre { get; init; } = string.Empty;
+        public ModuloSistema Modulo { get; init; }
+        public AccionPermiso Accion { get; init; }
+    }
 
     // Fuente única compartida entre login neutral, revalidación de sesión y gates.
     internal static IQueryable<GrantPlataformaVigente> GrantsPlataformaVigentes(AppDbContext db, int usuarioId) =>
@@ -124,7 +130,7 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             && usuario.Activo && !usuario.Bloqueado && !usuario.Eliminado
             && rol.Activo && !rol.Eliminado && rol.Ambito == AmbitoAutorizacion.Plataforma && rol.EmpresaId == null
             && permiso.Activo && !permiso.Eliminado && permiso.Ambito == AmbitoAutorizacion.Plataforma
-        select new GrantPlataformaVigente(rol.Id,rol.Nombre,permiso.Modulo,permiso.Accion);
+        select new GrantPlataformaVigente { RolId=rol.Id, RolNombre=rol.Nombre, Modulo=permiso.Modulo, Accion=permiso.Accion };
 
     internal static IQueryable<UsuarioTenantScopeActual> ContextosTenantValidos(AppDbContext db,
         int usuarioId,
