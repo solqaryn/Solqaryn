@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA reparación causal previa al barrido único
+- Pruebas de Usuarios actualizadas al nuevo contrato de apertura directa; mantienen descarte real, no mutación y rechazo sin autoridad. Material de recepción incluye los módulos de iconos/tooltips en ambos componentes standalone.
+- La carga diferida de identidad conserva la aserción textual original del tema de bootstrap. Prevalidación Vercel reutiliza únicamente CI y cuatro grupos del cierre coordinado exacto del mismo SHA, sin repetir barridos ni reducir controles.
+
 ## 2026-12-25 — QA homologación institucional consolidada: candidato pendiente de certificación
 - Homologa acciones de módulos y modales a iconos institucionales con nombre accesible y tooltip, preserva interruptores binarios aprobados y estados comerciales, no modifica permisos para habilitar una acción.
 - Apertura directa sin escritura, comparación de borrador hidratado, confirmación de mutación o descarte real; mantiene guardas de permisos, concurrencia y resultado incierto. Pruebas de regresión ajustadas al contrato solicitado.

@@ -36,21 +36,34 @@ jobs:
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           node -e 'const c=require("./frontend/vercel.json"); if(c.git?.deploymentEnabled?.qa!==false) process.exit(1)'
-  compilation:
-    needs: scope
-    uses: ./.github/workflows/qa-ci.yml
-  browser:
-    needs: scope
-    uses: ./.github/workflows/qa-responsive-audit.yml
   authorize:
-    name: Aprobar SHA para un único despliegue de Vercel QA
-    needs: [scope, compilation, browser]
-    if: ${{ !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && needs.scope.result == 'success' && needs.compilation.result == 'success' && needs.browser.result == 'success' }}
+    name: Aprobar SHA mediante evidencias del único cierre coordinado QA
+    needs: scope
+    if: ${{ !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && needs.scope.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          printf 'QA_VERCEL_PREDEPLOY=PASS sha=%s\n' "$GITHUB_SHA"
+          # Reutilizar únicamente evidencia del mismo SHA y rama, nunca volver a ejecutar CI ni barridos.
+          for attempt in $(seq 1 88); do
+            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+            runs=$(gh api "repos/solqaryn/Solqaryn/actions/workflows/qa-ui01-cierre-unico.yml/runs?head_sha=$GITHUB_SHA&branch=qa&event=push&per_page=20")
+            run=$(jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="qa" and .event=="push")]|sort_by(.id)|last // empty' <<< "$runs")
+            if [ -z "$run" ]; then sleep 60; continue; fi
+            if [ "$(jq -r '.status' <<< "$run")" != completed ]; then sleep 60; continue; fi
+            test "$(jq -r '.conclusion' <<< "$run")" = success
+            id=$(jq -r '.id' <<< "$run")
+            jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100&filter=latest")
+            jq -e '
+              ([.jobs[] | select(.name|startswith("sweep / Rutas y tema - "))] | length == 4 and all(.conclusion == "success")) and
+              ([.jobs[] | select(.name=="ci / Frontend producción y routing" or .name=="ci / Backend Release y pruebas" or .name=="ci / Higiene y scope" or .name=="ci / Aislamiento, archivado y asignación de planes en MySQL")] | length == 4 and all(.conclusion=="success"))
+            ' <<< "$jobs"
+            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+            printf 'QA_VERCEL_PREDEPLOY=PASS sha=%s cierre=%s\n' "$GITHUB_SHA" "$id"
+            exit 0
+          done
+          echo 'No hay cierre coordinado completo y aprobado del SHA vigente.'
+          exit 1

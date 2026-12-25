@@ -318,7 +318,7 @@ export class AppComponent implements OnDestroy {
       if(!identidad){this.themeApplier.aplicarTemaGuardado();this.seo.aplicarNoIndex('Tienda');return;}
       identidad.cargar().subscribe(bootstrap=>{
         if(revision!==this.revisionTemaRuta)return;
-        if(bootstrap)this.themeApplier.aplicar(bootstrap.tema);
+        if (bootstrap) this.themeApplier.aplicar(bootstrap.tema);
         else this.themeApplier.aplicarTemaGuardado();
         this.seo.aplicarRuta(url,identidad.config().nombreComercial||'Tienda');
       });

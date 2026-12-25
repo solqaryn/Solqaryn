@@ -21,7 +21,7 @@ import { RecepcionTrazableDialogComponent, requiereTraza } from './recepcion-tra
 @Component({
   selector: 'app-confirmar-recepcion-dialog',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule, MatButtonModule],
+  imports: [MatTooltipModule, MatDialogModule, MatButtonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>
@@ -39,7 +39,7 @@ export class ConfirmarRecepcionDialogComponent {
 @Component({
   selector: 'app-recepcion-compra-detail',
   standalone: true,
-  imports: [MatButtonModule, MatDialogModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MatButtonModule, MatDialogModule, MatIconModule, MatProgressSpinnerModule, MatTooltipModule],
   template: `
     <section class="page-shell" aria-labelledby="recepcion-detail-title">
       <header class="page-header">

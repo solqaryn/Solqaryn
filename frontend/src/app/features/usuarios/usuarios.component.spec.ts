@@ -471,21 +471,30 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   });
 
 
-  it('exige confirmación antes de abrir el alta, preserva el borrador al rechazar el descarte',async()=>{
-    Object.defineProperty(c,'crearUsuarioModal',{value:{},configurable:true});
+  it('abre directamente el alta y preserva el borrador al rechazar el descarte',async()=>{
+    const {ref}=await abrirAlta();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(alertas.confirmar).not.toHaveBeenCalled();
     alertas.confirmar.mockResolvedValueOnce(false);
-    await c.abrirCreacion();expect(dialog.open).not.toHaveBeenCalled();
-    const {ref}=await abrirAlta();alertas.confirmar.mockResolvedValueOnce(false);
     await c.cancelarCreacion();expect(ref.close).not.toHaveBeenCalled();
     expect(c.form.controls.nombreUsuario.value).toBe('fixture.new');
     expect(api.create).not.toHaveBeenCalled();
     await c.cancelarCreacion();expect(ref.close).toHaveBeenCalledTimes(1);
     expect(api.create).not.toHaveBeenCalled();
   });
-  it('no consulta membresías cuando se rechaza abrir la gestión',async()=>{
+  it('abre la gestión de membresías sin confirmación y no muta datos',async()=>{
+    await abrirMembresia();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(api.getEmpresas).toHaveBeenCalledTimes(1);
+    expect(alertas.confirmar).not.toHaveBeenCalled();
+    expect(api.asignarEmpresa).not.toHaveBeenCalled();
+    expect(api.cambiarRolEmpresa).not.toHaveBeenCalled();
+  });
+  it('no abre ni consulta membresías sin autorización vigente',async()=>{
     Object.defineProperty(c,'gestionEmpresasModal',{value:{},configurable:true});
-    alertas.confirmar.mockResolvedValueOnce(false);
-    await c.abrirGestionEmpresas(c.usuarios().find(u=>u.id===8)!);
+    const objetivo=c.usuarios().find(u=>u.id===8)!;
+    read.set(false);edit.set(false);admin.set(false);
+    await c.abrirGestionEmpresas(objetivo);
     expect(dialog.open).not.toHaveBeenCalled();expect(api.getEmpresas).not.toHaveBeenCalled();
   });
 
