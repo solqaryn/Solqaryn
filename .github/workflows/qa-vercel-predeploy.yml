@@ -59,7 +59,7 @@ jobs:
             id=$(jq -r '.id' <<< "$run")
             jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100&filter=latest")
             commit=$(gh api "repos/solqaryn/Solqaryn/commits/$GITHUB_SHA")
-            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-favicon-dirigido.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md"]' '(.parents|length)==1 and .parents[0].sha=="6d1e815fef78eb81b3ac1a4a50a99b27a1767bc4" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-favicon-dirigido.yml",".github/workflows/qa-vercel-predeploy.yml","frontend/src/app/features/storefront/storefront-header.component.scss"]' '(.parents|length)==1 and .parents[0].sha=="f903d9dfd570b80421aecb4dfaa8982e29325575" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
               jq -e '
                 (.total_count==(.jobs|length)) and
                 ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and

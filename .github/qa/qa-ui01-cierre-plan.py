@@ -1522,7 +1522,10 @@ favicon_circle_files = {'frontend/src/app/features/storefront/storefront-header.
 favicon_circle_repair_base = "6d1e815fef78eb81b3ac1a4a50a99b27a1767bc4"
 favicon_circle_repair_files = {'.github/workflows/qa-vercel-predeploy.yml', '.github/qa/qa-ui01-cierre-plan.py', 'CHANGELOG_AI.md', '.github/workflows/qa-favicon-dirigido.yml'}
 favicon_circle_repair = before == favicon_circle_repair_base and set(changed) == favicon_circle_repair_files
-favicon_circle = (before == favicon_circle_base and set(changed) == favicon_circle_files) or favicon_circle_repair
+favicon_circle_theme_base = "f903d9dfd570b80421aecb4dfaa8982e29325575"
+favicon_circle_theme_files = {'.github/workflows/qa-vercel-predeploy.yml', '.github/workflows/qa-favicon-dirigido.yml', 'frontend/src/app/features/storefront/storefront-header.component.scss', '.github/qa/qa-ui01-cierre-plan.py'}
+favicon_circle_theme = before == favicon_circle_theme_base and set(changed) == favicon_circle_theme_files
+favicon_circle = (before == favicon_circle_base and set(changed) == favicon_circle_files) or favicon_circle_repair or favicon_circle_theme
 favicon_causal = (before == favicon_base and set(changed) == favicon_files) or favicon_recovery or favicon_circle
 if favicon_causal:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
@@ -1550,6 +1553,18 @@ if favicon_causal:
             raise SystemExit("QA favicon recovery unexpected failure")
         print("QA_FAVICON_UNIT_RECOVERY=PASS")
     if favicon_circle:
+        if favicon_circle_theme:
+            if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=favicon_circle_repair_base:
+                raise SystemExit("QA circle theme chain mismatch")
+            prev=set(subprocess.check_output(["git","diff","--name-only",favicon_circle_repair_base,before],text=True).splitlines())
+            if prev!=favicon_circle_repair_files:
+                raise SystemExit("QA circle theme predecessor scope mismatch")
+            run=favicon_api("actions/runs/51865895643")
+            job=favicon_api("actions/jobs/160351581603")
+            if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","failure",1,51865895643,"failure"):
+                raise SystemExit("QA circle theme prior failure mismatch")
+            if [step["name"] for step in job["steps"] if step["conclusion"]=="failure"]!=["Calidad, seguridad y revalidacion unitaria"]:
+                raise SystemExit("QA circle theme unexpected error")
         if favicon_circle_repair:
             if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=favicon_circle_base:
                 raise SystemExit("QA circle recovery chain mismatch")
