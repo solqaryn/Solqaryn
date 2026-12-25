@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-24 — QA UX04F fixture de privacidad y alcance comercial
+- Run 51701190121: 26/26 backend, 26/26 frontend; Chromium devolvió 404 al lector de misma empresa sin titularidad comercial antes de terminar recarga. Se exige expresamente ese rechazo y se crea un segundo administrador legítimo exclusivamente en el MySQL desechable para verificar ausencia de clave de otro actor en una lectura permitida. No se cambia el alcance del lector ni la aplicación. Auditoría remota 51701190019 falló en conexión SSH (Network is unreachable); reintento exclusivamente del job fallido.
+
 ## 2026-12-24 — QA UX04F devoluciones y notas de cliente
 - UX04E 51699511722 SUCCESS: 30/30 unitarias y recorrido Chromium 1/1 (23,7 s) con API/MySQL real, recarga y aislamiento.
 - Confirmación de devolución de cliente física/documental, descarte de destinos y anulación; clave de contexto, estado, documento, permiso y payload antes de enviar. Nota de crédito: emisión, aplicación, reversión, anulación y reintento explícito. Aplicación conserva UUID y huella por empresa/usuario/nota, no factura/importe; readback autenticado devuelve la clave solo al actor de esa aplicación. La columna ya existe: sin migración. Ensayo unitario, backend e2e con anulación, pérdida de respuesta, recarga, reenvío exacto y lector sin clave. Candidato no certificado.

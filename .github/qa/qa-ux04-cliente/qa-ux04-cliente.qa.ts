@@ -1,6 +1,7 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { QA_CLOSURE_READER } from './qa-closure-reader';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
 
@@ -21,13 +22,13 @@ async function data<T>(r:{ok():boolean;status():number;json():Promise<unknown>},
   expect(r.ok(),stage+' HTTP '+r.status()+': '+String(j.message??j.detail??j.title??'sin detalle').slice(0,160)).toBe(true);
   expect(j.success,stage).toBe(true);expect(j.data).not.toBeNull();return j.data;
 }
-async function actor(tenant:number,user:string){
+async function actor(tenant:number,user:string,administrador=user==='e2e_admin'){
   const login=await apiRequest.newContext({baseURL:api});
   try{
     const a=await data<{token:string}>(await login.post('/auth/login',{data:{nombreUsuario:user,password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login');
     const ctx=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':String(tenant)}});
     try{const actual=await data<{empresaId:number;esAdministrador:boolean}>(await ctx.get('/tenant-context/'+tenant,{maxRedirects:0}),'tenant');
-      expect(actual.empresaId).toBe(tenant);expect(actual.esAdministrador).toBe(user==='e2e_admin');return ctx;
+      expect(actual.empresaId).toBe(tenant);expect(actual.esAdministrador).toBe(administrador);return ctx;
     }catch(e){await ctx.dispose();throw e;}
   }finally{await login.dispose();}
 }
@@ -89,9 +90,29 @@ type Nota={id:number;facturaId:number;estado:string;saldoAFavor:number;importeAp
 const nc='/notas-credito-cliente';
 async function readNota(c:APIRequestContext,id:number){return data<Nota>(await c.get(nc+'/'+id,{maxRedirects:0}),'nota persistida');}
 async function ancho(p:Page,width:number){await p.setViewportSize({width,height:900});await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);}
+
+const SEGUNDO_ADMIN='e2e_qa_nc_otro_admin';
+function prepararOtroAdmin(){
+ const local=/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=([^;]+);SslMode=Required;$/.exec(process.env.ConnectionStrings__DefaultConnection??'');
+ if(!local||process.env.CI!=='true'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.PHASE7_API_URL!==api)throw Error('Fixture fuera del runner local');
+ const q=(input:string)=>execFileSync('mysql',['--protocol=tcp','--host=127.0.0.1','--port=3306','--user=root','--batch','--skip-column-names','solqaryn_qa_route_audit'],{input,encoding:'utf8',timeout:15000,env:{...process.env,MYSQL_PWD:local[1]}}).trim();
+ expect(q(`SELECT COUNT(*) FROM Usuarios u JOIN UsuarioEmpresas m ON m.UsuarioId=u.Id JOIN Roles r ON r.Id=m.RolId WHERE u.NombreUsuario='e2e_admin' AND m.EmpresaId=1 AND m.Activa=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0 AND r.Ambito=1 AND (r.EmpresaId IS NULL OR r.EmpresaId=1);`)).toBe('1');
+ expect(q(`START TRANSACTION;
+ INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+ SELECT 'e2e_qa_nc_otro_admin','QA segundo administrador descartable',u.PasswordHash,m.RolId,1,0,0,UTC_TIMESTAMP()
+ FROM Usuarios u JOIN UsuarioEmpresas m ON m.UsuarioId=u.Id JOIN Roles r ON r.Id=m.RolId
+ WHERE u.NombreUsuario='e2e_admin' AND m.EmpresaId=1 AND m.Activa=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0 AND r.Ambito=1 AND (r.EmpresaId IS NULL OR r.EmpresaId=1);
+ SET @creados=ROW_COUNT(); SET @otro=LAST_INSERT_ID();
+ INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+ SELECT Id,1,RolId,1,UTC_TIMESTAMP(),UTC_TIMESTAMP() FROM Usuarios WHERE Id=@otro AND @creados=1;
+ SET @membresias=ROW_COUNT(); COMMIT; SELECT CONCAT(@creados,':',@membresias);`)).toBe('1:1');
+ expect(q("SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='e2e_qa_nc_otro_admin' AND m.Activa=1 AND m.EmpresaId=1;")).toBe('1');
+}
+
 test('UX04F cliente: devolución y nota con confirmaciones y recuperación real',async({page})=>{
  test.setTimeout(240000);
- const admin=await actor(1,'e2e_admin'),foreign=await actor(2,'e2e_admin'),reader=await actor(1,QA_CLOSURE_READER);
+ prepararOtroAdmin();
+ const admin=await actor(1,'e2e_admin'),foreign=await actor(2,'e2e_admin'),reader=await actor(1,QA_CLOSURE_READER),otro=await actor(1,SEGUNDO_ADMIN,true);
  const writes:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(r.method()==='POST'&&u.port==='5005'&&(u.pathname.startsWith(route+'/')||u.pathname.startsWith(nc+'/')))writes.push(u.pathname);});
  try{
   const {body,venta}=await seed(admin,'UX04F');
@@ -138,7 +159,8 @@ test('UX04F cliente: devolución y nota con confirmaciones y recuperación real'
   const m=await marker();expect(m).toHaveLength(1);
   expect(JSON.parse(m[0][1])).toEqual({clave:payload!.claveOperacion,huella:createHash('sha256').update(JSON.stringify([payload!.facturaId,payload!.importe])).digest('hex')});
   expect(applied!.aplicaciones).toHaveLength(1);expect(applied!.aplicaciones[0].claveOperacion).toBe(payload!.claveOperacion);
-  const lecturaAjena=await readNota(reader,n.id);expect(lecturaAjena.aplicaciones).toHaveLength(1);expect(lecturaAjena.aplicaciones[0].claveOperacion??null).toBeNull();
+  expect((await reader.get(endpoint,{maxRedirects:0})).status()).toBe(404);
+  const lecturaAjena=await readNota(otro,n.id);expect(lecturaAjena.aplicaciones).toHaveLength(1);expect(lecturaAjena.aplicaciones[0].claveOperacion??null).toBeNull();
   expect((await foreign.get(endpoint,{maxRedirects:0})).status()).toBe(404);
   await page.unroute(matches);await page.reload();await expect(note.getByTestId('estado-nota')).toHaveText('Emitida');
   await expect.poll(marker).toHaveLength(0);expect((await readNota(admin,n.id)).aplicaciones).toHaveLength(1);
@@ -160,5 +182,5 @@ test('UX04F cliente: devolución y nota con confirmaciones y recuperación real'
   expect(writes.filter(x=>x===application)).toHaveLength(1);
   const final=await data<{saldoPendiente:number}>(await admin.get('/facturas/'+body.facturaId,{maxRedirects:0}),'factura final');
   expect(final.saldoPendiente).toBe(facturaAntes.saldoPendiente);
- }finally{await Promise.all([admin.dispose(),foreign.dispose(),reader.dispose()]);}
+ }finally{await Promise.all([admin.dispose(),foreign.dispose(),reader.dispose(),otro.dispose()]);}
 });
