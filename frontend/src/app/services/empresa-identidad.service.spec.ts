@@ -35,11 +35,32 @@ describe('Identidad exclusiva de empresa y plataforma', () => {
     expect(service.logoUrl()).toBe('nuevo.png');
   });
 
+  it('no acredita la marca global mientras espera la empresa y descarta el resultado de ámbito previo', async () => {
+    const pendiente = new Subject<typeof empresa>();
+    const api = { getPublica: vi.fn(() => of(plataforma)), getIdentidadTenant: vi.fn(() => pendiente) };
+    const service = new EmpresaIdentidadService(api as unknown as EmpresaConfiguracionService);
+    await firstValueFrom(service.cargar());
+    expect(service.identidadVigente(null)).toBe(true);
+    service.cargar(false, 9).subscribe();
+    expect(service.identidadVigente(null)).toBe(false);
+    expect(service.identidadVigente(9)).toBe(false);
+    expect(service.estadoCargaIdentidad()).toBe('cargando');
+    pendiente.next(empresa);
+    expect(service.identidadVigente(9)).toBe(true);
+    expect(service.nombreSistema()).toBe('Empresa QA');
+    expect(service.logoUrl()).toBe('empresa.png');
+    service.usarPlataforma();
+    expect(service.identidadVigente(9)).toBe(false);
+    expect(service.identidadVigente(null)).toBe(false);
+  });
+
   it('rechaza una respuesta correspondiente a otra empresa en vez de mostrar su marca', async () => {
     const api = { getPublica: vi.fn(() => of(plataforma)), getIdentidadTenant: vi.fn(() => of(empresa)) };
     const service = new EmpresaIdentidadService(api as unknown as EmpresaConfiguracionService);
     await firstValueFrom(service.cargar(false, 10));
     expect(service.logoUrl()).toBe('');
     expect(api.getPublica).not.toHaveBeenCalled();
+    expect(service.identidadVigente(10)).toBe(false);
+    expect(service.estadoCargaIdentidad()).toBe('error');
   });
 });

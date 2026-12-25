@@ -72,6 +72,17 @@
       box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.35), 0 0 12px rgba(255, 112, 0, 0.18);
     }
 
+    .brand-logo.brand-placeholder {
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      color: var(--color-on-sidebar);
+    }
+
+    .brand-placeholder .shell-icon { display: block; width: 20px; height: 20px; }
+    .brand-status { font-size: 13px; font-weight: 500; }
+    .brand-retry { flex: 0 0 auto; color: var(--color-on-sidebar); }
+
     .cerrar-sidebar {
       display: none;
       flex: 0 0 auto;
@@ -178,8 +189,10 @@
   .user {
     min-width: 0;
     flex: 0 1 auto;
+    margin-inline-start: auto;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     color: var(--color-on-topbar);
     font-size: 14px;

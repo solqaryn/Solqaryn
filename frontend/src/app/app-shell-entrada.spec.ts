@@ -25,4 +25,24 @@ describe('P5 shell de acceso empresarial', () => {
     expect(muestraShell('/perfil', true, true)).toBe(true);
     expect(muestraShell('/empresa-demo', true, true, true)).toBe(false);
   });
+  it('solo presenta marca confirmada del ámbito, incluso durante el cambio de sesión', () => {
+    const shell = Object.create(AppComponent.prototype) as AppComponent;
+    let plataforma = false, cambio = false, empresa: number | null = 9, confirmado: number | null | undefined;
+    Object.assign(shell, {
+      auth: { isAuthenticated: () => true, sesionPlataforma: () => plataforma, cambioAmbitoEnCurso: () => cambio },
+      tenantContext: { empresaIdVerificada: () => empresa },
+      identidad: { identidadVigente: (id: number | null) => id === confirmado }
+    });
+    expect(shell.identidadShellVigente()).toBe(false);
+    confirmado = null;
+    expect(shell.identidadShellVigente()).toBe(false);
+    confirmado = 9;
+    expect(shell.identidadShellVigente()).toBe(true);
+    empresa = 12;
+    expect(shell.identidadShellVigente()).toBe(false);
+    plataforma = true; confirmado = null; cambio = true;
+    expect(shell.identidadShellVigente()).toBe(false);
+    cambio = false;
+    expect(shell.identidadShellVigente()).toBe(true);
+  });
 });

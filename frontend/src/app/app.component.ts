@@ -29,8 +29,28 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
         }
         <aside id="main-sidebar" class="sidebar" [class.abierto]="sidebarAbierto" aria-label="Menú principal">
           <div class="brand">
-            <img class="brand-logo" [src]="identidad.logoUrl()" [alt]="identidad.nombreSistema()">
-            <span>{{ identidad.nombreSistema() }}</span>
+            @if (identidadShellVigente()) {
+              @if (identidad.logoUrl(); as logo) {
+                @if (logo !== logoNoDisponible) {
+                  <img class="brand-logo" [src]="logo" [alt]="identidad.nombreSistema()" (error)="logoNoDisponible = logo">
+                } @else {
+                  <span class="brand-logo brand-placeholder" aria-hidden="true">{{ identidad.nombreSistema().slice(0, 2).toUpperCase() }}</span>
+                }
+              } @else {
+                <span class="brand-logo brand-placeholder" aria-hidden="true">{{ identidad.nombreSistema().slice(0, 2).toUpperCase() }}</span>
+              }
+              <span>{{ identidad.nombreSistema() }}</span>
+            } @else {
+              <span class="brand-logo brand-placeholder" aria-hidden="true">
+                <svg class="shell-icon" viewBox="0 0 24 24" focusable="false"><path d="M4 21V3h12v18M16 9h4v12M2 21h20M8 7h4M8 11h4M8 15h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+              <span class="brand-status" role="status">{{ identidad.estadoCargaIdentidad() === 'error' ? 'Identidad no disponible' : 'Cargando identidad…' }}</span>
+              @if (identidad.estadoCargaIdentidad() === 'error') {
+                <button type="button" class="brand-retry shell-icon-button" (click)="reintentarIdentidadShell()" aria-label="Reintentar identidad" title="Reintentar identidad">
+                  <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              }
+            }
             <button type="button" class="cerrar-sidebar shell-icon-button" (click)="cerrarSidebar(true)" aria-label="Cerrar menú">
               <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -65,7 +85,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               </svg>
             </button>
             <span class="header-text">
-              @if (identidad.config().encabezadoActivo) {
+              @if (identidadShellVigente() && identidad.config().encabezadoActivo) {
                 {{ identidad.descripcionSistema() }}
               }
             </span>
@@ -91,7 +111,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
           <main id="main-content" class="content" tabindex="-1">
             @if(auth.esRevisionPlataforma?.()) {
               <section class="review-banner" aria-label="Revisión temporal de plataforma">
-                <span class="review-banner-label" role="status">Revisión temporal de plataforma · {{ identidad.nombreSistema() }}</span>
+                <span class="review-banner-label" role="status">Revisión temporal de plataforma @if (identidadShellVigente()) { <span>· {{ identidad.nombreSistema() }}</span> }</span>
                 <button type="button" class="review-return-button shell-icon-button topbar-icon-button" aria-label="Volver a plataforma" title="Volver a plataforma" (click)="volverPlataforma()" [disabled]="auth.cambioAmbitoEnCurso?.()">
                   <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -101,7 +121,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
             }
             <router-outlet></router-outlet>
           </main>
-          @if (identidad.config().piePaginaActivo || identidad.mostrarCopyright()) {
+          @if (identidadShellVigente() && (identidad.config().piePaginaActivo || identidad.mostrarCopyright())) {
             <footer class="app-footer">
               @if (identidad.config().piePaginaActivo && identidad.config().piePaginaTexto) {
                 <span>{{ identidad.config().piePaginaTexto }}</span>
@@ -123,6 +143,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
 export class AppComponent implements OnDestroy {
   sidebarAbierto = false;
   routeAnnouncement = '';
+  logoNoDisponible = '';
 
   constructor(
     public auth: AuthService,
@@ -242,6 +263,24 @@ export class AppComponent implements OnDestroy {
       rutaSinParametros(this.router.url) !== '/login' && !this.esPortadaTiendaPublicada();
   }
 
+  private ambitoIdentidadShell(): number | null | undefined {
+    if (!this.auth.isAuthenticated() || this.auth.cambioAmbitoEnCurso?.()) return undefined;
+    if (this.auth.sesionPlataforma?.()) return null;
+    return this.tenantContext.empresaIdVerificada() ?? undefined;
+  }
+
+  identidadShellVigente(): boolean {
+    const ambito = this.ambitoIdentidadShell();
+    return ambito !== undefined && this.identidad.identidadVigente(ambito);
+  }
+
+  reintentarIdentidadShell(): void {
+    const ambito = this.ambitoIdentidadShell();
+    if (ambito === undefined) return;
+    this.logoNoDisponible = '';
+    this.identidad.cargar(true, ambito).subscribe();
+  }
+
   private aplicarContextoRuta(url: string): void {
     const revision = ++this.revisionTemaRuta;
     if (this.esPortadaTiendaPublicada()) {
@@ -264,8 +303,12 @@ export class AppComponent implements OnDestroy {
       this.identidad.cargar(false, this.tenantContext.empresaIdVerificada()).subscribe();
     } else {
       this.themeApplier.aplicarTemaPlataforma();
-      this.identidad.usarPlataforma();
-      this.identidad.cargar().subscribe();
+      // Una sesión empresarial en verificación no debe solicitar ni presentar
+      // la marca pública de plataforma mientras se resuelve su propio ámbito.
+      if (!this.auth.isAuthenticated() || this.auth.sesionPlataforma?.()) {
+        this.identidad.usarPlataforma();
+        this.identidad.cargar().subscribe();
+      }
     }
 
     this.seo.aplicarNoIndex('SOLQARYN');

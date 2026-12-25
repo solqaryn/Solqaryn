@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 — QA identidad verificada durante recarga del shell
+- La barra lateral, encabezado y pie esperan la identidad del ámbito confirmado: nunca presentan marca global o de otra empresa en una sesión empresarial mientras se resuelve su propia marca. Placeholder neutro, reintento ante error y monograma del nombre verificado ante logo ausente o inválido.
+- El bloque de usuario conserva alineación superior derecha incluso cuando el encabezado se oculta entre 901 y 1000 px. No cambia roles, sesión, token, base de datos ni temas. Validación dirigida de recarga retrasada, respuesta ajena, presentación, alineación y regresiones en navegador aislado; candidato QA pendiente de CI y despliegue.
+
 ## 2026-12-25 — QA aislamiento de identidad desvinculada en Usuarios
 - El listado, paginación/búsqueda, detalle y lectura de membresías empresariales excluyen identidades globales tras desvincularlas; la relación histórica permanece para auditoría.
 - Una vinculación global preexistente puede retirarse, pero no cambiarse de rol ni restaurarse desde un administrador empresarial. Las identidades empresariales inactivas y las conversiones explícitas conservan su administración legítima.

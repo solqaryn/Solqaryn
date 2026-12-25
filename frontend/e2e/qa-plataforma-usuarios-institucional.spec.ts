@@ -198,3 +198,72 @@ test('QA auditoría global: reutiliza filtros y paginador institucional sin cons
   expect(await dialog.evaluate(e=>e.scrollWidth <= e.clientWidth+1)).toBe(true);
   expect(consultasEmpresariales).toBe(0);
 });
+
+
+test('QA marca empresarial: recarga lenta no muestra la identidad global', async ({page}) => {
+  const api = 'http://localhost:5005';
+  const ok = (data: unknown) => ({success:true,message:'OK',errors:[],data});
+  let liberar!: () => void;
+  const identidadPendiente = new Promise<void>(resolve => { liberar = resolve; });
+  const logo = 'https://example.invalid/empresa-qa.png';
+  await page.addInitScript(() => {
+    const jwt = 'fixture.' + btoa(JSON.stringify({id:1,empresaEntrada:9})) + '.fixture';
+    localStorage.setItem('solqaryn_token',jwt);
+    localStorage.setItem('solqaryn_user','qa_empresa');
+    localStorage.setItem('solqaryn_nombre_completo','QA Empresa');
+    localStorage.setItem('solqaryn_rol','Administrador');
+    localStorage.setItem('solqaryn_expira_en','2099-12-31T23:59:59Z');
+    localStorage.setItem('solqaryn_empresa_solicitada_id','9');
+    // Registra los cambios visibles desde el primer montaje, incluida la marca
+    // global indebida si vuelve a aparecer durante el estado pendiente.
+    const revisar = () => {
+      const shell = document.querySelector('.sidebar .brand');
+      const footer = document.querySelector('.app-footer');
+      if (shell?.textContent?.includes('SOLQARYN') || footer?.textContent?.includes('SOLQARYN'))
+        (window as unknown as {qaMarcaAjena:boolean}).qaMarcaAjena = true;
+    };
+    new MutationObserver(revisar).observe(document, { subtree:true, childList:true, characterData:true });
+  });
+  await page.route(logo, route => route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLZsAAAAASUVORK5CYII=','base64')}));
+  await page.route(url=>url.origin===api, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/tenant-context/9')
+      return route.fulfill({json:ok({usuarioId:1,empresaId:9,rolId:1,rolNombre:'Administrador',esAdministrador:true,esRevisionPlataforma:false})});
+    if (path === '/tenant-context/9/identidad') {
+      await identidadPendiente;
+      return route.fulfill({json:ok({empresaId:9,nombre:'Empresa QA',logoUrl:logo})});
+    }
+    if (path === '/permisos/mis-permisos/empresa/9')
+      return route.fulfill({json:ok({rol:'Administrador',esAdministrador:true,permisos:['Dashboard:Ver']})});
+    if(path==='/empresa-configuracion/publica')
+      return route.fulfill({json:ok({nombreVisibleSistema:'SOLQARYN QA',logoUrl:'https://example.invalid/global.png',copyright:'SOLQARYN QA'})});
+    return route.fulfill({json:ok({})});
+  });
+  try {
+    await page.goto('/perfil');
+    const brand = page.locator('.sidebar .brand');
+    await expect(brand).toContainText('Cargando identidad');
+    await expect(brand.locator('img')).toHaveCount(0);
+    await expect(page.locator('.app-footer')).toHaveCount(0);
+    // A 901–1000 px se ocultan encabezado y botón hamburguesa; aún así
+    // la cuenta debe permanecer en el extremo derecho de la barra.
+    for (const width of [390,768,945,1000,1280]) {
+      await page.setViewportSize({width,height:900});
+      await expect(brand).not.toContainText('SOLQARYN');
+      const gap = await page.locator('.topbar').evaluate(bar => {
+        const account = bar.querySelector('.user')!.getBoundingClientRect();
+        return bar.getBoundingClientRect().right - account.right;
+      });
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(20);
+      await expect(page.getByRole('button',{name:'Abrir mi perfil'})).toBeVisible();
+      await expect(page.getByRole('button',{name:'Cerrar sesión'})).toBeVisible();
+    }
+    liberar();
+    await expect(brand).toContainText('Empresa QA');
+    await expect(brand.locator('img')).toHaveAttribute('src',logo);
+    await expect.poll(() => brand.locator('img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(page.locator('.app-footer')).toContainText('Empresa QA');
+    expect(await page.evaluate(() => Boolean((window as unknown as {qaMarcaAjena:boolean}).qaMarcaAjena))).toBe(false);
+  } finally { liberar(); }
+});

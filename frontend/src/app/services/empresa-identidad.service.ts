@@ -26,6 +26,14 @@ export class EmpresaIdentidadService {
   private cargada = false;
   private empresaId: number | null = null;
   private generacion = 0;
+  private readonly ambitoConfirmado = signal<number | null | undefined>(undefined);
+  private readonly estado = signal<'pendiente' | 'cargando' | 'listo' | 'error'>('pendiente');
+  readonly estadoCargaIdentidad = this.estado.asReadonly();
+
+  /** La marca del shell sólo puede publicarse para el ámbito ya verificado. */
+  identidadVigente(empresaId: number | null): boolean {
+    return this.ambitoConfirmado() === empresaId;
+  }
 
   readonly config = this._config.asReadonly();
   readonly nombreSistema = computed(() => this._config().nombreVisibleSistema || this._config().nombreComercial || 'SOLQARYN');
@@ -45,11 +53,14 @@ export class EmpresaIdentidadService {
     if (this.empresaId !== empresaId) {
       this.empresaId = empresaId;
       this.cargada = false;
+      this.ambitoConfirmado.set(undefined);
+      this.estado.set('pendiente');
       this._config.set({ ...DEFAULT_CONFIG });
       ++this.generacion;
     }
     if (this.cargada && !force) return of(this._config());
     const generacion = ++this.generacion;
+    this.estado.set('cargando');
     const fuente = empresaId === null
       ? this.empresaService.getPublica().pipe(map(res => {
           if (!res.success || !res.data) throw new Error('Identidad de plataforma no disponible.');
@@ -57,7 +68,7 @@ export class EmpresaIdentidadService {
         }))
       : this.empresaService.getIdentidadTenant(empresaId).pipe(map(res => {
           const identidad = res.data;
-          if (!res.success || !identidad || identidad.empresaId !== empresaId)
+          if (!res.success || !identidad || identidad.empresaId !== empresaId || !identidad.nombre?.trim())
             throw new Error('Identidad de empresa no verificada.');
           // No se heredan ni logo ni contactos de otra identidad.
           return {
@@ -65,6 +76,8 @@ export class EmpresaIdentidadService {
             id: identidad.empresaId,
             nombreComercial: identidad.nombre,
             nombreVisibleSistema: identidad.nombre,
+            eslogan: '',
+            descripcionSistema: '',
             logoUrl: identidad.logoUrl ?? undefined,
             moneda: identidad.moneda ?? '',
             zonaHoraria: identidad.zonaHoraria ?? '',
@@ -80,9 +93,15 @@ export class EmpresaIdentidadService {
         if (generacion !== this.generacion || empresaId !== this.empresaId) return;
         this._config.set(config);
         this.cargada = true;
+        this.ambitoConfirmado.set(empresaId);
+        this.estado.set('listo');
       }),
       map(() => this._config()),
-      catchError(() => of(this._config()))
+      catchError(() => {
+        if (generacion === this.generacion && empresaId === this.empresaId)
+          this.estado.set('error');
+        return of(this._config());
+      })
     );
   }
 
@@ -90,6 +109,8 @@ export class EmpresaIdentidadService {
     if (this.empresaId === null) return;
     ++this.generacion;
     this.empresaId = null;
+    this.ambitoConfirmado.set(undefined);
+    this.estado.set('pendiente');
     this._config.set({ ...DEFAULT_CONFIG });
     this.cargada = false;
   }
@@ -99,6 +120,8 @@ export class EmpresaIdentidadService {
     ++this.generacion;
     this._config.set({ ...DEFAULT_CONFIG, ...config });
     this.cargada = true;
+    this.ambitoConfirmado.set(null);
+    this.estado.set('listo');
   }
 
   private normalizarDescripcion(value?: string | null): string {
