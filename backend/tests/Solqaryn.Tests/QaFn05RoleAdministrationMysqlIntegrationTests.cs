@@ -30,7 +30,7 @@ public sealed class QaFn05RoleAdministrationMysqlIntegrationTests
             var b = new Empresa("Empresa edición B");
             db.Set<Empresa>().AddRange(a, b);
             await db.SaveChangesAsync();
-            var service = new RolService(new RolRepository(db), Mock.Of<IAuditoriaService>(), Mock.Of<ICurrentUserService>());
+            var service = new RolService(new RolRepository(db), Mock.Of<IAuditoriaService>(), Mock.Of<ICurrentUserService>(), AutoridadFixture());
             var adminA = await service.CreateEmpresaAsync(new CrearRolDto { Nombre = "Admin A QA", EsAdministrador = true }, a.Id);
             var adminB = await service.CreateEmpresaAsync(new CrearRolDto { Nombre = "Admin B QA", EsAdministrador = true }, b.Id);
             var own = await service.CreateEmpresaAsync(new CrearRolDto { Nombre = "Editable A" }, a.Id);
@@ -85,7 +85,7 @@ public sealed class QaFn05RoleAdministrationMysqlIntegrationTests
             var b = new Empresa("Empresa roles B");
             db.Set<Empresa>().AddRange(a, b);
             await db.SaveChangesAsync();
-            var service = new RolService(new RolRepository(db), Mock.Of<IAuditoriaService>(), Mock.Of<ICurrentUserService>());
+            var service = new RolService(new RolRepository(db), Mock.Of<IAuditoriaService>(), Mock.Of<ICurrentUserService>(), AutoridadFixture());
             var ar = await service.CreateEmpresaAsync(new CrearRolDto { Nombre = "Rol aislado A" }, a.Id);
             var br = await service.CreateEmpresaAsync(new CrearRolDto { Nombre = "Rol aislado B" }, b.Id);
             var plantilla = new Rol { Nombre = "Plantilla prueba QA", NombreNormalizado = "plantilla prueba qa", EsSistema = true };
@@ -113,5 +113,15 @@ public sealed class QaFn05RoleAdministrationMysqlIntegrationTests
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
         }
+    }
+
+    // Prueba de propiedad y ciclo del rol: la autoridad del actor se acredita
+    // independientemente mediante el ensayo real de plataforma y empresa.
+    private static IUsuarioScopeService AutoridadFixture()
+    {
+        var scope=new Mock<IUsuarioScopeService>();
+        scope.Setup(g=>g.PuedeDelegarRolEmpresaAsync(It.IsAny<int>(),It.IsAny<int>(),It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        scope.Setup(g=>g.PuedeAdministrarRolMaestroEmpresaAsync(It.IsAny<int>(),It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        return scope.Object;
     }
 }

@@ -12,12 +12,14 @@ public class RolService : IRolService
     private readonly IRolRepository _repository;
     private readonly IAuditoriaService _auditoria;
     private readonly ICurrentUserService _currentUser;
+    private readonly IUsuarioScopeService? _scope;
 
-    public RolService(IRolRepository repository, IAuditoriaService auditoria, ICurrentUserService currentUser)
+    public RolService(IRolRepository repository, IAuditoriaService auditoria, ICurrentUserService currentUser,IUsuarioScopeService? scope=null)
     {
         _repository = repository;
         _auditoria = auditoria;
         _currentUser = currentUser;
+        _scope=scope;
     }
 
     private static string Normalizar(string nombre) =>
@@ -54,6 +56,8 @@ public class RolService : IRolService
             (rol.EmpresaId != empresaId && !(rol.EmpresaId == null && rol.EsSistema)) ||
             (modificar && (rol.EsSistema || rol.EmpresaId != empresaId))))
             throw new ForbiddenAccessException("El rol no pertenece a la administración de la empresa autorizada.");
+        if(modificar && empresaId.HasValue && (_scope is null || !await _scope.PuedeDelegarRolEmpresaAsync(empresaId.Value,rol.Id)))
+            throw new ForbiddenAccessException("El rol posee autoridad superior a la del actor.");
         return rol;
     }
 
@@ -100,6 +104,8 @@ public class RolService : IRolService
 
     private async Task<RolDto> CreateCoreAsync(CrearRolDto dto, int? empresaId)
     {
+        if(empresaId.HasValue && dto.EsAdministrador && (_scope is null || !await _scope.PuedeAdministrarRolMaestroEmpresaAsync(empresaId.Value)))
+            throw new ForbiddenAccessException("La bandera de administrador requiere todos los permisos del plan vigente.");
         var nombre = dto.Nombre.Trim();
         if (string.IsNullOrWhiteSpace(nombre))
             throw new BusinessRuleException("El nombre del rol es obligatorio.");
@@ -328,6 +334,8 @@ public class RolService : IRolService
     private async Task<RolDto> DuplicarCoreAsync(int id, string nuevoNombre, int? empresaId)
     {
         var original = await ExigirRolAsync(id, empresaId, modificar: false);
+        if(empresaId.HasValue && (_scope is null || !await _scope.PuedeDelegarRolEmpresaAsync(empresaId.Value,original.Id)))
+            throw new ForbiddenAccessException("El rol de origen supera la autoridad del actor.");
 
         var nombre = nuevoNombre.Trim();
         var normalizado = Normalizar(nombre);

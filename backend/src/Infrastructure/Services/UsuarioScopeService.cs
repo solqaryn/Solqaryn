@@ -117,6 +117,44 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
             .Select(p=>p.Modulo).Distinct().ToArray();
     }
 
+    private async Task<(HashSet<ModuloSistema> modulos,HashSet<string> grants)?> AutoridadEmpresaAsync(int empresaId,CancellationToken ct)
+    {
+        var actor=await ObtenerActualAsync(empresaId,ct);
+        if(actor is null)return null;
+        var modulos=(await ObtenerModulosHabilitadosEmpresaAsync(empresaId,ct)).ToHashSet();
+        if(modulos.Count==0)return null;
+        if(actor.EsRevisionPlataforma)
+            return (modulos,(await ObtenerPermisosRevisionAsync(empresaId,ct)).ToHashSet(StringComparer.Ordinal));
+        var permisos=await _context.RolPermisos.AsNoTracking().Where(g=>g.RolId==actor.RolId &&
+            g.Permiso.Ambito==AmbitoAutorizacion.Empresa && g.Permiso.Activo && !g.Permiso.Eliminado)
+            .Select(g=>new{g.Permiso.Modulo,g.Permiso.Accion}).Distinct().ToListAsync(ct);
+        return(modulos,permisos.Where(p=>modulos.Contains(p.Modulo)).Select(p=>$"{p.Modulo}:{p.Accion}").ToHashSet(StringComparer.Ordinal));
+    }
+
+    public async Task<bool> PuedeAdministrarRolMaestroEmpresaAsync(int empresaId,CancellationToken cancellationToken=default)
+    {
+        var autoridad=await AutoridadEmpresaAsync(empresaId,cancellationToken);
+        if(autoridad is null)return false;
+        var catalogo=await _context.Permisos.AsNoTracking().Where(p=>p.Ambito==AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado)
+            .Select(p=>new{p.Modulo,p.Accion}).ToListAsync(cancellationToken);
+        var exactos=catalogo.Where(p=>autoridad.Value.modulos.Contains(p.Modulo)).Select(p=>$"{p.Modulo}:{p.Accion}").ToList();
+        return exactos.Count>0 && exactos.All(autoridad.Value.grants.Contains);
+    }
+
+    public async Task<bool> PuedeDelegarRolEmpresaAsync(int empresaId,int rolId,CancellationToken cancellationToken=default)
+    {
+        var autoridad=await AutoridadEmpresaAsync(empresaId,cancellationToken);
+        if(autoridad is null || rolId<=0)return false;
+        var rol=await _context.Roles.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==rolId && !r.Eliminado &&
+            r.Ambito==AmbitoAutorizacion.Empresa && (r.EmpresaId==empresaId || (r.EmpresaId==null && r.EsSistema)),cancellationToken);
+        if(rol is null)return false;
+        if(rol.EsAdministrador && !await PuedeAdministrarRolMaestroEmpresaAsync(empresaId,cancellationToken))return false;
+        var grants=await _context.RolPermisos.AsNoTracking().Where(g=>g.RolId==rolId && g.Permiso.Activo && !g.Permiso.Eliminado)
+            .Select(g=>new{g.Permiso.Ambito,g.Permiso.Modulo,g.Permiso.Accion}).ToListAsync(cancellationToken);
+        return !grants.Any(g=>g.Ambito!=AmbitoAutorizacion.Empresa ||
+            autoridad.Value.modulos.Contains(g.Modulo) && !autoridad.Value.grants.Contains($"{g.Modulo}:{g.Accion}"));
+    }
+
     private bool IdentidadGlobalValida =>
         _currentUser.EstaAutenticado && _currentUser.UsuarioId.HasValue && !_currentUser.EmpresaEntradaId.HasValue && _currentUser.RevisionPlataformaId is null;
 

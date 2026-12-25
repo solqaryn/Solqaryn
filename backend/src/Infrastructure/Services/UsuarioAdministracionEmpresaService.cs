@@ -37,11 +37,9 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         if (empresaId <= 0 || !_actual.EstaAutenticado || _actual.UsuarioId is not > 0)
             throw new ForbiddenAccessException("Se requiere una empresa y sesión autorizadas.");
         var actor = await _scope.ObtenerActualAsync(empresaId, ct);
-        if (actor is null || actor.EmpresaId != empresaId || actor.UsuarioId != _actual.UsuarioId ||
-            (administrar && !actor.EsAdministrador))
+        if (actor is null || actor.EmpresaId != empresaId || actor.UsuarioId != _actual.UsuarioId)
             throw new ForbiddenAccessException("Se requiere autoridad vigente en esta empresa.");
-        if (!await RolesEmpresa(empresaId).AnyAsync(r => r.Id == actor.RolId &&
-            r.Activo && !r.Eliminado && (!administrar || r.EsAdministrador), ct))
+        if (!actor.EsRevisionPlataforma && !await RolesEmpresa(empresaId).AnyAsync(r => r.Id == actor.RolId && r.Activo && !r.Eliminado, ct))
             throw new ForbiddenAccessException("El rol efectivo no pertenece al ámbito empresarial autorizado.");
         await _permisos.VerificarPermisoAsync(empresaId, ModuloSistema.Usuarios, accion);
         return actor.UsuarioId;
@@ -121,9 +119,14 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         return await UsuariosEmpresa(empresaId).SingleOrDefaultAsync(u => u.Id == id, ct);
     }
 
-    private async Task<Rol> RolValidoAsync(int empresaId, int? id, CancellationToken ct) =>
-        await RolesEmpresa(empresaId).SingleOrDefaultAsync(r => r.Id == id && r.Activo && !r.Eliminado, ct)
-        ?? throw new ForbiddenAccessException("Seleccione un rol empresarial vigente y autorizado.");
+    private async Task<Rol> RolValidoAsync(int empresaId,int? id,CancellationToken ct)
+    {
+        var rol=await RolesEmpresa(empresaId).SingleOrDefaultAsync(r=>r.Id==id && r.Activo && !r.Eliminado,ct)
+            ??throw new ForbiddenAccessException("Seleccione un rol empresarial vigente y autorizado.");
+        if(!await _scope.PuedeDelegarRolEmpresaAsync(empresaId,rol.Id,ct))
+            throw new ForbiddenAccessException("El rol solicitado supera la autoridad efectiva del actor.");
+        return rol;
+    }
 
     private async Task<(Usuario Usuario, UsuarioEmpresa Membresia)> ExigirMembresiaAsync(int empresaId, int id, CancellationToken ct)
     {
@@ -141,6 +144,8 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
             await _db.UsuarioRolesPlataforma.AnyAsync(g => g.UsuarioId == id, ct) ||
             !await RolesEmpresa(empresaId).AnyAsync(r => r.Id == result.Usuario.RolId, ct))
             throw new ForbiddenAccessException("No se puede modificar una identidad ajena, compartida o de plataforma.");
+        if(!await _scope.PuedeDelegarRolEmpresaAsync(empresaId,result.Membresia.RolId,ct))
+            throw new ForbiddenAccessException("No se modifica una identidad con autoridad superior.");
         return result;
     }
 
@@ -156,8 +161,9 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
         _db.RegistrosAuditoria.Add(new RegistroAuditoria
         {
             UsuarioId = actor, NombreUsuario = _actual.NombreUsuario ?? $"Usuario:{actor}",
-            EmpresaId = empresaId, AmbitoAutoridad = AmbitoAutorizacion.Empresa,
-            OrigenAutorizacion = OrigenAutorizacion.MembresiaEmpresa,
+            EmpresaId = empresaId,
+            AmbitoAutoridad = _actual.RevisionPlataformaId is null ? AmbitoAutorizacion.Empresa : AmbitoAutorizacion.Plataforma,
+            OrigenAutorizacion = _actual.RevisionPlataformaId is null ? OrigenAutorizacion.MembresiaEmpresa : OrigenAutorizacion.RolPlataforma,
             Modulo = ModuloSistema.Usuarios, Accion = accion, Entidad = entidad,
             ReferenciaId = id, Descripcion = descripcion, ValoresNuevos = JsonSerializer.Serialize(datos)
         });
@@ -324,6 +330,8 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
             await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
         var actor = await ExigirAsync(empresaId, accion, ct);
         var (u, m) = await ExigirMembresiaAsync(empresaId, id, ct);
+        if(!await _scope.PuedeDelegarRolEmpresaAsync(empresaId,m.RolId,ct))
+            throw new ForbiddenAccessException("La membresía tiene una autoridad superior a la propia.");
         if (restaurar)
         {
             if (m.Activa) throw new BusinessRuleException("La membresía ya está activa.");

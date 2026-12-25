@@ -27,6 +27,7 @@ public sealed class QaFn05UserAdministrationMysqlIntegrationTests
         {
             await using var db = new AppDbContext(options);
             await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            await new SeedPermisoService(db).SeedDefaultsAsync();
             var a = new Empresa("Usuarios A");
             var b = new Empresa("Usuarios B");
             db.Set<Empresa>().AddRange(a, b);
@@ -36,6 +37,11 @@ public sealed class QaFn05UserAdministrationMysqlIntegrationTests
             var br = new Rol { Nombre = "Operador B", NombreNormalizado = "operador b qa", EmpresaId = b.Id };
             db.Roles.AddRange(ar, av, br);
             await db.SaveChangesAsync();
+            var plan=new Plan("QA-USUARIOS","QA Usuarios");db.Add(plan);await db.SaveChangesAsync();
+            db.Add(new PlanModulo(plan.Id,plan.Codigo,"USUARIOS"));
+            db.AddRange(new Suscripcion(a.Id,plan.Id,DateTime.UtcNow.AddMinutes(-1)),new Suscripcion(b.Id,plan.Id,DateTime.UtcNow.AddMinutes(-1)));
+            var grants=await db.Permisos.Where(p=>p.Ambito==AmbitoAutorizacion.Empresa && p.Modulo==ModuloSistema.Usuarios && p.Activo && !p.Eliminado).ToListAsync();
+            db.RolPermisos.AddRange(grants.Select(p=>new RolPermiso{RolId=ar.Id,PermisoId=p.Id}));await db.SaveChangesAsync();
             var actor = new Usuario { NombreUsuario = "qa_actor_a", NombreCompleto = "Administrador A", PasswordHash = "fixture", RolId = ar.Id };
             var shared = new Usuario { NombreUsuario = "qa_shared", NombreCompleto = "Identidad compartida", PasswordHash = "fixture", RolId = br.Id };
             var foreign = new Usuario { NombreUsuario = "qa_foreign", NombreCompleto = "Identidad ajena", PasswordHash = "fixture", RolId = br.Id };

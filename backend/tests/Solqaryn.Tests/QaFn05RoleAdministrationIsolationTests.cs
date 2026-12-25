@@ -80,7 +80,7 @@ public sealed class QaFn05RoleAdministrationIsolationTests
             new Rol { Id = 4, Nombre = "Plataforma", NombreNormalizado = "plataforma", Ambito = AmbitoAutorizacion.Plataforma },
             new Rol { Id = 5, Nombre = "Legacy sin dueño", NombreNormalizado = "legacy" });
         await db.SaveChangesAsync();
-        var service = new RolService(new RolRepository(db), Mock.Of<IAuditoriaService>(), Mock.Of<ICurrentUserService>());
+        var service = new RolService(new RolRepository(db), Mock.Of<IAuditoriaService>(), Mock.Of<ICurrentUserService>(), AutoridadFixture());
         Assert.Equal(new[] { 1, 2 }, (await service.GetAllEmpresaAsync(11)).Select(r => r.Id).OrderBy(x => x));
         Assert.Equal(new[] { 1, 3 }, (await service.GetAllEmpresaAsync(12)).Select(r => r.Id).OrderBy(x => x));
         Assert.Null(await service.GetByIdEmpresaAsync(3, 11));
@@ -119,5 +119,15 @@ public sealed class QaFn05RoleAdministrationIsolationTests
         };
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UpdateMatrizEmpresaAsync(2, request, 11));
         grants.Verify(x => x.ReemplazarMatrizPorRolIdAsync(It.IsAny<int>(), It.IsAny<List<RolPermiso>>()), Times.Never);
+    }
+
+    // Prueba de propiedad y ciclo del rol: la autoridad del actor se acredita
+    // independientemente mediante el ensayo real de plataforma y empresa.
+    private static IUsuarioScopeService AutoridadFixture()
+    {
+        var scope=new Mock<IUsuarioScopeService>();
+        scope.Setup(g=>g.PuedeDelegarRolEmpresaAsync(It.IsAny<int>(),It.IsAny<int>(),It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        scope.Setup(g=>g.PuedeAdministrarRolMaestroEmpresaAsync(It.IsAny<int>(),It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        return scope.Object;
     }
 }

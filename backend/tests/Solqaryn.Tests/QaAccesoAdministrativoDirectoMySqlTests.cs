@@ -232,6 +232,17 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             Assert.Equal(a.Id,loginA.EmpresaEntradaId);Assert.True(await permisoService.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
             Assert.False(await permisoService.TienePermisoAsync(a.Id,ModuloSistema.Productos,AccionPermiso.Ver));Assert.False(await permisoService.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
             await Assert.ThrowsAsync<ForbiddenAccessException>(()=>gestion.ListarRolesAsync());
+            var rolService=new RolService(new RolRepository(db),Mock.Of<IAuditoriaService>(),current,scope);
+            var usuarioService=new UsuarioAdministracionEmpresaService(db,scope,permisoService,current);
+            var operadorA=await rolService.CreateEmpresaAsync(new(){Nombre="QA operador comercial A"},a.Id);
+            await permisoService.UpdateMatrizEmpresaAsync(operadorA.Id,new(){Permisos=new(){Conceder("Ventas","Ver")}},a.Id);
+            var empleadoA=await usuarioService.CrearAsync(a.Id,new(){NombreUsuario="qa-empleado-a",NombreCompleto="QA Empleado A",Password=pass,RolId=operadorA.Id});
+            var empleadoLogin=Assert.IsType<LoginResponseDto>((await Login("qa-empleado-a")).Sesion);Identificar(empleadoLogin.Token);
+            Assert.True(await permisoService.TienePermisoAsync(a.Id,ModuloSistema.Ventas,AccionPermiso.Ver));
+            Assert.False(await permisoService.TienePermisoAsync(a.Id,ModuloSistema.Usuarios,AccionPermiso.Crear));
+            Assert.False(await scope.PuedeDelegarRolEmpresaAsync(a.Id,adminA.RolId!.Value));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>usuarioService.CrearAsync(a.Id,new(){NombreUsuario="qa-no-admin",NombreCompleto="QA no admin",Password=pass,RolId=adminA.RolId}));
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>rolService.UpdateEmpresaAsync(operadorA.Id,new(){Nombre="QA intento ajeno"},b.Id));
             var loginB=Assert.IsType<LoginResponseDto>((await Login("qa-admin-b")).Sesion);Identificar(loginB.Token);
             Assert.True(await permisoService.TienePermisoAsync(b.Id,ModuloSistema.Productos,AccionPermiso.Ver));
             Assert.False(await permisoService.TienePermisoAsync(b.Id,ModuloSistema.Ventas,AccionPermiso.Ver));

@@ -55,6 +55,9 @@ public interface IUsuarioScopeService
     Task<IReadOnlyList<string>> ObtenerPermisosRevisionAsync(int empresaId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
+    Task<bool> PuedeAdministrarRolMaestroEmpresaAsync(int empresaId,CancellationToken cancellationToken=default)=>Task.FromResult(false);
+    Task<bool> PuedeDelegarRolEmpresaAsync(int empresaId,int rolId,CancellationToken cancellationToken=default)=>Task.FromResult(false);
+
     /// <summary>Únicamente módulos de un plan vigente con regla explícita y catálogo empresarial.</summary>
     Task<IReadOnlyList<ModuloSistema>> ObtenerModulosHabilitadosEmpresaAsync(int empresaId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ModuloSistema>>(Array.Empty<ModuloSistema>());
