@@ -85,6 +85,17 @@ public class AuthController : ControllerBase
     }
 
     [Authorize]
+    [PermiteSesionPlataforma]
+    [HttpGet("plataforma/capacidades")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> CapacidadesPlataforma([FromServices] IUsuarioScopeService scope, CancellationToken ct)
+    {
+        if (User.FindFirstValue("sesionPlataforma") != "true" || !await scope.TieneAccesoPlataformaAsync(ct))
+            return StatusCode(403, ApiResponse<object>.Fail("Se requiere una sesión global vigente."));
+        return Ok(ApiResponse<IReadOnlyList<string>>.Ok(await scope.ObtenerPermisosPlataformaAsync(ct)));
+    }
+
+    [Authorize]
     [HttpPost("renovar")]
     [PermiteSesionPlataforma]
     public async Task<IActionResult> Renovar()

@@ -51,19 +51,9 @@ public sealed class AccesoAdministrativoDirectoService(AppDbContext db, IJwtServ
     {
         // El rol mostrado es una asignación real con permiso de entrada global.
         // Cada operación reevalúa su grant exacto; este rol no concede autoridad tenant.
-        return await (
-            from asignacion in db.UsuarioRolesPlataforma.AsNoTracking()
-            join usuario in db.Usuarios.AsNoTracking() on asignacion.UsuarioId equals usuario.Id
-            join rol in db.Roles.AsNoTracking() on asignacion.RolId equals rol.Id
-            join grant in db.RolPermisos.AsNoTracking() on rol.Id equals grant.RolId
-            join permiso in db.Permisos.AsNoTracking() on grant.PermisoId equals permiso.Id
-            where asignacion.UsuarioId == usuarioId && asignacion.Activa
-                && usuario.Activo && !usuario.Bloqueado && !usuario.Eliminado
-                && rol.Activo && !rol.Eliminado && rol.Ambito == AmbitoAutorizacion.Plataforma && rol.EmpresaId == null
-                && permiso.Activo && !permiso.Eliminado && permiso.Ambito == AmbitoAutorizacion.Plataforma
-                && permiso.Modulo == ModuloSistema.ConfiguracionPlataforma && permiso.Accion == AccionPermiso.Ver
-            orderby rol.Id
-            select new UsuarioScopeActual(usuarioId, rol.Id, rol.Nombre, false)
-        ).FirstOrDefaultAsync(ct);
+        return await UsuarioScopeService.GrantsPlataformaVigentes(db, usuarioId)
+            .OrderBy(grant => grant.RolId)
+            .Select(grant => new UsuarioScopeActual(usuarioId, grant.RolId, grant.RolNombre, false))
+            .FirstOrDefaultAsync(ct);
     }
 }

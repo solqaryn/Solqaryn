@@ -61,6 +61,17 @@ public sealed class QaAccesoAdministrativoDirectoMySqlTests
             http.Request.Headers["X-Empresa-Id"]=a.Id.ToString();Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope));http.Request.Headers.Clear();
             http.SetEndpoint(new Endpoint(_=>Task.CompletedTask,new EndpointMetadataCollection(new RequierePermisoAttribute(ModuloSistema.Configuracion,AccionPermiso.Ver)),"tenant"));
             Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope));
+            // Un rol global limitado puede entrar a su módulo sin permiso de configuración.
+            var limitado = await db.Permisos.SingleAsync(p=>p.Modulo==ModuloSistema.RolesPlataforma && p.Accion==AccionPermiso.Ver);
+            var grantAnterior=await db.RolPermisos.SingleAsync(p=>p.RolId==global.Id && p.PermisoId==permiso.Id);
+            db.RolPermisos.Remove(grantAnterior);
+            db.RolPermisos.Add(new RolPermiso{RolId=global.Id,PermisoId=limitado.Id});
+            await db.SaveChangesAsync();
+            Assert.True((await Login(administrador)).Sesion!.SesionPlataforma);
+            Assert.True(await scope.TieneAccesoPlataformaAsync());
+            Assert.True(await scope.TienePermisoPlataformaAsync(ModuloSistema.RolesPlataforma,AccionPermiso.Ver));
+            Assert.False(await scope.TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma,AccionPermiso.Ver));
+            Assert.Equal(new[]{"RolesPlataforma:Ver"},await scope.ObtenerPermisosPlataformaAsync());
             db.UsuarioEmpresas.Add(new UsuarioEmpresa(administrador.Id,a.Id,rolA.Id));await db.SaveChangesAsync();
             Assert.True((await Login(administrador)).Sesion!.SesionPlataforma);
             Assert.Null(await scope.ObtenerActualAsync(a.Id));Assert.Null(await scope.ObtenerUnicoActualAsync());

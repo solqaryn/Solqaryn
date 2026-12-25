@@ -23,7 +23,7 @@ public static class EntradaEmpresaBinding
             var metadata = context.GetEndpoint()?.Metadata;
             if (metadata?.GetMetadata<IAllowAnonymous>() is not null) return true;
             if (metadata?.GetMetadata<PermiteSesionPlataformaAttribute>() is null && metadata?.GetMetadata<RequierePermisoAttribute>()?.Plataforma != true) return false;
-            return await scope.TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Ver, context.RequestAborted);
+            return await scope.TieneAccesoPlataformaAsync(context.RequestAborted);
         }
         if (claims.Length == 0) return true;
         var requested = context.Request.Headers["X-Empresa-Id"];

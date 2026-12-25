@@ -38,6 +38,13 @@ public interface IUsuarioScopeService
         ModuloSistema modulo, AccionPermiso accion,
         CancellationToken cancellationToken = default) => Task.FromResult(false);
 
+    /// <summary>Acceso neutral únicamente si existe un grant global activo, sin requerir configuración.</summary>
+    Task<bool> TieneAccesoPlataformaAsync(CancellationToken cancellationToken = default) =>
+        TienePermisoPlataformaAsync(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Ver, cancellationToken);
+
+    Task<IReadOnlyList<string>> ObtenerPermisosPlataformaAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
     /// <summary>
     /// Resuelve el contexto efectivo para la empresa solicitada a partir de
     /// UsuarioEmpresa y del estado vigente de Usuario, Empresa y Rol. Cualquier

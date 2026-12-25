@@ -88,30 +88,43 @@ public sealed class UsuarioScopeService : IUsuarioScopeService
         return candidatos.Count == 1 ? candidatos[0] : null;
     }
 
-    public async Task<bool> TienePermisoPlataformaAsync(
-        ModuloSistema modulo, AccionPermiso accion,
-        CancellationToken cancellationToken = default)
-    {
-        if (!_currentUser.EstaAutenticado || !_currentUser.UsuarioId.HasValue ||
-            _currentUser.EmpresaEntradaId.HasValue || modulo != ModuloSistema.ConfiguracionPlataforma)
-            return false;
+    private bool IdentidadGlobalValida =>
+        _currentUser.EstaAutenticado && _currentUser.UsuarioId.HasValue && !_currentUser.EmpresaEntradaId.HasValue;
 
-        var usuarioId = _currentUser.UsuarioId.Value;
-        return await (
-            from asignacion in _context.UsuarioRolesPlataforma.AsNoTracking()
-            join usuario in _context.Usuarios.AsNoTracking() on asignacion.UsuarioId equals usuario.Id
-            join rol in _context.Roles.AsNoTracking() on asignacion.RolId equals rol.Id
-            join grant in _context.RolPermisos.AsNoTracking() on rol.Id equals grant.RolId
-            join permiso in _context.Permisos.AsNoTracking() on grant.PermisoId equals permiso.Id
-            where asignacion.UsuarioId == usuarioId && asignacion.Activa
-                && usuario.Activo && !usuario.Bloqueado && !usuario.Eliminado
-                && rol.Activo && !rol.Eliminado && rol.Ambito == AmbitoAutorizacion.Plataforma
-                && rol.EmpresaId == null
-                && permiso.Activo && !permiso.Eliminado && permiso.Ambito == AmbitoAutorizacion.Plataforma
-                && permiso.Modulo == modulo && permiso.Accion == accion
-            select grant.Id
-        ).AnyAsync(cancellationToken);
+    public Task<bool> TieneAccesoPlataformaAsync(CancellationToken cancellationToken = default) =>
+        IdentidadGlobalValida
+            ? GrantsPlataformaVigentes(_context, _currentUser.UsuarioId!.Value).AnyAsync(cancellationToken)
+            : Task.FromResult(false);
+
+    public Task<bool> TienePermisoPlataformaAsync(ModuloSistema modulo, AccionPermiso accion,
+        CancellationToken cancellationToken = default) =>
+        IdentidadGlobalValida
+            ? GrantsPlataformaVigentes(_context, _currentUser.UsuarioId!.Value)
+                .AnyAsync(p => p.Modulo == modulo && p.Accion == accion, cancellationToken)
+            : Task.FromResult(false);
+
+    public async Task<IReadOnlyList<string>> ObtenerPermisosPlataformaAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IdentidadGlobalValida || !_currentUser.EsSesionPlataforma) return Array.Empty<string>();
+        var permisos = await GrantsPlataformaVigentes(_context, _currentUser.UsuarioId!.Value)
+            .Select(p => new {p.Modulo,p.Accion}).Distinct().ToListAsync(cancellationToken);
+        return permisos.OrderBy(p=>p.Modulo).ThenBy(p=>p.Accion).Select(p=>$"{p.Modulo}:{p.Accion}").ToArray();
     }
+
+    internal sealed record GrantPlataformaVigente(int RolId, string RolNombre, ModuloSistema Modulo, AccionPermiso Accion);
+
+    // Fuente única compartida entre login neutral, revalidación de sesión y gates.
+    internal static IQueryable<GrantPlataformaVigente> GrantsPlataformaVigentes(AppDbContext db, int usuarioId) =>
+        from asignacion in db.UsuarioRolesPlataforma.AsNoTracking()
+        join usuario in db.Usuarios.AsNoTracking() on asignacion.UsuarioId equals usuario.Id
+        join rol in db.Roles.AsNoTracking() on asignacion.RolId equals rol.Id
+        join grant in db.RolPermisos.AsNoTracking() on rol.Id equals grant.RolId
+        join permiso in db.Permisos.AsNoTracking() on grant.PermisoId equals permiso.Id
+        where asignacion.UsuarioId == usuarioId && asignacion.Activa
+            && usuario.Activo && !usuario.Bloqueado && !usuario.Eliminado
+            && rol.Activo && !rol.Eliminado && rol.Ambito == AmbitoAutorizacion.Plataforma && rol.EmpresaId == null
+            && permiso.Activo && !permiso.Eliminado && permiso.Ambito == AmbitoAutorizacion.Plataforma
+        select new GrantPlataformaVigente(rol.Id,rol.Nombre,permiso.Modulo,permiso.Accion);
 
     internal static IQueryable<UsuarioTenantScopeActual> ContextosTenantValidos(AppDbContext db,
         int usuarioId,
