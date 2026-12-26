@@ -2393,7 +2393,9 @@ geo04_scope_recovery = before == "9df346744f8d695f5bb967abe5e860bdc8368396" and 
 geo04_model_recovery = before == "6500afc997ef7549bb8226d71b153890dace3c5f" and set(changed) == {'.github/qa/qa-geo04-backend-failed.txt','.github/qa/qa-ui01-cierre-plan.py','.github/workflows/qa-geo04-dirigido.yml','.github/workflows/qa-ux04-caja.yml','backend/src/Infrastructure/Persistence/AppDbContext.cs','backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs'}
 geo04_browser_recovery = before == "ce6a565071985143a876407de1ae11992caba378" and set(changed) == {
     ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml","frontend/e2e/qa-geo04-documentos.spec.ts"}
-geo04 = geo04_initial or geo04_scope_recovery or geo04_model_recovery or geo04_browser_recovery
+geo04_evidence_recovery = before == "66acf7ab4afe11bb8cc0f906c60055d171476363" and set(changed) == {
+    ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml"}
+geo04 = geo04_initial or geo04_scope_recovery or geo04_model_recovery or geo04_browser_recovery or geo04_evidence_recovery
 if ".github/workflows/qa-geo04-dirigido.yml" in changed and not geo04:
     raise SystemExit("GEO04 scope differs")
 if geo04_initial:
@@ -2437,8 +2439,8 @@ if geo04_model_recovery:
     print("QA_GEO04_MODEL_CAUSAL_SCOPE=PASS backend_previous_green=2830 backend_retry=279 mysql=6 commerce=17")
 if geo04_browser_recovery:
     def api04(path):return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
-    recovery=api04("actions/runs/51904699441")
-    if (recovery["head_sha"],recovery["head_branch"],recovery["status"],recovery["conclusion"])!=(before,"qa","completed","failure"):
+    geo04_prior_recovery=api04("actions/runs/51904699441")
+    if (geo04_prior_recovery["head_sha"],geo04_prior_recovery["head_branch"],geo04_prior_recovery["status"],geo04_prior_recovery["conclusion"])!=(before,"qa","completed","failure"):
         raise SystemExit("GEO04 browser predecessor mismatch")
     for jid in [160476235726,160476235745]:
         job=api04("actions/jobs/"+str(jid))
@@ -2460,6 +2462,46 @@ if geo04_browser_recovery:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend/src","frontend/scripts","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO04_BROWSER_CAUSAL_SCOPE=PASS previous_frontend_1552 previous_backend_mysql=PASS previous_commerce_17=PASS three_browser_six_costeo_cases_only")
+if geo04_evidence_recovery:
+    def geo04_final_api(path):return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    def geo04_final_log(jid):return subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"],text=True)
+    geo04_final_previous=geo04_final_api("actions/runs/51905582680")
+    if (geo04_final_previous["head_sha"],geo04_final_previous["head_branch"],geo04_final_previous["status"],geo04_final_previous["conclusion"])!=(before,"qa","completed","failure"):
+        raise SystemExit("GEO04 final previous run mismatch")
+    geo04_final_all=geo04_final_api("actions/runs/51905582680/jobs?per_page=100")
+    if len(geo04_final_all["jobs"])!=geo04_final_all["total_count"]:
+        raise SystemExit("GEO04 previous job list not complete")
+    geo04_final_expected={160478799215,160478966449,160478966450}
+    geo04_final_seen={j["id"] for j in geo04_final_all["jobs"] if j["conclusion"]=="success"}
+    geo04_final_failures=[j for j in geo04_final_all["jobs"] if j["conclusion"]=="failure"]
+    geo04_final_v10=[j for j in geo04_final_all["jobs"] if "v10" in j["name"].lower() or "respaldo fresco" in j["name"].lower()]
+    # Show only job identity and conclusions, never secrets.
+    print("GEO04 previous non-skipped:",[(j["id"],j["name"],j["conclusion"]) for j in geo04_final_all["jobs"] if j["conclusion"]!="skipped"])
+    print("GEO04 historical V10 receipts:",[(j["id"],j["name"],j["conclusion"]) for j in geo04_final_v10])
+    if geo04_final_expected!=geo04_final_seen or len(geo04_final_failures)!=1 or geo04_final_failures[0]["name"]!="verify-required-closure" or any(j["conclusion"] not in ("success","failure","skipped") for j in geo04_final_all["jobs"]):
+        raise SystemExit("GEO04 previous run has unexpected executed jobs; no certification")
+    if not geo04_final_v10 or any(j["conclusion"]!="skipped" for j in geo04_final_v10):
+        raise SystemExit("GEO04 historical scope was not proven skipped; no certification")
+    geo04_final_plan_log=geo04_final_log(160478799215)
+    if "QA_GEO04_BROWSER_CAUSAL_SCOPE=PASS" not in geo04_final_plan_log or "one_shot={'id': 51904699441" not in geo04_final_plan_log:
+        raise SystemExit("GEO04 final planner shadowed-variable evidence mismatch")
+    geo04_final_close_log=geo04_final_log(geo04_final_failures[0]["id"])
+    if "ONE_SHOT: true" not in geo04_final_close_log or "QA_GEO04_CLOSURE=PASS" not in geo04_final_close_log:
+        raise SystemExit("GEO04 final closure cause mismatch")
+    for jid,patterns in [
+        (160478966449,["Failed:     0, Passed:     6, Skipped:     0, Total:     6","QA_GEO04_COMMERCE=PASS"]),
+        (160478966450,["3 passed","QA_GEO04_CHROMIUM=PASS"])]:
+        geo04_final_job=geo04_final_api("actions/jobs/"+str(jid))
+        if geo04_final_job["run_id"]!=51905582680 or geo04_final_job["conclusion"]!="success" or not all(x in geo04_final_log(jid) for x in patterns):
+            raise SystemExit("GEO04 final directed evidence mismatch")
+    # Exact prior recovery2 committed product and schema, initial frontend verified
+    # by prior recovery3 plan. This new change is limited to closure orchestration.
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO04_FINAL_CAUSAL_SCOPE=PASS previous_backend_mysql_frontend=PASS previous_commerce23=PASS chromium3=PASS historical_v10=SKIPPED")
+# The GEO04 plan must NEVER select a historical live application or deploy.
+if geo04 and (one or recovery or post_v10):
+    raise SystemExit("GEO04 cannot select historical V10 or deployment")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")

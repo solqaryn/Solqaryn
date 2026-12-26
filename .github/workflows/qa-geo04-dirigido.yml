@@ -7,7 +7,7 @@ permissions:
 jobs:
   backend:
     name: GEO04 backend y regresión de consumidores
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != 'ce6a565071985143a876407de1ae11992caba378'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != 'ce6a565071985143a876407de1ae11992caba378' && github.event.before != '66acf7ab4afe11bb8cc0f906c60055d171476363'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -50,7 +50,7 @@ jobs:
           retention-days: 14
   mysql:
     name: GEO04 migración física, versiones, autoridad y respaldo
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != 'ce6a565071985143a876407de1ae11992caba378'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != 'ce6a565071985143a876407de1ae11992caba378' && github.event.before != '66acf7ab4afe11bb8cc0f906c60055d171476363'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -101,7 +101,7 @@ jobs:
           retention-days: 14
   commerce:
     name: GEO04 operaciones comerciales e idempotencia
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '66acf7ab4afe11bb8cc0f906c60055d171476363'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -150,7 +150,7 @@ jobs:
           retention-days: 14
   frontend:
     name: GEO04 frontend, seguridad y Chromium 16 anchos
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '6500afc997ef7549bb8226d71b153890dace3c5f'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '6500afc997ef7549bb8226d71b153890dace3c5f' && github.event.before != '66acf7ab4afe11bb8cc0f906c60055d171476363'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -234,3 +234,38 @@ jobs:
           echo QA_GEO04_FRONTEND_QUALITY_PREVIOUS=PASS
           jq -e '.conclusion=="success" and any(.steps[];.name=="Chromium de catálogo y permisos" and .conclusion=="success")' <<< "$job"
           echo QA_GEO04_CHROMIUM_PREVIOUS=PASS
+
+  final-evidence:
+    name: GEO04 conciliar evidencias sin reejecutar
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '66acf7ab4afe11bb8cc0f906c60055d171476363'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Comprobar alcance y equivalencia exacta
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "66acf7ab4afe11bb8cc0f906c60055d171476363"
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md
+          git diff --check HEAD^ HEAD
+      - name: Conciliar pruebas dirigidas y control histórico omitido
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/51905582680 | jq -e '.head_sha=="66acf7ab4afe11bb8cc0f906c60055d171476363" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure"'
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/51905582680/jobs?per_page=100' > "$RUNNER_TEMP/geo04-prev-jobs.json"
+          jq -e '(.total_count==(.jobs|length)) and ([.jobs[]|select(.conclusion=="success")|.id]|sort)==[160478799215,160478966449,160478966450] and ([.jobs[]|select(.conclusion=="failure")|.name]==["verify-required-closure"]) and ([.jobs[]|select(.name|test("v10|respaldo fresco";"i"))]|length>0) and ([.jobs[]|select(.name|test("v10|respaldo fresco";"i"))|.conclusion]|all(.=="skipped"))' "$RUNNER_TEMP/geo04-prev-jobs.json"
+          for id in 160476235726 160476235745; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$id" | jq -e '.run_id==51904699441 and .conclusion=="success"'
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160474251096 | jq -e '.run_id==51904105955 and any(.steps[]; .name=="Calidad, seguridad, unitarias y paquete" and .conclusion=="success")'
+          for id in 160478966449 160478966450; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$id" | jq -e '.run_id==51905582680 and .conclusion=="success"'
+          done
+          echo QA_GEO04_FINAL_EVIDENCE=PASS
