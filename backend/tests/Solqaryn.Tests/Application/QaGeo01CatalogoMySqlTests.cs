@@ -161,7 +161,7 @@ public sealed class QaGeo01CatalogoMySqlTests
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
                 await QaCatalogoGeograficoPhysicalContract.VerificarAsync(db);
                 var a = new Empresa("QA-GEO-A"); var b = new Empresa("QA-GEO-B");
-                db.Empresas.AddRange(a,b); await db.SaveChangesAsync();
+                db.Set<Empresa>().AddRange(a,b); await db.SaveChangesAsync();
                 empresaA=a.Id;empresaB=b.Id;
                 // Only this disposable database: remove the *empty* new tables and history marker, then apply exact migration.
                 // Existing company records simulate the pre-migration schema. No application database is contacted.
@@ -174,7 +174,7 @@ public sealed class QaGeo01CatalogoMySqlTests
                 await db.Database.MigrateAsync();
                 await QaCatalogoGeograficoPhysicalContract.VerificarAsync(db);
                 Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-                Assert.Equal(2, await db.Empresas.CountAsync(x => x.Id==empresaA || x.Id==empresaB));
+                Assert.Equal(2, await db.Set<Empresa>().CountAsync(x => x.Id==empresaA || x.Id==empresaB));
                 Assert.Empty(await db.Paises.ToListAsync());
             }
             // Synthetic provenance is not a real imported catalog; these controlled fixture codes are never persisted in active QA.

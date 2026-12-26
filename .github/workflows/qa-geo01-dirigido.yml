@@ -1,8 +1,13 @@
 name: QA - GEO01 catálogo maestro internacional
 on:
   workflow_call:
+    inputs:
+      repair:
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 jobs:
   mysql:
     name: GEO01 migración, autorización y respaldo aislados
@@ -33,6 +38,8 @@ jobs:
             a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757) ;;
             802e4a6369ebbf1374d046cf0bd19ecf3cf9ea01)
               git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
+            73139dd56dfc79fde8d22655daa46041dacc227a)
+              git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend/src ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss" ;;
             *) exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
@@ -42,9 +49,13 @@ jobs:
           dotnet-version: '10.0.401'
       - name: Probar migración física y autoridad real
         working-directory: backend
+        env:
+          REPAIR: ${{ inputs.repair }}
         run: |
           set -euo pipefail
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests|FullyQualifiedName~TenantBackupContractTests' --logger "trx;LogFileName=qa-geo01-mysql.trx"
+          filter='FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests|FullyQualifiedName~TenantBackupContractTests'
+          if [[ "$REPAIR" == true ]]; then filter="$filter|FullyQualifiedName~QaAccesoAdministrativoDirectoMySqlTests"; fi
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo01-mysql.trx"
           echo QA_GEO01_MYSQL=PASS
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -72,6 +83,8 @@ jobs:
             a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757) ;;
             802e4a6369ebbf1374d046cf0bd19ecf3cf9ea01)
               git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
+            73139dd56dfc79fde8d22655daa46041dacc227a)
+              git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend/src ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss" ;;
             *) exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
@@ -83,9 +96,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Chromium aislado y validación de los 16 anchos en el catálogo
         working-directory: frontend
+        env:
+          REPAIR: ${{ inputs.repair }}
         run: |
           set -euo pipefail
           npm ci
+          if [[ "$REPAIR" == true ]]; then
+            npm run lint
+            npm run test:unit -- --include=src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts --include=src/app/features/configuracion/configuracion-confirmaciones.spec.ts
+            npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo01-build.log"
+            node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo01-build.log"
+          fi
           bash ../.github/qa/install-chromium.sh
           export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-geo01-server.log" 2>&1 &
@@ -107,3 +128,56 @@ jobs:
           path: frontend/test-results/
           if-no-files-found: warn
           retention-days: 14
+  backend-regression:
+    if: inputs.repair == true && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: GEO01 recuperación Backend Release y pruebas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar el candidato exacto antes de la regresión
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 73139dd56dfc79fde8d22655daa46041dacc227a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Restaurar y auditar dependencias NuGet directas y transitivas
+        run: dotnet restore Solqaryn.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905
+      - name: Verificar inventario NuGet sin vulnerabilidades conocidas
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet list Solqaryn.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
+          jq -e '(.projects | type == "array" and length > 0) and ([.. | objects | .vulnerabilities? // empty | arrays | .[]] | length == 0)' "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-nuget-vulnerabilities
+          path: ${{ runner.temp }}/qa-nuget-vulnerabilities.json
+          if-no-files-found: warn
+          retention-days: 14
+      - run: dotnet build Solqaryn.sln --configuration Release --no-restore
+      - run: |
+          set -euo pipefail
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-tests.trx"
+          echo QA_GEO01_BACKEND_REGRESSION=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-backend-tests
+          path: backend/**/TestResults/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
+
