@@ -49,7 +49,7 @@ public partial class AppDbContext
     }
 
     // Names are the canonical physical ownership contract, not inputs. Include
-    // dependent rows and legacy operations that can alter amounts or inventory.
+    // Filas dependientes y operaciones históricas que alteran importes o stock.
     private static readonly HashSet<string> TablasMonetarias = new(StringComparer.Ordinal){
         "Productos","ProductoVariantes","Compras","CompraDetalles","Ventas","VentaDetalles","Facturas","FacturaDetalles","FacturaPagos",
         "MovimientosInventario","ExistenciasVariante","ConsumosInsumos","ConsumoInsumoDetalles","AjustesInventario","AjusteInventarioDetalles",

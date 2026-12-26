@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5bf653ecf592e467d927f4568a905e531c1dde56
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5bf653ecf592e467d927f4568a905e531c1dde56
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5bf653ecf592e467d927f4568a905e531c1dde56
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -161,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5bf653ecf592e467d927f4568a905e531c1dde56
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -195,7 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5bf653ecf592e467d927f4568a905e531c1dde56
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

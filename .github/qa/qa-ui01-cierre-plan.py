@@ -2619,14 +2619,30 @@ geo05_files = {
     'frontend/src/app/services/orden-compra.service.ts',
     'frontend/src/app/shared/monedas/moneda-selector.component.ts',
 }
-geo05 = before == "5bf653ecf592e467d927f4568a905e531c1dde56" and set(changed) == geo05_files
+geo05_initial = before == "5bf653ecf592e467d927f4568a905e531c1dde56" and set(changed) == geo05_files
+geo05_scope_recovery = before == "23bc469f7375e90294ba7714b65db9b44c1e84b2" and set(changed) == {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo05-dirigido.yml","backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs"}
+geo05 = geo05_initial or geo05_scope_recovery
 if ".github/workflows/qa-geo05-dirigido.yml" in changed and not geo05:
     raise SystemExit("GEO05 scope differs")
 def geo05_validar_scope():
     geo05_run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51906694234"],text=True))
     if (geo05_run["head_sha"],geo05_run["head_branch"],geo05_run["status"],geo05_run["conclusion"])!=("935f18541500240515b75393ba7712b5f1555e7d","qa","completed","success"):
         raise SystemExit("QA GEO05 predecessor not certified")
-    subprocess.check_call(["git","diff","--exit-code","935f18541500240515b75393ba7712b5f1555e7d",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    geo05_base="5bf653ecf592e467d927f4568a905e531c1dde56"
+    if geo05_scope_recovery:
+        geo05_failed=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51910112557"],text=True))
+        geo05_job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160493203722"],text=True))
+        geo05_log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160493203722/logs"],text=True)
+        if (geo05_failed["head_sha"],geo05_failed["head_branch"],geo05_failed["conclusion"])!=(before,"qa","failure") or geo05_job["run_id"]!=51910112557 or geo05_job["conclusion"]!="failure" or "SOLQARYN PROJECT SCOPE GATE FAILED" not in geo05_log or "retired identity token remains in tracked content: backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs" not in geo05_log:
+            raise SystemExit("GEO05 scope recovery evidence mismatch")
+        geo05_path="backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs"
+        geo05_old=subprocess.check_output(["git","show",before+":"+geo05_path],text=True).splitlines()
+        geo05_new=subprocess.check_output(["git","show",head+":"+geo05_path],text=True).splitlines()
+        geo05_deltas=[i for i,(a,b) in enumerate(zip(geo05_old,geo05_new)) if a!=b]
+        if len(geo05_old)!=len(geo05_new) or len(geo05_deltas)!=1 or not geo05_old[geo05_deltas[0]].strip().startswith("// dependent rows and legacy operations") or geo05_new[geo05_deltas[0]].strip()!="// Filas dependientes y operaciones históricas que alteran importes o stock.":
+            raise SystemExit("GEO05 recovery must change only a comment")
+        subprocess.check_call(["git","diff","--check",geo05_base,head])
+    subprocess.check_call(["git","diff","--exit-code","935f18541500240515b75393ba7712b5f1555e7d",geo05_base,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO05_SCOPE=PASS isolated_schema_only predecessor=51906694234")
