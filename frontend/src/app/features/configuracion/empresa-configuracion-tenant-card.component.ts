@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MonedaSelectorComponent, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
 import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
@@ -30,13 +32,13 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
 
-const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
+const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","direccionEntrada","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
 type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -71,6 +73,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
             <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
             <app-documento-selector #selectorDocumento categoria="fiscal" [existente]="documentoExistente" [resumen]="documentoResumen" [deshabilitado]="saving() || confirmando() || !puedeEditar()"></app-documento-selector>
             <mat-form-field appearance="outline" class="wide"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500"></textarea></mat-form-field>
+<app-direccion-selector [modo]="'empresa'" [actual]="form.controls.direccionEntrada.value || direccionActual" [deshabilitado]="form.disabled" (cambio)="$event && form.controls.direccionEntrada.setValue($event)"></app-direccion-selector>
             <mat-form-field appearance="outline"><mat-label>Teléfono de empresa</mat-label><input matInput type="tel" formControlName="telefono" maxlength="64"></mat-form-field>
             @if(puedeEditar()){<app-telefono-regla-selector #selectorTel [valor]="form.controls.telefono.value" [original]="telefonoBase()"></app-telefono-regla-selector>}
             <mat-slide-toggle formControlName="telefonoPublico">Permitir mostrar este teléfono públicamente</mat-slide-toggle>
@@ -171,6 +174,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
   `]
 })
 export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+  direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorMoneda") selectorMoneda?:MonedaSelectorComponent;
   monedaResumen:MonedaBaseResumen|null=null;
   @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
@@ -220,6 +224,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     razonSocial: ['', Validators.maxLength(250)],
     correoContacto: ['', [Validators.email, Validators.maxLength(254)]],
     rtn: ['', Validators.maxLength(50)],
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     direccion: ['', Validators.maxLength(500)],
     telefono: ['', Validators.maxLength(64)],
     telefonoPublico: [false],
@@ -358,12 +363,13 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     this.correoConfigurado.set(config.correoConfigurado);
     this.logoUrl.set(config.logoUrl ?? null);
     if (preservar === 'logo') this.identidadShell.refrescarLogoEmpresa(contexto.empresaId, config.logoUrl);
+    this.direccionActual=config.direccionGeografica??null;
     this.form.reset({
       nombre: config.nombre,
       razonSocial: config.razonSocial ?? '',
       correoContacto: config.correoContacto ?? '',
       rtn: config.rtn ?? '',
-      direccion: config.direccion ?? '',
+      direccion: config.direccion ?? '',direccionEntrada:null,
       telefono: config.telefonoE164 ?? '',
       telefonoPublico: config.telefonoPublico ?? false,
       moneda: config.moneda,
@@ -512,7 +518,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       razonSocial: value.razonSocial?.trim() || '',
       correoContacto: value.correoContacto?.trim() || '',
       ...(doc?.entrada?{documentoEntrada:doc.entrada}:{}), rtn: doc?.entrada?null:value.rtn?.trim() || null,
-      direccion: value.direccion?.trim() || null,
+      direccion: value.direccion?.trim() || null,...(seccion==="datos"&&value.direccionEntrada?{direccionEntrada:value.direccionEntrada}:{}),
       moneda: value.moneda!.trim().toUpperCase(),
       zonaHoraria,
       impuestosJson: value.impuestosJson!.trim(),

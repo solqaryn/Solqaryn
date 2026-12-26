@@ -11,6 +11,8 @@ public sealed class ValidarCheckoutTiendaDto
 // Coverage only. No client price, date, company or tariff ID.
 public sealed class CheckoutTiendaEnvioRequestDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DestinoGeografico {get;set;}
     public string? Departamento { get; set; }
     public string? Ciudad { get; set; }
     public string? Zona { get; set; }
@@ -29,6 +31,8 @@ public sealed class CheckoutTiendaItemRequestDto
 
 public sealed class CheckoutTiendaValidadoDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaSnapshot? DestinoResuelto {get;set;}
     public string ValidacionId { get; set; } = string.Empty;
     public DateTime ExpiraUtc { get; set; }
     public decimal Subtotal { get; set; }

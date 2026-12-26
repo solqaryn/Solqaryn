@@ -268,7 +268,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 });
                 var respaldo=TenantBackupContract.Cargar();
                 Assert.Equal(174,respaldo.Tablas);
-                Assert.Equal(QaTiposCambioPhysicalContract.MigrationId,respaldo.MigracionBase);
+                Assert.Equal(QaDireccionesPhysicalContract.MigrationId,respaldo.MigracionBase);
                 Assert.Contains(respaldo.MigracionBase,await db.Database.GetAppliedMigrationsAsync(ct));
                 Assert.Throws<InvalidOperationException>(()=>respaldo.Preparar(respaldo.EsquemaEsperado(),QaDocumentosPaisPhysicalContract.MigrationId));
                 var consultas=respaldo.Preparar(respaldo.EsquemaEsperado(),respaldo.MigracionBase);

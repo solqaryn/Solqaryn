@@ -1,3 +1,4 @@
+import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Sucursal {
   id: number;
@@ -5,6 +6,8 @@ export interface Sucursal {
   codigo: string;
   nombre: string;
   direccion?: string | null;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   telefono?: string | null;
   correo?: string | null;
   zonaHoraria: string;
@@ -21,6 +24,8 @@ export interface SucursalFormValue {
   codigo: string;
   nombre: string;
   direccion?: string | null;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   telefono?: string | null;
   correo?: string | null;
   zonaHoraria: string;

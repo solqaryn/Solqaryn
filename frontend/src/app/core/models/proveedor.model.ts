@@ -1,3 +1,4 @@
+import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Proveedor {
@@ -9,6 +10,8 @@ export interface Proveedor {
   documento?: string;
   correo?: string;
   direccion?: string;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   activo: boolean;
   totalCompras: number;
   totalComprado: number;
@@ -24,5 +27,7 @@ export interface ProveedorFormValue {
   documento?: string;
   correo?: string;
   direccion?: string;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   activo?: boolean;
 }

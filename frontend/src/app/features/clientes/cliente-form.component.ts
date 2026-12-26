@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
 import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { ViewChild } from '@angular/core';
@@ -28,12 +30,13 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
-  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [DireccionSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
   templateUrl: './cliente-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cliente-form.component.scss'
 })
 export class ClienteFormComponent implements OnInit {
+  direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   telefonoOriginal = "";
   @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
@@ -105,6 +108,7 @@ export class ClienteFormComponent implements OnInit {
       telefono: [''],
       identidadORTN: [''],
       correo: [''],
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
       direccion: [''],
       tipoClienteId: [null]
     });
@@ -155,7 +159,7 @@ export class ClienteFormComponent implements OnInit {
         this.telefonoOriginal = res.data.telefono ?? "";
           this.documentoExistente=!!(res.data.documentoRegistrado||res.data.identidadORTN);this.documentoResumen=res.data.documentoResumen;
           this.tipoOriginal.set({ id: res.data.tipoClienteId, nombre: res.data.tipoClienteNombre });
-          this.form.patchValue(res.data);
+          this.direccionActual=res.data.direccionGeografica??null;this.form.patchValue(res.data);
           this.datosIniciales=JSON.stringify(this.form.getRawValue());
           this.registroCargado.set(true);
           this.loading.set(false);

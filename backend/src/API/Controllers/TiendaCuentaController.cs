@@ -28,11 +28,12 @@ public sealed partial class TiendaCuentaController : ControllerBase
     private readonly ITipoClientePredeterminadoResolver _tipoClienteResolver;
     private readonly IContactoTelefonicoService? _telefonia;
 
-    public TiendaCuentaController(AppDbContext db, ITipoClientePredeterminadoResolver tipoClienteResolver,IContactoTelefonicoService? telefonia=null)
+    private readonly IDireccionGeograficaService? _geografia;
+    public TiendaCuentaController(AppDbContext db, ITipoClientePredeterminadoResolver tipoClienteResolver,IContactoTelefonicoService? telefonia=null,IDireccionGeograficaService? geografia=null)
     {
         _db = db;
         _tipoClienteResolver = tipoClienteResolver;
-        _telefonia=telefonia;
+        _telefonia=telefonia;_geografia=geografia;
     }
 
     [HttpPost("registrar")]
@@ -207,6 +208,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
                 Telefono = x.Telefono,
                 TelefonoE164=x.TelefonoE164, TelefonoReglaId=x.TelefonoReglaId,
                 Direccion = x.Direccion,
+                DireccionGeografica=x.PaisDireccionId.HasValue?new Solqaryn.Domain.ValueObjects.DireccionGeograficaEntrada(x.PaisDireccionId.Value,x.DivisionDireccionId,x.LocalidadDireccionId,x.ZonaDireccion,x.CodigoPostalDireccion,null):null,
                 Predeterminada = x.Predeterminada
             })
             .ToListAsync();
@@ -229,6 +231,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
             || telefono is null || telefono.Length > 30 || direccion is null || direccion.Length > 300)
             return BadRequest(ApiResponse<object>.Fail("Revisa los datos de la dirección."));
 
+        await using var tx=dto?.DireccionEntrada is not null?await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable):null;
         var cantidad = await _db.TiendaDireccionesCliente.CountAsync(x => x.CuentaClienteId == cuenta.Id);
         if (cantidad >= 12)
             return Conflict(ApiResponse<object>.Fail("Alcanzaste el máximo de 12 direcciones guardadas."));
@@ -254,8 +257,14 @@ public sealed partial class TiendaCuentaController : ControllerBase
             Direccion = direccion,
             Predeterminada = predeterminada
         };
+        if(dto?.DireccionEntrada is not null)
+        {
+            if(_geografia is null)return BadRequest(ApiResponse<object>.Fail("La selección geográfica no está disponible."));
+            await _geografia.AplicarAsync(item,dto.DireccionEntrada,HttpContext.RequestAborted);
+        }
         _db.TiendaDireccionesCliente.Add(item);
         await _db.SaveChangesAsync();
+        if(tx is not null)await tx.CommitAsync();
 
         return Ok(ApiResponse<TiendaDireccionDto>.Ok(new TiendaDireccionDto
         {
@@ -265,6 +274,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
             Telefono = item.Telefono,
             TelefonoE164=item.TelefonoE164,TelefonoReglaId=item.TelefonoReglaId,
             Direccion = item.Direccion,
+            DireccionGeografica=item.PaisDireccionId is int pais?new(pais,item.DivisionDireccionId,item.LocalidadDireccionId,item.ZonaDireccion,item.CodigoPostalDireccion,null):null,
             Predeterminada = item.Predeterminada
         }, "Dirección guardada."));
     }

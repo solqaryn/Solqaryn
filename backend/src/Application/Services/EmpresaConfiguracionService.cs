@@ -31,6 +31,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private readonly IDocumentoIdentidadService? _documentos;
     private readonly IUnitOfWork? _unidad;
     private readonly IMonedaBaseService? _monedaBase;
+    private readonly IDireccionGeograficaService? _direcciones;
 
     // Constructor histórico conservado para compatibilidad con pruebas y consumidores legacy.
     public EmpresaConfiguracionService(
@@ -49,12 +50,12 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         IImageStorageService imageStorage,
         IAuditoriaService auditoria,
         IEmpresaRepository empresaRepository,
-        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null)
+        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null,IDireccionGeograficaService? direcciones=null)
         : this(repository, imageStorage, auditoria)
     {
         _empresaRepository = empresaRepository;
         _usuarioScopeService = usuarioScopeService;
-        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;
+        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;_direcciones=direcciones;
     }
 
     public async Task<EmpresaConfiguracionDto> GetActivaAsync()
@@ -74,6 +75,19 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
     public async Task<EmpresaConfiguracionDto> UpdateAsync(UpdateEmpresaConfiguracionDto dto)
     {
+        if(dto.DireccionEntrada is not null)
+        {
+            if(dto.Seccion is not (null or "contacto")||dto.MonedaBaseEntrada is not null||_unidad is null)
+                throw new BusinessRuleException("Gestiona la dirección únicamente en su tarjeta.");
+            if(dto.DocumentoEntrada is not null)
+            {
+                ExigirDocumentos();
+                if(!string.IsNullOrWhiteSpace(dto.RTN))throw new BusinessRuleException("Gestiona únicamente el documento tipado.");
+            }
+            EmpresaConfiguracionDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await UpdateGlobalInternoAsync(dto));
+            return conDireccion!;
+        }
         if(dto.MonedaBaseEntrada is not null)
         {
             if(dto.Seccion!="facturacion"||dto.DocumentoEntrada is not null||_monedaBase is null||_unidad is null)
@@ -121,6 +135,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             config.Telefono=contacto.Valor;config.TelefonoE164=contacto.E164;config.TelefonoReglaId=contacto.ReglaId;
             config.Correo = Limpiar(dto.Correo);
             config.Direccion = Limpiar(dto.Direccion);
+            await DireccionGeograficaEdicion.AplicarAsync(_direcciones,config,dto.DireccionEntrada);
             config.SitioWeb = IdentidadVisualEmpresaCodec.SitioWebSeguro(dto.SitioWeb);
             if (config.SitioWeb?.Length > 250) throw new BusinessRuleException("El sitio web admite hasta 250 caracteres.");
         }
@@ -268,6 +283,19 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         UpdateConfigEmpresaTenantDto dto,
         CancellationToken cancellationToken = default)
     {
+        if(dto.DireccionEntrada is not null)
+        {
+            if(dto.Seccion is not (null or "datos")||dto.MonedaBaseEntrada is not null||_unidad is null)
+                throw new BusinessRuleException("Gestiona la dirección únicamente en su tarjeta.");
+            if(dto.DocumentoEntrada is not null)
+            {
+                ExigirDocumentos();
+                if(!string.IsNullOrWhiteSpace(dto.Rtn))throw new BusinessRuleException("Gestiona únicamente el documento tipado.");
+            }
+            ConfigEmpresaTenantDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await UpdateTenantInternoAsync(empresaId,dto,cancellationToken));
+            return conDireccion!;
+        }
         if(dto.MonedaBaseEntrada is not null)
         {
             if(dto.Seccion!="localizacion"||dto.DocumentoEntrada is not null||_monedaBase is null||_unidad is null)
@@ -309,6 +337,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             empresa.ActualizarIdentidadLegal(dto.DocumentoEntrada is not null?empresa.Rtn:empresa.DocumentoTipoId.HasValue?null:(string.IsNullOrWhiteSpace(dto.Rtn)?empresa.Rtn:dto.Rtn), dto.Direccion, empresa.LogoUrl, empresa.LogoPublicId);
             var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,empresa.TelefonoE164,empresa.TelefonoE164,empresa.TelefonoReglaId,cancellationToken);
             empresa.ActualizarTelefono(contacto.E164,contacto.ReglaId,dto.TelefonoPublico??empresa.TelefonoPublico);
+            await DireccionGeograficaEdicion.AplicarAsync(_direcciones,empresa,dto.DireccionEntrada,cancellationToken);
             empresaRepository.Update(empresa);
         }
         if (dto.Seccion is null or "localizacion")
@@ -572,7 +601,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             TelefonoE164=empresa.TelefonoE164, TelefonoReglaId=empresa.TelefonoReglaId, TelefonoPublico=empresa.TelefonoPublico,
             WhatsAppE164=config.WhatsAppE164, WhatsAppReglaId=config.WhatsAppReglaId,
             Rtn = empresa.DocumentoTipoId.HasValue ? null : empresa.Rtn, DocumentoRegistrado=empresa.DocumentoTipoId.HasValue,
-            Direccion = empresa.Direccion,
+            Direccion = empresa.Direccion, DireccionGeografica=DireccionGeograficaEdicion.Leer(empresa),
             LogoUrl = empresa.LogoUrl,
             Moneda = config.Moneda,
             MonedaBase = _monedaBase is null?null:await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda,cancellationToken),
@@ -596,7 +625,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             {
                 foreach(var par in obj.ToArray())
                 {
-                    if(par.Key.Equals("RTN",StringComparison.OrdinalIgnoreCase)||par.Key.Contains("Documento",StringComparison.OrdinalIgnoreCase))
+                    if(par.Key.Equals("RTN",StringComparison.OrdinalIgnoreCase)||par.Key.Contains("Documento",StringComparison.OrdinalIgnoreCase)||par.Key.StartsWith("Direccion",StringComparison.OrdinalIgnoreCase))
                         obj[par.Key]=null;
                     else if(par.Value is System.Text.Json.Nodes.JsonValue valor && valor.TryGetValue<string>(out var texto) &&
                        (par.Key.Contains("Telefono",StringComparison.OrdinalIgnoreCase)||par.Key.Contains("WhatsApp",StringComparison.OrdinalIgnoreCase)))
@@ -740,7 +769,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         RTN = c.DocumentoTipoId.HasValue ? null : c.RTN, DocumentoRegistrado=c.DocumentoTipoId.HasValue,
         Telefono = c.Telefono, TelefonoE164=c.TelefonoE164, TelefonoReglaId=c.TelefonoReglaId,
         Correo = c.Correo,
-        Direccion = c.Direccion,
+        Direccion = c.Direccion, DireccionGeografica=DireccionGeograficaEdicion.Leer(c),
         SitioWeb = c.SitioWeb,
         Facebook = c.Facebook,
         Instagram = c.Instagram,

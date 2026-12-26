@@ -15,16 +15,17 @@ public sealed class EmpresaService : IEmpresaService
     private readonly IContactoTelefonicoService? _telefonia;
     private readonly IDocumentoIdentidadService? _documentos;
     private readonly IUnitOfWork? _unidad;
+    private readonly IDireccionGeograficaService? _direcciones;
 
     public EmpresaService(
         IEmpresaRepository repository,
         ICurrentUserService currentUser,
-        IAuditoriaService auditoria,IContactoTelefonicoService? telefonia=null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null)
+        IAuditoriaService auditoria,IContactoTelefonicoService? telefonia=null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IDireccionGeograficaService? direcciones=null)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
-        _telefonia=telefonia;_documentos=documentos;_unidad=unidad;
+        _telefonia=telefonia;_documentos=documentos;_unidad=unidad;_direcciones=direcciones;
     }
 
     public async Task<List<EmpresaDto>> ListAsync(bool? activa = null, CancellationToken cancellationToken = default)
@@ -47,6 +48,15 @@ public sealed class EmpresaService : IEmpresaService
     public async Task<EmpresaDto> CreateAsync(CreateEmpresaDto dto, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dto);
+        if(dto.DireccionEntrada is not null)
+        {
+            if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+            if(dto.DocumentoEntrada is null&&_documentos is not null&&!string.IsNullOrWhiteSpace(dto.Rtn))throw new BusinessRuleException("Selecciona país emisor y tipo de documento.");
+            if(dto.DocumentoEntrada is not null&&(_documentos is null||!string.IsNullOrWhiteSpace(dto.Rtn)))throw new BusinessRuleException("Selecciona únicamente un documento tipado.");
+            EmpresaDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await CrearInternoAsync(dto,cancellationToken));
+            return conDireccion!;
+        }
         if(dto.DocumentoEntrada is null){if(_documentos is not null&&!string.IsNullOrWhiteSpace(dto.Rtn))throw new BusinessRuleException("Selecciona país emisor y tipo de documento.");return await CrearInternoAsync(dto,cancellationToken);}
         if(_documentos is null||_unidad is null)throw new BusinessRuleException("La protección de documentos no está disponible.");
         if(!string.IsNullOrWhiteSpace(dto.Rtn))throw new BusinessRuleException("No combines el documento histórico con el documento tipado.");
@@ -68,6 +78,7 @@ public sealed class EmpresaService : IEmpresaService
         empresa.ActualizarIdentidadLegal(dto.Rtn,dto.Direccion,null,null);
         var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,null,null,null,cancellationToken);
         empresa.ActualizarTelefono(contacto.E164,contacto.ReglaId,false);
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,empresa,dto.DireccionEntrada,cancellationToken);
         await _repository.AddAsync(empresa, cancellationToken);
         if (!await _repository.SaveChangesAsync(cancellationToken))
             throw new BusinessRuleException("No se pudo crear la empresa.");
@@ -176,7 +187,7 @@ public sealed class EmpresaService : IEmpresaService
         Nombre = empresa.Nombre,
         RazonSocial = incluirDatos ? empresa.RazonSocial : null, CorreoContacto=incluirDatos ? empresa.CorreoContacto : null,
         TelefonoE164=incluirDatos?empresa.TelefonoE164:null, TelefonoReglaId=incluirDatos?empresa.TelefonoReglaId:null,
-        Rtn=incluirDatos && !empresa.DocumentoTipoId.HasValue ? empresa.Rtn : null, DocumentoRegistrado=incluirDatos&&empresa.DocumentoTipoId.HasValue, Direccion=incluirDatos ? empresa.Direccion : null,
+        Rtn=incluirDatos && !empresa.DocumentoTipoId.HasValue ? empresa.Rtn : null, DocumentoRegistrado=incluirDatos&&empresa.DocumentoTipoId.HasValue, Direccion=incluirDatos ? empresa.Direccion : null, DireccionGeografica=incluirDatos?DireccionGeograficaEdicion.Leer(empresa):null,
         Activa = empresa.Activa,
         FechaCreacion = empresa.FechaCreacion,
         FechaActualizacion = empresa.FechaActualizacion

@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
 import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { ViewChild } from '@angular/core';
@@ -26,12 +28,13 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-proveedor-form',
   standalone: true,
-  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [DireccionSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './proveedor-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedor-form.component.scss'
 })
 export class ProveedorFormComponent implements OnInit {
+  direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   telefonoOriginal = "";
   @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
@@ -64,6 +67,7 @@ export class ProveedorFormComponent implements OnInit {
     telefono: ['', Validators.maxLength(30)],
     documento: ['', Validators.maxLength(50)],
     correo: ['', [Validators.email, Validators.maxLength(150)]],
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     direccion: ['', Validators.maxLength(300)]
   });
 
@@ -176,7 +180,7 @@ export class ProveedorFormComponent implements OnInit {
         this.activoOriginal = p.activo;
         this.telefonoOriginal = p.telefono ?? "";
         this.documentoExistente=!!(p.documentoRegistrado||p.documento);this.documentoResumen=p.documentoResumen;
-        this.form.reset({
+        this.direccionActual=p.direccionGeografica??null;this.form.reset({
           nombre: p.nombre, telefono: p.telefono ?? '', documento: p.documento ?? '',
           correo: p.correo ?? '', direccion: p.direccion ?? ''
         });
@@ -196,7 +200,7 @@ export class ProveedorFormComponent implements OnInit {
       telefono: raw.telefono.trim() || undefined,
       documento: raw.documento.trim() || undefined,
       correo: raw.correo.trim() || undefined,
-      direccion: raw.direccion.trim() || undefined,
+      direccion: raw.direccion.trim() || undefined, ...(raw.direccionEntrada?{direccionEntrada:raw.direccionEntrada}:{}),
       activo: this.isEdit() ? this.activoOriginal : true
     };
   }

@@ -290,6 +290,7 @@ public partial class AppDbContext : DbContext
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
+        ValidarDireccionesGeograficas();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
         if (RequiereBloqueoMonetario())throw new InvalidOperationException("Las escrituras monetarias HTTP requieren SaveChangesAsync.");
@@ -309,6 +310,7 @@ public partial class AppDbContext : DbContext
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
+        ValidarDireccionesGeograficas();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
         // Share the same config row lock as selection, until the write commits.
@@ -748,6 +750,7 @@ public partial class AppDbContext : DbContext
         // El índice documental usa la propiedad sombra EmpresaId declarada por el modelo de propiedad comercial.
         DocumentoContactoModel.Configure(modelBuilder);
         MonedaBaseModel.Configure(modelBuilder);
+        DireccionNormalizadaModel.Configure(modelBuilder);
         QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

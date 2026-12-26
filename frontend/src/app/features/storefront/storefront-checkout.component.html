@@ -103,6 +103,7 @@
               <h3>Envío</h3>
               <p>Indica la ubicación y modalidad para consultar la tarifa vigente del comercio.</p>
               <form [formGroup]="formularioEnvio" (ngSubmit)="revalidar()" class="field-grid" novalidate>
+<app-direccion-selector [modo]="'publico'" [actual]="formularioEnvio.controls.direccionEntrada.value || null" [deshabilitado]="formularioEnvio.disabled" (cambio)="$event && formularioEnvio.controls.direccionEntrada.setValue($event)"></app-direccion-selector>
                 <label class="field"><span>Departamento</span><input formControlName="departamento" maxlength="120" autocomplete="address-level1"></label>
                 <label class="field"><span>Ciudad</span><input formControlName="ciudad" maxlength="120" autocomplete="address-level2"></label>
                 <label class="field"><span>Zona</span><input formControlName="zona" maxlength="150"></label>

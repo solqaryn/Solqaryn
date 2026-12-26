@@ -128,8 +128,12 @@ public sealed partial class TiendaCuentaController
                 await _db.SaveChangesAsync(ct);
             }
 
-            var entrega = JsonSerializer.Serialize(new { Nombre = nombre, Telefono = telefono, TelefonoReglaId=contacto.ReglaId,
-                Correo = correo, Cobertura = dto.Checkout.Envio });
+            var entrega = datos.DestinoResuelto is null
+                ? JsonSerializer.Serialize(new { Nombre=nombre, Telefono=telefono, TelefonoReglaId=contacto.ReglaId,Correo=correo,Cobertura=dto.Checkout.Envio })
+                : JsonSerializer.Serialize(new { Nombre=nombre, Telefono=telefono, TelefonoReglaId=contacto.ReglaId,
+                    Correo=correo,Cobertura=new CheckoutTiendaEnvioRequestDto{Departamento=datos.DestinoResuelto.DivisionNombre,
+                        Ciudad=datos.DestinoResuelto.LocalidadNombre,Zona=datos.DestinoResuelto.Zona,Modalidad=dto.Checkout.Envio?.Modalidad},
+                    VersionGeografica=1,DestinoGeografico=datos.DestinoResuelto });
             var pedido = PedidoVenta.CrearDesdeCheckout(cliente,
                 datos.Lineas.Select(x => new LineaPedidoCheckout(x.ProductoId, x.ProductoVarianteId,
                     x.Nombre, x.Modelo, x.Sku, x.Unidades, x.PrecioUnitario)),

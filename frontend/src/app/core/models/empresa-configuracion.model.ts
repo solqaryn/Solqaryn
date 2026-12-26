@@ -1,3 +1,4 @@
+import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MonedaBaseEntrada, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
@@ -16,6 +17,8 @@ export interface EmpresaConfiguracion {
   whatsAppReglaId?:number|null;
   correo?: string;
   direccion?: string;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   sitioWeb?: string;
   facebook?: string;
   instagram?: string;

@@ -51,6 +51,7 @@
         <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput formControlName="correo">@if (form.get('correo')?.hasError('email')) { <mat-error>Correo no válido.</mat-error> }</mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Sitio web</mat-label><input matInput formControlName="sitioWeb"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2"></textarea></mat-form-field>
+<app-direccion-selector [modo]="'plataforma'" [actual]="form.controls.direccionEntrada.value || direccionActual" [deshabilitado]="form.disabled" (cambio)="$event && form.controls.direccionEntrada.setValue($event)"></app-direccion-selector>
       </div>
       @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('contacto')" [disabled]="!seccionModificada('contacto') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de contacto" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('contacto')" [disabled]="!seccionValida('contacto') || !seccionModificada('contacto') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar contacto" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>

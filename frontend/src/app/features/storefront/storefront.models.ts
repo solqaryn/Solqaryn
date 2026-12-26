@@ -1,3 +1,4 @@
+import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 /**
  * Contratos canonicos del escaparate publico de Storefront.
@@ -285,6 +286,7 @@ export interface CheckoutLineaValidada {
 }
 
 export interface CheckoutEnvioRequest {
+  destinoGeografico?:DireccionGeograficaEntrada|null;
   departamento?: string;
   ciudad?: string;
   zona?: string;
@@ -400,6 +402,7 @@ export interface TiendaCuentaSesion {
 }
 
 export interface TiendaDireccionCliente {
+  direccionGeografica?:DireccionGeograficaEntrada|null;
   telefonoEntrada?:TelefonoEntrada;
   id: number;
   alias: string;

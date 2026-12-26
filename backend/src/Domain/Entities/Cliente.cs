@@ -2,8 +2,14 @@ using Solqaryn.Domain.Common;
 
 namespace Solqaryn.Domain.Entities;
 
-public class Cliente : AuditableEntity
+public class Cliente : AuditableEntity, IDireccionGeograficaPropietario
 {
+    public int? PaisDireccionId {get;set;}
+    public int? DivisionDireccionId {get;set;}
+    public int? LocalidadDireccionId {get;set;}
+    public string? ZonaDireccion {get;set;}
+    public string? CodigoPostalDireccion {get;set;}
+
     // Metadatos de documento protegido; no serializar la entidad como contrato de documento.
     public int? DocumentoTipoId { get; private set; }
     public int? DocumentoReglaId { get; private set; }

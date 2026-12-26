@@ -14,19 +14,21 @@ public sealed class SucursalService : ISucursalService
     private readonly IEmpresaRepository _empresaRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
+    private readonly IUnitOfWork? _unidad;
+    private readonly IDireccionGeograficaService? _direcciones;
     private readonly IContactoTelefonicoService? _telefonia;
 
     public SucursalService(
         ISucursalRepository repository,
         IEmpresaRepository empresaRepository,
         ICurrentUserService currentUser,
-        IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null)
+        IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null, IDireccionGeograficaService? direcciones=null,IUnitOfWork? unidad=null)
     {
         _repository = repository;
         _empresaRepository = empresaRepository;
         _currentUser = currentUser;
         _auditoria = auditoria;
-        _telefonia = telefonia;
+        _telefonia = telefonia; _direcciones=direcciones;_unidad=unidad;
     }
 
     public async Task<SucursalPaginaDto> BuscarAsync(SucursalFiltroDto filtro, int empresaIdAutorizada)
@@ -68,6 +70,14 @@ public sealed class SucursalService : ISucursalService
 
     public async Task<SucursalDto> CreateAsync(CreateSucursalDto dto, int empresaIdAutorizada)
     {
+        if(dto.DireccionEntrada is null)return await CreateInternoAsync(dto,empresaIdAutorizada);
+        if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+        SucursalDto? resultado=null;
+        await _unidad.ExecuteSerializableAsync(async()=>resultado=await CreateInternoAsync(dto,empresaIdAutorizada));
+        return resultado!;
+    }
+    private async Task<SucursalDto> CreateInternoAsync(CreateSucursalDto dto, int empresaIdAutorizada)
+    {
         var empresaId = ResolverEmpresaIdPropietaria(dto.EmpresaId, empresaIdAutorizada);
         await ValidarEmpresaPropietariaActivaAsync(empresaId);
         var codigo = NormalizarCodigo(dto.Codigo);
@@ -92,6 +102,7 @@ public sealed class SucursalService : ISucursalService
             CreadoPorUsuarioId = _currentUser.UsuarioId,
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,sucursal,dto.DireccionEntrada);
         await _repository.AddAsync(sucursal);
         if (!await _repository.SaveChangesAsync())
             throw new BusinessRuleException("No se pudo crear la sucursal.");
@@ -107,6 +118,17 @@ public sealed class SucursalService : ISucursalService
     }
 
     public async Task<SucursalDto?> UpdateAsync(
+        int id,
+        UpdateSucursalDto dto,
+        int empresaIdAutorizada)
+    {
+        if(dto.DireccionEntrada is null)return await UpdateInternoAsync(id,dto,empresaIdAutorizada);
+        if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+        SucursalDto? resultado=null;
+        await _unidad.ExecuteSerializableAsync(async()=>resultado=await UpdateInternoAsync(id,dto,empresaIdAutorizada));
+        return resultado;
+    }
+    private async Task<SucursalDto?> UpdateInternoAsync(
         int id,
         UpdateSucursalDto dto,
         int empresaIdAutorizada)
@@ -130,6 +152,7 @@ public sealed class SucursalService : ISucursalService
         sucursal.Codigo = codigo;
         sucursal.Nombre = nombre;
         sucursal.Direccion = Limpiar(dto.Direccion);
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,sucursal,dto.DireccionEntrada);
         var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,sucursal.Telefono,sucursal.TelefonoE164,sucursal.TelefonoReglaId);
         sucursal.Telefono=contacto.Valor; sucursal.TelefonoE164=contacto.E164; sucursal.TelefonoReglaId=contacto.ReglaId;
         sucursal.Correo = Limpiar(dto.Correo);
@@ -305,7 +328,7 @@ public sealed class SucursalService : ISucursalService
         EmpresaId = s.EmpresaId,
         Codigo = s.Codigo,
         Nombre = s.Nombre,
-        Direccion = s.Direccion,
+        Direccion = s.Direccion, DireccionGeografica=DireccionGeograficaEdicion.Leer(s),
         Telefono = s.Telefono,
         TelefonoE164=s.TelefonoE164, TelefonoReglaId=s.TelefonoReglaId,
         Correo = s.Correo,

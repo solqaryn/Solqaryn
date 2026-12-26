@@ -4,6 +4,10 @@ namespace Solqaryn.Domain.Entities;
 
 public class CostoEnvio : AuditableEntity
 {
+    public int? PaisCoberturaId {get;set;}
+    public int? DivisionCoberturaId {get;set;}
+    public int? LocalidadCoberturaId {get;set;}
+
     public string Nombre { get; set; } = string.Empty;
     public string? Descripcion { get; set; }
     public string? Departamento { get; set; }

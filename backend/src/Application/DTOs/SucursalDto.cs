@@ -1,3 +1,5 @@
+using Solqaryn.Domain.ValueObjects;
+using System.Text.Json.Serialization;
 namespace Solqaryn.Application.DTOs;
 
 public class SucursalDto
@@ -7,6 +9,8 @@ public class SucursalDto
     public string Codigo { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionGeografica { get; set; }
     public string? Telefono { get; set; }
     public string? TelefonoE164 { get; set; }
     public int? TelefonoReglaId { get; set; }
@@ -26,6 +30,8 @@ public class CreateSucursalDto
     public string Codigo { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionEntrada { get; set; }
     public string? Telefono { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? Correo { get; set; }
@@ -38,6 +44,8 @@ public class UpdateSucursalDto
     public string Codigo { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionEntrada { get; set; }
     public string? Telefono { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? Correo { get; set; }

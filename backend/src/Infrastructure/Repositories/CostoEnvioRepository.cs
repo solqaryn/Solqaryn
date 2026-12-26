@@ -21,7 +21,7 @@ public class CostoEnvioRepository : ICostoEnvioRepository
     public async Task<T> EnTransaccionAsync<T>(Func<Task<T>> accion)
     {
         var empresa = _context.AuthorizedEmpresaId ?? throw new ForbiddenAccessException("Se requiere empresa autorizada.");
-        await using var tx = await _context.Database.BeginTransactionAsync();
+        await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         // Serialize administrative tariff mutations by the verified tenant row.
         var locked = await _context.Database.SqlQueryRaw<int>(
             "SELECT Id AS Value FROM Empresas WHERE Id={0} FOR UPDATE", empresa).ToListAsync();

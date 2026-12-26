@@ -1,4 +1,6 @@
+import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 export interface CostoEnvio {
+  coberturaGeografica?:DireccionGeograficaEntrada|null;
   id: number;
   nombre: string;
   descripcion?: string;
@@ -18,6 +20,7 @@ export interface CostoEnvio {
 }
 
 export interface GuardarCostoEnvio {
+  coberturaEntrada?:DireccionGeograficaEntrada|null;
   nombre: string;
   descripcion?: string;
   departamento?: string;
@@ -33,6 +36,7 @@ export interface GuardarCostoEnvio {
 }
 
 export interface ResolverCostoEnvio {
+  destinoGeografico?:DireccionGeograficaEntrada|null;
   departamento?: string;
   ciudad?: string;
   zona?: string;

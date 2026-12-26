@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { monedaPublica } from './moneda-publica';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
@@ -29,7 +31,7 @@ type IdentidadAgrupacion = { modeloNombre: string | null; marcaNombre: string | 
 @Component({
   selector: 'app-storefront-checkout',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, ReactiveFormsModule, StorefrontHeaderComponent, IconoTiendaComponent],
+  imports: [DireccionSelectorComponent, TelefonoReglaSelectorComponent, ReactiveFormsModule, StorefrontHeaderComponent, IconoTiendaComponent],
   templateUrl: './storefront-checkout.component.html',
   styleUrl: './storefront-checkout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -58,6 +60,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   private registroSolicitud = '';
   readonly envioPendiente = signal(false);
   readonly formularioEnvio = new FormGroup({
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     departamento: new FormControl('', { nonNullable:true, validators:[Validators.maxLength(120)] }),
     ciudad: new FormControl('', { nonNullable:true, validators:[Validators.maxLength(120)] }),
     zona: new FormControl('', { nonNullable:true, validators:[Validators.maxLength(150)] }),
@@ -461,7 +464,7 @@ export class StorefrontCheckoutComponent implements OnInit {
 
   private datosEnvio(): CheckoutEnvioRequest | undefined {
     const raw = this.formularioEnvio.getRawValue();
-    const datos = { departamento:raw.departamento.trim() || undefined, ciudad:raw.ciudad.trim() || undefined,
+    const datos = { ...(raw.direccionEntrada?{destinoGeografico:raw.direccionEntrada}:{}), departamento:raw.departamento.trim() || undefined, ciudad:raw.ciudad.trim() || undefined,
       zona:raw.zona.trim() || undefined, modalidad:raw.modalidad.trim() || undefined };
     return Object.values(datos).some(Boolean) ? datos : undefined;
   }

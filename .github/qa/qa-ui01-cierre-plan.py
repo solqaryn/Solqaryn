@@ -2786,7 +2786,106 @@ if geo06:
     if one or recovery or post_v10:
         raise SystemExit("GEO06 cannot select historical application or deployment")
     geo06_validar_scope()
+geo07_files = {
+    "docs/adr/QA_GEO_07_DIRECCIONES_LOGISTICA.md",
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo07-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'CHANGELOG_AI.md',
+    'backend/ops/tenant-backup-manifest.qa.json',
+    'backend/src/API/Controllers/CatalogoDireccionesController.cs',
+    'backend/src/API/Controllers/TiendaCuentaController.Checkout.cs',
+    'backend/src/API/Controllers/TiendaCuentaController.cs',
+    'backend/src/API/Middleware/PublicStoreAddressBinding.cs',
+    'backend/src/API/Program.cs',
+    'backend/src/Application/DTOs/ClienteDto.cs',
+    'backend/src/Application/DTOs/CostoEnvioDto.cs',
+    'backend/src/Application/DTOs/EmpresaConfiguracionDto.cs',
+    'backend/src/Application/DTOs/EmpresaDto.cs',
+    'backend/src/Application/DTOs/ProveedorDto.cs',
+    'backend/src/Application/DTOs/SucursalDto.cs',
+    'backend/src/Application/DTOs/TiendaCheckoutDto.cs',
+    'backend/src/Application/DTOs/TiendaCuentaDto.cs',
+    'backend/src/Application/Interfaces/IDireccionCatalogoLectura.cs',
+    'backend/src/Application/Interfaces/IDireccionGeograficaService.cs',
+    'backend/src/Application/Services/CheckoutTiendaService.cs',
+    'backend/src/Application/Services/ClienteService.cs',
+    'backend/src/Application/Services/CostoEnvioService.cs',
+    'backend/src/Application/Services/DireccionGeograficaEdicion.cs',
+    'backend/src/Application/Services/EmpresaConfiguracionService.cs',
+    'backend/src/Application/Services/EmpresaService.cs',
+    'backend/src/Application/Services/ProveedorService.cs',
+    'backend/src/Application/Services/SucursalService.cs',
+    'backend/src/Domain/Entities/Cliente.cs',
+    'backend/src/Domain/Entities/CostoEnvio.cs',
+    'backend/src/Domain/Entities/Empresa.cs',
+    'backend/src/Domain/Entities/EmpresaConfiguracion.cs',
+    'backend/src/Domain/Entities/IDireccionGeograficaPropietario.cs',
+    'backend/src/Domain/Entities/Proveedor.cs',
+    'backend/src/Domain/Entities/Sucursal.cs',
+    'backend/src/Domain/Entities/TiendaCuentaCliente.cs',
+    'backend/src/Domain/ValueObjects/CoberturaEnvioNormalizada.cs',
+    'backend/src/Domain/ValueObjects/DireccionGeografica.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/20261226073000_QaDireccionesLogistica.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDireccionesLogistica.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.DireccionGeografica.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/DireccionNormalizadaModel.cs',
+    'backend/src/Infrastructure/Persistence/QaDireccionesPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/QaJerarquiaTerritorialPhysicalContract.cs',
+    'backend/src/Infrastructure/Repositories/CostoEnvioRepository.cs',
+    'backend/src/Infrastructure/Services/DireccionCatalogoLectura.cs',
+    'backend/src/Infrastructure/Services/DireccionGeograficaResolver.cs',
+    'backend/tests/Solqaryn.Tests/Application/CoberturaEnvioNormalizadaTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo07DireccionesMySqlTests.cs',
+    'frontend/e2e/qa-geo07-direcciones.spec.ts',
+    'frontend/public-qa/test/public-journey-api.test.js',
+    'frontend/server/public-journey-api.js',
+    'frontend/src/app/core/models/cliente.model.ts',
+    'frontend/src/app/core/models/costo-envio.model.ts',
+    'frontend/src/app/core/models/empresa-configuracion.model.ts',
+    'frontend/src/app/core/models/proveedor.model.ts',
+    'frontend/src/app/core/models/sucursal.model.ts',
+    'frontend/src/app/features/clientes/cliente-form.component.html',
+    'frontend/src/app/features/clientes/cliente-form.component.ts',
+    'frontend/src/app/features/configuracion/configuracion.component.html',
+    'frontend/src/app/features/configuracion/configuracion.component.ts',
+    'frontend/src/app/features/configuracion/empresa-administracion-card.component.ts',
+    'frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts',
+    'frontend/src/app/features/costos-envio/costos-envio.component.html',
+    'frontend/src/app/features/costos-envio/costos-envio.component.ts',
+    'frontend/src/app/features/proveedores/proveedor-form.component.html',
+    'frontend/src/app/features/proveedores/proveedor-form.component.ts',
+    'frontend/src/app/features/storefront/storefront-checkout.component.html',
+    'frontend/src/app/features/storefront/storefront-checkout.component.ts',
+    'frontend/src/app/features/storefront/storefront-cuenta.component.html',
+    'frontend/src/app/features/storefront/storefront-cuenta.component.ts',
+    'frontend/src/app/features/storefront/storefront-transport.public-qa.ts',
+    'frontend/src/app/features/storefront/storefront.models.ts',
+    'frontend/src/app/features/sucursales/sucursal-form.component.html',
+    'frontend/src/app/features/sucursales/sucursal-form.component.ts',
+    'frontend/src/app/services/empresa-configuracion.service.ts',
+    'frontend/src/app/shared/direcciones/direccion-selector.component.ts',
+}
+
+geo07 = before == "2becc1d686e244e3de63ca2af684c04feab0361d" and set(changed)==geo07_files
+if ".github/workflows/qa-geo07-dirigido.yml" in changed and not geo07:
+    raise SystemExit("GEO07 scope differs")
+if geo07:
+    if one or recovery or post_v10:
+        raise SystemExit("GEO07 cannot select historical application or deployment")
+    prev_geo07=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51914402646"],text=True))
+    if (prev_geo07["head_sha"],prev_geo07["head_branch"],prev_geo07["status"],prev_geo07["conclusion"])!=("27b932f01cce656e1ff50b96731c19a5d04b1018","qa","completed","success"):
+        raise SystemExit("GEO07 predecessor not certified")
+    subprocess.check_call(["git","diff","--exit-code","27b932f01cce656e1ff50b96731c19a5d04b1018","2becc1d686e244e3de63ca2af684c04feab0361d","--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO07_SCOPE=PASS isolated_schema_only predecessor=51914402646")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("geo07=" + ("true" if geo07 else "false") + "\n")
     out.write("geo06=" + ("true" if geo06 else "false") + "\n")
     out.write("geo05=" + ("true" if geo05 else "false") + "\n")
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
@@ -2842,7 +2941,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (geo07 or geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

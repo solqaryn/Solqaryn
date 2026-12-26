@@ -18,6 +18,7 @@
         <app-documento-selector #selectorDocumento [existente]="documentoExistente" [resumen]="documentoResumen" [deshabilitado]="saving() || form.disabled"></app-documento-selector>
         <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput formControlName="correo" type="email"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><input matInput formControlName="direccion"></mat-form-field>
+<app-direccion-selector [modo]="'empresa'" [actual]="form.controls['direccionEntrada'].value || direccionActual" [deshabilitado]="form.disabled" (cambio)="$event && form.controls['direccionEntrada'].setValue($event)"></app-direccion-selector>
         <mat-form-field appearance="outline">
           <mat-label>Clasificación de Cliente</mat-label>
           <mat-select formControlName="tipoClienteId">

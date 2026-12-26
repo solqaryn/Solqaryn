@@ -13,6 +13,7 @@ public class ClienteService : IClienteService
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
     private readonly ITipoClientePredeterminadoResolver _predeterminadoResolver;
+    private readonly IDireccionGeograficaService? _direcciones;
     private readonly IContactoTelefonicoService? _telefonia;
     private readonly IDocumentoIdentidadService? _documentos;
     private readonly IUnitOfWork? _unidad;
@@ -22,7 +23,7 @@ public class ClienteService : IClienteService
         ITipoClienteRepository tipoClienteRepository,
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
-        ITipoClientePredeterminadoResolver predeterminadoResolver, IContactoTelefonicoService? telefonia = null, IDocumentoIdentidadService? documentos = null, IUnitOfWork? unidad = null)
+        ITipoClientePredeterminadoResolver predeterminadoResolver, IContactoTelefonicoService? telefonia = null, IDocumentoIdentidadService? documentos = null, IUnitOfWork? unidad = null, IDireccionGeograficaService? direcciones=null)
     {
         _repository = repository;
         _tipoClienteRepository = tipoClienteRepository;
@@ -30,7 +31,7 @@ public class ClienteService : IClienteService
         _auditoria = auditoria;
         _telefonia = telefonia;
         _documentos = documentos;
-        _unidad = unidad;
+        _unidad = unidad; _direcciones=direcciones;
         _predeterminadoResolver = predeterminadoResolver;
     }
 
@@ -60,6 +61,14 @@ public class ClienteService : IClienteService
 
     public async Task<ClienteDto> CreateAsync(CreateClienteDto dto)
     {
+        if(dto.DireccionEntrada is not null)
+        {
+            if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+            if(dto.DocumentoEntrada is not null)ExigirServicioDocumento();
+            ClienteDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await CrearInternoAsync(dto));
+            return conDireccion!;
+        }
         if (dto.DocumentoEntrada is not null)
         {
             ExigirServicioDocumento();
@@ -113,6 +122,7 @@ public class ClienteService : IClienteService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,cliente,dto.DireccionEntrada);
         await _repository.AddAsync(cliente);
         await _repository.SaveChangesAsync();
         if (dto.DocumentoEntrada is not null)
@@ -128,6 +138,14 @@ public class ClienteService : IClienteService
 
     public async Task<ClienteDto?> UpdateAsync(int id, UpdateClienteDto dto)
     {
+        if(dto.DireccionEntrada is not null)
+        {
+            if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+            if(dto.DocumentoEntrada is not null)ExigirServicioDocumento();
+            ClienteDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await ActualizarInternoAsync(id,dto));
+            return conDireccion;
+        }
         if (dto.DocumentoEntrada is not null)
         {
             ExigirServicioDocumento();
@@ -173,6 +191,7 @@ public class ClienteService : IClienteService
         if (dto.DocumentoEntrada is null && !cliente.DocumentoTipoId.HasValue && identidad is not null) cliente.IdentidadORTN = identidad;
         cliente.Correo = Limpiar(dto.Correo);
         cliente.Direccion = Limpiar(dto.Direccion);
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,cliente,dto.DireccionEntrada);
         cliente.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
         cliente.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
         cliente.FechaActualizacion = DateTime.UtcNow;
@@ -253,7 +272,7 @@ public class ClienteService : IClienteService
         IdentidadORTN = c.DocumentoTipoId.HasValue ? null : c.IdentidadORTN,
         DocumentoRegistrado = c.DocumentoTipoId.HasValue,
         Correo = c.Correo,
-        Direccion = c.Direccion,
+        Direccion = c.Direccion, DireccionGeografica=DireccionGeograficaEdicion.Leer(c),
         Activo = c.Activo,
         TotalVentas = incluirVentas ? c.Ventas?.Count(v => v.Estado != EstadoDocumento.Anulada) ?? 0 : 0,
         TotalVendido = incluirVentas ? c.Ventas?.Where(v => v.Estado == EstadoDocumento.Confirmada).Sum(v => v.Total) ?? 0 : 0,

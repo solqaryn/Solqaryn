@@ -9,8 +9,14 @@ namespace Solqaryn.Domain.Entities;
 /// El aislamiento tenant-aware, la relación física con sucursales, membresías,
 /// configuración independiente y storage aislado pertenecen a parents posteriores.
 /// </summary>
-public sealed class Empresa : AuditableEntity
+public sealed class Empresa : AuditableEntity, IDireccionGeograficaPropietario
 {
+    public int? PaisDireccionId {get;set;}
+    public int? DivisionDireccionId {get;set;}
+    public int? LocalidadDireccionId {get;set;}
+    public string? ZonaDireccion {get;set;}
+    public string? CodigoPostalDireccion {get;set;}
+
     // Metadatos de documento protegido; no serializar la entidad como contrato de documento.
     public int? DocumentoTipoId { get; private set; }
     public int? DocumentoReglaId { get; private set; }

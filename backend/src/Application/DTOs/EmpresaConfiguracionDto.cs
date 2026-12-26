@@ -1,3 +1,5 @@
+using Solqaryn.Domain.ValueObjects;
+using System.Text.Json.Serialization;
 namespace Solqaryn.Application.DTOs;
 
 public class EmpresaConfiguracionDto
@@ -15,6 +17,8 @@ public class EmpresaConfiguracionDto
     public int? TelefonoReglaId { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionGeografica { get; set; }
     public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
@@ -56,6 +60,8 @@ public class UpdateEmpresaConfiguracionDto
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionEntrada { get; set; }
     public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
@@ -102,6 +108,8 @@ public sealed class ConfigEmpresaTenantDto
     public string? CorreoContacto { get; set; }
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionGeografica { get; set; }
     public string? LogoUrl { get; set; }
     public string Moneda { get; set; } = "HNL";
     public MonedaBaseResumenDto? MonedaBase { get; set; }
@@ -128,6 +136,8 @@ public sealed class UpdateConfigEmpresaTenantDto
     public string? CorreoContacto { get; set; }
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionEntrada { get; set; }
     public string Moneda { get; set; } = "HNL";
     public MonedaBaseEntradaDto? MonedaBaseEntrada { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";

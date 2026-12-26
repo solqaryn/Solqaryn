@@ -29,8 +29,14 @@ public sealed class TiendaSesionCliente : BaseEntity
     public DateTime? UltimoUsoUtc { get; set; }
 }
 
-public sealed class TiendaDireccionCliente : BaseEntity
+public sealed class TiendaDireccionCliente : BaseEntity, IDireccionGeograficaPropietario
 {
+    public int? PaisDireccionId {get;set;}
+    public int? DivisionDireccionId {get;set;}
+    public int? LocalidadDireccionId {get;set;}
+    public string? ZonaDireccion {get;set;}
+    public string? CodigoPostalDireccion {get;set;}
+
     public int CuentaClienteId { get; set; }
     public TiendaCuentaCliente CuentaCliente { get; set; } = null!;
     public string Alias { get; set; } = string.Empty;

@@ -1,3 +1,5 @@
+using Solqaryn.Domain.ValueObjects;
+using System.Text.Json.Serialization;
 namespace Solqaryn.Application.DTOs;
 
 public class ProveedorDto
@@ -12,6 +14,8 @@ public class ProveedorDto
     public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionGeografica { get; set; }
     public bool Activo { get; set; }
     public int TotalCompras { get; set; }
     public decimal TotalComprado { get; set; }
@@ -28,6 +32,8 @@ public class CreateProveedorDto
     public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionEntrada { get; set; }
 }
 
 public class UpdateProveedorDto
@@ -39,5 +45,7 @@ public class UpdateProveedorDto
     public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DireccionGeograficaEntrada? DireccionEntrada { get; set; }
     public bool Activo { get; set; } = true;
 }

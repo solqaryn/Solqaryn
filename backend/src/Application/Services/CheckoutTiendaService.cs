@@ -226,7 +226,7 @@ public sealed class CheckoutTiendaService(
         var tarifa = await _costoEnvioService.ResolverAsync(new ResolverCostoEnvioDto
         {
             Departamento = envio?.Departamento, Ciudad = envio?.Ciudad,
-            Zona = envio?.Zona, Modalidad = envio?.Modalidad, FechaUtc = ahoraUtc
+            Zona = envio?.Zona, Modalidad = envio?.Modalidad, FechaUtc = ahoraUtc,DestinoGeografico=envio?.DestinoGeografico
         });
         var costoEnvio = tarifa is { Monto: >= 0m } ? FiscalCheckoutSnapshot.Moneda(tarifa.Monto,precision) : (decimal?)null;
         var expira = ahoraUtc.Add(VigenciaValidacionCheckout);
@@ -242,7 +242,7 @@ public sealed class CheckoutTiendaService(
             Subtotal = subtotal,
             Fiscal = fiscal,
             HuellaFiscal = huellaFiscal,
-            CostoEnvio = costoEnvio,
+            CostoEnvio = costoEnvio,DestinoResuelto=tarifa?.DestinoResuelto,
             CostoEnvioId = costoEnvio.HasValue ? tarifa!.Id : null,
             TarifaEnvio = costoEnvio.HasValue ? tarifa!.Nombre : null,
             Total = subtotal + (costoEnvio ?? 0m) + fiscal.ImpuestoAdicional,

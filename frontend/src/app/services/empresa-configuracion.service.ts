@@ -1,3 +1,4 @@
+import type { DireccionGeograficaEntrada } from "../shared/direcciones/direccion-selector.component";
 import { MonedaBaseEntrada, MonedaBaseResumen } from '../shared/monedas/moneda-selector.component';
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../shared/telefonia/telefono-reglas';
@@ -62,6 +63,8 @@ export interface ConfigEmpresaTenant {
   correoContacto?: string | null;
   rtn?: string | null;
   direccion?: string | null;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   logoUrl?: string | null;
   moneda: string;
   zonaHoraria: string;
@@ -85,6 +88,8 @@ export interface ActualizarConfigEmpresaTenant {
   correoContacto?: string | null;
   rtn?: string | null;
   direccion?: string | null;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   moneda: string;
   zonaHoraria: string;
   impuestosJson: string;

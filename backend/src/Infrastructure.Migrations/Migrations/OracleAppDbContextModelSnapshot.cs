@@ -14813,6 +14813,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaDocumentosPais(modelBuilder);
             QaMonedaBase(modelBuilder);
             QaTiposCambio(modelBuilder);
+            QaDireccionesLogistica(modelBuilder);
 
 #pragma warning restore 612, 618
         }

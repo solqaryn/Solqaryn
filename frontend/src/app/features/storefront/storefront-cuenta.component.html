@@ -118,6 +118,7 @@
             <label>Teléfono <input type="tel" formControlName="telefono" autocomplete="tel" inputmode="tel"></label>
           <app-telefono-regla-selector #selectorTelefono [valor]="direccionForm.controls.telefono.value" [publico]="true" [requerido]="true"></app-telefono-regla-selector>
             <label class="wide">Dirección <textarea rows="3" formControlName="direccion" autocomplete="street-address"></textarea></label>
+<app-direccion-selector [modo]="'publico'" [actual]="direccionForm.controls.direccionEntrada.value || null" [deshabilitado]="direccionForm.disabled" (cambio)="$event && direccionForm.controls.direccionEntrada.setValue($event)"></app-direccion-selector>
             <label class="check wide"><input type="checkbox" formControlName="predeterminada"> Usar como dirección principal</label>
             <button class="primary-button wide" type="submit" [disabled]="procesando() || direccionForm.invalid">Guardar dirección</button>
           </form>

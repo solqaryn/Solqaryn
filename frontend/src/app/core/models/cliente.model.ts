@@ -1,3 +1,4 @@
+import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 export interface Cliente {
   documentoRegistrado?: boolean;
@@ -8,6 +9,8 @@ export interface Cliente {
   identidadORTN?: string;
   correo?: string;
   direccion?: string;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   activo: boolean;
   totalVentas: number;
   totalVendido: number;
@@ -25,6 +28,8 @@ export interface ClienteFormValue {
   identidadORTN?: string;
   correo?: string;
   direccion?: string;
+  direccionGeografica?:DireccionGeograficaEntrada|null;
+  direccionEntrada?:DireccionGeograficaEntrada|null;
   tipoClienteId?: number;
   activo?: boolean;
 }

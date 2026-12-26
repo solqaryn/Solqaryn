@@ -11,18 +11,19 @@ public class ProveedorService : IProveedorService
     private readonly IProveedorRepository _repository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
+    private readonly IDireccionGeograficaService? _direcciones;
     private readonly IContactoTelefonicoService? _telefonia;
     private readonly IDocumentoIdentidadService? _documentos;
     private readonly IUnitOfWork? _unidad;
 
-    public ProveedorService(IProveedorRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null, IDocumentoIdentidadService? documentos = null, IUnitOfWork? unidad = null)
+    public ProveedorService(IProveedorRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null, IDocumentoIdentidadService? documentos = null, IUnitOfWork? unidad = null, IDireccionGeograficaService? direcciones=null)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
         _telefonia = telefonia;
         _documentos = documentos;
-        _unidad = unidad;
+        _unidad = unidad; _direcciones=direcciones;
     }
 
     public async Task<List<ProveedorDto>> GetAllAsync()
@@ -51,6 +52,14 @@ public class ProveedorService : IProveedorService
 
     public async Task<ProveedorDto> CreateAsync(CreateProveedorDto dto)
     {
+        if(dto.DireccionEntrada is not null)
+        {
+            if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+            if(dto.DocumentoEntrada is not null)ExigirServicioDocumento();
+            ProveedorDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await CrearInternoAsync(dto));
+            return conDireccion!;
+        }
         if (dto.DocumentoEntrada is not null)
         {
             ExigirServicioDocumento();
@@ -90,6 +99,7 @@ public class ProveedorService : IProveedorService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,proveedor,dto.DireccionEntrada);
         await _repository.AddAsync(proveedor);
         await _repository.SaveChangesAsync();
         if (dto.DocumentoEntrada is not null)
@@ -104,6 +114,14 @@ public class ProveedorService : IProveedorService
 
     public async Task<ProveedorDto?> UpdateAsync(int id, UpdateProveedorDto dto)
     {
+        if(dto.DireccionEntrada is not null)
+        {
+            if(_unidad is null)throw new BusinessRuleException("La dirección requiere transacción segura.");
+            if(dto.DocumentoEntrada is not null)ExigirServicioDocumento();
+            ProveedorDto? conDireccion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conDireccion=await ActualizarInternoAsync(id,dto));
+            return conDireccion;
+        }
         if (dto.DocumentoEntrada is not null)
         {
             ExigirServicioDocumento();
@@ -141,6 +159,7 @@ public class ProveedorService : IProveedorService
         if (dto.DocumentoEntrada is null && !proveedor.DocumentoTipoId.HasValue && documento is not null) proveedor.Documento = documento;
         proveedor.Correo = Limpiar(dto.Correo);
         proveedor.Direccion = Limpiar(dto.Direccion);
+        await DireccionGeograficaEdicion.AplicarAsync(_direcciones,proveedor,dto.DireccionEntrada);
         proveedor.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
         proveedor.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
         proveedor.FechaActualizacion = DateTime.UtcNow;
@@ -220,7 +239,7 @@ public class ProveedorService : IProveedorService
         Documento = p.DocumentoTipoId.HasValue ? null : p.Documento,
         DocumentoRegistrado = p.DocumentoTipoId.HasValue,
         Correo = p.Correo,
-        Direccion = p.Direccion,
+        Direccion = p.Direccion, DireccionGeografica=DireccionGeograficaEdicion.Leer(p),
         Activo = p.Activo,
         TotalCompras = incluirCompras ? p.Compras?.Count(c => c.Estado != EstadoDocumento.Anulada) ?? 0 : 0,
         TotalComprado = incluirCompras ? p.Compras?.Where(c => c.Estado == EstadoDocumento.Confirmada).Sum(c => c.Total) ?? 0 : 0,

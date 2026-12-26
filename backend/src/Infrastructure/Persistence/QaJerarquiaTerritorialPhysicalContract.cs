@@ -46,7 +46,7 @@ public static class QaJerarquiaTerritorialPhysicalContract
         "DivisionesAdministrativas:Id,PaisId,NivelId,PadreId,PadreClave,CodigoOficial,CodigoNormalizado,Nombre,NombreNormalizado,FuenteId,Activa,Revision",
         "LocalidadesGeograficas:Id,PaisId,DivisionId,CodigoOficial,CodigoNormalizado,Nombre,NombreNormalizado,FuenteId,Activa,Revision"
     ];
-    public static async Task VerificarAsync(AppDbContext db,CancellationToken ct=default)
+    public static async Task VerificarAsync(AppDbContext db,CancellationToken ct=default,bool freshConDirecciones=false)
     {
         var cols=(await db.Database.SqlQueryRaw<string>("""
           SELECT CONCAT(TABLE_NAME,':',GROUP_CONCAT(COLUMN_NAME ORDER BY COLUMN_NAME SEPARATOR ',')) AS Value
@@ -65,6 +65,8 @@ public static class QaJerarquiaTerritorialPhysicalContract
         string[] uniques=["NivelesDivisionAdministrativa:Id","NivelesDivisionAdministrativa:PaisId,Id","NivelesDivisionAdministrativa:PaisId,Orden","NivelesDivisionAdministrativa:PaisId,Codigo",
             "DivisionesAdministrativas:Id","DivisionesAdministrativas:PaisId,Id","DivisionesAdministrativas:PaisId,NivelId,PadreClave,NombreNormalizado","DivisionesAdministrativas:PaisId,NivelId,PadreClave,CodigoNormalizado",
             "LocalidadesGeograficas:Id","LocalidadesGeograficas:PaisId,DivisionId,NombreNormalizado","LocalidadesGeograficas:PaisId,DivisionId,CodigoNormalizado"];
+        if(freshConDirecciones||(await db.Database.GetAppliedMigrationsAsync(ct)).Contains(QaDireccionesPhysicalContract.MigrationId))
+            uniques=[..uniques,"LocalidadesGeograficas:PaisId,DivisionId,Id"];
         if(!keys.SetEquals(uniques))throw new InvalidOperationException("GEO-02: claves únicas incorrectas.");
         var constraints=(await db.Database.SqlQueryRaw<string>("""
           SELECT CONCAT(k.TABLE_NAME,':',GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),'->',k.REFERENCED_TABLE_NAME,':',GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ',')) AS Value
@@ -118,7 +120,7 @@ public static class QaJerarquiaTerritorialPhysicalContract
             MODIFY NombreNormalizado varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NOT NULL
           """,ct);
         foreach(var t in Triggers) await db.Database.ExecuteSqlRawAsync(t.Sql,ct);
-        await VerificarAsync(db,ct);
+        await VerificarAsync(db,ct,freshConDirecciones:true);
         await db.Database.ExecuteSqlRawAsync("""
           INSERT INTO __EFMigrationsHistory (MigrationId,ProductVersion)
           SELECT {0},{1} WHERE NOT EXISTS (SELECT 1 FROM __EFMigrationsHistory WHERE MigrationId={0})

@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { restaurarFocoInstitucional } from '../../shared/modal-institucional/foco-institucional';
@@ -27,7 +29,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 @Component({
   selector: 'app-costos-envio',
   standalone: true,
-  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
+  imports: [DireccionSelectorComponent, MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatTableModule, MatDialogModule],
   templateUrl: './costos-envio.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,6 +86,7 @@ export class CostosEnvioComponent {
   readonly form = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(120)]],
     descripcion: ['', Validators.maxLength(500)],
+    coberturaEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     departamento: ['', Validators.maxLength(120)],
     ciudad: ['', Validators.maxLength(120)],
     zona: ['', Validators.maxLength(150)],
@@ -94,6 +97,7 @@ export class CostosEnvioComponent {
     esPredeterminado: [false], activo: [true]
   });
   readonly simulador = this.fb.group({
+    destinoGeografico: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     departamento: ['', Validators.maxLength(120)], ciudad: ['', Validators.maxLength(120)],
     zona: ['', Validators.maxLength(150)], modalidad: ['', Validators.maxLength(80)], fecha: ['']
   });
@@ -219,6 +223,7 @@ export class CostosEnvioComponent {
     });
   }
   private borradorInicial: string | null = null;
+  direccionActual:DireccionGeograficaEntrada|null=null;
   hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue());}
   async nuevo(): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
@@ -235,7 +240,7 @@ export class CostosEnvioComponent {
     if (!this.vigente(empresa) || !this.ready() || this.modalRef || !this.items().includes(item)) return;
     this.reiniciarEditor();
     this.editandoId.set(item.id);
-    this.form.reset({ nombre: item.nombre, descripcion: item.descripcion ?? '', departamento: item.departamento ?? '',
+    this.direccionActual=item.coberturaGeografica??null;this.form.reset({ nombre: item.nombre, descripcion: item.descripcion ?? '', departamento: item.departamento ?? '',
       ciudad: item.ciudad ?? '', zona: item.zona ?? '', modalidad: item.modalidad ?? '', monto: item.monto,
       vigenteDesde: this.fechaInput(item.vigenteDesde), vigenteHasta: this.fechaInput(item.vigenteHasta),
       prioridad: item.prioridad, esPredeterminado: item.esPredeterminado, activo: item.activo });
@@ -258,7 +263,7 @@ export class CostosEnvioComponent {
   }
   private reiniciarEditor(): void {
     this.editor.set(false); this.editandoId.set(null); this.editorError.set(null); this.editorIncierto.set(false);
-    this.form.reset({ nombre:'', descripcion:'', departamento:'', ciudad:'', zona:'', modalidad:'', monto:null,
+    this.direccionActual=null;this.form.reset({ nombre:'', descripcion:'', departamento:'', ciudad:'', zona:'', modalidad:'', monto:null,
       vigenteDesde:'', vigenteHasta:'', prioridad:1, esPredeterminado:false, activo:true });
   }
   private datosNativos(formulario: HTMLFormElement, campos: readonly string[]): FormData | null {
@@ -281,7 +286,7 @@ export class CostosEnvioComponent {
     }
     const texto = (campo: string) => String(datos.get(campo));
     const numero = (campo: string) => texto(campo).trim() === '' ? null : Number(texto(campo));
-    this.form.setValue({
+    this.form.patchValue({
       nombre: texto('nombre'), descripcion: texto('descripcion'), departamento: texto('departamento'),
       ciudad: texto('ciudad'), zona: texto('zona'), modalidad: texto('modalidad'),
       monto: numero('monto'), prioridad: numero('prioridad'), vigenteDesde: texto('vigenteDesde'),
@@ -303,6 +308,7 @@ export class CostosEnvioComponent {
       this.editorError.set('La fecha final no puede ser anterior a la inicial.'); return;
     }
     const value: GuardarCostoEnvio = {
+      ...(raw.coberturaEntrada?{coberturaEntrada:raw.coberturaEntrada}:{}),
       nombre:raw.nombre.trim(), descripcion:raw.descripcion?.trim() || undefined, departamento:raw.departamento?.trim() || undefined,
       ciudad:raw.ciudad?.trim() || undefined, zona:raw.zona?.trim() || undefined, modalidad:raw.modalidad?.trim() || undefined,
       monto, prioridad:Number(raw.prioridad), esPredeterminado:raw.esPredeterminado === true, activo:raw.activo === true,
@@ -425,13 +431,13 @@ export class CostosEnvioComponent {
     this.simulacion.set(null);
     // Los valores proceden de las referencias explícitas del template del modal activo.
     // No se reconstruyen a partir de FormData, nombres HTML ni asociaciones implícitas.
-    this.simulador.setValue(campos, { emitEvent: false });
+    this.simulador.patchValue(campos, { emitEvent: false });
     if (this.simulador.invalid) {
       this.simulador.markAllAsTouched(); this.simulacionError.set('Revisa los datos de cobertura.'); return;
     }
     const raw=this.simulador.getRawValue();
     this.simulacion.set(null); this.simulacionError.set(null); this.simulando.set(true);
-    this.service.resolver({ departamento:raw.departamento?.trim() || undefined, ciudad:raw.ciudad?.trim() || undefined,
+    this.service.resolver({ ...(raw.destinoGeografico?{destinoGeografico:raw.destinoGeografico}:{}), departamento:raw.departamento?.trim() || undefined, ciudad:raw.ciudad?.trim() || undefined,
       zona:raw.zona?.trim() || undefined, modalidad:raw.modalidad?.trim() || undefined,
       fechaUtc:raw.fecha ? new Date(raw.fecha).toISOString() : undefined }).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {

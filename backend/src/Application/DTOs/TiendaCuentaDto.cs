@@ -1,3 +1,4 @@
+using Solqaryn.Domain.ValueObjects;
 namespace Solqaryn.Application.DTOs;
 
 public sealed class TiendaCuentaRegistroDto
@@ -29,6 +30,7 @@ public sealed class TiendaCuentaPerfilDto
 
 public sealed class TiendaDireccionDto
 {
+    public DireccionGeograficaEntrada? DireccionGeografica {get;set;}
     public int Id { get; set; }
     public string Alias { get; set; } = string.Empty;
     public string Recibe { get; set; } = string.Empty;
@@ -41,6 +43,7 @@ public sealed class TiendaDireccionDto
 
 public sealed class TiendaDireccionGuardarDto
 {
+    public DireccionGeograficaEntrada? DireccionEntrada {get;set;}
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string Alias { get; set; } = string.Empty;
     public string Recibe { get; set; } = string.Empty;

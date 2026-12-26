@@ -54,3 +54,20 @@ test('public API demands the resolved stable scope and preserves ERP data while 
  assert.equal(response.body.message,'La empresa no está disponible');
  assert.equal(response.body.data.nombre,'Producto real');
 });
+
+test('GEO07 geografía pública: sólo lecturas de referencias y parámetros expresos',async()=>{
+ for(const tipo of ['paises','divisiones','localidades','resumen']){
+  assert.ok(matchOperation('GET','catalogo/geografia/'+tipo));
+  assert.equal(matchOperation('POST','catalogo/geografia/'+tipo),null);
+ }
+ assert.equal(matchOperation('GET','catalogo/geografia/privado'),null);
+ const req=make(root,'/empresaa/carrito','catalogo/geografia/resumen');
+ req.query.paisId='1';req.query.divisionId='2';
+ const r=await dispatchJourneyApi(req,{customHosts,fetchImpl:async(url,opt)=>{
+  assert.equal(url.pathname,'/tienda/geografia/resumen');assert.equal(url.searchParams.get('paisId'),'1');
+  assert.equal(url.searchParams.get('divisionId'),'2');assert.equal(opt.cache,'no-store');
+  return new Response(JSON.stringify({success:true,data:{paisId:1}}),{status:200,headers:{'content-type':'application/json'}});
+ }});assert.equal(r.status,200);
+ req.query.empresaId='2';
+ const x=await dispatchJourneyApi(req,{customHosts,fetchImpl:()=>assert.fail('tenant impuesto')});assert.ok(x.status>=400&&x.status<500);
+});

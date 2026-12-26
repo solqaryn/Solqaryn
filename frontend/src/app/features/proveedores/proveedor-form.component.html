@@ -42,6 +42,7 @@
           <input matInput formControlName="direccion">
           <mat-error>La dirección no puede superar 300 caracteres.</mat-error>
         </mat-form-field>
+<app-direccion-selector [modo]="'empresa'" [actual]="form.controls.direccionEntrada.value || direccionActual" [deshabilitado]="form.disabled" (cambio)="$event && form.controls.direccionEntrada.setValue($event)"></app-direccion-selector>
         @if (errorMessage()) {
           <div class="error-message" role="alert">
             {{ errorMessage() }}

@@ -8,8 +8,14 @@ namespace Solqaryn.Domain.Entities;
 /// N6.3.B hace explícito el contrato Empresa -> múltiples Sucursales sin adelantar
 /// persistencia, autorización por empresa ni aislamiento global.
 /// </summary>
-public class Sucursal : AuditableEntity
+public class Sucursal : AuditableEntity, IDireccionGeograficaPropietario
 {
+    public int? PaisDireccionId {get;set;}
+    public int? DivisionDireccionId {get;set;}
+    public int? LocalidadDireccionId {get;set;}
+    public string? ZonaDireccion {get;set;}
+    public string? CodigoPostalDireccion {get;set;}
+
     /// <summary>
     /// Identificador de la Empresa propietaria. Permanece nullable temporalmente
     /// por compatibilidad con filas legacy durante el rollout. Los writes nuevos

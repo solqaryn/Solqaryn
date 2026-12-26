@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { monedaPublica } from './moneda-publica';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
@@ -20,7 +22,7 @@ import { StorefrontVerifiedScope } from './storefront-verified-scope';
 @Component({
   selector: 'app-storefront-cuenta',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
+  imports: [DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
   templateUrl: './storefront-cuenta.component.html',
   styleUrl: './storefront-cuenta.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -90,6 +92,7 @@ export class StorefrontCuentaComponent implements OnInit {
     alias: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
     recibe: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(120)] }),
     telefono: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(30)] }),
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     direccion: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(300)] }),
     predeterminada: new FormControl(false, { nonNullable: true })
   });

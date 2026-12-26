@@ -61,6 +61,7 @@
           <textarea matInput formControlName="direccion" maxlength="500" rows="3" autocomplete="street-address"></textarea>
           <mat-hint align="end">{{ form.controls.direccion.value?.length || 0 }}/500</mat-hint>
         </mat-form-field>
+<app-direccion-selector [modo]="'empresa'" [actual]="form.controls.direccionEntrada.value || direccionActual" [deshabilitado]="form.disabled" (cambio)="$event && form.controls.direccionEntrada.setValue($event)"></app-direccion-selector>
 
         <mat-form-field appearance="outline">
           <mat-label>Teléfono</mat-label>

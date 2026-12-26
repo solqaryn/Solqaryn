@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
@@ -34,7 +36,7 @@ interface EmpresaOpcion {
 @Component({
   selector: 'app-sucursal-form',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
+  imports: [DireccionSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -49,6 +51,7 @@ interface EmpresaOpcion {
   styleUrl: './sucursal-form.component.scss'
 })
 export class SucursalFormComponent implements OnInit {
+  direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   telefonoOriginal = "";
   readonly editor = crearEditorInstitucional('Sucursales');
@@ -103,6 +106,7 @@ export class SucursalFormComponent implements OnInit {
     empresaId: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
     codigo: ['', [Validators.required, Validators.maxLength(40)]],
     nombre: ['', [Validators.required, Validators.maxLength(150)]],
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     direccion: ['', [Validators.maxLength(500)]],
     telefono: ['', [Validators.maxLength(50)]],
     correo: ['', [Validators.email, Validators.maxLength(254)]],
@@ -161,7 +165,7 @@ export class SucursalFormComponent implements OnInit {
       empresaId,
       codigo: raw.codigo?.trim() ?? '',
       nombre: raw.nombre?.trim() ?? '',
-      direccion: this.opcional(raw.direccion),
+      direccion: this.opcional(raw.direccion),...(raw.direccionEntrada?{direccionEntrada:raw.direccionEntrada}:{}),
       telefono: this.opcional(raw.telefono),
       ...(tel.entrada?{telefonoEntrada:tel.entrada}:{}),
       correo: this.opcional(raw.correo),
@@ -254,7 +258,7 @@ export class SucursalFormComponent implements OnInit {
           return;
         }
         this.telefonoOriginal = sucursal.telefono ?? "";
-        this.form.patchValue({
+        this.direccionActual=sucursal.direccionGeografica??null;this.form.patchValue({
           empresaId: sucursal.empresaId ?? null,
           codigo: sucursal.codigo,
           nombre: sucursal.nombre,

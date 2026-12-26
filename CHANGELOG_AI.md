@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-07 candidato direcciones y logística
+
+- Candidato aislado con selección territorial explícita en propietarios existentes, tarifas por jerarquía y snapshot de checkout, FKs compuestas y guardias, preservación histórica y configuración independiente. Sin despliegue ni DDL activo.
+
 ## 2026-12-26 HN — QA GEO-06 cierre técnico
 
 - Candidato 27b932f01cce656e1ff50b96731c19a5d04b1018 certificado en QA aislado, cierre coordinado 51914402646 SUCCESS. Evidencia 3136 backend, 1559 frontend, 3 Chromium, 8 MySQL, 15 comercio, 6 costeo; EF exacto, auditoría de Hostinger solo lectura. Conserva operaciones financieras sin conversiones implícitas. Acta única en docs/evidencias, sin migrar base activa ni desplegar.

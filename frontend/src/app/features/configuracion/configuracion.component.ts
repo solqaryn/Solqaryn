@@ -1,3 +1,5 @@
+import { FormControl as DireccionFormControl } from "@angular/forms";
+import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MonedaSelectorComponent, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
 import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
@@ -42,13 +44,13 @@ import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component'
 import { RespaldoEmpresaCardComponent } from './respaldo-empresa-card.component';
 import { WhatsappBusinessCardComponent } from './whatsapp-business-card.component';
 
-const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
+const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","direccionEntrada","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
 type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 
 @Component({
   selector: 'app-configuracion',
   standalone: true,
-  imports: [MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
     ReactiveFormsModule,
     FormsModule,
     MatFormFieldModule,
@@ -71,6 +73,7 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
   styleUrl: './configuracion.component.scss'
 })
 export class ConfiguracionComponent implements OnInit {
+  direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorMoneda") selectorMoneda?:MonedaSelectorComponent;
   monedaResumen:MonedaBaseResumen|null=null;
   @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
@@ -112,6 +115,7 @@ export class ConfiguracionComponent implements OnInit {
     rtn: [''],
     telefono: [''],
     correo: ['', Validators.email],
+    direccionEntrada: new DireccionFormControl<DireccionGeograficaEntrada|null>(null),
     direccion: [''],
     sitioWeb: ['', Validators.maxLength(250)],
     facebook: [''],
@@ -312,6 +316,7 @@ export class ConfiguracionComponent implements OnInit {
     if(!preservar||preservar==="contacto")this.selectorDocumento?.reset();
     this.logoUrl.set(config.logoUrl);
     if (!preservar || preservar === 'logo') this.limpiarLogoSeleccionado();
+    this.direccionActual=config.direccionGeografica??null;
     this.form.patchValue({
       nombreComercial: config.nombreComercial,
       razonSocial: config.razonSocial ?? '',
@@ -319,7 +324,7 @@ export class ConfiguracionComponent implements OnInit {
       rtn: config.rtn ?? '',
       telefono: config.telefono ?? '',
       correo: config.correo ?? '',
-      direccion: config.direccion ?? '',
+      direccion: config.direccion ?? '',direccionEntrada:null,
       sitioWeb: config.sitioWeb ?? '',
       facebook: config.facebook ?? '',
       instagram: config.instagram ?? '',
@@ -449,7 +454,7 @@ export class ConfiguracionComponent implements OnInit {
       ...(tel.entrada?{telefonoEntrada:tel.entrada}:{}), ...(wa.entrada?{whatsAppEntrada:wa.entrada}:{}),
       nombreComercial: v.nombreComercial!, razonSocial: v.razonSocial || undefined, eslogan: v.eslogan || '',
       ...(doc?.entrada?{documentoEntrada:doc.entrada}:{}), rtn: doc?.entrada?undefined:v.rtn || undefined, telefono: v.telefono || undefined, correo: v.correo || undefined,
-      direccion: v.direccion || undefined, sitioWeb: v.sitioWeb || undefined, facebook: v.facebook || undefined,
+      direccion: v.direccion || undefined,...(seccion==="contacto"&&v.direccionEntrada?{direccionEntrada:v.direccionEntrada}:{}), sitioWeb: v.sitioWeb || undefined, facebook: v.facebook || undefined,
       instagram: v.instagram || undefined, whatsApp: v.whatsApp || undefined, tikTok: v.tikTok || undefined, nombreVisibleSistema: v.nombreVisibleSistema!,
       descripcionSistema: v.descripcionSistema || '', mensajeLogin: v.mensajeLogin || '', copyright: v.copyright!,
       mostrarCopyright: !!v.mostrarCopyright, usarAnioAutomaticoCopyright: !!v.usarAnioAutomaticoCopyright,
