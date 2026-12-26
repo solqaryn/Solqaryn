@@ -32,4 +32,28 @@ public sealed class QaGeo01CatalogoSqliteTests
         }
         Assert.Single(await db.Paises.AsNoTracking().ToListAsync());
     }
+
+    [Fact]
+    public async Task GEO09_SQLite_fiscal_identidad_y_clave_publicada_conservan_semantica()
+    {
+        await using var conexion = new SqliteConnection("Data Source=:memory:");
+        await conexion.OpenAsync();
+        conexion.CreateFunction<string?, int?>("CHAR_LENGTH", value => value?.Length);
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conexion).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var f=new FuenteCatalogoGeografico{Proveedor="QA",Version="1",Documento="Fixture",Licencia="Sintética",Sha256=new string('a',64),FechaRegistroUtc=DateTime.UtcNow};db.Add(f);await db.SaveChangesAsync();
+        var r=new RegionGeografica{Codigo="029",Nombre="QA",FuenteId=f.Id};db.Add(r);await db.SaveChangesAsync();
+        var pais=new Pais{IsoAlfa2="HN",IsoAlfa3="HND",Nombre="QA",RegionId=r.Id,FuenteId=f.Id};db.Add(pais);await db.SaveChangesAsync();
+        var fuente=new FuenteNormativaFiscal{Autoridad="QA",Documento="Fixture",Version="1",UrlOficial="https://example.invalid",HuellaSha256=new string('b',64),RevisadoUtc=DateTime.UtcNow};db.Add(fuente);await db.SaveChangesAsync();
+        Assert.True(fuente.Id>0);
+        var perfil=new PerfilFiscalRegional{PaisId=pais.Id,FuenteId=fuente.Id,CodigoRegimen="QA",Version="1",Nombre="QA",VigenteDesdeUtc=DateTime.UtcNow.AddDays(-1)};
+        db.Add(perfil);await db.SaveChangesAsync();Assert.True(perfil.Id>0);
+        perfil.Publicado=true;perfil.ClavePublicada="otra-clave";
+        var e=await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());Assert.Equal(19,Assert.IsType<SqliteException>(e.InnerException).SqliteErrorCode);
+        perfil.ClavePublicada=pais.Id+":QA";await db.SaveChangesAsync();
+        Assert.True((await db.Set<PerfilFiscalRegional>().AsNoTracking().SingleAsync()).Publicado);
+        var otra=new PerfilFiscalRegional{PaisId=pais.Id,FuenteId=fuente.Id,CodigoRegimen="QA",Version="2",Nombre="QA",VigenteDesdeUtc=DateTime.UtcNow.AddDays(-1),Publicado=true,ClavePublicada=pais.Id+":QA"};
+        db.Add(otra);var dup=await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());Assert.Equal(19,Assert.IsType<SqliteException>(dup.InnerException).SqliteErrorCode);
+    }
 }

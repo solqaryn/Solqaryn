@@ -757,7 +757,7 @@ public partial class AppDbContext : DbContext
         MonedaBaseModel.Configure(modelBuilder);
         DireccionNormalizadaModel.Configure(modelBuilder);
         LocalizacionRegionalModel.Configure(modelBuilder);
-        FiscalRegionalModel.Configure(modelBuilder);
+        FiscalRegionalModel.Configure(modelBuilder,Database.ProviderName=="Microsoft.EntityFrameworkCore.Sqlite");
         QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

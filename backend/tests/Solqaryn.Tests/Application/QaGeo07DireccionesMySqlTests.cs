@@ -90,7 +90,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 var actual=await recarga.Set<Sucursal>().AsNoTracking().SingleAsync(x=>x.Id==sa.Id,ct);
                 Assert.Equal(pa,actual.PaisDireccionId);Assert.Equal(la,actual.LocalidadDireccionId);Assert.Equal("Texto anterior A",actual.Direccion);
             }
-            Assert.Equal(174,TenantBackupContract.Cargar().Tablas);
+            Assert.Equal(178,TenantBackupContract.Cargar().Tablas);
         }
         finally{await seed.Database.EnsureDeletedAsync(ct);}
     }

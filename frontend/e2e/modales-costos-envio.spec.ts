@@ -24,6 +24,14 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     let rechazarEliminacion = true;
     const rechazo = (message: string, data: unknown = null) => ({success:false,message,errors:[],data});
     let item = { id: 1, nombre: 'Tarifa QA', ciudad: 'Ciudad QA', monto: 25, prioridad: 1, esPredeterminado: false, activo: true, estaVigente: true, fechaCreacion: '2026-11-27T12:00:00Z', fechaActualizacion: '2026-11-27T12:00:00Z' };
+    // El formato monetario depende de la identidad verificada de esta empresa,
+    // no del idioma del navegador ni de la marca de plataforma.
+    await page.route(API + '/tenant-context/1/identidad',r=>r.fulfill({json:ok({
+      empresaId:1,nombre:'Empresa QA Envíos',moneda:'HNL',
+      monedaBase:{paisId:1,especificacionId:1,codigo:'HNL',simbolo:'L',decimales:2,legado:false},
+      zonaHoraria:'America/Tegucigalpa',localizacion:{locale:'es-HN',zonaHoraria:'America/Tegucigalpa',legado:false}
+    })}));
+    await page.route(API + '/perfil/localizacion',r=>r.fulfill({json:ok({locale:'es-HN',zonaHoraria:'America/Tegucigalpa',legado:false})}));
     await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok(permisosAdministradorVisual()) }));
     await page.route(API + '/costos-envio/administracion', r => {
       if (rechazarListado) { rechazarListado = false; return r.fulfill({ json: rechazo('Lectura rechazada.', [item]) }); }
@@ -68,6 +76,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await page.getByRole('button', { name: 'Reintentar conexión' }).click();
     const row = page.getByRole('row').filter({ hasText: 'Tarifa QA' });
     await expect(row).toBeVisible();
+    await expect(row).toContainText(/25[.,]00 HNL/);
     const large = page.locator('.solqaryn-modal--l');
     const medium = page.locator('.solqaryn-modal--m');
     const alert = page.locator('.solqaryn-modal--s');

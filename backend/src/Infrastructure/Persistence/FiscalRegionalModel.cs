@@ -3,10 +3,10 @@ using Solqaryn.Domain.Entities;
 namespace Solqaryn.Infrastructure.Persistence;
 internal static class FiscalRegionalModel
 {
- public static void Configure(ModelBuilder m)
+ public static void Configure(ModelBuilder m,bool sqlite=false)
  {
   m.Entity<FuenteNormativaFiscal>(b=>{
-   b.Property<int>("Id").HasColumnType("int").ValueGeneratedOnAdd();
+   b.Property<int>("Id").HasColumnType(sqlite?"INTEGER":"int").ValueGeneratedOnAdd();
    b.Property<string>("Autoridad").HasColumnType("varchar(120)").HasMaxLength(120).IsRequired(true);
    b.Property<string>("Documento").HasColumnType("varchar(200)").HasMaxLength(200).IsRequired(true);
    b.Property<string>("Version").HasColumnType("varchar(80)").HasMaxLength(80).IsRequired(true);
@@ -17,7 +17,7 @@ internal static class FiscalRegionalModel
    b.ToTable("FuentesNormativasFiscales");
   });
   m.Entity<PerfilFiscalRegional>(b=>{
-   b.Property<int>("Id").HasColumnType("int").ValueGeneratedOnAdd();
+   b.Property<int>("Id").HasColumnType(sqlite?"INTEGER":"int").ValueGeneratedOnAdd();
    b.Property<int>("PaisId").HasColumnType("int");
    b.Property<int>("FuenteId").HasColumnType("int");
    b.Property<string>("CodigoRegimen").HasColumnType("varchar(40)").HasMaxLength(40).IsRequired(true);
@@ -34,10 +34,10 @@ internal static class FiscalRegionalModel
    b.HasIndex("ClavePublicada").HasDatabaseName("UX_PerfilFiscal_Publicado").IsUnique();
    b.HasIndex("FuenteId").HasDatabaseName("IX_PerfilFiscal_Fuente");
    b.ToTable("PerfilesFiscalesRegionales",tb=>tb.HasCheckConstraint("CK_PerfilFiscal_Vigencia","VigenteHastaUtc IS NULL OR VigenteHastaUtc > VigenteDesdeUtc"));
-   b.ToTable("PerfilesFiscalesRegionales",tb=>tb.HasCheckConstraint("CK_PerfilFiscal_Estado","(Publicado=1 AND Retirado=0 AND ClavePublicada IS NOT NULL AND ClavePublicada=CONCAT(PaisId,':',CodigoRegimen)) OR (Publicado=0 AND ClavePublicada IS NULL)"));
+   b.ToTable("PerfilesFiscalesRegionales",tb=>tb.HasCheckConstraint("CK_PerfilFiscal_Estado",sqlite?"(Publicado=1 AND Retirado=0 AND ClavePublicada IS NOT NULL AND ClavePublicada=(CAST(PaisId AS TEXT)||':'||CodigoRegimen)) OR (Publicado=0 AND ClavePublicada IS NULL)":"(Publicado=1 AND Retirado=0 AND ClavePublicada IS NOT NULL AND ClavePublicada=CONCAT(PaisId,':',CodigoRegimen)) OR (Publicado=0 AND ClavePublicada IS NULL)"));
   });
   m.Entity<ReglaImpuestoPerfilFiscal>(b=>{
-   b.Property<int>("Id").HasColumnType("int").ValueGeneratedOnAdd();
+   b.Property<int>("Id").HasColumnType(sqlite?"INTEGER":"int").ValueGeneratedOnAdd();
    b.Property<int>("PerfilFiscalId").HasColumnType("int");
    b.Property<string>("Codigo").HasColumnType("varchar(40)").HasMaxLength(40).IsRequired(true);
    b.Property<string>("Nombre").HasColumnType("varchar(120)").HasMaxLength(120).IsRequired(true);
@@ -52,7 +52,7 @@ internal static class FiscalRegionalModel
    b.ToTable("ReglasImpuestoPerfilFiscal",tb=>tb.HasCheckConstraint("CK_ReglaFiscal_Tasa","Tasa>=0 AND Tasa<=100 AND Decimales>=0 AND Decimales<=2 AND MetodoRedondeo='AWAY_FROM_ZERO'"));
   });
   m.Entity<ReglaDocumentoPerfilFiscal>(b=>{
-   b.Property<int>("Id").HasColumnType("int").ValueGeneratedOnAdd();
+   b.Property<int>("Id").HasColumnType(sqlite?"INTEGER":"int").ValueGeneratedOnAdd();
    b.Property<int>("PerfilFiscalId").HasColumnType("int");
    b.Property<string>("TipoDocumento").HasColumnType("varchar(40)").HasMaxLength(40).IsRequired(true);
    b.Property<bool>("RequiereIdentificacionFiscal").HasColumnType("tinyint(1)");

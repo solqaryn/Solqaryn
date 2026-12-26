@@ -7,14 +7,15 @@ public sealed class TenantBackupContractTests
     public void ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas()
     {
         var c=TenantBackupContract.Cargar();var schema=c.EsquemaEsperado();var consultas=c.Preparar(schema,c.MigracionBase);
-        Assert.Equal(174,schema.Count);Assert.Equal(133,consultas.Count);
+        Assert.Equal(178,schema.Count);Assert.Equal(133,consultas.Count);
         Assert.Equal("weekly",c.Frecuencia);
         Assert.All(consultas,q=>{Assert.Contains("@empresa",q.Sql);Assert.DoesNotContain("SELECT *",q.Sql);Assert.NotEmpty(q.Columnas);});
-        foreach(var tabla in new[]{"EmpresaConfiguraciones","UsuarioRolesPlataforma","SesionesRevisionPlataforma","TiendaSesionesCliente","EnlacesPublicosFactura","MensajesOutbox","WebhooksEntrantes","Planes","FuentesCatalogoGeografico","RegionesGeograficas","Paises","PrefijosInternacionales","Idiomas","Monedas","ZonasHorarias","PaisPrefijos","PaisIdiomas","PaisMonedas","PaisZonasHorarias","NivelesDivisionAdministrativa","DivisionesAdministrativas","LocalidadesGeograficas","ReglasTelefonicasPais","RangosTelefonicosNacionales","TiposDocumentoPais","ReglasDocumentoPais","MonedaEspecificaciones","ParesTipoCambio","TiposCambioReferencia"})
+        foreach(var tabla in new[]{"EmpresaConfiguraciones","UsuarioRolesPlataforma","SesionesRevisionPlataforma","TiendaSesionesCliente","EnlacesPublicosFactura","MensajesOutbox","WebhooksEntrantes","Planes","FuentesCatalogoGeografico","RegionesGeograficas","Paises","PrefijosInternacionales","Idiomas","Monedas","ZonasHorarias","PaisPrefijos","PaisIdiomas","PaisMonedas","PaisZonasHorarias","NivelesDivisionAdministrativa","DivisionesAdministrativas","LocalidadesGeograficas","ReglasTelefonicasPais","RangosTelefonicosNacionales","TiposDocumentoPais","ReglasDocumentoPais","MonedaEspecificaciones","ParesTipoCambio","TiposCambioReferencia","FuentesNormativasFiscales","PerfilesFiscalesRegionales","ReglasImpuestoPerfilFiscal","ReglasDocumentoPerfilFiscal"})
             Assert.DoesNotContain(consultas,q=>q.Tabla==tabla);
         var usuario=Assert.Single(consultas,q=>q.Tabla=="Usuarios");Assert.DoesNotContain("PasswordHash",usuario.Columnas);Assert.DoesNotContain("TelefonoE164",usuario.Columnas);Assert.DoesNotContain("TelefonoReglaId",usuario.Columnas);Assert.Contains("NOT EXISTS",usuario.Sql);Assert.DoesNotContain(usuario.Columnas,x=>x.StartsWith("Documento",StringComparison.Ordinal));
         foreach(var tabla in new[]{"Clientes","Proveedores","Empresas"})
         {var q=Assert.Single(consultas,x=>x.Tabla==tabla);Assert.Contains("DocumentoCifrado",q.Columnas);Assert.Contains("DocumentoVersionClave",q.Columnas);Assert.DoesNotContain("ClaveHuella",q.Columnas); }
+        var fiscal=Assert.Single(consultas,q=>q.Tabla=="Facturas");Assert.Contains("PerfilFiscalRegionalId",fiscal.Columnas);Assert.Contains("SucursalFiscalId",fiscal.Columnas);Assert.Contains("NumeroSerieInterna",fiscal.Columnas);
         var publicacion=Assert.Single(consultas,q=>q.Tabla=="TiendasPublicadas");Assert.True(publicacion.SoloReferencia);Assert.DoesNotContain("DesafioDns",publicacion.Columnas);
         var auditoria=Assert.Single(consultas,q=>q.Tabla=="RegistrosAuditoria");Assert.DoesNotContain("ValoresNuevos",auditoria.Columnas);Assert.Contains("t.AmbitoAutoridad=1",auditoria.Sql);
     }

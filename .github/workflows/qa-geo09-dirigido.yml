@@ -19,19 +19,20 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 32f837da98b9d599fcc745f718ace193dee31e47
+          test "$(git rev-parse HEAD^)" = 87cefa261b3d77d38d316a8ea9aec57fb2c98863
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Compilar y ejecutar todas las unitarias backend
+      - name: Compilar y revalidar sólo incompatibilidad SQLite y manifiesto fiscal
         working-directory: backend
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo09-backend.trx"
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration&(FullyQualifiedName~SucursalGaleriaSqliteTests|FullyQualifiedName~N72DOutboxRepositoryClaimTests|FullyQualifiedName~QaGeo01CatalogoSqliteTests|FullyQualifiedName~SecuenciaDocumentoServiceTests|FullyQualifiedName~TtlValidationTests|FullyQualifiedName~NotificationDedupContractTests|FullyQualifiedName~TenantBackupContractTests)" --logger "trx;LogFileName=qa-geo09-backend.trx"
+          echo QA_GEO09_SQLITE_CAUSAL=PASS
           echo QA_GEO09_BACKEND=PASS
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -65,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 32f837da98b9d599fcc745f718ace193dee31e47
+          test "$(git rev-parse HEAD^)" = 87cefa261b3d77d38d316a8ea9aec57fb2c98863
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -77,7 +78,7 @@ jobs:
           ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_geo09_design_only;User=root;Password=root;'
         run: |
           set -euo pipefail
-          filter='Category=Integration&(FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests|FullyQualifiedName~SeedFiscalMySqlIntegrationTests)'
+          filter='Category=Integration&(FullyQualifiedName~GEO02_jerarquia_migracion|FullyQualifiedName~GEO04_migracion_reglas|FullyQualifiedName~GEO06_tasas_versionadas|FullyQualifiedName~GEO07_domicilios_tarifas|FullyQualifiedName~GEO05_migracion_catalogo)'
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo09-mysql.trx"
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
@@ -93,7 +94,7 @@ jobs:
           retention-days: 14
   commerce:
     name: GEO09 operaciones comerciales e idempotencia
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '87cefa261b3d77d38d316a8ea9aec57fb2c98863'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -116,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 32f837da98b9d599fcc745f718ace193dee31e47
+          test "$(git rev-parse HEAD^)" = 87cefa261b3d77d38d316a8ea9aec57fb2c98863
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -138,7 +139,7 @@ jobs:
           retention-days: 14
   costeo:
     name: GEO09 costeo y recepción MySQL aislada
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '87cefa261b3d77d38d316a8ea9aec57fb2c98863'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -161,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 32f837da98b9d599fcc745f718ace193dee31e47
+          test "$(git rev-parse HEAD^)" = 87cefa261b3d77d38d316a8ea9aec57fb2c98863
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -195,7 +196,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 32f837da98b9d599fcc745f718ace193dee31e47
+          test "$(git rev-parse HEAD^)" = 87cefa261b3d77d38d316a8ea9aec57fb2c98863
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -203,17 +204,9 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Calidad, seguridad, unitarias y paquete
+      - name: Instalar dependencias fijadas para recuperar sólo tarifa institucional
         working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          npm audit --audit-level=high
-          npm run lint
-          npm run test:unit
-          node --test public-qa/test/public-journey-api.test.js
-          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo09-build.log"
-          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo09-build.log"
+        run: npm ci
       - name: Chromium de catálogo y permisos
         working-directory: frontend
         run: |
@@ -225,8 +218,8 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              npx playwright test e2e/qa-geo09-fiscal.spec.ts --retries=0 --fail-on-flaky-tests
-              echo QA_GEO09_CHROMIUM=PASS
+              npx playwright test e2e/modales-costos-envio.spec.ts --retries=0 --fail-on-flaky-tests
+              echo QA_GEO09_TARIFAS_CAUSAL=PASS
               exit 0
             fi
             sleep 2

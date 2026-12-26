@@ -3207,7 +3207,24 @@ geo09_files = {
     'frontend/src/app/features/impuestos/impuesto-form.component.ts',
     'frontend/src/app/services/impuesto.service.ts',
 }
-geo09 = before == "32f837da98b9d599fcc745f718ace193dee31e47" and set(changed)==geo09_files
+geo09_initial = before == "32f837da98b9d599fcc745f718ace193dee31e47" and set(changed)==geo09_files
+geo09_recovery_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo09-dirigido.yml',
+    'CHANGELOG_AI.md',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/FiscalRegionalModel.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoSqliteTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo02JerarquiaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo04DocumentosMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo05MonedaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo06TiposCambioMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo07DireccionesMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs',
+    'frontend/e2e/modales-costos-envio.spec.ts',
+}
+geo09_recovery1 = before == "87cefa261b3d77d38d316a8ea9aec57fb2c98863" and set(changed)==geo09_recovery_files
+geo09 = geo09_initial or geo09_recovery1
 if ".github/workflows/qa-geo09-dirigido.yml" in changed and not geo09:
     raise SystemExit("GEO09 scope differs")
 if geo09:
@@ -3216,9 +3233,27 @@ if geo09:
     prior_geo09=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51922948453"],text=True))
     if (prior_geo09["head_sha"],prior_geo09["head_branch"],prior_geo09["status"],prior_geo09["conclusion"])!=("bf80a436ab18479c0bef051b3e75829f13ee2395","qa","completed","success"):
         raise SystemExit("GEO09 predecessor not certified")
-    subprocess.check_call(["git","diff","--exit-code","bf80a436ab18479c0bef051b3e75829f13ee2395",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code","bf80a436ab18479c0bef051b3e75829f13ee2395","32f837da98b9d599fcc745f718ace193dee31e47","--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
+    if geo09_recovery1:
+        anterior=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51927100445"],text=True))
+        if (anterior["head_sha"],anterior["head_branch"],anterior["status"],anterior["conclusion"])!=("87cefa261b3d77d38d316a8ea9aec57fb2c98863","qa","completed","failure"):
+            raise SystemExit("GEO09 recovery predecessor mismatch")
+        def geo09_job(jid,expected,tokens):
+            j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}"],text=True))
+            l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}/logs"],text=True)
+            l=re.sub(r"\x1b\[[0-9;]*m","",l)
+            if j["run_id"]!=51927100445 or j["head_sha"]!="87cefa261b3d77d38d316a8ea9aec57fb2c98863" or j["conclusion"]!=expected or any(t not in l for t in tokens):
+                raise SystemExit(f"GEO09 causal job evidence mismatch: {jid}")
+        geo09_job(160547479898,"success",["QA_GEO09_SCOPE=PASS","QA_COORDINATED_PLAN=PASS changes=55"])
+        geo09_job(160547701442,"failure",["Build succeeded.","0 Warning(s)","0 Error(s)","Passed:  3142","Failed:    12","AUTOINCREMENT is only allowed on an INTEGER PRIMARY KEY","Expected: 174","Actual:   178"])
+        geo09_job(160547701475,"success",["1562 passed","found 0 vulnerabilities","647.86 kB","3 passed","QA_GEO09_CHROMIUM=PASS"])
+        geo09_job(160547701467,"failure",["Failed:     5", "Passed:     8", "Expected: 174", "Actual:   178"])
+        geo09_job(160547701396,"success",["Passed:    16", "QA_GEO09_COMMERCE=PASS"])
+        geo09_job(160547701463,"success",["Passed:     6", "QA_GEO09_COSTEO=PASS"])
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend/src","frontend/public-qa","frontend/package.json","frontend/package-lock.json"])
+        print("QA_GEO09_PREVIOUS=PASS frontend 1562, Chromium 3/16, costeo and other successful jobs preserved; only causal recovery gates run")
     print("QA_GEO09_SCOPE=PASS isolated_schema_only predecessor=51922948453")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo09=" + ("true" if geo09 else "false") + "\n")

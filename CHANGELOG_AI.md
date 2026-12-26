@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-09 recuperación causal
+
+- Compatibilidad SQLite de las claves fiscales sin alterar semántica MySQL, actualización del ensayo de respaldo (178 tablas, cuatro catálogos excluidos) y fixture de tarifas con identidad monetaria verificada. Revalidación de causas específicas; conservar evidencia verde y no desplegar.
+
 ## 2026-12-26 HN — QA GEO-09 candidato perfiles fiscales
 
 - Catálogo fiscal regional versionado, fuente normativa, selección empresarial explícita, vinculación al motor fiscal existente, serie interna transaccional, protección histórica, punto interno, autorización por ámbito y migración aislada. No habilita emisión tributaria externa. Pendiente evidencia CI; sin DDL ni despliegue activo.
