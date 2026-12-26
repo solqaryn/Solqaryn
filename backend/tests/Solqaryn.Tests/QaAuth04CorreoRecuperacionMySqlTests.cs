@@ -151,6 +151,10 @@ public sealed class QaAuth04CorreoRecuperacionMySqlTests
             }
             static SolicitudRecuperacionRespuesta Solicitud(IActionResult r)=>Assert.IsType<ApiResponse<SolicitudRecuperacionRespuesta>>(Assert.IsType<AcceptedResult>(r).Value).Data!;
             static ComprobanteRecuperacionRespuesta Comprobante(IActionResult r)=>Assert.IsType<ApiResponse<ComprobanteRecuperacionRespuesta>>(Assert.IsType<OkObjectResult>(r).Value).Data!;
+            Task<IActionResult> S(int emp,string slug,Guid n,string mail=Email,ICanalMotorRecuperacion? canal=null,ModalidadDireccionTienda modo=ModalidadDireccionTienda.Slug)=>
+                Publica(emp,modo,slug,false,(ctl,m)=>ctl.SolicitarRecuperacion(m,new(mail,CanalContactoRecuperacion.Correo,n),ct),canal);
+            Task<IActionResult> C(int emp,string slug,Guid id,string prueba,ModalidadDireccionTienda modo=ModalidadDireccionTienda.Slug)=>
+                Publica(emp,modo,slug,true,(ctl,m)=>ctl.ConfirmarRecuperacion(m,new(id,prueba),ct));
             var idA=Solicitud(await S(a.Id,"auth04-a",Guid.NewGuid())).Referencia;
             var idB=Solicitud(await S(b.Id,"auth04-b",Guid.NewGuid())).Referencia;
             var idP=Solicitud(await Auth(false,true,ctl=>ctl.Solicitar(new(Personal,CanalContactoRecuperacion.Correo,Guid.NewGuid()),ct))).Referencia;

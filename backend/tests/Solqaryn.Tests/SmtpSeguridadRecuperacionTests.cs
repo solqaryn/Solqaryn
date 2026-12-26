@@ -19,7 +19,7 @@ public sealed class SmtpSeguridadRecuperacionTests
         public Task EnviarAsync(MimeMessage m,CancellationToken ct)
         {
             Envios++;Remitente=m.From.Mailboxes.Single().Address;Destino=m.To.Mailboxes.Single().Address;
-            Id=m.MessageId;Texto=m.TextBody;Tipo=m.Body.ContentType.MimeType;
+            Id=m.MessageId;Texto=m.TextBody;Tipo=m.Body!.ContentType.MimeType;
             Assert.False(m.Attachments.Any());Assert.Empty(m.ReplyTo);Assert.Null(m.HtmlBody);
             return DataError is null?Task.CompletedTask:Task.FromException(DataError);
         }

@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-04 recuperación compilación de pruebas
+- Corrida 51998995403 detuvo antes de pruebas por auxiliares S/C ausentes del fixture y nulabilidad explícita MIME. Ajuste exclusivo de pruebas y workflow dirigido, sin tocar código ejecutable, aserciones ni alcance de seguridad. Revalidar la suite que aún no corrió.
+
 ## 2026-12-26 HN — QA AUTH-04 candidato
 - Transporte de recuperación por correo con remitente dedicado, conexión TLS OAuth2 compartida sin reintentos ciegos, enlace exacto de origen y plantilla mínima. Worker autónomo QA, autoridad EF sólo outbox por titular/lease, mínimos grants de MySQL, revalidación de contacto y credencial, sin puerto, canal apagado por defecto. No migración ni frontend; pruebas dirigidas y recepción real controlada pendientes. ADR QA_AUTH_04_TRANSPORTE_CORREO.md. MAPA_ARQUITECTURA: ACTUALIZADO; rollback por revert.
 
