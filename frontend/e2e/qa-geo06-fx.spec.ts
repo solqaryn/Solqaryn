@@ -116,17 +116,20 @@ test('GEO-06 plataforma: tasa exacta, vigencia, cancelación y geometría 16 anc
  await expect(modal).toContainText('Retirada');expect(writes).toBe(3);
 });
 for(const empresa of [9,10])test(`GEO-06 empresa ${empresa}: cotización propia sin escrituras financieras`,async({page})=>{
- await base(page,false,empresa);let cotizaciones=0,globales=0;
+ await base(page,false,empresa);let cotizaciones=0;const llamadasNoPermitidas:string[]=[];
  const propia=empresa===9?'JPY':'HNL',otra=empresa===9?'HNL':'JPY';
  await page.route('**/geografia/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
+  // Las dos tarjetas telefónicas empresariales cargan su catálogo permitido
+  // al abrir Configuración, antes de abrir el modal de cotización.
+  if(p==='/geografia/telefonia/vigentes'&&m==='GET')return route.fulfill({json:ok(pagina([]))});
   if(p==='/geografia/tipos-cambio/destinos'&&m==='GET')return route.fulfill({json:ok(pagina([{especificacionId:empresa===9?42:41,codigo:otra,nombre:'Destino QA',decimales:empresa===9?2:0}]))});
   if(p==='/geografia/tipos-cambio/cotizacion'&&m==='POST'){
    expect(req.postDataJSON()).toEqual({destinoEspecificacionId:empresa===9?42:41,importeOrigen:'3'});
    expect(new URL(req.url()).search).toBe('');cotizaciones++;
    return route.fulfill({json:ok({tasaId:51,origenEspecificacionId:empresa===9?41:42,codigoOrigen:propia,destinoEspecificacionId:empresa===9?42:41,codigoDestino:otra,fuenteId:10,fuenteProveedor:'Fixture QA',fuenteVersion:'1',tasa:empresa===9?'2.535':'2',fechaOperacionUtc:'2026-12-26T00:00:00Z',venceUtc:'2026-12-27T00:00:00Z',importeOrigen:'3',decimalesOrigen:empresa===9?0:2,importeDestino:empresa===9?'7.61':'6',decimalesDestino:empresa===9?2:0})});
   }
-  globales++;return route.fulfill({status:403,json:{success:false,message:'Fuera de ámbito'}});
+  llamadasNoPermitidas.push(m+' '+p);return route.fulfill({status:403,json:{success:false,message:'Fuera de ámbito'}});
  });
  await page.goto('/configuracion');await page.getByRole('button',{name:'Tipos de cambio',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Tipos de cambio'});
@@ -135,7 +138,7 @@ for(const empresa of [9,10])test(`GEO-06 empresa ${empresa}: cotización propia 
  await modal.getByRole('textbox',{name:'Importe en moneda base'}).fill('3');
  await modal.getByRole('button',{name:'Consultar cotización'}).click();
  await expect(modal).toContainText(`3 ${propia} → ${empresa===9?'7.61':'6'} ${otra}`);
- await expect(modal).toContainText('Fixture QA');expect(cotizaciones).toBe(1);expect(globales).toBe(0);
+ await expect(modal).toContainText('Fixture QA');expect(cotizaciones).toBe(1);expect(llamadasNoPermitidas).toEqual([]);
  await modal.getByRole('textbox',{name:'Importe en moneda base'}).fill('4');
  await expect(modal).not.toContainText('Fixture QA');expect(cotizaciones).toBe(1);
 });

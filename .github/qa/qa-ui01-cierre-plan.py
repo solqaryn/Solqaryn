@@ -2746,13 +2746,38 @@ geo06_files = {
     'frontend/src/app/services/tipo-cambio.service.spec.ts',
     'frontend/src/app/services/tipo-cambio.service.ts',
 }
-geo06 = before == "87423a6b93cf5cf2218de68b9201c604ef0cc1a3" and set(changed) == geo06_files
+geo06_initial = before == "87423a6b93cf5cf2218de68b9201c604ef0cc1a3" and set(changed) == geo06_files
+geo06_recovery1 = before == "4de64c07ecc0fe57a4cdd554e6110f28f1e417c5" and set(changed) == {
+    ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo06-dirigido.yml",
+    "backend/src/Infrastructure/Services/CotizadorTipoCambioService.cs",
+    "frontend/e2e/qa-geo06-fx.spec.ts",
+}
+geo06 = geo06_initial or geo06_recovery1
 if ".github/workflows/qa-geo06-dirigido.yml" in changed and not geo06:
     raise SystemExit("GEO06 scope differs")
 def geo06_validar_scope():
     geo06_run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51912100889"],text=True))
     if (geo06_run["head_sha"],geo06_run["head_branch"],geo06_run["status"],geo06_run["conclusion"])!=("27e9891765763f65cbfade7ca096c03913692cc5","qa","completed","success"):
         raise SystemExit("GEO06 predecessor not certified")
+    if geo06_recovery1:
+        geo06_prev=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51913948133"],text=True))
+        if (geo06_prev["head_sha"],geo06_prev["head_branch"],geo06_prev["status"],geo06_prev["conclusion"])!=(before,"qa","completed","failure"):
+            raise SystemExit("GEO06 recovery predecessor mismatch")
+        def geo06_rec_job(jid,expected,tokens):
+            j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}"],text=True))
+            l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}/logs"],text=True)
+            if j["run_id"]!=51913948133 or j["conclusion"]!=expected or any(token not in l for token in tokens):
+                raise SystemExit(f"GEO06 causal job evidence mismatch: {jid}")
+            return j,l
+        geo06_rec_job(160505395225,"success",["QA_GEO06_SCOPE=PASS","QA_COORDINATED_PLAN=PASS"])
+        for jid in [160505529667,160505529672,160505529744,160505529747]:
+            geo06_rec_job(jid,"failure",["CotizadorTipoCambioService.cs(55,31): error CS1931","The range variable 't' conflicts with a previous declaration of 't'"])
+        j,l=geo06_rec_job(160505529653,"failure",["1559 passed","found 0 vulnerabilities","649.22 kB","GEO-06 plataforma: tasa exacta","2 failed","1 passed","Expected: 0","Received: 2"])
+        if not any(step["name"]=="Calidad, seguridad, unitarias y paquete" and step["conclusion"]=="success" for step in j["steps"]):
+            raise SystemExit("GEO06 previous frontend quality evidence missing")
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend/src","frontend/scripts","frontend/package.json","frontend/package-lock.json","frontend/public-qa","frontend/angular.json"])
+        print("QA_GEO06_FRONTEND_PREVIOUS=PASS 1559 unitarias, calidad, seguridad, paquete y plataforma 16 anchos")
+        print("QA_GEO06_BACKEND_COMPILE_RECOVERY=PASS error CS1931; sin casos nativos ejecutados")
     subprocess.check_call(["git","diff","--exit-code","27e9891765763f65cbfade7ca096c03913692cc5","87423a6b93cf5cf2218de68b9201c604ef0cc1a3","--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])

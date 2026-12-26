@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 87423a6b93cf5cf2218de68b9201c604ef0cc1a3
+          case "$(git rev-parse HEAD^)" in 87423a6b93cf5cf2218de68b9201c604ef0cc1a3|4de64c07ecc0fe57a4cdd554e6110f28f1e417c5) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 87423a6b93cf5cf2218de68b9201c604ef0cc1a3
+          case "$(git rev-parse HEAD^)" in 87423a6b93cf5cf2218de68b9201c604ef0cc1a3|4de64c07ecc0fe57a4cdd554e6110f28f1e417c5) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 87423a6b93cf5cf2218de68b9201c604ef0cc1a3
+          case "$(git rev-parse HEAD^)" in 87423a6b93cf5cf2218de68b9201c604ef0cc1a3|4de64c07ecc0fe57a4cdd554e6110f28f1e417c5) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -161,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 87423a6b93cf5cf2218de68b9201c604ef0cc1a3
+          case "$(git rev-parse HEAD^)" in 87423a6b93cf5cf2218de68b9201c604ef0cc1a3|4de64c07ecc0fe57a4cdd554e6110f28f1e417c5) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -195,7 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 87423a6b93cf5cf2218de68b9201c604ef0cc1a3
+          case "$(git rev-parse HEAD^)" in 87423a6b93cf5cf2218de68b9201c604ef0cc1a3|4de64c07ecc0fe57a4cdd554e6110f28f1e417c5) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -208,12 +208,16 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm audit --audit-level=high
-          npm run lint
-          npm run test:unit
-          node --test public-qa/test/public-journey-api.test.js
-          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo06-build.log"
-          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo06-build.log"
+          if [ "$(git rev-parse HEAD^)" = 4de64c07ecc0fe57a4cdd554e6110f28f1e417c5 ]; then
+            echo QA_GEO06_FRONTEND_PREVIOUS_EVIDENCE=PASS
+          else
+            npm audit --audit-level=high
+            npm run lint
+            npm run test:unit
+            node --test public-qa/test/public-journey-api.test.js
+            npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo06-build.log"
+            node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo06-build.log"
+          fi
       - name: Chromium de catálogo y permisos
         working-directory: frontend
         run: |
@@ -225,7 +229,11 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              npx playwright test e2e/qa-geo06-fx.spec.ts --retries=0 --fail-on-flaky-tests
+              if [ "$(git rev-parse HEAD^)" = 4de64c07ecc0fe57a4cdd554e6110f28f1e417c5 ]; then
+                npx playwright test e2e/qa-geo06-fx.spec.ts --grep 'GEO-06 empresa' --retries=0 --fail-on-flaky-tests
+              else
+                npx playwright test e2e/qa-geo06-fx.spec.ts --retries=0 --fail-on-flaky-tests
+              fi
               echo QA_GEO06_CHROMIUM=PASS
               exit 0
             fi

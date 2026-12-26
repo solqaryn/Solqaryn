@@ -52,12 +52,12 @@ public sealed class CotizadorTipoCambioService(AppDbContext db,IMonedaBaseServic
         if(destino is null||destino.MonedaId==origen.MonedaId)
             throw new BusinessRuleException("El destino debe ser otra moneda operativa y vigente.");
         var ahora=DateTime.UtcNow;
-        var filas=await (from t in db.Set<TipoCambioReferencia>().AsNoTracking()
-                         join p in db.Set<ParTipoCambio>().AsNoTracking() on t.ParTipoCambioId equals p.Id
+        var filas=await (from tasa in db.Set<TipoCambioReferencia>().AsNoTracking()
+                         join p in db.Set<ParTipoCambio>().AsNoTracking() on tasa.ParTipoCambioId equals p.Id
                          where p.OrigenEspecificacionId==origen.EspecificacionId&&p.DestinoEspecificacionId==destino.Id
-                           &&t.PublicadaUtc.HasValue&&t.PublicadaUtc<=ahora&&!t.RetiradaUtc.HasValue
-                           &&t.DesdeUtc<=ahora&&ahora<t.HastaUtc
-                         select t).Take(2).ToListAsync(ct);
+                           &&tasa.PublicadaUtc.HasValue&&tasa.PublicadaUtc<=ahora&&!tasa.RetiradaUtc.HasValue
+                           &&tasa.DesdeUtc<=ahora&&ahora<tasa.HastaUtc
+                         select tasa).Take(2).ToListAsync(ct);
         if(filas.Count!=1)throw new ConflictException("No se encontró una cotización dirigida única y vigente.");
         var t=filas[0];
         var fuente=await db.FuentesCatalogoGeografico.AsNoTracking().Where(x=>x.Id==t.FuenteId)
