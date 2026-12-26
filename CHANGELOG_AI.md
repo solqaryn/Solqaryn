@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 verificación pública dirigida
+
+- Control LIVE exclusivamente de dos publicaciones temporales QA: identidad, moneda/localización, scope público cruzado, geografía no privada, inicio/carrito vacío/checkout bloqueado en 16 anchos, cero escrituras comerciales. Reutiliza la compilación y todos los controles causales ya aprobados; no altera aplicación, datos históricos o DNS.
+
 ## 2026-12-26 HN — QA GEO-11 migración activa y auditor de seguridad
 
 - Migración única de las nueve versiones ensayadas con respaldo cifrado restaurado; 178 tablas, 146 migraciones, 111 disparadores y 7,892 filas históricas preservadas. Render QA reactivado y backend/frontend QA desplegados en ee71ea4; fachada pública 26/26 archivos. Permisos por tabla: 25 nuevas con mínimo DML y 153 históricas intactas; sin privilegios globales, de esquema u otras bases. Auditor de sólo lectura actualizado y huella física fijada; cierre GEO-11 aún pendiente de controles funcionales LIVE. No cambia runtime ni se repite DDL.

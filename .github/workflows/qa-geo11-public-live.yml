@@ -1,0 +1,46 @@
+name: QA - GEO11 público desplegado dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-geo11-public-live.yml', '.github/qa/qa-geo11-public-live.cjs']
+permissions:
+  contents: read
+concurrency:
+  group: qa-geo11-public-live
+  cancel-in-progress: false
+jobs:
+  public:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code ee71ea4a67fc41d3039135fa1a355204d56f1dac HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          node -e 'if(require("./frontend/vercel.json").git.deploymentEnabled.qa!==false)process.exit(1)'
+          curl -fsS --max-time 60 -D /tmp/geo11-headers 'https://solqarynqa-nu.vercel.app/api/health' | jq -e '.status=="ok"' >/dev/null
+          tr -d '\r' </tmp/geo11-headers | grep -Eqi '^x-solqaryn-backend-commit:[[:space:]]*ee71ea4a67fc41d3039135fa1a355204d56f1dac$'
+          tr -d '\r' </tmp/geo11-headers | grep -Eqi '^x-solqaryn-frontend-commit:[[:space:]]*ee71ea4a67fc41d3039135fa1a355204d56f1dac$'
+          tr -d '\r' </tmp/geo11-headers | grep -Eqi '^x-solqaryn-environment:[[:space:]]*QA$'
+          curl -fsS --max-time 60 'https://solqaryn.onrender.com/health/ready' | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Chromium de lockfile y pruebas únicamente públicas
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          cd frontend
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+          cd ..
+          node .github/qa/qa-geo11-public-live.cjs
