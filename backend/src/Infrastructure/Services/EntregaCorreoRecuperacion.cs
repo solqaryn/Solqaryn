@@ -27,6 +27,12 @@ internal interface ITransporteWhatsAppRecuperacion
     Task<TransicionCorreoSeguridad> EntregarAsync(AmbitoEntregaWhatsApp ambito,string destino,string otp,string messageId,
         Func<CancellationToken,Task<bool>> revalidar,DateTime leaseHastaUtc,DateTime desafioExpiraUtc,CancellationToken ct);
 }
+internal readonly record struct AmbitoEntregaSms(int EmpresaEntrada,bool Personal);
+internal interface ITransporteSmsRecuperacion
+{
+    Task<TransicionCorreoSeguridad> EntregarAsync(AmbitoEntregaSms ambito,string destino,string otp,string messageId,
+        Func<CancellationToken,Task<bool>> revalidar,DateTime leaseHastaUtc,DateTime desafioExpiraUtc,CancellationToken ct);
+}
 internal sealed class TransporteCorreoRecuperacion(SmtpEmailService smtp):ITransporteCorreoRecuperacion
 {
     public Task<TransicionCorreoSeguridad> EntregarAsync(string destino,string texto,string messageId,
@@ -37,17 +43,23 @@ internal sealed class TransporteCorreoRecuperacion(SmtpEmailService smtp):ITrans
 internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
     IConfiguration cfg,ITransporteCorreoRecuperacion transporte,ILogger<EntregaCorreoRecuperacion>? log=null)
 {
-    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,transporte,null,CanalContactoRecuperacion.Correo,log);
+    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,transporte,null,null,CanalContactoRecuperacion.Correo,log);
     internal Task<int> ProcesarLoteAsync(CancellationToken ct)=>worker.ProcesarLoteAsync(ct);
 }
 internal sealed class EntregaWhatsAppRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
     IConfiguration cfg,ITransporteWhatsAppRecuperacion transporte,ILogger<EntregaWhatsAppRecuperacion>? log=null)
 {
-    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,null,transporte,CanalContactoRecuperacion.WhatsApp,log);
+    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,null,transporte,null,CanalContactoRecuperacion.WhatsApp,log);
+    internal Task<int> ProcesarLoteAsync(CancellationToken ct)=>worker.ProcesarLoteAsync(ct);
+}
+internal sealed class EntregaSmsRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
+    IConfiguration cfg,ITransporteSmsRecuperacion transporte,ILogger<EntregaSmsRecuperacion>? log=null)
+{
+    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,null,null,transporte,CanalContactoRecuperacion.Sms,log);
     internal Task<int> ProcesarLoteAsync(CancellationToken ct)=>worker.ProcesarLoteAsync(ct);
 }
 internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
-    IConfiguration cfg,ITransporteCorreoRecuperacion? correo,ITransporteWhatsAppRecuperacion? whatsapp,CanalContactoRecuperacion canal,ILogger? log)
+    IConfiguration cfg,ITransporteCorreoRecuperacion? correo,ITransporteWhatsAppRecuperacion? whatsapp,ITransporteSmsRecuperacion? sms,CanalContactoRecuperacion canal,ILogger? log)
 {
     private sealed record Paquete(Guid Lease,long Revision,DateTime Hasta,DateTime Expira,string Destino,string Texto,string Id);
     private sealed record Elementos(IRecuperacionDesafio Desafio,IRecuperacionOutbox Outbox);
@@ -73,6 +85,7 @@ internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeP
     {
         CanalContactoRecuperacion.Correo=>cfg.GetValue<bool>("RecuperacionCorreo:TrabajadorHabilitado"),
         CanalContactoRecuperacion.WhatsApp=>cfg.GetValue<bool>("RecuperacionWhatsApp:TrabajadorHabilitado"),
+        CanalContactoRecuperacion.Sms=>cfg.GetValue<bool>("RecuperacionSms:TrabajadorHabilitado"),
         _=>false
     };
     private async Task<Elementos?> CargarAsync(AppDbContext db,RecuperacionBloqueos bloqueos,PistaEntregaRecuperacion p,CancellationToken ct)
@@ -83,6 +96,8 @@ internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeP
             db.AutorizarEntregaCorreo(owner.UsuarioId,owner.EmpresaId,owner.CuentaClienteId,p.Entrada,p.Desafio);
         else if(canal==CanalContactoRecuperacion.WhatsApp)
             db.AutorizarEntregaWhatsApp(owner.UsuarioId,owner.EmpresaId,owner.CuentaClienteId,p.Entrada,p.Desafio);
+        else if(canal==CanalContactoRecuperacion.Sms)
+            db.AutorizarEntregaSms(owner.UsuarioId,owner.EmpresaId,owner.CuentaClienteId,p.Entrada,p.Desafio);
         else return null;
         IRecuperacionDesafio? d;IRecuperacionOutbox? o;
         if(owner.UsuarioId is int u)
@@ -199,10 +214,10 @@ internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeP
                     "\nSi no lo solicitaste, ignora este mensaje. No compartas este enlace.";
                 etiqueta="correo";
             }
-            else if(canal==CanalContactoRecuperacion.WhatsApp)
+            else if(canal is CanalContactoRecuperacion.WhatsApp or CanalContactoRecuperacion.Sms)
             {
                 if(prueba.Length!=6||!prueba.All(c=>c is >= '0' and <= '9'))throw new CryptographicException("OTP no acreditado.");
-                texto=prueba;etiqueta="whatsapp";
+                texto=prueba;etiqueta=canal==CanalContactoRecuperacion.Sms?"sms":"whatsapp";
             }
             else throw new InvalidOperationException("Canal no acreditado.");
             // HMAC opaco separado por canal, sin identificador de prueba ni identidad.
@@ -276,6 +291,9 @@ internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeP
                     CanalContactoRecuperacion.Correo when correo is not null=>await correo.EntregarAsync(paquete.Destino,paquete.Texto,paquete.Id,
                         c=>Revalidar(p,paquete,c),paquete.Hasta,ct),
                     CanalContactoRecuperacion.WhatsApp when whatsapp is not null=>await whatsapp.EntregarAsync(
+                        new(p.Entrada,p.Propietario.UsuarioId.HasValue),paquete.Destino,paquete.Texto,paquete.Id,
+                        c=>Revalidar(p,paquete,c),paquete.Hasta,paquete.Expira,ct),
+                    CanalContactoRecuperacion.Sms when sms is not null=>await sms.EntregarAsync(
                         new(p.Entrada,p.Propietario.UsuarioId.HasValue),paquete.Destino,paquete.Texto,paquete.Id,
                         c=>Revalidar(p,paquete,c),paquete.Hasta,paquete.Expira,ct),
                     _=>throw new InvalidOperationException("Transporte de canal no acreditado.")

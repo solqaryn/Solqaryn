@@ -69,6 +69,9 @@ public partial class AppDbContext
     internal void AutorizarEntregaWhatsApp(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia)
         =>AutorizarEntregaCanal(usuario,empresa,cuenta,entrada,referencia,CanalContactoRecuperacion.WhatsApp);
 
+    internal void AutorizarEntregaSms(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia)
+        =>AutorizarEntregaCanal(usuario,empresa,cuenta,entrada,referencia,CanalContactoRecuperacion.Sms);
+
     private void AutorizarEntregaCanal(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia,CanalContactoRecuperacion canal)
     {
         bool cliente=cuenta.HasValue;
@@ -76,7 +79,7 @@ public partial class AppDbContext
             !Database.IsRelational()||Database.CurrentTransaction is null||
             _motorEntregaCanal||AutoridadIntentosOcupada||
             _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
-            entrada<0||referencia==Guid.Empty||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp)||
+            entrada<0||referencia==Guid.Empty||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp or CanalContactoRecuperacion.Sms)||
             (cliente?(usuario.HasValue||empresa is not >0||cuenta is not >0||entrada!=empresa):
                 (usuario is not >0||empresa.HasValue)))
             throw MotorDenegado();

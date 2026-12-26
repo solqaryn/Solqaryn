@@ -1,3 +1,6 @@
+## QA AUTH-06 — 2026-12-26 Honduras
+- Transporte SMS privado separado, reutiliza outbox/HMAC y autoridad de canal; sin migraciones ni cambios de interfaz. Activación posterior a validación real, ningún cargo ni fallback.
+
 ## QA AUTH-05 — 2026-12-26 Honduras
 
 Candidato de entrega privada de recuperación por WhatsApp Business Cloud API: trabajador separado de correo y comercio, credenciales por ámbito, plantilla de autenticación y OTP sin datos adicionales, concesiones mínimas y cierre ante incertidumbre. Sin cambio de esquema ni frontend. [ADR](docs/adr/QA_AUTH_05_TRANSPORTE_WHATSAPP.md); pendiente certificación CI y recepción real en sandbox autorizado.

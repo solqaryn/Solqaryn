@@ -70,7 +70,7 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
     // y verificar nuevamente el desafío, contacto, ruta y revisión.
     public async Task<IReadOnlyList<PistaEntregaRecuperacion>> DescubrirEntregaAsync(CanalContactoRecuperacion canal,DateTime now,CancellationToken ct)
     {
-        if(!db.ProcesoEntregaRecuperacionAcreditable||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp)||now.Kind!=DateTimeKind.Utc)
+        if(!db.ProcesoEntregaRecuperacionAcreditable||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp or CanalContactoRecuperacion.Sms)||now.Kind!=DateTimeKind.Utc)
             throw new InvalidOperationException("Proceso de recuperación no acreditado.");
         var lista=new List<PistaEntregaRecuperacion>(32);
         foreach(bool cliente in new[]{false,true})
@@ -98,7 +98,7 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
     // FOR UPDATE del dueño); luego se serializan trabajadores por outbox.
     public async Task<bool> BloquearEntregaAsync(PistaEntregaRecuperacion pista,CanalContactoRecuperacion canal,CancellationToken ct)
     {
-        if(!db.ProcesoEntregaRecuperacionAcreditable||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp))return false;
+        if(!db.ProcesoEntregaRecuperacionAcreditable||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp or CanalContactoRecuperacion.Sms))return false;
         var p=pista.Propietario;bool cliente=p.CuentaClienteId.HasValue;
         if(cliente?(p.EmpresaId is not >0||p.CuentaClienteId is not >0||p.UsuarioId.HasValue):
             (p.UsuarioId is not >0||p.EmpresaId.HasValue))return false;

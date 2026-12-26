@@ -1,5 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
+## QA AUTH-06: transporte privado SMS
+[ADR AUTH-06](docs/adr/QA_AUTH_06_TRANSPORTE_SMS.md): canal fijo SMS, OTP existente, candidato Twilio Verify CustomCode sin autoridad local delegada, perfil privado independiente deshabilitado, acreditación real y costo cero pendientes.
+
 ## QA AUTH-05: transporte privado WhatsApp
 [ADR AUTH-05](docs/adr/QA_AUTH_05_TRANSPORTE_WHATSAPP.md): núcleo de entrega compartido, canal fijo, control de autoridad/lease, proceso sandbox separado, plantilla oficial OTP y configuración privada por ámbito; candidato, sin activación ni despliegue.
 

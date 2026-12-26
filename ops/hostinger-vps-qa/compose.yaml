@@ -178,6 +178,42 @@ services:
     tmpfs: ["/tmp"]
     mem_limit: 256m
     cpus: 0.25
+  recovery-sms:
+    # Separate sandbox identity; activated only after AUTH-10 certification.
+    profiles: ["qa-recovery-sms"]
+    build: {context: ../.., dockerfile: backend/Dockerfile.vps-qa}
+    env_file:
+      - path: ${VPS_QA_RECOVERY_SMS_ENV:-/run/qa-recovery-sms-disabled.env}
+        required: false
+    environment:
+      SOLQARYN_ENV: QA
+      DOTNET_ENVIRONMENT: Staging
+      SOLQARYN_RECOVERY_SMS_WORKER: "true"
+      SOLQARYN_RECOVERY_MAIL_WORKER: "false"
+      Database__ApplyMigrationsOnStartup: "false"
+      TiendaPublicacion__ProveedorHosting: hostinger-vps
+      TiendaPublicacion__VpsPublicHost: ${VPS_PUBLIC_HOST:?}
+      TiendaPublicacion__VpsAdminHost: ${VPS_ADMIN_HOST:?}
+      RecuperacionSms__Modo: SandboxQa
+      RecuperacionSms__TrabajadorHabilitado: ${VPS_QA_RECOVERY_SMS_OPERATIVE:-false}
+      RecuperacionSms__CanalHabilitado: ${VPS_QA_RECOVERY_SMS_OPERATIVE:-false}
+      RecuperacionCorreo__TrabajadorHabilitado: "false"
+      RecuperacionWhatsApp__TrabajadorHabilitado: "false"
+      SOLQARYN_RECOVERY_WHATSAPP_WORKER: "false"
+    depends_on:
+      mysql: {condition: service_healthy}
+    secrets:
+      - recovery_sms_db
+    volumes:
+      - ${VPS_RUNTIME_DIRECTORY:?}/mysql-ca:/run/mysql-ca:ro
+    networks: {private: {ipv4_address: 172.29.20.13}}
+    restart: on-failure:3
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    tmpfs: ["/tmp"]
+    mem_limit: 256m
+    cpus: 0.25
   mysql:
     profiles: ["qa-vps"]
     image: ${MYSQL_IMAGE:?Provide pinned MySQL 8.4.13 image digest}
@@ -218,3 +254,4 @@ secrets:
   backup_key: {file: "${VPS_QA_BACKUP_KEY_SECRET:?}"}
   recovery_mail_db: {file: "${VPS_QA_RECOVERY_MAIL_DB_SECRET:-/run/qa-recovery-mail-disabled.secret}"}
   recovery_whatsapp_db: {file: "${VPS_QA_RECOVERY_WHATSAPP_DB_SECRET:-/run/qa-recovery-whatsapp-disabled.secret}"}
+  recovery_sms_db: {file: "${VPS_QA_RECOVERY_SMS_DB_SECRET:-/run/qa-recovery-sms-disabled.secret}"}

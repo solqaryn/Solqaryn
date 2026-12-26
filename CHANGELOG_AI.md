@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-06 candidato
+- AUTH-05 pruebas técnicas completas (612/612 barrido), recepción WhatsApp diferida por Javier el 26 dic 17:39 HN; matriz 31/83, no cierre falso. AUTH-06 añade transporte SMS privado Twilio Verify CustomCode, sin nuevo motor, perfil deshabilitado, sin cargos ni acceso de otra empresa. Pruebas dirigidas HTTP/MySQL previstas, ninguna escritura en runtime. ADR QA_AUTH_06_TRANSPORTE_SMS.md. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## 2026-12-26 HN — QA AUTH-05 candidato
 - WhatsApp de recuperación mediante plantilla oficial AUTHENTICATION COPY_CODE, OTP cifrado existente, ámbito exacto y allowlist QA, sin fallback comercial, TTL acotado, revalidación antes de POST y no repetición incierta. Núcleo de entrega reutilizado, canal fijo bajo lock, worker sandbox separado y mínimo privilegio. Pruebas HTTP/MySQL dirigidas; no migraciones, frontend, compras ni entorno activo. Recepción real pendiente. ADR QA_AUTH_05_TRANSPORTE_WHATSAPP.md. MAPA_ARQUITECTURA: ACTUALIZADO.
 
