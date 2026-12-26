@@ -23,6 +23,6 @@ SELECT 'EmpresaConfiguraciones.Localizacion' AS concepto, COUNT(*) AS pendientes
 SELECT 'Usuarios.Localizacion' AS concepto, COUNT(*) AS pendientes FROM Usuarios WHERE PaisLocalizacionId IS NULL;
 SELECT 'UsuarioEmpresas.Localizacion' AS concepto, COUNT(*) AS pendientes FROM UsuarioEmpresas WHERE PaisLocalizacionId IS NULL;
 SELECT 'ConfigEmpresas.PerfilFiscal' AS concepto, COUNT(*) AS pendientes FROM ConfigEmpresas WHERE PerfilFiscalRegionalId IS NULL;
-SELECT 'Empresas.TelefonoPublico' AS concepto, COUNT(*) AS pendientes FROM Empresas WHERE NULLIF(TRIM(TelefonoPublico),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'Empresas.TelefonoPublico' AS concepto, COUNT(*) AS pendientes FROM Empresas WHERE TelefonoPublico=1 AND (TelefonoE164 IS NULL OR TelefonoReglaId IS NULL);
 SELECT 'CuentasBancarias.Moneda' AS concepto, COUNT(*) AS pendientes FROM CuentasBancarias WHERE NULLIF(TRIM(Moneda),'') IS NOT NULL AND MonedaEspecificacionId IS NULL;
 SELECT 'CostosEnvio.PaisCobertura' AS concepto, COUNT(*) AS pendientes FROM CostosEnvio WHERE PaisCoberturaId IS NULL;

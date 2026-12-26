@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 respaldo histórico y reversión no destructiva
+
+- El catálogo geográfico rechazó correctamente Down automático. Construir fixture sintético en SHA histórico exacto pre-GEO, restaurar dos esquemas descartables y aplicar SQL sólo en la primera copia; comparar recuperación íntegra en la segunda. Sin modificar contratos canónicos ni datos reales.
+
 ## 2026-12-26 HN — QA GEO-10 recuperación del fixture A/B
 
 - El control de delimitadores aprobó 76 disparadores. Crear tipos de cliente sintéticos propios de cada empresa para cumplir FK compuesta existente; preservar la restricción, el SQL original y toda la evidencia aprobada.

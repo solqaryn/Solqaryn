@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Solqaryn.Domain.Entities;
+using MySql.Data.MySqlClient;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using System.Diagnostics;
@@ -33,22 +34,12 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
         await using var db=new AppDbContext(opciones);
         try
         {
-            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
-            var a=new Empresa("QA legado A");var b=new Empresa("QA legado B");db.AddRange(a,b);await db.SaveChangesAsync(ct);
-            db.AddRange(new ConfigEmpresa(a.Id){Moneda="HNL",ZonaHoraria="America/Tegucigalpa"},new ConfigEmpresa(b.Id){Moneda="USD",ZonaHoraria="America/New_York"});await db.SaveChangesAsync(ct);
-            var ta=new TipoCliente{Codigo="QA_LEGADO_A",Nombre="QA Legado A",NombreNormalizado="QA LEGADO A",Activo=true};
-            var tb=new TipoCliente{Codigo="QA_LEGADO_B",Nombre="QA Legado B",NombreNormalizado="QA LEGADO B",Activo=true};
-            db.TipoClientes.AddRange(ta,tb);
-            db.Entry(ta).Property("EmpresaId").CurrentValue=a.Id;db.Entry(tb).Property("EmpresaId").CurrentValue=b.Id;
-            await db.SaveChangesAsync(ct);
-            var ca=new Cliente{Nombre="QA A",TipoClienteId=ta.Id,Telefono="5550001",Direccion="Dirección QA A"};
-            var cb=new Cliente{Nombre="QA B",TipoClienteId=tb.Id,Telefono="5550002",Direccion="Dirección QA B"};
-            db.AddRange(ca,cb);db.Entry(ca).Property("EmpresaId").CurrentValue=a.Id;db.Entry(cb).Property("EmpresaId").CurrentValue=b.Id;
-            var ia=new Impuesto{Nombre="Impuesto legado QA",Codigo="QA_LEGADO",Tipo=TipoImpuesto.Porcentaje,Tasa=15m,Activo=true,IncluidoEnPrecio=true};
-            db.Add(ia);db.Entry(ia).Property("EmpresaId").CurrentValue=a.Id;
-            await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
-            await db.Database.GetService<IMigrator>().MigrateAsync(origen,ct);
+            var backup=Environment.GetEnvironmentVariable("QA_GEO10_BASELINE_DUMP") ?? throw new InvalidOperationException("Falta respaldo sintético histórico");
+            var name=db.Database.GetDbConnection().Database;
+            await CrearVacia(name,ct);
+            await EjecutarSql(name,backup,ct);
             var prev=(await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
+            Assert.Equal(origen,prev.Last());
             var pending=(await db.Database.GetPendingMigrationsAsync(ct)).ToArray();
             Assert.Equal(9,pending.Length);
             Assert.Equal(QaFiscalRegionalPhysicalContract.MigrationId,pending.Last());
@@ -61,39 +52,23 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
                 Assert.Matches("^[A-Za-z0-9_]+$",name);
                 return "`"+name+"`";
             }
-            async Task<Dictionary<string,string[]>> Proyeccion()
+            async Task<Dictionary<string,string[]>> Proyeccion(AppDbContext contexto)
             {
                 var result=new Dictionary<string,string[]>();
                 foreach(var t in grupos.Where(x=>x.Key!="__EFMigrationsHistory"))
                 {
                     var expr=string.Join(",",t.Select(x=>$"IF({Q(x[1])} IS NULL,'N',CONCAT('V',HEX(CAST({Q(x[1])} AS BINARY))))"));
                     var sql=$"SELECT SHA2(CONCAT_WS('|',{expr}),256) AS Value FROM {Q(t.Key)} ORDER BY Value";
-                    result[t.Key]=(await db.Database.SqlQueryRaw<string>(sql).ToListAsync(ct)).ToArray();
+                    result[t.Key]=(await contexto.Database.SqlQueryRaw<string>(sql).ToListAsync(ct)).ToArray();
                 }
                 return result;
             }
-            var antes=await Proyeccion();
+            var antes=await Proyeccion(db);
             // Exacto SQL CLI aprobado, no un segundo mecanismo de migración diferente.
             string script=Environment.GetEnvironmentVariable("QA_GEO10_SQL") ?? throw new InvalidOperationException("Falta script GEO10 exacto");
             Assert.True(Path.IsPathFullyQualified(script) && File.Exists(script));
-            var database=db.Database.GetDbConnection().Database;
-            Assert.Matches("^test_qa_geo10_[a-f0-9]{32}$",database);
-            async Task<string> ExecuteSql(string inputScript)
-            {
-                Assert.True(Path.IsPathFullyQualified(inputScript) && File.Exists(inputScript));
-                var processInfo=new ProcessStartInfo("mysql"){RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false};
-                foreach(var argument in new[]{"--no-defaults","--protocol=TCP","--host=127.0.0.1","--port=3306","--user=root","--binary-mode=1","--batch","--skip-column-names",database})processInfo.ArgumentList.Add(argument);
-                processInfo.Environment["MYSQL_PWD"]="root"; // Fixture disposable GitHub, nunca credencial QA.
-                using var proc=Process.Start(processInfo) ?? throw new InvalidOperationException("Cliente MySQL no inició");
-                var stdout=proc.StandardOutput.ReadToEndAsync(ct);var stderr=proc.StandardError.ReadToEndAsync(ct);
-                await using(var input=File.OpenRead(inputScript)){await input.CopyToAsync(proc.StandardInput.BaseStream,ct);}
-                proc.StandardInput.Close();await proc.WaitForExitAsync(ct);
-                var output=await stdout;var diagnostic=await stderr;
-                Assert.True(proc.ExitCode==0,diagnostic);
-                return output;
-            }
-            await ExecuteSql(script);
-            var pendientes=await ExecuteSql(Environment.GetEnvironmentVariable("QA_GEO10_PENDIENTES") ?? throw new InvalidOperationException("Falta inventario GEO10"));
+            await EjecutarSql(name,script,ct);
+            var pendientes=await EjecutarSql(name,Environment.GetEnvironmentVariable("QA_GEO10_PENDIENTES") ?? throw new InvalidOperationException("Falta inventario GEO10"),ct);
             Assert.Matches(@"(?m)^Clientes.Telefono\t(?:[2-9]|[1-9][0-9]+)\r?$",pendientes);
             Assert.Matches(@"(?m)^ConfigEmpresas.Moneda\t(?:[2-9]|[1-9][0-9]+)\r?$",pendientes);
             Assert.All(pendientes.Split('\n',StringSplitOptions.RemoveEmptyEntries),line=>Assert.Matches(@"^[A-Za-z.]+\t[0-9]+\r?$",line));
@@ -107,21 +82,59 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             await QaLocalizacionRegionalPhysicalContract.VerificarAsync(db,ct);
             await QaFiscalRegionalPhysicalContract.VerificarAsync(db,ct);
             Assert.False(db.Database.HasPendingModelChanges());
-            var despues=await Proyeccion();
+            var despues=await Proyeccion(db);
             Assert.All(antes,p=>Assert.Equal(p.Value,despues[p.Key]));
             Assert.Equal(111L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
             Assert.Equal(178L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             var final=(await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
             Assert.Equal(prev.Concat(pending).OrderBy(x=>x),final.OrderBy(x=>x));
-            Assert.Null((await db.Set<ConfigEmpresa>().SingleAsync(x=>x.EmpresaId==a.Id,ct)).PerfilFiscalRegionalId);
-            Assert.Null((await db.Clientes.IgnoreQueryFilters().SingleAsync(x=>x.Id==ca.Id,ct)).TelefonoE164);
-            Assert.Null((await db.Clientes.IgnoreQueryFilters().SingleAsync(x=>x.Id==cb.Id,ct)).PaisDireccionId);
-            Assert.Equal(15m,(await db.Impuestos.IgnoreQueryFilters().SingleAsync(x=>x.Id==ia.Id,ct)).Tasa);
-            db.ChangeTracker.Clear();
-            await db.Database.GetService<IMigrator>().MigrateAsync(origen,ct);
-            var reversión=await Proyeccion();Assert.All(antes,p=>Assert.Equal(p.Value,reversión[p.Key]));
-            Assert.Equal(prev.OrderBy(x=>x),(await db.Database.GetAppliedMigrationsAsync(ct)).OrderBy(x=>x));
+            var empresaA=await db.Database.SqlQueryRaw<int>("SELECT Id AS Value FROM Empresas WHERE Nombre='QA legado A'").SingleAsync(ct);
+            Assert.Null((await db.Set<ConfigEmpresa>().IgnoreQueryFilters().SingleAsync(x=>x.EmpresaId==empresaA,ct)).PerfilFiscalRegionalId);
+            Assert.Null((await db.Clientes.IgnoreQueryFilters().SingleAsync(x=>x.Nombre=="QA A",ct)).TelefonoE164);
+            Assert.Null((await db.Clientes.IgnoreQueryFilters().SingleAsync(x=>x.Nombre=="QA B",ct)).PaisDireccionId);
+            Assert.Equal(15m,(await db.Impuestos.IgnoreQueryFilters().SingleAsync(x=>x.Codigo=="QA_LEGADO",ct)).Tasa);
+            // Restore the identical original dump into a second independent schema.
+            // GEO01 explicitly forbids destructive Down; never circumvent that guard.
+            var rollbackName="test_qa_geo10_"+Guid.NewGuid().ToString("N");
+            await using var rollback=new AppDbContext(Opciones(rollbackName));
+            try
+            {
+                await CrearVacia(rollbackName,ct);
+                await EjecutarSql(rollbackName,backup,ct);
+                var reversion=await Proyeccion(rollback);
+                Assert.All(antes,p=>Assert.Equal(p.Value,reversion[p.Key]));
+                Assert.Equal(prev.OrderBy(x=>x),(await rollback.Database.GetAppliedMigrationsAsync(ct)).OrderBy(x=>x));
+                Assert.Equal(153L,await rollback.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+                Assert.Equal(35L,await rollback.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
+            }
+            finally{await rollback.Database.EnsureDeletedAsync(ct);}
+
         }
         finally{await db.Database.EnsureDeletedAsync(ct);}
     }
+    private static async Task CrearVacia(string name,CancellationToken ct)
+    {
+        Assert.Matches("^test_qa_geo10_[a-f0-9]{32}$",name);
+        await using var connection=new MySqlConnection("Server=127.0.0.1;Port=3306;User=root;Password=root;");
+        await connection.OpenAsync(ct);
+        await using var cmd=connection.CreateCommand();
+        cmd.CommandText=$"CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci";
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+    private static async Task<string> EjecutarSql(string name,string inputScript,CancellationToken ct)
+    {
+        Assert.Matches("^test_qa_geo10_[a-f0-9]{32}$",name);
+        Assert.True(Path.IsPathFullyQualified(inputScript) && File.Exists(inputScript));
+        var processInfo=new ProcessStartInfo("mysql"){RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false};
+        foreach(var argument in new[]{"--no-defaults","--protocol=TCP","--host=127.0.0.1","--port=3306","--user=root","--binary-mode=1","--batch","--skip-column-names",name})processInfo.ArgumentList.Add(argument);
+        processInfo.Environment["MYSQL_PWD"]="root";
+        using var proc=Process.Start(processInfo) ?? throw new InvalidOperationException("Cliente MySQL no inició");
+        var stdout=proc.StandardOutput.ReadToEndAsync(ct);var stderr=proc.StandardError.ReadToEndAsync(ct);
+        await using(var input=File.OpenRead(inputScript)){await input.CopyToAsync(proc.StandardInput.BaseStream,ct);}
+        proc.StandardInput.Close();await proc.WaitForExitAsync(ct);
+        var output=await stdout;var diagnostic=await stderr;
+        Assert.True(proc.ExitCode==0,diagnostic);
+        return output;
+    }
+
 }

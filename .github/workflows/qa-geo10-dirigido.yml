@@ -31,13 +31,38 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 1641eeff7ff81ed05c308dea6a2c17a0c61f8e4b
+          test "$(git rev-parse HEAD^)" = ef97cb76b4d08dae8ae60693f53f1e2341880ad0
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           mysql --version
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757
+          path: .qa-geo10-base
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Construir y respaldar fixture histórico exacto
+        run: |
+          set -euo pipefail
+          test "$(git -C .qa-geo10-base rev-parse HEAD)" = a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757
+          cp backend/tests/Solqaryn.Tests/Application/QaGeo10BaselineFixture.cs .qa-geo10-base/backend/tests/Solqaryn.Tests/Application/QaGeo10BaselineFixture.cs
+          export QA_GEO10_BASELINE_WRITE="$RUNNER_TEMP/qa-geo10-fixture-synthetic.sql"
+          cd .qa-geo10-base/backend
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~GEO10_exportar_fixture_legado' --logger "trx;LogFileName=qa-geo10-baseline.trx"
+          test -s "$QA_GEO10_BASELINE_WRITE"
+          python3 - <<'PYVERIFY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path("tests").rglob("qa-geo10-baseline.trx"))
+          assert len(reports)==1
+          counters=ET.parse(reports[0]).find(".//{*}Counters").attrib
+          assert counters["total"]==counters["executed"]==counters["passed"]=="1",counters
+          PYVERIFY
+          sha256sum "$QA_GEO10_BASELINE_WRITE"
+          echo QA_GEO10_BASELINE=PASS
       - name: Compilar y generar SQL exacto de nueve migraciones
         working-directory: backend
         run: |
@@ -66,7 +91,8 @@ jobs:
           set -euo pipefail
           export QA_GEO10_SQL="$RUNNER_TEMP/qa-geo10-cli.sql"
           export QA_GEO10_PENDIENTES="$GITHUB_WORKSPACE/.github/qa/qa-geo10-unresolved.sql"
-          test -s "$QA_GEO10_SQL" && test -s "$QA_GEO10_PENDIENTES"
+          export QA_GEO10_BASELINE_DUMP="$RUNNER_TEMP/qa-geo10-fixture-synthetic.sql"
+          test -s "$QA_GEO10_SQL" && test -s "$QA_GEO10_PENDIENTES" && test -s "$QA_GEO10_BASELINE_DUMP"
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'Category=Integration&FullyQualifiedName~GEO10_secuencia_completa' --logger "trx;LogFileName=qa-geo10-mysql.trx"
           python3 - <<'PYVERIFY'
           from pathlib import Path
@@ -86,6 +112,9 @@ jobs:
             ${{ runner.temp }}/qa-geo10-cli.sql
           if-no-files-found: error
           retention-days: 14
+      - if: always()
+        name: Retirar copia sintética
+        run: rm -f -- "$RUNNER_TEMP/qa-geo10-fixture-synthetic.sql"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
