@@ -9,7 +9,7 @@ using Solqaryn.Domain.Security;
 using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
-internal sealed record PistaEntregaCorreo(PropietarioRecuperacion Propietario,int Entrada,Guid Desafio);
+internal sealed record PistaEntregaRecuperacion(PropietarioRecuperacion Propietario,int Entrada,Guid Desafio);
 internal sealed record PropietarioReferenciaRecuperacion(PropietarioRecuperacion Propietario,CanalContactoRecuperacion Canal);
 
 internal sealed class RecuperacionBloqueos(AppDbContext db)
@@ -68,18 +68,18 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
     // La lista de trabajo no contiene destinatarios, pruebas ni payloads.
     // Una pista puede quedar obsoleta; sólo otorga derecho a intentar el lock
     // y verificar nuevamente el desafío, contacto, ruta y revisión.
-    public async Task<IReadOnlyList<PistaEntregaCorreo>> DescubrirCorreoAsync(DateTime now,CancellationToken ct)
+    public async Task<IReadOnlyList<PistaEntregaRecuperacion>> DescubrirEntregaAsync(CanalContactoRecuperacion canal,DateTime now,CancellationToken ct)
     {
-        if(!db.ProcesoEntregaCorreoAcreditable||now.Kind!=DateTimeKind.Utc)
+        if(!db.ProcesoEntregaRecuperacionAcreditable||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp)||now.Kind!=DateTimeKind.Utc)
             throw new InvalidOperationException("Proceso de recuperación no acreditado.");
-        var lista=new List<PistaEntregaCorreo>(32);
+        var lista=new List<PistaEntregaRecuperacion>(32);
         foreach(bool cliente in new[]{false,true})
         {
             string sql=cliente?
                 "SELECT d.EmpresaId,d.CuentaClienteId,d.EmpresaEntradaId,d.Id FROM CuentaClienteRecuperacionDesafios d JOIN CuentaClienteRecuperacionOutbox o ON d.EmpresaId=o.EmpresaId AND d.CuentaClienteId=o.CuentaClienteId AND d.Id=o.DesafioId WHERE d.Canal=@canal AND ((o.Estado=1 AND o.NoAntesUtc<=@now) OR (o.Estado=2 AND o.LeaseHastaUtc<=@now)) ORDER BY o.NoAntesUtc,d.Id LIMIT 16":
                 "SELECT 0,d.UsuarioId,d.EmpresaEntradaId,d.Id FROM UsuarioRecuperacionDesafios d JOIN UsuarioRecuperacionOutbox o ON d.UsuarioId=o.UsuarioId AND d.Id=o.DesafioId WHERE d.Canal=@canal AND ((o.Estado=1 AND o.NoAntesUtc<=@now) OR (o.Estado=2 AND o.LeaseHastaUtc<=@now)) ORDER BY o.NoAntesUtc,d.Id LIMIT 16";
             await using var cmd=Comando(sql);
-            Parametro(cmd,"@canal",(int)CanalContactoRecuperacion.Correo,DbType.Int32);
+            Parametro(cmd,"@canal",(int)canal,DbType.Int32);
             Parametro(cmd,"@now",now,DbType.DateTime);
             await using var r=await cmd.ExecuteReaderAsync(ct);
             while(await r.ReadAsync(ct))
@@ -96,9 +96,9 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
     // El trabajador no tiene UPDATE de Usuarios ni de TiendaCuentasCliente.
     // FOR SHARE protege contra la revisión/consumo concurrente (AUTH03 usa
     // FOR UPDATE del dueño); luego se serializan trabajadores por outbox.
-    public async Task<bool> BloquearEntregaCorreoAsync(PistaEntregaCorreo pista,CancellationToken ct)
+    public async Task<bool> BloquearEntregaAsync(PistaEntregaRecuperacion pista,CanalContactoRecuperacion canal,CancellationToken ct)
     {
-        if(!db.ProcesoEntregaCorreoAcreditable)return false;
+        if(!db.ProcesoEntregaRecuperacionAcreditable||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp))return false;
         var p=pista.Propietario;bool cliente=p.CuentaClienteId.HasValue;
         if(cliente?(p.EmpresaId is not >0||p.CuentaClienteId is not >0||p.UsuarioId.HasValue):
             (p.UsuarioId is not >0||p.EmpresaId.HasValue))return false;
@@ -111,6 +111,19 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
             if(await cmd.ExecuteScalarAsync(ct) is null)return false;
         }
         await BloquearPoliticaCompartidaAsync(PropositoIntento.SolicitudRecuperacion,ct);
+        // Acreditar el canal físico bajo el lock del titular antes de acceder al
+        // outbox. Una referencia de otro canal no otorga autoridad de entrega.
+        await using(var d=Comando(cliente?
+            "SELECT Id FROM CuentaClienteRecuperacionDesafios WHERE EmpresaId=@empresa AND CuentaClienteId=@id AND Id=@ref AND EmpresaEntradaId=@entrada AND Canal=@canal FOR SHARE":
+            "SELECT Id FROM UsuarioRecuperacionDesafios WHERE UsuarioId=@id AND Id=@ref AND EmpresaEntradaId=@entrada AND Canal=@canal FOR SHARE"))
+        {
+            Parametro(d,"@id",cliente?p.CuentaClienteId!.Value:p.UsuarioId!.Value,DbType.Int32);
+            if(cliente)Parametro(d,"@empresa",p.EmpresaId!.Value,DbType.Int32);
+            Parametro(d,"@ref",pista.Desafio.ToString("D"),DbType.String);
+            Parametro(d,"@entrada",pista.Entrada,DbType.Int32);
+            Parametro(d,"@canal",(int)canal,DbType.Int32);
+            if(await d.ExecuteScalarAsync(ct) is null)return false;
+        }
         await using(var cmd=Comando(cliente?
             "SELECT DesafioId FROM CuentaClienteRecuperacionOutbox WHERE EmpresaId=@empresa AND CuentaClienteId=@id AND DesafioId=@ref FOR UPDATE":
             "SELECT DesafioId FROM UsuarioRecuperacionOutbox WHERE UsuarioId=@id AND DesafioId=@ref FOR UPDATE"))
@@ -135,9 +148,9 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
         if(cliente)Parametro(cmd,"@empresa",p.EmpresaId!.Value,DbType.Int32);
         return await cmd.ExecuteScalarAsync(ct) is not null;
     }
-    internal async Task<bool> ClienteDeCuentaActivoAsync(int empresa,int cliente,CancellationToken ct)
+    internal async Task<bool> ClienteDeCuentaActivoAsync(int empresa,int cliente,CanalContactoRecuperacion canal,CancellationToken ct)
     {
-        if(empresa<=0||cliente<=0||!db.EntregaCorreoEmpresaAutorizada(empresa))return false;
+        if(empresa<=0||cliente<=0||!db.EntregaRecuperacionEmpresaAutorizada(empresa,canal))return false;
         await using var cmd=Comando("SELECT Id FROM Clientes WHERE EmpresaId=@empresa AND Id=@id AND Activo=1 LIMIT 1");
         Parametro(cmd,"@empresa",empresa,DbType.Int32);
         Parametro(cmd,"@id",cliente,DbType.Int32);

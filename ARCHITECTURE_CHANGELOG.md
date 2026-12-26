@@ -1,3 +1,7 @@
+## QA AUTH-05 — 2026-12-26 Honduras
+
+Candidato de entrega privada de recuperación por WhatsApp Business Cloud API: trabajador separado de correo y comercio, credenciales por ámbito, plantilla de autenticación y OTP sin datos adicionales, concesiones mínimas y cierre ante incertidumbre. Sin cambio de esquema ni frontend. [ADR](docs/adr/QA_AUTH_05_TRANSPORTE_WHATSAPP.md); pendiente certificación CI y recepción real en sandbox autorizado.
+
 ## 2026-12-23 Honduras — QA P3 certificado
 
 ## QA AUTH-04 — 2026-12-26 Honduras

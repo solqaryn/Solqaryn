@@ -15,10 +15,17 @@ using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
 
-internal interface ITransporteCorreoRecuperacion
+internal interface ITransporteRecuperacion
 {
     Task<TransicionCorreoSeguridad> EntregarAsync(string destino,string texto,string messageId,
         Func<CancellationToken,Task<bool>> revalidar,DateTime leaseHastaUtc,CancellationToken ct);
+}
+internal interface ITransporteCorreoRecuperacion:ITransporteRecuperacion {}
+internal readonly record struct AmbitoEntregaWhatsApp(int EmpresaEntrada,bool Personal);
+internal interface ITransporteWhatsAppRecuperacion
+{
+    Task<TransicionCorreoSeguridad> EntregarAsync(AmbitoEntregaWhatsApp ambito,string destino,string otp,string messageId,
+        Func<CancellationToken,Task<bool>> revalidar,DateTime leaseHastaUtc,DateTime desafioExpiraUtc,CancellationToken ct);
 }
 internal sealed class TransporteCorreoRecuperacion(SmtpEmailService smtp):ITransporteCorreoRecuperacion
 {
@@ -30,7 +37,19 @@ internal sealed class TransporteCorreoRecuperacion(SmtpEmailService smtp):ITrans
 internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
     IConfiguration cfg,ITransporteCorreoRecuperacion transporte,ILogger<EntregaCorreoRecuperacion>? log=null)
 {
-    private sealed record Paquete(Guid Lease,long Revision,DateTime Hasta,string Destino,string Texto,string Id);
+    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,transporte,null,CanalContactoRecuperacion.Correo,log);
+    internal Task<int> ProcesarLoteAsync(CancellationToken ct)=>worker.ProcesarLoteAsync(ct);
+}
+internal sealed class EntregaWhatsAppRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
+    IConfiguration cfg,ITransporteWhatsAppRecuperacion transporte,ILogger<EntregaWhatsAppRecuperacion>? log=null)
+{
+    private readonly EntregaCanalRecuperacion worker=new(scopes,reloj,cfg,null,transporte,CanalContactoRecuperacion.WhatsApp,log);
+    internal Task<int> ProcesarLoteAsync(CancellationToken ct)=>worker.ProcesarLoteAsync(ct);
+}
+internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeProvider reloj,
+    IConfiguration cfg,ITransporteCorreoRecuperacion? correo,ITransporteWhatsAppRecuperacion? whatsapp,CanalContactoRecuperacion canal,ILogger? log)
+{
+    private sealed record Paquete(Guid Lease,long Revision,DateTime Hasta,DateTime Expira,string Destino,string Texto,string Id);
     private sealed record Elementos(IRecuperacionDesafio Desafio,IRecuperacionOutbox Outbox);
     private DateTime Ahora()=>reloj.GetUtcNow().UtcDateTime;
     private const int MaximoIntentos=3;
@@ -50,12 +69,21 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
     }
     // La configuración de despliegue es opt-in, nunca sólo por disponer del
     // SMTP comercial. El canal del motor también debe estar habilitado.
-    internal bool Activado=>cfg.GetValue<bool>("RecuperacionCorreo:TrabajadorHabilitado");
-    private static async Task<Elementos?> CargarAsync(AppDbContext db,RecuperacionBloqueos bloqueos,PistaEntregaCorreo p,CancellationToken ct)
+    internal bool Activado=>canal switch
     {
-        if(!await bloqueos.BloquearEntregaCorreoAsync(p,ct))return null;
+        CanalContactoRecuperacion.Correo=>cfg.GetValue<bool>("RecuperacionCorreo:TrabajadorHabilitado"),
+        CanalContactoRecuperacion.WhatsApp=>cfg.GetValue<bool>("RecuperacionWhatsApp:TrabajadorHabilitado"),
+        _=>false
+    };
+    private async Task<Elementos?> CargarAsync(AppDbContext db,RecuperacionBloqueos bloqueos,PistaEntregaRecuperacion p,CancellationToken ct)
+    {
+        if(!await bloqueos.BloquearEntregaAsync(p,canal,ct))return null;
         var owner=p.Propietario;
-        db.AutorizarEntregaCorreo(owner.UsuarioId,owner.EmpresaId,owner.CuentaClienteId,p.Entrada,p.Desafio);
+        if(canal==CanalContactoRecuperacion.Correo)
+            db.AutorizarEntregaCorreo(owner.UsuarioId,owner.EmpresaId,owner.CuentaClienteId,p.Entrada,p.Desafio);
+        else if(canal==CanalContactoRecuperacion.WhatsApp)
+            db.AutorizarEntregaWhatsApp(owner.UsuarioId,owner.EmpresaId,owner.CuentaClienteId,p.Entrada,p.Desafio);
+        else return null;
         IRecuperacionDesafio? d;IRecuperacionOutbox? o;
         if(owner.UsuarioId is int u)
         {
@@ -70,7 +98,7 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
         return d is not null&&o is not null?new(d,o):null;
     }
     private static async Task<ContextoRutaRecuperacion?> RutaActual(AppDbContext db,ResolverRutaRecuperacion rutas,
-        PistaEntregaCorreo p,IRecuperacionDesafio d,CancellationToken ct)
+        PistaEntregaRecuperacion p,IRecuperacionDesafio d,CancellationToken ct)
     {
         bool personal=p.Propietario.UsuarioId.HasValue;
         if(p.Entrada==0)return personal&&CryptographicOperations.FixedTimeEquals(d.OrigenCanonicoHash,ResolverRutaRecuperacion.Plataforma().Huella())
@@ -91,18 +119,18 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
             }
         return RecuperacionEnlaceSeguro.CoincidenciaExacta(d.OrigenCanonicoHash,candidatos);
     }
-    private static bool ContactoVigente(IContactoRecuperacion c,IRecuperacionDesafio d,DateTime now)=>
-        c.Canal==CanalContactoRecuperacion.Correo&&c.Proposito==PropositoContactoRecuperacion.RecuperarContrasena&&
+    private bool ContactoVigente(IContactoRecuperacion c,IRecuperacionDesafio d,DateTime now)=>
+        c.Canal==canal&&c.Proposito==PropositoContactoRecuperacion.RecuperarContrasena&&
         c.Version==d.RevisionContacto&&c.RevocadoUtc is null&&c.ConsentimientoUtc<=c.VerificadoUtc&&c.VerificadoUtc<=now&&
         !string.IsNullOrWhiteSpace(c.ConsentimientoVersion)&&c.ClaveVersion is >0&&
         c.DestinoNonce?.Length==12&&c.DestinoTag?.Length==16&&c.DestinoCifrado is {Length:>=1 and <=320};
     private async Task<(ContextoRutaRecuperacion Ruta,IContactoRecuperacion Contacto)?> Validar(IServiceProvider sp,AppDbContext db,
-        RecuperacionBloqueos locks,PistaEntregaCorreo p,Elementos e,CancellationToken ct)
+        RecuperacionBloqueos locks,PistaEntregaRecuperacion p,Elementos e,CancellationToken ct)
     {
         var d=e.Desafio;var now=Ahora();
-        if(!Activado||!sp.GetRequiredService<ICanalMotorRecuperacion>().Habilitado(CanalContactoRecuperacion.Correo,p.Entrada,p.Propietario.UsuarioId.HasValue)||
-            d.Estado!=EstadoRecuperacion.Pendiente||d.Canal!=CanalContactoRecuperacion.Correo||
-            d.TipoPrueba!=TipoPruebaRecuperacion.Enlace||d.ExpiraUtc<=now||d.EmpresaEntradaId!=p.Entrada||d.ContactoId<=0||
+        if(!Activado||!sp.GetRequiredService<ICanalMotorRecuperacion>().Habilitado(canal,p.Entrada,p.Propietario.UsuarioId.HasValue)||
+            d.Estado!=EstadoRecuperacion.Pendiente||d.Canal!=canal||
+            d.TipoPrueba!=(canal==CanalContactoRecuperacion.Correo?TipoPruebaRecuperacion.Enlace:TipoPruebaRecuperacion.Otp)||d.ExpiraUtc<=now||d.EmpresaEntradaId!=p.Entrada||d.ContactoId<=0||
             d.ClaveVersion is not >0||d.ComprobanteHmac is not {Length:32})return null;
         var ruta=await RutaActual(db,sp.GetRequiredService<ResolverRutaRecuperacion>(),p,d,ct);
         if(ruta is null)return null;
@@ -121,13 +149,13 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
             var c=await db.TiendaCuentasCliente.AsNoTracking().Where(x=>x.EmpresaId==p.Propietario.EmpresaId&&x.Id==p.Propietario.CuentaClienteId)
                 .Select(x=>new{x.Id,x.EmpresaId,x.ClienteId,x.CorreoNormalizado,x.VersionCredencial,x.Activa}).SingleOrDefaultAsync(ct);
             if(c is null||!c.Activa||c.VersionCredencial!=d.RevisionCredencial||
-                !await locks.ClienteDeCuentaActivoAsync(c.EmpresaId,c.ClienteId,ct)||
+                !await locks.ClienteDeCuentaActivoAsync(c.EmpresaId,c.ClienteId,canal,ct)||
                 await resolver.BuscarAsync(ruta,c.CorreoNormalizado,ct)!=p.Propietario)return null;
             contacto=await db.Set<CuentaClienteContactoRecuperacion>().AsNoTracking().SingleOrDefaultAsync(x=>x.EmpresaId==c.EmpresaId&&x.CuentaClienteId==c.Id&&x.Id==d.ContactoId,ct);
         }
         return contacto is not null&&ContactoVigente(contacto,d,now)?(ruta,contacto):null;
     }
-    private async Task<Paquete?> Adjudicar(PistaEntregaCorreo p,CancellationToken ct)
+    private async Task<Paquete?> Adjudicar(PistaEntregaRecuperacion p,CancellationToken ct)
     {
         await using var scope=scopes.CreateAsyncScope();var sp=scope.ServiceProvider;
         var db=sp.GetRequiredService<AppDbContext>();var locks=sp.GetRequiredService<RecuperacionBloqueos>();
@@ -160,15 +188,26 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
             using var vk=claves.Obtener(d.ClaveVersion!.Value);
             if(!RecuperacionPruebaCrypto.Verificar(prueba,d.ComprobanteHmac!,ctx,d.ClaveVersion.Value,vk.Comprobante))
                 throw new CryptographicException("Comprobante no acreditado.");
-            var origen=cfg["RecuperacionCorreo:OrigenAdministrativo"]??"";
-            var raiz=cfg["RecuperacionCorreo:RaizPublica"]??"";
-            if(!Uri.TryCreate(origen,UriKind.Absolute,out var admin))throw new InvalidOperationException("Origen no configurado.");
-            var enlace=RecuperacionEnlaceSeguro.Crear(ruta,raiz,admin,d.Id,prueba);
-            // HMAC con etiqueta propia, no el ID de prueba ni identidad.
-            var mid=Convert.ToHexString(HMACSHA256.HashData(pk.Comprobante,Encoding.UTF8.GetBytes("SOLQARYN/correo/"+VersionPlantilla+"/"+empresa+"/"+owner+"/"+d.Id.ToString("N")))).ToLowerInvariant();
-            paquete=new Paquete(lease,r.Estado.Revision,r.Estado.LeaseHastaUtc!.Value,destino,
-                "Solicitaste recuperar el acceso a SOLQARYN. Si fuiste tú, abre este enlace de un solo uso antes de que venza:\n"+enlace.AbsoluteUri+
-                "\nSi no lo solicitaste, ignora este mensaje. No compartas este enlace.",mid);
+            string texto,etiqueta;
+            if(canal==CanalContactoRecuperacion.Correo)
+            {
+                var origen=cfg["RecuperacionCorreo:OrigenAdministrativo"]??"";
+                var raiz=cfg["RecuperacionCorreo:RaizPublica"]??"";
+                if(!Uri.TryCreate(origen,UriKind.Absolute,out var admin))throw new InvalidOperationException("Origen no configurado.");
+                var enlace=RecuperacionEnlaceSeguro.Crear(ruta,raiz,admin,d.Id,prueba);
+                texto="Solicitaste recuperar el acceso a SOLQARYN. Si fuiste tú, abre este enlace de un solo uso antes de que venza:\n"+enlace.AbsoluteUri+
+                    "\nSi no lo solicitaste, ignora este mensaje. No compartas este enlace.";
+                etiqueta="correo";
+            }
+            else if(canal==CanalContactoRecuperacion.WhatsApp)
+            {
+                if(prueba.Length!=6||!prueba.All(c=>c is >= '0' and <= '9'))throw new CryptographicException("OTP no acreditado.");
+                texto=prueba;etiqueta="whatsapp";
+            }
+            else throw new InvalidOperationException("Canal no acreditado.");
+            // HMAC opaco separado por canal, sin identificador de prueba ni identidad.
+            var mid=Convert.ToHexString(HMACSHA256.HashData(pk.Comprobante,Encoding.UTF8.GetBytes("SOLQARYN/"+etiqueta+"/"+VersionPlantilla+"/"+empresa+"/"+owner+"/"+d.Id.ToString("N")))).ToLowerInvariant();
+            paquete=new Paquete(lease,r.Estado.Revision,r.Estado.LeaseHastaUtc!.Value,Utc(d.ExpiraUtc),destino,texto,mid);
         }
         catch(Exception ex) when(ex is CryptographicException or InvalidOperationException or ArgumentException)
         {
@@ -178,7 +217,7 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
         }
         Aplicar(o,r);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return paquete;
     }
-    private async Task<bool> Revalidar(PistaEntregaCorreo p,Paquete paquete,CancellationToken ct)
+    private async Task<bool> Revalidar(PistaEntregaRecuperacion p,Paquete paquete,CancellationToken ct)
     {
         await using var scope=scopes.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<AppDbContext>();
         var locks=sp.GetRequiredService<RecuperacionBloqueos>();
@@ -194,7 +233,7 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
         }
         await tx.CommitAsync(ct);return true;
     }
-    private async Task Resultado(PistaEntregaCorreo p,Paquete paquete,TransicionCorreoSeguridad respuesta,CancellationToken ct)
+    private async Task Resultado(PistaEntregaRecuperacion p,Paquete paquete,TransicionCorreoSeguridad respuesta,CancellationToken ct)
     {
         await using var scope=scopes.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<AppDbContext>();
         var locks=sp.GetRequiredService<RecuperacionBloqueos>();
@@ -217,12 +256,12 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
     internal async Task<int> ProcesarLoteAsync(CancellationToken ct)
     {
         if(!Activado)return 0;
-        IReadOnlyList<PistaEntregaCorreo> pistas;
+        IReadOnlyList<PistaEntregaRecuperacion> pistas;
         await using(var scope=scopes.CreateAsyncScope())
         {
             var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
-            pistas=await scope.ServiceProvider.GetRequiredService<RecuperacionBloqueos>().DescubrirCorreoAsync(Ahora(),ct);
+            pistas=await scope.ServiceProvider.GetRequiredService<RecuperacionBloqueos>().DescubrirEntregaAsync(canal,Ahora(),ct);
             await tx.CommitAsync(ct);
         }
         int procesados=0;
@@ -232,12 +271,19 @@ internal sealed class EntregaCorreoRecuperacion(IServiceScopeFactory scopes,Time
             try
             {
                 var paquete=await Adjudicar(p,ct);if(paquete is null)continue;
-                var resultado=await transporte.EntregarAsync(paquete.Destino,paquete.Texto,paquete.Id,
-                    c=>Revalidar(p,paquete,c),paquete.Hasta,ct);
+                var resultado=canal switch
+                {
+                    CanalContactoRecuperacion.Correo when correo is not null=>await correo.EntregarAsync(paquete.Destino,paquete.Texto,paquete.Id,
+                        c=>Revalidar(p,paquete,c),paquete.Hasta,ct),
+                    CanalContactoRecuperacion.WhatsApp when whatsapp is not null=>await whatsapp.EntregarAsync(
+                        new(p.Entrada,p.Propietario.UsuarioId.HasValue),paquete.Destino,paquete.Texto,paquete.Id,
+                        c=>Revalidar(p,paquete,c),paquete.Hasta,paquete.Expira,ct),
+                    _=>throw new InvalidOperationException("Transporte de canal no acreditado.")
+                };
                 await Resultado(p,paquete,resultado,ct);procesados++;
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
-            catch(Exception){log?.LogWarning("Trabajo de correo no conciliado; se aplica el lease sin reenvío incierto.");}
+            catch(Exception){log?.LogWarning("Trabajo de recuperación no conciliado; se aplica el lease sin reenvío incierto.");}
         }
         return procesados;
     }

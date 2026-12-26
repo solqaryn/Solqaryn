@@ -1,0 +1,83 @@
+name: QA - AUTH05 WhatsApp OTP y aislamiento dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth05-dirigido.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth05-dirigido
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth05_design_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, alcance y proceso QA sin HTTP
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = a49ee8d29c83b31472218440f1b84466e2da0d1a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          sh -n backend/ops/vps-qa-start.sh
+          git diff --exit-code HEAD^ HEAD -- frontend backend/src/Infrastructure.Migrations backend/ops/tenant-backup-manifest.qa.json
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar, probar WhatsApp, canales, lease, privilegios MySQL y correo
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~WhatsAppRecuperacionMetaTests|FullyQualifiedName~QaAuth05WhatsAppRecuperacionMySqlTests|FullyQualifiedName~GraphCorreoRecuperacionTests|FullyQualifiedName~QaAuth04CorreoRecuperacionMySqlTests|FullyQualifiedName~SmtpSeguridadRecuperacionTests|FullyQualifiedName~ResultadoTransporteCorreoSeguridadTests|FullyQualifiedName~RecuperacionEnlaceSeguroTests|FullyQualifiedName~SmtpEmailServiceTests|FullyQualifiedName~QaAuth03MotorRecuperacionMySqlTests|FullyQualifiedName~EstadoOutboxRecuperacionTests|FullyQualifiedName~TenantBackupContractTests' --logger 'trx;LogFileName=qa-auth05.trx'
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          echo QA_AUTH05_BACKEND_MYSQL=PASS
+      - name: Guardar contratos de despliegue sin ejecutar servicios
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import yaml
+          cfg=yaml.safe_load(open("ops/hostinger-vps-qa/compose.yaml"))
+          w=cfg["services"]["recovery-mail"]
+          assert w["profiles"]==["qa-recovery-mail"] and "ports" not in w
+          assert w["read_only"] and w["cap_drop"]==["ALL"]
+          assert w["secrets"]==["recovery_mail_db"] and w["environment"]["Database__ApplyMigrationsOnStartup"]=="false"
+          assert w["environment"]["RecuperacionCorreo__TrabajadorHabilitado"].endswith(":-false}")
+          a=cfg["services"]["recovery-whatsapp"]
+          assert a["profiles"]==["qa-recovery-whatsapp"] and "ports" not in a
+          assert a["read_only"] and a["cap_drop"]==["ALL"] and a["secrets"]==["recovery_whatsapp_db"]
+          assert a["environment"]["Database__ApplyMigrationsOnStartup"]=="false"
+          assert a["environment"]["RecuperacionWhatsApp__Modo"]=="SandboxQa"
+          assert a["environment"]["RecuperacionWhatsApp__TrabajadorHabilitado"].endswith(":-false}")
+          assert a["environment"]["RecuperacionCorreo__TrabajadorHabilitado"]=="false"
+          assert a["networks"]["private"]["ipv4_address"]=="172.29.20.12"
+          PYTHON
+          echo QA_AUTH05_COMPOSE_STATIC=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth05-resultados
+          path: backend/**/TestResults/qa-auth05.trx
+          if-no-files-found: warn
+          retention-days: 14
+

@@ -28,6 +28,11 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Microsoft.Net.Http.Headers;
 
+if (args is ["--qa-recuperacion-whatsapp-worker"])
+{
+    await RecuperacionWhatsAppHost.EjecutarQaAsync();
+    return;
+}
 if (args is ["--qa-recuperacion-correo-worker"])
 {
     await RecuperacionCorreoHost.EjecutarQaAsync();

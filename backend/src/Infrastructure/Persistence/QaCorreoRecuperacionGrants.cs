@@ -11,6 +11,14 @@ public static class QaCorreoRecuperacionGrants
         bool fixture=Regex.IsMatch(schema,@"\Atest_qa_auth04_[a-f0-9]{32}\z")&&
             Regex.IsMatch(usuario,@"\Aqa_mail_[a-f0-9]{16}\z")&&host=="%";
         if(!qa&&!fixture)throw new ArgumentException("Principal de correo no acreditado.");
+        return CrearGrants(schema,usuario,host);
+    }
+
+    // Only channel-specific validated entry points may invoke this builder.
+    private static IReadOnlyList<string> CrearGrants(string schema,string usuario,string host)
+    {
+        if(!Regex.IsMatch(schema,@"\A[a-z0-9_]{1,64}\z")||!Regex.IsMatch(usuario,@"\A[a-z0-9_]{1,32}\z")||
+            host is not ("%" or "172.29.20.11" or "172.29.20.12"))throw new ArgumentException("Principal de recuperación inválido.");
         var principal=$"'{usuario}'@'{host}'";
         var grants=new List<string>();
         void Select(string tabla,string columnas)=>grants.Add($"GRANT SELECT ({columnas}) ON `{schema}`.`{tabla}` TO {principal}");
@@ -34,4 +42,18 @@ public static class QaCorreoRecuperacionGrants
         }
         return grants;
     }
+    internal static IReadOnlyList<string> ParaWhatsApp(string schema,string usuario,string host)
+    {
+        bool qa=schema=="solqaryn_qa"&&usuario=="solqaryn_qa_recovery_wa"&&host=="172.29.20.12";
+        bool fixture=Regex.IsMatch(schema,@"\Atest_qa_auth05_[a-f0-9]{32}\z")&&
+            Regex.IsMatch(usuario,@"\Aqa_wa_[a-f0-9]{16}\z")&&host=="%";
+        if(!qa&&!fixture)throw new ArgumentException("Principal WhatsApp no acreditado.");
+        return CrearGrants(schema,usuario,host);
+    }
+}
+
+public static class QaWhatsAppRecuperacionGrants
+{
+    public static IReadOnlyList<string> Para(string schema,string usuario,string host)
+        =>QaCorreoRecuperacionGrants.ParaWhatsApp(schema,usuario,host);
 }

@@ -1,5 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
+## QA AUTH-05: transporte privado WhatsApp
+[ADR AUTH-05](docs/adr/QA_AUTH_05_TRANSPORTE_WHATSAPP.md): núcleo de entrega compartido, canal fijo, control de autoridad/lease, proceso sandbox separado, plantilla oficial OTP y configuración privada por ámbito; candidato, sin activación ni despliegue.
+
 ## QA AUTH-04: transporte privado de recuperación
 
 [ADR AUTH-04](docs/adr/QA_AUTH_04_TRANSPORTE_CORREO.md): trabajador autónomo QA Hostinger, sin puerto público, cuenta MySQL de mínimo privilegio, lease exacto y transporte explícito Graph HTTPS (envío exclusivo acreditado) o SMTP TLS de un intento, con remitente dedicado. Candidato, sin despliegue ni canal habilitado en el runtime.

@@ -13,7 +13,7 @@ public partial class AppDbContext
 {
     private int? _motorUsuario, _motorEmpresa, _motorCuenta, _motorEntrada;
     private Guid? _motorDesafio;
-    private bool _motorEntregaCorreo;
+    private bool _motorEntregaCanal;
     private CanalContactoRecuperacion? _motorCanal;
     private PropositoIntento? _motorProposito;
 
@@ -24,7 +24,7 @@ public partial class AppDbContext
         CanalContactoRecuperacion canal,PropositoIntento proposito,Guid referencia)
     {
         bool cliente=cuenta.HasValue;
-        if(_motorEntregaCorreo||_motorProposito.HasValue||AutoridadIntentosOcupada||
+        if(_motorEntregaCanal||_motorProposito.HasValue||AutoridadIntentosOcupada||
             _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
             !Enum.IsDefined(canal)||referencia==Guid.Empty||entrada<0||
             (proposito is not (PropositoIntento.SolicitudRecuperacion or PropositoIntento.ComprobanteRecuperacion))||
@@ -60,29 +60,34 @@ public partial class AppDbContext
     // consulta parametrizada y adquiere el lock real del titular antes de llamar.
     // Exigir contexto DI con guardas activas y transacción relacional; nunca
     // fabricar un HttpContext ni asignar autorización comercial.
-    internal bool ProcesoEntregaCorreoAcreditable => CommercialRequestRequiresTenant && _http?.HttpContext is null && Database.IsRelational() && Database.CurrentTransaction is not null && !AutoridadIntentosOcupada && !_recuperacionUsuarioId.HasValue && !_recuperacionCuentaId.HasValue;
+    internal bool ProcesoEntregaRecuperacionAcreditable => CommercialRequestRequiresTenant && _http?.HttpContext is null && Database.IsRelational() && Database.CurrentTransaction is not null && !AutoridadIntentosOcupada && !_recuperacionUsuarioId.HasValue && !_recuperacionCuentaId.HasValue;
 
-    internal bool EntregaCorreoEmpresaAutorizada(int empresa)=>_motorEntregaCorreo&&_motorEmpresa==empresa&&_motorCuenta.HasValue&&_http?.HttpContext is null&&Database.CurrentTransaction is not null;
+    internal bool EntregaRecuperacionEmpresaAutorizada(int empresa,CanalContactoRecuperacion canal)=>_motorEntregaCanal&&_motorCanal==canal&&_motorEmpresa==empresa&&_motorCuenta.HasValue&&_http?.HttpContext is null&&Database.CurrentTransaction is not null;
 
     internal void AutorizarEntregaCorreo(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia)
+        =>AutorizarEntregaCanal(usuario,empresa,cuenta,entrada,referencia,CanalContactoRecuperacion.Correo);
+    internal void AutorizarEntregaWhatsApp(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia)
+        =>AutorizarEntregaCanal(usuario,empresa,cuenta,entrada,referencia,CanalContactoRecuperacion.WhatsApp);
+
+    private void AutorizarEntregaCanal(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia,CanalContactoRecuperacion canal)
     {
         bool cliente=cuenta.HasValue;
         if(!CommercialRequestRequiresTenant||_http?.HttpContext is not null||
             !Database.IsRelational()||Database.CurrentTransaction is null||
-            _motorEntregaCorreo||AutoridadIntentosOcupada||
+            _motorEntregaCanal||AutoridadIntentosOcupada||
             _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
-            entrada<0||referencia==Guid.Empty||
+            entrada<0||referencia==Guid.Empty||canal is not (CanalContactoRecuperacion.Correo or CanalContactoRecuperacion.WhatsApp)||
             (cliente?(usuario.HasValue||empresa is not >0||cuenta is not >0||entrada!=empresa):
                 (usuario is not >0||empresa.HasValue)))
             throw MotorDenegado();
-        _motorEntregaCorreo=true;_motorUsuario=usuario;_motorEmpresa=empresa;
+        _motorEntregaCanal=true;_motorUsuario=usuario;_motorEmpresa=empresa;
         _motorCuenta=cuenta;_motorEntrada=entrada;
-        _motorCanal=CanalContactoRecuperacion.Correo;_motorDesafio=referencia;
+        _motorCanal=canal;_motorDesafio=referencia;
     }
 
-    private void ValidarEscrituraEntregaCorreo()
+    private void ValidarEscrituraEntregaCanal()
     {
-        if(!_motorEntregaCorreo)return;
+        if(!_motorEntregaCanal)return;
         if(_http?.HttpContext is not null||Database.CurrentTransaction is null)throw MotorDenegado();
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
@@ -144,7 +149,7 @@ public partial class AppDbContext
     private void ValidarEscriturasMotorRecuperacion()
     {
         if(!CommercialRequestRequiresTenant)return;
-        if(_motorEntregaCorreo){ValidarEscrituraEntregaCorreo();return;}
+        if(_motorEntregaCanal){ValidarEscrituraEntregaCanal();return;}
         bool solicitud=_motorProposito==PropositoIntento.SolicitudRecuperacion;
         bool comprobacion=_motorProposito==PropositoIntento.ComprobanteRecuperacion;
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
