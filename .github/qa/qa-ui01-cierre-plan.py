@@ -3300,7 +3300,13 @@ geo10_recovery5 = before == "0f91a71ed9277b419e1a5ccea4e398e63b63396e" and set(c
     "backend/tests/Solqaryn.Tests/Application/QaGeo10BaselineFixture.cs",
     "CHANGELOG_AI.md",
 }
-geo10 = geo10_initial or geo10_recovery1 or geo10_recovery2 or geo10_recovery3 or geo10_recovery4 or geo10_recovery5
+geo10_recovery6 = before == "ed7d0f35d03dc25d2ccf661bbc37fd13c02cdc02" and set(changed)=={
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/qa/qa-geo10-mysql-cli.py",
+    ".github/workflows/qa-geo10-dirigido.yml",
+    "CHANGELOG_AI.md",
+}
+geo10 = geo10_initial or geo10_recovery1 or geo10_recovery2 or geo10_recovery3 or geo10_recovery4 or geo10_recovery5 or geo10_recovery6
 if ".github/workflows/qa-geo10-dirigido.yml" in changed and not geo10:
     raise SystemExit("GEO10 scope differs")
 if geo10:
@@ -3336,6 +3342,11 @@ if geo10:
         if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("0f91a71ed9277b419e1a5ccea4e398e63b63396e","qa","completed","failure"):
             raise SystemExit("GEO10 historical fixture contract mismatch")
         subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend",".github/qa/qa-geo10-mysql-cli.py",".github/qa/qa-geo10-unresolved.sql"])
+    if geo10_recovery6:
+        interrupted=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51932512127"],text=True))
+        if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("ed7d0f35d03dc25d2ccf661bbc37fd13c02cdc02","qa","completed","failure"):
+            raise SystemExit("GEO10 SQL framing recovery predecessor mismatch")
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend",".github/qa/qa-geo10-unresolved.sql"])
     print("QA_GEO10_SCOPE=PASS exact_test_only predecessor=51928352994")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo10=" + ("true" if geo10 else "false") + "\n")

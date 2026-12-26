@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 terminadores del SQL de EF
+
+- El respaldo histórico sintético aprobó. Delimitar las 149 sentencias exactas: 25 CREATE TABLE, 39 ALTER TABLE, 76 CREATE TRIGGER y nueve registros de historial. EF omitió 50 terminadores de DDL y los 76 de disparadores; adaptación reversible sólo del cliente y recuperación de ensayo sin cambios de producto.
+
 ## 2026-12-26 HN — QA GEO-10 diferenciación del fixture y esquema real
 
 - El bootstrap histórico sintético materializa 153 tablas y 21 disparadores; QA real posee 35, inventariados por nombre. El ensayo CI prueba preservación exacta del subconjunto y los 76 nuevos; la compuerta real en VPS sigue exigiendo los 35 históricos y 111 totales. No se modifica ningún contrato ni dato.

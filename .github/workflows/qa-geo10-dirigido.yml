@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 0f91a71ed9277b419e1a5ccea4e398e63b63396e
+          test "$(git rev-parse HEAD^)" = ed7d0f35d03dc25d2ccf661bbc37fd13c02cdc02
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           mysql --version
