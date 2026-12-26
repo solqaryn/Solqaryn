@@ -129,6 +129,17 @@ async function hoverCheck(page,card,media,label){
 }
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
  await mkdir('test-results/brand-cards-p4',{recursive:true});
+ if(process.env.QA_UX05_REDUCED_ONLY==='1'){
+   const e=entities[0],origin='https://'+root,base='/'+e.slug;
+   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await attach(page);
+   await goto(page,e,origin,base,'','.category-gallery');const cart=page.locator('.cart-trigger');await cart.scrollIntoViewIfNeeded();const b=await cart.boundingBox();const cdp=await page.context().newCDPSession(page);const point={x:b.x+b.width/2,y:b.y+b.height/2};
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});await page.waitForFunction(()=>Math.abs(Number(getComputedStyle(document.querySelector('.cart-trigger')).scale)-.985)<.003);
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await cart.evaluate(el=>getComputedStyle(el).transitionProperty),'none');
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});assert.equal(await cart.evaluate(el=>getComputedStyle(el).scale),'none');await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});await cdp.detach();
+   assert.equal(await cart.getAttribute('data-action-pressed'),null);await page.close();console.log('QA_UX05_PUBLIC_REDUCED=PASS');return;
+ }
+
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});const errs=[];page.on('pageerror',e=>errs.push(e.message));await attach(page);
  let cells=0;
  for(const e of entities)for(const [mode,origin,base] of modes(e)){

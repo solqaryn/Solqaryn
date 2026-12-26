@@ -69,6 +69,13 @@
     outline: 2px solid var(--action-feedback);
     outline-offset: -2px;
   }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button,a,[role="button"]) {
+      translate: none !important;
+      scale: none !important;
+      transition: none !important;
+    }
+  }
   @media (forced-colors: active) {
     :root { --action-feedback: Highlight; }
   }

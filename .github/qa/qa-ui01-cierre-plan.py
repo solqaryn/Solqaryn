@@ -1605,21 +1605,24 @@ ux05_files = {'frontend/public-qa/test/brand-cards-p4-browser.cjs', 'CHANGELOG_A
 ux05_touch_parent = "18677b4cf2ade6d6214cf214c67488ebfc22f21f"
 ux05_touch_files = {'frontend/src/app/core/ui/action-touch-feedback.spec.ts', 'frontend/e2e/qa-ux05-actions.spec.ts', 'frontend/public-qa/test/brand-cards-p4-browser.cjs', 'frontend/src/main.ts', 'frontend/src/styles/_institutional-controls.scss', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/src/app/core/ui/action-touch-feedback.ts', 'frontend/src/main.public-qa.ts', '.github/workflows/qa-vercel-predeploy.yml', '.github/workflows/qa-ux04-config-transiciones.yml', '.github/workflows/qa-ux05-directed.yml', 'CHANGELOG_AI.md'}
 ux05_touch_retry = before == ux05_touch_parent and set(changed) == ux05_touch_files
-ux05_causal = (before == ux05_parent and set(changed) == ux05_files) or ux05_touch_retry
+ux05_motion_parent = "9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb"
+ux05_motion_files = {'.github/workflows/qa-vercel-predeploy.yml', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/src/styles/_institutional-controls.scss', 'frontend/public-qa/test/brand-cards-p4-browser.cjs', 'frontend/e2e/qa-ux05-actions.spec.ts', '.github/workflows/qa-ux05-directed.yml', 'CHANGELOG_AI.md'}
+ux05_motion_retry = before == ux05_motion_parent and set(changed) == ux05_motion_files
+ux05_causal = (before == ux05_parent and set(changed) == ux05_files) or ux05_touch_retry or ux05_motion_retry
 if ux05_causal:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA UX05 parent mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
     subprocess.check_call(["git","diff","--exit-code",ux05_certified,ux05_parent,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
-    if ux05_touch_retry:
-        if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=ux05_parent:
+    if ux05_touch_retry or ux05_motion_retry:
+        if subprocess.check_output(["git","rev-parse",ux05_touch_parent+"^"],text=True).strip()!=ux05_parent:
             raise SystemExit("QA UX05 recovery chain mismatch")
-        origin=set(subprocess.check_output(["git","diff","--name-only",ux05_parent,before],text=True).splitlines())
+        origin=set(subprocess.check_output(["git","diff","--name-only",ux05_parent,ux05_touch_parent],text=True).splitlines())
         if origin!=ux05_files:
             raise SystemExit("QA UX05 original scope mismatch")
         run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51869791173"],text=True))
         job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160364190927"],text=True))
-        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","failure",1,51869791173,"failure"):
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",ux05_touch_parent,"completed","failure",1,51869791173,"failure"):
             raise SystemExit("QA UX05 recovery evidence mismatch")
         failed=[step["name"] for step in job["steps"] if step["conclusion"]=="failure"]
         passed={step["name"] for step in job["steps"] if step["conclusion"]=="success"}
@@ -1632,6 +1635,24 @@ if ux05_causal:
         if any(j["name"].startswith("sweep /") and j["conclusion"]!="skipped" for j in prior_jobs["jobs"]):
             raise SystemExit("QA UX05 unexpected previous sweep")
         print("QA_UX05_TOUCH_RECOVERY=PASS prior=51869791173 job=160364190927")
+    if ux05_motion_retry:
+        if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=ux05_touch_parent:
+            raise SystemExit("QA UX05 motion recovery chain mismatch")
+        if set(subprocess.check_output(["git","diff","--name-only",ux05_touch_parent,before],text=True).splitlines())!=ux05_touch_files:
+            raise SystemExit("QA UX05 touch scope mismatch")
+        run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51871493640"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160369689242"],text=True))
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","failure",1,51871493640,"failure"):
+            raise SystemExit("QA UX05 motion prior evidence mismatch")
+        failed=[step["name"] for step in job["steps"] if step["conclusion"]=="failure"]
+        passed={step["name"] for step in job["steps"] if step["conclusion"]=="success"}
+        if failed!=["Chromium de acciones, identidad, tarjetas y las tres direcciones"] or not {"Calidad, seguridad y revalidacion unitaria","Compilar y empaquetar ambos frontend","Alcance del ajuste exacto"}<=passed:
+            raise SystemExit("QA UX05 motion prior coverage incomplete")
+        log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160369689242/logs"],text=True)
+        if not all(x in log for x in ["QA_UX05_TOUCH_UNIT=PASS","QA_UX05_PUBLIC_TOUCH=PASS","BRAND_P4_TOUCH_PASS","BRAND_P4_RESPONSIVE_CELLS 576","1 failed","Expected: 1","Received: 0.998284","expect(await scale(profile)).toBe(1)"]):
+            raise SystemExit("QA UX05 reduced motion causal evidence incomplete")
+        print("QA_UX05_MOTION_RECOVERY=PASS prior=51871493640 job=160369689242")
+
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml"])
     for rid in (51867328519,51867328343):
         run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/"+str(rid)],text=True))

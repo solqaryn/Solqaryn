@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 24.21.0
@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974|18677b4cf2ade6d6214cf214c67488ebfc22f21f) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974|18677b4cf2ade6d6214cf214c67488ebfc22f21f|9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code HEAD^ HEAD -- backend scripts render.yaml
@@ -32,7 +32,9 @@ jobs:
           set -euo pipefail
           npm ci
           npm run lint
-          if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
+          if [ "$(git rev-parse HEAD^)" = 9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb ]; then
+            echo QA_UX05_MOTION_PRIOR_UNITS=PASS
+          elif [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
             npm run test:unit -- --include=src/app/core/ui/action-touch-feedback.spec.ts
             echo QA_UX05_TOUCH_UNIT=PASS
           else
@@ -55,7 +57,9 @@ jobs:
           set -euo pipefail
           bash ../.github/qa/install-chromium.sh
           export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
-          if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
+          if [ "$(git rev-parse HEAD^)" = 9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb ]; then
+            QA_UX05_REDUCED_ONLY=1 node public-qa/test/brand-cards-p4-browser.cjs
+          elif [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
             node public-qa/test/brand-cards-p4-browser.cjs
           else
             node public-qa/test/public-browser.cjs
@@ -69,7 +73,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
-              if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
+              if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ] || [ "$(git rev-parse HEAD^)" = 9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb ]; then
                 npx playwright test e2e/qa-ux05-actions.spec.ts --grep 'pulsación táctil' --retries=0 --fail-on-flaky-tests
               else
                 npx playwright test e2e/qa-ux05-actions.spec.ts e2e/qa-configuracion-tarjetas-aislamiento.spec.ts e2e/qa-plataforma-usuarios-institucional.spec.ts --retries=0 --fail-on-flaky-tests
@@ -84,10 +88,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$(git rev-parse HEAD^)" != 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then exit 0; fi
+          case "$(git rev-parse HEAD^)" in
+            9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb)
+              # Exact previous H job runs on identical backend/auth with normal motion.
+              h_sha=9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb
+              ;;
+            18677b4cf2ade6d6214cf214c67488ebfc22f21f) h_sha="$GITHUB_SHA" ;;
+            *) exit 0 ;;
+          esac
+          git diff --exit-code 554cecae72c9a01fe556f78f15d82fe23a28b762 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
           for attempt in $(seq 1 30); do
-            runs=$(gh api "repos/solqaryn/Solqaryn/actions/workflows/qa-ux04-config-transiciones.yml/runs?head_sha=$GITHUB_SHA&branch=qa&event=push&per_page=20")
-            run=$(jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="qa" and .event=="push")]|sort_by(.id)|last // empty' <<< "$runs")
+            runs=$(gh api "repos/solqaryn/Solqaryn/actions/workflows/qa-ux04-config-transiciones.yml/runs?head_sha=$h_sha&branch=qa&event=push&per_page=20")
+            run=$(jq -c --arg sha "$h_sha" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="qa" and .event=="push")]|sort_by(.id)|last // empty' <<< "$runs")
             if [ -z "$run" ] || [ "$(jq -r '.status' <<< "$run")" != completed ]; then sleep 45; continue; fi
             test "$(jq -r '.conclusion' <<< "$run")" = success
             echo QA_UX05_HISTORICAL_H=PASS

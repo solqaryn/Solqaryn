@@ -3279,3 +3279,6 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 ## 2026-12-26 — QA UX-05 recuperación táctil
 - La pulsación táctil nativa no conservaba feedback mientras el dedo permanecía sobre el control. Delegación PointerEvent pasiva, sin consumir eventos ni disparar acciones, con limpieza por cancelación, fin, pérdida de captura y salida. Preserva foco, movimiento reducido y escala única.
 - Revalidación causal del único fallo Chromium y tarjetas públicas afectadas por el cambio compartido; controles verdes no afectados se concilian por SHA. Guardia histórica UX04H se actualiza exclusivamente para este candidato con prueba de equivalencia de rutas protegidas y recorrido aislado obligatorio.
+
+## 2026-12-26 — QA UX-05 movimiento reducido instantáneo
+- Cancelación explícita de transición, traslación y escala en preferencia de movimiento reducido, también si cambia durante una pulsación. El recorrido normal ya aprobó la pulsación y cancelación; se revalida el caso residual y el gesto público de movimiento reducido. Sin cambio de JS, backend, datos ni dependencias.
