@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 3d384108552c15e746a5eea6879f7d0188f5cb77
+          test "$(git rev-parse HEAD^)" = 4460feeb2906c31c2ce81e148fd0b5b09e7c583c
           git diff --check HEAD^ HEAD
           git diff --exit-code HEAD^ HEAD -- backend scripts render.yaml ops frontend/package.json frontend/package-lock.json
           node scripts/verify-project-scope.mjs
@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           npm ci
           npm run lint
-          npm run test:unit -- --include=src/app/features/preparaciones-pedido-venta/preparacion-lote59-contrato.spec.ts --include=src/app/features/cotizaciones/cotizacion-detail-acciones.spec.ts --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
+          npm run test:unit -- --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
       - name: Ambos candidatos compilados
         working-directory: frontend
         run: |

@@ -7,6 +7,7 @@ import { StorefrontCuentaService } from './storefront-cuenta.service';
 import { StorefrontCarritoService } from './storefront-carrito.service';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { StorefrontService } from './storefront.service';
+import { StorefrontVerifiedScope } from './storefront-verified-scope';
 import { TiendaCuentaPerfil, TiendaDireccionCliente, TiendaPedidoCuenta } from './storefront.models';
 
 describe('QA — limpieza de cuenta al cerrar sesión', () => {
@@ -196,5 +197,32 @@ describe('UX-06: eliminación confirmada de dirección guardada',()=>{
     c.eliminarDireccion(5);empresa=22;c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
     empresa=11;c.eliminarDireccion(5);perfil.set({id:2,nombre:'Otro QA',correo:'otro@example.invalid'});c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
     c.eliminarDireccion(5);c.confirmarEliminarDireccion();c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).toHaveBeenCalledTimes(1);expect(cuenta.eliminarDireccion).toHaveBeenCalledWith(5);
+  });
+});
+
+describe('UX-06: ámbito público opaco, sin ID interno',()=>{
+  it('rechaza ámbito ausente o reasignado y confirma solamente el ámbito vigente',()=>{
+    const perfil=signal<TiendaCuentaPerfil|null>({id:1,nombre:'Cliente QA',correo:'qa@example.invalid'});
+    const cuenta={perfil,autenticado:computed(()=>!!perfil()),eliminarDireccion:vi.fn(()=>of(undefined)),direcciones:()=>of([])};
+    const scope=new StorefrontVerifiedScope();
+    scope.bind('empresaa','a'.repeat(64),'/empresaa','/empresaa/cuenta');
+    TestBed.configureTestingModule({providers:[
+      {provide:ActivatedRoute,useValue:{snapshot:{queryParamMap:convertToParamMap({})}}},
+      {provide:StorefrontCuentaService,useValue:cuenta},
+      {provide:StorefrontIdentidadService,useValue:{config:()=>({id:0})}},
+      {provide:StorefrontVerifiedScope,useValue:scope},
+      {provide:StorefrontCarritoService,useValue:{}},{provide:StorefrontService,useValue:{}},{provide:Router,useValue:{}}
+    ]});
+    const c=TestBed.runInInjectionContext(()=>new StorefrontCuentaComponent());
+    c.direcciones.set([{id:5,alias:'Casa QA',recibe:'Cliente QA',telefono:'00000000',direccion:'Dirección QA',predeterminada:false}]);
+    scope.clear();c.eliminarDireccion(5);expect(c.direccionPendiente()).toBeNull();
+    scope.bind('empresaa','a'.repeat(64),'/empresaa','/empresaa/cuenta');
+    c.eliminarDireccion(5);expect(c.direccionPendiente()?.ambito).toBe('a'.repeat(64));
+    scope.bind('empresab','b'.repeat(64),'/empresab','/empresab/cuenta');
+    c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
+    c.eliminarDireccion(5);scope.clear();c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
+    scope.bind('empresab','b'.repeat(64),'/empresab','/empresab/cuenta');
+    c.eliminarDireccion(5);c.confirmarEliminarDireccion();c.confirmarEliminarDireccion();
+    expect(cuenta.eliminarDireccion).toHaveBeenCalledExactlyOnceWith(5);
   });
 });

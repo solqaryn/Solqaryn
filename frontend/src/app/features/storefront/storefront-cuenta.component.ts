@@ -12,6 +12,7 @@ import { StorefrontHeaderComponent } from './storefront-header.component';
 import { EstadoConsultaPublica, TiendaDireccionCliente, TiendaNotificacionPedido, TiendaPedidoCuenta, ProductoTienda } from './storefront.models';
 import { StorefrontNavigationPaths } from './storefront.paths';
 import { StorefrontService } from './storefront.service';
+import { StorefrontVerifiedScope } from './storefront-verified-scope';
 
 @Component({
   selector: 'app-storefront-cuenta',
@@ -35,6 +36,14 @@ export class StorefrontCuentaComponent implements OnInit {
   private readonly tienda = inject(StorefrontService);
   private readonly carrito = inject(StorefrontCarritoService);
   private readonly finSesion$ = new Subject<void>();
+  private readonly scope = inject(StorefrontVerifiedScope, { optional: true });
+
+  private ambitoDireccion(): string | null {
+    // El contrato público no expone el ID interno de la empresa.
+    if (this.scope) return this.scope.current()?.ambito ?? null;
+    const id = this.identidad.config().id;
+    return Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  }
 
   readonly identidad = inject(StorefrontIdentidadService);
   readonly cuenta = inject(StorefrontCuentaService);
@@ -45,7 +54,7 @@ export class StorefrontCuentaComponent implements OnInit {
   readonly error = signal('');
   readonly aviso = signal('');
   readonly direcciones = signal<TiendaDireccionCliente[]>([]);
-  readonly direccionPendiente = signal<{id:number; empresaId:number; perfilId:number} | null>(null);
+  readonly direccionPendiente = signal<{id:number; ambito:string; perfilId:number} | null>(null);
   @ViewChild('confirmarDireccion') private confirmarDireccion?: ElementRef<HTMLDialogElement>;
   readonly favoritos = signal<number[]>([]);
   readonly pedidos = signal<TiendaPedidoCuenta[]>([]);
@@ -172,10 +181,10 @@ export class StorefrontCuentaComponent implements OnInit {
   }
 
   eliminarDireccion(id: number): void {
-    const perfil=this.cuenta.perfil(), empresaId=this.identidad.config().id;
-    if (!perfil?.id || !empresaId || !this.cuenta.autenticado() || this.procesando() || this.direccionPendiente() ||
+    const perfil=this.cuenta.perfil(), ambito=this.ambitoDireccion();
+    if (!perfil?.id || !ambito || !this.cuenta.autenticado() || this.procesando() || this.direccionPendiente() ||
         !this.direcciones().some(d=>d.id===id)) return;
-    this.direccionPendiente.set({id,empresaId,perfilId:perfil.id});
+    this.direccionPendiente.set({id,ambito,perfilId:perfil.id});
     try { this.confirmarDireccion?.nativeElement.showModal(); }
     catch { this.direccionPendiente.set(null); }
   }
@@ -194,16 +203,16 @@ export class StorefrontCuentaComponent implements OnInit {
     if (!pendiente) return;
     this.cancelarEliminarDireccion();
     if (this.destroyRef.destroyed || this.procesando() || !this.cuenta.autenticado() ||
-        this.cuenta.perfil()?.id!==pendiente.perfilId || this.identidad.config().id!==pendiente.empresaId ||
+        this.cuenta.perfil()?.id!==pendiente.perfilId || this.ambitoDireccion()!==pendiente.ambito ||
         !this.direcciones().some(d=>d.id===pendiente.id)) return;
     this.procesando.set(true);
     this.cuenta.eliminarDireccion(pendiente.id).pipe(takeUntil(this.finSesion$), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        if (this.cuenta.perfil()?.id!==pendiente.perfilId || this.identidad.config().id!==pendiente.empresaId) return;
+        if (this.cuenta.perfil()?.id!==pendiente.perfilId || this.ambitoDireccion()!==pendiente.ambito) return;
         this.procesando.set(false);
         this.recargarDirecciones();
       },
-      error: error => { if (this.cuenta.perfil()?.id===pendiente.perfilId && this.identidad.config().id===pendiente.empresaId) this.fallar(error); }
+      error: error => { if (this.cuenta.perfil()?.id===pendiente.perfilId && this.ambitoDireccion()===pendiente.ambito) this.fallar(error); }
     });
   }
 

@@ -1661,8 +1661,12 @@ if ux05_causal:
     print("QA_UX05_CAUSAL_EQUIVALENCE=PASS prior=51867328519 predeploy=51867328343")
 ux06_directed_parent = "3d384108552c15e746a5eea6879f7d0188f5cb77"
 ux06_directed_files = {'frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts', 'frontend/public-qa/test/public-journey-browser.cjs', 'frontend/src/app/features/cotizaciones/cotizaciones.components.ts', 'frontend/src/app/features/preparaciones-pedido-venta/preparacion-lote59-contrato.spec.ts', '.github/workflows/qa-ui01-cierre-unico.yml', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/e2e/qa-ux06-confirmaciones.spec.ts', 'frontend/e2e/solicitudes-compra.spec.ts', 'frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.ts', 'frontend/src/app/features/preparaciones-pedido-venta/preparaciones-pedido-venta.component.ts', 'frontend/src/app/features/storefront/storefront-cuenta.component.scss', 'frontend/src/app/features/storefront/storefront-cuenta.component.spec.ts', '.github/workflows/qa-ux06-dirigido.yml', 'CHANGELOG_AI.md', 'frontend/src/app/features/storefront/storefront-cuenta.component.html', 'frontend/src/app/features/storefront/storefront-cuenta.component.ts', 'frontend/src/app/features/cotizaciones/cotizacion-detail-acciones.spec.ts'}
-ux06_directed = before==ux06_directed_parent and set(changed)==ux06_directed_files
-if ux06_directed:
+ux06_directed_initial = before==ux06_directed_parent and set(changed)==ux06_directed_files
+ux06_recovery_parent = "4460feeb2906c31c2ce81e148fd0b5b09e7c583c"
+ux06_recovery_files = {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ux06-dirigido.yml","frontend/src/app/features/storefront/storefront-cuenta.component.ts","frontend/src/app/features/storefront/storefront-cuenta.component.spec.ts","CHANGELOG_AI.md"}
+ux06_recovery = before==ux06_recovery_parent and set(changed)==ux06_recovery_files
+ux06_directed = ux06_directed_initial or ux06_recovery
+if ux06_directed_initial:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA UX06 parent mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
@@ -1673,6 +1677,23 @@ if ux06_directed:
         if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",sha,"completed","success",1):
             raise SystemExit("QA UX06 prior evidence mismatch")
     print("QA_UX06_DIRECTED_SCOPE=PASS prior=51872054918 predeploy=51872054532 G=51877430570")
+if ux06_recovery:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("QA UX06 recovery parent mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops","frontend/package.json","frontend/package-lock.json",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51878662914"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160392754807"],text=True))
+    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","failure",1,51878662914,"failure"):
+        raise SystemExit("QA UX06 recovery evidence mismatch")
+    failed=[step["name"] for step in job["steps"] if step["conclusion"]=="failure"]
+    passed={step["name"] for step in job["steps"] if step["conclusion"]=="success"}
+    if failed!=["Chromium de aceptación, rechazo y aislamiento"] or not {"Alcance causal dirigido","Calidad y unitarias de confirmación","Ambos candidatos compilados"}<=passed:
+        raise SystemExit("QA UX06 recovery evidence incomplete")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160392754807/logs"],text=True)
+    if not all(x in log for x in ["QA_PUBLIC_PACKAGE=PASS","P3_BROWSER_MODE_PASS empresaa","P3_BROWSER_MODE_PASS empresab","waiting for getByRole('dialog', { name: 'Eliminar dirección guardada' }) to be visible"]):
+        raise SystemExit("QA UX06 recovery failure not verified")
+    print("QA_UX06_RECOVERY_SCOPE=PASS prior=51878662914 job=160392754807")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("ux06_directed=" + ("true" if ux06_directed else "false") + "\n")
     out.write("ux05_causal=" + ("true" if ux05_causal else "false") + "\n")
