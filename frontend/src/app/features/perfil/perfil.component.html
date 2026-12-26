@@ -9,6 +9,9 @@
 @if (loading()) {
   <div class="loading" aria-live="polite"><mat-spinner></mat-spinner></div>
 } @else if (perfil(); as p) {
+  @defer (on interaction) {
+    <app-contactos-recuperacion [api]="contactosRecuperacionApi" [identidad]="identidadRecuperacion()"></app-contactos-recuperacion>
+  } @placeholder { <button type="button" mat-icon-button aria-label="Gestionar contactos de recuperación" matTooltip="Gestionar contactos de recuperación"><mat-icon>verified_user</mat-icon></button> }
   <div class="perfil-layout">
     <section class="card foto-card" aria-labelledby="perfil-identidad-titulo">
       <div class="avatar-grande" [class.con-foto]="fotoVisible()">

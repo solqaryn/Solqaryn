@@ -29,7 +29,7 @@ public class AuditoriaRepository : IAuditoriaRepository
             throw new ForbiddenAccessException("La auditoría requiere una empresa autorizada.");
         var query = _context.RegistrosAuditoria.AsNoTracking()
             .Where(r => r.EmpresaId == empresaId &&
-                r.AmbitoAutoridad == AmbitoAutorizacion.Empresa);
+                r.AmbitoAutoridad == AmbitoAutorizacion.Empresa && r.OrigenAutorizacion != OrigenAutorizacion.CuentaCliente);
 
         if (filtro.UsuarioId.HasValue)
             query = query.Where(r => r.UsuarioId == filtro.UsuarioId.Value);

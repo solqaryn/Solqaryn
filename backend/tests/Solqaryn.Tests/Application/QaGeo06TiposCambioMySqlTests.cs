@@ -145,7 +145,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             Assert.Equal(4,await seed.TiposCambioReferencia.CountAsync(ct));
             Assert.Empty(await seed.Facturas.ToListAsync(ct));
             Assert.Empty(await seed.MovimientosFinancieros.ToListAsync(ct));
-            Assert.Equal(178,TenantBackupContract.Cargar().Tablas);
+            Assert.Equal(182,TenantBackupContract.Cargar().Tablas);
         }
         finally{await seed.Database.EnsureDeletedAsync(ct);}
     }

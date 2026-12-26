@@ -9109,7 +9109,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                             t.HasCheckConstraint("CK_RegistrosAuditoria_EmpresaId_Positivo", "`EmpresaId` IS NULL OR `EmpresaId` > 0");
 
-                            t.HasCheckConstraint("CK_RegistrosAuditoria_OrigenAutorizacion", "`OrigenAutorizacion` IS NULL OR `OrigenAutorizacion` IN (1, 2)");
+                            t.HasCheckConstraint("CK_RegistrosAuditoria_OrigenAutorizacion", "`OrigenAutorizacion` IS NULL OR `OrigenAutorizacion` IN (1, 2, 3, 4)");
                         });
                 });
 
@@ -14816,6 +14816,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaDireccionesLogistica(modelBuilder);
             QaLocalizacionRegional(modelBuilder);
             QaFiscalRegional(modelBuilder);
+            QaContactosRecuperacion(modelBuilder);
 
 #pragma warning restore 612, 618
         }

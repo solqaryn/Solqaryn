@@ -117,7 +117,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             hn.Publicado=false;hn.Retirado=true;hn.ClavePublicada=null;hn.Revision++;await db.SaveChangesAsync(ct);
             Assert.Equal(15m,(await db.Set<ReglaImpuestoPerfilFiscal>().AsNoTracking().SingleAsync(x=>x.Id==hn.Impuestos.Single().Id,ct)).Tasa);
             Assert.Equal(hn.Id,(await db.Set<ConfigEmpresa>().AsNoTracking().SingleAsync(x=>x.EmpresaId==a.Id,ct)).PerfilFiscalRegionalId);
-            Assert.Equal(178,TenantBackupContract.Cargar().Tablas);
+            Assert.Equal(182,TenantBackupContract.Cargar().Tablas);
         }
         finally{await db.Database.EnsureDeletedAsync(ct);}
     }

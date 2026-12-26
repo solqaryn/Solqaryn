@@ -1,3 +1,4 @@
+import { ContactosRecuperacionComponent } from '../../shared/recuperacion/contactos-recuperacion.component';
 import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
@@ -23,7 +24,7 @@ import { StorefrontVerifiedScope } from './storefront-verified-scope';
 @Component({
   selector: 'app-storefront-cuenta',
   standalone: true,
-  imports: [FechaRegionalPipe, DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
+  imports: [ContactosRecuperacionComponent, FechaRegionalPipe, DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
   templateUrl: './storefront-cuenta.component.html',
   styleUrl: './storefront-cuenta.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

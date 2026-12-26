@@ -1,3 +1,4 @@
+import type { ContactosRecuperacionApi, ContactoRecuperacion, DesafioContacto } from '../../shared/recuperacion/contactos-recuperacion.model';
 import { fiscalCheckoutValido } from './storefront-checkout.rules';
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
@@ -30,6 +31,25 @@ export class StorefrontCuentaService {
   private readonly _perfil = signal<TiendaCuentaPerfil | null>(null);
   readonly perfil = this._perfil.asReadonly();
   readonly autenticado = computed(() => this._perfil() !== null);
+
+  identidadRecuperacion():string {
+    const p=this._perfil();const ambito=this.scope?.current()?.ambito;
+    return p&&ambito?ambito+':'+p.id+':'+this.revisionSesion:'';
+  }
+  private consultaRecuperacion<T>(metodo:'GET'|'POST',ruta:string,dto?:unknown):Observable<ApiResponse<T>>{
+    return defer(()=>{
+      const identidad=this.identidadRecuperacion();if(!identidad)throw new Error('Sesión no disponible.');
+      const url=`${this.baseUrl}/contactos-recuperacion${ruta}`,headers=this.headers();
+      const req=metodo==='GET'?this.http.get<ApiResponse<T>>(url,{headers}):this.http.post<ApiResponse<T>>(url,dto,{headers});
+      return req.pipe(map(r=>{if(this.identidadRecuperacion()!==identidad)throw new Error('Sesión no disponible.');return r;}));
+    });
+  }
+  readonly contactosRecuperacion:ContactosRecuperacionApi={
+    listar:()=>this.consultaRecuperacion<ContactoRecuperacion[]>('GET',''),
+    solicitar:dto=>this.consultaRecuperacion<DesafioContacto>('POST','/solicitar',dto),
+    confirmar:dto=>this.consultaRecuperacion<ContactoRecuperacion>('POST','/confirmar',dto),
+    revocar:dto=>this.consultaRecuperacion<object>('POST','/revocar',dto)
+  };
 
   registrar(nombre: string, correo: string, clave: string): Observable<TiendaCuentaPerfil> {
     return this.iniciarSesion('registrar', { nombre, correo, clave });

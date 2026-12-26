@@ -104,7 +104,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             }
             await using(var db=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id)))
                 Assert.Equal("en-US",(await Propio(db,a.Id,rolA.Id).LeerPreferenciaPropiaAsync(ct)).Locale);
-            Assert.Equal(178,TenantBackupContract.Cargar().Tablas);
+            Assert.Equal(182,TenantBackupContract.Cargar().Tablas);
         }
         finally{await seed.Database.EnsureDeletedAsync(ct);}
     }

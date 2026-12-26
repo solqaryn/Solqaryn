@@ -1,3 +1,4 @@
+import { ContactosRecuperacionComponent } from '../../shared/recuperacion/contactos-recuperacion.component';
 import {LocalizacionPersonalCardComponent} from "../../shared/localizacion/localizacion-personal-card.component";
 import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
@@ -38,7 +39,7 @@ const MAX_FOTO_BYTES = 5 * 1024 * 1024;
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [LocalizacionPersonalCardComponent, FechaRegionalPipe, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [ContactosRecuperacionComponent, LocalizacionPersonalCardComponent, FechaRegionalPipe, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatButtonModule, MatIconModule, MatProgressSpinnerModule
   ],
@@ -80,6 +81,9 @@ export class PerfilComponent implements OnInit, OnDestroy {
   readonly errorPassword = signal<string | null>(null);
   readonly successPassword = signal<string | null>(null);
   readonly errorFoto = signal<string | null>(null);
+
+  get contactosRecuperacionApi(){return this.perfilService.contactosRecuperacion;}
+  identidadRecuperacion(){const p=this.perfil();return p?String(p.id)+":"+this.auth.generacionSesion():"";}
 
   readonly formPerfil = this.fb.group({
     nombreUsuario: ['', [Validators.required, Validators.pattern(USUARIO_VALIDO)]],

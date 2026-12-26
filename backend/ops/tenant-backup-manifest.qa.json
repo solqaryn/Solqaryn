@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226085500_QaPerfilesFiscalesRegionales",
-  "expectedTables": 178,
+  "schemaBase": "20261226153000_QaContactosRecuperacion",
+  "expectedTables": 182,
   "frequency": "weekly",
   "rules": {
     "AgendasRespaldoEmpresa": {
@@ -1753,6 +1753,50 @@
         "ActualizadoPorUsuarioId",
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId"
+      ]
+    },
+    "CuentaClienteContactosRecuperacion": {
+      "kind": "excluded",
+      "reason": "Contacto y prueba de posesión privados; no exportar credenciales ni material de seguridad.",
+      "physicalColumns": [
+        "Canal",
+        "ClaveVersion",
+        "ConsentimientoUtc",
+        "ConsentimientoVersion",
+        "CuentaClienteId",
+        "DestinoCifrado",
+        "DestinoNonce",
+        "DestinoTag",
+        "EmpresaId",
+        "Id",
+        "Proposito",
+        "RevocadoUtc",
+        "VerificadoUtc",
+        "Version"
+      ]
+    },
+    "CuentaClienteDesafiosContacto": {
+      "kind": "excluded",
+      "reason": "Contacto y prueba de posesión privados; no exportar credenciales ni material de seguridad.",
+      "physicalColumns": [
+        "Canal",
+        "CerradoUtc",
+        "ClaveVersion",
+        "ComprobanteHmac",
+        "ConsentimientoUtc",
+        "ConsentimientoVersion",
+        "CuentaClienteId",
+        "DestinoCifrado",
+        "DestinoNonce",
+        "DestinoTag",
+        "EmpresaId",
+        "Estado",
+        "ExpiraUtc",
+        "Id",
+        "Intentos",
+        "Proposito",
+        "SesionClienteId",
+        "Version"
       ]
     },
     "CuentasBancarias": {
@@ -4969,7 +5013,7 @@
     },
     "RegistrosAuditoria": {
       "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa AND t.AmbitoAutoridad=1",
+      "predicate": "t.EmpresaId=@empresa AND t.AmbitoAutoridad=1 AND (t.OrigenAutorizacion IS NULL OR t.OrigenAutorizacion<>4)",
       "columns": [
         "Accion",
         "EmpresaId",
@@ -6249,6 +6293,48 @@
       "columns": [
         "EmpresaId",
         "UbicacionAlmacenId"
+      ]
+    },
+    "UsuarioContactosRecuperacion": {
+      "kind": "excluded",
+      "reason": "Contacto y prueba de posesión privados; no exportar credenciales ni material de seguridad.",
+      "physicalColumns": [
+        "Canal",
+        "ClaveVersion",
+        "ConsentimientoUtc",
+        "ConsentimientoVersion",
+        "DestinoCifrado",
+        "DestinoNonce",
+        "DestinoTag",
+        "Id",
+        "Proposito",
+        "RevocadoUtc",
+        "UsuarioId",
+        "VerificadoUtc",
+        "Version"
+      ]
+    },
+    "UsuarioDesafiosContacto": {
+      "kind": "excluded",
+      "reason": "Contacto y prueba de posesión privados; no exportar credenciales ni material de seguridad.",
+      "physicalColumns": [
+        "Canal",
+        "CerradoUtc",
+        "ClaveVersion",
+        "ComprobanteHmac",
+        "ConsentimientoUtc",
+        "ConsentimientoVersion",
+        "DestinoCifrado",
+        "DestinoNonce",
+        "DestinoTag",
+        "Estado",
+        "ExpiraUtc",
+        "Id",
+        "Intentos",
+        "Proposito",
+        "UsuarioId",
+        "Version",
+        "VersionSesion"
       ]
     },
     "UsuarioEmpresas": {

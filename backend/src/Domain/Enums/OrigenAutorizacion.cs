@@ -6,5 +6,7 @@ namespace Solqaryn.Domain.Enums;
 public enum OrigenAutorizacion
 {
     MembresiaEmpresa = 1,
-    RolPlataforma = 2
+    RolPlataforma = 2,
+    AutogestionPersonal = 3,
+    CuentaCliente = 4
 }

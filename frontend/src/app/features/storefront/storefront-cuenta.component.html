@@ -125,6 +125,12 @@
         </section>
       </div>
 
+      @if(cuenta.identidadRecuperacion()) {
+        @defer (on interaction) {
+          <app-contactos-recuperacion [api]="cuenta.contactosRecuperacion" [identidad]="cuenta.identidadRecuperacion()" [publico]="true"></app-contactos-recuperacion>
+        } @placeholder { <button type="button" aria-label="Gestionar contactos de recuperación" title="Gestionar contactos de recuperación"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/></svg></button> }
+      }
+
       <section class="panel" aria-labelledby="favoritos-title">
         <div class="section-heading">
           <div><p class="eyebrow">LISTA DE DESEOS</p><h2 id="favoritos-title">Favoritos</h2></div>

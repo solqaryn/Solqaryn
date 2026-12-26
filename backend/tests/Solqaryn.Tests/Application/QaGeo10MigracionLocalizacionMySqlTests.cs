@@ -40,7 +40,7 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             await EjecutarSql(name,backup,ct);
             var prev=(await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
             Assert.Equal(origen,prev.Last());
-            var pending=(await db.Database.GetPendingMigrationsAsync(ct)).ToArray();
+            var pending=(await db.Database.GetPendingMigrationsAsync(ct)).Where(x=>string.CompareOrdinal(x,QaFiscalRegionalPhysicalContract.MigrationId)<=0).ToArray();
             Assert.Equal(9,pending.Length);
             Assert.Equal(QaFiscalRegionalPhysicalContract.MigrationId,pending.Last());
             var columnas=await db.Database.SqlQueryRaw<string>("SELECT CONCAT(TABLE_NAME,':',COLUMN_NAME) AS Value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION").ToListAsync(ct);

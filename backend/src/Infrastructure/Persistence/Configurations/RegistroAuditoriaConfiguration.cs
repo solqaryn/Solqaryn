@@ -15,7 +15,7 @@ public class RegistroAuditoriaConfiguration : IEntityTypeConfiguration<RegistroA
                 "`AmbitoAutoridad` IS NULL OR `AmbitoAutoridad` IN (1, 2)");
             table.HasCheckConstraint(
                 "CK_RegistrosAuditoria_OrigenAutorizacion",
-                "`OrigenAutorizacion` IS NULL OR `OrigenAutorizacion` IN (1, 2)");
+                "`OrigenAutorizacion` IS NULL OR `OrigenAutorizacion` IN (1, 2, 3, 4)");
             table.HasCheckConstraint(
                 "CK_RegistrosAuditoria_EmpresaId_Positivo",
                 "`EmpresaId` IS NULL OR `EmpresaId` > 0");

@@ -59,9 +59,9 @@ public static partial class PublicStoreAddressBinding
             _ => false
         };
     }
-    [GeneratedRegex(@"\A/tienda/(?:bootstrap|geografia/(?:paises|divisiones|localidades|resumen)|telefonia|productos(?:/destacados|/[A-Za-z0-9-]{1,180})?|categorias(?:/[A-Za-z0-9-]{1,180})?|cuenta(?:/(?:direcciones|favoritos|notificaciones|pedidos(?:/(?:checkout/)?[1-9][0-9]{0,9})?))?)\z",RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A/tienda/(?:bootstrap|geografia/(?:paises|divisiones|localidades|resumen)|telefonia|productos(?:/destacados|/[A-Za-z0-9-]{1,180})?|categorias(?:/[A-Za-z0-9-]{1,180})?|cuenta(?:/(?:direcciones|favoritos|notificaciones|contactos-recuperacion|pedidos(?:/(?:checkout/)?[1-9][0-9]{0,9})?))?)\z",RegexOptions.CultureInvariant)]
     private static partial Regex ReadPaths();
-    [GeneratedRegex(@"\A/tienda/(?:productos/contexto|checkout/validar|cuenta/(?:registrar|login|acceso|logout|direcciones|pedidos/checkout))\z",RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A/tienda/(?:productos/contexto|checkout/validar|cuenta/(?:registrar|login|acceso|logout|direcciones|contactos-recuperacion/(?:solicitar|confirmar|revocar)|pedidos/checkout))\z",RegexOptions.CultureInvariant)]
     private static partial Regex PostPaths();
     [GeneratedRegex(@"\A/tienda/cuenta/favoritos/[1-9][0-9]{0,9}\z",RegexOptions.CultureInvariant)]
     private static partial Regex FavoritePath();

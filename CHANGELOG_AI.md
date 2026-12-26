@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-01 candidato
+
+- Contactos de recuperación explícitos por identidad personal global y cuenta cliente tenant; desafío de posesión cifrado, reautenticación, consentimiento versionado, límites y revocación. Entrega deshabilitada hasta integración autorizada. Cuatro tablas privadas fuera de respaldos de empresa y auditoría sin valores sensibles. Migración sólo para ensayo aislado; ningún despliegue ni activación real.
+
 ## 2026-12-26 HN — QA GEO-11 cierre técnico
 
 - GEO-11 certificado en QA, 27/83. Migración única restaurada y auditada (178 tablas/146 migraciones/111 triggers), históricos preservados; HNL/GTQ/USD, cuatro países y USD integral 1/1. 240 ERP, 96 tienda pública y 73 regresiones reconciliadas. Control adicional 51965157789 SUCCESS, fixtures revocados; sin cambios al ejecutable, dinero real ni producción. Requisito USD de liquidación multimoneda se incorpora a AUD-06 y FUT-01; AUTH-01 es siguiente.

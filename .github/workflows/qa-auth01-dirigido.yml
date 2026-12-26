@@ -1,0 +1,94 @@
+name: QA - AUTH01 contactos verificados y aislamiento
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth01-dirigido.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth01-dirigido
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth01_design_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d233d56ace6b2feeeb2a57b9f833cda085d48def
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y probar contactos, cifrado, seguridad y modelo MySQL aislado
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ContactoRecuperacionCryptoTests|FullyQualifiedName~VerificacionContactoPoliticaTests|FullyQualifiedName~QaAuth01|FullyQualifiedName~TenantBackupContractTests' --logger 'trx;LogFileName=qa-auth01.trx'
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261226085500_QaPerfilesFiscalesRegionales 20261226153000_QaContactosRecuperacion --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-auth01.sql"
+          test -s "$RUNNER_TEMP/qa-auth01.sql"
+          echo QA_AUTH01_BACKEND_MYSQL=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth01-resultados
+          path: |
+            backend/**/TestResults/qa-auth01.trx
+            ${{ runner.temp }}/qa-auth01.sql
+          if-no-files-found: warn
+          retention-days: 14
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verificar contactos, frontend y fachada aislada
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+          npm run test:unit -- --include=src/app/shared/recuperacion/contactos-recuperacion.component.spec.ts --include=src/app/features/perfil/perfil.component.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
+          node --test public-qa/test/public-journey-api.test.js
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-auth01-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-auth01-build.log"
+          echo QA_AUTH01_FRONTEND=PASS

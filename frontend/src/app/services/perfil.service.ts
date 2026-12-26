@@ -1,3 +1,4 @@
+import type { ContactosRecuperacionApi, ContactoRecuperacion, DesafioContacto } from '../shared/recuperacion/contactos-recuperacion.model';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -10,6 +11,13 @@ export class PerfilService {
   private readonly apiUrl = `${environment.apiUrl}/perfil`;
 
   constructor(private http: HttpClient) {}
+
+  readonly contactosRecuperacion: ContactosRecuperacionApi = {
+    listar:()=>this.http.get<ApiResponse<ContactoRecuperacion[]>>(`${this.apiUrl}/contactos-recuperacion`),
+    solicitar:dto=>this.http.post<ApiResponse<DesafioContacto>>(`${this.apiUrl}/contactos-recuperacion/solicitar`,dto),
+    confirmar:dto=>this.http.post<ApiResponse<ContactoRecuperacion>>(`${this.apiUrl}/contactos-recuperacion/confirmar`,dto),
+    revocar:dto=>this.http.post<ApiResponse<object>>(`${this.apiUrl}/contactos-recuperacion/revocar`,dto)
+  };
 
   get(): Observable<ApiResponse<Perfil>> {
     return this.http.get<ApiResponse<Perfil>>(this.apiUrl);

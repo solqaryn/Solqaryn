@@ -139,7 +139,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 }));
                 var historico=await db.Clientes.SingleAsync(x=>x.Id==legadoA,ct);Assert.Equal("FIXTUREHISTORICO",historico.IdentidadORTN);
             }
-            var contrato=TenantBackupContract.Cargar();Assert.Equal(178,contrato.Tablas);
+            var contrato=TenantBackupContract.Cargar();Assert.Equal(182,contrato.Tablas);
             var consultas=contrato.Preparar(contrato.EsquemaEsperado(),contrato.MigracionBase);
             Assert.DoesNotContain(consultas,q=>q.Tabla is "TiposDocumentoPais" or "ReglasDocumentoPais");
             Assert.DoesNotContain(Assert.Single(consultas,q=>q.Tabla=="Usuarios").Columnas,c=>c.StartsWith("Documento",StringComparison.Ordinal));
