@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 recuperación final E.164
+
+- La ejecución 51964746063 acreditó 18/19 casos dirigidos. El caso restante recibió teléfono normalizado internacional +504, no el antiguo formato sin signo +. Se actualiza la aserción al valor exacto y se reconoce la evidencia anterior con control de SHA, job y resumen del único fallo. Se repite sólo ese recorrido, sin tocar implementación ni relajar importes, privacidad o autorización.
+
 ## 2026-12-26 HN — QA GEO-11 regresión histórica de storefront
 
 - Los 19 casos de navegador del coordinador histórico empleaban mocks previos al catálogo normalizado. Se actualiza únicamente el contrato de fixtures: bootstrap público sin ID interno, moneda HNL con locale/símbolo/precisión confirmados, claves neutras de la vista previa local, regla telefónica sintética con selección explícita, importes de WhatsApp en formato neutral exacto con código. Se conservan aserciones de importes, persistencia, privacidad y protección de checkout. No se modifica código ejecutable ni datos; rutas publicadas conservan su alcance verificado.

@@ -401,7 +401,7 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     expect(mensaje).toContain('🛍️ *Nueva solicitud de compra — Storefront Checkout Audit*');
     expect(mensaje).toContain('👤 *Cliente*');
     expect(mensaje).toContain('Cliente Auditoría');
-    expect(mensaje).toContain('📱 *Teléfono:* 50499991111');
+    expect(mensaje).toContain('📱 *Teléfono:* +50499991111');
     expect(mensaje).toContain('✉️ *Correo:* cliente@example.com');
     expect(mensaje).toContain('SKU: SKU-501-A');
     expect(mensaje).toMatch(/🔗 Ver producto: http:\/\/(?:localhost|127\.0\.0\.1):4200\/tienda\/producto\/producto-checkout-real-501/);

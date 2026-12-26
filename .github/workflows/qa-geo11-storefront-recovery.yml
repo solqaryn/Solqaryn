@@ -1,0 +1,82 @@
+name: QA - GEO11 recuperación puntual E.164
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-geo11-storefront-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-geo11-storefront-recovery
+  cancel-in-progress: false
+jobs:
+  fixtures:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y equivalencia exacta de producto desplegado
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code ee71ea4a67fc41d3039135fa1a355204d56f1dac HEAD -- backend/src frontend/src frontend/package.json frontend/package-lock.json frontend/angular.json frontend/vercel.json scripts .agents AGENTS.md render.yaml
+      - name: Reconocer 18 casos aprobados y un único fallo E.164
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160665824551)
+          jq -e '.head_sha=="afbe3db870a1741c34f98726a9372bebc93b6876" and .run_id==51964746063 and .conclusion=="failure" and ([.steps[]|select(.conclusion=="failure")|.name]==["Únicamente 19 casos causales de storefront"])' <<< "$job"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160665824551/logs > /tmp/qa-geo11-storefront-prior.log
+          python3 - <<'PYTEST'
+          import re
+          raw=re.sub(r'\x1b\[[0-9;]*m','',open('/tmp/qa-geo11-storefront-prior.log').read())
+          assert re.search(r'\b18 passed\s*\(',raw) and re.search(r'\b1 failed\b',raw)
+          assert 'fuente real revalida en servidor sin enviar precio/stock y WhatsApp usa el total autoritativo' in raw
+          assert 'Expected substring: "📱 *Teléfono:* 50499991111"' in raw and '📱 *Teléfono:* +50499991111' in raw
+          PYTEST
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias fijadas y navegador oficial de lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Únicamente el caso de WhatsApp E.164
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm start -- --host 127.0.0.1 --port 4200 >/tmp/qa-geo11-storefront.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4200/tienda >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4200/tienda >/dev/null
+          files=(e2e/storefront-fase6.spec.ts)
+          filter='fuente real revalida en servidor sin enviar precio/stock y WhatsApp usa el total autoritativo'
+          npx playwright test "${files[@]}" --grep "$filter" --list | tee /tmp/qa-geo11-storefront-list.log
+          grep -q 'Total: 1 test in 1 file' /tmp/qa-geo11-storefront-list.log
+          npx playwright test "${files[@]}" --grep "$filter" --retries=0 --fail-on-flaky-tests --workers=1
+          echo QA_GEO11_STOREFRONT_18_REUSED_1_RECOVERED=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo11-storefront-e164-evidence
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
