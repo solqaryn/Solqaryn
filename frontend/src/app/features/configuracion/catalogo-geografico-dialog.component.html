@@ -1,0 +1,138 @@
+<header class="geo-title">
+  <h2 mat-dialog-title>{{ plataforma ? 'Catálogo geográfico de plataforma' : 'Catálogo geográfico disponible' }}</h2>
+  <button mat-icon-button type="button" (click)="cerrar()" [disabled]="ocupado()" aria-label="Cerrar catálogo geográfico" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+</header>
+<mat-dialog-content>
+  <p class="geo-subtitle">{{ plataforma ? 'Administra países, referencias y fuentes documentales. Los datos de las empresas permanecen independientes.' : 'Consulta los países y referencias activos. Esta vista no permite modificar el catálogo ni asignar un país a tu empresa.' }}</p>
+  @if (editor; as e) {
+    <section class="geo-editor" aria-label="Editor de catálogo geográfico">
+      <header class="geo-heading"><h3>{{ e.id === null ? 'Nueva referencia del catálogo' : 'Editar referencia del catálogo' }}</h3>
+        <div class="geo-actions">
+          <button mat-icon-button type="button" (click)="cancelarEditor()" [disabled]="ocupado()" aria-label="Cancelar cambios del catálogo" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button>
+          <button mat-icon-button color="primary" type="button" (click)="guardar()" [disabled]="ocupado() || !valido() || !puede(e.id === null ? 'Crear' : 'Editar')" aria-label="Guardar registro geográfico" matTooltip="Guardar"><mat-icon aria-hidden="true">save</mat-icon></button>
+        </div>
+      </header>
+      @if (e.tipo === 'pais') {
+        <div class="geo-fields">
+          <label>ISO alfa-2<input [(ngModel)]="e.payload.isoAlfa2" maxlength="2" [disabled]="ocupado() || e.id !== null" placeholder="Código de dos letras"></label>
+          <label>ISO alfa-3<input [(ngModel)]="e.payload.isoAlfa3" maxlength="3" [disabled]="ocupado() || e.id !== null" placeholder="Código de tres letras"></label>
+          <label>Nombre del país<input [(ngModel)]="e.payload.nombre" maxlength="150" [disabled]="ocupado()"></label>
+          <label>Región seleccionada<output>{{ etiqueta('Region', e.payload.regionId) }}</output></label>
+          <label>Fuente del país y de nuevos vínculos<output>{{ etiqueta('Fuente', e.payload.fuenteId) }}</output></label>
+        </div>
+        <p class="geo-subtitle">Selecciona una fuente antes de añadir vínculos. Los vínculos ya registrados conservan su propia fuente; para corregirla, quita y añade explícitamente el vínculo.</p>
+        <div class="geo-links">
+          @for (g of grupos; track g.campo) {
+            <section class="geo-box">
+              <h4>{{ g.titulo }}</h4>
+              @for (v of e.payload[g.campo]; track v.referenciaId) {
+                <div class="geo-link-row">
+                  <span>{{ etiqueta(g.tipo, v.referenciaId) }}<small>Fuente: {{ etiqueta('Fuente', v.fuenteId) }}</small></span>
+                  <button mat-icon-button type="button" [disabled]="ocupado()" (click)="quitarVinculo(g.campo, v.referenciaId)" [attr.aria-label]="'Quitar vínculo ' + etiqueta(g.tipo, v.referenciaId)" matTooltip="Quitar vínculo del formulario"><mat-icon aria-hidden="true">remove_circle_outline</mat-icon></button>
+                </div>
+              } @empty { <p class="geo-subtitle">Selecciona al menos una referencia.</p> }
+            </section>
+          }
+        </div>
+      } @else if (e.tipo === 'referencia') {
+        <h4>{{ tipoNombre(e.clase) }}</h4>
+        <div class="geo-fields">
+          <label>Código<input [(ngModel)]="e.payload.codigo" maxlength="100" [disabled]="ocupado() || e.id !== null"></label>
+          @if (e.clase !== 'Prefijo' && e.clase !== 'ZonaHoraria') { <label>Nombre<input [(ngModel)]="e.payload.nombre" maxlength="150" [disabled]="ocupado()"></label> }
+          <label>Fuente seleccionada<output>{{ etiqueta('Fuente', e.payload.fuenteId) }}</output></label>
+        </div>
+      } @else {
+        <div class="geo-fields">
+          <label>Organismo o proveedor<input [(ngModel)]="e.payload.proveedor" maxlength="120" [disabled]="ocupado()"></label>
+          <label>Versión publicada<input [(ngModel)]="e.payload.version" maxlength="80" [disabled]="ocupado()"></label>
+          <label>Documento exacto<input [(ngModel)]="e.payload.documento" maxlength="240" [disabled]="ocupado()"></label>
+          <label>Licencia acreditada<input [(ngModel)]="e.payload.licencia" maxlength="120" [disabled]="ocupado()"></label>
+          <label class="geo-full">SHA-256 del artefacto verificado<input [(ngModel)]="e.payload.sha256" maxlength="64" [disabled]="ocupado()" autocomplete="off"></label>
+        </div>
+        <p class="geo-subtitle">Registra solo fuentes que hayas verificado y autorizado. El hash identifica el artefacto; no descarga ni valida automáticamente fuentes externas.</p>
+      }
+      @if (e.tipo !== 'fuente') {
+        <section class="geo-box geo-lookup" aria-label="Selección de fuente y referencias">
+          <h4>Buscar una fuente o referencia existente</h4>
+          <div class="geo-filter">
+            <label>Catálogo<select [(ngModel)]="lookupTipo" (ngModelChange)="cambiarLookup()" [disabled]="ocupado()">
+              <option value="Fuente">Fuentes</option>
+              @if (e.tipo === 'pais') { @for (t of tipos; track t.id) { <option [value]="t.id">{{ t.nombre }}</option> } }
+            </select></label>
+            <label>Buscar<input [(ngModel)]="lookupBuscar" maxlength="150" [disabled]="ocupado()" (keyup.enter)="buscarLookup()"></label>
+            <button mat-icon-button type="button" (click)="buscarLookup()" [disabled]="ocupado() || cargandoLookup()" aria-label="Buscar referencias para el formulario" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
+          </div>
+          @if (cargandoLookup()) { <p role="status">Consultando referencias…</p> }
+          @else if (lookupTipo === 'Fuente') {
+            @for (f of lookupFuentes(); track f.id) {
+              <div class="geo-link-row"><span>{{ f.proveedor }} / {{ f.version }}<small>{{ f.documento }}</small></span>
+                <button mat-icon-button type="button" [disabled]="ocupado()" (click)="seleccionarFuente(f)" [attr.aria-label]="'Elegir fuente ' + f.proveedor + ' ' + f.version" matTooltip="Elegir fuente"><mat-icon aria-hidden="true">check_circle_outline</mat-icon></button></div>
+            } @empty { <p class="geo-subtitle">No hay fuentes para la búsqueda.</p> }
+          } @else {
+            @for (f of lookupReferencias(); track f.id) {
+              <div class="geo-link-row"><span>{{ f.codigo }} · {{ f.nombre }}</span><button mat-icon-button type="button" [disabled]="ocupado()" (click)="seleccionarReferencia(f)" [attr.aria-label]="'Seleccionar ' + f.codigo" matTooltip="Seleccionar"><mat-icon aria-hidden="true">add_circle_outline</mat-icon></button></div>
+            } @empty { <p class="geo-subtitle">No hay referencias activas para la búsqueda.</p> }
+          }
+          <div class="geo-pagination"><span>Página {{ lookupPagina }} · {{ lookupTotal() }} registros</span>
+            <button mat-icon-button type="button" [disabled]="lookupPagina <= 1 || ocupado() || cargandoLookup()" (click)="paginarLookup(-1)" aria-label="Página anterior de referencias" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
+            <button mat-icon-button type="button" [disabled]="lookupPagina * 25 >= lookupTotal() || ocupado() || cargandoLookup()" (click)="paginarLookup(1)" aria-label="Página siguiente de referencias" matTooltip="Siguiente"><mat-icon aria-hidden="true">chevron_right</mat-icon></button>
+          </div>
+        </section>
+      }
+      @if (requiereRecarga()) { <p role="status">Consulta nuevamente el registro antes de hacer cambios. Cancela este formulario para volver a consultar.</p> }
+    </section>
+  } @else {
+    @if (plataforma) {
+      <nav class="geo-secciones" aria-label="Secciones del catálogo">
+        <button mat-icon-button type="button" [attr.aria-current]="seccion === 'paises' ? 'page' : null" (click)="cambiarSeccion('paises')" aria-label="Países" matTooltip="Países"><mat-icon aria-hidden="true">public</mat-icon></button>
+        <button mat-icon-button type="button" [attr.aria-current]="seccion === 'referencias' ? 'page' : null" (click)="cambiarSeccion('referencias')" aria-label="Referencias geográficas" matTooltip="Referencias"><mat-icon aria-hidden="true">list_alt</mat-icon></button>
+        <button mat-icon-button type="button" [attr.aria-current]="seccion === 'fuentes' ? 'page' : null" (click)="cambiarSeccion('fuentes')" aria-label="Fuentes y versiones" matTooltip="Fuentes"><mat-icon aria-hidden="true">description</mat-icon></button>
+        <h3>{{ seccion === 'paises' ? 'Países' : seccion === 'referencias' ? 'Referencias geográficas' : 'Fuentes y versiones' }}</h3>
+      </nav>
+    }
+    <div class="geo-filter">
+      @if (plataforma && seccion === 'referencias') {
+        <label>Tipo<select [(ngModel)]="tipoReferencia" (ngModelChange)="filtrar()" [disabled]="cargando() || ocupado()">@for (t of tipos; track t.id) { <option [value]="t.id">{{ t.nombre }}</option> }</select></label>
+      }
+      @if (plataforma && seccion !== 'fuentes') {
+        <label>Estado<select [(ngModel)]="filtro" (ngModelChange)="filtrar()" [disabled]="cargando() || ocupado()"><option value="todos">Todos</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></label>
+      }
+      <label>Buscar<input [(ngModel)]="buscar" maxlength="150" (keyup.enter)="filtrar()" [disabled]="cargando() || ocupado()"></label>
+      <div class="geo-actions">
+        <button mat-icon-button type="button" (click)="filtrar()" [disabled]="cargando() || ocupado()" aria-label="Buscar en catálogo geográfico" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
+        <button mat-icon-button type="button" (click)="cargar()" [disabled]="cargando() || ocupado()" aria-label="Actualizar catálogo geográfico" matTooltip="Actualizar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+        @if (plataforma && puede('Crear')) { <button mat-icon-button color="primary" type="button" (click)="alta()" [disabled]="cargando() || ocupado() || requiereRecarga() || errorCarga()" aria-label="Crear registro geográfico" matTooltip="Crear"><mat-icon aria-hidden="true">add</mat-icon></button> }
+      </div>
+    </div>
+    @if (cargando()) { <p role="status">Consultando catálogo…</p> }
+    @else if (errorCarga()) { <p role="status">La consulta no está disponible. Utiliza Actualizar para volver a consultar.</p> }
+    @else {
+      @if (seccion === 'paises') {
+        @if (plataforma) {
+          @for (r of paises(); track r.pais.id) {
+            <article class="geo-box geo-row"><div><h4>{{ r.pais.nombre }} ({{ r.pais.isoAlfa2 }} / {{ r.pais.isoAlfa3 }})</h4><p>{{ r.pais.region.nombre }} · {{ r.activo ? 'Activo' : 'Inactivo' }}</p><p>Prefijos: {{ resumen(r.pais.prefijos) }} · Idiomas: {{ resumen(r.pais.idiomas) }} · Monedas: {{ resumen(r.pais.monedas) }} · Zonas: {{ resumen(r.pais.zonasHorarias) }}</p></div>
+              <div class="geo-actions">
+                @if (puede('Editar')) { <button mat-icon-button type="button" [disabled]="ocupado() || requiereRecarga()" (click)="editarPais(r)" [attr.aria-label]="'Editar país ' + r.pais.nombre" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button> }
+                @if (puede(r.activo ? 'Desactivar' : 'Activar')) { <button mat-icon-button type="button" [disabled]="ocupado() || requiereRecarga()" (click)="estadoPais(r)" [attr.aria-label]="(r.activo ? 'Desactivar país ' : 'Activar país ') + r.pais.nombre" [matTooltip]="r.activo ? 'Desactivar' : 'Activar'"><mat-icon aria-hidden="true">{{ r.activo ? 'toggle_on' : 'toggle_off' }}</mat-icon></button> }
+              </div>
+            </article>
+          } @empty { <p class="geo-subtitle">No hay países para mostrar.</p> }
+        } @else {
+          @for (r of paisesEmpresa(); track r.id) { <article class="geo-box"><h4>{{ r.nombre }} ({{ r.isoAlfa2 }} / {{ r.isoAlfa3 }})</h4><p>{{ r.region.nombre }}</p><p>Prefijos: {{ resumen(r.prefijos) }} · Idiomas: {{ resumen(r.idiomas) }} · Monedas: {{ resumen(r.monedas) }} · Zonas: {{ resumen(r.zonasHorarias) }}</p></article> }
+          @empty { <p class="geo-subtitle">No hay países activos para mostrar.</p> }
+        }
+      } @else if (seccion === 'referencias') {
+        @for (r of referencias(); track r.id) {
+          <article class="geo-box geo-row"><div><h4>{{ r.codigo }} · {{ r.nombre }}</h4><p>{{ r.activo ? 'Activo' : 'Inactivo' }}</p></div><div class="geo-actions">
+            @if (puede('Editar')) { <button mat-icon-button type="button" [disabled]="ocupado() || requiereRecarga()" (click)="editarReferencia(r)" [attr.aria-label]="'Editar referencia ' + r.codigo" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button> }
+            @if (puede(r.activo ? 'Desactivar' : 'Activar')) { <button mat-icon-button type="button" [disabled]="ocupado() || requiereRecarga()" (click)="estadoReferencia(r)" [attr.aria-label]="(r.activo ? 'Desactivar referencia ' : 'Activar referencia ') + r.codigo" [matTooltip]="r.activo ? 'Desactivar' : 'Activar'"><mat-icon aria-hidden="true">{{ r.activo ? 'toggle_on' : 'toggle_off' }}</mat-icon></button> }
+          </div></article>
+        } @empty { <p class="geo-subtitle">No hay referencias para mostrar.</p> }
+      } @else {
+        @for (f of fuentes(); track f.id) { <article class="geo-box"><h4>{{ f.proveedor }} / {{ f.version }}</h4><p>{{ f.documento }}</p><p>Licencia: {{ f.licencia }}</p><p class="geo-hash">SHA-256: {{ f.sha256 }}</p></article> }
+        @empty { <p class="geo-subtitle">No hay fuentes registradas.</p> }
+      }
+      <div class="geo-pagination"><span>Página {{ pagina }} · {{ total() }} registros</span><button mat-icon-button type="button" (click)="paginar(-1)" [disabled]="pagina <= 1 || ocupado()" aria-label="Página anterior del catálogo" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button><button mat-icon-button type="button" (click)="paginar(1)" [disabled]="pagina * 25 >= total() || ocupado()" aria-label="Página siguiente del catálogo" matTooltip="Siguiente"><mat-icon aria-hidden="true">chevron_right</mat-icon></button></div>
+    }
+  }
+</mat-dialog-content>

@@ -106,6 +106,13 @@
   <app-respaldo-empresa-card></app-respaldo-empresa-card>
   <app-secuencia-documento-card></app-secuencia-documento-card>
   }
+  @if (puedeConsultarCatalogoGeo()) {
+    <section class="card settings-section">
+      <h2><mat-icon aria-hidden="true">public</mat-icon> Catálogo geográfico</h2>
+      <p class="section-description">{{ esSesionPlataforma() ? 'Administra países, regiones y referencias internacionales del catálogo maestro.' : 'Consulta países y referencias autorizadas sin cambiar los datos de tu empresa.' }}</p>
+      <div class="form-actions"><button mat-icon-button type="button" (click)="abrirCatalogoGeo()" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo geográfico" matTooltip="Abrir catálogo geográfico"><mat-icon aria-hidden="true">open_in_new</mat-icon></button></div>
+    </section>
+  }
   @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
     <app-automatizacion-configuracion-card [edicionAutorizada]="capacidadesPlataforma().editar"></app-automatizacion-configuracion-card>
   }

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261225202000_QaRespaldoEmpresa",
-  "expectedTables": 153,
+  "schemaBase": "20261226030000_QaCatalogoGeografico",
+  "expectedTables": 164,
   "frequency": "weekly",
   "rules": {
     "AjusteInventarioDetalles": {
@@ -6113,6 +6113,127 @@
         "Sha256",
         "Version"
       ]
+    },
+    "FuentesCatalogoGeografico": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Proveedor",
+        "Version",
+        "Documento",
+        "Licencia",
+        "Sha256",
+        "FechaRegistroUtc"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "RegionesGeograficas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "Nombre",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PrefijosInternacionales": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "Idiomas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "Nombre",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "Monedas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "Nombre",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "ZonasHorarias": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "Paises": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "IsoAlfa2",
+        "IsoAlfa3",
+        "Nombre",
+        "RegionId",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisPrefijos": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "PrefijoId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisIdiomas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "IdiomaId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisMonedas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "MonedaId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisZonasHorarias": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "ZonaHorariaId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
     }
   },
   "notes": [

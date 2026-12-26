@@ -14807,6 +14807,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaAutoridadRevisionPlataforma(modelBuilder);
             QaIdentidadDiferenciada(modelBuilder);
             QaArchivadoEmpresasPlanes(modelBuilder);
+            QaCatalogoGeografico(modelBuilder);
 
 #pragma warning restore 612, 618
         }

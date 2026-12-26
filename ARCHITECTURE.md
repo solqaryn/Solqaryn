@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## QA GEO-01: catálogo internacional
+
+[ADR QA GEO-01](docs/adr/QA_GEO_01_CATALOGO_MAESTRO.md). Nuevo catálogo maestro global normalizado, con fuentes y vínculos auditables; API y UI de gestión global y consulta empresarial autorizada. El esquema candidato incorpora 11 tablas, excluidas del respaldo empresarial. La integración y aplicación autorizada en QA se reservan para GEO-11. No se asigna un país a registros históricos.
+
 ## Candidato QA gobierno global y revisión de módulos
 
 [Contrato de revisión](docs/adr/QA_GOBIERNO_GLOBAL_REVISION_MODULOS.md): autoridad global separada, sin membresía ficticia; capa relacional aditiva, sin grants automáticos. Pendiente implementación y certificación integral.

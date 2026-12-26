@@ -1,5 +1,8 @@
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Component, ElementRef, OnInit, DestroyRef, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { Component, ElementRef, OnInit, DestroyRef, Injector, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -64,6 +67,8 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 export class ConfiguracionComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly tenantContext = inject(TenantContextService);
+  private readonly injectorGeo = inject(Injector);
+  readonly abriendoCatalogoGeo = signal(false);
   private readonly muestraTema = viewChild<ElementRef<HTMLElement>>('muestraTema');
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -184,6 +189,31 @@ export class ConfiguracionComponent implements OnInit {
   }
 
   esSesionPlataforma(): boolean { return this.auth.sesionPlataforma?.() === true; }
+  puedeConsultarCatalogoGeo(): boolean {
+    if (this.esSesionPlataforma()) return this.capacidadesPlataforma().ver;
+    const contexto = this.tenantContext.contextoVerificado();
+    return !!contexto && !contexto.esRevisionPlataforma && this.injectorGeo.get(PermisosRuntimeService).puede('Configuracion', 'Ver');
+  }
+  async abrirCatalogoGeo(): Promise<void> {
+    if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo()) return;
+    const sesion = this.auth.generacionSesion(), plataforma = this.esSesionPlataforma();
+    const contexto = this.tenantContext.contextoVerificado();
+    this.abriendoCatalogoGeo.set(true);
+    try {
+      const { CatalogoGeograficoDialogComponent } = await import('./catalogo-geografico-dialog.component');
+      if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
+          this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo()) { this.abriendoCatalogoGeo.set(false); return; }
+      const ref = this.injectorGeo.get(MatDialog).open(CatalogoGeograficoDialogComponent,
+        modalInstitucional('xl', { data: { plataforma }, ariaLabel: 'Catálogo geográfico' }));
+      ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.abriendoCatalogoGeo.set(false));
+      return;
+    } catch {
+      if (!this.destroyRef.destroyed && this.auth.generacionSesion() === sesion)
+        void this.alerts.notificar({ titulo: 'Catálogo no abierto', mensaje: 'No se realizaron cambios.', tipo: 'error' });
+    }
+    this.abriendoCatalogoGeo.set(false);
+  }
+
 
   private temaVacio(): TemaVisual {
     return Object.fromEntries(this.campos?.map((c) => [c.clave, '']) ?? []) as unknown as TemaVisual;

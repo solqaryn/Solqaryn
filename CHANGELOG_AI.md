@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-25 HN — QA GEO-01, catálogo maestro internacional
+
+- Candidato de desarrollo aislado: 11 tablas normalizadas, fuente/versión/licencia/hash, ISO único, revisión concurrente, FK restrictivas, catálogos globales y cuatro relaciones múltiples. Sin inferir países ni modificar datos históricos, sin importar corpus externo.
+- Servicio transaccional y auditoría estricta, permisos globales por acción y lectura empresarial verificada; interfaz institucional de gestión y consulta. Contrato de respaldo preserva 133 consultas y excluye 11 tablas globales nuevas; 164 tablas físicas en el candidato.
+- Pruebas locales dirigidas de interfaz 13/13 aprobadas; el cierre requiere CI integral y pruebas causales MySQL/Chromium. Migración y despliegue activo reservados para GEO-11, con respaldo, restauración y gates autorizados. No se cambian infraestructura ni DNS.
+
 ## 2026-12-25 — QA favicon por identidad de plataforma y empresa
 - Segundo refinamiento de encuadre: detecta margen uniforme o transparente con análisis acotado, centra y amplía el arte visible proporcionalmente hasta el perímetro circular. Si no existe margen comprobable, ajusta toda la imagen. Prueba sintética con aro y margen exige ocupación visual de al menos 90% del diámetro, sin recorte y sin modificar imagen persistida ni autoridad de identidad.
 - Refinamiento visual tras revisión del propietario: la imagen rectangular quedaba con lados rectos pese a su radio. Se genera un PNG circular con píxeles transparentes fuera del círculo y ajuste proporcional integral, usado por favicon y cabecera pública, con marco de 56/64 px y fallback sin recorte. Se descartan resultados asíncronos de otra identidad; El proveedor de imágenes del entorno QA admite CORS. Pruebas amplían fixtures rectangulares de ambas orientaciones y verifican píxeles, marco, dimensiones y actualización. Sólo frontend QA.

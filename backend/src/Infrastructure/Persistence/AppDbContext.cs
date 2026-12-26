@@ -185,6 +185,18 @@ public class AppDbContext : DbContext
     public DbSet<CargaMasivaError> CargaMasivaErrores => Set<CargaMasivaError>();
     public DbSet<DashboardKpiConfiguracion> DashboardKpiConfiguraciones => Set<DashboardKpiConfiguracion>();
     public DbSet<MensajeOutbox> MensajesOutbox => Set<MensajeOutbox>();
+    public DbSet<FuenteCatalogoGeografico> FuentesCatalogoGeografico => Set<FuenteCatalogoGeografico>();
+    public DbSet<RegionGeografica> RegionesGeograficas => Set<RegionGeografica>();
+    public DbSet<Pais> Paises => Set<Pais>();
+    public DbSet<PrefijoInternacional> PrefijosInternacionales => Set<PrefijoInternacional>();
+    public DbSet<Idioma> Idiomas => Set<Idioma>();
+    public DbSet<Moneda> Monedas => Set<Moneda>();
+    public DbSet<ZonaHoraria> ZonasHorarias => Set<ZonaHoraria>();
+    public DbSet<PaisPrefijo> PaisPrefijos => Set<PaisPrefijo>();
+    public DbSet<PaisIdioma> PaisIdiomas => Set<PaisIdioma>();
+    public DbSet<PaisMoneda> PaisMonedas => Set<PaisMoneda>();
+    public DbSet<PaisZonaHoraria> PaisZonasHorarias => Set<PaisZonaHoraria>();
+
 
     // La galería privada sólo se muta mediante su repositorio transaccional;
     // no permitir writes EF directos que omitan versión, lock o auditoría.
@@ -211,10 +223,25 @@ public class AppDbContext : DbContext
         }
     }
 
+    private void ValidarEscriturasCatalogoGeografico()
+    {
+        if (!CommercialRequestRequiresTenant) return;
+        if (!ChangeTracker.Entries().Any(e =>
+            (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
+                or Idioma or Moneda or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria) &&
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
+        var context = _http?.HttpContext;
+        if (context is null || AuthorizedEmpresaId.HasValue ||
+            !context.Items.TryGetValue("SOLQARYN_AUTHORIZED_PLATFORM", out var autorizado) ||
+            autorizado is not true)
+            throw new ForbiddenAccessException("El catálogo geográfico es de gestión exclusiva de plataforma.");
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
+        ValidarEscriturasCatalogoGeografico();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
             (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -230,6 +257,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
+        ValidarEscriturasCatalogoGeografico();
         await ContabilidadAlcanceEstandar.ValidateWritesAsync(this, cancellationToken);
         await ValidateCentroCostoWritesAsync(cancellationToken);
         await ValidateCreditoClienteWritesAsync(cancellationToken);

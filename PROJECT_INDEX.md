@@ -1,5 +1,9 @@
 # PROJECT_INDEX — Solqaryn
 
+## 2026-12-25 Honduras — QA GEO-01, candidato
+
+[ADR y alcance](docs/adr/QA_GEO_01_CATALOGO_MAESTRO.md). Países, fuentes y referencias internacionales normalizadas; autoridad de plataforma y lectura empresarial, CI aislado pendiente. GEO-11 integra y despliega el bloque.
+
 - QA acceso administrativo neutral: [contrato candidato](docs/adr/QA_ACCESO_ADMINISTRATIVO_DIRECTO.md). Separación del ámbito global y la empresa sin selector, pendiente de certificación.
 
 - [QA vitrina visual P6: certificación integral](docs/adr/QA_VITRINA_VISUAL_P6.md), certificado y cerrado en QA; [acta definitiva y evidencia](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md).

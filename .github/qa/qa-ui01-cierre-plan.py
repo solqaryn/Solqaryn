@@ -1739,7 +1739,58 @@ if ux06_final:
     if len(cr)!=1985 or len({r["id"] for r in cr})!=1985 or len(historic)!=1820 or "UXA-162-005" in historic or len(ar)!=293 or len({r["id_vigente"] for r in ar})!=293 or {r["id_vigente"] for r in ar}!={r["id"] for r in cr if r["candidato_HTTP"]=="SI"} or any(not r["clasificacion"] or not r["evidencia"] for r in ar):
         raise SystemExit("QA UX06 trace coverage incomplete")
     print("QA_UX06_FINAL_SCOPE=PASS controls=1985 actions=293 historic=1820 retired=1 prior=51880383233 identity=51880383023 recovery=51879211883 G=51877430570")
+# GEO-01: catálogo nuevo y contrato de respaldo; CI completa más MySQL y Chromium dirigidos.
+# La migración y la verificación desplegada del bloque completo se reservan para GEO-11.
+geo01_parent = "a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757"
+geo01_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo01-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'ARCHITECTURE.md',
+    'CHANGELOG_AI.md',
+    'PROJECT_INDEX.md',
+    'backend/ops/tenant-backup-manifest.qa.json',
+    'backend/src/API/Controllers/CatalogoGeograficoController.cs',
+    'backend/src/API/Program.cs',
+    'backend/src/Application/DTOs/CatalogoGeograficoDto.cs',
+    'backend/src/Application/Interfaces/ICatalogoGeograficoService.cs',
+    'backend/src/Domain/Entities/CatalogoGeografico.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/20261226030000_QaCatalogoGeografico.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCatalogoGeografico.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/Configurations/CatalogoGeograficoConfiguration.cs',
+    'backend/src/Infrastructure/Persistence/QaCatalogoGeograficoPhysicalContract.cs',
+    'backend/src/Infrastructure/Services/CatalogoGeograficoService.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs',
+    'docs/adr/QA_GEO_01_CATALOGO_MAESTRO.md',
+    'frontend/e2e/qa-geo01-catalogo.spec.ts',
+    'frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.html',
+    'frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss',
+    'frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts',
+    'frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.ts',
+    'frontend/src/app/features/configuracion/configuracion.component.html',
+    'frontend/src/app/features/configuracion/configuracion.component.ts',
+    'frontend/src/app/services/catalogo-geografico.service.ts',
+}
+geo01 = before == geo01_parent and set(changed) == geo01_files
+if ".github/workflows/qa-geo01-dirigido.yml" in changed and not geo01:
+    raise SystemExit("QA GEO01 scope mismatch")
+if geo01:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("QA GEO01 parent mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code","bc2f1976fc27f7dd695984c0857175b9bc5b7bbd",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    for rid in (51881183774,51881183495):
+        run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/"+str(rid)],text=True))
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa","bc2f1976fc27f7dd695984c0857175b9bc5b7bbd","completed","success",1):
+            raise SystemExit("QA GEO01 UX06 predecessor not certified")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    print("QA_GEO01_SCOPE=PASS isolated_schema_only prior_ux06=51881183774 predeploy=51881183495")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("geo01=" + ("true" if geo01 else "false") + "\n")
     out.write("ux06_final=" + ("true" if ux06_final else "false") + "\n")
     out.write("ux06_directed=" + ("true" if ux06_directed else "false") + "\n")
     out.write("ux05_causal=" + ("true" if ux05_causal else "false") + "\n")
@@ -1786,7 +1837,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
