@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 15:14 HN — QA AUTH-04 cierre técnico
+- Recuperación por correo certificada técnicamente: 31/83. Graph real HTTP202 y recepción controlada confirmada; 50/50 dirigidas, backend 3,232/3,232, frontend 176/176 y único barrido 612/612 (16 resoluciones). Hostinger sólo lectura PASS y verificación independiente del runtime anterior 52005955852 PASS sin relajar guard. Coordinador 52003794307 FAILURE exclusivamente por binding de candidato aún no desplegado y cierre dependiente; pruebas aprobadas conciliadas. Acta QA_AUTH_04_ACTA_CIERRE_2026-12-26.md. Sin despliegue, migración activa ni compras. Siguiente AUTH-05.
+
 ## 2026-12-26 HN — QA AUTH-04 Graph
 - Transporte Graph delegado explícito, remitente dedicado y scopes exclusivos de envío, HTTPS sin redirecciones, sin fallback comercial. Prueba externa sintética HTTP 202 y recepción por propietario confirmadas; ninguna activación del proceso QA. Resultado incierto post-POST nunca se reintenta. Pruebas dirigidas HTTP sintéticas y regresión de SMTP; mapa y ADR actualizados. La geometría dirigida de portada mide marco e hijos atómicamente tras estabilizar fuentes/viewport: mismos 16 anchos, límites y aserciones, sin modificar aplicación frontend.
 
