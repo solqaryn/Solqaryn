@@ -1,5 +1,7 @@
+import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Perfil {
+  documentoRegistrado?:boolean; documentoResumen?:DocumentoIdentidadResumen;
   telefonoE164?:string|null;
   telefonoReglaId?:number|null;
   id: number;
@@ -11,6 +13,7 @@ export interface Perfil {
 }
 
 export interface ActualizarPerfilValue {
+  documentoEntrada?:DocumentoEntrada;
   telefonoEntrada?:TelefonoEntrada;
   nombreUsuario: string;
   nombreCompleto: string;

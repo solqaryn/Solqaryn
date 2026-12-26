@@ -1,3 +1,5 @@
+import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
+import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
@@ -26,7 +28,7 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
   templateUrl: './cliente-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cliente-form.component.scss'
@@ -34,6 +36,9 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 export class ClienteFormComponent implements OnInit {
   @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   telefonoOriginal = "";
+  @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
+  documentoExistente=false;
+  documentoResumen?:DocumentoIdentidadResumen;
   readonly editor = crearEditorInstitucional('Clientes');
   readonly loading = signal(false);
   confirmarCambioIdentidad(): Promise<boolean> {
@@ -73,7 +78,7 @@ export class ClienteFormComponent implements OnInit {
   private bloqueoInicial='';
   private excepcionInicial='';
   hayCambios(): boolean {
-    return this.datosIniciales!==JSON.stringify(this.form.getRawValue()) ||
+    return !!this.selectorDocumento?.modificado() || this.datosIniciales!==JSON.stringify(this.form.getRawValue()) ||
       this.creditoInicial!==JSON.stringify(this.creditoForm.getRawValue()) ||
       this.bloqueoInicial!==JSON.stringify(this.bloqueoForm.getRawValue()) ||
       this.excepcionInicial!==JSON.stringify(this.excepcionForm.getRawValue());
@@ -148,6 +153,7 @@ export class ClienteFormComponent implements OnInit {
           }
           this.activoOriginal = res.data.activo;
         this.telefonoOriginal = res.data.telefono ?? "";
+          this.documentoExistente=!!(res.data.documentoRegistrado||res.data.identidadORTN);this.documentoResumen=res.data.documentoResumen;
           this.tipoOriginal.set({ id: res.data.tipoClienteId, nombre: res.data.tipoClienteNombre });
           this.form.patchValue(res.data);
           this.datosIniciales=JSON.stringify(this.form.getRawValue());
@@ -208,7 +214,7 @@ export class ClienteFormComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
-    if(this.isEdit()&&this.datosIniciales===JSON.stringify(this.form.getRawValue()))return;
+    if(this.isEdit()&&!this.selectorDocumento?.modificado()&&this.datosIniciales===JSON.stringify(this.form.getRawValue()))return;
     if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.creditoSaving() ||
         !this.clasificacionValida() || (this.isEdit() && !this.registroCargado())) return;
     this.saving.set(true);
@@ -218,6 +224,9 @@ export class ClienteFormComponent implements OnInit {
       ?? resolverEdicionTelefono(value.telefono,this.telefonoOriginal,undefined);
     if(!tel.valido){this.saving.set(false);this.errorMessage.set('Selecciona un país y un prefijo válidos para el teléfono.');return;}
     if(tel.entrada)value.telefonoEntrada=tel.entrada;
+    const doc=this.selectorDocumento?.resultado();
+    if(doc&&!doc.valido){this.saving.set(false);this.errorMessage.set(doc.motivo);return;}
+    if(doc?.entrada){value.documentoEntrada=doc.entrada;value.identidadORTN=null;}
     // PUT conserva la clasificación existente cuando no se envía un ID positivo.
     // No reenviar un tipo inactivo ni sustituirlo silenciosamente por el predeterminado.
     if (this.isEdit() && this.tipoOriginalNoDisponible() && value.tipoClienteId === this.tipoOriginal()?.id) {
@@ -225,6 +234,7 @@ export class ClienteFormComponent implements OnInit {
     }
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (this.isEdit() ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' })) { this.saving.set(false); return; }
+    if(JSON.stringify(doc)!==JSON.stringify(this.selectorDocumento?.resultado())){this.saving.set(false);this.errorMessage.set("El documento cambió durante la confirmación.");return;}
     const request$ = this.isEdit()
       ? this.clienteService.update(this.clienteId!, { ...value, activo: this.activoOriginal })
       : this.clienteService.create(value);

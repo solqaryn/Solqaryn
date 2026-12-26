@@ -8,6 +8,8 @@ public class ClienteDto
     public string? TelefonoE164 { get; set; }
     public int? TelefonoReglaId { get; set; }
     public string? IdentidadORTN { get; set; }
+    public bool DocumentoRegistrado { get; set; }
+    public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
     public bool Activo { get; set; }
@@ -26,6 +28,7 @@ public class CreateClienteDto
     public string? Telefono { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? IdentidadORTN { get; set; }
+    public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
     public int? TipoClienteId { get; set; }
@@ -37,6 +40,7 @@ public class UpdateClienteDto
     public string? Telefono { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? IdentidadORTN { get; set; }
+    public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
     public bool Activo { get; set; } = true;

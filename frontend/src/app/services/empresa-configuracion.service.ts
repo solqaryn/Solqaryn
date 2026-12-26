@@ -1,3 +1,4 @@
+import { DocumentoEntrada, DocumentoIdentidadResumen } from '../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../shared/telefonia/telefono-reglas';
 import { TemaVisual } from '../core/models/tema-visual.model';
 import { Injectable } from '@angular/core';
@@ -50,6 +51,7 @@ export interface IdentidadVisualEmpresa {
 }
 
 export interface ConfigEmpresaTenant {
+  documentoRegistrado?:boolean; documentoResumen?:DocumentoIdentidadResumen;
   telefonoE164?:string|null; telefonoReglaId?:number|null; telefonoPublico?:boolean; whatsAppE164?:string|null; whatsAppReglaId?:number|null;
   identidadVisual?: IdentidadVisualEmpresa | null;
   empresaId: number;
@@ -71,6 +73,7 @@ export interface ConfigEmpresaTenant {
 }
 
 export interface ActualizarConfigEmpresaTenant {
+  documentoEntrada?:DocumentoEntrada;
   telefonoEntrada?:TelefonoEntrada; telefonoPublico?:boolean; whatsAppEntrada?:TelefonoEntrada;
   seccion?: string;
   identidadVisual?: IdentidadVisualEmpresa;

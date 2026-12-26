@@ -230,12 +230,21 @@ public sealed class QaCommercialOwnershipMySqlTests
             await using var db = new AppDbContext(options, httpContextAccessor: accessor);
             var tipo = await db.TipoClientes.Where(t => t.EsPredeterminado).Select(t => t.Id).SingleAsync();
             var p = new Producto { Nombre = "Producto " + suffix, Costo = 5, Precio = 10 };
-            var c = new Cliente { Nombre = "Cliente " + suffix, IdentidadORTN = "0801199900001", TipoClienteId = tipo };
-            var s = new Proveedor { Nombre = "Proveedor " + suffix, Documento = "0801199900002" };
+            var c = new Cliente { Nombre = "Cliente " + suffix, TipoClienteId = tipo };
+            var s = new Proveedor { Nombre = "Proveedor " + suffix };
             db.Productos.Add(p);
             db.Clientes.Add(c);
             db.Proveedores.Add(s);
             await db.SaveChangesAsync();
+                // Fixture histórico: sólo datos sintéticos pre-GEO04, fuera de la API.
+                await using(var historico=new AppDbContext(options))
+                {
+                    var cLegado=await historico.Clientes.SingleAsync(x=>x.Id==c.Id);
+                    var pLegado=await historico.Proveedores.SingleAsync(x=>x.Id==s.Id);
+                    cLegado.IdentidadORTN="0801199900001";pLegado.Documento="0801199900002";
+                    await historico.SaveChangesAsync();
+                }
+                await db.Entry(c).ReloadAsync();await db.Entry(s).ReloadAsync();
             var v = new ProductoVariante { ProductoId = p.Id, Sku = "MISMO-SKU", CodigoBarras = "1234567890123" };
             db.ProductoVariantes.Add(v);
             await db.SaveChangesAsync();

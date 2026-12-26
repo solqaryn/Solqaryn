@@ -12,13 +12,17 @@ public class ProveedorService : IProveedorService
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
     private readonly IContactoTelefonicoService? _telefonia;
+    private readonly IDocumentoIdentidadService? _documentos;
+    private readonly IUnitOfWork? _unidad;
 
-    public ProveedorService(IProveedorRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null)
+    public ProveedorService(IProveedorRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null, IDocumentoIdentidadService? documentos = null, IUnitOfWork? unidad = null)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
         _telefonia = telefonia;
+        _documentos = documentos;
+        _unidad = unidad;
     }
 
     public async Task<List<ProveedorDto>> GetAllAsync()
@@ -42,18 +46,34 @@ public class ProveedorService : IProveedorService
     public async Task<ProveedorDto?> GetByIdAsync(int id)
     {
         var proveedor = await _repository.GetByIdConComprasAsync(id);
-        return proveedor is null ? null : ToDto(proveedor);
+        return proveedor is null ? null : await ToDetalleAsync(proveedor);
     }
 
     public async Task<ProveedorDto> CreateAsync(CreateProveedorDto dto)
+    {
+        if (dto.DocumentoEntrada is not null)
+        {
+            ExigirServicioDocumento();
+            ProveedorDto? resultado = null;
+            await _unidad!.ExecuteInTransactionAsync(async () => resultado = await CrearInternoAsync(dto));
+            return resultado!;
+        }
+        return await CrearInternoAsync(dto);
+    }
+
+    private async Task<ProveedorDto> CrearInternoAsync(CreateProveedorDto dto)
     {
         var nombre = dto.Nombre.Trim();
         if (string.IsNullOrWhiteSpace(nombre))
             throw new BusinessRuleException("El nombre del proveedor es obligatorio.");
 
         var documento = Limpiar(dto.Documento);
+        if (_documentos is not null && dto.DocumentoEntrada is null && documento is not null)
+            throw new BusinessRuleException("Selecciona país emisor y tipo de documento.");
+        if (dto.DocumentoEntrada is not null && documento is not null)
+            throw new BusinessRuleException("No combines el documento histórico con el documento tipado.");
         if (documento is not null && await _repository.ExisteDocumentoAsync(documento))
-            throw new BusinessRuleException($"Ya existe un proveedor con el documento '{documento}'.");
+            throw new BusinessRuleException("Ya existe un documento histórico coincidente.");
 
         var contacto = await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,null,null,null);
         var proveedor = new Proveedor
@@ -72,6 +92,11 @@ public class ProveedorService : IProveedorService
 
         await _repository.AddAsync(proveedor);
         await _repository.SaveChangesAsync();
+        if (dto.DocumentoEntrada is not null)
+        {
+            await _documentos!.AplicarProveedorAsync(proveedor,dto.DocumentoEntrada,AccionPermiso.Crear);
+            await _repository.SaveChangesAsync();
+        }
         await _auditoria.RegistrarAsync(ModuloSistema.Proveedores, AccionPermiso.Crear, $"Proveedor creado: {proveedor.Nombre}", proveedor.Id);
 
         return ToDto(proveedor);
@@ -79,30 +104,51 @@ public class ProveedorService : IProveedorService
 
     public async Task<ProveedorDto?> UpdateAsync(int id, UpdateProveedorDto dto)
     {
+        if (dto.DocumentoEntrada is not null)
+        {
+            ExigirServicioDocumento();
+            ProveedorDto? resultado = null;
+            await _unidad!.ExecuteInTransactionAsync(async () => resultado = await ActualizarInternoAsync(id,dto));
+            return resultado;
+        }
+        return await ActualizarInternoAsync(id,dto);
+    }
+
+    private async Task<ProveedorDto?> ActualizarInternoAsync(int id, UpdateProveedorDto dto)
+    {
         var proveedor = await _repository.GetByIdAsync(id);
         if (proveedor is null) return null;
+        if (proveedor.DocumentoTipoId.HasValue && !string.IsNullOrWhiteSpace(dto.Documento))
+            throw new BusinessRuleException("Gestiona el documento protegido con su tipo y país emisor.");
 
         var nombre = dto.Nombre.Trim();
         if (string.IsNullOrWhiteSpace(nombre))
             throw new BusinessRuleException("El nombre del proveedor es obligatorio.");
 
         var documento = Limpiar(dto.Documento);
+        if (_documentos is not null && dto.DocumentoEntrada is null && documento is not null && !string.Equals(documento,proveedor.Documento,StringComparison.Ordinal))
+            throw new BusinessRuleException("Selecciona país emisor y tipo para sustituir el histórico.");
+        if (dto.DocumentoEntrada is not null && documento is not null)
+            throw new BusinessRuleException("No combines el documento histórico con el documento tipado.");
         if (documento is not null && await _repository.ExisteDocumentoAsync(documento, id))
-            throw new BusinessRuleException($"Ya existe otro proveedor con el documento '{documento}'.");
+            throw new BusinessRuleException("Ya existe un documento histórico coincidente.");
 
         proveedor.Nombre = nombre;
         var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,proveedor.Telefono,proveedor.TelefonoE164,proveedor.TelefonoReglaId);
         proveedor.Telefono=contacto.Valor;
         proveedor.TelefonoE164=contacto.E164;
         proveedor.TelefonoReglaId=contacto.ReglaId;
-        proveedor.Documento = documento;
+        if (dto.DocumentoEntrada is null && !proveedor.DocumentoTipoId.HasValue && documento is not null) proveedor.Documento = documento;
         proveedor.Correo = Limpiar(dto.Correo);
         proveedor.Direccion = Limpiar(dto.Direccion);
         proveedor.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
         proveedor.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
         proveedor.FechaActualizacion = DateTime.UtcNow;
 
-        _repository.Update(proveedor);
+        if (dto.DocumentoEntrada is not null)
+            await _documentos!.AplicarProveedorAsync(proveedor,dto.DocumentoEntrada,AccionPermiso.Editar);
+        else
+            _repository.Update(proveedor);
         await _repository.SaveChangesAsync();
         await _auditoria.RegistrarAsync(ModuloSistema.Proveedores, AccionPermiso.Editar, $"Proveedor actualizado: {proveedor.Nombre}", proveedor.Id);
 
@@ -150,6 +196,20 @@ public class ProveedorService : IProveedorService
 
     private static string? Limpiar(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    private void ExigirServicioDocumento()
+    {
+        if (_documentos is null || _unidad is null)
+            throw new BusinessRuleException("La protección de documentos no está disponible.");
+    }
+
+    private async Task<ProveedorDto> ToDetalleAsync(Proveedor entidad)
+    {
+        var dto = ToDto(entidad);
+        if (_documentos is not null && entidad.DocumentoTipoId.HasValue)
+            dto.DocumentoResumen = await _documentos.ResumenProveedorAsync(entidad);
+        return dto;
+    }
+
     private static ProveedorDto ToDto(Proveedor p, bool incluirCompras = true) => new()
     {
         Id = p.Id,
@@ -157,7 +217,8 @@ public class ProveedorService : IProveedorService
         Telefono = p.Telefono,
         TelefonoE164 = p.TelefonoE164,
         TelefonoReglaId = p.TelefonoReglaId,
-        Documento = p.Documento,
+        Documento = p.DocumentoTipoId.HasValue ? null : p.Documento,
+        DocumentoRegistrado = p.DocumentoTipoId.HasValue,
         Correo = p.Correo,
         Direccion = p.Direccion,
         Activo = p.Activo,

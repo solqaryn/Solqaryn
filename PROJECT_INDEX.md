@@ -1,5 +1,10 @@
 # PROJECT_INDEX — Solqaryn
 
+## QA GEO-04
+
+- [Contrato de documentos por país](docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md): normalización, catálogo, privacidad, consumidor fiscal y respaldo.
+
+
 ## 2026-12-25 Honduras — QA GEO-03, candidato
 
 [ADR y alcance](docs/adr/QA_GEO_03_TELEFONIA_INTERNACIONAL.md). Reglas telefónicas, E.164, consumidores y privacidad; pruebas aisladas pendientes.

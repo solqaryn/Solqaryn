@@ -1,5 +1,8 @@
+import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Proveedor {
+  documentoRegistrado?: boolean;
+  documentoResumen?: DocumentoIdentidadResumen;
   id: number;
   nombre: string;
   telefono?: string;
@@ -14,6 +17,7 @@ export interface Proveedor {
 }
 
 export interface ProveedorFormValue {
+  documentoEntrada?: DocumentoEntrada;
   telefonoEntrada?: TelefonoEntrada;
   nombre: string;
   telefono?: string;

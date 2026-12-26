@@ -2299,7 +2299,107 @@ if geo03_confirmacion_recovery:
 
 
 
+geo04_parent = "e0272525b93fa8eadcfe7038223b3a274b4f7b6f"
+geo04_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo04-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'ARCHITECTURE.md',
+    'CHANGELOG_AI.md',
+    'PROJECT_CONTEXT.md',
+    'PROJECT_INDEX.md',
+    'backend/ops/tenant-backup-manifest.qa.json',
+    'backend/src/API/Controllers/CatalogoDocumentosController.cs',
+    'backend/src/API/Program.cs',
+    'backend/src/Application/DTOs/ClienteDto.cs',
+    'backend/src/Application/DTOs/EmpresaConfiguracionDto.cs',
+    'backend/src/Application/DTOs/EmpresaDto.cs',
+    'backend/src/Application/DTOs/GeoDocumentoDto.cs',
+    'backend/src/Application/DTOs/PerfilDto.cs',
+    'backend/src/Application/DTOs/ProveedorDto.cs',
+    'backend/src/Application/Interfaces/ICatalogoDocumentoPaisService.cs',
+    'backend/src/Application/Interfaces/IDocumentoIdentidadService.cs',
+    'backend/src/Application/Services/ClienteService.cs',
+    'backend/src/Application/Services/CompraService.cs',
+    'backend/src/Application/Services/EmpresaConfiguracionService.cs',
+    'backend/src/Application/Services/EmpresaService.cs',
+    'backend/src/Application/Services/FacturaProveedorService.cs',
+    'backend/src/Application/Services/NormalizacionDocumentoPais.cs',
+    'backend/src/Application/Services/PerfilService.cs',
+    'backend/src/Application/Services/ProveedorService.cs',
+    'backend/src/Application/Services/VentaService.PedidoFacturacion.cs',
+    'backend/src/Application/Services/VentaService.cs',
+    'backend/src/Domain/Entities/Cliente.cs',
+    'backend/src/Domain/Entities/Empresa.cs',
+    'backend/src/Domain/Entities/EmpresaConfiguracion.cs',
+    'backend/src/Domain/Entities/PedidoVenta.cs',
+    'backend/src/Domain/Entities/Proveedor.cs',
+    'backend/src/Domain/Entities/TipoDocumentoPais.cs',
+    'backend/src/Domain/Entities/Usuario.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/20261226053000_QaDocumentosPais.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaDocumentosPais.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/Configurations/DocumentoPaisConfiguration.cs',
+    'backend/src/Infrastructure/Persistence/DocumentoContactoModel.cs',
+    'backend/src/Infrastructure/Persistence/QaDocumentosPaisPhysicalContract.cs',
+    'backend/src/Infrastructure/Services/CargaMasivaService.cs',
+    'backend/src/Infrastructure/Services/CatalogoGeograficoService.Documentos.cs',
+    'backend/src/Infrastructure/Services/CatalogoGeograficoService.cs',
+    'backend/src/Infrastructure/Services/DocumentoClavesProvider.cs',
+    'backend/src/Infrastructure/Services/DocumentoIdentidadService.cs',
+    'backend/src/Infrastructure/Services/DocumentoPrivadoCrypto.cs',
+    'backend/src/Infrastructure/Services/DocumentoProtegidoStorage.cs',
+    'backend/src/Infrastructure/Services/DocumentoServiceRegistration.cs',
+    'backend/src/Infrastructure/Services/EmpresaDocumentoIdentity.cs',
+    'backend/src/Infrastructure/Services/UnitOfWork.cs',
+    'backend/tests/Solqaryn.Tests/Application/DocumentoPrivadoCryptoTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/NormalizacionDocumentoPaisTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo02JerarquiaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo04DocumentosMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs',
+    'backend/tests/Solqaryn.Tests/HistorialComercialMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/QaCommercialOwnershipMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/QaFn03RecepcionKardexCosteadaMySqlTests.cs',
+    'docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md',
+    'frontend/e2e/qa-geo04-documentos.spec.ts',
+    'frontend/src/app/core/models/cliente.model.ts',
+    'frontend/src/app/core/models/empresa-configuracion.model.ts',
+    'frontend/src/app/core/models/perfil.model.ts',
+    'frontend/src/app/core/models/proveedor.model.ts',
+    'frontend/src/app/features/clientes/cliente-form.component.html',
+    'frontend/src/app/features/clientes/cliente-form.component.ts',
+    'frontend/src/app/features/compras/compra-form.component.html',
+    'frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts',
+    'frontend/src/app/features/configuracion/configuracion.component.html',
+    'frontend/src/app/features/configuracion/configuracion.component.ts',
+    'frontend/src/app/features/configuracion/empresa-administracion-card.component.ts',
+    'frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts',
+    'frontend/src/app/features/perfil/perfil.component.html',
+    'frontend/src/app/features/perfil/perfil.component.ts',
+    'frontend/src/app/features/proveedores/proveedor-form.component.html',
+    'frontend/src/app/features/proveedores/proveedor-form.component.ts',
+    'frontend/src/app/features/ventas/venta-form.component.html',
+    'frontend/src/app/services/empresa-configuracion.service.ts',
+    'frontend/src/app/shared/documentos/documento-reglas.spec.ts',
+    'frontend/src/app/shared/documentos/documento-reglas.ts',
+    'frontend/src/app/shared/documentos/documento-selector.component.ts',
+}
+geo04 = before == geo04_parent and set(changed) == geo04_files
+if ".github/workflows/qa-geo04-dirigido.yml" in changed and not geo04:
+    raise SystemExit("GEO04 scope differs")
+if geo04:
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51901685997"],text=True))
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=("bf0b052bcae7072c5b28e7c78c957b5ad1716bbc","qa","completed","success"):
+        raise SystemExit("QA GEO04 predecessor not certified")
+    subprocess.check_call(["git","diff","--exit-code","bf0b052bcae7072c5b28e7c78c957b5ad1716bbc",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO04_SCOPE=PASS isolated_schema_only predecessor=51901685997")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")
     out.write("geo02=" + ("true" if geo02 else "false") + "\n")
     out.write("geo01=" + ("true" if geo01 else "false") + "\n")
@@ -2352,7 +2452,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

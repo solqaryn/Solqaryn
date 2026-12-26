@@ -31,11 +31,7 @@
           <mat-error>El teléfono no puede superar 30 caracteres.</mat-error>
         </mat-form-field>
         <app-telefono-regla-selector #selectorTelefono [valor]="form.get('telefono')?.value" [original]="telefonoOriginal"></app-telefono-regla-selector>
-        <mat-form-field appearance="outline">
-          <mat-label>Documento</mat-label>
-          <input matInput formControlName="documento">
-          <mat-error>El documento no puede superar 50 caracteres.</mat-error>
-        </mat-form-field>
+        <app-documento-selector #selectorDocumento [existente]="documentoExistente" [resumen]="documentoResumen" [deshabilitado]="saving() || form.disabled"></app-documento-selector>
         <mat-form-field appearance="outline">
           <mat-label>Correo</mat-label>
           <input matInput formControlName="correo" type="email">

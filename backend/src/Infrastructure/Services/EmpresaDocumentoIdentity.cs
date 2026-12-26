@@ -6,7 +6,7 @@ using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
 
-public sealed class EmpresaDocumentoIdentity(AppDbContext db) : IEmpresaDocumentoIdentity
+public sealed class EmpresaDocumentoIdentity(AppDbContext db,IDocumentoIdentidadService? documentos=null) : IEmpresaDocumentoIdentity
 {
     public async Task<EmpresaConfiguracion> ObtenerAsync(bool escritura, CancellationToken cancellationToken = default)
     {
@@ -14,7 +14,7 @@ public sealed class EmpresaDocumentoIdentity(AppDbContext db) : IEmpresaDocument
         if (id is not > 0)
             throw new ForbiddenAccessException("El documento requiere una empresa autorizada.");
 
-        var empresa = await db.Set<Empresa>().AsNoTracking()
+        var empresa = await db.Set<Empresa>()
             .SingleOrDefaultAsync(e => e.Id == id && e.Activa, cancellationToken)
             ?? throw new ForbiddenAccessException("La empresa del documento no está disponible.");
         var moneda = await db.Set<ConfigEmpresa>().AsNoTracking()
@@ -25,7 +25,7 @@ public sealed class EmpresaDocumentoIdentity(AppDbContext db) : IEmpresaDocument
         return new EmpresaConfiguracion
         {
             NombreComercial = empresa.Nombre,
-            RTN = empresa.Rtn,
+            RTN = empresa.DocumentoTipoId.HasValue ? (escritura ? await (documentos??throw new InvalidOperationException("Protección de documento no disponible.")).FiscalEmpresaParaEmisionAsync(empresa,cancellationToken) : null) : empresa.Rtn,
             Direccion = empresa.Direccion,
             LogoUrl = empresa.LogoUrl,
             Moneda = moneda ?? "HNL",

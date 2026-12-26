@@ -75,7 +75,8 @@ public class PedidoVenta : ConfirmableEntity
         {
             ClienteId = cliente.Id, Cliente = cliente,
             ClienteNombreSnapshot = cliente.Nombre,
-            ClienteDocumentoSnapshot = cliente.IdentidadORTN,
+            // La cuenta pública no expone ni materializa un identificador privado en el pedido.
+            ClienteDocumentoSnapshot = null,
             CostoEnvio = envio, MonedaCheckout = moneda,
             TarifaEnvioCheckout = tarifa, EntregaCheckoutJson = entregaJson,
             Observaciones = string.IsNullOrWhiteSpace(notas) ? null : notas.Trim(),

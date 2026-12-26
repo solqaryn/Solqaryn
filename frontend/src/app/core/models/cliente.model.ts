@@ -1,4 +1,7 @@
+import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 export interface Cliente {
+  documentoRegistrado?: boolean;
+  documentoResumen?: DocumentoIdentidadResumen;
   id: number;
   nombre: string;
   telefono?: string;
@@ -16,6 +19,7 @@ export interface Cliente {
 }
 
 export interface ClienteFormValue {
+  documentoEntrada?: DocumentoEntrada;
   nombre: string;
   telefono?: string;
   identidadORTN?: string;

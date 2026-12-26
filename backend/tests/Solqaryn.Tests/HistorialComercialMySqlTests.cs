@@ -65,11 +65,20 @@ public sealed class HistorialComercialMySqlTests
                 accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = owner;
                 await using var db = new AppDbContext(options, httpContextAccessor: accessor);
                 var c = new Categoria { Nombre = "Categoria QA" };
-                var p = new Proveedor { Nombre = "Proveedor QA", Documento = "0801199900002" };
+                var p = new Proveedor { Nombre = "Proveedor QA" };
                 var tipo = await db.TipoClientes.Where(x => x.EsPredeterminado).Select(x => x.Id).SingleAsync();
-                var cl = new Cliente { Nombre = "Cliente QA", IdentidadORTN = "0801199900001", TipoClienteId = tipo };
+                var cl = new Cliente { Nombre = "Cliente QA", TipoClienteId = tipo };
                 db.AddRange(c, p, cl);
                 await db.SaveChangesAsync();
+                // Fixture histórico: sólo datos sintéticos pre-GEO04, fuera de la API.
+                await using(var historico=new AppDbContext(options))
+                {
+                    var cLegado=await historico.Clientes.SingleAsync(x=>x.Id==cl.Id);
+                    var pLegado=await historico.Proveedores.SingleAsync(x=>x.Id==p.Id);
+                    cLegado.IdentidadORTN="0801199900001";pLegado.Documento="0801199900002";
+                    await historico.SaveChangesAsync();
+                }
+                await db.Entry(cl).ReloadAsync();await db.Entry(p).ReloadAsync();
                 var prod = new Producto { Nombre = "Producto QA", CategoriaId = c.Id, Costo = 5, Precio = 9 };
                 db.Add(prod);
                 await db.SaveChangesAsync();

@@ -101,6 +101,7 @@
           </mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Teléfono personal</mat-label><input matInput type="tel" formControlName="telefono" autocomplete="tel" [readonly]="ocupado()"></mat-form-field>
           <app-telefono-regla-selector #selectorTelefono [valor]="formPerfil.controls.telefono.value" [original]="perfil()?.telefonoE164"></app-telefono-regla-selector>
+          <app-documento-selector #selectorDocumento categoria="personal" [existente]="!!perfil()?.documentoRegistrado" [resumen]="perfil()?.documentoResumen" [deshabilitado]="ocupado()"></app-documento-selector>
         </div>
 
         @if (successMessage()) { <p class="message success" role="status">{{ successMessage() }}</p> }

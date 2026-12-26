@@ -1,5 +1,10 @@
 # ARCHITECTURE — Solqaryn
 
+## QA GEO-04: tipos y documentos de identidad
+
+[ADR GEO-04](docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md): catálogo global versionado, secretos externos, AES-GCM y huellas HMAC independientes, autoridad de propietario, validación explícita y transacción, preservación de historial comercial. Migración aditiva no activa; integración y ensayo coordinados en GEO-11.
+
+
 ## QA GEO-03: telefonía internacional
 
 [ADR](docs/adr/QA_GEO_03_TELEFONIA_INTERNACIONAL.md). Catálogo global de reglas versionadas sobre GEO-01, contactos canónicos asociados a su regla y a la autoridad original. Datos preexistentes no se infieren ni convierten. Perfil y teléfonos privados se mantienen fuera de exposición empresarial no autorizada. Integración física activa reservada para GEO-11.

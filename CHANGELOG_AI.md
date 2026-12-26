@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-25 HN — QA GEO-04 documentos por país
+
+- Candidato aislado: catálogo por emisor/tipo, versión, fuente, formato y checksum; inscripción cifrada, unicidad por ámbito, permisos, protección de histórico, formularios y respaldo. Las nuevas escrituras legadas en HTTP se bloquean; los documentos del cliente/proveedor se gestionan por contacto y se usan sólo internamente para emisión. Importes, roles, operaciones, datos activos y producción se conservan.
+
+
 ## 2026-12-25 HN — QA GEO-03 cierre transitorio de confirmación global
 
 - El caso global completó la selección y geometría y canceló sin escritura; la reentrada inmediata perdió la segunda confirmación mientras la anterior cerraba. El diálogo bloquea sus acciones hasta liberar la confirmación, preserva guardas y prueba explícitamente cancelación/reintento con una escritura única. Sólo se reejecuta el recorrido global y prueba causal; no se tocan controles backend ni empresa.

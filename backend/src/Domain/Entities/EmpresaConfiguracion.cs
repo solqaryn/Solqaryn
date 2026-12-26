@@ -2,6 +2,10 @@ namespace Solqaryn.Domain.Entities;
 
 public class EmpresaConfiguracion
 {
+    // Metadatos de documento protegido; no serializar la entidad como contrato de documento.
+    public int? DocumentoTipoId { get; private set; }
+    public int? DocumentoReglaId { get; private set; }
+
     public int Id { get; set; }
     public string NombreComercial { get; set; } = "Empresa";
     public string? RazonSocial { get; set; }

@@ -33,7 +33,7 @@
       <mat-form-field appearance="outline"><mat-label>Nombre del cliente</mat-label><input matInput formControlName="clienteNombre"></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Teléfono (opcional)</mat-label><input matInput formControlName="clienteTelefono"></mat-form-field>
       @if(!clienteSeleccionado()){<app-telefono-regla-selector #selectorTelefono [valor]="form.controls.clienteTelefono.value"></app-telefono-regla-selector>}
-      <mat-form-field appearance="outline"><mat-label>Identidad/RTN (opcional)</mat-label><input matInput formControlName="clienteIdentidadORTN"></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Identidad/RTN (opcional)</mat-label><input matInput formControlName="clienteIdentidadORTN" readonly></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Correo (opcional)</mat-label><input matInput formControlName="clienteCorreo"></mat-form-field>
     </div>
 

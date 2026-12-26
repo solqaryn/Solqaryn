@@ -160,7 +160,10 @@ public partial class VentaService
                 NumeroVenta = CrearNumeroTemporal("VEN"),
                 ClienteId = pedido.ClienteId,
                 ClienteNombre = pedido.ClienteNombreSnapshot,
-                ClienteIdentidadORTN = pedido.ClienteDocumentoSnapshot,
+                ClienteIdentidadORTN = pedido.ClienteDocumentoSnapshot ??
+                    (cliente.DocumentoTipoId.HasValue
+                        ? await (_documentos??throw new InvalidOperationException("Protección de documento no disponible.")).FiscalClienteParaEmisionAsync(cliente)
+                        : null),
                 ClienteTelefono = cliente.Telefono, ClienteCorreo = cliente.Correo, ClienteDireccion = cliente.Direccion,
                 Estado = EstadoDocumento.Borrador, EstadoPago = EstadoPago.Pendiente,
                 MetodoPagoId = catalogo.Id, MetodoPagoCatalogo = catalogo, MetodoPago = DerivarMetodoPagoLegacy(catalogo),

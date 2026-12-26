@@ -26,6 +26,7 @@ public partial class VentaService : IVentaService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
     private readonly IContactoTelefonicoService? _telefonia;
+    private readonly IDocumentoIdentidadService? _documentos;
     private readonly ITipoClientePredeterminadoResolver _predeterminadoResolver;
     private readonly IKardexMovimientoWriter _kardex;
     private readonly IPedidoVentaRepository? _pedidos;
@@ -67,7 +68,7 @@ public partial class VentaService : IVentaService
         IPedidoTrazabilidadComercial? trazabilidadPedido = null,
         Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null,
         IAlmacenRepository? almacenes = null,
-        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null)
+        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -94,7 +95,7 @@ public partial class VentaService : IVentaService
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
-        _telefonia=telefonia;
+        _telefonia=telefonia;_documentos=documentos;
         _predeterminadoResolver = predeterminadoResolver;
     }
 
@@ -218,10 +219,6 @@ public partial class VentaService : IVentaService
     public async Task<VentaDto?> ConfirmarAsync(int id)
     {
         string? numeroConfirmado = null;
-        var empresa = _empresaDocumentoIdentity is not null
-            ? await _empresaDocumentoIdentity.ObtenerAsync(escritura: true)
-            : await _empresaConfiguracionService.GetActivaEntidadAsync();
-
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
@@ -230,6 +227,16 @@ public partial class VentaService : IVentaService
 
             if (venta.Estado != EstadoDocumento.Borrador)
                 throw new BusinessRuleException("Solo se pueden confirmar ventas en estado Borrador.");
+            var empresa = _empresaDocumentoIdentity is not null
+                ? await _empresaDocumentoIdentity.ObtenerAsync(escritura: true)
+                : await _empresaConfiguracionService.GetActivaEntidadAsync();
+            if (venta.ClienteId is int clienteId)
+            {
+                var cliente = await _clienteRepository.GetByIdAsync(clienteId)
+                    ?? throw new BusinessRuleException("El cliente de la venta no está disponible.");
+                if (cliente.DocumentoTipoId.HasValue)
+                    venta.ClienteIdentidadORTN = await (_documentos??throw new InvalidOperationException("Protección de documento no disponible.")).FiscalClienteParaEmisionAsync(cliente);
+            }
             if (venta.Detalles.Count == 0)
                 throw new BusinessRuleException("La venta debe tener al menos un producto para confirmarse.");
 
@@ -690,12 +697,18 @@ public partial class VentaService : IVentaService
     private async Task VincularClienteAsync(Venta venta, CreateVentaDto dto)
     {
         Cliente? cliente = null;
+        if (_documentos is not null && !dto.ClienteId.HasValue && !string.IsNullOrWhiteSpace(dto.ClienteIdentidadORTN))
+            throw new BusinessRuleException("Selecciona explícitamente la persona y registra su documento protegido en el mantenimiento correspondiente.");
+
 
         if (dto.ClienteId.HasValue)
         {
             cliente = await _clienteRepository.GetByIdAsync(dto.ClienteId.Value)
                 ?? throw new BusinessRuleException("El cliente seleccionado no existe.");
 
+            if (_documentos is not null && !string.IsNullOrWhiteSpace(dto.ClienteIdentidadORTN) &&
+                (cliente.DocumentoTipoId.HasValue || !string.Equals(dto.ClienteIdentidadORTN.Trim(),cliente.IdentidadORTN,StringComparison.Ordinal)))
+                throw new BusinessRuleException("El documento de la persona se administra en su registro protegido.");
             if (!cliente.Activo)
                 throw new BusinessRuleException("El cliente seleccionado está inactivo.");
         }
@@ -710,6 +723,8 @@ public partial class VentaService : IVentaService
                 contacto?.E164??dto.ClienteTelefono,
                 dto.ClienteNombre);
 
+            if (_documentos is not null && cliente?.DocumentoTipoId is not null)
+                throw new BusinessRuleException("La coincidencia requiere seleccionar explícitamente la persona.");
             if (cliente is null)
             {
                 contacto??=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,null,dto.ClienteTelefono,null,null,null);

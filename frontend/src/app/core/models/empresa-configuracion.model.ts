@@ -1,5 +1,7 @@
+import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface EmpresaConfiguracion {
+  documentoRegistrado?:boolean; documentoResumen?:DocumentoIdentidadResumen;
   id: number;
   revision?: string;
   nombreComercial: string;
@@ -38,4 +40,4 @@ export interface EmpresaConfiguracion {
   textoReportes?: string;
 }
 
-export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string; telefonoEntrada?:TelefonoEntrada; whatsAppEntrada?:TelefonoEntrada };
+export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string; documentoEntrada?:DocumentoEntrada; telefonoEntrada?:TelefonoEntrada; whatsAppEntrada?:TelefonoEntrada };

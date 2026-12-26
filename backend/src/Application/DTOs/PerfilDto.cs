@@ -4,6 +4,8 @@ namespace Solqaryn.Application.DTOs;
 
 public class PerfilDto
 {
+    public bool DocumentoRegistrado { get; set; }
+    public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public int Id { get; set; }
     public string NombreUsuario { get; set; } = string.Empty;
     public string NombreCompleto { get; set; } = string.Empty;
@@ -16,6 +18,7 @@ public class PerfilDto
 
 public class ActualizarPerfilDto
 {
+    public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string NombreUsuario { get; set; } = string.Empty;
     public string NombreCompleto { get; set; } = string.Empty;

@@ -13,18 +13,20 @@ public class PerfilService : IPerfilService
     private readonly IAuditoriaService _auditoria;
     private readonly IPerfilImagenStorageService _imagenStorage;
     private readonly IContactoTelefonicoService? _telefonia;
+    private readonly IDocumentoIdentidadService? _documentos;
+    private readonly IUnitOfWork? _unidad;
 
     public PerfilService(
         IUsuarioRepository usuarioRepository,
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
-        IPerfilImagenStorageService imagenStorage, IContactoTelefonicoService? telefonia = null)
+        IPerfilImagenStorageService imagenStorage, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null)
     {
         _usuarioRepository = usuarioRepository;
         _currentUser = currentUser;
         _auditoria = auditoria;
         _imagenStorage = imagenStorage;
-        _telefonia = telefonia;
+        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;
     }
 
     private async Task<Usuario> GetUsuarioActualAsync()
@@ -44,10 +46,22 @@ public class PerfilService : IPerfilService
     public async Task<PerfilDto> GetPerfilAsync()
     {
         var usuario = await GetUsuarioActualAsync();
-        return ToDto(usuario);
+        var resultado=ToDto(usuario);
+        if (_documentos is not null && usuario.DocumentoTipoId.HasValue)
+            resultado.DocumentoResumen=await _documentos.ResumenUsuarioPropioAsync(usuario);
+        return resultado;
     }
 
     public async Task<PerfilDto> ActualizarPerfilAsync(ActualizarPerfilDto dto)
+    {
+        if(dto.DocumentoEntrada is null)return await ActualizarInternoAsync(dto);
+        if(_documentos is null||_unidad is null)throw new BusinessRuleException("La protección de documentos no está disponible.");
+        PerfilDto? resultado=null;
+        await _unidad.ExecuteInTransactionAsync(async()=>resultado=await ActualizarInternoAsync(dto));
+        return resultado!;
+    }
+
+    private async Task<PerfilDto> ActualizarInternoAsync(ActualizarPerfilDto dto)
     {
         var nombreUsuario = Solqaryn.Application.Common.ValidacionIdentidadUsuario.NormalizarNombreUsuario(dto.NombreUsuario);
         var nombreCompleto = Solqaryn.Application.Common.ValidacionIdentidadUsuario.NormalizarNombreCompleto(dto.NombreCompleto);
@@ -58,7 +72,7 @@ public class PerfilService : IPerfilService
             throw new BusinessRuleException("Ya existe otro usuario con ese nombre de acceso.");
 
         var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,usuario.TelefonoE164,usuario.TelefonoE164,usuario.TelefonoReglaId);
-        if (usuario.NombreUsuario == nombreUsuario && usuario.NombreCompleto == nombreCompleto && usuario.TelefonoE164==contacto.E164 && usuario.TelefonoReglaId==contacto.ReglaId)
+        if (dto.DocumentoEntrada is null && usuario.NombreUsuario == nombreUsuario && usuario.NombreCompleto == nombreCompleto && usuario.TelefonoE164==contacto.E164 && usuario.TelefonoReglaId==contacto.ReglaId)
             return ToDto(usuario);
 
         var anterior = new
@@ -74,7 +88,9 @@ public class PerfilService : IPerfilService
         usuario.FechaActualizacion = DateTime.UtcNow;
 
         // GetByIdAsync returns a tracked account. Save only fields changed by this operation.
-        if (!await _usuarioRepository.SaveChangesAsync())
+        if(dto.DocumentoEntrada is not null)
+            await _documentos!.AplicarUsuarioPropioAsync(usuario,dto.DocumentoEntrada);
+        else if (!await _usuarioRepository.SaveChangesAsync())
             throw new ConflictException("No se confirmó la actualización del perfil. Consulta el estado antes de reintentar.");
 
         await _auditoria.RegistrarAsync(
@@ -200,7 +216,7 @@ public class PerfilService : IPerfilService
         NombreCompleto = u.NombreCompleto,
         Rol = u.RolEntidad?.Nombre ?? u.Rol.ToString(),
         FotoPerfilUrl = u.FotoPerfilUrl,
-        TelefonoE164=u.TelefonoE164, TelefonoReglaId=u.TelefonoReglaId,
+        TelefonoE164=u.TelefonoE164, TelefonoReglaId=u.TelefonoReglaId, DocumentoRegistrado=u.DocumentoTipoId.HasValue,
         FechaCreacion = u.FechaCreacion
     };
 }

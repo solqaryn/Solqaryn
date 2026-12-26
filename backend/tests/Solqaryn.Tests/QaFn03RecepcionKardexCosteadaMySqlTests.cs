@@ -53,11 +53,20 @@ public sealed class QaFn03RecepcionKardexCosteadaMySqlTests
             await using (var db = new AppDbContext(options, httpContextAccessor: http))
             {
                 var categoria = new Categoria { Nombre = "QA recepción" };
-                var proveedor = new Proveedor { Nombre = "Proveedor ficticio", Documento = "0801199900002" };
+                var proveedor = new Proveedor { Nombre = "Proveedor ficticio" };
                 var tipo = await db.TipoClientes.Where(x => x.EsPredeterminado).Select(x => x.Id).SingleAsync();
-                var cliente = new Cliente { Nombre = "Cliente ficticio", IdentidadORTN = "0801199900001", TipoClienteId = tipo };
+                var cliente = new Cliente { Nombre = "Cliente ficticio", TipoClienteId = tipo };
                 db.AddRange(categoria, proveedor, cliente);
                 await db.SaveChangesAsync();
+                // Fixture histórico: sólo datos sintéticos pre-GEO04, fuera de la API.
+                await using(var historico=new AppDbContext(options))
+                {
+                    var cLegado=await historico.Clientes.SingleAsync(x=>x.Id==cliente.Id);
+                    var pLegado=await historico.Proveedores.SingleAsync(x=>x.Id==proveedor.Id);
+                    cLegado.IdentidadORTN="0801199900001";pLegado.Documento="0801199900002";
+                    await historico.SaveChangesAsync();
+                }
+                await db.Entry(cliente).ReloadAsync();await db.Entry(proveedor).ReloadAsync();
                 var producto = new Producto { Nombre = "Producto QA recepción", CategoriaId = categoria.Id, Costo = 120m, Precio = 160m };
                 db.Add(producto);
                 await db.SaveChangesAsync();

@@ -1,3 +1,5 @@
+import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
+import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
@@ -33,7 +35,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -66,7 +68,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
             <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="nombre" maxlength="200" autocomplete="organization"><mat-error>El nombre es obligatorio.</mat-error></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Razón social</mat-label><input matInput formControlName="razonSocial" maxlength="250" autocomplete="organization"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn" maxlength="50"></mat-form-field>
+            <app-documento-selector #selectorDocumento categoria="fiscal" [existente]="documentoExistente" [resumen]="documentoResumen" [deshabilitado]="saving() || confirmando() || !puedeEditar()"></app-documento-selector>
             <mat-form-field appearance="outline" class="wide"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500"></textarea></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Teléfono de empresa</mat-label><input matInput type="tel" formControlName="telefono" maxlength="64"></mat-form-field>
             @if(puedeEditar()){<app-telefono-regla-selector #selectorTel [valor]="form.controls.telefono.value" [original]="telefonoBase()"></app-telefono-regla-selector>}
@@ -168,6 +170,9 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
   `]
 })
 export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+  @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
+  documentoExistente=false;
+  documentoResumen?:DocumentoIdentidadResumen;
   @ViewChild("selectorTel") selectorTel?: TelefonoReglaSelectorComponent;
   @ViewChild("selectorWa") selectorWa?: TelefonoReglaSelectorComponent;
   telefonoBase(){return this.baseFormulario?.telefono??"";}
@@ -305,7 +310,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   seccionModificada(seccion: SeccionEmpresa): boolean {
     if (!this.baseFormulario) return false;
     const actual = this.form.getRawValue();
-    return SECCIONES_EMPRESA[seccion].some(k => JSON.stringify(actual[k]) !== JSON.stringify(this.baseFormulario![k]));
+    return seccion==="datos"&&!!this.selectorDocumento?.modificado() || SECCIONES_EMPRESA[seccion].some(k => JSON.stringify(actual[k]) !== JSON.stringify(this.baseFormulario![k]));
   }
   seccionValida(seccion: SeccionEmpresa): boolean {
     return SECCIONES_EMPRESA[seccion].every(k => this.form.controls[k].valid);
@@ -315,14 +320,15 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     const contexto = this.tenant.contextoVerificado(), generation = this.loadGeneration, base = this.baseFormulario;
     if (!contexto) return;
     const borrador = JSON.stringify(this.form.getRawValue());
+    const docFirma=JSON.stringify(seccion==="datos"?this.selectorDocumento?.resultado():undefined);
     await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.vigente(contexto,generation) ? contexto : null,
       permisoVigente: () => this.puedeEditar() && !this.conflict(),
-      datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()),
+      datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()) && docFirma===JSON.stringify(seccion==="datos"?this.selectorDocumento?.resultado():undefined),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Descartar cambios de esta tarjeta','Las demás tarjetas conservarán sus cambios.')),
       aceptar: valor => valor === true,
-      ejecutar: async () => this.form.patchValue(Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k => [k,base[k]])))
+      ejecutar: async () => {this.form.patchValue(Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k => [k,base[k]])));if(seccion==="datos")this.selectorDocumento?.reset();}
     });
   }
 
@@ -369,6 +375,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       tema: config.identidadVisual?.tema ?? {}
     });
     this.baseFormulario = this.form.getRawValue();
+    this.documentoExistente=!!(config.documentoRegistrado||config.rtn);this.documentoResumen=config.documentoResumen;
+    if(!preservar||preservar==="datos")this.selectorDocumento?.reset();
     if(!preservar||preservar==="datos")this.selectorTel?.reset();if(!preservar||preservar==="redes")this.selectorWa?.reset();
     if (preservar && base) {
       const claves = (Object.keys(anterior) as (keyof typeof anterior)[]).filter(k => (preservar === 'logo' || !(SECCIONES_EMPRESA[preservar] as readonly string[]).includes(k)) && JSON.stringify(anterior[k]) !== JSON.stringify(base[k]));
@@ -445,13 +453,14 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     const generation = this.loadGeneration;
     const version = this.version;
     const borrador = JSON.stringify(this.form.getRawValue());
+    const docFirma=JSON.stringify(seccion==="datos"?this.selectorDocumento?.resultado():undefined);
     const logo = this.logoUrl();
     return ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.vigente(contexto, generation) && this.contextoCargado() ? contexto : null,
       permisoVigente: () => this.puedeEditar() && !this.conflict(),
       datosVigentes: () => !this.loading() && !this.saving() && version === this.version &&
-        logo === this.logoUrl() && borrador === JSON.stringify(this.form.getRawValue()) &&
+        logo === this.logoUrl() && borrador === JSON.stringify(this.form.getRawValue()) && docFirma===JSON.stringify(seccion==="datos"?this.selectorDocumento?.resultado():undefined) &&
         (seccion === 'logo' || !seccion || this.seccionValida(seccion)),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Configuración de la empresa activa', detalle)),
       aceptar: valor => valor === true,
@@ -476,6 +485,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     const tel=seccion==='datos'?(this.selectorTel?.resultado(value.telefono,this.telefonoBase())??resolverEdicionTelefono(value.telefono,this.telefonoBase(),undefined)):{valido:true,entrada:undefined};
     const wa=seccion==='redes'?(this.selectorWa?.resultado(value.whatsApp,this.whatsappBase())??resolverEdicionTelefono(value.whatsApp,this.whatsappBase(),undefined)):{valido:true,entrada:undefined};
     if(!tel.valido||!wa.valido){void this.alerts.notificar({titulo:'Teléfono no válido',mensaje:'Selecciona un país y un prefijo válidos.',tipo:'error'});return;}
+    const doc=seccion==='datos'?this.selectorDocumento?.resultado():undefined;
+    if(doc&&!doc.valido){void this.alerts.notificar({titulo:'Documento no válido',mensaje:doc.motivo,tipo:'error'});return;}
     const visualModificado = seccion === 'redes' || seccion === 'tema';
     const version = this.version;
     return this.confirmarMutacion(contexto, 'guardar', 'Los cambios se guardarán únicamente para la empresa activa.', () => this.empresaService.updateTenant(contexto.empresaId, {
@@ -492,7 +503,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       nombre,
       razonSocial: value.razonSocial?.trim() || '',
       correoContacto: value.correoContacto?.trim() || '',
-      rtn: value.rtn?.trim() || null,
+      ...(doc?.entrada?{documentoEntrada:doc.entrada}:{}), rtn: doc?.entrada?null:value.rtn?.trim() || null,
       direccion: value.direccion?.trim() || null,
       moneda: value.moneda!.trim().toUpperCase(),
       zonaHoraria,

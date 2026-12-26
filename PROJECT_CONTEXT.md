@@ -1,5 +1,10 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA GEO-04 (candidato aislado)
+
+Catálogo documentado en [ADR GEO-04](docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md). El dato protegido es del propietario y no del catálogo; no publicar datos ni aplicar DDL hasta GEO-11.
+
+
 QA GEO-03 candidato aislado: [contrato](docs/adr/QA_GEO_03_TELEFONIA_INTERNACIONAL.md). Gestión de reglas por país/prefijo, teléfonos explícitos y datos históricos preservados. Integración física posterior en GEO-11.
 
 - QA acceso administrativo neutral: [contrato candidato](docs/adr/QA_ACCESO_ADMINISTRATIVO_DIRECTO.md). Separación del ámbito global y la empresa sin selector, pendiente de certificación.

@@ -11,6 +11,10 @@ namespace Solqaryn.Domain.Entities;
 /// </summary>
 public sealed class Empresa : AuditableEntity
 {
+    // Metadatos de documento protegido; no serializar la entidad como contrato de documento.
+    public int? DocumentoTipoId { get; private set; }
+    public int? DocumentoReglaId { get; private set; }
+
     private Empresa()
     {
     }

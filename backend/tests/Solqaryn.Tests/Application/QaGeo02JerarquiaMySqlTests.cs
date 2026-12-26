@@ -76,7 +76,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             // The physical schema independently rejects cross-country FK and self/incorrect parent level.
             var physical=await Assert.ThrowsAsync<MySql.Data.MySqlClient.MySqlException>(()=>db.Database.ExecuteSqlInterpolatedAsync($"UPDATE DivisionesAdministrativas SET PadreId={otro.Registro.Id},PadreClave={otro.Registro.Id} WHERE Id={dc.Registro.Id}",ct));
             Assert.Contains(physical.Number,new[]{1644,1452});
-            var contrato=TenantBackupContract.Cargar();Assert.Equal(169,contrato.Tablas);
+            var contrato=TenantBackupContract.Cargar();Assert.Equal(171,contrato.Tablas);
             Assert.DoesNotContain(contrato.Preparar(contrato.EsquemaEsperado(),contrato.MigracionBase),x=>x.Tabla=="LocalidadesGeograficas"||x.Tabla=="DivisionesAdministrativas"||x.Tabla=="NivelesDivisionAdministrativa");
         }
         finally{await db.Database.EnsureDeletedAsync(ct);}

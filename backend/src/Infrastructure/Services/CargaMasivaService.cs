@@ -143,6 +143,12 @@ public sealed class CargaMasivaService : ICargaMasivaService
             throw new BusinessRuleException("El archivo no pudo leerse. Verifica que no esté dañado, protegido o contenga macros.");
         }
 
+        if(_db.CommercialRequestRequiresTenant && tipo is (TipoCargaMasiva.Clientes or TipoCargaMasiva.Proveedores))
+        {
+            var campo=CargaMasivaArchivoHelper.NormalizarCabecera(tipo==TipoCargaMasiva.Clientes?"IdentidadORTN":"Documento");
+            if(archivo.Filas.Any(f=>f.TryGetValue(campo,out var valor)&&!string.IsNullOrWhiteSpace(valor)))
+                throw new BusinessRuleException("El archivo contiene documentos de identidad. Regístralos de forma protegida en el formulario individual; no se guardó una vista previa.");
+        }
         var errores = archivo.Problemas.Select(p => new CargaMasivaErrorDto
         {
             NumeroFila = p.NumeroFila,
@@ -367,6 +373,12 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 if (filas.Count == 0 || filas.Any(x => !x.EsValida))
                     throw new BusinessRuleException("La vista previa validada no contiene filas confirmables.");
 
+                if(_db.CommercialRequestRequiresTenant && carga.Tipo is (TipoCargaMasiva.Clientes or TipoCargaMasiva.Proveedores))
+                {
+                    var campo=carga.Tipo==TipoCargaMasiva.Clientes?"IdentidadORTN":"Documento";
+                    if(filas.Any(f=>!string.IsNullOrWhiteSpace(V(f,campo))))
+                        throw new BusinessRuleException("La carga histórica contiene documentos sin protección. Valida un archivo sin estos datos.");
+                }
                 // Only an authorized, confirmable row may enter the failure-recovery path.
                 aplicacionIniciada = true;
                 (creados, actualizados) = carga.Tipo switch
@@ -580,6 +592,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
             if(!TieneReglaTelefonica(fila)&&!string.IsNullOrWhiteSpace(V(fila,"Telefono"))&&
                 !string.Equals(V(fila,"Telefono")?.Trim(),existente?.Telefono?.Trim(),StringComparison.Ordinal))
                 AgregarError(errores,fila.NumeroFila,"Telefono","REGLA_TELEFONICA_REQUERIDA","Selecciona una regla vigente y su revisión para registrar un teléfono nuevo.",null);
+            if(_db.CommercialRequestRequiresTenant && existente?.DocumentoTipoId is not null)
+                AgregarError(errores,fila.NumeroFila,"Nombre","IDENTIDAD_PROTEGIDA","La coincidencia requiere selección explícita en el mantenimiento individual.",null);
             fila.Accion = existente is null ? "Crear" : "Actualizar";
         }
     }
@@ -607,6 +621,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
             if(!TieneReglaTelefonica(fila)&&!string.IsNullOrWhiteSpace(V(fila,"Telefono"))&&
                 !string.Equals(V(fila,"Telefono")?.Trim(),existente?.Telefono?.Trim(),StringComparison.Ordinal))
                 AgregarError(errores,fila.NumeroFila,"Telefono","REGLA_TELEFONICA_REQUERIDA","Selecciona una regla vigente y su revisión para registrar un teléfono nuevo.",null);
+            if(_db.CommercialRequestRequiresTenant && existente?.DocumentoTipoId is not null)
+                AgregarError(errores,fila.NumeroFila,"Nombre","IDENTIDAD_PROTEGIDA","La coincidencia requiere selección explícita en el mantenimiento individual.",null);
             fila.Accion = existente is null ? "Crear" : "Actualizar";
         }
     }
@@ -842,6 +858,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         foreach (var fila in filas)
         {
             var cliente = BuscarPersona(existentes, fila.Datos, x => x.IdentidadORTN, x => x.Correo, x => x.Telefono, x => x.Nombre, "IdentidadORTN");
+            if(_db.CommercialRequestRequiresTenant&&cliente?.DocumentoTipoId is not null)throw new BusinessRuleException("La coincidencia requiere selección explícita del cliente.");
             if (cliente is null)
             {
                 cliente = new Cliente { CreadoPorUsuarioId = _currentUser.UsuarioId, CreadoPorNombreUsuario = _currentUser.NombreUsuario, TipoClienteId = defaultTipoClienteId };
@@ -854,7 +871,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
             cliente.Nombre = V(fila, "Nombre")!;
             var contacto=await Solqaryn.Application.Services.ContactoTelefonicoEdicion.ResolverAsync(_telefonia,EntradaArchivo(fila),V(fila,"Telefono"),cliente.Telefono,cliente.TelefonoE164,cliente.TelefonoReglaId,ct);
             cliente.Telefono=contacto.Valor;cliente.TelefonoE164=contacto.E164;cliente.TelefonoReglaId=contacto.ReglaId;
-            cliente.IdentidadORTN = NuloSiVacio(V(fila, "IdentidadORTN"));
+            if(!_db.CommercialRequestRequiresTenant)cliente.IdentidadORTN = NuloSiVacio(V(fila, "IdentidadORTN"));
             cliente.Correo = NuloSiVacio(V(fila, "Correo"));
             cliente.Direccion = NuloSiVacio(V(fila, "Direccion"));
             cliente.Activo = Booleano(fila, "Activo");
@@ -882,6 +899,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         foreach (var fila in filas)
         {
             var proveedor = BuscarPersona(existentes, fila.Datos, x => x.Documento, x => x.Correo, x => x.Telefono, x => x.Nombre, "Documento");
+            if(_db.CommercialRequestRequiresTenant&&proveedor?.DocumentoTipoId is not null)throw new BusinessRuleException("La coincidencia requiere selección explícita del proveedor.");
             if (proveedor is null)
             {
                 proveedor = new Proveedor { CreadoPorUsuarioId = _currentUser.UsuarioId, CreadoPorNombreUsuario = _currentUser.NombreUsuario };
@@ -894,7 +912,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
             proveedor.Nombre = V(fila, "Nombre")!;
             var contacto=await Solqaryn.Application.Services.ContactoTelefonicoEdicion.ResolverAsync(_telefonia,EntradaArchivo(fila),V(fila,"Telefono"),proveedor.Telefono,proveedor.TelefonoE164,proveedor.TelefonoReglaId,ct);
             proveedor.Telefono=contacto.Valor;proveedor.TelefonoE164=contacto.E164;proveedor.TelefonoReglaId=contacto.ReglaId;
-            proveedor.Documento = NuloSiVacio(V(fila, "Documento"));
+            if(!_db.CommercialRequestRequiresTenant)proveedor.Documento = NuloSiVacio(V(fila, "Documento"));
             proveedor.Correo = NuloSiVacio(V(fila, "Correo"));
             proveedor.Direccion = NuloSiVacio(V(fila, "Direccion"));
             proveedor.Activo = Booleano(fila, "Activo");

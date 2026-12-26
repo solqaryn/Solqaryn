@@ -90,6 +90,13 @@ public class UnitOfWork : IUnitOfWork
                     exception);
             }
         }
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (MySqlProviderErrorClassifier.TryClassify(current, out var error) && error.Number == 1062 &&
+                (error.Message.Contains("UX_Clientes_Documento_Tipado", StringComparison.Ordinal) ||
+                 error.Message.Contains("UX_Proveedores_Documento_Tipado", StringComparison.Ordinal)))
+                return new ConflictException("Ya existe un documento del mismo tipo en este ámbito.");
+        }
         return null;
     }
 }

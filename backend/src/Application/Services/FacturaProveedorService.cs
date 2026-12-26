@@ -20,6 +20,8 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
     private readonly ILogger<FacturaProveedorService> _logger;
+    private readonly IProveedorRepository? _proveedores;
+    private readonly IDocumentoIdentidadService? _documentos;
 
     public FacturaProveedorService(
         IFacturaProveedorRepository repository,
@@ -28,9 +30,9 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria,
-        ILogger<FacturaProveedorService> logger, IDependenciasAnulacionCompra? dependencias = null)
+        ILogger<FacturaProveedorService> logger, IDependenciasAnulacionCompra? dependencias = null,IProveedorRepository? proveedores=null,IDocumentoIdentidadService? documentos=null)
     {
-        _dependencias = dependencias;
+        _dependencias = dependencias;_proveedores=proveedores;_documentos=documentos;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenesCompra = ordenesCompra ?? throw new ArgumentNullException(nameof(ordenesCompra));
         _recepcionesCompra = recepcionesCompra ?? throw new ArgumentNullException(nameof(recepcionesCompra));
@@ -176,6 +178,12 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
             if (orden.ProveedorId != factura.ProveedorId)
                 throw new BusinessRuleException("El proveedor de la factura ya no coincide con el proveedor de la orden de compra.");
 
+            if(factura.ProveedorDocumentoSnapshot is null && _proveedores is not null)
+            {
+                var proveedor=await _proveedores.GetByIdAsync(factura.ProveedorId)??throw new BusinessRuleException("Proveedor no disponible.");
+                if(proveedor.DocumentoTipoId.HasValue)
+                    factura.ProveedorDocumentoSnapshot=await (_documentos??throw new InvalidOperationException("Protección de documento no disponible.")).FiscalProveedorParaEmisionAsync(proveedor);
+            }
             await ValidarLimitesRegistroAsync(factura, orden);
 
             var anterior = Snapshot(factura);

@@ -13,16 +13,18 @@ public sealed class EmpresaService : IEmpresaService
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
     private readonly IContactoTelefonicoService? _telefonia;
+    private readonly IDocumentoIdentidadService? _documentos;
+    private readonly IUnitOfWork? _unidad;
 
     public EmpresaService(
         IEmpresaRepository repository,
         ICurrentUserService currentUser,
-        IAuditoriaService auditoria,IContactoTelefonicoService? telefonia=null)
+        IAuditoriaService auditoria,IContactoTelefonicoService? telefonia=null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
-        _telefonia=telefonia;
+        _telefonia=telefonia;_documentos=documentos;_unidad=unidad;
     }
 
     public async Task<List<EmpresaDto>> ListAsync(bool? activa = null, CancellationToken cancellationToken = default)
@@ -35,12 +37,26 @@ public sealed class EmpresaService : IEmpresaService
     {
         ValidarId(id);
         var empresa = await _repository.GetByIdAsync(id, cancellationToken);
-        return empresa is null ? null : ToDto(empresa);
+        if (empresa is null) return null;
+        var resultado=ToDto(empresa);
+        if (_documentos is not null && empresa.DocumentoTipoId.HasValue)
+            resultado.DocumentoResumen=await _documentos.ResumenEmpresaAsync(empresa,cancellationToken);
+        return resultado;
     }
 
     public async Task<EmpresaDto> CreateAsync(CreateEmpresaDto dto, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dto);
+        if(dto.DocumentoEntrada is null){if(_documentos is not null&&!string.IsNullOrWhiteSpace(dto.Rtn))throw new BusinessRuleException("Selecciona país emisor y tipo de documento.");return await CrearInternoAsync(dto,cancellationToken);}
+        if(_documentos is null||_unidad is null)throw new BusinessRuleException("La protección de documentos no está disponible.");
+        if(!string.IsNullOrWhiteSpace(dto.Rtn))throw new BusinessRuleException("No combines el documento histórico con el documento tipado.");
+        EmpresaDto? resultado=null;
+        await _unidad.ExecuteInTransactionAsync(async()=>resultado=await CrearInternoAsync(dto,cancellationToken));
+        return resultado!;
+    }
+
+    private async Task<EmpresaDto> CrearInternoAsync(CreateEmpresaDto dto,CancellationToken cancellationToken)
+    {
         var empresa = new Empresa(NormalizarNombre(dto.Nombre))
         {
             CreadoPorUsuarioId = _currentUser.UsuarioId,
@@ -55,6 +71,8 @@ public sealed class EmpresaService : IEmpresaService
         await _repository.AddAsync(empresa, cancellationToken);
         if (!await _repository.SaveChangesAsync(cancellationToken))
             throw new BusinessRuleException("No se pudo crear la empresa.");
+        if(dto.DocumentoEntrada is not null)
+            await _documentos!.AplicarEmpresaAsync(empresa,dto.DocumentoEntrada,AccionPermiso.Crear,cancellationToken);
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.ConfiguracionPlataforma,
@@ -158,7 +176,7 @@ public sealed class EmpresaService : IEmpresaService
         Nombre = empresa.Nombre,
         RazonSocial = incluirDatos ? empresa.RazonSocial : null, CorreoContacto=incluirDatos ? empresa.CorreoContacto : null,
         TelefonoE164=incluirDatos?empresa.TelefonoE164:null, TelefonoReglaId=incluirDatos?empresa.TelefonoReglaId:null,
-        Rtn=incluirDatos ? empresa.Rtn : null, Direccion=incluirDatos ? empresa.Direccion : null,
+        Rtn=incluirDatos && !empresa.DocumentoTipoId.HasValue ? empresa.Rtn : null, DocumentoRegistrado=incluirDatos&&empresa.DocumentoTipoId.HasValue, Direccion=incluirDatos ? empresa.Direccion : null,
         Activa = empresa.Activa,
         FechaCreacion = empresa.FechaCreacion,
         FechaActualizacion = empresa.FechaActualizacion

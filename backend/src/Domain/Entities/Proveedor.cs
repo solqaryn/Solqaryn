@@ -4,6 +4,10 @@ namespace Solqaryn.Domain.Entities;
 
 public class Proveedor : AuditableEntity
 {
+    // Metadatos de documento protegido; no serializar la entidad como contrato de documento.
+    public int? DocumentoTipoId { get; private set; }
+    public int? DocumentoReglaId { get; private set; }
+
     public string Nombre { get; set; } = string.Empty;
     public string? Telefono { get; set; }
     public string? TelefonoE164 { get; set; }

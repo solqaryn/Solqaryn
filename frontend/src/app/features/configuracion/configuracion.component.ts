@@ -1,3 +1,5 @@
+import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
+import { DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
@@ -45,7 +47,7 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 @Component({
   selector: 'app-configuracion',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
     ReactiveFormsModule,
     FormsModule,
     MatFormFieldModule,
@@ -68,6 +70,9 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
   styleUrl: './configuracion.component.scss'
 })
 export class ConfiguracionComponent implements OnInit {
+  @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
+  documentoExistente=false;
+  documentoResumen?:DocumentoIdentidadResumen;
   @ViewChild("selectorTel") selectorTel?: TelefonoReglaSelectorComponent;
   @ViewChild("selectorWa") selectorWa?: TelefonoReglaSelectorComponent;
   telefonoBase(){return this.baseFormulario?.telefono??"";}
@@ -133,7 +138,7 @@ export class ConfiguracionComponent implements OnInit {
   private revision?: string;
   readonly campos = CAMPOS_TEMA;
   seccionModificada(seccion: SeccionPlataforma): boolean {
-    return !!this.baseFormulario && SECCIONES_PLATAFORMA[seccion].some(k => this.form.controls[k].value !== this.baseFormulario![k]);
+    return !!this.baseFormulario && ((seccion==="contacto" && !!this.selectorDocumento?.modificado()) || SECCIONES_PLATAFORMA[seccion].some(k => this.form.controls[k].value !== this.baseFormulario![k]));
   }
   seccionValida(seccion: SeccionPlataforma): boolean {
     return SECCIONES_PLATAFORMA[seccion].every(k => this.form.controls[k].valid);
@@ -142,14 +147,15 @@ export class ConfiguracionComponent implements OnInit {
     if (!this.permisoPlataforma() || !this.seccionModificada(seccion) || !this.baseFormulario || this.confirmando()) return;
     const base = this.baseFormulario, sesion = this.sesionCargada;
     const borrador = JSON.stringify(this.form.getRawValue());
+    const docFirma=JSON.stringify(seccion==="contacto"?this.selectorDocumento?.resultado():undefined);
     await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.sesionVigente(sesion) ? sesion : null,
       permisoVigente: () => this.permisoPlataforma(),
-      datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()),
+      datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()) && docFirma===JSON.stringify(seccion==="contacto"?this.selectorDocumento?.resultado():undefined),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar', 'Descartar cambios de esta tarjeta', 'Las demás tarjetas conservarán sus cambios.')),
       aceptar: valor => valor === true,
-      ejecutar: async () => this.form.patchValue(Object.fromEntries(SECCIONES_PLATAFORMA[seccion].map(k => [k,base[k]])))
+      ejecutar: async () => {this.form.patchValue(Object.fromEntries(SECCIONES_PLATAFORMA[seccion].map(k => [k,base[k]])));if(seccion==="contacto")this.selectorDocumento?.reset();}
     });
   }
   readonly loadingTema = signal(true);
@@ -201,17 +207,17 @@ export class ConfiguracionComponent implements OnInit {
     const contexto = this.tenantContext.contextoVerificado();
     return !!contexto && !contexto.esRevisionPlataforma && this.injectorGeo.get(PermisosRuntimeService).puede('Configuracion', 'Ver');
   }
-  async abrirCatalogoGeo(territorial: boolean | "telefonia" = false): Promise<void> {
-    if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo() || (territorial==="telefonia"&&!this.esSesionPlataforma())) return;
+  async abrirCatalogoGeo(territorial: boolean | "telefonia" | "documentos" = false): Promise<void> {
+    if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo() || ((territorial==="telefonia"||territorial==="documentos")&&!this.esSesionPlataforma())) return;
     const sesion = this.auth.generacionSesion(), plataforma = this.esSesionPlataforma();
     const contexto = this.tenantContext.contextoVerificado();
     this.abriendoCatalogoGeo.set(true);
     try {
-      const componente = territorial==="telefonia" ? (await import("./catalogo-telefonia-dialog.component")).CatalogoTelefoniaDialogComponent : territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
+      const componente = territorial==="documentos" ? (await import("./catalogo-documentos-dialog.component")).CatalogoDocumentosDialogComponent : territorial==="telefonia" ? (await import("./catalogo-telefonia-dialog.component")).CatalogoTelefoniaDialogComponent : territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
       if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
           this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo()) { this.abriendoCatalogoGeo.set(false); return; }
       const ref = this.injectorGeo.get(MatDialog).open<unknown>(componente,
-        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial==='telefonia'?'Reglas telefónicas':territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
+        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial==='documentos'?'Catálogo documental':territorial==='telefonia'?'Reglas telefónicas':territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
       ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.abriendoCatalogoGeo.set(false));
       return;
     } catch {
@@ -297,6 +303,8 @@ export class ConfiguracionComponent implements OnInit {
     const anterior = this.form.getRawValue();
     const base = this.baseFormulario;
     this.revision = config.revision;
+    this.documentoExistente=!!(config.documentoRegistrado||config.rtn);this.documentoResumen=config.documentoResumen;
+    if(!preservar||preservar==="contacto")this.selectorDocumento?.reset();
     this.logoUrl.set(config.logoUrl);
     if (!preservar || preservar === 'logo') this.limpiarLogoSeleccionado();
     this.form.patchValue({
@@ -423,15 +431,17 @@ export class ConfiguracionComponent implements OnInit {
     const contacto=()=>seccion==='contacto'?(this.selectorTel?.resultado(v.telefono,this.telefonoBase())??resolverEdicionTelefono(v.telefono,this.telefonoBase(),undefined)):{valido:true,entrada:undefined};
     const whatsapp=()=>seccion==='redes'?(this.selectorWa?.resultado(v.whatsApp,this.whatsappBase())??resolverEdicionTelefono(v.whatsApp,this.whatsappBase(),undefined)):{valido:true,entrada:undefined};
     const tel=contacto(),wa=whatsapp();
+    const doc=seccion==='contacto'?this.selectorDocumento?.resultado():undefined;
+    if(doc&&!doc.valido){void this.alerts.notificar({titulo:'Documento no válido',mensaje:doc.motivo,tipo:'error'});return;}
     if(!tel.valido||!wa.valido){void this.alerts.notificar({titulo:'Teléfono no válido',mensaje:'Selecciona un país y un prefijo válidos.',tipo:'error'});return;}
     const borrador = JSON.stringify(actual);
     return this.confirmarCambio('guardar', 'Solo se guardarán los cambios de esta tarjeta.',
-      () => this.datosCargados && this.seccionValida(seccion) && revision === this.revision && borrador === JSON.stringify(this.form.getRawValue()) && JSON.stringify(tel)===JSON.stringify(contacto()) && JSON.stringify(wa)===JSON.stringify(whatsapp()),
+      () => this.datosCargados && this.seccionValida(seccion) && revision === this.revision && borrador === JSON.stringify(this.form.getRawValue()) && JSON.stringify(tel)===JSON.stringify(contacto()) && JSON.stringify(wa)===JSON.stringify(whatsapp()) && JSON.stringify(doc)===JSON.stringify(seccion==="contacto"?this.selectorDocumento?.resultado():undefined),
       this.saving, () => this.empresaService.update({
       seccion, revision,
       ...(tel.entrada?{telefonoEntrada:tel.entrada}:{}), ...(wa.entrada?{whatsAppEntrada:wa.entrada}:{}),
       nombreComercial: v.nombreComercial!, razonSocial: v.razonSocial || undefined, eslogan: v.eslogan || '',
-      rtn: v.rtn || undefined, telefono: v.telefono || undefined, correo: v.correo || undefined,
+      ...(doc?.entrada?{documentoEntrada:doc.entrada}:{}), rtn: doc?.entrada?undefined:v.rtn || undefined, telefono: v.telefono || undefined, correo: v.correo || undefined,
       direccion: v.direccion || undefined, sitioWeb: v.sitioWeb || undefined, facebook: v.facebook || undefined,
       instagram: v.instagram || undefined, whatsApp: v.whatsApp || undefined, tikTok: v.tikTok || undefined, nombreVisibleSistema: v.nombreVisibleSistema!,
       descripcionSistema: v.descripcionSistema || '', mensajeLogin: v.mensajeLogin || '', copyright: v.copyright!,

@@ -199,6 +199,8 @@ public class AppDbContext : DbContext
     public DbSet<NivelDivisionAdministrativa> NivelesDivisionAdministrativa => Set<NivelDivisionAdministrativa>();
     public DbSet<DivisionAdministrativa> DivisionesAdministrativas => Set<DivisionAdministrativa>();
     public DbSet<LocalidadGeografica> LocalidadesGeograficas => Set<LocalidadGeografica>();
+    public DbSet<TipoDocumentoPais> TiposDocumentoPais => Set<TipoDocumentoPais>();
+    public DbSet<ReglaDocumentoPais> ReglasDocumentoPais => Set<ReglaDocumentoPais>();
     public DbSet<ReglaTelefonicaPais> ReglasTelefonicasPais => Set<ReglaTelefonicaPais>();
     public DbSet<RangoTelefonicoNacional> RangosTelefonicosNacionales => Set<RangoTelefonicoNacional>();
 
@@ -234,7 +236,7 @@ public class AppDbContext : DbContext
         if (!ChangeTracker.Entries().Any(e =>
             (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
                 or Idioma or Moneda or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
-                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional) &&
+                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional or TipoDocumentoPais or ReglaDocumentoPais) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
         var context = _http?.HttpContext;
         if (context is null || AuthorizedEmpresaId.HasValue ||
@@ -243,11 +245,49 @@ public class AppDbContext : DbContext
             throw new ForbiddenAccessException("El catálogo geográfico es de gestión exclusiva de plataforma.");
     }
 
+    private readonly HashSet<object> _documentosEnOperacion = new(ReferenceEqualityComparer.Instance);
+    internal IDisposable AutorizarMutacionDocumento(object entidad)
+    {
+        if(!_documentosEnOperacion.Add(entidad))throw new InvalidOperationException("Mutación documental anidada.");
+        return new FinMutacionDocumento(_documentosEnOperacion,entidad);
+    }
+    private sealed class FinMutacionDocumento(HashSet<object> titulares,object titular):IDisposable
+    { public void Dispose()=>titulares.Remove(titular); }
+
+    private void ValidarDocumentosProtegidos()
+    {
+        // Contextos de fixture/mantenimiento explícitos no representan una API ni autorizan datos reales.
+        if(!CommercialRequestRequiresTenant)return;
+        foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified))
+        {
+            string? legado=e.Entity switch { Cliente=>nameof(Cliente.IdentidadORTN), Proveedor=>nameof(Proveedor.Documento),
+                Empresa=>nameof(Empresa.Rtn),EmpresaConfiguracion=>nameof(EmpresaConfiguracion.RTN),Usuario=>null,_=>null };
+            if(e.Entity is not (Cliente or Proveedor or Empresa or EmpresaConfiguracion or Usuario))continue;
+            bool Cambio(string nombre)
+            {
+                var prop=e.Property(nombre);
+                if(e.State==EntityState.Added)return prop.CurrentValue is not null;
+                if(!prop.IsModified)return false;
+                if(prop.CurrentValue is byte[] a&&prop.OriginalValue is byte[] b)return !a.AsSpan().SequenceEqual(b);
+                return !Equals(prop.CurrentValue,prop.OriginalValue);
+            }
+            if(_documentosEnOperacion.Contains(e.Entity))
+            {
+                if(legado is not null&&e.Property(legado).CurrentValue is string valor&&!string.IsNullOrWhiteSpace(valor))
+                    throw new BusinessRuleException("El documento protegido no puede coexistir con un valor histórico.");
+                continue;
+            }
+            if((legado is not null&&Cambio(legado))||QaDocumentosPaisPhysicalContract.Campos.Any(Cambio))
+                throw new BusinessRuleException("Gestiona los documentos mediante su país emisor y tipo; no se admite guardar valores sin protección.");
+        }
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
+        ValidarDocumentosProtegidos();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
             (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -264,6 +304,7 @@ public class AppDbContext : DbContext
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
+        ValidarDocumentosProtegidos();
         await ContabilidadAlcanceEstandar.ValidateWritesAsync(this, cancellationToken);
         await ValidateCentroCostoWritesAsync(cancellationToken);
         await ValidateCreditoClienteWritesAsync(cancellationToken);
@@ -672,6 +713,7 @@ public class AppDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         TelefonoContactoModel.Configure(modelBuilder);
+        DocumentoContactoModel.Configure(modelBuilder);
         modelBuilder.Entity<AgendaRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         modelBuilder.Entity<TrabajoRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();

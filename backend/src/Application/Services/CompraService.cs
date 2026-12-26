@@ -24,6 +24,7 @@ public class CompraService : ICompraService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
     private readonly IContactoTelefonicoService? _telefonia;
+    private readonly IDocumentoIdentidadService? _documentos;
     private readonly IExistenciaVarianteConcurrencyService? _existenciasFisicas;
     private readonly ICosteoCompraConfirmada? _costeoCompraPredeterminado;
     private readonly Func<ICosteoCompraConfirmada?>? _resolverICosteoCompraConfirmada;
@@ -44,7 +45,7 @@ public class CompraService : ICompraService
         IKardexMovimientoWriter? kardexMovimientoWriter = null,
         IExistenciaVarianteConcurrencyService? existenciasFisicas = null,
         ICosteoCompraConfirmada? costeoCompra = null,
-        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null, IContactoTelefonicoService? telefonia=null)
+        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null)
     {
         _compraRepository = compraRepository;
         _proveedorRepository = proveedorRepository;
@@ -58,7 +59,7 @@ public class CompraService : ICompraService
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
-        _telefonia=telefonia;
+        _telefonia=telefonia;_documentos=documentos;
         _existenciasFisicas = existenciasFisicas;
         _costeoCompraPredeterminado = costeoCompra;
         _resolverICosteoCompraConfirmada = resolverICosteoCompraConfirmada;
@@ -209,6 +210,13 @@ public class CompraService : ICompraService
 
             if (compra.Estado != EstadoDocumento.Borrador)
                 throw new BusinessRuleException("Solo se pueden confirmar compras en estado Borrador.");
+            if (compra.ProveedorId is int proveedorId)
+            {
+                var proveedor = await _proveedorRepository.GetByIdAsync(proveedorId)
+                    ?? throw new BusinessRuleException("El proveedor de la compra no está disponible.");
+                if (proveedor.DocumentoTipoId.HasValue)
+                    compra.ProveedorDocumento=await (_documentos??throw new InvalidOperationException("Protección de documento no disponible.")).FiscalProveedorParaEmisionAsync(proveedor);
+            }
             if (compra.Detalles.Count == 0)
                 throw new BusinessRuleException("La compra debe tener al menos un producto para confirmarse.");
             if (!compra.MetodoPagoId.HasValue || compra.MetodoPagoCatalogo is null)
@@ -619,11 +627,17 @@ public class CompraService : ICompraService
     private async Task VincularProveedorAsync(Compra compra, CreateCompraDto dto)
     {
         Proveedor? proveedor = null;
+        if (_documentos is not null && !dto.ProveedorId.HasValue && !string.IsNullOrWhiteSpace(dto.ProveedorDocumento))
+            throw new BusinessRuleException("Selecciona explícitamente la persona y registra su documento protegido en el mantenimiento correspondiente.");
+
 
         if (dto.ProveedorId.HasValue)
         {
             proveedor = await _proveedorRepository.GetByIdAsync(dto.ProveedorId.Value)
                 ?? throw new BusinessRuleException("El proveedor seleccionado no existe.");
+            if (_documentos is not null && !string.IsNullOrWhiteSpace(dto.ProveedorDocumento) &&
+                (proveedor.DocumentoTipoId.HasValue || !string.Equals(dto.ProveedorDocumento.Trim(),proveedor.Documento,StringComparison.Ordinal)))
+                throw new BusinessRuleException("El documento de la persona se administra en su registro protegido.");
             if (!proveedor.Activo)
                 throw new BusinessRuleException("El proveedor seleccionado está inactivo.");
         }
@@ -638,6 +652,8 @@ public class CompraService : ICompraService
                 contacto?.E164??dto.ProveedorTelefono,
                 dto.ProveedorNombre);
 
+            if (_documentos is not null && proveedor?.DocumentoTipoId is not null)
+                throw new BusinessRuleException("La coincidencia requiere seleccionar explícitamente la persona.");
             if (proveedor is null)
             {
                 contacto??=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,null,dto.ProveedorTelefono,null,null,null);

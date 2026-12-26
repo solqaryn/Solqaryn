@@ -28,6 +28,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private readonly IEmpresaRepository? _empresaRepository;
     private readonly IUsuarioScopeService? _usuarioScopeService;
     private readonly IContactoTelefonicoService? _telefonia;
+    private readonly IDocumentoIdentidadService? _documentos;
+    private readonly IUnitOfWork? _unidad;
 
     // Constructor histórico conservado para compatibilidad con pruebas y consumidores legacy.
     public EmpresaConfiguracionService(
@@ -46,18 +48,21 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         IImageStorageService imageStorage,
         IAuditoriaService auditoria,
         IEmpresaRepository empresaRepository,
-        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null)
+        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null)
         : this(repository, imageStorage, auditoria)
     {
         _empresaRepository = empresaRepository;
         _usuarioScopeService = usuarioScopeService;
-        _telefonia = telefonia;
+        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;
     }
 
     public async Task<EmpresaConfiguracionDto> GetActivaAsync()
     {
         var config = await GetActivaEntidadAsync();
-        return ToDto(config);
+        var resultado=ToDto(config);
+        if (_documentos is not null && config.DocumentoTipoId.HasValue)
+            resultado.DocumentoResumen=await _documentos.ResumenConfiguracionPlataformaAsync(config);
+        return resultado;
     }
 
     public async Task<EmpresaConfiguracion> GetActivaEntidadAsync()
@@ -66,6 +71,17 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     }
 
     public async Task<EmpresaConfiguracionDto> UpdateAsync(UpdateEmpresaConfiguracionDto dto)
+    {
+        if(dto.DocumentoEntrada is null)return await UpdateGlobalInternoAsync(dto);
+        ExigirDocumentos();
+        if(dto.Seccion is not (null or "contacto")||!string.IsNullOrWhiteSpace(dto.RTN))
+            throw new BusinessRuleException("Gestiona el documento protegido solamente en su tarjeta.");
+        EmpresaConfiguracionDto? resultado=null;
+        await _unidad!.ExecuteInTransactionAsync(async()=>resultado=await UpdateGlobalInternoAsync(dto));
+        return resultado!;
+    }
+
+    private async Task<EmpresaConfiguracionDto> UpdateGlobalInternoAsync(UpdateEmpresaConfiguracionDto dto)
     {
         var config = await GetOrCreateAsync();
         var seccion = dto.Seccion;
@@ -88,7 +104,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         }
         if (seccion is null or "contacto")
         {
-            config.RTN = Limpiar(dto.RTN);
+            if(config.DocumentoTipoId.HasValue&&!string.IsNullOrWhiteSpace(dto.RTN))
+                throw new BusinessRuleException("Gestiona el documento protegido con su tipo y país.");
+            if(dto.DocumentoEntrada is null&&!config.DocumentoTipoId.HasValue&&!string.IsNullOrWhiteSpace(dto.RTN))config.RTN=Limpiar(dto.RTN);
             var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,config.Telefono,config.TelefonoE164,config.TelefonoReglaId);
             config.Telefono=contacto.Valor;config.TelefonoE164=contacto.E164;config.TelefonoReglaId=contacto.ReglaId;
             config.Correo = Limpiar(dto.Correo);
@@ -132,8 +150,13 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         }
         config.FechaActualizacion = NuevaRevision();
 
-        _repository.Update(config);
-        await _repository.SaveChangesAsync();
+        if(dto.DocumentoEntrada is not null)
+            await _documentos!.AplicarConfiguracionPlataformaAsync(config,dto.DocumentoEntrada);
+        else
+        {
+            _repository.Update(config);
+            await _repository.SaveChangesAsync();
+        }
 
         var nueva = ToDto(config);
         await _auditoria.RegistrarAsync(
@@ -220,13 +243,28 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     {
         var (empresaRepository, scopeService) = TenantDependencies();
         await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
-        return await BuildTenantDtoAsync(empresaRepository, empresaId, cancellationToken);
+        var empresa=await GetEmpresaAsync(empresaRepository,empresaId,cancellationToken);
+        var resultado=await BuildTenantDtoAsync(empresaRepository,empresaId,cancellationToken,empresa);
+        if(_documentos is not null&&empresa.DocumentoTipoId.HasValue)
+            resultado.DocumentoResumen=await _documentos.ResumenEmpresaAsync(empresa,cancellationToken);
+        return resultado;
     }
 
     public async Task<ConfigEmpresaTenantDto> UpdateTenantAsync(
         int empresaId,
         UpdateConfigEmpresaTenantDto dto,
         CancellationToken cancellationToken = default)
+    {
+        if(dto.DocumentoEntrada is null)return await UpdateTenantInternoAsync(empresaId,dto,cancellationToken);
+        ExigirDocumentos();
+        if(dto.Seccion is not (null or "datos")||!string.IsNullOrWhiteSpace(dto.Rtn))
+            throw new BusinessRuleException("Gestiona el documento protegido solamente en su tarjeta.");
+        ConfigEmpresaTenantDto? resultado=null;
+        await _unidad!.ExecuteInTransactionAsync(async()=>resultado=await UpdateTenantInternoAsync(empresaId,dto,cancellationToken));
+        return resultado!;
+    }
+
+    private async Task<ConfigEmpresaTenantDto> UpdateTenantInternoAsync(int empresaId,UpdateConfigEmpresaTenantDto dto,CancellationToken cancellationToken)
     {
         var (empresaRepository, scopeService) = TenantDependencies();
         await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
@@ -245,7 +283,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         {
             empresa.CambiarNombre(dto.Nombre);
             empresa.ActualizarDatosAlta(dto.RazonSocial,dto.CorreoContacto);
-            empresa.ActualizarIdentidadLegal(dto.Rtn, dto.Direccion, empresa.LogoUrl, empresa.LogoPublicId);
+            if(empresa.DocumentoTipoId.HasValue&&!string.IsNullOrWhiteSpace(dto.Rtn))
+                throw new BusinessRuleException("Gestiona el documento protegido con su tipo y país.");
+            empresa.ActualizarIdentidadLegal(dto.DocumentoEntrada is not null?empresa.Rtn:empresa.DocumentoTipoId.HasValue?null:(string.IsNullOrWhiteSpace(dto.Rtn)?empresa.Rtn:dto.Rtn), dto.Direccion, empresa.LogoUrl, empresa.LogoPublicId);
             var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,empresa.TelefonoE164,empresa.TelefonoE164,empresa.TelefonoReglaId,cancellationToken);
             empresa.ActualizarTelefono(contacto.E164,contacto.ReglaId,dto.TelefonoPublico??empresa.TelefonoPublico);
             empresaRepository.Update(empresa);
@@ -284,7 +324,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         config.Version++;
 
         _repository.UpdateTenant(config);
-        if (!await _repository.SaveChangesAsync())
+        if(dto.DocumentoEntrada is not null)
+            await _documentos!.AplicarEmpresaAsync(empresa,dto.DocumentoEntrada,AccionPermiso.Editar,cancellationToken);
+        else if (!await _repository.SaveChangesAsync())
             throw new BusinessRuleException("No se pudo guardar la configuración tenant.");
 
         var nueva = await BuildTenantDtoAsync(empresaRepository, empresaId, cancellationToken, empresa, config);
@@ -506,7 +548,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             RazonSocial=empresa.RazonSocial, CorreoContacto=empresa.CorreoContacto,
             TelefonoE164=empresa.TelefonoE164, TelefonoReglaId=empresa.TelefonoReglaId, TelefonoPublico=empresa.TelefonoPublico,
             WhatsAppE164=config.WhatsAppE164, WhatsAppReglaId=config.WhatsAppReglaId,
-            Rtn = empresa.Rtn,
+            Rtn = empresa.DocumentoTipoId.HasValue ? null : empresa.Rtn, DocumentoRegistrado=empresa.DocumentoTipoId.HasValue,
             Direccion = empresa.Direccion,
             LogoUrl = empresa.LogoUrl,
             Moneda = config.Moneda,
@@ -530,7 +572,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             {
                 foreach(var par in obj.ToArray())
                 {
-                    if(par.Value is System.Text.Json.Nodes.JsonValue valor && valor.TryGetValue<string>(out var texto) &&
+                    if(par.Key.Equals("RTN",StringComparison.OrdinalIgnoreCase)||par.Key.Contains("Documento",StringComparison.OrdinalIgnoreCase))
+                        obj[par.Key]=null;
+                    else if(par.Value is System.Text.Json.Nodes.JsonValue valor && valor.TryGetValue<string>(out var texto) &&
                        (par.Key.Contains("Telefono",StringComparison.OrdinalIgnoreCase)||par.Key.Contains("WhatsApp",StringComparison.OrdinalIgnoreCase)))
                         obj[par.Key]=NormalizacionTelefonica.Enmascarar(texto);
                     else Redactar(par.Value);
@@ -657,6 +701,11 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private static DateTime NuevaRevision() => new(DateTime.UtcNow.Ticks / 10 * 10, DateTimeKind.Utc);
     private static string Revision(EmpresaConfiguracion c) => c.FechaActualizacion.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    private void ExigirDocumentos()
+    {
+        if(_documentos is null||_unidad is null)throw new BusinessRuleException("La protección de documentos no está disponible.");
+    }
+
     private static EmpresaConfiguracionDto ToDto(EmpresaConfiguracion c) => new()
     {
         Id = c.Id,
@@ -664,7 +713,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         NombreComercial = c.NombreComercial,
         RazonSocial = c.RazonSocial,
         Eslogan = c.Eslogan,
-        RTN = c.RTN,
+        RTN = c.DocumentoTipoId.HasValue ? null : c.RTN, DocumentoRegistrado=c.DocumentoTipoId.HasValue,
         Telefono = c.Telefono, TelefonoE164=c.TelefonoE164, TelefonoReglaId=c.TelefonoReglaId,
         Correo = c.Correo,
         Direccion = c.Direccion,

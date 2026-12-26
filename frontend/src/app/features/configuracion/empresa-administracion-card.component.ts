@@ -1,3 +1,4 @@
+import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { CommonModule } from '@angular/common';
@@ -39,7 +40,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
 @Component({
   selector: 'app-empresa-administracion-card',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent,
+  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -140,7 +141,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
           @if(!editingId()){
             <p class="hint">Datos básicos de alta. La empresa puede completar y actualizar su propia identidad desde Configuración.</p>
             <mat-form-field appearance="outline"><mat-label>Razón social (si aplica)</mat-label><input matInput formControlName="razonSocial" maxlength="250" autocomplete="organization"></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Identificador fiscal (si aplica)</mat-label><input matInput formControlName="rtn" maxlength="50"></mat-form-field>
+            <app-documento-selector #selectorDocumento categoria="fiscal" [deshabilitado]="ocupada()"></app-documento-selector>
             <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500" autocomplete="street-address"></textarea></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Teléfono de contacto privado</mat-label><input matInput type="tel" formControlName="telefono"></mat-form-field>
@@ -183,6 +184,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
   `]
 })
 export class EmpresaAdministracionCardComponent implements OnInit {
+  @ViewChild("selectorDocumento") selectorDocumento?:DocumentoSelectorComponent;
   @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   private readonly dialog = inject(MatDialog);
   @ViewChild('detalleEmpresaModal') private detalleEmpresaModal?:TemplateRef<unknown>;
@@ -343,12 +345,13 @@ export class EmpresaAdministracionCardComponent implements OnInit {
       ejecutar: () => Promise<void>, adicional: () => boolean = () => true): Promise<void> {
     const revision = this.revision, sesion = this.grantSesion(), id = this.editingId(), visible = this.formVisible();
     const borrador = JSON.stringify(this.form.getRawValue());
+    const docFirma=JSON.stringify(this.selectorDocumento?.resultado());
     const resultado = await ejecutarConfirmacionInstitucional({
       ocupado: this.confirmando,
       autoridad: () => this.vigente(revision) && sesion === this.grantSesion() ? sesion : null,
       permisoVigente: () => this.directorioVerificado() && permiso(),
       datosVigentes: () => !this.loading() && !this.saving() && this.operandoId() === null &&
-        id === this.editingId() && visible === this.formVisible() && borrador === JSON.stringify(this.form.getRawValue()) && adicional(),
+        id === this.editingId() && visible === this.formVisible() && borrador === JSON.stringify(this.form.getRawValue()) && docFirma===JSON.stringify(this.selectorDocumento?.resultado()) && adicional(),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional(accion, 'Administración de empresas de la plataforma', detalle)),
       aceptar: valor => valor === true,
       ejecutar
@@ -359,7 +362,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   }
 
   private nombreInicial = '';
-  hayCambios():boolean{const v=this.form.getRawValue();return (v.nombre?.trim()??'')!==this.nombreInicial || (this.editingId()===null && [v.razonSocial,v.rtn,v.correoContacto,v.direccion,v.telefono].some(x=>!!x?.trim()));}
+  hayCambios():boolean{if(this.selectorDocumento?.modificado())return true;const v=this.form.getRawValue();return (v.nombre?.trim()??'')!==this.nombreInicial || (this.editingId()===null && [v.razonSocial,v.rtn,v.correoContacto,v.direccion,v.telefono].some(x=>!!x?.trim()));}
   async nueva(): Promise<void> {
     if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
     if(this.formVisible()){await this.cancelarEdicion();if(this.formVisible())return;}
@@ -417,7 +420,9 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     const data=this.form.getRawValue();const nombre = data.nombre?.trim() ?? '';
     const tel=id===null?(this.selectorTelefono?.resultado(data.telefono,"")??resolverEdicionTelefono(data.telefono,"",undefined)):{valido:true,entrada:undefined};
     if(!tel.valido){void this.alerts.notificar({titulo:"Teléfono no válido",mensaje:"Selecciona país y prefijo.",tipo:"error"});return;}
-    const alta={nombre,...(tel.entrada?{telefonoEntrada:tel.entrada}:{}),...(data.razonSocial?.trim()?{razonSocial:data.razonSocial.trim()}:{}),...(data.rtn?.trim()?{rtn:data.rtn.trim()}:{}),...(data.correoContacto?.trim()?{correoContacto:data.correoContacto.trim()}:{}),...(data.direccion?.trim()?{direccion:data.direccion.trim()}:{})};
+    const doc=id===null?this.selectorDocumento?.resultado():undefined;
+    if(doc&&!doc.valido){void this.alerts.notificar({titulo:"Documento no válido",mensaje:doc.motivo,tipo:"error"});return;}
+    const alta={nombre,...(doc?.entrada?{documentoEntrada:doc.entrada}:{}),...(tel.entrada?{telefonoEntrada:tel.entrada}:{}),...(data.razonSocial?.trim()?{razonSocial:data.razonSocial.trim()}:{}),...(data.correoContacto?.trim()?{correoContacto:data.correoContacto.trim()}:{}),...(data.direccion?.trim()?{direccion:data.direccion.trim()}:{})};
     if (!nombre || this.form.invalid) { this.form.controls.nombre.markAsTouched(); return; }
     const revision = this.revision;
     const permiso = () => id === null ? this.puedeCrear() : this.puedeEditar();

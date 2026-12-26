@@ -2,6 +2,8 @@ namespace Solqaryn.Application.DTOs;
 
 public class EmpresaConfiguracionDto
 {
+    public bool DocumentoRegistrado { get; set; }
+    public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public string? Revision { get; set; }
     public int Id { get; set; }
     public string NombreComercial { get; set; } = string.Empty;
@@ -42,6 +44,7 @@ public class EmpresaConfiguracionDto
 
 public class UpdateEmpresaConfiguracionDto
 {
+    public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public string? Seccion { get; set; }
     public string? Revision { get; set; }
     public string NombreComercial { get; set; } = string.Empty;
@@ -83,6 +86,8 @@ public class UpdateEmpresaConfiguracionDto
 /// </summary>
 public sealed class ConfigEmpresaTenantDto
 {
+    public bool DocumentoRegistrado { get; set; }
+    public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public string? TelefonoE164 { get; set; }
     public int? TelefonoReglaId { get; set; }
     public bool TelefonoPublico { get; set; }
@@ -109,6 +114,7 @@ public sealed class ConfigEmpresaTenantDto
 
 public sealed class UpdateConfigEmpresaTenantDto
 {
+    public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public bool? TelefonoPublico { get; set; }
     public TelefonoEntradaDto? WhatsAppEntrada { get; set; }

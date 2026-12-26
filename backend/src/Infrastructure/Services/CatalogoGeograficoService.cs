@@ -280,6 +280,8 @@ public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentU
                 ValidarVinculos(anterior.Idiomas, "idiomas"), ValidarVinculos(anterior.Monedas, "monedas"), ValidarVinculos(anterior.ZonasHorarias, "zonas horarias"), ct);
         if (!activo && await db.NivelesDivisionAdministrativa.AnyAsync(x => x.PaisId == id && x.Activo, ct))
             throw new BusinessRuleException("Desactiva primero los niveles territoriales vigentes del país.");
+        if(!activo&&await db.ReglasDocumentoPais.AnyAsync(x=>x.Activa&&db.TiposDocumentoPais.Any(t=>t.Id==x.TipoDocumentoId&&t.PaisId==id),ct))
+            throw new ConflictException("Desactiva primero las reglas documentales vigentes del país.");
         if(!activo&&await db.ReglasTelefonicasPais.AnyAsync(x=>x.PaisId==id&&x.Activa,ct))
             throw new BusinessRuleException("Desactiva primero las reglas de numeración vigentes del país.");
         pais.Activo = activo;
