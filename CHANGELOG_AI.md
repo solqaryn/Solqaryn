@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 cierre técnico y ensayo real
+
+- Candidato cde9c41f963baaf501a5a1567cbc446422ba3d52, coordinación 51933187320 SUCCESS; SQL exacto 149 sentencias y ensayo histórico 1/1. Hostinger: respaldo cifrado, restauración, migración 153→178 tablas, 137→146 migraciones, 35→111 disparadores; 7892 filas históricas en 152 tablas preservadas; metadatos, reversión y limpieza PASS, base activa intacta. 26/83 certificados; GEO-11 exige mantenimiento específico QA.
+
 ## 2026-12-26 HN — QA GEO-10 terminadores del SQL de EF
 
 - El respaldo histórico sintético aprobó. Delimitar las 149 sentencias exactas: 25 CREATE TABLE, 39 ALTER TABLE, 76 CREATE TRIGGER y nueve registros de historial. EF omitió 50 terminadores de DDL y los 76 de disparadores; adaptación reversible sólo del cliente y recuperación de ensayo sin cambios de producto.
