@@ -143,13 +143,19 @@ public partial class VentaService
             // For accepted quotes, prices are already agreed: tax may be broken
             // out, never silently increase the commercial total. No promotion
             // engine is applied a second time.
+            if(_fiscalInterno is not null)
+            {
+                var perfilActual=await _fiscalInterno.PerfilOperacionAsync();
+                if(perfilActual!=fiscal?.PerfilFiscalRegionalId)
+                    throw new BusinessRuleException("El perfil fiscal cambió desde la cotización. Actualiza el pedido antes de facturar.");
+            }
             var impuestos = fiscal?.Impuestos.ToArray() ?? (await _calculoService.CalcularImpuestosPedidoAsync(
                 detalles.Select(d => new DetalleCalculoInput
                 {
                     ProductoId = d.ProductoId, CategoriaId = stock.Productos[d.ProductoId].CategoriaId,
                     Cantidad = (int)d.Cantidad, PrecioUnitario = d.PrecioUnitario
                 }).ToList(), pedido.ClienteId)).Select(i => new FiscalCheckoutImpuesto(
-                    i.ImpuestoId, i.Nombre, i.Codigo, i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio)).ToArray();
+                    i.ImpuestoId, i.Nombre, i.Codigo, i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio,i.ReglaImpuestoPerfilFiscalId)).ToArray();
 
             var brutoProductos = fiscal?.ImporteProductos ?? FiscalCheckoutSnapshot.Moneda(detalles.Sum(d => d.Total), precision);
             var descuento = fiscal?.TotalDescuento ?? 0m;
@@ -162,6 +168,7 @@ public partial class VentaService
 
             var venta = new Venta
             {
+                PerfilFiscalRegionalId=_fiscalInterno is null?null:await _fiscalInterno.PerfilOperacionAsync(),
                 NumeroVenta = CrearNumeroTemporal("VEN"),
                 ClienteId = pedido.ClienteId,
                 ClienteNombre = pedido.ClienteNombreSnapshot,
@@ -240,7 +247,7 @@ public partial class VentaService
             // IDs. Never fabricate a discount use; preserve the exact amount.
             venta.ImpuestosAplicados = impuestos.Select(i => new VentaImpuesto
             {
-                ImpuestoId = i.ImpuestoId, ImpuestoNombreSnapshot = i.Nombre, ImpuestoCodigoSnapshot = i.Codigo,
+                ImpuestoId = i.ImpuestoId,ReglaImpuestoPerfilFiscalId=i.ReglaImpuestoPerfilFiscalId, ImpuestoNombreSnapshot = i.Nombre, ImpuestoCodigoSnapshot = i.Codigo,
                 TasaSnapshot = i.Tasa, BaseImponible = i.BaseImponible, MontoAplicado = i.Monto,
                 IncluidoEnPrecioSnapshot = i.IncluidoEnPrecio
             }).ToList();

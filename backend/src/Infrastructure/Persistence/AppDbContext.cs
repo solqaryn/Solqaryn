@@ -239,7 +239,8 @@ public partial class AppDbContext : DbContext
         if (!ChangeTracker.Entries().Any(e =>
             (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
                 or Idioma or Moneda or MonedaEspecificacion or ParTipoCambio or TipoCambioReferencia or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
-                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional or TipoDocumentoPais or ReglaDocumentoPais) &&
+                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional or TipoDocumentoPais or ReglaDocumentoPais
+                or FuenteNormativaFiscal or PerfilFiscalRegional or ReglaImpuestoPerfilFiscal or ReglaDocumentoPerfilFiscal) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
         var context = _http?.HttpContext;
         if (context is null || AuthorizedEmpresaId.HasValue ||
@@ -292,6 +293,7 @@ public partial class AppDbContext : DbContext
         ValidarEscriturasCatalogoGeografico();
         ValidarDireccionesGeograficas();
         ValidarLocalizacionesRegionales();
+        ValidarPerfilesFiscales();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
         if (RequiereBloqueoMonetario())throw new InvalidOperationException("Las escrituras monetarias HTTP requieren SaveChangesAsync.");
@@ -313,6 +315,7 @@ public partial class AppDbContext : DbContext
         ValidarEscriturasCatalogoGeografico();
         ValidarDireccionesGeograficas();
         ValidarLocalizacionesRegionales();
+        ValidarPerfilesFiscales();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
         // Share the same config row lock as selection, until the write commits.
@@ -754,6 +757,7 @@ public partial class AppDbContext : DbContext
         MonedaBaseModel.Configure(modelBuilder);
         DireccionNormalizadaModel.Configure(modelBuilder);
         LocalizacionRegionalModel.Configure(modelBuilder);
+        FiscalRegionalModel.Configure(modelBuilder);
         QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

@@ -6,6 +6,7 @@ namespace Solqaryn.Domain.Entities;
 /// desde la interfaz y el motor conserva un snapshot monetario de cada aplicación.
 public class Impuesto
 {
+    public int? ReglaImpuestoPerfilFiscalId {get;set;}
     public int Id { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string Codigo { get; set; } = string.Empty;
@@ -64,6 +65,7 @@ public class HistorialAplicacionImpuesto
 
 public class VentaImpuesto
 {
+    public int? ReglaImpuestoPerfilFiscalId {get;set;}
     public int Id { get; set; }
     public int VentaId { get; set; }
     public int ImpuestoId { get; set; }
@@ -77,6 +79,7 @@ public class VentaImpuesto
 
 public class CompraImpuesto
 {
+    public int? ReglaImpuestoPerfilFiscalId {get;set;}
     public int Id { get; set; }
     public int CompraId { get; set; }
     public int ImpuestoId { get; set; }

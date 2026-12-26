@@ -13,7 +13,7 @@ public sealed class CheckoutTiendaService(
     IPromocionPublicaService _promocionPublicaService,
     IInventarioPublicoService _inventarioPublicoService,
     ICostoEnvioService _costoEnvioService,
-    ICalculoService _calculoService, IMonedaOperacionService? _monedaOperacion=null) : ICheckoutTiendaService
+    ICalculoService _calculoService, IMonedaOperacionService? _monedaOperacion=null,IFiscalInternoService? _fiscalInterno=null) : ICheckoutTiendaService
 {
     private const int MaxLineasCheckout = 50;
     private const int MaxUnidadesPorLinea = 999;
@@ -215,7 +215,7 @@ public sealed class CheckoutTiendaService(
                     .Select(l => new FiscalCheckoutLinea(l.ProductoId, l.ProductoVarianteId, l.Unidades,
                         l.PrecioBase, l.PrecioUnitario,nuevaUnidad?precision:null)).ToArray(),
                 impuestos.Select(i => new FiscalCheckoutImpuesto(i.ImpuestoId, i.Nombre, i.Codigo,
-                    i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio)).ToArray(),nuevaUnidad?precision:null,nuevaUnidad?unidad!.Codigo:null,nuevaUnidad?unidad!.EspecificacionId:null);
+                    i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio,i.ReglaImpuestoPerfilFiscalId)).ToArray(),nuevaUnidad?precision:null,nuevaUnidad?unidad!.Codigo:null,nuevaUnidad?unidad!.EspecificacionId:null,_fiscalInterno is null?null:await _fiscalInterno.PerfilOperacionAsync());
             huellaFiscal = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fiscal.Serializar()))).ToLowerInvariant();
         }
         catch (Exception e) when (e is BusinessRuleException or InvalidOperationException or OverflowException)

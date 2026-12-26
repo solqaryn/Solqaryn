@@ -15,8 +15,19 @@ public class SeedFiscalServiceTests
             .UseInMemoryDatabase(nombre)
             .Options;
 
+    internal static async Task CrearHistoricosAsync(AppDbContext db, int empresaId)
+    {
+        foreach(var x in new[]{(Codigo:"ISV15",Tasa:15m,Activo:true,Operacion:OperacionImpuesto.Venta),(Codigo:"ISC5",Tasa:5m,Activo:false,Operacion:OperacionImpuesto.Compra)})
+        {
+            var i=new Impuesto{Codigo=x.Codigo,Nombre=x.Codigo,Tasa=x.Tasa,Tipo=TipoImpuesto.Porcentaje,Activo=x.Activo,IncluidoEnPrecio=true,Operaciones=new List<ImpuestoOperacion>{new(){Operacion=x.Operacion}}};
+            db.Add(i);db.Entry(i).Property("EmpresaId").CurrentValue=empresaId;
+            foreach(var o in i.Operaciones)db.Entry(o).Property("EmpresaId").CurrentValue=empresaId;
+        }
+        await db.SaveChangesAsync();
+    }
+
     [Fact]
-    public async Task SeedDefaultsAsync_EsIdempotente_Y_CreaUnaSolaVezLosImpuestosBase()
+    public async Task SeedDefaultsAsync_EsIdempotente_Y_NoInfiereImpuestos()
     {
         var opciones = CrearOpciones($"fiscal-seed-{Guid.NewGuid():N}");
 
@@ -34,21 +45,7 @@ public class SeedFiscalServiceTests
             .OrderBy(i => i.Codigo)
             .ToListAsync();
 
-        Assert.Equal(2, impuestos.Count);
-
-        var isc = Assert.Single(impuestos.Where(i => i.Codigo == "ISC5"));
-        Assert.Equal(5m, isc.Tasa);
-        Assert.False(isc.Activo);
-        Assert.True(isc.IncluidoEnPrecio);
-        Assert.Equal(OperacionImpuesto.Compra, Assert.Single(isc.Operaciones).Operacion);
-
-        var isv = Assert.Single(impuestos.Where(i => i.Codigo == "ISV15"));
-        Assert.Equal(15m, isv.Tasa);
-        Assert.True(isv.Activo);
-        Assert.True(isv.IncluidoEnPrecio);
-        Assert.Equal(OperacionImpuesto.Venta, Assert.Single(isv.Operaciones).Operacion);
-        Assert.All(impuestos, i => Assert.Equal(company.Id, (int?)db.Entry(i).Property("EmpresaId").CurrentValue));
-        Assert.All(impuestos.SelectMany(i => i.Operaciones), o => Assert.Equal(company.Id, (int?)db.Entry(o).Property("EmpresaId").CurrentValue));
+        Assert.Empty(impuestos);
     }
 
     [Fact]
@@ -58,8 +55,9 @@ public class SeedFiscalServiceTests
 
         await using (var primerContexto = new AppDbContext(opciones))
         {
-            primerContexto.Add(new Empresa("QA fiscal"));
+            var empresa=new Empresa("QA fiscal");primerContexto.Add(empresa);
             await primerContexto.SaveChangesAsync();
+            await CrearHistoricosAsync(primerContexto,empresa.Id);
             await new SeedFiscalService(primerContexto).SeedDefaultsAsync();
 
             var isv = await primerContexto.Impuestos.SingleAsync(i => i.Codigo == "ISV15");
@@ -91,8 +89,9 @@ public class SeedFiscalServiceTests
 
         await using (var primerContexto = new AppDbContext(opciones))
         {
-            primerContexto.Add(new Empresa("QA fiscal"));
+            var empresa=new Empresa("QA fiscal");primerContexto.Add(empresa);
             await primerContexto.SaveChangesAsync();
+            await CrearHistoricosAsync(primerContexto,empresa.Id);
             await new SeedFiscalService(primerContexto).SeedDefaultsAsync();
             var isc = await primerContexto.Impuestos.SingleAsync(i => i.Codigo == "ISC5");
             isc.Eliminado = true;
@@ -122,11 +121,13 @@ public class SeedFiscalServiceTests
         var a = new Empresa("Fiscal A"); var b = new Empresa("Fiscal B");
         db.AddRange(a,b);
         await db.SaveChangesAsync();
+        await CrearHistoricosAsync(db,a.Id);
         await new SeedFiscalService(db).SeedDefaultsAsync();
         await new SeedFiscalService(db).SeedDefaultsAsync();
         var rows = await db.Impuestos.Include(i => i.Operaciones).ToListAsync();
-        Assert.Equal(4, rows.Count);
-        foreach (var id in new[] { a.Id, b.Id })
+        Assert.Equal(2, rows.Count);
+        Assert.DoesNotContain(rows,i=>(int?)db.Entry(i).Property("EmpresaId").CurrentValue==b.Id);
+        foreach (var id in new[] { a.Id })
         {
             var owned = rows.Where(i => (int?)db.Entry(i).Property("EmpresaId").CurrentValue == id).ToArray();
             Assert.Equal(2, owned.Length);

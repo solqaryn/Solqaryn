@@ -14815,6 +14815,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaTiposCambio(modelBuilder);
             QaDireccionesLogistica(modelBuilder);
             QaLocalizacionRegional(modelBuilder);
+            QaFiscalRegional(modelBuilder);
 
 #pragma warning restore 612, 618
         }

@@ -3150,7 +3150,78 @@ if geo08:
         print("QA_GEO08_PREVIOUS=PASS 3153 backend, frontend1562, Chromium3, costeo6, MySQL y comercio aprobados")
         print("QA_GEO08_BOOTSTRAP_CAUSAL_ONLY=PASS sin cambios en esquema ni datos, revalidación dirigida de bootstrap")
     print("QA_GEO08_SCOPE=PASS isolated_schema_only predecessor=51918348546")
+geo09_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo09-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'CHANGELOG_AI.md',
+    'backend/ops/tenant-backup-manifest.qa.json',
+    'backend/src/API/Controllers/CatalogoFiscalRegionalController.cs',
+    'backend/src/API/Controllers/FacturacionFiscalController.cs',
+    'backend/src/API/Program.cs',
+    'backend/src/Application/DTOs/CalculoDto.cs',
+    'backend/src/Application/DTOs/FacturaDto.cs',
+    'backend/src/Application/DTOs/ImpuestoDto.cs',
+    'backend/src/Application/DTOs/PerfilFiscalRegionalDto.cs',
+    'backend/src/Application/Interfaces/IPerfilFiscalRegionalService.cs',
+    'backend/src/Application/Services/CalculoService.cs',
+    'backend/src/Application/Services/CheckoutTiendaService.cs',
+    'backend/src/Application/Services/CompraService.cs',
+    'backend/src/Application/Services/FacturaService.cs',
+    'backend/src/Application/Services/ImpuestoService.cs',
+    'backend/src/Application/Services/VentaService.PedidoFacturacion.cs',
+    'backend/src/Application/Services/VentaService.cs',
+    'backend/src/Domain/Entities/Compra.cs',
+    'backend/src/Domain/Entities/ConfigEmpresa.cs',
+    'backend/src/Domain/Entities/Factura.cs',
+    'backend/src/Domain/Entities/Impuesto.cs',
+    'backend/src/Domain/Entities/PerfilFiscalRegional.cs',
+    'backend/src/Domain/Entities/Venta.cs',
+    'backend/src/Domain/ValueObjects/FiscalCheckoutSnapshot.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/20261226085500_QaPerfilesFiscalesRegionales.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaFiscalRegional.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.FiscalRegional.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/FiscalRegionalModel.cs',
+    'backend/src/Infrastructure/Persistence/QaFiscalRegionalPhysicalContract.cs',
+    'backend/src/Infrastructure/Services/FiscalInternoService.cs',
+    'backend/src/Infrastructure/Services/PerfilFiscalRegionalService.cs',
+    'backend/src/Infrastructure/Services/SecuenciaDocumentoService.cs',
+    'backend/src/Infrastructure/Services/SeedFiscalService.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo08LocalizacionMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo09FiscalRegionalMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/SeedFiscalMySqlIntegrationTests.cs',
+    'backend/tests/Solqaryn.Tests/SeedFiscalServiceTests.cs',
+    'docs/adr/QA_GEO_09_PERFILES_FISCALES_REGIONALES.md',
+    'frontend/e2e/qa-geo09-fiscal.spec.ts',
+    'frontend/src/app/core/models/factura.model.ts',
+    'frontend/src/app/core/models/impuesto.model.ts',
+    'frontend/src/app/features/configuracion/catalogo-fiscal-regional-dialog.component.ts',
+    'frontend/src/app/features/configuracion/configuracion.component.html',
+    'frontend/src/app/features/configuracion/configuracion.component.ts',
+    'frontend/src/app/features/facturas/factura-view.component.html',
+    'frontend/src/app/features/impuestos/impuesto-form.component.html',
+    'frontend/src/app/features/impuestos/impuesto-form.component.ts',
+    'frontend/src/app/services/impuesto.service.ts',
+}
+geo09 = before == "32f837da98b9d599fcc745f718ace193dee31e47" and set(changed)==geo09_files
+if ".github/workflows/qa-geo09-dirigido.yml" in changed and not geo09:
+    raise SystemExit("GEO09 scope differs")
+if geo09:
+    if one or recovery or post_v10:
+        raise SystemExit("GEO09 cannot select historical application or deployment")
+    prior_geo09=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51922948453"],text=True))
+    if (prior_geo09["head_sha"],prior_geo09["head_branch"],prior_geo09["status"],prior_geo09["conclusion"])!=("bf80a436ab18479c0bef051b3e75829f13ee2395","qa","completed","success"):
+        raise SystemExit("GEO09 predecessor not certified")
+    subprocess.check_call(["git","diff","--exit-code","bf80a436ab18479c0bef051b3e75829f13ee2395",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO09_SCOPE=PASS isolated_schema_only predecessor=51922948453")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("geo09=" + ("true" if geo09 else "false") + "\n")
     out.write("geo08=" + ("true" if geo08 else "false") + "\n")
     out.write("geo07=" + ("true" if geo07 else "false") + "\n")
     out.write("geo06=" + ("true" if geo06 else "false") + "\n")
@@ -3208,7 +3279,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (geo08 or geo07 or geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (geo09 or geo08 or geo07 or geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

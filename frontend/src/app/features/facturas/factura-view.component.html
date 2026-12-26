@@ -290,6 +290,7 @@
         <div class="factura-meta">
           <h2>FACTURA</h2>
           <p class="numero">{{ f.numeroFactura }}</p>
+          @if(f.numeroSerieInterna){<p>Serie interna: {{f.numeroSerieInterna}} (no constituye autorización fiscal externa)</p>}
           <p>Fecha: {{ f.fechaEmision | fechaRegional:'dd/MM/yyyy HH:mm' }}</p>
           <p>Venta origen: {{ f.numeroVentaOrigen }}</p>
           <p class="estado" [class.anulada]="f.estado === 'Anulada'">{{ f.estado }}</p>

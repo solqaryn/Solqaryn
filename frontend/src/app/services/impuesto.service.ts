@@ -3,13 +3,16 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { ApiResponse } from '../core/models/api-response.model';
-import { Impuesto, GuardarImpuestoValue } from '../core/models/impuesto.model';
+import { Impuesto, GuardarImpuestoValue, ReglaFiscalImpuesto } from '../core/models/impuesto.model';
 
 @Injectable({ providedIn: 'root' })
 export class ImpuestoService {
   private readonly apiUrl = `${environment.apiUrl}/impuestos`;
   constructor(private http: HttpClient) {}
 
+  reglasFiscales(): Observable<ApiResponse<ReglaFiscalImpuesto[]>> {
+    return this.http.get<ApiResponse<ReglaFiscalImpuesto[]>>(environment.apiUrl+"/geografia/perfiles-fiscales/empresa/impuestos");
+  }
   getAll(incluirEliminados = false): Observable<ApiResponse<Impuesto[]>> {
     return this.http.get<ApiResponse<Impuesto[]>>(this.apiUrl, { params: { incluirEliminados } });
   }

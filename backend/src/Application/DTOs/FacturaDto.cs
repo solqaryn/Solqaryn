@@ -82,6 +82,9 @@ public class FacturaDto
     public int VentaId { get; set; }
     public string NumeroVentaOrigen { get; set; } = string.Empty;
     public string NumeroFactura { get; set; } = string.Empty;
+    public int? PerfilFiscalRegionalId {get;set;}
+    public int? SucursalFiscalId {get;set;}
+    public string? NumeroSerieInterna {get;set;}
     public string? CodigoInterno { get; set; }
     public DateTime FechaEmision { get; set; }
     public DateTime? FechaVencimiento { get; set; }

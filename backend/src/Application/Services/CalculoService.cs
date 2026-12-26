@@ -12,17 +12,18 @@ public class CalculoService : ICalculoService
     private readonly IImpuestoRepository _impuestoRepository;
     private readonly ICostoEnvioRepository _costoEnvioRepository;
     private readonly IMonedaOperacionService? _monedaOperacion;
+    private readonly IFiscalInternoService? _fiscalInterno;
     private async Task<int> PrecisionAsync()=>_monedaOperacion is null?2:(await _monedaOperacion.ResolverOperacionAsync()).Decimales;
 
     public CalculoService(
         IDescuentoRepository descuentoRepository,
         IImpuestoRepository impuestoRepository,
-        ICostoEnvioRepository costoEnvioRepository, IMonedaOperacionService? monedaOperacion=null)
+        ICostoEnvioRepository costoEnvioRepository, IMonedaOperacionService? monedaOperacion=null,IFiscalInternoService? fiscalInterno=null)
     {
         _descuentoRepository = descuentoRepository;
         _impuestoRepository = impuestoRepository;
         _costoEnvioRepository = costoEnvioRepository;
-        _monedaOperacion=monedaOperacion;
+        _monedaOperacion=monedaOperacion;_fiscalInterno=fiscalInterno;
     }
 
     public Task<ResultadoCalculoDto> CalcularVentaAsync(
@@ -356,6 +357,7 @@ public class CalculoService : ICalculoService
         List<DetalleCalculoInput>? detallesNetos = null, DateTime? fechaUtc = null)
     {
         var candidatos = await _impuestoRepository.GetVigentesConRelacionesAsync(fechaUtc ?? DateTime.UtcNow, operacion);
+        if(_fiscalInterno is not null)await _fiscalInterno.ValidarImpuestosAsync(candidatos.ToArray());
         var impuestosAplicados = new List<ImpuestoAplicadoDto>();
         var ordenados = candidatos.OrderBy(i => i.Prioridad);
 
@@ -421,7 +423,7 @@ public class CalculoService : ICalculoService
 
             impuestosAplicados.Add(new ImpuestoAplicadoDto
             {
-                ImpuestoId = impuesto.Id,
+                ImpuestoId = impuesto.Id,ReglaImpuestoPerfilFiscalId=impuesto.ReglaImpuestoPerfilFiscalId,
                 Nombre = impuesto.Nombre,
                 Codigo = impuesto.Codigo,
                 Tasa = impuesto.Tasa,

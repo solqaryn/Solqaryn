@@ -4,6 +4,11 @@ namespace Solqaryn.Domain.Entities;
 
 public class Factura
 {
+    public int? PerfilFiscalRegionalId {get;set;}
+    public int? SucursalFiscalId {get;set;}
+    public int? ReglaDocumentoPerfilFiscalId {get;set;}
+    public string? NumeroSerieInterna {get;set;}
+    public long? CorrelativoInterno {get;set;}
     public int Id { get; set; }
     public int VentaId { get; set; }
     public Venta? Venta { get; set; }

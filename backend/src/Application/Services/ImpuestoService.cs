@@ -11,12 +11,13 @@ public class ImpuestoService : IImpuestoService
     private readonly IImpuestoRepository _repository;
     private readonly IAuditoriaService _auditoria;
     private readonly ICurrentUserService _currentUser;
+    private readonly IFiscalInternoService? _fiscalInterno;
 
-    public ImpuestoService(IImpuestoRepository repository, IAuditoriaService auditoria, ICurrentUserService currentUser)
+    public ImpuestoService(IImpuestoRepository repository, IAuditoriaService auditoria, ICurrentUserService currentUser,IFiscalInternoService? fiscalInterno=null)
     {
         _repository = repository;
         _auditoria = auditoria;
-        _currentUser = currentUser;
+        _currentUser = currentUser;_fiscalInterno=fiscalInterno;
     }
 
     public async Task<List<ImpuestoDto>> GetAllAsync(bool incluirEliminados = false)
@@ -97,6 +98,8 @@ public class ImpuestoService : IImpuestoService
         };
 
         AplicarAlcances(impuesto, dto, operaciones);
+        impuesto.ReglaImpuestoPerfilFiscalId=dto.ReglaImpuestoPerfilFiscalId??impuesto.ReglaImpuestoPerfilFiscalId;
+        if(_fiscalInterno is not null&&(impuesto.Activo||impuesto.ReglaImpuestoPerfilFiscalId.HasValue))await _fiscalInterno.ValidarImpuestoAsync(impuesto);
 
         await _repository.AddAsync(impuesto);
         await _repository.SaveChangesAsync();
@@ -151,6 +154,8 @@ public class ImpuestoService : IImpuestoService
         impuesto.ClientesExentos.Clear();
         impuesto.ProveedoresExentos.Clear();
         AplicarAlcances(impuesto, dto, operaciones);
+        impuesto.ReglaImpuestoPerfilFiscalId=dto.ReglaImpuestoPerfilFiscalId??impuesto.ReglaImpuestoPerfilFiscalId;
+        if(_fiscalInterno is not null&&(impuesto.Activo||impuesto.ReglaImpuestoPerfilFiscalId.HasValue))await _fiscalInterno.ValidarImpuestoAsync(impuesto);
 
         _repository.Update(impuesto);
         await _repository.SaveChangesAsync();
@@ -161,7 +166,8 @@ public class ImpuestoService : IImpuestoService
 
     public async Task<ImpuestoDto> ActivarAsync(int id)
     {
-        var i = await _repository.GetByIdAsync(id) ?? throw new BusinessRuleException("El impuesto no existe.");
+        var i = await _repository.GetByIdConRelacionesAsync(id) ?? throw new BusinessRuleException("El impuesto no existe.");
+        if(_fiscalInterno is not null)await _fiscalInterno.ValidarImpuestoAsync(i);
         i.Activo = true;
         i.FechaActualizacion = DateTime.UtcNow;
         i.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
@@ -225,7 +231,7 @@ public class ImpuestoService : IImpuestoService
             Nombre = nuevoNombre.Trim(),
             Codigo = codigo,
             Descripcion = original.Descripcion,
-            Tipo = original.Tipo,
+            Tipo = original.Tipo,ReglaImpuestoPerfilFiscalId=original.ReglaImpuestoPerfilFiscalId,
             Tasa = original.Tasa,
             MontoFijo = original.MontoFijo,
             FechaInicio = original.FechaInicio,
@@ -244,6 +250,7 @@ public class ImpuestoService : IImpuestoService
             ProveedoresExentos = original.ProveedoresExentos.Select(p => new ImpuestoProveedor { ProveedorId = p.ProveedorId }).ToList()
         };
 
+        if(_fiscalInterno is not null&&(copia.Activo||copia.ReglaImpuestoPerfilFiscalId.HasValue))await _fiscalInterno.ValidarImpuestoAsync(copia);
         await _repository.AddAsync(copia);
         await _repository.SaveChangesAsync();
         await _auditoria.RegistrarAsync(ModuloSistema.Impuestos, AccionPermiso.Duplicar, $"Duplicó el impuesto '{original.Nombre}' como '{copia.Nombre}'.", copia.Id);
@@ -253,6 +260,7 @@ public class ImpuestoService : IImpuestoService
 
     private static ImpuestoDto ToDto(Impuesto i) => new()
     {
+        ReglaImpuestoPerfilFiscalId=i.ReglaImpuestoPerfilFiscalId,
         Id = i.Id,
         Nombre = i.Nombre,
         Codigo = i.Codigo,

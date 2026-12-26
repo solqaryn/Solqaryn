@@ -69,6 +69,8 @@ export interface RegistrarFacturaPago {
 }
 
 export interface Factura {
+  numeroSerieInterna?:string|null;
+  perfilFiscalRegionalId?:number|null;
   cobroIdempotente?: boolean;
   id: number;
   ventaId: number;

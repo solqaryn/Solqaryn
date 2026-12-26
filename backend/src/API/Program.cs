@@ -208,6 +208,8 @@ builder.Services.AddScoped<ICotizadorTipoCambioService, CotizadorTipoCambioServi
 builder.Services.AddScoped<IDireccionCatalogoLectura, DireccionCatalogoLectura>();
 builder.Services.AddScoped<DireccionGeograficaResolver>();
 builder.Services.AddScoped<ILocalizacionRegionalService,LocalizacionRegionalService>();
+builder.Services.AddScoped<IPerfilFiscalRegionalService,PerfilFiscalRegionalService>();
+builder.Services.AddScoped<IFiscalInternoService,FiscalInternoService>();
 builder.Services.AddScoped<IDireccionGeograficaService>(sp=>sp.GetRequiredService<DireccionGeograficaResolver>());
 builder.Services.AddScoped<IContactoTelefonicoService, ContactoTelefonicoService>();
 builder.Services.AddDocumentosIdentidad();
@@ -668,11 +670,9 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     var seedPermisoService = new SeedPermisoService(db); await seedPermisoService.SeedDefaultsAsync();
     await seedPermisoService.ProvisionarAdministradorMaestroInicialAsync(
         app.Configuration["SeedAdmin:Username"], app.Configuration["SeedAdmin:Password"]);
-    // No use of HTTP authority for startup fiscal maintenance. Explicitly
-    // create an offline context; the service provisions only persisted active
-    // companies and never recreates or reactivates administrative deletions.
-    await using var fiscalDb = new AppDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>());
-    await new SeedFiscalService(fiscalDb).SeedDefaultsAsync();
+    // No inferir jurisdicción, régimen ni impuestos en el arranque.
+    // Los impuestos existentes se conservan. Los nuevos se gestionan mediante
+    // perfil fiscal explícito y configuración autorizada de cada empresa.
 }
 // Explicit, short-lived QA-only provider diagnostic. No database or user mutation.
 if (QaPerfilProviderProbe.Autorizado(isRender, renderEnvironmentContract?.Environment,

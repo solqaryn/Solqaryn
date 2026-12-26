@@ -14,6 +14,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { ReglaFiscalImpuesto } from '../../core/models/impuesto.model';
 import { ImpuestoService } from '../../services/impuesto.service';
 
 import { esIdAlcance, guardadoComercialConfirmado, coincidenciaComercial, idsRespuestaValidos, parseIdsAlcance, validarIdsAlcance } from '../../shared/validacion/alcance-comercial';
@@ -65,7 +66,10 @@ export class ImpuestoFormComponent implements OnInit {
   private iniciado = false;
   readonly guardadoIncierto = signal(false);
 
+  readonly reglasFiscales=signal<ReglaFiscalImpuesto[]>([]);
+  readonly reglasConsultadas=signal(false);
   form = this.fb.group({
+    reglaImpuestoPerfilFiscalId:[null as number|null],
     nombre: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(150)]],
     codigo: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)]],
     descripcion: [''],
@@ -121,6 +125,7 @@ export class ImpuestoFormComponent implements OnInit {
 
   private cargarRuta(param: string | number | null): void {
     ++this.generacion;
+    this.reglasFiscales.set([]);this.reglasConsultadas.set(false);
     this.lectura?.unsubscribe();
     this.impuestoId = null;
     this.isEdit.set(param !== null);
@@ -193,7 +198,7 @@ export class ImpuestoFormComponent implements OnInit {
         this.guardadoIncierto.set(false);
         this.form.enable();
         this.form.patchValue({
-          nombre: i.nombre, codigo: i.codigo, descripcion: i.descripcion,
+          nombre: i.nombre, codigo: i.codigo, descripcion: i.descripcion, reglaImpuestoPerfilFiscalId:i.reglaImpuestoPerfilFiscalId??null,
           tipo: i.tipo, tasa: i.tasa, montoFijo: i.montoFijo ?? null,
           fechaInicio: i.fechaInicio?.substring(0, 10), fechaFin: i.fechaFin?.substring(0, 10),
           incluidoEnPrecio: i.incluidoEnPrecio, seCalculaAntesDescuento: i.seCalculaAntesDescuento,
@@ -209,6 +214,18 @@ export class ImpuestoFormComponent implements OnInit {
       }, error: fallo });
   }
 
+  consultarReglasFiscales():void {
+    const g=this.generacion,accion=this.isEdit()?'Editar':'Crear';
+    if(!this.autorizado(accion))return;
+    this.service.reglasFiscales().pipe(take(1),takeUntilDestroyed(this.editor.destroyRef)).subscribe({next:r=>{
+      if(g!==this.generacion||!this.autorizado(accion))return;
+      if(r.success&&Array.isArray(r.data)){this.reglasFiscales.set(r.data);this.reglasConsultadas.set(true);}
+    },error:()=>{if(g===this.generacion&&this.autorizado(accion))this.errorMessage.set('No se pudieron consultar las reglas fiscales.');}});
+  }
+  aplicarReglaFiscal(id:number|null):void {
+    const r=this.reglasFiscales().find(x=>x.id===id);
+    if(r)this.form.patchValue({tipo:'Porcentaje',tasa:r.regla.tasa,incluidoEnPrecio:r.regla.incluidoEnPrecio,montoFijo:null});
+  }
   async submit(): Promise<void> {
     if(!this.hayCambios()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
@@ -245,6 +262,7 @@ export class ImpuestoFormComponent implements OnInit {
       return;
     }
     const valor = {
+      ...(v.reglaImpuestoPerfilFiscalId?{reglaImpuestoPerfilFiscalId:v.reglaImpuestoPerfilFiscalId}:{}),
       nombre: v.nombre!.trim(), codigo: v.codigo!.trim().toUpperCase(), descripcion: v.descripcion || undefined,
       tipo: v.tipo!, tasa: v.tasa!, montoFijo: v.montoFijo ?? undefined,
       fechaInicio: v.fechaInicio || undefined, fechaFin: v.fechaFin || undefined,

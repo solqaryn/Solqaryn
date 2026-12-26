@@ -267,8 +267,8 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                     db.Paises.Remove(pais);await db.SaveChangesAsync();
                 });
                 var respaldo=TenantBackupContract.Cargar();
-                Assert.Equal(174,respaldo.Tablas);
-                Assert.Equal(QaLocalizacionRegionalPhysicalContract.MigrationId,respaldo.MigracionBase);
+                Assert.Equal(178,respaldo.Tablas);
+                Assert.Equal(QaFiscalRegionalPhysicalContract.MigrationId,respaldo.MigracionBase);
                 Assert.Contains(respaldo.MigracionBase,await db.Database.GetAppliedMigrationsAsync(ct));
                 Assert.Throws<InvalidOperationException>(()=>respaldo.Preparar(respaldo.EsquemaEsperado(),QaDocumentosPaisPhysicalContract.MigrationId));
                 var consultas=respaldo.Preparar(respaldo.EsquemaEsperado(),respaldo.MigracionBase);

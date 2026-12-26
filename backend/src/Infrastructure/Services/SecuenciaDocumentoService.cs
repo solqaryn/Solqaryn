@@ -50,6 +50,8 @@ public sealed class SecuenciaDocumentoService : ISecuenciaDocumentoService
     {
         ArgumentNullException.ThrowIfNull(request);
         var tipo = NormalizarTipoDocumento(request.TipoDocumento);
+        if (tipo == "FISCAL_INTERNO_FACTURA")
+            throw new BusinessRuleException("La serie fiscal interna solamente se reserva al emitir la factura.");
         var tenant = await ValidarScopeAsync(request.EmpresaId, request.SucursalId, cancellationToken);
 
         for (var intento = 1; intento <= MaxIntentosConcurrencia; intento++)

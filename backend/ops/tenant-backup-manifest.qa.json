@@ -1,9 +1,20 @@
 {
   "version": 2,
-  "schemaBase": "20261226080500_QaLocalizacionRegional",
-  "expectedTables": 174,
+  "schemaBase": "20261226085500_QaPerfilesFiscalesRegionales",
+  "expectedTables": 178,
   "frequency": "weekly",
   "rules": {
+    "AgendasRespaldoEmpresa": {
+      "kind": "excluded",
+      "reason": "Gestión de agenda; no reactivar automáticamente al restaurar.",
+      "physicalColumns": [
+        "Activa",
+        "DiaUtc",
+        "EmpresaId",
+        "HoraUtc",
+        "Version"
+      ]
+    },
     "AjusteInventarioDetalles": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -103,6 +114,48 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "Almacenes": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Sucursales s WHERE s.Id=t.SucursalId AND s.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "Activo",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "Codigo",
+        "CodigoActivoUnico",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Eliminado",
+        "EliminadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "Nombre",
+        "SucursalId",
+        "Tipo"
+      ],
+      "columns": [
+        "Activo",
+        "Codigo",
+        "CodigoActivoUnico",
+        "Eliminado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "Nombre",
+        "SucursalId",
+        "Tipo"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "EliminadoPorUsuarioId"
+      ]
+    },
     "AlmacenesGalerias": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -122,6 +175,48 @@
       "columns": [
         "AlmacenId",
         "EmpresaId"
+      ]
+    },
+    "AplicacionesCuentaPorPagar": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM CuentasPorPagar c JOIN FacturasProveedor f ON f.Id=c.FacturaProveedorId JOIN OrdenesCompra o ON o.Id=f.OrdenCompraId WHERE c.Id=t.CuentaPorPagarId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "CuentaPorPagarId",
+        "FechaActualizacion",
+        "FechaAplicacionUtc",
+        "FechaCreacion",
+        "FechaReversionUtc",
+        "Id",
+        "IdempotencyKey",
+        "Monto",
+        "MotivoReversion",
+        "ReferenciaExterna",
+        "Revertida",
+        "Tipo"
+      ],
+      "columns": [
+        "CuentaPorPagarId",
+        "FechaActualizacion",
+        "FechaAplicacionUtc",
+        "FechaCreacion",
+        "FechaReversionUtc",
+        "Id",
+        "Monto",
+        "MotivoReversion",
+        "ReferenciaExterna",
+        "Revertida",
+        "Tipo"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "IdempotencyKey"
       ]
     },
     "AplicacionesNotasCreditoCliente": {
@@ -230,6 +325,158 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "AsignacionesCostoMovimientoInventario": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v JOIN MovimientosInventario m ON m.Id=t.MovimientoInventarioId AND m.EmpresaId=v.EmpresaId WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "Cantidad",
+        "CapaCostoInventarioId",
+        "CorrelationId",
+        "CostoUnitario",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Metodo",
+        "MovimientoInventarioId",
+        "ProductoVarianteId"
+      ],
+      "columns": [
+        "Cantidad",
+        "CapaCostoInventarioId",
+        "CorrelationId",
+        "CostoUnitario",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Metodo",
+        "MovimientoInventarioId",
+        "ProductoVarianteId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "AutomatizacionConfiguraciones": {
+      "kind": "excluded",
+      "reason": "Configuración global excluida.",
+      "physicalColumns": [
+        "ActualizadoPor",
+        "DiasBorradorCompraAlerta",
+        "DiasBorradorVentaAlerta",
+        "DiasCargaPendienteAlerta",
+        "DiasMovimientoFinancieroPendienteAlerta",
+        "FechaActualizacion",
+        "Id",
+        "LimiteAutocompletado",
+        "LimiteSugerencias",
+        "MostrarRecordatoriosDashboard"
+      ]
+    },
+    "Bancos": {
+      "kind": "excluded",
+      "reason": "Catálogo global de referencia, no restaurable por empresa.",
+      "physicalColumns": [
+        "Activo",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "Codigo",
+        "CodigoNormalizado",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Eliminado",
+        "EliminadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "Nombre",
+        "SwiftBic"
+      ]
+    },
+    "CajaMovimientos": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM CajaSesiones x JOIN Cajas c ON c.Id=x.CajaId WHERE x.Id=t.CajaSesionId AND c.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "CajaSesionId",
+        "ClaveIdempotencia",
+        "CobroFacturaPagoId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaOperacion",
+        "Id",
+        "Monto",
+        "PagoProveedorAplicacionId",
+        "Referencia",
+        "ReversionMovimientoId",
+        "Tipo",
+        "UsuarioId"
+      ],
+      "columns": [
+        "CajaSesionId",
+        "CobroFacturaPagoId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaOperacion",
+        "Id",
+        "Monto",
+        "PagoProveedorAplicacionId",
+        "Referencia",
+        "ReversionMovimientoId",
+        "Tipo",
+        "UsuarioId"
+      ],
+      "omit": [
+        "ClaveIdempotencia"
+      ]
+    },
+    "CajaSesiones": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Cajas c WHERE c.Id=t.CajaId AND c.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "CajaId",
+        "Diferencia",
+        "Estado",
+        "FechaActualizacion",
+        "FechaApertura",
+        "FechaCierre",
+        "FechaCreacion",
+        "FondoInicial",
+        "Id",
+        "ObservacionesArqueo",
+        "SaldoContado",
+        "SaldoEsperado",
+        "TotalDepositos",
+        "TotalIngresos",
+        "TotalRetiros",
+        "UsuarioId"
+      ],
+      "columns": [
+        "CajaId",
+        "Diferencia",
+        "Estado",
+        "FechaActualizacion",
+        "FechaApertura",
+        "FechaCierre",
+        "FechaCreacion",
+        "FondoInicial",
+        "Id",
+        "ObservacionesArqueo",
+        "SaldoContado",
+        "SaldoEsperado",
+        "TotalDepositos",
+        "TotalIngresos",
+        "TotalRetiros",
+        "UsuarioId"
+      ],
+      "omit": []
+    },
     "Cajas": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -252,6 +499,84 @@
         "SesionActivaId"
       ],
       "omit": []
+    },
+    "CapasCostoInventario": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AlmacenId",
+        "CantidadOriginal",
+        "CantidadRestante",
+        "CapaCostoOrigenId",
+        "CorrelationId",
+        "CostoUnitario",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "EsApertura",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaOrigenUtc",
+        "Id",
+        "MotivoApertura",
+        "MovimientoInventarioOrigenId",
+        "ProductoVarianteId",
+        "UbicacionAlmacenId"
+      ],
+      "columns": [
+        "AlmacenId",
+        "CantidadOriginal",
+        "CantidadRestante",
+        "CapaCostoOrigenId",
+        "CorrelationId",
+        "CostoUnitario",
+        "EsApertura",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaOrigenUtc",
+        "Id",
+        "MotivoApertura",
+        "MovimientoInventarioOrigenId",
+        "ProductoVarianteId",
+        "UbicacionAlmacenId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "CargaMasivaErrores": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM CargasMasivas c WHERE c.Id=t.CargaMasivaId AND c.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "Campo",
+        "CargaMasivaId",
+        "Codigo",
+        "EsAdvertencia",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Mensaje",
+        "NumeroFila",
+        "ValorOriginal"
+      ],
+      "columns": [
+        "Campo",
+        "CargaMasivaId",
+        "Codigo",
+        "EsAdvertencia",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "NumeroFila"
+      ],
+      "omit": [
+        "Mensaje",
+        "ValorOriginal"
+      ]
     },
     "CargasMasivas": {
       "kind": "tenant",
@@ -655,7 +980,8 @@
         "ImpuestoNombreSnapshot",
         "IncluidoEnPrecioSnapshot",
         "MontoAplicado",
-        "TasaSnapshot"
+        "TasaSnapshot",
+        "ReglaImpuestoPerfilFiscalId"
       ],
       "columns": [
         "BaseImponible",
@@ -667,7 +993,8 @@
         "ImpuestoNombreSnapshot",
         "IncluidoEnPrecioSnapshot",
         "MontoAplicado",
-        "TasaSnapshot"
+        "TasaSnapshot",
+        "ReglaImpuestoPerfilFiscalId"
       ],
       "omit": []
     },
@@ -709,7 +1036,8 @@
         "ProveedorNombre",
         "ProveedorTelefono",
         "Subtotal",
-        "Total"
+        "Total",
+        "PerfilFiscalRegionalId"
       ],
       "columns": [
         "Descuento",
@@ -737,7 +1065,8 @@
         "ProveedorNombre",
         "ProveedorTelefono",
         "Subtotal",
-        "Total"
+        "Total",
+        "PerfilFiscalRegionalId"
       ],
       "omit": [
         "ActualizadoPorNombreUsuario",
@@ -833,7 +1162,9 @@
         "PaisMonedaBaseId",
         "PaisLocalizacionId",
         "IdiomaLocalizacionId",
-        "ZonaHorariaLocalizacionId"
+        "ZonaHorariaLocalizacionId",
+        "PerfilFiscalRegionalId",
+        "SucursalFiscalId"
       ],
       "columns": [
         "CorreoConfigurado",
@@ -861,7 +1192,9 @@
         "PaisMonedaBaseId",
         "PaisLocalizacionId",
         "IdiomaLocalizacionId",
-        "ZonaHorariaLocalizacionId"
+        "ZonaHorariaLocalizacionId",
+        "PerfilFiscalRegionalId",
+        "SucursalFiscalId"
       ]
     },
     "ConfiguracionesContables": {
@@ -1162,6 +1495,16 @@
         "IniciadoPorUsuarioId"
       ]
     },
+    "ConversionesIdentidadEmpresa": {
+      "kind": "excluded",
+      "reason": "Auditoría global de conversión, no exportar identidad de plataforma.",
+      "physicalColumns": [
+        "AutorizadoPorUsuarioId",
+        "FechaUtc",
+        "Motivo",
+        "UsuarioEmpresaId"
+      ]
+    },
     "CostosEnvio": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -1224,6 +1567,42 @@
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId",
         "EliminadoPorUsuarioId"
+      ]
+    },
+    "CostosEstandarInventario": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CostoUnitario",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Motivo",
+        "ProductoVarianteId",
+        "ProductoVarianteVigenteId",
+        "VigenteDesdeUtc",
+        "VigenteHastaUtc"
+      ],
+      "columns": [
+        "CostoUnitario",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Motivo",
+        "ProductoVarianteId",
+        "ProductoVarianteVigenteId",
+        "VigenteDesdeUtc",
+        "VigenteHastaUtc"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
       ]
     },
     "CotizacionDetalles": {
@@ -1328,6 +1707,54 @@
         "RechazadaPorUsuarioId"
       ]
     },
+    "CreditosCliente": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Clientes c WHERE c.Id=t.ClienteId AND c.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "BloqueadoAutomaticamente",
+        "BloqueadoUtc",
+        "ClienteId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "DiasCredito",
+        "ExcepcionAutorizadaPor",
+        "ExcepcionAutorizadaUtc",
+        "ExcepcionVigenteHastaUtc",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "LimiteCredito",
+        "Moneda",
+        "MontoExcepcion",
+        "MotivoBloqueo",
+        "UmbralAlertaPorcentaje"
+      ],
+      "columns": [
+        "BloqueadoAutomaticamente",
+        "BloqueadoUtc",
+        "ClienteId",
+        "DiasCredito",
+        "ExcepcionAutorizadaPor",
+        "ExcepcionAutorizadaUtc",
+        "ExcepcionVigenteHastaUtc",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "LimiteCredito",
+        "Moneda",
+        "MontoExcepcion",
+        "MotivoBloqueo",
+        "UmbralAlertaPorcentaje"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
     "CuentasBancarias": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -1406,6 +1833,50 @@
         "Id",
         "Nombre",
         "Tipo"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "CuentasPorPagar": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM FacturasProveedor f JOIN OrdenesCompra o ON o.Id=f.OrdenCompraId JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE f.Id=t.FacturaProveedorId AND f.ProveedorId=t.ProveedorId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CondicionPago",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Estado",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaCreacion",
+        "FechaEmisionUtc",
+        "FechaVencimientoUtc",
+        "Id",
+        "Moneda",
+        "MontoOriginal",
+        "MotivoAnulacion",
+        "ProveedorId"
+      ],
+      "columns": [
+        "CondicionPago",
+        "Estado",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaCreacion",
+        "FechaEmisionUtc",
+        "FechaVencimientoUtc",
+        "Id",
+        "Moneda",
+        "MontoOriginal",
+        "MotivoAnulacion",
+        "ProveedorId"
       ],
       "omit": [
         "ActualizadoPorNombreUsuario",
@@ -1573,6 +2044,242 @@
         "EliminadoPorUsuarioId"
       ]
     },
+    "DevolucionClienteDetalles": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM DevolucionesCliente d JOIN Ventas v ON v.Id=d.VentaId JOIN VentaDetalles l ON l.Id=t.VentaDetalleId AND l.EmpresaId=v.EmpresaId WHERE d.Id=t.DevolucionClienteId AND v.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "Cantidad",
+        "CantidadVendidaSnapshot",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "DevolucionClienteId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "PrecioUnitarioSnapshot",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId",
+        "Resolucion",
+        "VentaDetalleId"
+      ],
+      "columns": [
+        "Cantidad",
+        "CantidadVendidaSnapshot",
+        "DevolucionClienteId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "PrecioUnitarioSnapshot",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId",
+        "Resolucion",
+        "VentaDetalleId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "DevolucionProveedorDetalles": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM DevolucionesProveedor d JOIN OrdenesCompra o ON o.Id=d.OrdenCompraId WHERE d.Id=t.DevolucionProveedorId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AlmacenId",
+        "Cantidad",
+        "CostoUnitarioSnapshot",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "DevolucionProveedorId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ImpuestoUnitarioSnapshot",
+        "OrdenCompraDetalleId",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId",
+        "RecepcionCompraDetalleId",
+        "UbicacionAlmacenId"
+      ],
+      "columns": [
+        "AlmacenId",
+        "Cantidad",
+        "CostoUnitarioSnapshot",
+        "DevolucionProveedorId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ImpuestoUnitarioSnapshot",
+        "OrdenCompraDetalleId",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId",
+        "RecepcionCompraDetalleId",
+        "UbicacionAlmacenId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "DevolucionesCliente": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Ventas v WHERE v.Id=t.VentaId AND v.EmpresaId=@empresa AND (t.FacturaId IS NULL OR EXISTS(SELECT 1 FROM Facturas f WHERE f.Id=t.FacturaId AND f.EmpresaId=@empresa)))",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladoPorNombreUsuario",
+        "AnuladoPorUsuarioId",
+        "ConfirmadoPorNombreUsuario",
+        "ConfirmadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Estado",
+        "FacturaId",
+        "FechaActualizacion",
+        "FechaAnulacion",
+        "FechaConfirmacion",
+        "FechaCreacion",
+        "Id",
+        "IdempotencyFingerprint",
+        "IdempotencyKey",
+        "MotivoAnulacion",
+        "Observaciones",
+        "VentaId"
+      ],
+      "columns": [
+        "Estado",
+        "FacturaId",
+        "FechaActualizacion",
+        "FechaAnulacion",
+        "FechaConfirmacion",
+        "FechaCreacion",
+        "Id",
+        "IdempotencyFingerprint",
+        "MotivoAnulacion",
+        "Observaciones",
+        "VentaId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladoPorNombreUsuario",
+        "AnuladoPorUsuarioId",
+        "ConfirmadoPorNombreUsuario",
+        "ConfirmadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "IdempotencyKey"
+      ]
+    },
+    "DevolucionesProveedor": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladaPorUsuarioId",
+        "ConfirmadaPorNombreSnapshot",
+        "ConfirmadaPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Estado",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaConfirmacionUtc",
+        "FechaCreacion",
+        "Id",
+        "IdempotencyFingerprint",
+        "IdempotencyKey",
+        "Moneda",
+        "Motivo",
+        "MotivoAnulacion",
+        "NumeroDevolucion",
+        "Observaciones",
+        "OrdenCompraId",
+        "ProveedorId",
+        "ProveedorNombreSnapshot",
+        "RecepcionCompraId"
+      ],
+      "columns": [
+        "ConfirmadaPorNombreSnapshot",
+        "Estado",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaConfirmacionUtc",
+        "FechaCreacion",
+        "Id",
+        "IdempotencyFingerprint",
+        "Moneda",
+        "Motivo",
+        "MotivoAnulacion",
+        "NumeroDevolucion",
+        "Observaciones",
+        "OrdenCompraId",
+        "ProveedorId",
+        "ProveedorNombreSnapshot",
+        "RecepcionCompraId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladaPorUsuarioId",
+        "ConfirmadaPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "IdempotencyKey"
+      ]
+    },
+    "DivisionesAdministrativas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "NivelId",
+        "PadreId",
+        "PadreClave",
+        "CodigoOficial",
+        "CodigoNormalizado",
+        "Nombre",
+        "NombreNormalizado",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
     "DocumentosFiscalesEmision": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -1718,6 +2425,198 @@
       "omit": [
         "AnuladaPorUsuarioId",
         "EmitidaPorUsuarioId"
+      ]
+    },
+    "EmpresaConfiguraciones": {
+      "kind": "excluded",
+      "reason": "Identidad global, no pertenece a la empresa.",
+      "physicalColumns": [
+        "Activa",
+        "ActivaUnica",
+        "Copyright",
+        "Correo",
+        "DescripcionSistema",
+        "Direccion",
+        "DocumentoCifrado",
+        "DocumentoHuella",
+        "DocumentoNonce",
+        "DocumentoReglaId",
+        "DocumentoTag",
+        "DocumentoTipoId",
+        "DocumentoVersionClave",
+        "EncabezadoActivo",
+        "EncabezadoTexto",
+        "Eslogan",
+        "Facebook",
+        "FechaActualizacion",
+        "FormatoFecha",
+        "Id",
+        "InformacionFiscal",
+        "Instagram",
+        "LogoPublicId",
+        "LogoUrl",
+        "MensajeLogin",
+        "Moneda",
+        "MostrarCopyright",
+        "NombreComercial",
+        "NombreVisibleSistema",
+        "PiePaginaActivo",
+        "PiePaginaTexto",
+        "RTN",
+        "RazonSocial",
+        "SitioWeb",
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
+        "TextoFactura",
+        "TextoLegal",
+        "TextoReportes",
+        "TikTok",
+        "UsarAnioAutomaticoCopyright",
+        "WhatsApp",
+        "WhatsAppE164",
+        "WhatsAppReglaId",
+        "ZonaHoraria",
+        "MonedaCatalogoId",
+        "MonedaEspecificacionId",
+        "PaisMonedaBaseId",
+        "PaisDireccionId",
+        "DivisionDireccionId",
+        "LocalidadDireccionId",
+        "ZonaDireccion",
+        "CodigoPostalDireccion",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
+      ]
+    },
+    "Empresas": {
+      "kind": "tenant",
+      "predicate": "t.Id=@empresa",
+      "attachments": "logo-empresa",
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "LogoPublicId",
+        "LogoUrl"
+      ],
+      "physicalColumns": [
+        "Activa",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CorreoContacto",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Direccion",
+        "DocumentoCifrado",
+        "DocumentoHuella",
+        "DocumentoNonce",
+        "DocumentoReglaId",
+        "DocumentoTag",
+        "DocumentoTipoId",
+        "DocumentoVersionClave",
+        "Eliminado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "LogoPublicId",
+        "LogoUrl",
+        "Nombre",
+        "RTN",
+        "RazonSocial",
+        "TelefonoE164",
+        "TelefonoPublico",
+        "TelefonoReglaId",
+        "PaisDireccionId",
+        "DivisionDireccionId",
+        "LocalidadDireccionId",
+        "ZonaDireccion",
+        "CodigoPostalDireccion"
+      ],
+      "columns": [
+        "Activa",
+        "CorreoContacto",
+        "Direccion",
+        "DocumentoCifrado",
+        "DocumentoHuella",
+        "DocumentoNonce",
+        "DocumentoReglaId",
+        "DocumentoTag",
+        "DocumentoTipoId",
+        "DocumentoVersionClave",
+        "Eliminado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Nombre",
+        "RTN",
+        "RazonSocial",
+        "TelefonoE164",
+        "TelefonoPublico",
+        "TelefonoReglaId",
+        "PaisDireccionId",
+        "DivisionDireccionId",
+        "LocalidadDireccionId",
+        "ZonaDireccion",
+        "CodigoPostalDireccion"
+      ]
+    },
+    "EnlacesPublicosFactura": {
+      "kind": "excluded",
+      "reason": "Enlaces de acceso con token, no exportar ni reactivar.",
+      "physicalColumns": [
+        "CreadoPorUsuarioId",
+        "FacturaId",
+        "FechaCreacion",
+        "FechaExpiracion",
+        "Id",
+        "Token",
+        "UltimoAcceso",
+        "VecesAccedido"
+      ]
+    },
+    "EvaluacionesProveedor": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CantidadAceptada",
+        "CantidadDanada",
+        "CantidadOrdenada",
+        "CantidadSobrante",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEsperadaUtc",
+        "FechaRecepcionUtc",
+        "Id",
+        "OrdenCompraId",
+        "ProveedorId",
+        "RecepcionCompraId"
+      ],
+      "columns": [
+        "CantidadAceptada",
+        "CantidadDanada",
+        "CantidadOrdenada",
+        "CantidadSobrante",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEsperadaUtc",
+        "FechaRecepcionUtc",
+        "Id",
+        "OrdenCompraId",
+        "ProveedorId",
+        "RecepcionCompraId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
       ]
     },
     "ExistenciasVariante": {
@@ -1881,6 +2780,60 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "FacturaProveedorDetalles": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM FacturasProveedor f JOIN OrdenesCompra o ON o.Id=f.OrdenCompraId JOIN Proveedores p ON p.Id=f.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE f.Id=t.FacturaProveedorId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CantidadFacturada",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "DescuentoSnapshot",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ImpuestoSnapshot",
+        "Observacion",
+        "OrdenCompraDetalleId",
+        "PrecioUnitarioSnapshot",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId"
+      ],
+      "columns": [
+        "CantidadFacturada",
+        "DescuentoSnapshot",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ImpuestoSnapshot",
+        "Observacion",
+        "OrdenCompraDetalleId",
+        "PrecioUnitarioSnapshot",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
     "Facturas": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -1935,7 +2888,12 @@
         "TotalPagado",
         "VendedorNombreUsuario",
         "VendedorUsuarioId",
-        "VentaId"
+        "VentaId",
+        "PerfilFiscalRegionalId",
+        "ReglaDocumentoPerfilFiscalId",
+        "NumeroSerieInterna",
+        "CorrelativoInterno",
+        "SucursalFiscalId"
       ],
       "columns": [
         "ClienteCorreo",
@@ -1984,13 +2942,102 @@
         "TotalPagado",
         "VendedorNombreUsuario",
         "VendedorUsuarioId",
-        "VentaId"
+        "VentaId",
+        "PerfilFiscalRegionalId",
+        "ReglaDocumentoPerfilFiscalId",
+        "NumeroSerieInterna",
+        "CorrelativoInterno",
+        "SucursalFiscalId"
       ],
       "omit": [
         "AnuladaPorNombreUsuario",
         "AnuladaPorUsuarioId",
         "GeneradaPorNombreUsuario",
         "GeneradaPorUsuarioId"
+      ]
+    },
+    "FacturasProveedor": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladaPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Estado",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaCreacion",
+        "FechaEmisionUtc",
+        "FechaRegistroUtc",
+        "FechaVencimientoUtc",
+        "Id",
+        "Moneda",
+        "MotivoAnulacion",
+        "NumeroFactura",
+        "Observaciones",
+        "OrdenCompraId",
+        "ProveedorDocumentoSnapshot",
+        "ProveedorId",
+        "ProveedorNombreSnapshot",
+        "ReferenciaFiscal",
+        "RegistradaPorNombreSnapshot",
+        "RegistradaPorUsuarioId"
+      ],
+      "columns": [
+        "Estado",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaCreacion",
+        "FechaEmisionUtc",
+        "FechaRegistroUtc",
+        "FechaVencimientoUtc",
+        "Id",
+        "Moneda",
+        "MotivoAnulacion",
+        "NumeroFactura",
+        "Observaciones",
+        "OrdenCompraId",
+        "ProveedorDocumentoSnapshot",
+        "ProveedorId",
+        "ProveedorNombreSnapshot",
+        "ReferenciaFiscal",
+        "RegistradaPorNombreSnapshot"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladaPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "RegistradaPorUsuarioId"
+      ]
+    },
+    "FuentesCatalogoGeografico": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Proveedor",
+        "Version",
+        "Documento",
+        "Licencia",
+        "Sha256",
+        "FechaRegistroUtc"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "FuentesNormativasFiscales": {
+      "kind": "excluded",
+      "reason": "Catálogo fiscal de plataforma versionado; no contiene datos de empresa.",
+      "physicalColumns": [
+        "Id",
+        "Autoridad",
+        "Documento",
+        "Version",
+        "UrlOficial",
+        "HuellaSha256",
+        "RevisadoUtc"
       ]
     },
     "HistorialAplicacionImpuestos": {
@@ -2020,6 +3067,34 @@
       ],
       "omit": []
     },
+    "HistorialEnviosFactura": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Facturas f WHERE f.Id=t.FacturaId AND f.EmpresaId=@empresa)",
+      "omit": [
+        "Error"
+      ],
+      "physicalColumns": [
+        "Canal",
+        "Destinatario",
+        "Error",
+        "FacturaId",
+        "Fecha",
+        "Id",
+        "Resultado",
+        "UsuarioId",
+        "UsuarioNombre"
+      ],
+      "columns": [
+        "Canal",
+        "Destinatario",
+        "FacturaId",
+        "Fecha",
+        "Id",
+        "Resultado",
+        "UsuarioId",
+        "UsuarioNombre"
+      ]
+    },
     "HistorialUsoDescuentos": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -2044,6 +3119,18 @@
         "VentaId"
       ],
       "omit": []
+    },
+    "Idiomas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "Nombre",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
     },
     "ImpuestoCategorias": {
       "kind": "tenant",
@@ -2157,7 +3244,8 @@
         "RequiereRetencion",
         "SeCalculaAntesDescuento",
         "Tasa",
-        "Tipo"
+        "Tipo",
+        "ReglaImpuestoPerfilFiscalId"
       ],
       "columns": [
         "Activo",
@@ -2180,12 +3268,63 @@
         "RequiereRetencion",
         "SeCalculaAntesDescuento",
         "Tasa",
-        "Tipo"
+        "Tipo",
+        "ReglaImpuestoPerfilFiscalId"
       ],
       "omit": [
         "ActualizadoPorUsuarioId",
         "CreadoPorUsuarioId",
         "EliminadoPorUsuarioId"
+      ]
+    },
+    "LocalidadesGeograficas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "DivisionId",
+        "CodigoOficial",
+        "CodigoNormalizado",
+        "Nombre",
+        "NombreNormalizado",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "LotesInventario": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "Activo",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "Codigo",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaFabricacion",
+        "FechaVencimiento",
+        "Id",
+        "ProductoVarianteId"
+      ],
+      "columns": [
+        "Activo",
+        "Codigo",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaFabricacion",
+        "FechaVencimiento",
+        "Id",
+        "ProductoVarianteId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
       ]
     },
     "Marcas": {
@@ -2391,6 +3530,34 @@
         "EliminadoPorUsuarioId"
       ]
     },
+    "MonedaEspecificaciones": {
+      "kind": "excluded",
+      "reason": "Catálogo global de moneda. Restitución de referencias versionadas por plataforma; no duplicar fuentes ni datos globales.",
+      "physicalColumns": [
+        "Id",
+        "MonedaId",
+        "Version",
+        "FuenteId",
+        "Simbolo",
+        "Decimales",
+        "FechaRegistroUtc",
+        "Activa",
+        "ClaveActiva",
+        "Revision"
+      ]
+    },
+    "Monedas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "Nombre",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
     "MovimientosEstadoCuenta": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -2573,6 +3740,119 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "NivelesDivisionAdministrativa": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "Orden",
+        "Codigo",
+        "NombreSingular",
+        "NombrePlural",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "NotasCreditoCliente": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Facturas f WHERE f.Id=t.FacturaId AND f.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "FacturaId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Moneda",
+        "MontoCredito",
+        "Motivo",
+        "Observaciones",
+        "VentaId"
+      ],
+      "columns": [
+        "FacturaId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Moneda",
+        "MontoCredito",
+        "Motivo",
+        "Observaciones",
+        "VentaId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "NotasCreditoProveedor": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM DevolucionesProveedor d JOIN OrdenesCompra o ON o.Id=d.OrdenCompraId WHERE d.Id=t.DevolucionProveedorId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladaPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "DevolucionProveedorId",
+        "Estado",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaCreacion",
+        "FechaEmisionUtc",
+        "FechaRegistroUtc",
+        "Id",
+        "ImpuestoCredito",
+        "Moneda",
+        "Motivo",
+        "MotivoAnulacion",
+        "NumeroNotaCredito",
+        "Observaciones",
+        "ProveedorId",
+        "ProveedorNombreSnapshot",
+        "ReferenciaFiscal",
+        "RegistradaPorNombreSnapshot",
+        "RegistradaPorUsuarioId",
+        "SubtotalCredito"
+      ],
+      "columns": [
+        "DevolucionProveedorId",
+        "Estado",
+        "FacturaProveedorId",
+        "FechaActualizacion",
+        "FechaAnulacionUtc",
+        "FechaCreacion",
+        "FechaEmisionUtc",
+        "FechaRegistroUtc",
+        "Id",
+        "ImpuestoCredito",
+        "Moneda",
+        "Motivo",
+        "MotivoAnulacion",
+        "NumeroNotaCredito",
+        "Observaciones",
+        "ProveedorId",
+        "ProveedorNombreSnapshot",
+        "ReferenciaFiscal",
+        "RegistradaPorNombreSnapshot",
+        "SubtotalCredito"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladaPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "RegistradaPorUsuarioId"
+      ]
+    },
     "OrdenCompraDetalles": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -2746,6 +4026,66 @@
         "Proveedor"
       ]
     },
+    "PaisIdiomas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "IdiomaId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisMonedas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "MonedaId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisPrefijos": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "PrefijoId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "PaisZonasHorarias": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "PaisId",
+        "ZonaHorariaId",
+        "FuenteId"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "Paises": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "IsoAlfa2",
+        "IsoAlfa3",
+        "Nombre",
+        "RegionId",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "ParesTipoCambio": {
+      "kind": "excluded",
+      "reason": "Catálogo global de direcciones monetarias; se preserva por plataforma.",
+      "physicalColumns": [
+        "Id",
+        "OrigenEspecificacionId",
+        "DestinoEspecificacionId",
+        "Revision"
+      ]
+    },
     "PartidasTrazabilidadComercial": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -2898,6 +4238,24 @@
         "IdempotencyKey"
       ]
     },
+    "PerfilesFiscalesRegionales": {
+      "kind": "excluded",
+      "reason": "Catálogo fiscal de plataforma versionado; no contiene datos de empresa.",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "FuenteId",
+        "CodigoRegimen",
+        "Version",
+        "Nombre",
+        "VigenteDesdeUtc",
+        "VigenteHastaUtc",
+        "Publicado",
+        "Retirado",
+        "ClavePublicada",
+        "Revision"
+      ]
+    },
     "PeriodosContables": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -2932,6 +4290,71 @@
         "ActualizadoPorUsuarioId",
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId"
+      ]
+    },
+    "Permisos": {
+      "kind": "excluded",
+      "reason": "Catálogo global de capacidades; referencias de rol se validan al restaurar.",
+      "physicalColumns": [
+        "Accion",
+        "Activo",
+        "ActualizadoPorUsuarioId",
+        "Ambito",
+        "Codigo",
+        "CreadoPorUsuarioId",
+        "Descripcion",
+        "Eliminado",
+        "EliminadoPorUsuarioId",
+        "EsSistema",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "Modulo",
+        "Nombre"
+      ]
+    },
+    "PlanLimites": {
+      "kind": "excluded",
+      "reason": "Contrato global, no restaurable por empresa.",
+      "physicalColumns": [
+        "Clave",
+        "PlanId",
+        "ValorMaximo"
+      ]
+    },
+    "PlanModulos": {
+      "kind": "excluded",
+      "reason": "Contrato global, no restaurable por empresa.",
+      "physicalColumns": [
+        "Activo",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ModuloClave",
+        "PlanCodigo",
+        "PlanId"
+      ]
+    },
+    "Planes": {
+      "kind": "excluded",
+      "reason": "Catálogo global de contratos.",
+      "physicalColumns": [
+        "Activo",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "Codigo",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Eliminado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Nombre"
       ]
     },
     "PlantillasCorreoEmpresa": {
@@ -3038,6 +4461,17 @@
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId"
       ]
+    },
+    "PrefijosInternacionales": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
     },
     "PreparacionPedidoVentaDetalles": {
       "kind": "tenant",
@@ -3395,6 +4829,18 @@
         "ProveedorId"
       ]
     },
+    "RangosTelefonicosNacionales": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "ReglaId",
+        "PrefijoNacional",
+        "LongitudMin",
+        "LongitudMax",
+        "Troncal"
+      ],
+      "reason": "Catálogo telefónico global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
     "RecepcionCompraDetalles": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -3509,6 +4955,18 @@
         "RecibidaPorUsuarioId"
       ]
     },
+    "RegionesGeograficas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "Codigo",
+        "Nombre",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
     "RegistrosAuditoria": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa AND t.AmbitoAutoridad=1",
@@ -3546,6 +5004,75 @@
         "ValoresNuevos"
       ],
       "omit": []
+    },
+    "ReglasDocumentoPais": {
+      "kind": "excluded",
+      "reason": "Catálogo global; preservar la referencia de versión y la capacidad de recuperación por plataforma.",
+      "physicalColumns": [
+        "Id",
+        "TipoDocumentoId",
+        "Version",
+        "FuenteId",
+        "MascaraCanonica",
+        "Separadores",
+        "LongitudMin",
+        "LongitudMax",
+        "AlgoritmoChecksum",
+        "ObligatorioEnTramiteFiscal",
+        "FechaRegistroUtc",
+        "Activa",
+        "ClaveActiva",
+        "Revision"
+      ]
+    },
+    "ReglasDocumentoPerfilFiscal": {
+      "kind": "excluded",
+      "reason": "Catálogo fiscal de plataforma versionado; no contiene datos de empresa.",
+      "physicalColumns": [
+        "Id",
+        "PerfilFiscalId",
+        "TipoDocumento",
+        "RequiereIdentificacionFiscal",
+        "RequiereSucursal",
+        "RequiereSerie",
+        "RequiereAutorizacionExterna",
+        "ModalidadReferenciaExterna",
+        "DocumentoTipoPaisId",
+        "PrefijoInterno",
+        "LongitudCorrelativo"
+      ]
+    },
+    "ReglasImpuestoPerfilFiscal": {
+      "kind": "excluded",
+      "reason": "Catálogo fiscal de plataforma versionado; no contiene datos de empresa.",
+      "physicalColumns": [
+        "Id",
+        "PerfilFiscalId",
+        "Codigo",
+        "Nombre",
+        "Tasa",
+        "IncluidoEnPrecio",
+        "PermiteExencion",
+        "Decimales",
+        "MetodoRedondeo",
+        "CategoriaFiscal"
+      ]
+    },
+    "ReglasTelefonicasPais": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "PrefijoId",
+        "Version",
+        "FuenteId",
+        "FechaRegistroUtc",
+        "Sellada",
+        "Activa",
+        "ClaveActiva",
+        "Revision"
+      ],
+      "reason": "Catálogo telefónico global; no pertenece a una empresa ni se exporta en su respaldo."
     },
     "ReingresosFisicosDevolucionCliente": {
       "kind": "tenant",
@@ -3726,6 +5253,31 @@
         "RevisadoPorUsuarioId"
       ]
     },
+    "RolPermisos": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Roles r JOIN Permisos p ON p.Id=t.PermisoId AND p.Ambito=1 WHERE r.Id=t.RolId AND r.EmpresaId=@empresa AND r.Ambito=1)",
+      "physicalColumns": [
+        "Id",
+        "PermisoId",
+        "RolId"
+      ],
+      "columns": [
+        "Id",
+        "PermisoId",
+        "RolId"
+      ],
+      "omit": []
+    },
+    "RolPermisosRevisionPlataforma": {
+      "kind": "excluded",
+      "reason": "Permisos exclusivamente globales.",
+      "physicalColumns": [
+        "AmbitoPermiso",
+        "AmbitoRol",
+        "PermisoEmpresaId",
+        "RolPlataformaId"
+      ]
+    },
     "Roles": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa AND t.Ambito=1",
@@ -3808,6 +5360,51 @@
         "ActualizadoPorUsuarioId",
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId"
+      ]
+    },
+    "SeriesInventario": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Estado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "LoteInventarioId",
+        "NumeroSerie",
+        "ProductoVarianteId"
+      ],
+      "columns": [
+        "Estado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "LoteInventarioId",
+        "NumeroSerie",
+        "ProductoVarianteId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
+    "SesionesRevisionPlataforma": {
+      "kind": "excluded",
+      "reason": "Sesiones de revisión globales.",
+      "physicalColumns": [
+        "CreadaUtc",
+        "EmpresaObjetivoId",
+        "ExpiraUtc",
+        "Id",
+        "Motivo",
+        "RevocadaUtc",
+        "UsuarioId"
       ]
     },
     "SolicitudCompraDetalles": {
@@ -4082,6 +5679,87 @@
         "EliminadoPorUsuarioId"
       ]
     },
+    "TemaVisual": {
+      "kind": "excluded",
+      "reason": "Tema de plataforma; no exportar.",
+      "physicalColumns": [
+        "ActualizadoPorUsuarioId",
+        "BarraSuperior",
+        "BotonesPrincipales",
+        "ColorAcento",
+        "ColorAdvertencia",
+        "ColorError",
+        "ColorExito",
+        "ColorInformacion",
+        "ColorPrimario",
+        "ColorSecundario",
+        "Encabezados",
+        "FechaActualizacion",
+        "FondoPrincipal",
+        "FondoTarjetas",
+        "Id",
+        "MenuLateral",
+        "TextoPrincipal",
+        "TextoSecundario"
+      ]
+    },
+    "ThreeWayMatchDiscrepancias": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM ThreeWayMatchResultados m JOIN OrdenesCompra o ON o.Id=m.OrdenCompraId WHERE m.Id=t.ThreeWayMatchResultId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "EsperadoOrdenado",
+        "EsperadoTexto",
+        "Id",
+        "Mensaje",
+        "OrdenCompraDetalleId",
+        "ThreeWayMatchResultId",
+        "Tipo",
+        "ValorFacturado",
+        "ValorFacturadoTexto",
+        "ValorRecepcion"
+      ],
+      "columns": [
+        "EsperadoOrdenado",
+        "EsperadoTexto",
+        "Id",
+        "Mensaje",
+        "OrdenCompraDetalleId",
+        "ThreeWayMatchResultId",
+        "Tipo",
+        "ValorFacturado",
+        "ValorFacturadoTexto",
+        "ValorRecepcion"
+      ],
+      "omit": []
+    },
+    "ThreeWayMatchResultados": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Estado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "OrdenCompraId"
+      ],
+      "columns": [
+        "Estado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "OrdenCompraId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId"
+      ]
+    },
     "TiendaCuentasCliente": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -4113,6 +5791,80 @@
         "Id",
         "Nombre",
         "UltimoAccesoUtc"
+      ]
+    },
+    "TiendaDireccionesCliente": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM TiendaCuentasCliente c WHERE c.Id=t.CuentaClienteId AND c.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "Alias",
+        "CuentaClienteId",
+        "Direccion",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Predeterminada",
+        "Recibe",
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
+        "PaisDireccionId",
+        "DivisionDireccionId",
+        "LocalidadDireccionId",
+        "ZonaDireccion",
+        "CodigoPostalDireccion"
+      ],
+      "columns": [
+        "Alias",
+        "CuentaClienteId",
+        "Direccion",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "Predeterminada",
+        "Recibe",
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
+        "PaisDireccionId",
+        "DivisionDireccionId",
+        "LocalidadDireccionId",
+        "ZonaDireccion",
+        "CodigoPostalDireccion"
+      ],
+      "omit": []
+    },
+    "TiendaFavoritosCliente": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM TiendaCuentasCliente c JOIN Productos p ON p.Id=t.ProductoId AND p.EmpresaId=c.EmpresaId WHERE c.Id=t.CuentaClienteId AND c.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "CuentaClienteId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ProductoId"
+      ],
+      "columns": [
+        "CuentaClienteId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "ProductoId"
+      ],
+      "omit": []
+    },
+    "TiendaSesionesCliente": {
+      "kind": "excluded",
+      "reason": "Sesiones y hashes de tokens; revocar/reemitir.",
+      "physicalColumns": [
+        "CuentaClienteId",
+        "ExpiraUtc",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "Id",
+        "RevocadaUtc",
+        "TokenHash",
+        "UltimoUsoUtc"
       ]
     },
     "TiendasPublicadas": {
@@ -4220,6 +5972,60 @@
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId",
         "EliminadoPorUsuarioId"
+      ]
+    },
+    "TiposCambioReferencia": {
+      "kind": "excluded",
+      "reason": "Catálogo global versionado de cotizaciones, no contiene operaciones de empresa.",
+      "physicalColumns": [
+        "Id",
+        "ParTipoCambioId",
+        "FuenteId",
+        "Version",
+        "DestinoPorOrigen",
+        "DesdeUtc",
+        "HastaUtc",
+        "FechaRegistroUtc",
+        "PublicadaUtc",
+        "RetiradaUtc",
+        "ClavePublicada",
+        "Revision"
+      ]
+    },
+    "TiposDocumentoPais": {
+      "kind": "excluded",
+      "reason": "Catálogo global; las claves de cifrado y reglas no son parte del respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "Codigo",
+        "Nombre",
+        "Fiscal",
+        "Personal",
+        "FuenteId"
+      ]
+    },
+    "TrabajosRespaldoEmpresa": {
+      "kind": "excluded",
+      "reason": "Metadatos de trabajos, leases y cifrado, no se restauran desde una copia.",
+      "physicalColumns": [
+        "ArchivoEliminadoUtc",
+        "Bytes",
+        "ClaveVersion",
+        "CodigoError",
+        "CreadoUtc",
+        "EmpresaId",
+        "Estado",
+        "ExpiraUtc",
+        "FinalUtc",
+        "Id",
+        "InicioUtc",
+        "Intentos",
+        "Lease",
+        "LeaseHastaUtc",
+        "PeriodoUtc",
+        "Sha256",
+        "Version"
       ]
     },
     "TransferenciaInventarioDetalles": {
@@ -4380,6 +6186,50 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "UbicacionesAlmacen": {
+      "kind": "tenant",
+      "predicate": "EXISTS(SELECT 1 FROM Almacenes a JOIN Sucursales s ON s.Id=a.SucursalId WHERE a.Id=t.AlmacenId AND s.EmpresaId=@empresa)",
+      "physicalColumns": [
+        "Activa",
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AlmacenId",
+        "Codigo",
+        "CodigoActivoUnico",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Eliminado",
+        "EliminadoPorUsuarioId",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "Nombre",
+        "Tipo",
+        "UbicacionPadreId"
+      ],
+      "columns": [
+        "Activa",
+        "AlmacenId",
+        "Codigo",
+        "CodigoActivoUnico",
+        "Eliminado",
+        "FechaActualizacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "Nombre",
+        "Tipo",
+        "UbicacionPadreId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "EliminadoPorUsuarioId"
+      ]
+    },
     "UbicacionesAlmacenGalerias": {
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
@@ -4439,1707 +6289,6 @@
         "UsuarioId"
       ],
       "restore": "Resolver roles empresariales propios e institucionales compartidos por el catálogo autorizado; jamás asignar rol global ni recrear credenciales."
-    },
-    "VentaDescuentos": {
-      "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa",
-      "physicalColumns": [
-        "DescuentoCodigoSnapshot",
-        "DescuentoId",
-        "DescuentoNombreSnapshot",
-        "EmpresaId",
-        "Id",
-        "MontoAplicado",
-        "TipoSnapshot",
-        "ValorSnapshot",
-        "VentaId"
-      ],
-      "columns": [
-        "DescuentoCodigoSnapshot",
-        "DescuentoId",
-        "DescuentoNombreSnapshot",
-        "EmpresaId",
-        "Id",
-        "MontoAplicado",
-        "TipoSnapshot",
-        "ValorSnapshot",
-        "VentaId"
-      ],
-      "omit": []
-    },
-    "VentaDetalles": {
-      "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa",
-      "physicalColumns": [
-        "AlmacenId",
-        "Cantidad",
-        "CostoUnitarioSnapshot",
-        "EmpresaId",
-        "Id",
-        "PrecioUnitario",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId",
-        "Subtotal",
-        "UbicacionAlmacenId",
-        "UtilidadBruta",
-        "VentaId"
-      ],
-      "columns": [
-        "AlmacenId",
-        "Cantidad",
-        "CostoUnitarioSnapshot",
-        "EmpresaId",
-        "Id",
-        "PrecioUnitario",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId",
-        "Subtotal",
-        "UbicacionAlmacenId",
-        "UtilidadBruta",
-        "VentaId"
-      ],
-      "omit": []
-    },
-    "VentaImpuestos": {
-      "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa",
-      "physicalColumns": [
-        "BaseImponible",
-        "EmpresaId",
-        "Id",
-        "ImpuestoCodigoSnapshot",
-        "ImpuestoId",
-        "ImpuestoNombreSnapshot",
-        "IncluidoEnPrecioSnapshot",
-        "MontoAplicado",
-        "TasaSnapshot",
-        "VentaId"
-      ],
-      "columns": [
-        "BaseImponible",
-        "EmpresaId",
-        "Id",
-        "ImpuestoCodigoSnapshot",
-        "ImpuestoId",
-        "ImpuestoNombreSnapshot",
-        "IncluidoEnPrecioSnapshot",
-        "MontoAplicado",
-        "TasaSnapshot",
-        "VentaId"
-      ],
-      "omit": []
-    },
-    "Ventas": {
-      "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladoPorNombreUsuario",
-        "AnuladoPorUsuarioId",
-        "ClienteCorreo",
-        "ClienteDireccion",
-        "ClienteId",
-        "ClienteIdentidadORTN",
-        "ClienteNombre",
-        "ClienteTelefono",
-        "ConfirmadoPorNombreUsuario",
-        "ConfirmadoPorUsuarioId",
-        "CostoEnvio",
-        "CostoEnvioCiudadSnapshot",
-        "CostoEnvioDepartamentoSnapshot",
-        "CostoEnvioId",
-        "CostoEnvioModalidadSnapshot",
-        "CostoEnvioMontoSnapshot",
-        "CostoEnvioNombreSnapshot",
-        "CostoEnvioZonaSnapshot",
-        "CostoTotal",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Descuento",
-        "Eliminado",
-        "EliminadoPorUsuarioId",
-        "EmpresaId",
-        "EmpresaUnicidad",
-        "EnvioExonerado",
-        "Estado",
-        "EstadoPago",
-        "Fecha",
-        "FechaActualizacion",
-        "FechaAnulacion",
-        "FechaConfirmacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "ImporteBruto",
-        "ImporteProductos",
-        "Impuesto",
-        "MetodoPago",
-        "MetodoPagoId",
-        "MotivoAnulacion",
-        "MotivoExoneracionEnvio",
-        "Notas",
-        "NumeroVenta",
-        "Subtotal",
-        "Total",
-        "UtilidadBruta"
-      ],
-      "columns": [
-        "ClienteCorreo",
-        "ClienteDireccion",
-        "ClienteId",
-        "ClienteIdentidadORTN",
-        "ClienteNombre",
-        "ClienteTelefono",
-        "CostoEnvio",
-        "CostoEnvioCiudadSnapshot",
-        "CostoEnvioDepartamentoSnapshot",
-        "CostoEnvioId",
-        "CostoEnvioModalidadSnapshot",
-        "CostoEnvioMontoSnapshot",
-        "CostoEnvioNombreSnapshot",
-        "CostoEnvioZonaSnapshot",
-        "CostoTotal",
-        "Descuento",
-        "Eliminado",
-        "EmpresaId",
-        "EmpresaUnicidad",
-        "EnvioExonerado",
-        "Estado",
-        "EstadoPago",
-        "Fecha",
-        "FechaActualizacion",
-        "FechaAnulacion",
-        "FechaConfirmacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "ImporteBruto",
-        "ImporteProductos",
-        "Impuesto",
-        "MetodoPago",
-        "MetodoPagoId",
-        "MotivoAnulacion",
-        "MotivoExoneracionEnvio",
-        "Notas",
-        "NumeroVenta",
-        "Subtotal",
-        "Total",
-        "UtilidadBruta"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladoPorNombreUsuario",
-        "AnuladoPorUsuarioId",
-        "ConfirmadoPorNombreUsuario",
-        "ConfirmadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "EliminadoPorUsuarioId"
-      ]
-    },
-    "WebhooksEntrantes": {
-      "kind": "excluded",
-      "reason": "Metadatos de transporte y deduplicación; no replay.",
-      "physicalColumns": [
-        "CorrelationId",
-        "EmitidoEnUtc",
-        "EmpresaId",
-        "Estado",
-        "EventoExternoId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "MotivoRechazo",
-        "PayloadHash",
-        "ProcesadoEnUtc",
-        "ProcesandoDesdeUtc",
-        "Proveedor",
-        "RechazadoEnUtc",
-        "RecibidoEnUtc",
-        "TipoEvento"
-      ]
-    },
-    "Almacenes": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Sucursales s WHERE s.Id=t.SucursalId AND s.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "Activo",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "Codigo",
-        "CodigoActivoUnico",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Eliminado",
-        "EliminadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "Nombre",
-        "SucursalId",
-        "Tipo"
-      ],
-      "columns": [
-        "Activo",
-        "Codigo",
-        "CodigoActivoUnico",
-        "Eliminado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "Nombre",
-        "SucursalId",
-        "Tipo"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "EliminadoPorUsuarioId"
-      ]
-    },
-    "AplicacionesCuentaPorPagar": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM CuentasPorPagar c JOIN FacturasProveedor f ON f.Id=c.FacturaProveedorId JOIN OrdenesCompra o ON o.Id=f.OrdenCompraId WHERE c.Id=t.CuentaPorPagarId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "CuentaPorPagarId",
-        "FechaActualizacion",
-        "FechaAplicacionUtc",
-        "FechaCreacion",
-        "FechaReversionUtc",
-        "Id",
-        "IdempotencyKey",
-        "Monto",
-        "MotivoReversion",
-        "ReferenciaExterna",
-        "Revertida",
-        "Tipo"
-      ],
-      "columns": [
-        "CuentaPorPagarId",
-        "FechaActualizacion",
-        "FechaAplicacionUtc",
-        "FechaCreacion",
-        "FechaReversionUtc",
-        "Id",
-        "Monto",
-        "MotivoReversion",
-        "ReferenciaExterna",
-        "Revertida",
-        "Tipo"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "IdempotencyKey"
-      ]
-    },
-    "AsignacionesCostoMovimientoInventario": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v JOIN MovimientosInventario m ON m.Id=t.MovimientoInventarioId AND m.EmpresaId=v.EmpresaId WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "Cantidad",
-        "CapaCostoInventarioId",
-        "CorrelationId",
-        "CostoUnitario",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Metodo",
-        "MovimientoInventarioId",
-        "ProductoVarianteId"
-      ],
-      "columns": [
-        "Cantidad",
-        "CapaCostoInventarioId",
-        "CorrelationId",
-        "CostoUnitario",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Metodo",
-        "MovimientoInventarioId",
-        "ProductoVarianteId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "AutomatizacionConfiguraciones": {
-      "kind": "excluded",
-      "reason": "Configuración global excluida.",
-      "physicalColumns": [
-        "ActualizadoPor",
-        "DiasBorradorCompraAlerta",
-        "DiasBorradorVentaAlerta",
-        "DiasCargaPendienteAlerta",
-        "DiasMovimientoFinancieroPendienteAlerta",
-        "FechaActualizacion",
-        "Id",
-        "LimiteAutocompletado",
-        "LimiteSugerencias",
-        "MostrarRecordatoriosDashboard"
-      ]
-    },
-    "Bancos": {
-      "kind": "excluded",
-      "reason": "Catálogo global de referencia, no restaurable por empresa.",
-      "physicalColumns": [
-        "Activo",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "Codigo",
-        "CodigoNormalizado",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Eliminado",
-        "EliminadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "Nombre",
-        "SwiftBic"
-      ]
-    },
-    "CajaMovimientos": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM CajaSesiones x JOIN Cajas c ON c.Id=x.CajaId WHERE x.Id=t.CajaSesionId AND c.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "CajaSesionId",
-        "ClaveIdempotencia",
-        "CobroFacturaPagoId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaOperacion",
-        "Id",
-        "Monto",
-        "PagoProveedorAplicacionId",
-        "Referencia",
-        "ReversionMovimientoId",
-        "Tipo",
-        "UsuarioId"
-      ],
-      "columns": [
-        "CajaSesionId",
-        "CobroFacturaPagoId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaOperacion",
-        "Id",
-        "Monto",
-        "PagoProveedorAplicacionId",
-        "Referencia",
-        "ReversionMovimientoId",
-        "Tipo",
-        "UsuarioId"
-      ],
-      "omit": [
-        "ClaveIdempotencia"
-      ]
-    },
-    "CajaSesiones": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Cajas c WHERE c.Id=t.CajaId AND c.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "CajaId",
-        "Diferencia",
-        "Estado",
-        "FechaActualizacion",
-        "FechaApertura",
-        "FechaCierre",
-        "FechaCreacion",
-        "FondoInicial",
-        "Id",
-        "ObservacionesArqueo",
-        "SaldoContado",
-        "SaldoEsperado",
-        "TotalDepositos",
-        "TotalIngresos",
-        "TotalRetiros",
-        "UsuarioId"
-      ],
-      "columns": [
-        "CajaId",
-        "Diferencia",
-        "Estado",
-        "FechaActualizacion",
-        "FechaApertura",
-        "FechaCierre",
-        "FechaCreacion",
-        "FondoInicial",
-        "Id",
-        "ObservacionesArqueo",
-        "SaldoContado",
-        "SaldoEsperado",
-        "TotalDepositos",
-        "TotalIngresos",
-        "TotalRetiros",
-        "UsuarioId"
-      ],
-      "omit": []
-    },
-    "CapasCostoInventario": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AlmacenId",
-        "CantidadOriginal",
-        "CantidadRestante",
-        "CapaCostoOrigenId",
-        "CorrelationId",
-        "CostoUnitario",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "EsApertura",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaOrigenUtc",
-        "Id",
-        "MotivoApertura",
-        "MovimientoInventarioOrigenId",
-        "ProductoVarianteId",
-        "UbicacionAlmacenId"
-      ],
-      "columns": [
-        "AlmacenId",
-        "CantidadOriginal",
-        "CantidadRestante",
-        "CapaCostoOrigenId",
-        "CorrelationId",
-        "CostoUnitario",
-        "EsApertura",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaOrigenUtc",
-        "Id",
-        "MotivoApertura",
-        "MovimientoInventarioOrigenId",
-        "ProductoVarianteId",
-        "UbicacionAlmacenId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "CargaMasivaErrores": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM CargasMasivas c WHERE c.Id=t.CargaMasivaId AND c.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "Campo",
-        "CargaMasivaId",
-        "Codigo",
-        "EsAdvertencia",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Mensaje",
-        "NumeroFila",
-        "ValorOriginal"
-      ],
-      "columns": [
-        "Campo",
-        "CargaMasivaId",
-        "Codigo",
-        "EsAdvertencia",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "NumeroFila"
-      ],
-      "omit": [
-        "Mensaje",
-        "ValorOriginal"
-      ]
-    },
-    "ConversionesIdentidadEmpresa": {
-      "kind": "excluded",
-      "reason": "Auditoría global de conversión, no exportar identidad de plataforma.",
-      "physicalColumns": [
-        "AutorizadoPorUsuarioId",
-        "FechaUtc",
-        "Motivo",
-        "UsuarioEmpresaId"
-      ]
-    },
-    "CostosEstandarInventario": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CostoUnitario",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Motivo",
-        "ProductoVarianteId",
-        "ProductoVarianteVigenteId",
-        "VigenteDesdeUtc",
-        "VigenteHastaUtc"
-      ],
-      "columns": [
-        "CostoUnitario",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Motivo",
-        "ProductoVarianteId",
-        "ProductoVarianteVigenteId",
-        "VigenteDesdeUtc",
-        "VigenteHastaUtc"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "CreditosCliente": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Clientes c WHERE c.Id=t.ClienteId AND c.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "BloqueadoAutomaticamente",
-        "BloqueadoUtc",
-        "ClienteId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "DiasCredito",
-        "ExcepcionAutorizadaPor",
-        "ExcepcionAutorizadaUtc",
-        "ExcepcionVigenteHastaUtc",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "LimiteCredito",
-        "Moneda",
-        "MontoExcepcion",
-        "MotivoBloqueo",
-        "UmbralAlertaPorcentaje"
-      ],
-      "columns": [
-        "BloqueadoAutomaticamente",
-        "BloqueadoUtc",
-        "ClienteId",
-        "DiasCredito",
-        "ExcepcionAutorizadaPor",
-        "ExcepcionAutorizadaUtc",
-        "ExcepcionVigenteHastaUtc",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "LimiteCredito",
-        "Moneda",
-        "MontoExcepcion",
-        "MotivoBloqueo",
-        "UmbralAlertaPorcentaje"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "CuentasPorPagar": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM FacturasProveedor f JOIN OrdenesCompra o ON o.Id=f.OrdenCompraId JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE f.Id=t.FacturaProveedorId AND f.ProveedorId=t.ProveedorId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CondicionPago",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Estado",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaCreacion",
-        "FechaEmisionUtc",
-        "FechaVencimientoUtc",
-        "Id",
-        "Moneda",
-        "MontoOriginal",
-        "MotivoAnulacion",
-        "ProveedorId"
-      ],
-      "columns": [
-        "CondicionPago",
-        "Estado",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaCreacion",
-        "FechaEmisionUtc",
-        "FechaVencimientoUtc",
-        "Id",
-        "Moneda",
-        "MontoOriginal",
-        "MotivoAnulacion",
-        "ProveedorId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "DevolucionClienteDetalles": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM DevolucionesCliente d JOIN Ventas v ON v.Id=d.VentaId JOIN VentaDetalles l ON l.Id=t.VentaDetalleId AND l.EmpresaId=v.EmpresaId WHERE d.Id=t.DevolucionClienteId AND v.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "Cantidad",
-        "CantidadVendidaSnapshot",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "DevolucionClienteId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "PrecioUnitarioSnapshot",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId",
-        "Resolucion",
-        "VentaDetalleId"
-      ],
-      "columns": [
-        "Cantidad",
-        "CantidadVendidaSnapshot",
-        "DevolucionClienteId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "PrecioUnitarioSnapshot",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId",
-        "Resolucion",
-        "VentaDetalleId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "DevolucionProveedorDetalles": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM DevolucionesProveedor d JOIN OrdenesCompra o ON o.Id=d.OrdenCompraId WHERE d.Id=t.DevolucionProveedorId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AlmacenId",
-        "Cantidad",
-        "CostoUnitarioSnapshot",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "DevolucionProveedorId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ImpuestoUnitarioSnapshot",
-        "OrdenCompraDetalleId",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId",
-        "RecepcionCompraDetalleId",
-        "UbicacionAlmacenId"
-      ],
-      "columns": [
-        "AlmacenId",
-        "Cantidad",
-        "CostoUnitarioSnapshot",
-        "DevolucionProveedorId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ImpuestoUnitarioSnapshot",
-        "OrdenCompraDetalleId",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId",
-        "RecepcionCompraDetalleId",
-        "UbicacionAlmacenId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "DevolucionesCliente": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Ventas v WHERE v.Id=t.VentaId AND v.EmpresaId=@empresa AND (t.FacturaId IS NULL OR EXISTS(SELECT 1 FROM Facturas f WHERE f.Id=t.FacturaId AND f.EmpresaId=@empresa)))",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladoPorNombreUsuario",
-        "AnuladoPorUsuarioId",
-        "ConfirmadoPorNombreUsuario",
-        "ConfirmadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Estado",
-        "FacturaId",
-        "FechaActualizacion",
-        "FechaAnulacion",
-        "FechaConfirmacion",
-        "FechaCreacion",
-        "Id",
-        "IdempotencyFingerprint",
-        "IdempotencyKey",
-        "MotivoAnulacion",
-        "Observaciones",
-        "VentaId"
-      ],
-      "columns": [
-        "Estado",
-        "FacturaId",
-        "FechaActualizacion",
-        "FechaAnulacion",
-        "FechaConfirmacion",
-        "FechaCreacion",
-        "Id",
-        "IdempotencyFingerprint",
-        "MotivoAnulacion",
-        "Observaciones",
-        "VentaId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladoPorNombreUsuario",
-        "AnuladoPorUsuarioId",
-        "ConfirmadoPorNombreUsuario",
-        "ConfirmadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "IdempotencyKey"
-      ]
-    },
-    "DevolucionesProveedor": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladaPorUsuarioId",
-        "ConfirmadaPorNombreSnapshot",
-        "ConfirmadaPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Estado",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaConfirmacionUtc",
-        "FechaCreacion",
-        "Id",
-        "IdempotencyFingerprint",
-        "IdempotencyKey",
-        "Moneda",
-        "Motivo",
-        "MotivoAnulacion",
-        "NumeroDevolucion",
-        "Observaciones",
-        "OrdenCompraId",
-        "ProveedorId",
-        "ProveedorNombreSnapshot",
-        "RecepcionCompraId"
-      ],
-      "columns": [
-        "ConfirmadaPorNombreSnapshot",
-        "Estado",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaConfirmacionUtc",
-        "FechaCreacion",
-        "Id",
-        "IdempotencyFingerprint",
-        "Moneda",
-        "Motivo",
-        "MotivoAnulacion",
-        "NumeroDevolucion",
-        "Observaciones",
-        "OrdenCompraId",
-        "ProveedorId",
-        "ProveedorNombreSnapshot",
-        "RecepcionCompraId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladaPorUsuarioId",
-        "ConfirmadaPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "IdempotencyKey"
-      ]
-    },
-    "EmpresaConfiguraciones": {
-      "kind": "excluded",
-      "reason": "Identidad global, no pertenece a la empresa.",
-      "physicalColumns": [
-        "Activa",
-        "ActivaUnica",
-        "Copyright",
-        "Correo",
-        "DescripcionSistema",
-        "Direccion",
-        "DocumentoCifrado",
-        "DocumentoHuella",
-        "DocumentoNonce",
-        "DocumentoReglaId",
-        "DocumentoTag",
-        "DocumentoTipoId",
-        "DocumentoVersionClave",
-        "EncabezadoActivo",
-        "EncabezadoTexto",
-        "Eslogan",
-        "Facebook",
-        "FechaActualizacion",
-        "FormatoFecha",
-        "Id",
-        "InformacionFiscal",
-        "Instagram",
-        "LogoPublicId",
-        "LogoUrl",
-        "MensajeLogin",
-        "Moneda",
-        "MostrarCopyright",
-        "NombreComercial",
-        "NombreVisibleSistema",
-        "PiePaginaActivo",
-        "PiePaginaTexto",
-        "RTN",
-        "RazonSocial",
-        "SitioWeb",
-        "Telefono",
-        "TelefonoE164",
-        "TelefonoReglaId",
-        "TextoFactura",
-        "TextoLegal",
-        "TextoReportes",
-        "TikTok",
-        "UsarAnioAutomaticoCopyright",
-        "WhatsApp",
-        "WhatsAppE164",
-        "WhatsAppReglaId",
-        "ZonaHoraria",
-        "MonedaCatalogoId",
-        "MonedaEspecificacionId",
-        "PaisMonedaBaseId",
-        "PaisDireccionId",
-        "DivisionDireccionId",
-        "LocalidadDireccionId",
-        "ZonaDireccion",
-        "CodigoPostalDireccion",
-        "PaisLocalizacionId",
-        "IdiomaLocalizacionId",
-        "ZonaHorariaLocalizacionId"
-      ]
-    },
-    "Empresas": {
-      "kind": "tenant",
-      "predicate": "t.Id=@empresa",
-      "attachments": "logo-empresa",
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "LogoPublicId",
-        "LogoUrl"
-      ],
-      "physicalColumns": [
-        "Activa",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CorreoContacto",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Direccion",
-        "DocumentoCifrado",
-        "DocumentoHuella",
-        "DocumentoNonce",
-        "DocumentoReglaId",
-        "DocumentoTag",
-        "DocumentoTipoId",
-        "DocumentoVersionClave",
-        "Eliminado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "LogoPublicId",
-        "LogoUrl",
-        "Nombre",
-        "RTN",
-        "RazonSocial",
-        "TelefonoE164",
-        "TelefonoPublico",
-        "TelefonoReglaId",
-        "PaisDireccionId",
-        "DivisionDireccionId",
-        "LocalidadDireccionId",
-        "ZonaDireccion",
-        "CodigoPostalDireccion"
-      ],
-      "columns": [
-        "Activa",
-        "CorreoContacto",
-        "Direccion",
-        "DocumentoCifrado",
-        "DocumentoHuella",
-        "DocumentoNonce",
-        "DocumentoReglaId",
-        "DocumentoTag",
-        "DocumentoTipoId",
-        "DocumentoVersionClave",
-        "Eliminado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Nombre",
-        "RTN",
-        "RazonSocial",
-        "TelefonoE164",
-        "TelefonoPublico",
-        "TelefonoReglaId",
-        "PaisDireccionId",
-        "DivisionDireccionId",
-        "LocalidadDireccionId",
-        "ZonaDireccion",
-        "CodigoPostalDireccion"
-      ]
-    },
-    "EnlacesPublicosFactura": {
-      "kind": "excluded",
-      "reason": "Enlaces de acceso con token, no exportar ni reactivar.",
-      "physicalColumns": [
-        "CreadoPorUsuarioId",
-        "FacturaId",
-        "FechaCreacion",
-        "FechaExpiracion",
-        "Id",
-        "Token",
-        "UltimoAcceso",
-        "VecesAccedido"
-      ]
-    },
-    "EvaluacionesProveedor": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CantidadAceptada",
-        "CantidadDanada",
-        "CantidadOrdenada",
-        "CantidadSobrante",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEsperadaUtc",
-        "FechaRecepcionUtc",
-        "Id",
-        "OrdenCompraId",
-        "ProveedorId",
-        "RecepcionCompraId"
-      ],
-      "columns": [
-        "CantidadAceptada",
-        "CantidadDanada",
-        "CantidadOrdenada",
-        "CantidadSobrante",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEsperadaUtc",
-        "FechaRecepcionUtc",
-        "Id",
-        "OrdenCompraId",
-        "ProveedorId",
-        "RecepcionCompraId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "FacturaProveedorDetalles": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM FacturasProveedor f JOIN OrdenesCompra o ON o.Id=f.OrdenCompraId JOIN Proveedores p ON p.Id=f.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE f.Id=t.FacturaProveedorId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CantidadFacturada",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "DescuentoSnapshot",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ImpuestoSnapshot",
-        "Observacion",
-        "OrdenCompraDetalleId",
-        "PrecioUnitarioSnapshot",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId"
-      ],
-      "columns": [
-        "CantidadFacturada",
-        "DescuentoSnapshot",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ImpuestoSnapshot",
-        "Observacion",
-        "OrdenCompraDetalleId",
-        "PrecioUnitarioSnapshot",
-        "ProductoColorSnapshot",
-        "ProductoId",
-        "ProductoMarcaSnapshot",
-        "ProductoModeloSnapshot",
-        "ProductoNombreSnapshot",
-        "ProductoSkuSnapshot",
-        "ProductoTallaSnapshot",
-        "ProductoVarianteId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "FacturasProveedor": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o JOIN Proveedores p ON p.Id=t.ProveedorId AND p.EmpresaId=o.EmpresaId WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladaPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Estado",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaCreacion",
-        "FechaEmisionUtc",
-        "FechaRegistroUtc",
-        "FechaVencimientoUtc",
-        "Id",
-        "Moneda",
-        "MotivoAnulacion",
-        "NumeroFactura",
-        "Observaciones",
-        "OrdenCompraId",
-        "ProveedorDocumentoSnapshot",
-        "ProveedorId",
-        "ProveedorNombreSnapshot",
-        "ReferenciaFiscal",
-        "RegistradaPorNombreSnapshot",
-        "RegistradaPorUsuarioId"
-      ],
-      "columns": [
-        "Estado",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaCreacion",
-        "FechaEmisionUtc",
-        "FechaRegistroUtc",
-        "FechaVencimientoUtc",
-        "Id",
-        "Moneda",
-        "MotivoAnulacion",
-        "NumeroFactura",
-        "Observaciones",
-        "OrdenCompraId",
-        "ProveedorDocumentoSnapshot",
-        "ProveedorId",
-        "ProveedorNombreSnapshot",
-        "ReferenciaFiscal",
-        "RegistradaPorNombreSnapshot"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladaPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "RegistradaPorUsuarioId"
-      ]
-    },
-    "HistorialEnviosFactura": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Facturas f WHERE f.Id=t.FacturaId AND f.EmpresaId=@empresa)",
-      "omit": [
-        "Error"
-      ],
-      "physicalColumns": [
-        "Canal",
-        "Destinatario",
-        "Error",
-        "FacturaId",
-        "Fecha",
-        "Id",
-        "Resultado",
-        "UsuarioId",
-        "UsuarioNombre"
-      ],
-      "columns": [
-        "Canal",
-        "Destinatario",
-        "FacturaId",
-        "Fecha",
-        "Id",
-        "Resultado",
-        "UsuarioId",
-        "UsuarioNombre"
-      ]
-    },
-    "LotesInventario": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "Activo",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "Codigo",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaFabricacion",
-        "FechaVencimiento",
-        "Id",
-        "ProductoVarianteId"
-      ],
-      "columns": [
-        "Activo",
-        "Codigo",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaFabricacion",
-        "FechaVencimiento",
-        "Id",
-        "ProductoVarianteId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "NotasCreditoCliente": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Facturas f WHERE f.Id=t.FacturaId AND f.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "FacturaId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Moneda",
-        "MontoCredito",
-        "Motivo",
-        "Observaciones",
-        "VentaId"
-      ],
-      "columns": [
-        "FacturaId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Moneda",
-        "MontoCredito",
-        "Motivo",
-        "Observaciones",
-        "VentaId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "NotasCreditoProveedor": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM DevolucionesProveedor d JOIN OrdenesCompra o ON o.Id=d.OrdenCompraId WHERE d.Id=t.DevolucionProveedorId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladaPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "DevolucionProveedorId",
-        "Estado",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaCreacion",
-        "FechaEmisionUtc",
-        "FechaRegistroUtc",
-        "Id",
-        "ImpuestoCredito",
-        "Moneda",
-        "Motivo",
-        "MotivoAnulacion",
-        "NumeroNotaCredito",
-        "Observaciones",
-        "ProveedorId",
-        "ProveedorNombreSnapshot",
-        "ReferenciaFiscal",
-        "RegistradaPorNombreSnapshot",
-        "RegistradaPorUsuarioId",
-        "SubtotalCredito"
-      ],
-      "columns": [
-        "DevolucionProveedorId",
-        "Estado",
-        "FacturaProveedorId",
-        "FechaActualizacion",
-        "FechaAnulacionUtc",
-        "FechaCreacion",
-        "FechaEmisionUtc",
-        "FechaRegistroUtc",
-        "Id",
-        "ImpuestoCredito",
-        "Moneda",
-        "Motivo",
-        "MotivoAnulacion",
-        "NumeroNotaCredito",
-        "Observaciones",
-        "ProveedorId",
-        "ProveedorNombreSnapshot",
-        "ReferenciaFiscal",
-        "RegistradaPorNombreSnapshot",
-        "SubtotalCredito"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AnuladaPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "RegistradaPorUsuarioId"
-      ]
-    },
-    "Permisos": {
-      "kind": "excluded",
-      "reason": "Catálogo global de capacidades; referencias de rol se validan al restaurar.",
-      "physicalColumns": [
-        "Accion",
-        "Activo",
-        "ActualizadoPorUsuarioId",
-        "Ambito",
-        "Codigo",
-        "CreadoPorUsuarioId",
-        "Descripcion",
-        "Eliminado",
-        "EliminadoPorUsuarioId",
-        "EsSistema",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "Modulo",
-        "Nombre"
-      ]
-    },
-    "PlanLimites": {
-      "kind": "excluded",
-      "reason": "Contrato global, no restaurable por empresa.",
-      "physicalColumns": [
-        "Clave",
-        "PlanId",
-        "ValorMaximo"
-      ]
-    },
-    "PlanModulos": {
-      "kind": "excluded",
-      "reason": "Contrato global, no restaurable por empresa.",
-      "physicalColumns": [
-        "Activo",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ModuloClave",
-        "PlanCodigo",
-        "PlanId"
-      ]
-    },
-    "Planes": {
-      "kind": "excluded",
-      "reason": "Catálogo global de contratos.",
-      "physicalColumns": [
-        "Activo",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "Codigo",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Eliminado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Nombre"
-      ]
-    },
-    "RolPermisos": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Roles r JOIN Permisos p ON p.Id=t.PermisoId AND p.Ambito=1 WHERE r.Id=t.RolId AND r.EmpresaId=@empresa AND r.Ambito=1)",
-      "physicalColumns": [
-        "Id",
-        "PermisoId",
-        "RolId"
-      ],
-      "columns": [
-        "Id",
-        "PermisoId",
-        "RolId"
-      ],
-      "omit": []
-    },
-    "RolPermisosRevisionPlataforma": {
-      "kind": "excluded",
-      "reason": "Permisos exclusivamente globales.",
-      "physicalColumns": [
-        "AmbitoPermiso",
-        "AmbitoRol",
-        "PermisoEmpresaId",
-        "RolPlataformaId"
-      ]
-    },
-    "SeriesInventario": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Estado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "LoteInventarioId",
-        "NumeroSerie",
-        "ProductoVarianteId"
-      ],
-      "columns": [
-        "Estado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "LoteInventarioId",
-        "NumeroSerie",
-        "ProductoVarianteId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "SesionesRevisionPlataforma": {
-      "kind": "excluded",
-      "reason": "Sesiones de revisión globales.",
-      "physicalColumns": [
-        "CreadaUtc",
-        "EmpresaObjetivoId",
-        "ExpiraUtc",
-        "Id",
-        "Motivo",
-        "RevocadaUtc",
-        "UsuarioId"
-      ]
-    },
-    "TemaVisual": {
-      "kind": "excluded",
-      "reason": "Tema de plataforma; no exportar.",
-      "physicalColumns": [
-        "ActualizadoPorUsuarioId",
-        "BarraSuperior",
-        "BotonesPrincipales",
-        "ColorAcento",
-        "ColorAdvertencia",
-        "ColorError",
-        "ColorExito",
-        "ColorInformacion",
-        "ColorPrimario",
-        "ColorSecundario",
-        "Encabezados",
-        "FechaActualizacion",
-        "FondoPrincipal",
-        "FondoTarjetas",
-        "Id",
-        "MenuLateral",
-        "TextoPrincipal",
-        "TextoSecundario"
-      ]
-    },
-    "ThreeWayMatchDiscrepancias": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM ThreeWayMatchResultados m JOIN OrdenesCompra o ON o.Id=m.OrdenCompraId WHERE m.Id=t.ThreeWayMatchResultId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "EsperadoOrdenado",
-        "EsperadoTexto",
-        "Id",
-        "Mensaje",
-        "OrdenCompraDetalleId",
-        "ThreeWayMatchResultId",
-        "Tipo",
-        "ValorFacturado",
-        "ValorFacturadoTexto",
-        "ValorRecepcion"
-      ],
-      "columns": [
-        "EsperadoOrdenado",
-        "EsperadoTexto",
-        "Id",
-        "Mensaje",
-        "OrdenCompraDetalleId",
-        "ThreeWayMatchResultId",
-        "Tipo",
-        "ValorFacturado",
-        "ValorFacturadoTexto",
-        "ValorRecepcion"
-      ],
-      "omit": []
-    },
-    "ThreeWayMatchResultados": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM OrdenesCompra o WHERE o.Id=t.OrdenCompraId AND o.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Estado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "OrdenCompraId"
-      ],
-      "columns": [
-        "Estado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "OrdenCompraId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
-      ]
-    },
-    "TiendaDireccionesCliente": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM TiendaCuentasCliente c WHERE c.Id=t.CuentaClienteId AND c.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "Alias",
-        "CuentaClienteId",
-        "Direccion",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Predeterminada",
-        "Recibe",
-        "Telefono",
-        "TelefonoE164",
-        "TelefonoReglaId",
-        "PaisDireccionId",
-        "DivisionDireccionId",
-        "LocalidadDireccionId",
-        "ZonaDireccion",
-        "CodigoPostalDireccion"
-      ],
-      "columns": [
-        "Alias",
-        "CuentaClienteId",
-        "Direccion",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "Predeterminada",
-        "Recibe",
-        "Telefono",
-        "TelefonoE164",
-        "TelefonoReglaId",
-        "PaisDireccionId",
-        "DivisionDireccionId",
-        "LocalidadDireccionId",
-        "ZonaDireccion",
-        "CodigoPostalDireccion"
-      ],
-      "omit": []
-    },
-    "TiendaFavoritosCliente": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM TiendaCuentasCliente c JOIN Productos p ON p.Id=t.ProductoId AND p.EmpresaId=c.EmpresaId WHERE c.Id=t.CuentaClienteId AND c.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "CuentaClienteId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ProductoId"
-      ],
-      "columns": [
-        "CuentaClienteId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "ProductoId"
-      ],
-      "omit": []
-    },
-    "TiendaSesionesCliente": {
-      "kind": "excluded",
-      "reason": "Sesiones y hashes de tokens; revocar/reemitir.",
-      "physicalColumns": [
-        "CuentaClienteId",
-        "ExpiraUtc",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "Id",
-        "RevocadaUtc",
-        "TokenHash",
-        "UltimoUsoUtc"
-      ]
-    },
-    "UbicacionesAlmacen": {
-      "kind": "tenant",
-      "predicate": "EXISTS(SELECT 1 FROM Almacenes a JOIN Sucursales s ON s.Id=a.SucursalId WHERE a.Id=t.AlmacenId AND s.EmpresaId=@empresa)",
-      "physicalColumns": [
-        "Activa",
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "AlmacenId",
-        "Codigo",
-        "CodigoActivoUnico",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "Eliminado",
-        "EliminadoPorUsuarioId",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "Nombre",
-        "Tipo",
-        "UbicacionPadreId"
-      ],
-      "columns": [
-        "Activa",
-        "AlmacenId",
-        "Codigo",
-        "CodigoActivoUnico",
-        "Eliminado",
-        "FechaActualizacion",
-        "FechaCreacion",
-        "FechaEliminacion",
-        "Id",
-        "Nombre",
-        "Tipo",
-        "UbicacionPadreId"
-      ],
-      "omit": [
-        "ActualizadoPorNombreUsuario",
-        "ActualizadoPorUsuarioId",
-        "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId",
-        "EliminadoPorUsuarioId"
-      ]
     },
     "UsuarioRolesPlataforma": {
       "kind": "excluded",
@@ -6266,107 +6415,242 @@
         "CreadoPorUsuarioId"
       ]
     },
-    "__EFMigrationsHistory": {
-      "kind": "excluded",
-      "reason": "Historial global, versión declarada en manifiesto.",
+    "VentaDescuentos": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
       "physicalColumns": [
-        "MigrationId",
-        "ProductVersion"
-      ]
-    },
-    "AgendasRespaldoEmpresa": {
-      "kind": "excluded",
-      "reason": "Gestión de agenda; no reactivar automáticamente al restaurar.",
-      "physicalColumns": [
-        "Activa",
-        "DiaUtc",
+        "DescuentoCodigoSnapshot",
+        "DescuentoId",
+        "DescuentoNombreSnapshot",
         "EmpresaId",
-        "HoraUtc",
-        "Version"
+        "Id",
+        "MontoAplicado",
+        "TipoSnapshot",
+        "ValorSnapshot",
+        "VentaId"
+      ],
+      "columns": [
+        "DescuentoCodigoSnapshot",
+        "DescuentoId",
+        "DescuentoNombreSnapshot",
+        "EmpresaId",
+        "Id",
+        "MontoAplicado",
+        "TipoSnapshot",
+        "ValorSnapshot",
+        "VentaId"
+      ],
+      "omit": []
+    },
+    "VentaDetalles": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "AlmacenId",
+        "Cantidad",
+        "CostoUnitarioSnapshot",
+        "EmpresaId",
+        "Id",
+        "PrecioUnitario",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId",
+        "Subtotal",
+        "UbicacionAlmacenId",
+        "UtilidadBruta",
+        "VentaId"
+      ],
+      "columns": [
+        "AlmacenId",
+        "Cantidad",
+        "CostoUnitarioSnapshot",
+        "EmpresaId",
+        "Id",
+        "PrecioUnitario",
+        "ProductoColorSnapshot",
+        "ProductoId",
+        "ProductoMarcaSnapshot",
+        "ProductoModeloSnapshot",
+        "ProductoNombreSnapshot",
+        "ProductoSkuSnapshot",
+        "ProductoTallaSnapshot",
+        "ProductoVarianteId",
+        "Subtotal",
+        "UbicacionAlmacenId",
+        "UtilidadBruta",
+        "VentaId"
+      ],
+      "omit": []
+    },
+    "VentaImpuestos": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "BaseImponible",
+        "EmpresaId",
+        "Id",
+        "ImpuestoCodigoSnapshot",
+        "ImpuestoId",
+        "ImpuestoNombreSnapshot",
+        "IncluidoEnPrecioSnapshot",
+        "MontoAplicado",
+        "TasaSnapshot",
+        "VentaId",
+        "ReglaImpuestoPerfilFiscalId"
+      ],
+      "columns": [
+        "BaseImponible",
+        "EmpresaId",
+        "Id",
+        "ImpuestoCodigoSnapshot",
+        "ImpuestoId",
+        "ImpuestoNombreSnapshot",
+        "IncluidoEnPrecioSnapshot",
+        "MontoAplicado",
+        "TasaSnapshot",
+        "VentaId",
+        "ReglaImpuestoPerfilFiscalId"
+      ],
+      "omit": []
+    },
+    "Ventas": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladoPorNombreUsuario",
+        "AnuladoPorUsuarioId",
+        "ClienteCorreo",
+        "ClienteDireccion",
+        "ClienteId",
+        "ClienteIdentidadORTN",
+        "ClienteNombre",
+        "ClienteTelefono",
+        "ConfirmadoPorNombreUsuario",
+        "ConfirmadoPorUsuarioId",
+        "CostoEnvio",
+        "CostoEnvioCiudadSnapshot",
+        "CostoEnvioDepartamentoSnapshot",
+        "CostoEnvioId",
+        "CostoEnvioModalidadSnapshot",
+        "CostoEnvioMontoSnapshot",
+        "CostoEnvioNombreSnapshot",
+        "CostoEnvioZonaSnapshot",
+        "CostoTotal",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "Descuento",
+        "Eliminado",
+        "EliminadoPorUsuarioId",
+        "EmpresaId",
+        "EmpresaUnicidad",
+        "EnvioExonerado",
+        "Estado",
+        "EstadoPago",
+        "Fecha",
+        "FechaActualizacion",
+        "FechaAnulacion",
+        "FechaConfirmacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "ImporteBruto",
+        "ImporteProductos",
+        "Impuesto",
+        "MetodoPago",
+        "MetodoPagoId",
+        "MotivoAnulacion",
+        "MotivoExoneracionEnvio",
+        "Notas",
+        "NumeroVenta",
+        "Subtotal",
+        "Total",
+        "UtilidadBruta",
+        "PerfilFiscalRegionalId"
+      ],
+      "columns": [
+        "ClienteCorreo",
+        "ClienteDireccion",
+        "ClienteId",
+        "ClienteIdentidadORTN",
+        "ClienteNombre",
+        "ClienteTelefono",
+        "CostoEnvio",
+        "CostoEnvioCiudadSnapshot",
+        "CostoEnvioDepartamentoSnapshot",
+        "CostoEnvioId",
+        "CostoEnvioModalidadSnapshot",
+        "CostoEnvioMontoSnapshot",
+        "CostoEnvioNombreSnapshot",
+        "CostoEnvioZonaSnapshot",
+        "CostoTotal",
+        "Descuento",
+        "Eliminado",
+        "EmpresaId",
+        "EmpresaUnicidad",
+        "EnvioExonerado",
+        "Estado",
+        "EstadoPago",
+        "Fecha",
+        "FechaActualizacion",
+        "FechaAnulacion",
+        "FechaConfirmacion",
+        "FechaCreacion",
+        "FechaEliminacion",
+        "Id",
+        "ImporteBruto",
+        "ImporteProductos",
+        "Impuesto",
+        "MetodoPago",
+        "MetodoPagoId",
+        "MotivoAnulacion",
+        "MotivoExoneracionEnvio",
+        "Notas",
+        "NumeroVenta",
+        "Subtotal",
+        "Total",
+        "UtilidadBruta",
+        "PerfilFiscalRegionalId"
+      ],
+      "omit": [
+        "ActualizadoPorNombreUsuario",
+        "ActualizadoPorUsuarioId",
+        "AnuladoPorNombreUsuario",
+        "AnuladoPorUsuarioId",
+        "ConfirmadoPorNombreUsuario",
+        "ConfirmadoPorUsuarioId",
+        "CreadoPorNombreUsuario",
+        "CreadoPorUsuarioId",
+        "EliminadoPorUsuarioId"
       ]
     },
-    "TrabajosRespaldoEmpresa": {
+    "WebhooksEntrantes": {
       "kind": "excluded",
-      "reason": "Metadatos de trabajos, leases y cifrado, no se restauran desde una copia.",
+      "reason": "Metadatos de transporte y deduplicación; no replay.",
       "physicalColumns": [
-        "ArchivoEliminadoUtc",
-        "Bytes",
-        "ClaveVersion",
-        "CodigoError",
-        "CreadoUtc",
+        "CorrelationId",
+        "EmitidoEnUtc",
         "EmpresaId",
         "Estado",
-        "ExpiraUtc",
-        "FinalUtc",
+        "EventoExternoId",
+        "FechaActualizacion",
+        "FechaCreacion",
         "Id",
-        "InicioUtc",
-        "Intentos",
-        "Lease",
-        "LeaseHastaUtc",
-        "PeriodoUtc",
-        "Sha256",
-        "Version"
-      ]
-    },
-    "FuentesCatalogoGeografico": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
+        "MotivoRechazo",
+        "PayloadHash",
+        "ProcesadoEnUtc",
+        "ProcesandoDesdeUtc",
         "Proveedor",
-        "Version",
-        "Documento",
-        "Licencia",
-        "Sha256",
-        "FechaRegistroUtc"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "RegionesGeograficas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "Codigo",
-        "Nombre",
-        "FuenteId",
-        "Activa",
-        "Revision"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "PrefijosInternacionales": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "Codigo",
-        "FuenteId",
-        "Activo",
-        "Revision"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "Idiomas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "Codigo",
-        "Nombre",
-        "FuenteId",
-        "Activo",
-        "Revision"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "Monedas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "Codigo",
-        "Nombre",
-        "FuenteId",
-        "Activa",
-        "Revision"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+        "RechazadoEnUtc",
+        "RecibidoEnUtc",
+        "TipoEvento"
+      ]
     },
     "ZonasHorarias": {
       "kind": "excluded",
@@ -6379,208 +6663,12 @@
       ],
       "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
     },
-    "Paises": {
+    "__EFMigrationsHistory": {
       "kind": "excluded",
+      "reason": "Historial global, versión declarada en manifiesto.",
       "physicalColumns": [
-        "Id",
-        "IsoAlfa2",
-        "IsoAlfa3",
-        "Nombre",
-        "RegionId",
-        "FuenteId",
-        "Activo",
-        "Revision"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "PaisPrefijos": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "PaisId",
-        "PrefijoId",
-        "FuenteId"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "PaisIdiomas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "PaisId",
-        "IdiomaId",
-        "FuenteId"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "PaisMonedas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "PaisId",
-        "MonedaId",
-        "FuenteId"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "PaisZonasHorarias": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "PaisId",
-        "ZonaHorariaId",
-        "FuenteId"
-      ],
-      "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "NivelesDivisionAdministrativa": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "PaisId",
-        "Orden",
-        "Codigo",
-        "NombreSingular",
-        "NombrePlural",
-        "FuenteId",
-        "Activo",
-        "Revision"
-      ],
-      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "DivisionesAdministrativas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "PaisId",
-        "NivelId",
-        "PadreId",
-        "PadreClave",
-        "CodigoOficial",
-        "CodigoNormalizado",
-        "Nombre",
-        "NombreNormalizado",
-        "FuenteId",
-        "Activa",
-        "Revision"
-      ],
-      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "LocalidadesGeograficas": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "PaisId",
-        "DivisionId",
-        "CodigoOficial",
-        "CodigoNormalizado",
-        "Nombre",
-        "NombreNormalizado",
-        "FuenteId",
-        "Activa",
-        "Revision"
-      ],
-      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "ReglasTelefonicasPais": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "PaisId",
-        "PrefijoId",
-        "Version",
-        "FuenteId",
-        "FechaRegistroUtc",
-        "Sellada",
-        "Activa",
-        "ClaveActiva",
-        "Revision"
-      ],
-      "reason": "Catálogo telefónico global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "RangosTelefonicosNacionales": {
-      "kind": "excluded",
-      "physicalColumns": [
-        "Id",
-        "ReglaId",
-        "PrefijoNacional",
-        "LongitudMin",
-        "LongitudMax",
-        "Troncal"
-      ],
-      "reason": "Catálogo telefónico global; no pertenece a una empresa ni se exporta en su respaldo."
-    },
-    "TiposDocumentoPais": {
-      "kind": "excluded",
-      "reason": "Catálogo global; las claves de cifrado y reglas no son parte del respaldo empresarial.",
-      "physicalColumns": [
-        "Id",
-        "PaisId",
-        "Codigo",
-        "Nombre",
-        "Fiscal",
-        "Personal",
-        "FuenteId"
-      ]
-    },
-    "ReglasDocumentoPais": {
-      "kind": "excluded",
-      "reason": "Catálogo global; preservar la referencia de versión y la capacidad de recuperación por plataforma.",
-      "physicalColumns": [
-        "Id",
-        "TipoDocumentoId",
-        "Version",
-        "FuenteId",
-        "MascaraCanonica",
-        "Separadores",
-        "LongitudMin",
-        "LongitudMax",
-        "AlgoritmoChecksum",
-        "ObligatorioEnTramiteFiscal",
-        "FechaRegistroUtc",
-        "Activa",
-        "ClaveActiva",
-        "Revision"
-      ]
-    },
-    "MonedaEspecificaciones": {
-      "kind": "excluded",
-      "reason": "Catálogo global de moneda. Restitución de referencias versionadas por plataforma; no duplicar fuentes ni datos globales.",
-      "physicalColumns": [
-        "Id",
-        "MonedaId",
-        "Version",
-        "FuenteId",
-        "Simbolo",
-        "Decimales",
-        "FechaRegistroUtc",
-        "Activa",
-        "ClaveActiva",
-        "Revision"
-      ]
-    },
-    "ParesTipoCambio": {
-      "kind": "excluded",
-      "reason": "Catálogo global de direcciones monetarias; se preserva por plataforma.",
-      "physicalColumns": [
-        "Id",
-        "OrigenEspecificacionId",
-        "DestinoEspecificacionId",
-        "Revision"
-      ]
-    },
-    "TiposCambioReferencia": {
-      "kind": "excluded",
-      "reason": "Catálogo global versionado de cotizaciones, no contiene operaciones de empresa.",
-      "physicalColumns": [
-        "Id",
-        "ParTipoCambioId",
-        "FuenteId",
-        "Version",
-        "DestinoPorOrigen",
-        "DesdeUtc",
-        "HastaUtc",
-        "FechaRegistroUtc",
-        "PublicadaUtc",
-        "RetiradaUtc",
-        "ClavePublicada",
-        "Revision"
+        "MigrationId",
+        "ProductVersion"
       ]
     }
   },

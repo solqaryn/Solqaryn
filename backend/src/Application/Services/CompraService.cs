@@ -25,6 +25,7 @@ public class CompraService : ICompraService
     private readonly IAuditoriaService _auditoria;
     private readonly IContactoTelefonicoService? _telefonia;
     private readonly IDocumentoIdentidadService? _documentos;
+    private readonly IFiscalInternoService? _fiscalInterno;
     private readonly IExistenciaVarianteConcurrencyService? _existenciasFisicas;
     private readonly ICosteoCompraConfirmada? _costeoCompraPredeterminado;
     private readonly Func<ICosteoCompraConfirmada?>? _resolverICosteoCompraConfirmada;
@@ -45,7 +46,7 @@ public class CompraService : ICompraService
         IKardexMovimientoWriter? kardexMovimientoWriter = null,
         IExistenciaVarianteConcurrencyService? existenciasFisicas = null,
         ICosteoCompraConfirmada? costeoCompra = null,
-        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null)
+        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null,IFiscalInternoService? fiscalInterno=null)
     {
         _compraRepository = compraRepository;
         _proveedorRepository = proveedorRepository;
@@ -59,7 +60,7 @@ public class CompraService : ICompraService
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
-        _telefonia=telefonia;_documentos=documentos;
+        _telefonia=telefonia;_documentos=documentos;_fiscalInterno=fiscalInterno;
         _existenciasFisicas = existenciasFisicas;
         _costeoCompraPredeterminado = costeoCompra;
         _resolverICosteoCompraConfirmada = resolverICosteoCompraConfirmada;
@@ -105,6 +106,7 @@ public class CompraService : ICompraService
 
         await VincularProveedorAsync(compra, dto);
         await ArmarDetallesAsync(compra, dto.Detalles);
+        compra.PerfilFiscalRegionalId=_fiscalInterno is null?null:await _fiscalInterno.PerfilOperacionAsync();
         await CalcularTotalesAsync(compra);
 
         await _compraRepository.AddAsync(compra);
@@ -170,6 +172,7 @@ public class CompraService : ICompraService
         compra.Detalles.Clear();
         compra.ImpuestosAplicados.Clear();
         await ArmarDetallesAsync(compra, dto.Detalles);
+        compra.PerfilFiscalRegionalId=_fiscalInterno is null?null:await _fiscalInterno.PerfilOperacionAsync();
         await CalcularTotalesAsync(compra);
 
         _compraRepository.Update(compra);
@@ -210,6 +213,8 @@ public class CompraService : ICompraService
 
             if (compra.Estado != EstadoDocumento.Borrador)
                 throw new BusinessRuleException("Solo se pueden confirmar compras en estado Borrador.");
+            if(_fiscalInterno is not null&&compra.PerfilFiscalRegionalId!=await _fiscalInterno.PerfilOperacionAsync())
+                throw new BusinessRuleException("El perfil fiscal cambió desde el borrador; revisa y guarda los datos antes de confirmar.");
             if (compra.ProveedorId is int proveedorId)
             {
                 var proveedor = await _proveedorRepository.GetByIdAsync(proveedorId)
@@ -766,7 +771,7 @@ public class CompraService : ICompraService
         compra.Total = resultado.Total;
         compra.ImpuestosAplicados = resultado.ImpuestosAplicados.Select(impuesto => new CompraImpuesto
         {
-            ImpuestoId = impuesto.ImpuestoId,
+            ImpuestoId = impuesto.ImpuestoId,ReglaImpuestoPerfilFiscalId=impuesto.ReglaImpuestoPerfilFiscalId,
             ImpuestoNombreSnapshot = impuesto.Nombre,
             ImpuestoCodigoSnapshot = impuesto.Codigo,
             TasaSnapshot = impuesto.Tasa,
@@ -867,7 +872,7 @@ public class CompraService : ICompraService
         }).ToList(),
         ImpuestosAplicados = compra.ImpuestosAplicados.Select(impuesto => new ImpuestoAplicadoDto
         {
-            ImpuestoId = impuesto.ImpuestoId,
+            ImpuestoId = impuesto.ImpuestoId,ReglaImpuestoPerfilFiscalId=impuesto.ReglaImpuestoPerfilFiscalId,
             Nombre = impuesto.ImpuestoNombreSnapshot,
             Codigo = impuesto.ImpuestoCodigoSnapshot,
             Tasa = impuesto.TasaSnapshot,

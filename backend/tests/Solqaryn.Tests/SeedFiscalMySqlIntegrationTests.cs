@@ -26,8 +26,9 @@ public class SeedFiscalMySqlIntegrationTests
             await using (var inicial = new AppDbContext(opciones))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(inicial);
-                inicial.Add(new Empresa("QA fiscal"));
+                var empresa=new Empresa("QA fiscal");inicial.Add(empresa);
                 await inicial.SaveChangesAsync();
+                await SeedFiscalServiceTests.CrearHistoricosAsync(inicial,empresa.Id);
                 await new SeedFiscalService(inicial).SeedDefaultsAsync();
 
                 var isc = await inicial.Impuestos.SingleAsync(x => x.Codigo == "ISC5");
@@ -73,8 +74,9 @@ public class SeedFiscalMySqlIntegrationTests
             await using (var inicial = new AppDbContext(opciones))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(inicial);
-                inicial.Add(new Empresa("QA fiscal"));
+                var empresa=new Empresa("QA fiscal");inicial.Add(empresa);
                 await inicial.SaveChangesAsync();
+                await SeedFiscalServiceTests.CrearHistoricosAsync(inicial,empresa.Id);
                 await new SeedFiscalService(inicial).SeedDefaultsAsync();
 
                 var isv = await inicial.Impuestos.SingleAsync(x => x.Codigo == "ISV15");

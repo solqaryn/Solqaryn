@@ -20,6 +20,7 @@ public class DescuentoAplicadoDto
 
 public class ImpuestoAplicadoDto
 {
+    public int? ReglaImpuestoPerfilFiscalId {get;set;}
     public int ImpuestoId { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string Codigo { get; set; } = string.Empty;

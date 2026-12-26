@@ -445,7 +445,7 @@ public class FacturaService : IFacturaService
         var importeBruto = f.ImporteBruto > 0 ? f.ImporteBruto : detalles.Sum(d => d.Cantidad * d.PrecioUnitario);
         var impuestos = f.Venta?.ImpuestosAplicados.Select(i => new ImpuestoAplicadoDto
         {
-            ImpuestoId = i.ImpuestoId,
+            ImpuestoId = i.ImpuestoId,ReglaImpuestoPerfilFiscalId=i.ReglaImpuestoPerfilFiscalId,
             Nombre = i.ImpuestoNombreSnapshot,
             Codigo = i.ImpuestoCodigoSnapshot,
             Tasa = i.TasaSnapshot,
@@ -488,7 +488,7 @@ public class FacturaService : IFacturaService
             Id = f.Id,
             VentaId = f.VentaId,
             NumeroVentaOrigen = f.Venta?.NumeroVenta ?? string.Empty,
-            NumeroFactura = f.NumeroFactura,
+            NumeroFactura = f.NumeroFactura,PerfilFiscalRegionalId=f.PerfilFiscalRegionalId,NumeroSerieInterna=f.NumeroSerieInterna,SucursalFiscalId=f.SucursalFiscalId,
             CodigoInterno = f.CodigoInterno,
             FechaEmision = f.FechaEmision,
             FechaVencimiento = f.FechaVencimiento,

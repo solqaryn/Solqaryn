@@ -22,6 +22,7 @@ public partial class VentaService : IVentaService
     private readonly IEmpresaConfiguracionService _empresaConfiguracionService;
     private readonly IEmpresaDocumentoIdentity? _empresaDocumentoIdentity;
     private readonly IMonedaOperacionService? _monedaOperacion;
+    private readonly IFiscalInternoService? _fiscalInterno;
     private readonly ICalculoService _calculoService;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
@@ -69,7 +70,7 @@ public partial class VentaService : IVentaService
         IPedidoTrazabilidadComercial? trazabilidadPedido = null,
         Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null,
         IAlmacenRepository? almacenes = null,
-        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null, IMonedaOperacionService? monedaOperacion = null)
+        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null, IMonedaOperacionService? monedaOperacion = null,IFiscalInternoService? fiscalInterno=null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -92,7 +93,7 @@ public partial class VentaService : IVentaService
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
-        _monedaOperacion = monedaOperacion;
+        _monedaOperacion = monedaOperacion;_fiscalInterno=fiscalInterno;
         _calculoService = calculoService;
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
@@ -144,6 +145,7 @@ public partial class VentaService : IVentaService
 
         await VincularClienteAsync(venta, dto);
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
+        venta.PerfilFiscalRegionalId=_fiscalInterno is null?null:await _fiscalInterno.PerfilOperacionAsync();
         await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado, dto.MotivoExoneracionEnvio);
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
@@ -209,6 +211,7 @@ public partial class VentaService : IVentaService
         venta.DescuentosAplicados.Clear();
         venta.ImpuestosAplicados.Clear();
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
+        venta.PerfilFiscalRegionalId=_fiscalInterno is null?null:await _fiscalInterno.PerfilOperacionAsync();
         await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado, dto.MotivoExoneracionEnvio);
 
         _ventaRepository.Update(venta);
@@ -229,6 +232,8 @@ public partial class VentaService : IVentaService
 
             if (venta.Estado != EstadoDocumento.Borrador)
                 throw new BusinessRuleException("Solo se pueden confirmar ventas en estado Borrador.");
+            if(_fiscalInterno is not null&&venta.PerfilFiscalRegionalId!=await _fiscalInterno.PerfilOperacionAsync())
+                throw new BusinessRuleException("El perfil fiscal cambió desde el borrador; revisa y guarda los datos antes de confirmar.");
             var empresa = _empresaDocumentoIdentity is not null
                 ? await _empresaDocumentoIdentity.ObtenerAsync(escritura: true)
                 : await _empresaConfiguracionService.GetActivaEntidadAsync();
@@ -396,8 +401,11 @@ public partial class VentaService : IVentaService
         venta.FechaConfirmacion = DateTime.UtcNow;
         _ventaRepository.Update(venta);
 
+        var reservaFiscal=_fiscalInterno is null?null:await _fiscalInterno.ReservarAsync(venta);
         var factura = new Factura
         {
+            PerfilFiscalRegionalId=reservaFiscal?.PerfilId,ReglaDocumentoPerfilFiscalId=reservaFiscal?.ReglaDocumentoId,
+            NumeroSerieInterna=reservaFiscal?.Numero,CorrelativoInterno=reservaFiscal?.Correlativo,SucursalFiscalId=reservaFiscal?.SucursalFiscalId,
             VentaId = venta.Id,
             NumeroFactura = CrearNumeroTemporal("FAC"),
             Estado = EstadoFactura.Emitida,
@@ -944,7 +952,7 @@ public partial class VentaService : IVentaService
 
         venta.ImpuestosAplicados = resultado.ImpuestosAplicados.Select(i => new VentaImpuesto
         {
-            ImpuestoId = i.ImpuestoId,
+            ImpuestoId = i.ImpuestoId,ReglaImpuestoPerfilFiscalId=i.ReglaImpuestoPerfilFiscalId,
             ImpuestoNombreSnapshot = i.Nombre,
             ImpuestoCodigoSnapshot = i.Codigo,
             TasaSnapshot = i.Tasa,
@@ -1054,7 +1062,7 @@ public partial class VentaService : IVentaService
         }).ToList(),
         ImpuestosAplicados = v.ImpuestosAplicados.Select(i => new ImpuestoAplicadoDto
         {
-            ImpuestoId = i.ImpuestoId,
+            ImpuestoId = i.ImpuestoId,ReglaImpuestoPerfilFiscalId=i.ReglaImpuestoPerfilFiscalId,
             Nombre = i.ImpuestoNombreSnapshot,
             Codigo = i.ImpuestoCodigoSnapshot,
             Tasa = i.TasaSnapshot,

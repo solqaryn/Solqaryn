@@ -1,4 +1,6 @@
+export interface ReglaFiscalImpuesto {id:number;regla:{codigo:string;nombre:string;tasa:number;incluidoEnPrecio:boolean;permiteExencion:boolean}}
 export interface Impuesto {
+  reglaImpuestoPerfilFiscalId?: number|null;
   id: number;
   nombre: string;
   codigo: string;
@@ -24,6 +26,7 @@ export interface Impuesto {
 }
 
 export interface GuardarImpuestoValue {
+  reglaImpuestoPerfilFiscalId?:number|null;
   nombre: string;
   codigo: string;
   descripcion?: string;

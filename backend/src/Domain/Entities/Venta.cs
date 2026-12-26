@@ -5,6 +5,7 @@ namespace Solqaryn.Domain.Entities;
 
 public class Venta : ConfirmableEntity
 {
+    public int? PerfilFiscalRegionalId {get;set;}
     public string NumeroVenta { get; set; } = string.Empty;
     public DateTime Fecha { get; set; } = DateTime.UtcNow;
 

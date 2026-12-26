@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-09 candidato perfiles fiscales
+
+- Catálogo fiscal regional versionado, fuente normativa, selección empresarial explícita, vinculación al motor fiscal existente, serie interna transaccional, protección histórica, punto interno, autorización por ámbito y migración aislada. No habilita emisión tributaria externa. Pendiente evidencia CI; sin DDL ni despliegue activo.
+
 ## 2026-12-26 HN — QA GEO-08 cierre técnico
 
 - Candidato bf80a436ab18479c0bef051b3e75829f13ee2395, coordinado 51922948453 SUCCESS; 3153 backend inicial y 19 causales bootstrap, MySQL10, comercial16, costeo6, interfaz1562, Chromium3/16 anchos, fachada7, auditorías0, Hostinger lectura PASS. Sin DDL ni despliegue activo.

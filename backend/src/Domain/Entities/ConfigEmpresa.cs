@@ -8,6 +8,8 @@ namespace Solqaryn.Domain.Entities;
 /// </summary>
 public sealed class ConfigEmpresa : AuditableEntity, ILocalizacionRegionalPropietario
 {
+    public int? PerfilFiscalRegionalId {get;set;}
+    public int? SucursalFiscalId {get;set;}
     public int? PaisLocalizacionId {get;set;}
     public int? IdiomaLocalizacionId {get;set;}
     public int? ZonaHorariaLocalizacionId {get;set;}

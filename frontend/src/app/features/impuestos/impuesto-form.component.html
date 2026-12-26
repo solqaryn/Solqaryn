@@ -17,6 +17,13 @@
   <mat-form-field appearance="outline" class="full-width"><mat-label>Descripción</mat-label><textarea matInput formControlName="descripcion" rows="2"></textarea></mat-form-field>
 
   <div class="grid-2">
+    <button type="button" mat-icon-button (click)="consultarReglasFiscales()" [disabled]="form.disabled||saving()" aria-label="Consultar reglas fiscales" matTooltip="Consultar reglas fiscales"><mat-icon>account_balance</mat-icon></button>
+    @if(reglasConsultadas()){
+    <mat-form-field appearance="outline"><mat-label>Regla fiscal regional</mat-label><mat-select formControlName="reglaImpuestoPerfilFiscalId" (selectionChange)="aplicarReglaFiscal($event.value)">
+       <mat-option [value]="null">Sin seleccionar</mat-option>@for(r of reglasFiscales();track r.id){<mat-option [value]="r.id">{{r.regla.codigo}} · {{r.regla.nombre}} · {{r.regla.tasa}}%</mat-option>}
+    </mat-select></mat-form-field>}
+  </div>
+  <div class="grid-2">
     <mat-form-field appearance="outline">
       <mat-label>Tipo</mat-label>
       <mat-select formControlName="tipo">
