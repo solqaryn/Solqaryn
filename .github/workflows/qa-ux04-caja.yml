@@ -129,6 +129,16 @@ jobs:
             git diff --exit-code "$GITHUB_EVENT_BEFORE" HEAD -- backend/src/Application/Services/CajaService.cs backend/src/Domain/Entities/CajaMovimiento.cs backend/tests/Solqaryn.Tests/CajaServiceTests.cs backend/tests/Solqaryn.Tests/CajaDomainTests.cs frontend/src/app/features/caja .github/qa/qa-ux04-caja
             echo QA_GEO03_CAJA_CAUSAL_SCOPE=PASS
           fi
+          if [ "$GITHUB_EVENT_BEFORE" = "6500afc997ef7549bb8226d71b153890dace3c5f" ]; then
+            test "$(git rev-parse HEAD^)" = "$GITHUB_EVENT_BEFORE"
+            previous=$(gh api repos/solqaryn/Solqaryn/actions/runs/51904000676)
+            jq -e '.head_sha=="9df346744f8d695f5bb967abe5e860bdc8368396" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure"' <<< "$previous"
+            gh api repos/solqaryn/Solqaryn/actions/jobs/160473786367 | jq -e '.run_id==51904000676 and .conclusion=="failure" and any(.steps[];.name=="Scope y credenciales desechables" and .conclusion=="failure")'
+            gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160473786367/logs > "$RUNNER_TEMP/qa-caja-geo04-prior.log"
+            grep -F 'QA_GEO_04_DOCUMENTOS_IDENTIDAD.md:8: trailing whitespace' "$RUNNER_TEMP/qa-caja-geo04-prior.log"
+            git diff --exit-code 9df346744f8d695f5bb967abe5e860bdc8368396 HEAD -- backend/src/Application/Services/CajaService.cs backend/src/Domain/Entities/CajaMovimiento.cs backend/tests/Solqaryn.Tests/CajaServiceTests.cs backend/tests/Solqaryn.Tests/CajaDomainTests.cs frontend/src/app/features/caja .github/qa/qa-ux04-caja
+            echo QA_GEO04_CAJA_CAUSAL_SCOPE=PASS
+          fi
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"

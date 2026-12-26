@@ -713,7 +713,6 @@ public class AppDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         TelefonoContactoModel.Configure(modelBuilder);
-        DocumentoContactoModel.Configure(modelBuilder);
         modelBuilder.Entity<AgendaRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         modelBuilder.Entity<TrabajoRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();
@@ -734,6 +733,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TransicionTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", t =>
             AuthorizedEmpresaId.HasValue && t.EmpresaId == AuthorizedEmpresaId.Value);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        // El índice documental usa la propiedad sombra EmpresaId declarada por el modelo de propiedad comercial.
+        DocumentoContactoModel.Configure(modelBuilder);
         QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

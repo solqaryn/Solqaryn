@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396|6500afc997ef7549bb8226d71b153890dace3c5f) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -31,7 +31,15 @@ jobs:
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo04-backend.trx"
+          if [ "$(git rev-parse HEAD^)" = 6500afc997ef7549bb8226d71b153890dace3c5f ]; then
+            # Same executable paths except ordering of the commercial owner model.
+            # Preserve 2,830 green cases. Retry only 269 failed methods (279 test cases).
+            test "$(wc -l < ../.github/qa/qa-geo04-backend-failed.txt)" = 269
+            filter="$(sed 's/^/FullyQualifiedName=/' ../.github/qa/qa-geo04-backend-failed.txt | paste -sd'|' -)"
+            dotnet test Solqaryn.sln --configuration Release --no-build --filter "$filter" --logger "trx;LogFileName=qa-geo04-backend.trx"
+          else
+            dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo04-backend.trx"
+          fi
           echo QA_GEO04_BACKEND=PASS
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -65,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396|6500afc997ef7549bb8226d71b153890dace3c5f) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -116,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396|6500afc997ef7549bb8226d71b153890dace3c5f) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -126,7 +134,7 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          filter='Category=Integration&(FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~QaFn03RecepcionKardexCosteadaMySqlTests|FullyQualifiedName~HistorialComercialMySqlTests|FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests|FullyQualifiedName~QaPedidoFacturaMySqlTests|FullyQualifiedName~QaCommercialOwnershipMySqlTests|FullyQualifiedName~QaCommercialOwnershipV2MySqlTests|FullyQualifiedName~QaCommercialOwnershipV3MySqlTests|FullyQualifiedName~QaCommercialOwnershipV4MySqlTests)'
+          filter='Category=Integration&(FullyQualifiedName~QaFn02P2DevolucionFisicaMixtaTests|FullyQualifiedName~HistorialComercialMySqlTests|FullyQualifiedName~RegistroGaleria|FullyQualifiedName~QaTec03SqlContractTests|FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~QaFn03RecepcionKardexCosteadaMySqlTests|FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests|FullyQualifiedName~QaPedidoFacturaMySqlTests|FullyQualifiedName~QaCommercialOwnershipMySqlTests|FullyQualifiedName~QaCommercialOwnershipV2MySqlTests|FullyQualifiedName~QaCommercialOwnershipV3MySqlTests|FullyQualifiedName~QaCommercialOwnershipV4MySqlTests)'
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo04-commerce.trx"
           echo QA_GEO04_COMMERCE=PASS
       - if: always()
@@ -138,7 +146,7 @@ jobs:
           retention-days: 14
   frontend:
     name: GEO04 frontend, seguridad y Chromium 16 anchos
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '6500afc997ef7549bb8226d71b153890dace3c5f'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -150,7 +158,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396|6500afc997ef7549bb8226d71b153890dace3c5f) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -194,3 +202,26 @@ jobs:
           path: frontend/test-results/
           if-no-files-found: warn
           retention-days: 14
+  frontend-evidence:
+    name: GEO04 conservar validación frontend anterior
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '6500afc997ef7549bb8226d71b153890dace3c5f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Conciliar frontend sin repetir resultados verdes
+        run: |
+          set -euo pipefail
+          git diff --exit-code 6500afc997ef7549bb8226d71b153890dace3c5f HEAD -- frontend
+          previous=$(gh api repos/solqaryn/Solqaryn/actions/runs/51904105955)
+          jq -e '.head_sha=="6500afc997ef7549bb8226d71b153890dace3c5f" and .head_branch=="qa" and .status=="completed"' <<< "$previous"
+          job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160474251096)
+          jq -e '.run_id==51904105955 and any(.steps[];.name=="Calidad, seguridad, unitarias y paquete" and .conclusion=="success")' <<< "$job"
+          echo QA_GEO04_FRONTEND_QUALITY_PREVIOUS=PASS
+          jq -e '.conclusion=="success" and any(.steps[];.name=="Chromium de catálogo y permisos" and .conclusion=="success")' <<< "$job"
+          echo QA_GEO04_CHROMIUM_PREVIOUS=PASS

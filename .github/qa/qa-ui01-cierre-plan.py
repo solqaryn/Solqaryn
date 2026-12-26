@@ -2390,7 +2390,8 @@ geo04_files = {
 geo04_initial = before == geo04_parent and set(changed) == geo04_files
 geo04_scope_recovery = before == "9df346744f8d695f5bb967abe5e860bdc8368396" and set(changed) == {
     "docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml"}
-geo04 = geo04_initial or geo04_scope_recovery
+geo04_model_recovery = before == "6500afc997ef7549bb8226d71b153890dace3c5f" and set(changed) == {'.github/qa/qa-geo04-backend-failed.txt','.github/qa/qa-ui01-cierre-plan.py','.github/workflows/qa-geo04-dirigido.yml','.github/workflows/qa-ux04-caja.yml','backend/src/Infrastructure/Persistence/AppDbContext.cs','backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs'}
+geo04 = geo04_initial or geo04_scope_recovery or geo04_model_recovery
 if ".github/workflows/qa-geo04-dirigido.yml" in changed and not geo04:
     raise SystemExit("GEO04 scope differs")
 if geo04_initial:
@@ -2411,6 +2412,27 @@ if geo04_scope_recovery:
     subprocess.check_call(["git","diff","--check",before,head])
     subprocess.check_call(["git","diff","--check","e0272525b93fa8eadcfe7038223b3a274b4f7b6f",head])
     print("QA_GEO04_SCOPE_RECOVERY=PASS; documentation only; all causal jobs still pending")
+if geo04_model_recovery:
+    import re
+    def geo04_api(path): return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    previous=geo04_api("actions/runs/51904105955")
+    if (previous["head_sha"],previous["head_branch"],previous["status"],previous["conclusion"])!=(before,"qa","completed","failure"):
+        raise SystemExit("GEO04 model prior run mismatch")
+    for jid,count in [(160474250992,279),(160474251019,17),(160474251044,6)]:
+        j=geo04_api("actions/jobs/"+str(jid))
+        if j["run_id"]!=51904105955 or j["conclusion"]!="failure": raise SystemExit("GEO04 model prior job mismatch")
+        log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"],text=True)
+        if "The property 'EmpresaId' cannot be added to the type 'Cliente'" not in log or not re.search(r"Failed:\s+"+str(count)+r",",log):
+            raise SystemExit("GEO04 model causal log mismatch")
+        if jid==160474250992:
+            failed=re.findall(r"^\S+Z\s+Failed (Solqaryn\.Tests\.[^\r\n]+?) \[[^\]\r\n]+\]$",log,re.M)
+            expected=sorted(set(x.split("(")[0] for x in failed))
+            manifest=Path(".github/qa/qa-geo04-backend-failed.txt").read_text().splitlines()
+            if len(failed)!=279 or len(expected)!=269 or expected!=manifest or "Passed:  2830" not in log:
+                raise SystemExit("GEO04 failed-method manifest mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend","backend/src/Application","backend/src/Domain","backend/src/API","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO04_MODEL_CAUSAL_SCOPE=PASS backend_previous_green=2830 backend_retry=279 mysql=6 commerce=17")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")

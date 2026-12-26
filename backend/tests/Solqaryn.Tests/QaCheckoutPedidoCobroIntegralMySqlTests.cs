@@ -1,4 +1,3 @@
-using Solqaryn.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Solqaryn.API.Controllers;
