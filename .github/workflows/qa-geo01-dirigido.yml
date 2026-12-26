@@ -28,7 +28,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757
+          parent="$(git rev-parse HEAD^)"
+          case "$parent" in
+            a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757) ;;
+            802e4a6369ebbf1374d046cf0bd19ecf3cf9ea01)
+              git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
+            *) exit 1 ;;
+          esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -61,7 +67,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757
+          parent="$(git rev-parse HEAD^)"
+          case "$parent" in
+            a9410f9b6a9ab3fde392a9fe70aa4eb89ae74757) ;;
+            802e4a6369ebbf1374d046cf0bd19ecf3cf9ea01)
+              git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
+            *) exit 1 ;;
+          esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

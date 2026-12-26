@@ -1775,14 +1775,33 @@ geo01_files = {
     'frontend/src/app/features/configuracion/configuracion.component.ts',
     'frontend/src/app/services/catalogo-geografico.service.ts',
 }
-geo01 = before == geo01_parent and set(changed) == geo01_files
+geo01_initial = before == geo01_parent and set(changed) == geo01_files
+geo01_recovery_parent = "802e4a6369ebbf1374d046cf0bd19ecf3cf9ea01"
+geo01_recovery_files = {".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo01-dirigido.yml", "docs/evidencias/QA_UX_06_ACTA_CIERRE_2026-12-25.md", "CHANGELOG_AI.md"}
+geo01_recovery = before == geo01_recovery_parent and set(changed) == geo01_recovery_files
+geo01 = geo01_initial or geo01_recovery
+if geo01_recovery:
+    prior_paths = set(subprocess.check_output(["git","diff","--name-only",geo01_parent,before],text=True).splitlines())
+    if prior_paths != geo01_files:
+        raise SystemExit("QA GEO01 original candidate scope mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    original=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51888072335"],text=True))
+    if (original["head_branch"],original["head_sha"],original["status"],original["conclusion"],original["run_attempt"]) != ("qa",before,"completed","failure",1):
+        raise SystemExit("QA GEO01 recovery original mismatch")
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160422782668"],text=True))
+    if (job["run_id"],job["status"],job["conclusion"]) != (51888072335,"completed","failure"):
+        raise SystemExit("QA GEO01 recovery job mismatch")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160422782668/logs"],text=True)
+    if "retired identity token remains in tracked content: docs/evidencias/QA_UX_06_ACTA_CIERRE_2026-12-25.md" not in log:
+        raise SystemExit("QA GEO01 original scope failure not verified")
+    print("QA_GEO01_DOC_SCOPE_RECOVERY=PASS original=51888072335")
 if ".github/workflows/qa-geo01-dirigido.yml" in changed and not geo01:
     raise SystemExit("QA GEO01 scope mismatch")
 if geo01:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA GEO01 parent mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
-    subprocess.check_call(["git","diff","--exit-code","bc2f1976fc27f7dd695984c0857175b9bc5b7bbd",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code","bc2f1976fc27f7dd695984c0857175b9bc5b7bbd",geo01_parent,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     for rid in (51881183774,51881183495):
         run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/"+str(rid)],text=True))
         if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa","bc2f1976fc27f7dd695984c0857175b9bc5b7bbd","completed","success",1):

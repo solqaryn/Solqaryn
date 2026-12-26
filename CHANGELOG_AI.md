@@ -2,6 +2,8 @@
 
 ## 2026-12-25 HN — QA GEO-01, catálogo maestro internacional
 
+- Recuperación exclusiva del alcance: el acta de UX-06 contenía una identidad retirada detectada antes de ejecutar las pruebas de GEO-01. Se conserva íntegramente la evidencia y se utiliza descripción neutral en GitHub; la protección queda intacta. Se verifica la ejecución original y la equivalencia del código del candidato antes de reanudar.
+
 - Candidato de desarrollo aislado: 11 tablas normalizadas, fuente/versión/licencia/hash, ISO único, revisión concurrente, FK restrictivas, catálogos globales y cuatro relaciones múltiples. Sin inferir países ni modificar datos históricos, sin importar corpus externo.
 - Servicio transaccional y auditoría estricta, permisos globales por acción y lectura empresarial verificada; interfaz institucional de gestión y consulta. Contrato de respaldo preserva 133 consultas y excluye 11 tablas globales nuevas; 164 tablas físicas en el candidato.
 - Pruebas locales dirigidas de interfaz 13/13 aprobadas; el cierre requiere CI integral y pruebas causales MySQL/Chromium. Migración y despliegue activo reservados para GEO-11, con respaldo, restauración y gates autorizados. No se cambian infraestructura ni DNS.
