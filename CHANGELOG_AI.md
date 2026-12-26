@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 candidato de ensayo integral
+
+- Generar SQL exacto de nueve migraciones, validar delimitadores y probar en MySQL desechable con datos históricos sintéticos, contratos físicos, inventario agregado y reversión. No aplicar DDL en base activa; conservar evidencia de producto aprobada.
+
 ## 2026-12-26 HN — QA GEO-09 cierre técnico
 
 - Candidato a96704a843e3cf906552b202ebda4efa7392c570, coordinado 51928352994 SUCCESS; 3142 backend inicial y 18 causales, 13 MySQL conciliadas, EF exacto, comercio16, costeo6, interfaz1562, Chromium3/16 y tarifas3, auditorías0 y Hostinger lectura PASS. Sin DDL ni despliegue activo.

@@ -1,0 +1,84 @@
+name: QA - GEO10 ensayo de migraciones de localización
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mysql:
+    name: GEO10 migración íntegra y reversión MySQL en copia desechable
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_geo10_design_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: SHA y alcance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = ccb7f233cde89e3e6017147bf17ba0418ef0c70e
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          mysql --version
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y generar SQL exacto de nueve migraciones
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261225202000_QaRespaldoEmpresa 20261226085500_QaPerfilesFiscalesRegionales --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-geo10-original.sql"
+          python3 ../.github/qa/qa-geo10-mysql-cli.py "$RUNNER_TEMP/qa-geo10-original.sql" "$RUNNER_TEMP/qa-geo10-cli.sql"
+          sha256sum "$RUNNER_TEMP/qa-geo10-original.sql" "$RUNNER_TEMP/qa-geo10-cli.sql"
+      - name: Probar el SQL exacto, datos legados y reversión
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          export QA_GEO10_SQL="$RUNNER_TEMP/qa-geo10-cli.sql"
+          export QA_GEO10_INVENTORY="$GITHUB_WORKSPACE/.github/qa/qa-geo10-unresolved.sql"
+          test -s "$QA_GEO10_SQL" && test -s "$QA_GEO10_INVENTORY"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'Category=Integration&FullyQualifiedName~GEO10_secuencia_completa' --logger "trx;LogFileName=qa-geo10-mysql.trx"
+          python3 - <<'PYVERIFY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path("tests").rglob("qa-geo10-mysql.trx"))
+          assert len(reports)==1
+          counters=ET.parse(reports[0]).find(".//{*}Counters").attrib
+          assert counters["total"]==counters["executed"]==counters["passed"]=="1",counters
+          PYVERIFY
+          echo QA_GEO10_MYSQL=PASS
+      - if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo10-sql-exacto
+          path: |
+            ${{ runner.temp }}/qa-geo10-original.sql
+            ${{ runner.temp }}/qa-geo10-cli.sql
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo10-mysql-trx
+          path: backend/**/TestResults/qa-geo10-mysql.trx
+          if-no-files-found: warn
+          retention-days: 14

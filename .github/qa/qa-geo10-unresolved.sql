@@ -1,0 +1,28 @@
+-- Inventario de pendientes de localización: únicamente agregados sin identificadores; ejecutar en copia aislada.
+SELECT 'Clientes.Telefono' AS concepto, COUNT(*) AS pendientes FROM Clientes WHERE NULLIF(TRIM(Telefono),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'Proveedores.Telefono' AS concepto, COUNT(*) AS pendientes FROM Proveedores WHERE NULLIF(TRIM(Telefono),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'Sucursales.Telefono' AS concepto, COUNT(*) AS pendientes FROM Sucursales WHERE NULLIF(TRIM(Telefono),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'EmpresaConfiguraciones.Telefono' AS concepto, COUNT(*) AS pendientes FROM EmpresaConfiguraciones WHERE NULLIF(TRIM(Telefono),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'EmpresaConfiguraciones.WhatsApp' AS concepto, COUNT(*) AS pendientes FROM EmpresaConfiguraciones WHERE NULLIF(TRIM(WhatsApp),'') IS NOT NULL AND WhatsAppReglaId IS NULL;
+SELECT 'ConfigEmpresas.WhatsApp' AS concepto, COUNT(*) AS pendientes FROM ConfigEmpresas WHERE NULLIF(TRIM(WhatsApp),'') IS NOT NULL AND WhatsAppReglaId IS NULL;
+SELECT 'TiendaDireccionesCliente.Telefono' AS concepto, COUNT(*) AS pendientes FROM TiendaDireccionesCliente WHERE NULLIF(TRIM(Telefono),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'Clientes.IdentidadORTN' AS concepto, COUNT(*) AS pendientes FROM Clientes WHERE NULLIF(TRIM(IdentidadORTN),'') IS NOT NULL AND DocumentoTipoId IS NULL;
+SELECT 'Proveedores.Documento' AS concepto, COUNT(*) AS pendientes FROM Proveedores WHERE NULLIF(TRIM(Documento),'') IS NOT NULL AND DocumentoTipoId IS NULL;
+SELECT 'Empresas.Rtn' AS concepto, COUNT(*) AS pendientes FROM Empresas WHERE NULLIF(TRIM(RTN),'') IS NOT NULL AND DocumentoTipoId IS NULL;
+SELECT 'EmpresaConfiguraciones.RTN' AS concepto, COUNT(*) AS pendientes FROM EmpresaConfiguraciones WHERE NULLIF(TRIM(RTN),'') IS NOT NULL AND DocumentoTipoId IS NULL;
+SELECT 'ConfigEmpresas.Moneda' AS concepto, COUNT(*) AS pendientes FROM ConfigEmpresas WHERE NULLIF(TRIM(Moneda),'') IS NOT NULL AND MonedaEspecificacionId IS NULL;
+SELECT 'EmpresaConfiguraciones.Moneda' AS concepto, COUNT(*) AS pendientes FROM EmpresaConfiguraciones WHERE NULLIF(TRIM(Moneda),'') IS NOT NULL AND MonedaEspecificacionId IS NULL;
+SELECT 'Empresas.Direccion' AS concepto, COUNT(*) AS pendientes FROM Empresas WHERE NULLIF(TRIM(Direccion),'') IS NOT NULL AND PaisDireccionId IS NULL;
+SELECT 'EmpresaConfiguraciones.Direccion' AS concepto, COUNT(*) AS pendientes FROM EmpresaConfiguraciones WHERE NULLIF(TRIM(Direccion),'') IS NOT NULL AND PaisDireccionId IS NULL;
+SELECT 'Clientes.Direccion' AS concepto, COUNT(*) AS pendientes FROM Clientes WHERE NULLIF(TRIM(Direccion),'') IS NOT NULL AND PaisDireccionId IS NULL;
+SELECT 'Proveedores.Direccion' AS concepto, COUNT(*) AS pendientes FROM Proveedores WHERE NULLIF(TRIM(Direccion),'') IS NOT NULL AND PaisDireccionId IS NULL;
+SELECT 'Sucursales.Direccion' AS concepto, COUNT(*) AS pendientes FROM Sucursales WHERE NULLIF(TRIM(Direccion),'') IS NOT NULL AND PaisDireccionId IS NULL;
+SELECT 'TiendaDireccionesCliente.Direccion' AS concepto, COUNT(*) AS pendientes FROM TiendaDireccionesCliente WHERE NULLIF(TRIM(Direccion),'') IS NOT NULL AND PaisDireccionId IS NULL;
+SELECT 'ConfigEmpresas.Localizacion' AS concepto, COUNT(*) AS pendientes FROM ConfigEmpresas WHERE PaisLocalizacionId IS NULL;
+SELECT 'EmpresaConfiguraciones.Localizacion' AS concepto, COUNT(*) AS pendientes FROM EmpresaConfiguraciones WHERE PaisLocalizacionId IS NULL;
+SELECT 'Usuarios.Localizacion' AS concepto, COUNT(*) AS pendientes FROM Usuarios WHERE PaisLocalizacionId IS NULL;
+SELECT 'UsuarioEmpresas.Localizacion' AS concepto, COUNT(*) AS pendientes FROM UsuarioEmpresas WHERE PaisLocalizacionId IS NULL;
+SELECT 'ConfigEmpresas.PerfilFiscal' AS concepto, COUNT(*) AS pendientes FROM ConfigEmpresas WHERE PerfilFiscalRegionalId IS NULL;
+SELECT 'Empresas.TelefonoPublico' AS concepto, COUNT(*) AS pendientes FROM Empresas WHERE NULLIF(TRIM(TelefonoPublico),'') IS NOT NULL AND TelefonoReglaId IS NULL;
+SELECT 'CuentasBancarias.Moneda' AS concepto, COUNT(*) AS pendientes FROM CuentasBancarias WHERE NULLIF(TRIM(Moneda),'') IS NOT NULL AND MonedaEspecificacionId IS NULL;
+SELECT 'CostosEnvio.PaisCobertura' AS concepto, COUNT(*) AS pendientes FROM CostosEnvio WHERE PaisCoberturaId IS NULL;
