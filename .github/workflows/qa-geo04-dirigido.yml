@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = e0272525b93fa8eadcfe7038223b3a274b4f7b6f
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = e0272525b93fa8eadcfe7038223b3a274b4f7b6f
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = e0272525b93fa8eadcfe7038223b3a274b4f7b6f
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = e0272525b93fa8eadcfe7038223b3a274b4f7b6f
+          case "$(git rev-parse HEAD^)" in e0272525b93fa8eadcfe7038223b3a274b4f7b6f|9df346744f8d695f5bb967abe5e860bdc8368396) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

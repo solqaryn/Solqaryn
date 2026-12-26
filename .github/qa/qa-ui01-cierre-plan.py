@@ -2387,10 +2387,13 @@ geo04_files = {
     'frontend/src/app/shared/documentos/documento-reglas.ts',
     'frontend/src/app/shared/documentos/documento-selector.component.ts',
 }
-geo04 = before == geo04_parent and set(changed) == geo04_files
+geo04_initial = before == geo04_parent and set(changed) == geo04_files
+geo04_scope_recovery = before == "9df346744f8d695f5bb967abe5e860bdc8368396" and set(changed) == {
+    "docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml"}
+geo04 = geo04_initial or geo04_scope_recovery
 if ".github/workflows/qa-geo04-dirigido.yml" in changed and not geo04:
     raise SystemExit("GEO04 scope differs")
-if geo04:
+if geo04_initial:
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51901685997"],text=True))
     if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=("bf0b052bcae7072c5b28e7c78c957b5ad1716bbc","qa","completed","success"):
         raise SystemExit("QA GEO04 predecessor not certified")
@@ -2398,6 +2401,16 @@ if geo04:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO04_SCOPE=PASS isolated_schema_only predecessor=51901685997")
+if geo04_scope_recovery:
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51904001178"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160473789608"],text=True))
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160473789608/logs"],text=True)
+    if (run["head_sha"],run["head_branch"])!=(before,"qa") or job["run_id"]!=51904001178 or job["conclusion"]!="failure" or "QA_GEO_04_DOCUMENTOS_IDENTIDAD.md:8: trailing whitespace" not in log or "SOLQARYN PROJECT SCOPE GATE OK" not in log:
+        raise SystemExit("GEO04 documentation whitespace recovery evidence mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--check","e0272525b93fa8eadcfe7038223b3a274b4f7b6f",head])
+    print("QA_GEO04_SCOPE_RECOVERY=PASS; documentation only; all causal jobs still pending")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")
