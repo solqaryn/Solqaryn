@@ -3484,3 +3484,6 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 - QA GEO-02: lectura de evidencia ANSI de GitHub explícitamente autorizada por la CLI. El control mantiene las comparaciones exactas del fallo y la equivalencia; ninguna prueba llegó a ejecutarse en el intento anterior.
 
 - QA GEO-02 recuperación causal de esquema fresh y URL de estado territorial: colación explícita únicamente en esquema vacío sin marcador, verificador intacto; ruta con ID y tests de contrato; regresiones MySQL nativas interrumpidas, sin modificar QA activa.
+
+## 2026-12-26 — QA AUTH-02 certificación técnica
+- Política global y por empresa, umbral 3/5/10, bloqueo temporal, propósito, autoridad y aislamiento. Migración candidata en MySQL desechable, 19/19 dirigidas y 3176/3176 backend, 3/3 MySQL institucional y 176 Chromium. Único barrido canónico 51982598782 aprobado 612/612 en 16 anchos. El coordinador anterior omitió el barrido y preservó el guard de binding no desplegado; verificación separada exacta de GEO-11. Sin cambios de infraestructura ni DB activa. Acta y matriz únicas; 29/83, AUTH-03 siguiente. [Evidencia](docs/evidencias/QA_AUTH_02_ACTA_CIERRE_2026-12-26.md).
