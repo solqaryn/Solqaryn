@@ -96,7 +96,7 @@
     </div>
 
     <div class="form-footer">
-      <div class="estimate-total"><span>Total estimado</span><strong>L. {{ costoEstimadoFormulario() | number:'1.2-2' }}</strong></div>
+      <div class="estimate-total"><span>Total estimado</span><strong>{{ costoEstimadoFormulario()  | monedaRegional }}</strong></div>
       <div class="form-actions">
         <button mat-icon-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()" aria-label="Cancelar" title="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
         <button mat-icon-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || !!catalogosError() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid" aria-label="Guardar borrador" title="Guardar borrador" matTooltip="Guardar borrador">@if (guardando()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon aria-hidden="true">save</mat-icon> }</button>
@@ -149,9 +149,9 @@
       <dl class="metadata-grid">
         <div><dt>Proveedor</dt><dd>{{ solicitud.proveedorNombre || 'Sin proveedor asignado' }}</dd></div>
         <div><dt>Líneas</dt><dd>{{ solicitud.detalles.length }}</dd></div>
-        <div><dt>Enviada</dt><dd>{{ solicitud.fechaSolicitudUtc ? (solicitud.fechaSolicitudUtc | date:'dd/MM/yyyy HH:mm') : 'Aún no enviada' }}</dd></div>
+        <div><dt>Enviada</dt><dd>{{ solicitud.fechaSolicitudUtc ? (solicitud.fechaSolicitudUtc | fechaRegional:'dd/MM/yyyy HH:mm') : 'Aún no enviada' }}</dd></div>
         <div><dt>Solicitada por</dt><dd>{{ solicitud.solicitadaPorNombreSnapshot || '—' }}</dd></div>
-        <div><dt>Decisión</dt><dd>{{ solicitud.fechaDecisionUtc ? (solicitud.fechaDecisionUtc | date:'dd/MM/yyyy HH:mm') : 'Pendiente' }}</dd></div>
+        <div><dt>Decisión</dt><dd>{{ solicitud.fechaDecisionUtc ? (solicitud.fechaDecisionUtc | fechaRegional:'dd/MM/yyyy HH:mm') : 'Pendiente' }}</dd></div>
         <div><dt>Decidida por</dt><dd>{{ solicitud.decididaPorNombreSnapshot || '—' }}</dd></div>
       </dl>
 
@@ -166,15 +166,15 @@
               <tr>
                 <td><strong>{{ referenciaProducto(d) }}</strong>@if (atributosVariante(d)) { <small>{{ atributosVariante(d) }}</small> }</td>
                 <td>{{ d.productoSkuSnapshot || '—' }}</td>
-                <td>{{ d.cantidadSolicitada | number:'1.0-3' }}</td>
-                <td>{{ d.costoEstimadoUnitario != null ? ('L. ' + (d.costoEstimadoUnitario | number:'1.2-2')) : '—' }}</td>
-                <td>{{ d.costoEstimadoUnitario != null ? ('L. ' + ((d.costoEstimadoUnitario * d.cantidadSolicitada) | number:'1.2-2')) : '—' }}</td>
+                <td>{{ d.cantidadSolicitada | numeroRegional:'1.0-3' }}</td>
+                <td>{{ d.costoEstimadoUnitario != null ? ('L. ' + (d.costoEstimadoUnitario | numeroRegional:'1.2-2')) : '—' }}</td>
+                <td>{{ d.costoEstimadoUnitario != null ? ('L. ' + ((d.costoEstimadoUnitario * d.cantidadSolicitada) | numeroRegional:'1.2-2')) : '—' }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
-      <div class="detail-total"><span>Total estimado</span><strong>L. {{ costoEstimadoTotal(solicitud) | number:'1.2-2' }}</strong></div>
+      <div class="detail-total"><span>Total estimado</span><strong>{{ costoEstimadoTotal(solicitud)  | monedaRegional }}</strong></div>
     </section>
   }
 } @else {
@@ -215,7 +215,7 @@
               <tr>
                 <td><strong>{{ solicitud.numeroSolicitud }}</strong></td><td>{{ solicitud.proveedorNombre || 'Sin asignar' }}</td>
                 <td><span class="badge" [class.borrador]="solicitud.estado === 'Borrador'" [class.solicitada]="solicitud.estado === 'Solicitada'" [class.aprobada]="solicitud.estado === 'Aprobada'" [class.rechazada]="solicitud.estado === 'Rechazada'">{{ solicitud.estado }}</span></td>
-                <td class="app-col-number">{{ solicitud.detalles.length }}</td><td>{{ solicitud.fechaSolicitudUtc ? (solicitud.fechaSolicitudUtc | date:'dd/MM/yyyy HH:mm') : '—' }}</td><td>{{ solicitud.fechaDecisionUtc ? (solicitud.fechaDecisionUtc | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                <td class="app-col-number">{{ solicitud.detalles.length }}</td><td>{{ solicitud.fechaSolicitudUtc ? (solicitud.fechaSolicitudUtc | fechaRegional:'dd/MM/yyyy HH:mm') : '—' }}</td><td>{{ solicitud.fechaDecisionUtc ? (solicitud.fechaDecisionUtc | fechaRegional:'dd/MM/yyyy HH:mm') : '—' }}</td>
                 <td class="actions"><button class="action-view" mat-icon-button type="button" (click)="abrirDetalle(solicitud.id)" [attr.aria-label]="'Ver detalle de ' + solicitud.numeroSolicitud" title="Ver detalle"><mat-icon>visibility</mat-icon></button>@if (solicitud.estado === 'Borrador' && puede('Editar')) { <button class="action-edit" mat-icon-button type="button" (click)="abrirEdicion(solicitud.id)" [attr.aria-label]="'Editar ' + solicitud.numeroSolicitud" title="Editar borrador"><mat-icon>edit</mat-icon></button> }</td>
               </tr>
             }

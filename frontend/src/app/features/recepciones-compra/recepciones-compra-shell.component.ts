@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
@@ -22,7 +23,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-recepciones-compra-shell',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
+  imports: [FechaRegionalPipe, MatTooltipModule, CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page-shell" aria-labelledby="recepciones-title">
       <header class="page-header">
@@ -84,7 +85,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
                     <td><strong>{{ item.numeroRecepcion }}</strong></td>
                     <td>{{ item.numeroOrdenCompra || ('#' + item.ordenCompraId) }}</td>
                     <td><span class="status" [attr.data-status]="item.estado">{{ etiquetaEstado(item.estado) }}</span></td>
-                    <td>{{ item.fechaRecepcionUtc ? (item.fechaRecepcionUtc | date:'medium') : 'Borrador' }}</td>
+                    <td>{{ item.fechaRecepcionUtc ? (item.fechaRecepcionUtc | fechaRegional:'medium') : 'Borrador' }}</td>
                     <td class="numeric app-col-number">{{ item.cantidadRecibidaTotal }}</td>
                     <td class="numeric app-col-number">{{ item.cantidadAceptadaTotal }}</td>
                     <td class="numeric app-col-number">{{ item.cantidadDanadaTotal }}</td>

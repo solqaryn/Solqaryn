@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { ViewChild } from '@angular/core';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -51,7 +52,7 @@ interface DimensionesPdf {
 @Component({
   selector: 'app-factura-view',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, TelefonoReglaSelectorComponent, MatTooltipModule,
     CommonModule, FormsModule, RouterLink, MatButtonModule, MatIconModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressSpinnerModule,
     FacturaFiscalEmisionComponent

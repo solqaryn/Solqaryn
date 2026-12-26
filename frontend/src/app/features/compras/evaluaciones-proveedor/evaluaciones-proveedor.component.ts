@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
@@ -20,7 +21,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
 @Component({
   selector: 'app-evaluaciones-proveedor',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, MatTooltipModule,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -111,11 +112,11 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
                       <td>#{{ e.proveedorId }}</td>
                       <td>#{{ e.ordenCompraId }}</td>
                       <td>#{{ e.recepcionCompraId }}</td>
-                      <td>{{ e.fechaEsperadaUtc | date:'dd/MM/yyyy HH:mm':'UTC' }}</td>
-                      <td>{{ e.fechaRecepcionUtc | date:'dd/MM/yyyy HH:mm':'UTC' }}</td>
-                      <td>{{ e.cantidadAceptada | number:'1.0-4' }} / {{ e.cantidadOrdenada | number:'1.0-4' }}</td>
-                      <td>{{ e.cantidadDanada | number:'1.0-4' }}</td>
-                      <td>{{ e.cantidadSobrante | number:'1.0-4' }}</td>
+                      <td>{{ e.fechaEsperadaUtc | fechaRegional:'dd/MM/yyyy HH:mm':'UTC' }}</td>
+                      <td>{{ e.fechaRecepcionUtc | fechaRegional:'dd/MM/yyyy HH:mm':'UTC' }}</td>
+                      <td>{{ e.cantidadAceptada | numeroRegional:'1.0-4' }} / {{ e.cantidadOrdenada | numeroRegional:'1.0-4' }}</td>
+                      <td>{{ e.cantidadDanada | numeroRegional:'1.0-4' }}</td>
+                      <td>{{ e.cantidadSobrante | numeroRegional:'1.0-4' }}</td>
                       <td><button mat-icon-button type="button" (click)="verDetalle(e.id)" [disabled]="generando()" [attr.aria-label]="'Ver evaluación ' + e.id"><mat-icon>visibility</mat-icon></button></td>
                     </tr>
                   } @empty {
@@ -148,12 +149,12 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
               <div><dt>Proveedor</dt><dd>#{{ d.proveedorId }}</dd></div>
               <div><dt>Orden de compra</dt><dd>#{{ d.ordenCompraId }}</dd></div>
               <div><dt>Recepción</dt><dd>#{{ d.recepcionCompraId }}</dd></div>
-              <div><dt>Fecha esperada UTC</dt><dd>{{ d.fechaEsperadaUtc | date:'medium':'UTC' }}</dd></div>
-              <div><dt>Fecha recepción UTC</dt><dd>{{ d.fechaRecepcionUtc | date:'medium':'UTC' }}</dd></div>
-              <div><dt>Cantidad ordenada</dt><dd>{{ d.cantidadOrdenada | number:'1.0-4' }}</dd></div>
-              <div><dt>Cantidad aceptada</dt><dd>{{ d.cantidadAceptada | number:'1.0-4' }}</dd></div>
-              <div><dt>Cantidad dañada</dt><dd>{{ d.cantidadDanada | number:'1.0-4' }}</dd></div>
-              <div><dt>Cantidad sobrante</dt><dd>{{ d.cantidadSobrante | number:'1.0-4' }}</dd></div>
+              <div><dt>Fecha esperada UTC</dt><dd>{{ d.fechaEsperadaUtc | fechaRegional:'medium':'UTC' }}</dd></div>
+              <div><dt>Fecha recepción UTC</dt><dd>{{ d.fechaRecepcionUtc | fechaRegional:'medium':'UTC' }}</dd></div>
+              <div><dt>Cantidad ordenada</dt><dd>{{ d.cantidadOrdenada | numeroRegional:'1.0-4' }}</dd></div>
+              <div><dt>Cantidad aceptada</dt><dd>{{ d.cantidadAceptada | numeroRegional:'1.0-4' }}</dd></div>
+              <div><dt>Cantidad dañada</dt><dd>{{ d.cantidadDanada | numeroRegional:'1.0-4' }}</dd></div>
+              <div><dt>Cantidad sobrante</dt><dd>{{ d.cantidadSobrante | numeroRegional:'1.0-4' }}</dd></div>
             </dl>
           </mat-card-content>
         </mat-card>

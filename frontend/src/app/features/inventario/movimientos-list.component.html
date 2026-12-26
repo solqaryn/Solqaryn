@@ -163,8 +163,8 @@
                 </app-producto-imagen>
               </td>
               <td class="nowrap">
-                <strong>{{ m.fecha | date:'dd/MM/yyyy' }}</strong><br />
-                <small>{{ m.fecha | date:'HH:mm:ss' }}</small>
+                <strong>{{ m.fecha | fechaRegional:'dd/MM/yyyy' }}</strong><br />
+                <small>{{ m.fecha | fechaRegional:'HH:mm:ss' }}</small>
               </td>
               <td>
                 <strong>{{ m.productoNombre }}</strong><br />
@@ -186,8 +186,8 @@
                 <small>{{ m.stockAnterior }} → {{ m.stockNuevo }}</small>
               </td>
               <td class="numbers">
-                <span>Costo: {{ m.costoUnitario == null ? '—' : (m.costoUnitario | currency:'HNL':'symbol-narrow':'1.2-2') }}</span>
-                <small>Precio: {{ m.precioUnitario == null ? '—' : (m.precioUnitario | currency:'HNL':'symbol-narrow':'1.2-2') }}</small>
+                <span>Costo: {{ m.costoUnitario == null ? '—' : (m.costoUnitario | monedaRegional:undefined:'symbol-narrow':'1.2-2') }}</span>
+                <small>Precio: {{ m.precioUnitario == null ? '—' : (m.precioUnitario | monedaRegional:undefined:'symbol-narrow':'1.2-2') }}</small>
               </td>
               <td>
                 <strong>{{ etiquetaOrigen(m) }}</strong>
@@ -197,7 +197,7 @@
                 <code [title]="m.correlationId || ''">{{ m.correlationId || '—' }}</code>
               </td>
               <td>{{ m.creadoPorNombreUsuario || '—' }}</td>
-              <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver movimiento ' + m.id" [appConsultaRegistro]="{ titulo: 'Movimiento de inventario #' + m.id, campos: { 'Producto': m.productoNombre, 'SKU': m.productoSku, 'Variante ID': m.productoVarianteId, 'Color': m.productoColor, 'Almacén': etiquetaAlmacen(m.almacenId), 'Ubicación': etiquetaUbicacion(m.ubicacionAlmacenId), 'Tipo': m.tipo, 'Causa': etiquetaCausa(m.causa), 'Cantidad': m.cantidad, 'Stock anterior': m.stockAnterior, 'Stock nuevo': m.stockNuevo, 'Costo unitario (HNL)': m.costoUnitario, 'Precio unitario (HNL)': m.precioUnitario, 'Origen': etiquetaOrigen(m), 'Correlación': m.correlationId, 'Referencia': m.referenciaTipo + ' #' + m.referenciaId, 'Descripción': m.descripcion, 'Responsable': m.creadoPorNombreUsuario, 'Fecha': m.fecha } }"><mat-icon>visibility</mat-icon></button></td>
+              <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver movimiento ' + m.id" [appConsultaRegistro]="{ titulo: 'Movimiento de inventario #' + m.id, campos: { 'Producto': m.productoNombre, 'SKU': m.productoSku, 'Variante ID': m.productoVarianteId, 'Color': m.productoColor, 'Almacén': etiquetaAlmacen(m.almacenId), 'Ubicación': etiquetaUbicacion(m.ubicacionAlmacenId), 'Tipo': m.tipo, 'Causa': etiquetaCausa(m.causa), 'Cantidad': m.cantidad, 'Stock anterior': m.stockAnterior, 'Stock nuevo': m.stockNuevo, 'Costo unitario': (m.costoUnitario | monedaRegional), 'Precio unitario': (m.precioUnitario | monedaRegional), 'Origen': etiquetaOrigen(m), 'Correlación': m.correlationId, 'Referencia': m.referenciaTipo + ' #' + m.referenciaId, 'Descripción': m.descripcion, 'Responsable': m.creadoPorNombreUsuario, 'Fecha': m.fecha } }"><mat-icon>visibility</mat-icon></button></td>
             </tr>
           } @empty {
             <tr><td colspan="11" class="empty">No hay movimientos registrados con los filtros seleccionados.</td></tr>

@@ -74,7 +74,7 @@
             <mat-icon aria-hidden="true">calendar_month</mat-icon>
             <div>
               <span class="meta-label">Miembro desde</span>
-              <strong>{{ p.fechaCreacion | date:'dd/MM/yyyy' }}</strong>
+              <strong>{{ p.fechaCreacion | fechaRegional:'dd/MM/yyyy' }}</strong>
             </div>
           </div>
         </div>
@@ -113,6 +113,7 @@
         </div>
       </form>
 
+      <app-localizacion-personal-card></app-localizacion-personal-card>
       <form [formGroup]="formPassword" (ngSubmit)="cambiarPassword()" class="card form-card password-card">
         <div class="section-heading">
           <div class="heading-icon" aria-hidden="true"><mat-icon>password</mat-icon></div>

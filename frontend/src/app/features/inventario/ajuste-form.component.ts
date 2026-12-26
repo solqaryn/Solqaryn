@@ -1,3 +1,4 @@
+import {campoInstanteUtc,instanteCampoUtc} from "../../shared/localizacion/formato-regional";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -74,7 +75,7 @@ import { ProductoService } from '../../services/producto.service';
         <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
           <div class="grid two">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Fecha de ajuste</mat-label>
+              <mat-label>Fecha de ajuste (UTC)</mat-label>
               <input matInput type="datetime-local" formControlName="fechaAjuste" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -393,11 +394,11 @@ export class AjusteFormComponent implements OnInit {
 
     const claves = detallesResueltos.map(({ existencia }: any) => existencia.id);
     if (new Set(claves).size !== claves.length) { this.error.set('No repitas la misma existencia física en el ajuste.'); return; }
-    if (!String(raw.motivo).trim() || (raw.fechaAjuste && !Number.isFinite(Date.parse(raw.fechaAjuste)))) {
+    if (!String(raw.motivo).trim() || (raw.fechaAjuste && !Number.isFinite(instanteCampoUtc(raw.fechaAjuste).getTime()))) {
       this.error.set('Indica un motivo y una fecha válidos.'); return;
     }
     const value: AjusteInventarioFormValue = {
-      fechaAjuste: raw.fechaAjuste ? new Date(raw.fechaAjuste).toISOString() : null,
+      fechaAjuste: raw.fechaAjuste ? instanteCampoUtc(raw.fechaAjuste).toISOString() : null,
       motivo: String(raw.motivo).trim(),
       observaciones: String(raw.observaciones || '').trim() || null,
       detalles: detallesResueltos.map(({ detalle, existencia }: any) => ({
@@ -652,9 +653,7 @@ export class AjusteFormComponent implements OnInit {
   }
 
   private toLocalDateTime(value: string): string {
-    const date = new Date(value);
-    const offset = date.getTimezoneOffset() * 60000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+    return campoInstanteUtc(value)??"";
   }
 
   private extraerError(error: any, fallback: string): string {

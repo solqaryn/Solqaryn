@@ -207,6 +207,7 @@ builder.Services.AddScoped<ICatalogoTipoCambioService, CatalogoGeograficoService
 builder.Services.AddScoped<ICotizadorTipoCambioService, CotizadorTipoCambioService>();
 builder.Services.AddScoped<IDireccionCatalogoLectura, DireccionCatalogoLectura>();
 builder.Services.AddScoped<DireccionGeograficaResolver>();
+builder.Services.AddScoped<ILocalizacionRegionalService,LocalizacionRegionalService>();
 builder.Services.AddScoped<IDireccionGeograficaService>(sp=>sp.GetRequiredService<DireccionGeograficaResolver>());
 builder.Services.AddScoped<IContactoTelefonicoService, ContactoTelefonicoService>();
 builder.Services.AddDocumentosIdentidad();

@@ -1432,7 +1432,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         }
         if (!TryDecimal(valor, out var numero) || numero < minimo || numero > maximo)
         {
-            AgregarError(errores, fila.NumeroFila, campo, "DECIMAL_INVALIDO", $"El campo '{campo}' debe ser un monto válido mayor o igual que {minimo.ToString("0.##", CultureInfo.InvariantCulture)}.", valor);
+            AgregarError(errores, fila.NumeroFila, campo, "DECIMAL_INVALIDO", $"El campo '{campo}' debe ser un monto válido (punto decimal sin separador de miles) mayor o igual que {minimo.ToString("0.##", CultureInfo.InvariantCulture)}.", valor);
             return;
         }
         fila.Datos[campo] = numero.ToString("0.00", CultureInfo.InvariantCulture);
@@ -1534,8 +1534,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
 
     private static bool TryDecimal(string valor, out decimal resultado)
     {
-        if (decimal.TryParse(valor, NumberStyles.Number, CultureInfo.InvariantCulture, out resultado)) return true;
-        return decimal.TryParse(valor, NumberStyles.Number, CultureInfo.GetCultureInfo("es-HN"), out resultado);
+        return Solqaryn.Domain.ValueObjects.PresentacionRegional.TryDecimalIntercambio(valor,out resultado);
     }
 
     private static string? V(CargaMasivaFilaDto fila, string campo) =>

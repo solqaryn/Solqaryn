@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -18,7 +19,7 @@ import { EstadoFinancieroService } from '../../services/estado-financiero.servic
 @Component({
   selector: 'app-estados-financieros',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, CommonModule, ReactiveFormsModule],
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, MatButtonModule, MatIconModule, MatTooltipModule, CommonModule, ReactiveFormsModule],
   templateUrl: './estados-financieros.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './estados-financieros.component.scss',

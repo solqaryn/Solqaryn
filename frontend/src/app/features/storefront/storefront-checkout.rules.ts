@@ -1,3 +1,4 @@
+import {monedaRegional} from "../../shared/localizacion/formato-regional";
 import { CheckoutEnvioRequest, CheckoutLineaValidada, DatosCompradorCheckout, FiscalCheckout } from './storefront.models';
 import { normalizarTelefonoWhatsApp } from '../../core/services/whatsapp-share.service';
 
@@ -59,7 +60,7 @@ export function mensajeWhatsappCompraDirecta(
   moneda: string,
   producto: ProductoMensajeWhatsApp
 ): string {
-  const formato = new Intl.NumberFormat('es-HN', { style: 'currency', currency: moneda || 'HNL' });
+  const formato = {format:(m:number)=>monedaRegional(m,moneda)??'Importe no disponible'};
   const marca = limpiarTextoWhatsapp(comercio || 'Empresa');
   const nombre = limpiarTextoWhatsapp(producto.nombre);
   const modelo = producto.modelo ? limpiarTextoWhatsapp(producto.modelo) : '';
@@ -94,7 +95,7 @@ export function mensajeWhatsappCheckout(
   envio?: { monto: number; nombre: string; cobertura?: CheckoutEnvioRequest },
   fiscal?: FiscalCheckout | null
 ): string {
-  const formato = new Intl.NumberFormat('es-HN', { style: 'currency', currency: moneda || 'HNL' });
+  const formato = {format:(m:number)=>monedaRegional(m,moneda)??'Importe no disponible'};
   const marca = limpiarTextoWhatsapp(comercio || 'Empresa');
   const nombreCliente = limpiarTextoWhatsapp(comprador.nombre);
   const referenciaLimpia = limpiarTextoWhatsapp(referencia);

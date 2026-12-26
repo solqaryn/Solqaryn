@@ -1,3 +1,5 @@
+import {LocalizacionSelectorComponent} from "../../shared/localizacion/localizacion-selector.component";
+import type {LocalizacionEntrada,LocalizacionResumen} from "../../shared/localizacion/localizacion.model";
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MonedaSelectorComponent, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
@@ -32,13 +34,13 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
 
-const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","direccionEntrada","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
+const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","direccionEntrada","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria","localizacionEntrada"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
 type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [LocalizacionSelectorComponent, DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -119,7 +121,8 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           </section><section class="tenant-settings-section"><h3>Localización y moneda</h3>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Moneda actual</mat-label><input matInput formControlName="moneda" readonly></mat-form-field><app-moneda-selector #selectorMoneda [actual]="monedaResumen" [deshabilitado]="saving()||confirmando()||!puedeEditar()"></app-moneda-selector>
-            <mat-form-field appearance="outline"><mat-label>Zona horaria IANA</mat-label><input matInput formControlName="zonaHoraria" maxlength="100"><mat-error>La zona horaria es obligatoria.</mat-error></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Zona horaria IANA</mat-label><input matInput formControlName="zonaHoraria" readonly maxlength="100"><mat-error>La zona horaria es obligatoria.</mat-error></mat-form-field>
+<app-localizacion-selector [modo]="'empresa'" [actual]="localizacionActual" [pendiente]="form.controls.localizacionEntrada.value" [deshabilitado]="form.disabled || saving() || confirmando() || !puedeEditar()" (cambio)="form.controls.localizacionEntrada.setValue($event)"></app-localizacion-selector>
           </div>
 
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('localizacion')" [disabled]="!seccionModificada('localizacion') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de localizacion" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('localizacion')" [disabled]="!seccionValida('localizacion') || !seccionModificada('localizacion') || saving() || confirmando() || conflict()" aria-label="Guardar localizacion" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
@@ -174,6 +177,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
   `]
 })
 export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+  localizacionActual:LocalizacionResumen|null=null;
   direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorMoneda") selectorMoneda?:MonedaSelectorComponent;
   monedaResumen:MonedaBaseResumen|null=null;
@@ -228,8 +232,9 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     direccion: ['', Validators.maxLength(500)],
     telefono: ['', Validators.maxLength(64)],
     telefonoPublico: [false],
-    moneda: ['HNL', [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)]],
-    zonaHoraria: ['America/Tegucigalpa', [Validators.required, Validators.maxLength(100)]],
+    moneda: ['', [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)]],
+    localizacionEntrada:new DireccionFormControl<LocalizacionEntrada|null>(null),
+    zonaHoraria: ['', [Validators.required, Validators.maxLength(100)]],
     impuestosJson: ['{}', Validators.required],
     emisionJson: ['{}', Validators.required],
     correoRemitente: ['', Validators.email],
@@ -362,8 +367,9 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     this.plantillas.set(config.plantillasCorreo);
     this.correoConfigurado.set(config.correoConfigurado);
     this.logoUrl.set(config.logoUrl ?? null);
+    if (!preservar || preservar==='localizacion') this.identidadShell.refrescarRegionEmpresa?.(contexto.empresaId,config.moneda,config.zonaHoraria,config.monedaBase,config.localizacion);
     if (preservar === 'logo') this.identidadShell.refrescarLogoEmpresa(contexto.empresaId, config.logoUrl);
-    this.direccionActual=config.direccionGeografica??null;
+    this.localizacionActual=config.localizacion??null;this.direccionActual=config.direccionGeografica??null;
     this.form.reset({
       nombre: config.nombre,
       razonSocial: config.razonSocial ?? '',
@@ -373,7 +379,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       telefono: config.telefonoE164 ?? '',
       telefonoPublico: config.telefonoPublico ?? false,
       moneda: config.moneda,
-      zonaHoraria: config.zonaHoraria,
+      zonaHoraria: config.zonaHoraria,localizacionEntrada:null,
       impuestosJson: config.impuestosJson || '{}',
       emisionJson: config.emisionJson || '{}',
       correoRemitente: config.correoRemitente ?? '',
@@ -520,7 +526,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       ...(doc?.entrada?{documentoEntrada:doc.entrada}:{}), rtn: doc?.entrada?null:value.rtn?.trim() || null,
       direccion: value.direccion?.trim() || null,...(seccion==="datos"&&value.direccionEntrada?{direccionEntrada:value.direccionEntrada}:{}),
       moneda: value.moneda!.trim().toUpperCase(),
-      zonaHoraria,
+      zonaHoraria,...(seccion==="localizacion"&&value.localizacionEntrada?{localizacionEntrada:value.localizacionEntrada}:{}),
       impuestosJson: value.impuestosJson!.trim(),
       emisionJson: value.emisionJson!.trim(),
       correoRemitente: value.correoRemitente?.trim() || null,

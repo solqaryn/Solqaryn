@@ -1,3 +1,4 @@
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
@@ -33,7 +34,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
 @Component({
   selector: 'app-factura-fiscal-emision',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [NumeroRegionalPipe, MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -141,7 +142,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
               <div><span>Factura</span><strong>{{ factura.numeroFactura }}</strong></div>
               <div><span>Empresa verificada</span><strong>{{ empresaIdVerificada() || 'Sin contexto' }}</strong></div>
               <div><span>Moneda</span><strong>{{ factura.moneda }}</strong></div>
-              <div><span>Total</span><strong>{{ factura.total | number:'1.2-2' }}</strong></div>
+              <div><span>Total</span><strong>{{ factura.total | numeroRegional:'1.2-2' }}</strong></div>
             </div>
 
             @if (error()) {

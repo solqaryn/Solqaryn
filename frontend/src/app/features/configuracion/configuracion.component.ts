@@ -1,3 +1,5 @@
+import {LocalizacionSelectorComponent} from "../../shared/localizacion/localizacion-selector.component";
+import type {LocalizacionEntrada,LocalizacionResumen} from "../../shared/localizacion/localizacion.model";
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MonedaSelectorComponent, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
@@ -44,13 +46,13 @@ import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component'
 import { RespaldoEmpresaCardComponent } from './respaldo-empresa-card.component';
 import { WhatsappBusinessCardComponent } from './whatsapp-business-card.component';
 
-const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","direccionEntrada","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
+const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","direccionEntrada","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","localizacionEntrada","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
 type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 
 @Component({
   selector: 'app-configuracion',
   standalone: true,
-  imports: [DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [LocalizacionSelectorComponent, DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
     ReactiveFormsModule,
     FormsModule,
     MatFormFieldModule,
@@ -73,6 +75,7 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
   styleUrl: './configuracion.component.scss'
 })
 export class ConfiguracionComponent implements OnInit {
+  localizacionActual:LocalizacionResumen|null=null;
   direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorMoneda") selectorMoneda?:MonedaSelectorComponent;
   monedaResumen:MonedaBaseResumen|null=null;
@@ -132,8 +135,9 @@ export class ConfiguracionComponent implements OnInit {
     encabezadoTexto: [''],
     piePaginaActivo: [true],
     piePaginaTexto: [''],
-    moneda: ['HNL', Validators.required],
-    zonaHoraria: ['America/Tegucigalpa', Validators.required],
+    moneda: ['', Validators.required],
+    localizacionEntrada:new DireccionFormControl<LocalizacionEntrada|null>(null),
+    zonaHoraria: ['', Validators.required],
     formatoFecha: ['dd/MM/yyyy', Validators.required],
     informacionFiscal: [''],
     textoLegal: [''],
@@ -316,7 +320,7 @@ export class ConfiguracionComponent implements OnInit {
     if(!preservar||preservar==="contacto")this.selectorDocumento?.reset();
     this.logoUrl.set(config.logoUrl);
     if (!preservar || preservar === 'logo') this.limpiarLogoSeleccionado();
-    this.direccionActual=config.direccionGeografica??null;
+    this.localizacionActual=config.localizacion??null;this.direccionActual=config.direccionGeografica??null;
     this.form.patchValue({
       nombreComercial: config.nombreComercial,
       razonSocial: config.razonSocial ?? '',
@@ -341,7 +345,7 @@ export class ConfiguracionComponent implements OnInit {
       piePaginaActivo: config.piePaginaActivo,
       piePaginaTexto: config.piePaginaTexto ?? '',
       moneda: config.moneda,
-      zonaHoraria: config.zonaHoraria,
+      zonaHoraria: config.zonaHoraria,localizacionEntrada:null,
       formatoFecha: config.formatoFecha,
       informacionFiscal: config.informacionFiscal ?? '',
       textoLegal: config.textoLegal ?? '',
@@ -460,7 +464,7 @@ export class ConfiguracionComponent implements OnInit {
       mostrarCopyright: !!v.mostrarCopyright, usarAnioAutomaticoCopyright: !!v.usarAnioAutomaticoCopyright,
       encabezadoActivo: !!v.encabezadoActivo, encabezadoTexto: v.encabezadoTexto || undefined,
       piePaginaActivo: !!v.piePaginaActivo, piePaginaTexto: v.piePaginaTexto || undefined,
-      moneda: v.moneda || 'HNL', zonaHoraria: v.zonaHoraria || 'America/Tegucigalpa', formatoFecha: v.formatoFecha || 'dd/MM/yyyy',
+      moneda: v.moneda || '', ...(seccion==="facturacion"&&v.localizacionEntrada?{localizacionEntrada:v.localizacionEntrada}:{}),zonaHoraria: v.zonaHoraria || '', formatoFecha: v.formatoFecha || '',
       informacionFiscal: v.informacionFiscal || undefined, textoLegal: v.textoLegal || undefined,
       textoFactura: v.textoFactura || undefined, textoReportes: v.textoReportes || undefined
     }), data => {

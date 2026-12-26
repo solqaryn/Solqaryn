@@ -23,7 +23,9 @@ public sealed class TiendaIdentidadPublicaDto
     public string? TikTok { get; init; }
     public string? SitioWeb { get; init; }
     public string? LogoUrl { get; init; }
-    public string Moneda { get; init; } = "HNL";
+    public string Moneda { get; init; } = "";
+    public string? Locale {get;init;}
+    public string? ZonaHoraria {get;init;}
     public string? SimboloMoneda { get; init; }
     public int? DecimalesMoneda { get; init; }
     public bool EncabezadoActivo { get; init; }

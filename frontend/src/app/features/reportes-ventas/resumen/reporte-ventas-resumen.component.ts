@@ -1,3 +1,4 @@
+import {MonedaRegionalPipe} from "../../../shared/localizacion/formato-regional.pipes";
 import { CommonModule } from '@angular/common';
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.models';
@@ -5,7 +6,7 @@ import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.mod
 @Component({
   selector: 'app-reporte-ventas-resumen',
   standalone: true,
-  imports: [CommonModule],
+  imports: [MonedaRegionalPipe, CommonModule],
   template: `
     <div class="summary-card" aria-label="Resumen de ventas">
       @if (cargando) {
@@ -16,31 +17,31 @@ import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.mod
         <div class="grid">
           <div class="kpi">
             <span class="label">Importe Bruto</span>
-            <span class="value">{{ resumen.importeBruto | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value">{{ resumen.importeBruto | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
           <div class="kpi">
             <span class="label">Subtotal</span>
-            <span class="value">{{ resumen.subtotal | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value">{{ resumen.subtotal | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
           <div class="kpi">
             <span class="label">Descuento</span>
-            <span class="value text-danger">{{ resumen.descuento | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value text-danger">{{ resumen.descuento | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
           <div class="kpi">
             <span class="label">Impuesto</span>
-            <span class="value">{{ resumen.impuesto | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value">{{ resumen.impuesto | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
           <div class="kpi highlight">
             <span class="label">Total</span>
-            <span class="value">{{ resumen.total | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value">{{ resumen.total | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
           <div class="kpi">
             <span class="label">Costo Total</span>
-            <span class="value">{{ resumen.costoTotal | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value">{{ resumen.costoTotal | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
           <div class="kpi success">
             <span class="label">Utilidad Bruta</span>
-            <span class="value">{{ resumen.utilidadBruta | currency:'HNL':'symbol-narrow':'1.2-2' }}</span>
+            <span class="value">{{ resumen.utilidadBruta | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</span>
           </div>
         </div>
       } @else {

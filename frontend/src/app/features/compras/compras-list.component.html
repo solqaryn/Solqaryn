@@ -31,7 +31,7 @@
                 <app-producto-imagen variant="thumbnail" [src]="null" fallbackLabel="Compra sin productos"></app-producto-imagen>
               }
             </td>
-            <td>{{ c.numeroCompra }}</td><td>{{ c.fecha | date:'dd/MM/yyyy' }}</td><td>{{ c.proveedorNombre }}</td><td class="app-col-number">L. {{ c.total | number:'1.2-2' }}</td>
+            <td>{{ c.numeroCompra }}</td><td>{{ c.fecha | fechaRegional:'dd/MM/yyyy' }}</td><td>{{ c.proveedorNombre }}</td><td class="app-col-number">{{ c.total  | monedaRegional }}</td>
             <td class="app-col-center"><span class="badge" [class.borrador]="c.estado === 'Borrador'" [class.confirmada]="c.estado === 'Confirmada'" [class.anulada]="c.estado === 'Anulada'">{{ c.estado }}</span></td>
             <td>{{ c.creadoPorNombreUsuario || '—' }}</td>
             <td class="actions">

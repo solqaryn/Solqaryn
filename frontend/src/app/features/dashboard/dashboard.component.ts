@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatButtonModule } from '@angular/material/button';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -24,7 +26,7 @@ const KPI_KEYS = new Set([
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [MatButtonModule, MatTooltipModule, CommonModule, RouterLink, MatIconModule, MatProgressSpinnerModule],
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, NumeroRegionalPipe, MatButtonModule, MatTooltipModule, CommonModule, RouterLink, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './dashboard.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './dashboard.component.scss'

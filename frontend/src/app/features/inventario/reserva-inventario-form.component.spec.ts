@@ -161,10 +161,10 @@ describe('QA reserva: recuperación de catálogo y borrador verificado', () => {
     const c = create(null);
     seleccionar(c);
     const fecha = new Date(Date.now() + 3600000);
-    const local = new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+    const local = fecha.toISOString().slice(0,16);
     c.form.patchValue({ fechaExpiracion: local });
     reservas.create.mockReturnValue(of({ ...draft, data: { ...draft.data,
-      fechaExpiracion: new Date(local).toISOString().slice(0,-1)
+      fechaExpiracion: new Date(local+"Z").toISOString().slice(0,-1)
     } }));
     await c.guardar();
     expect(router.navigate).toHaveBeenCalledWith(['/inventario/reservas', 9]);

@@ -26,7 +26,7 @@
       @if (formatoActual().esContinuo) {
         <span class="profile-badge">Rollo continuo</span>
         @if (alturaTermicaMm(); as altura) {
-          <span class="profile-measure">Altura real del PDF: {{ altura | number:'1.0-1' }} mm</span>
+          <span class="profile-measure">Altura real del PDF: {{ altura | numeroRegional:'1.0-1' }} mm</span>
         }
       } @else {
         <span class="profile-badge">Página fija</span>
@@ -202,7 +202,7 @@
     </mat-form-field>
     <p class="hint">
       WhatsApp prepara el mensaje y el enlace seguro al PDF oficial A4; el usuario debe pulsar Enviar en WhatsApp.
-      El enlace vence el {{ e.fechaExpiracion | date:'dd/MM/yyyy HH:mm' }}. Generar otro enlace revoca automáticamente el anterior.
+      El enlace vence el {{ e.fechaExpiracion | fechaRegional:'dd/MM/yyyy HH:mm' }}. Generar otro enlace revoca automáticamente el anterior.
     </p>
     @if (enlaceWhatsAppFallback()) {
       <p class="hint hint-warning" role="status">Si WhatsApp no se abrió, usa este enlace: <a [href]="enlaceWhatsAppFallback()" target="_blank" rel="noopener noreferrer" mat-icon-button aria-label="Abrir el enlace seguro de WhatsApp" title="Abrir el enlace seguro de WhatsApp" matTooltip="Abrir el enlace seguro de WhatsApp"><mat-icon aria-hidden="true">chat</mat-icon></a>.</p>
@@ -232,7 +232,7 @@
           <tbody>
             @for (h of historial(); track h.id) {
               <tr>
-                <td>{{ h.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ h.fecha | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
                 <td>{{ h.canal }}</td>
                 <td>{{ h.destinatario }}</td>
                 <td [class.error-text]="h.resultado === 'Error'">{{ h.resultado }}</td>
@@ -290,7 +290,7 @@
         <div class="factura-meta">
           <h2>FACTURA</h2>
           <p class="numero">{{ f.numeroFactura }}</p>
-          <p>Fecha: {{ f.fechaEmision | date:'dd/MM/yyyy HH:mm' }}</p>
+          <p>Fecha: {{ f.fechaEmision | fechaRegional:'dd/MM/yyyy HH:mm' }}</p>
           <p>Venta origen: {{ f.numeroVentaOrigen }}</p>
           <p class="estado" [class.anulada]="f.estado === 'Anulada'">{{ f.estado }}</p>
         </div>
@@ -338,8 +338,8 @@
                 </td>
                 <td class="col-marca">{{ d.productoMarca }}</td>
                 <td class="col-modelo">{{ d.productoModelo }}</td>
-                <td class="col-precio">{{ prefijoMoneda(f.moneda) }} {{ d.precioUnitario | number:'1.2-2' }}</td>
-                <td class="col-importe">{{ prefijoMoneda(f.moneda) }} {{ d.subtotal | number:'1.2-2' }}</td>
+                <td class="col-precio">{{ prefijoMoneda(f.moneda) }} {{ d.precioUnitario | numeroRegional:'1.2-2' }}</td>
+                <td class="col-importe">{{ prefijoMoneda(f.moneda) }} {{ d.subtotal | numeroRegional:'1.2-2' }}</td>
               </tr>
             }
           </tbody>
@@ -347,25 +347,25 @@
       </div>
 
       <section class="resumen">
-        <div><span>Importe bruto</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.importeBruto | number:'1.2-2' }}</span></div>
+        <div><span>Importe bruto</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.importeBruto | numeroRegional:'1.2-2' }}</span></div>
         @if (f.descuento > 0) {
-          <div><span>Descuento</span><span>- {{ prefijoMoneda(f.moneda) }} {{ f.descuento | number:'1.2-2' }}</span></div>
+          <div><span>Descuento</span><span>- {{ prefijoMoneda(f.moneda) }} {{ f.descuento | numeroRegional:'1.2-2' }}</span></div>
         }
-        <div><span>Subtotal sin impuesto</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.subtotal | number:'1.2-2' }}</span></div>
+        <div><span>Subtotal sin impuesto</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.subtotal | numeroRegional:'1.2-2' }}</span></div>
         @if (f.impuestoIncluido > 0) {
-          <div><span>Impuesto incluido</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.impuestoIncluido | number:'1.2-2' }}</span></div>
+          <div><span>Impuesto incluido</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.impuestoIncluido | numeroRegional:'1.2-2' }}</span></div>
         }
         @if (f.impuestoAdicional > 0) {
-          <div><span>Impuesto adicional</span><span>+ {{ prefijoMoneda(f.moneda) }} {{ f.impuestoAdicional | number:'1.2-2' }}</span></div>
+          <div><span>Impuesto adicional</span><span>+ {{ prefijoMoneda(f.moneda) }} {{ f.impuestoAdicional | numeroRegional:'1.2-2' }}</span></div>
         }
-        <div><span>{{ f.envioExonerado ? 'Envío exonerado' : (f.costoEnvioNombre || 'Costo de envío') }}</span><span>{{ prefijoMoneda(f.moneda) }} {{ (f.envioExonerado ? 0 : f.costoEnvio) | number:'1.2-2' }}</span></div>
+        <div><span>{{ f.envioExonerado ? 'Envío exonerado' : (f.costoEnvioNombre || 'Costo de envío') }}</span><span>{{ prefijoMoneda(f.moneda) }} {{ (f.envioExonerado ? 0 : f.costoEnvio) | numeroRegional:'1.2-2' }}</span></div>
         @if (f.envioExonerado && f.motivoExoneracionEnvio) {
           <div><span>Motivo de exoneración</span><span>{{ f.motivoExoneracionEnvio }}</span></div>
         }
-        <div class="total"><span>TOTAL</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.total | number:'1.2-2' }}</span></div>
+        <div class="total"><span>TOTAL</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.total | numeroRegional:'1.2-2' }}</span></div>
         @if ((f.totalCreditoAplicado ?? 0) > 0) {
-          <div><span>Crédito aplicado</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.totalCreditoAplicado | number:'1.2-2' }}</span></div>
-          <div><span>Saldo pendiente</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.saldoPendiente | number:'1.2-2' }}</span></div>
+          <div><span>Crédito aplicado</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.totalCreditoAplicado | numeroRegional:'1.2-2' }}</span></div>
+          <div><span>Saldo pendiente</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.saldoPendiente | numeroRegional:'1.2-2' }}</span></div>
           @if (f.estadoLiquidacion === 'LiquidadaConCredito') { <div><span>Liquidada con crédito</span></div> }
         }
       </section>
@@ -376,7 +376,7 @@
             <div>
               <h3>Descuentos aplicados</h3>
               @for (d of f.descuentosAplicados; track d.descuentoId) {
-                <p>{{ d.nombre }}: - {{ prefijoMoneda(f.moneda) }} {{ d.monto | number:'1.2-2' }}</p>
+                <p>{{ d.nombre }}: - {{ prefijoMoneda(f.moneda) }} {{ d.monto | numeroRegional:'1.2-2' }}</p>
               }
             </div>
           }
@@ -384,7 +384,7 @@
             <div>
               <h3>Impuestos aplicados</h3>
               @for (i of f.impuestosAplicados; track i.impuestoId) {
-                <p>{{ i.nombre }}: {{ prefijoMoneda(f.moneda) }} {{ i.monto | number:'1.2-2' }} ({{ i.incluidoEnPrecio ? 'incluido' : 'adicional' }})</p>
+                <p>{{ i.nombre }}: {{ prefijoMoneda(f.moneda) }} {{ i.monto | numeroRegional:'1.2-2' }} ({{ i.incluidoEnPrecio ? 'incluido' : 'adicional' }})</p>
               }
             </div>
           }
@@ -396,7 +396,7 @@
       }
 
       @if (f.estado === 'Anulada') {
-        <p class="motivo-anulacion">Anulada por {{ f.anuladaPorNombreUsuario }} el {{ f.fechaAnulacion | date:'dd/MM/yyyy HH:mm' }} - Motivo: {{ f.motivoAnulacion }}</p>
+        <p class="motivo-anulacion">Anulada por {{ f.anuladaPorNombreUsuario }} el {{ f.fechaAnulacion | fechaRegional:'dd/MM/yyyy HH:mm' }} - Motivo: {{ f.motivoAnulacion }}</p>
       }
 
       <footer class="factura-footer">

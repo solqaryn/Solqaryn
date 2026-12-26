@@ -1,3 +1,4 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
@@ -23,7 +24,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-proveedores-list',
   standalone: true,
-  imports: [MatTooltipModule, RegistroGaleriaComponent, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, CommonModule, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule, FormsModule],
+  imports: [MonedaRegionalPipe, MatTooltipModule, RegistroGaleriaComponent, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, CommonModule, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule, FormsModule],
   templateUrl: './proveedores-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedores-list.component.scss'
@@ -37,8 +38,8 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
   readonly buscar = signal('');
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
   readonly visibles = computed(() => {
-    const termino = this.buscar().trim().toLocaleLowerCase('es-HN');
-    return this.proveedores().filter(item => (!termino || item.nombre.toLocaleLowerCase('es-HN').includes(termino)) &&
+    const termino = this.buscar().trim().toLowerCase();
+    return this.proveedores().filter(item => (!termino || item.nombre.toLowerCase().includes(termino)) &&
       (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos')));
   });
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }

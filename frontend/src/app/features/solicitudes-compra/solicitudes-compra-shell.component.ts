@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
@@ -40,7 +42,7 @@ interface LineaEditorSolicitudCompra {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-solicitudes-compra-shell',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, NumeroRegionalPipe, MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,

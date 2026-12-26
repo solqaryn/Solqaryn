@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, inject, DestroyRef, effect } from '@angular/core';
@@ -38,7 +40,7 @@ type EstadoProductoFiltro = 'todos' | 'activos' | 'inactivos' | 'agotados' | 'di
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-productos-list',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [MonedaRegionalPipe, MatTooltipModule,
     CommonModule, FormsModule, MatIconModule, MatButtonModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule,
     FeedbackStateComponent, MatDialogModule, MatSlideToggleModule, ProductoImagenComponent

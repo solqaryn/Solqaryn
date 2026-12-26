@@ -1,7 +1,10 @@
 namespace Solqaryn.Domain.Entities;
 
-public class EmpresaConfiguracion : IDireccionGeograficaPropietario
+public class EmpresaConfiguracion : IDireccionGeograficaPropietario, ILocalizacionRegionalPropietario
 {
+    public int? PaisLocalizacionId {get;set;}
+    public int? IdiomaLocalizacionId {get;set;}
+    public int? ZonaHorariaLocalizacionId {get;set;}
     public int? PaisDireccionId {get;set;}
     public int? DivisionDireccionId {get;set;}
     public int? LocalidadDireccionId {get;set;}

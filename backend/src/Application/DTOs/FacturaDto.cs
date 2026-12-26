@@ -74,6 +74,9 @@ public class CambiarEstadoFacturaDto
 
 public class FacturaDto
 {
+    public string? LocalePresentacion {get;set;}
+    public string? ZonaPresentacion {get;set;}
+    public int? DecimalesPresentacion {get;set;}
     public bool CobroIdempotente { get; set; }
     public int Id { get; set; }
     public int VentaId { get; set; }

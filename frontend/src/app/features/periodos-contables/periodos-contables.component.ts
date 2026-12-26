@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
@@ -31,7 +32,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
 @Component({
   selector: 'app-periodos-contables',
   standalone: true,
-  imports: [MatTooltipModule, ConsultaRegistroDirective,
+  imports: [FechaRegionalPipe, MatTooltipModule, ConsultaRegistroDirective,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -104,7 +105,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
             <table mat-table [dataSource]="periodos()">
               <ng-container matColumnDef="rango">
                 <th mat-header-cell *matHeaderCellDef>Rango</th>
-                <td mat-cell *matCellDef="let p">{{ p.fechaInicio.slice(0, 10) | date:'shortDate' }} — {{ p.fechaFin.slice(0, 10) | date:'shortDate' }}</td>
+                <td mat-cell *matCellDef="let p">{{ p.fechaInicio.slice(0, 10) | fechaRegional:'shortDate' }} — {{ p.fechaFin.slice(0, 10) | fechaRegional:'shortDate' }}</td>
               </ng-container>
               <ng-container matColumnDef="estado">
                 <th mat-header-cell *matHeaderCellDef>Estado</th>
@@ -112,7 +113,7 @@ function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoConta
               </ng-container>
               <ng-container matColumnDef="cierre">
                 <th mat-header-cell *matHeaderCellDef>Cierre UTC</th>
-                <td mat-cell *matCellDef="let p">{{ p.cerradoEnUtc ? (p.cerradoEnUtc | date:'short':'UTC') : '—' }}</td>
+                <td mat-cell *matCellDef="let p">{{ p.cerradoEnUtc ? (p.cerradoEnUtc | fechaRegional:'short':'UTC') : '—' }}</td>
               </ng-container>
               <ng-container matColumnDef="acciones">
                 <th mat-header-cell *matHeaderCellDef>Acciones</th>

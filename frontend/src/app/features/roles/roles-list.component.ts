@@ -33,7 +33,7 @@ export class RolesListComponent implements OnInit, OnDestroy {
   private disponible(): boolean { return this.contextoVigente() && !this.loading() && !this.errorMessage() && !this.cambiandoEstado() && !this.acciones.pendiente(); }
   readonly buscar = signal('');
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
-  readonly visibles = computed(() => { if (!this.contextoVigente()) return []; const termino = this.buscar().trim().toLocaleLowerCase('es-HN'); return this.roles().filter(item => (!termino || item.nombre.toLocaleLowerCase('es-HN').includes(termino)) && (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos'))); });
+  readonly visibles = computed(() => { if (!this.contextoVigente()) return []; const termino = this.buscar().trim().toLowerCase(); return this.roles().filter(item => (!termino || item.nombre.toLowerCase().includes(termino)) && (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos'))); });
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }
 
   private readonly destroyRef = inject(DestroyRef);

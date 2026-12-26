@@ -33,8 +33,8 @@ export class TipoClientesListComponent implements OnInit, OnDestroy {
   readonly buscar = signal('');
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
   readonly visibles = computed(() => {
-    const termino = this.buscar().trim().toLocaleLowerCase('es-HN');
-    return this.tipos().filter(item => (!termino || item.nombre.toLocaleLowerCase('es-HN').includes(termino) || item.codigo.toLocaleLowerCase('es-HN').includes(termino)) &&
+    const termino = this.buscar().trim().toLowerCase();
+    return this.tipos().filter(item => (!termino || item.nombre.toLowerCase().includes(termino) || item.codigo.toLowerCase().includes(termino)) &&
       (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos')));
   });
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }

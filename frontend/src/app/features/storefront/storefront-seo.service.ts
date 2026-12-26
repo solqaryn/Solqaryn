@@ -104,7 +104,7 @@ export class StorefrontSeoService {
     imagen?: string,
     precio?: number,
     disponible?: boolean,
-    moneda = 'HNL'
+    moneda = ''
   ): void {
     const marca = this.nombreMarca(nombreMarca);
     const descripcion = this.descripcion(
@@ -134,9 +134,9 @@ export class StorefrontSeoService {
         category: producto.categoria || undefined,
         image: image || undefined,
         url: this.urlCanonica(STOREFRONT_PATHS.producto(producto.slug)),
-        offers: precioSeo > 0 ? {
+        offers: precioSeo > 0 && /^[A-Z]{3}$/.test(moneda) ? {
           '@type': 'Offer',
-          priceCurrency: moneda || 'HNL',
+          priceCurrency: moneda,
           price: precioSeo.toFixed(2),
           availability: disponibilidad ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
           url: this.urlCanonica(STOREFRONT_PATHS.producto(producto.slug))

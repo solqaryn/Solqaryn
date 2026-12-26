@@ -1,3 +1,4 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -46,7 +47,7 @@ interface SegmentoClienteResumen {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-clientes-list',
   standalone: true,
-  imports: [MatTooltipModule, ConsultaRegistroDirective,
+  imports: [MonedaRegionalPipe, MatTooltipModule, ConsultaRegistroDirective,
     CommonModule, RouterLink, MatIconModule, MatButtonModule, FeedbackStateComponent,
     MatSlideToggleModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule, FormsModule
   ],

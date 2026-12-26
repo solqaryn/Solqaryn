@@ -3,8 +3,11 @@ using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Domain.Entities;
 
-public class Usuario
+public class Usuario : ILocalizacionRegionalPropietario
 {
+    public int? PaisLocalizacionId {get;set;}
+    public int? IdiomaLocalizacionId {get;set;}
+    public int? ZonaHorariaLocalizacionId {get;set;}
     // Metadatos de documento protegido; no serializar la entidad como contrato de documento.
     public int? DocumentoTipoId { get; private set; }
     public int? DocumentoReglaId { get; private set; }

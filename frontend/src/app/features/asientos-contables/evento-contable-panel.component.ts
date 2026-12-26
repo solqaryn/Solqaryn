@@ -1,3 +1,4 @@
+import {campoInstanteUtc,instanteCampoUtc} from "../../shared/localizacion/formato-regional";
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -76,7 +77,7 @@ interface EventoContableDto {
               }
             </mat-form-field>
             <mat-form-field appearance="outline">
-              <mat-label>Fecha</mat-label>
+              <mat-label>Fecha (UTC)</mat-label>
               <input matInput type="datetime-local" formControlName="fecha">
               @if (form.get('fecha')?.hasError('required')) {
                 <mat-error>La fecha es obligatoria</mat-error>
@@ -178,7 +179,7 @@ export class EventoContablePanelComponent {
     if (this.form.invalid || this.guardando() || !this.puedeContabilizar) return;
 
     const raw = this.form.getRawValue();
-    const instante=new Date(raw.fecha??'');
+    const instante=instanteCampoUtc(raw.fecha??'');
     if(!Number.isFinite(instante.getTime()))return;
     const dto: EventoContableDto = {
       tipo: Number(raw.tipo),
@@ -216,8 +217,6 @@ export class EventoContablePanelComponent {
   }
 
   private localDateTime(): string {
-    const date = new Date();
-    const offsetMs = date.getTimezoneOffset() * 60_000;
-    return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+    return campoInstanteUtc(new Date().toISOString())!;
   }
 }

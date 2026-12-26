@@ -167,7 +167,7 @@
               </ng-container>
               <ng-container matColumnDef="usuarios"><th mat-header-cell *matHeaderCellDef>Usuarios</th><td mat-cell *matCellDef="let item">{{ item.usuariosAsignados }}</td></ng-container>
               <ng-container matColumnDef="permisos"><th mat-header-cell *matHeaderCellDef>Permisos</th><td mat-cell *matCellDef="let item">{{ item.permisosAsignados }} <small>({{ item.permisosSensibles }} sensibles)</small></td></ng-container>
-              <ng-container matColumnDef="cobertura"><th mat-header-cell *matHeaderCellDef>Cobertura</th><td mat-cell *matCellDef="let item">{{ item.porcentajeCobertura | number:'1.0-2' }}%</td></ng-container>
+              <ng-container matColumnDef="cobertura"><th mat-header-cell *matHeaderCellDef>Cobertura</th><td mat-cell *matCellDef="let item">{{ item.porcentajeCobertura | numeroRegional:'1.0-2' }}%</td></ng-container>
               <ng-container matColumnDef="privilegio"><th mat-header-cell *matHeaderCellDef>Nivel</th><td mat-cell *matCellDef="let item"><span class="status-pill" [class]="claseEstado(item.nivelPrivilegio)">{{ item.nivelPrivilegio }}</span></td></ng-container>
               <ng-container matColumnDef="estado"><th mat-header-cell *matHeaderCellDef>Configuración</th><td mat-cell *matCellDef="let item"><span class="status-pill" [class]="claseEstado(item.estadoConfiguracion)">{{ item.estadoConfiguracion }}</span></td></ng-container>
               <ng-container matColumnDef="detalle">

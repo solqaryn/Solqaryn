@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -64,7 +65,7 @@ interface EstadoOpcion {
 @Component({
   selector: 'app-email-empresarial-card',
   standalone: true,
-  imports: [MatIconModule, MatButtonModule, MatTooltipModule, CommonModule, FormsModule],
+  imports: [FechaRegionalPipe, MatIconModule, MatButtonModule, MatTooltipModule, CommonModule, FormsModule],
   template: `
     <section class="card email-card" aria-labelledby="email-empresarial-title">
       <div class="header-row">
@@ -189,11 +190,11 @@ interface EstadoOpcion {
                         <td><span class="status-chip" [attr.data-state]="etiquetaEstado(item.estado)">{{ etiquetaEstado(item.estado) }}</span></td>
                         <td>{{ item.intentos }}</td>
                         <td>{{ item.correlationId || '—' }}</td>
-                        <td>{{ item.creadoEnUtc | date:'short' }}</td>
+                        <td>{{ item.creadoEnUtc | fechaRegional:'short' }}</td>
                         <td>
-                          @if (item.entregadoEnUtc) { Entregado {{ item.entregadoEnUtc | date:'short' }} }
-                          @else if (item.rebotadoEnUtc) { Rebotado {{ item.rebotadoEnUtc | date:'short' }} }
-                          @else { Disponible {{ item.disponibleDesdeUtc | date:'short' }} }
+                          @if (item.entregadoEnUtc) { Entregado {{ item.entregadoEnUtc | fechaRegional:'short' }} }
+                          @else if (item.rebotadoEnUtc) { Rebotado {{ item.rebotadoEnUtc | fechaRegional:'short' }} }
+                          @else { Disponible {{ item.disponibleDesdeUtc | fechaRegional:'short' }} }
                         </td>
                       </tr>
                     }

@@ -1,13 +1,9 @@
-/** Currency comes from the current verified publication, never another company. */
-export interface UnidadPublica { moneda:string; simboloMoneda?:string|null; decimalesMoneda?:number|null }
-export function monedaPublica(valor:number, unidad:UnidadPublica):string {
-  const codigo=unidad.moneda;
-  const precision=unidad.decimalesMoneda;
-  if (typeof precision==='number' && Number.isInteger(precision) && precision>=0 && precision<=2 && unidad.simboloMoneda) {
-    return unidad.simboloMoneda+' '+new Intl.NumberFormat('es-HN',{
-      minimumFractionDigits:precision, maximumFractionDigits:precision
-    }).format(valor)+' '+codigo;
-  }
-  try { return new Intl.NumberFormat('es-HN',{style:'currency',currency:codigo}).format(valor); }
-  catch { return new Intl.NumberFormat('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2}).format(valor)+' '+codigo; }
+import {monedaRegional,numeroRegional} from '../../shared/localizacion/formato-regional';
+export interface UnidadPublica {moneda:string;simboloMoneda?:string|null;decimalesMoneda?:number|null;locale?:string|null}
+export function monedaPublica(valor:number,unidad:UnidadPublica):string{
+ const codigo=unidad.moneda,p=unidad.decimalesMoneda;
+ if(!/^[A-Z]{3}$/.test(codigo))return 'Precio no disponible';
+ if(typeof p==='number'&&Number.isInteger(p)&&p>=0&&p<=2&&unidad.simboloMoneda)
+  return unidad.simboloMoneda+' '+numeroRegional(valor,unidad.locale,`1.${p}-${p}`)+' '+codigo;
+ return monedaRegional(valor,codigo,unidad.locale,p)??'Precio no disponible';
 }

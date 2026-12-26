@@ -230,8 +230,8 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
   readonly tipoFiltro = signal('todos');
   readonly visibles = computed(() => {
-    const termino = this.buscar().trim().toLocaleLowerCase('es-HN');
-    return this.metodos().filter(item => (!termino || (item.nombre + ' ' + item.codigo).toLocaleLowerCase('es-HN').includes(termino)) &&
+    const termino = this.buscar().trim().toLowerCase();
+    return this.metodos().filter(item => (!termino || (item.nombre + ' ' + item.codigo).toLowerCase().includes(termino)) &&
       (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos')) &&
       (this.tipoFiltro() === 'todos' || item.tipo === this.tipoFiltro()));
   });

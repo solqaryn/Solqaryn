@@ -152,7 +152,8 @@ export class StorefrontCheckoutComponent implements OnInit {
     }
 
     const comprador = this.datosComprador();
-    const moneda = this.identidad.config().moneda || 'HNL';
+    const moneda = this.identidad.config().moneda || '';
+    if(!/^[A-Z]{3}$/.test(moneda)){this.error.set('No se confirmó la moneda del comercio. Actualiza el carrito.');return;}
     const mensaje = mensajeWhatsappCheckout(
       this.identidad.config().nombreComercial || 'Empresa',
       comprador,
@@ -206,7 +207,8 @@ export class StorefrontCheckoutComponent implements OnInit {
     if (this.procesando() || typeof validado.costoEnvio !== 'number' || !this.validarFormulario()) return;
     const comprador = this.datosComprador();
     const envio = this.datosEnvio();
-    const moneda = (this.identidad.config().moneda || 'HNL').toUpperCase();
+    const moneda = (this.identidad.config().moneda || '').toUpperCase();
+    if(!/^[A-Z]{3}$/.test(moneda)){this.error.set('No se confirmó la moneda del comercio.');return;}
     const datos: CrearPedidoCheckoutRequest = {
       checkout: { items: this.referenciasCheckout(), ...(envio ? { envio } : {}) },
       ...comprador,
@@ -482,7 +484,7 @@ export class StorefrontCheckoutComponent implements OnInit {
       expiraUtc: validado.expiraUtc,
       total: validado.total,
       ...(typeof validado.costoEnvio === 'number' ? { costoEnvio:validado.costoEnvio } : {}),
-      moneda: this.identidad.config().moneda || 'HNL',
+      moneda: this.identidad.config().moneda || '',
       lineas: validado.lineas
     });
   }

@@ -13,11 +13,11 @@
       <td mat-cell *matCellDef="let row">
         <div class="main-info">{{ row.numeroOrden }}</div>
         <div class="sub-info">
-          Creada: {{ row.fechaCreacionUtc | date:'shortDate':'UTC' }}
+          Creada: {{ row.fechaCreacionUtc | fechaRegional:'shortDate':'UTC' }}
         </div>
         @if (row.fechaEsperadaUtc) {
           <div class="sub-info">
-            Esperada: {{ row.fechaEsperadaUtc | date:'shortDate':'UTC' }}
+            Esperada: {{ row.fechaEsperadaUtc | fechaRegional:'shortDate':'UTC' }}
           </div>
         }
       </td>
@@ -66,42 +66,42 @@
         <div class="quantities-grid">
           <div class="q-item">
             <span class="label" matTooltip="Ordenada">Ord:</span>
-            <span class="value">{{ row.cantidadOrdenada | number }}</span>
+            <span class="value">{{ row.cantidadOrdenada | numeroRegional }}</span>
           </div>
           @if (row.cantidadRecibida > 0) {
             <div class="q-item">
               <span class="label" matTooltip="Recibida">Rec:</span>
-              <span class="value">{{ row.cantidadRecibida | number }}</span>
+              <span class="value">{{ row.cantidadRecibida | numeroRegional }}</span>
             </div>
           }
           @if (row.cantidadAceptada > 0) {
             <div class="q-item">
               <span class="label" matTooltip="Aceptada">Acep:</span>
-              <span class="value">{{ row.cantidadAceptada | number }}</span>
+              <span class="value">{{ row.cantidadAceptada | numeroRegional }}</span>
             </div>
           }
           @if (row.cantidadDanada > 0) {
             <div class="q-item text-danger">
               <span class="label" matTooltip="Dañada">Dañ:</span>
-              <span class="value">{{ row.cantidadDanada | number }}</span>
+              <span class="value">{{ row.cantidadDanada | numeroRegional }}</span>
             </div>
           }
           @if (row.cantidadFaltante > 0) {
             <div class="q-item text-warning">
               <span class="label" matTooltip="Faltante">Falt:</span>
-              <span class="value">{{ row.cantidadFaltante | number }}</span>
+              <span class="value">{{ row.cantidadFaltante | numeroRegional }}</span>
             </div>
           }
           @if (row.cantidadSobrante > 0) {
             <div class="q-item text-info">
               <span class="label" matTooltip="Sobrante">Sobr:</span>
-              <span class="value">{{ row.cantidadSobrante | number }}</span>
+              <span class="value">{{ row.cantidadSobrante | numeroRegional }}</span>
             </div>
           }
           @if (row.cantidadDevueltaEfectiva > 0) {
             <div class="q-item text-warning">
               <span class="label" matTooltip="Devuelta">Dev:</span>
-              <span class="value">{{ row.cantidadDevueltaEfectiva | number }}</span>
+              <span class="value">{{ row.cantidadDevueltaEfectiva | numeroRegional }}</span>
             </div>
           }
         </div>
@@ -115,19 +115,19 @@
         <div class="price-info">
           <div>
             <span class="label">Ord:</span>
-            <span>{{ row.precioUnitarioOrdenado | number:'1.2-2' }} {{ row.moneda }}</span>
+            <span>{{ row.precioUnitarioOrdenado | numeroRegional:'1.2-2' }} {{ row.moneda }}</span>
           </div>
           @if (row.precioUnitarioFacturado !== undefined && row.precioUnitarioFacturado !== null) {
             <div>
               <span class="label">Fact:</span>
-              <span>{{ row.precioUnitarioFacturado | number:'1.2-2' }} {{ row.monedaFactura || row.moneda }}</span>
+              <span>{{ row.precioUnitarioFacturado | numeroRegional:'1.2-2' }} {{ row.monedaFactura || row.moneda }}</span>
             </div>
           }
           @if (row.variacionPrecioAbsoluta !== undefined && row.variacionPrecioAbsoluta !== null) {
             <div
               [ngClass]="{'text-danger': row.variacionPrecioAbsoluta > 0, 'text-success': row.variacionPrecioAbsoluta < 0}">
               <span class="label">Var:</span>
-              <span>{{ row.variacionPrecioAbsoluta | number:'1.2-2' }}</span>
+              <span>{{ row.variacionPrecioAbsoluta | numeroRegional:'1.2-2' }}</span>
             </div>
           }
         </div>
@@ -142,7 +142,7 @@
           @if (row.fechaRecepcionEvaluadaUtc) {
             <div>
               <span class="label">Rec:</span>
-              <span>{{ row.fechaRecepcionEvaluadaUtc | date:'shortDate':'UTC' }}</span>
+              <span>{{ row.fechaRecepcionEvaluadaUtc | fechaRegional:'shortDate':'UTC' }}</span>
             </div>
           }
           @if (row.desviacionEntregaDias !== undefined && row.desviacionEntregaDias !== null) {

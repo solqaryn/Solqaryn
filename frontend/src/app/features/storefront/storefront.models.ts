@@ -107,6 +107,8 @@ export interface ProductoCatalogoResumenPublico {
 }
 
 export interface TiendaIdentidadPublica {
+  locale?:string|null;
+  zonaHoraria?:string|null;
   nombreComercial: string;
   eslogan: string;
   telefono?: string | null;

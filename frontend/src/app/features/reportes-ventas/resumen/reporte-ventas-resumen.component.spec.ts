@@ -1,3 +1,4 @@
+import {FormatoRegionalService} from "../../../shared/localizacion/formato-regional.service";
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.models';
@@ -12,6 +13,7 @@ describe('ReporteVentasResumenComponent', () => {
       imports: [ReporteVentasResumenComponent]
     }).compileComponents();
 
+    TestBed.inject(FormatoRegionalService).activar("empresa:9","en-US","America/New_York","HNL",2);
     fixture = TestBed.createComponent(ReporteVentasResumenComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -65,7 +67,7 @@ describe('ReporteVentasResumenComponent', () => {
     expect(kpis.length).toBe(7);
 
     const textContent = fixture.nativeElement.textContent;
-    expect(textContent).toContain('1,000.00');
+    expect(textContent).toContain('1,000.00 HNL');
     expect(textContent).toContain('900.00');
     expect(textContent).toContain('100.00');
     expect(textContent).toContain('144.00');

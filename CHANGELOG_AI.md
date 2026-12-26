@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-08 candidato localización regional
+
+- Referencias normalizadas por ámbito y preferencias propias, presentación regional, calendario civil IANA y protección de documentos históricos; migración aislada, contratos físicos, respaldo y regresión causal. Sin DDL ni despliegue activo.
+
 ## 2026-12-26 HN — QA GEO-07 cierre técnico
 
 - Candidato 40492caf444ef9fbba353760f4675469e0122236, cierre coordinado 51918348546 SUCCESS; 3137 backend previo y 19 autorización causal, MySQL9, comercio15+1 normalizado, costeo6, interfaz1559, Chromium3, fachada7, Hostinger lectura PASS. Acta única GEO-07; sin DDL ni despliegue activo.

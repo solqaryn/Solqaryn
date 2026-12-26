@@ -1,3 +1,4 @@
+import {monedaRegional} from "../../shared/localizacion/formato-regional";
 
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -97,7 +98,7 @@ export class StorefrontPedidoComponent implements OnInit {
   private mapPedido(pedido: TiendaPedidoCuenta): ReciboPedidoVista {
     return {
       referencia: `erp-${pedido.id}`, estado: 'pedido-registrado', estadoErp: pedido.estado,
-      moneda: pedido.moneda || 'HNL', creadoUtc: pedido.fechaUtc, total: pedido.total, fiscal: pedido.fiscal,
+      moneda: pedido.moneda || '', creadoUtc: pedido.fechaUtc, total: pedido.total, fiscal: pedido.fiscal,
       ...(typeof pedido.costoEnvio === 'number' ? { costoEnvio: pedido.costoEnvio } : {}),
       lineas: pedido.lineas.map(l => ({
         productoId: l.productoId, productoVarianteId: l.productoVarianteId, nombre: l.nombre,
@@ -127,10 +128,6 @@ export class StorefrontPedidoComponent implements OnInit {
   }
 
   moneda(valor: number, moneda: string): string {
-    try {
-      return new Intl.NumberFormat('es-HN', { style: 'currency', currency: moneda || 'HNL' }).format(valor);
-    } catch {
-      return new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL' }).format(valor);
-    }
+    return monedaRegional(valor,moneda,this.identidad.config().locale)??'Importe no disponible';
   }
 }

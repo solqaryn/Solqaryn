@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe, NumeroRegionalPipe} from "../../../shared/localizacion/formato-regional.pipes";
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -9,7 +10,7 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
 @Component({
   selector: 'app-reporte-ventas-detalle',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, CommonModule],
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, NumeroRegionalPipe, MatButtonModule, MatIconModule, MatTooltipModule, CommonModule],
   template: `
     <section class="detail-card" aria-labelledby="reporte-ventas-detalle-title">
       <h2 id="reporte-ventas-detalle-title">Detalle de ventas</h2>
@@ -51,7 +52,7 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
             <tbody>
               @for (fila of detalle.items; track $index) {
                 <tr>
-                  <td>{{ fila.fecha | date:'short' }}</td>
+                  <td>{{ fila.fecha | fechaRegional:'short' }}</td>
                   <td>{{ fila.numeroVenta }}</td>
                   <td>{{ fila.clienteNombre || '—' }}</td>
                   <td>{{ fila.vendedorNombre || '—' }}</td>
@@ -61,11 +62,11 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
                   <td>{{ fila.productoModelo || '—' }}</td>
                   <td>{{ fila.productoColor || '—' }}</td>
                   <td>{{ fila.productoTalla || '—' }}</td>
-                  <td class="numeric">{{ fila.cantidad | number:'1.0-2' }}</td>
-                  <td class="numeric">{{ fila.precioUnitario | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
-                  <td class="numeric">{{ fila.costoUnitario | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
-                  <td class="numeric">{{ fila.subtotal | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
-                  <td class="numeric">{{ fila.utilidadBruta | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
+                  <td class="numeric">{{ fila.cantidad | numeroRegional:'1.0-2' }}</td>
+                  <td class="numeric">{{ fila.precioUnitario | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
+                  <td class="numeric">{{ fila.costoUnitario | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
+                  <td class="numeric">{{ fila.subtotal | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
+                  <td class="numeric">{{ fila.utilidadBruta | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
                 </tr>
               }
             </tbody>

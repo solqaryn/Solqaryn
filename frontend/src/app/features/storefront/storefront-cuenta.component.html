@@ -77,7 +77,7 @@
               @for (notificacion of notificaciones(); track notificacion.pedidoId) {
                 <li>
                   <strong>{{ notificacion.mensaje }}</strong>
-                  <small>{{ notificacion.fechaUtc | date:'medium' }}</small>
+                  <small>{{ notificacion.fechaUtc | fechaRegional:'medium' }}</small>
                 </li>
               }
             </ul>
@@ -156,7 +156,7 @@
             @for (pedido of pedidos(); track pedido.id) {
               <details>
                 <summary>
-                  <span><strong>Pedido #{{ pedido.id }}</strong><small>{{ pedido.fechaUtc | date:'mediumDate' }}</small></span>
+                  <span><strong>Pedido #{{ pedido.id }}</strong><small>{{ pedido.fechaUtc | fechaRegional:'mediumDate' }}</small></span>
                   <span><strong>{{ moneda(pedido.total) }}</strong><small>{{ pedido.estado }}</small></span>
                 </summary>
                 <div class="order-lines">

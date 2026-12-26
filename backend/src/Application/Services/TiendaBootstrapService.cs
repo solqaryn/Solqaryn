@@ -1,3 +1,4 @@
+using Solqaryn.Domain.Entities;
 using Microsoft.Extensions.Logging;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
@@ -18,6 +19,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly IEmpresaRepository? _empresas;
     private readonly ILogger<TiendaBootstrapService>? _logger;
     private readonly IMonedaOperacionService? _monedaOperacion;
+    private readonly ILocalizacionRegionalService? _regional;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
@@ -29,7 +31,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         ICategoriaGaleriaService? galerias = null,
         IEmpresaConfiguracionRepository? configuracionesTenant = null,
         IEmpresaRepository? empresas = null,
-        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null)
+        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null,ILocalizacionRegionalService? regional=null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
@@ -41,7 +43,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         _configuracionesTenant = configuracionesTenant;
         _empresas = empresas;
         _logger = logger;
-        _monedaOperacion = monedaOperacion;
+        _monedaOperacion = monedaOperacion;_regional=regional;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -93,6 +95,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             return null;
 
         var identidad = IdentidadVisualEmpresaCodec.LeerConfig(config);
+        var regional=_regional is null?null:await _regional.ResumenAsync(config,config?.ZonaHoraria,cancellationToken);
         var moneda = _monedaOperacion is null ? null : await _monedaOperacion.ResolverOperacionAsync(cancellationToken);
         // La identidad y el contexto empresarial ya se comprobaron. Las dos lecturas
         // comerciales se mantienen secuenciales (DbContext no admite concurrencia).
@@ -108,7 +111,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
                 NombreComercial = empresa.Nombre,
                 Telefono = empresa.TelefonoPublico ? empresa.TelefonoE164 : null,
                 LogoUrl = empresa.LogoUrl,
-                Moneda = moneda?.Codigo ?? config?.Moneda ?? "HNL",
+                Moneda = moneda?.Codigo ?? config?.Moneda ?? "",
+                Locale=regional?.Locale,ZonaHoraria=regional?.ZonaHoraria??config?.ZonaHoraria,
                 SimboloMoneda = moneda is {Legado:false} ? moneda.Simbolo : null,
                 DecimalesMoneda = moneda is {Legado:false} ? moneda.Decimales : null,
                 WhatsApp = config?.WhatsAppE164 ?? NormalizarContactoPublico(identidad?.WhatsApp),
@@ -163,6 +167,14 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         var moneda = _monedaOperacion is not null && tenantKey?.StartsWith("empresa:", StringComparison.Ordinal)==true
             ? await _monedaOperacion.ResolverOperacionAsync(cancellationToken) : null;
 
+        var esTenant=tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)==true;
+        ConfigEmpresa? configRegional=null;
+        if(esTenant&&int.TryParse(tenantKey!["empresa:".Length..],out var idRegional)&&_configuracionesTenant is not null)
+        {
+            var cfg=await _configuracionesTenant.GetTenantAsync(idRegional,cancellationToken);
+            if(cfg?.EmpresaId==idRegional)configRegional=cfg;
+        }
+        var region=esTenant?(_regional is null?null:await _regional.ResumenAsync(configRegional,configRegional?.ZonaHoraria,cancellationToken)):configuracion.Localizacion;
         // La ruta heredada no puede publicar el contacto global dentro de una empresa.
         string? telefonoPublico=null;
         if(tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)==true &&
@@ -185,7 +197,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             TikTok = identidadTenant?.TikTok,
             SitioWeb = identidadTenant?.SitioWeb,
             LogoUrl = configuracion.LogoUrl,
-            Moneda = moneda?.Codigo ?? configuracion.Moneda,
+            Moneda = moneda?.Codigo ?? (esTenant ? configRegional?.Moneda??"" : configuracion.Moneda),
+            Locale=region?.Locale,ZonaHoraria=region?.ZonaHoraria??(esTenant?configRegional?.ZonaHoraria:configuracion.ZonaHoraria),
             SimboloMoneda = moneda is {Legado:false} ? moneda.Simbolo : null,
             DecimalesMoneda = moneda is {Legado:false} ? moneda.Decimales : null,
             EncabezadoActivo = configuracion.EncabezadoActivo,

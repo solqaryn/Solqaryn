@@ -19,6 +19,7 @@ namespace Solqaryn.Infrastructure.Services;
 public sealed class ReporteAdministrativoService : IReporteAdministrativoService
 {
     private readonly AppDbContext _db;
+    private readonly ILocalizacionRegionalService? _regional;
 
     private static readonly HashSet<AccionPermiso> AccionesSensibles =
     [
@@ -34,9 +35,9 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
         AccionPermiso.Reabrir
     ];
 
-    public ReporteAdministrativoService(AppDbContext db)
+    public ReporteAdministrativoService(AppDbContext db,ILocalizacionRegionalService? regional=null)
     {
-        _db = db;
+        _db = db;_regional=regional;
     }
 
     private int EmpresaAutorizada() => _db.AuthorizedEmpresaId
@@ -68,11 +69,11 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
         ReporteAdministrativoFiltroDto filtro,
         CancellationToken cancellationToken = default)
     {
-        var (desde, hasta) = NormalizarPeriodo(filtro);
+        var (desde, hasta) = await NormalizarPeriodoAsync(filtro,cancellationToken);
         var usuarios = await ObtenerUsuariosAccesoAsync(cancellationToken);
         var roles = await ObtenerRolesPermisosAsync(cancellationToken);
         var auditoria = await ObtenerResumenAuditoriaAsync(
-            new ReporteAdministrativoFiltroDto { Desde = desde, Hasta = hasta },
+            filtro,
             cancellationToken);
 
         var resumen = new ResumenAdministrativoDto
@@ -219,9 +220,9 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
         ReporteAdministrativoFiltroDto filtro,
         CancellationToken cancellationToken = default)
     {
-        var (desde, hasta) = NormalizarPeriodo(filtro);
+        var (desde, hasta) = await NormalizarPeriodoAsync(filtro,cancellationToken);
         var eventos = await AuditoriaEmpresa()
-            .Where(x => x.Fecha >= desde && x.Fecha <= hasta)
+            .Where(x => x.Fecha >= desde && x.Fecha < hasta)
             .Select(x => new { x.Modulo, x.Accion, x.Resultado, x.UsuarioId })
             .ToListAsync(cancellationToken);
 
@@ -269,6 +270,18 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
         if (formatoNormalizado is not ("csv" or "xlsx" or "pdf"))
             throw new BusinessRuleException("El formato de exportación debe ser csv, xlsx o pdf.");
 
+        var zonaPdf=formatoNormalizado=="pdf"?await CalendarioEmpresa.ZonaAsync(_db,EmpresaAutorizada(),ct:cancellationToken):TimeZoneInfo.Utc;
+        LocalizacionRegionalResumen? loc=null;
+        if(formatoNormalizado=="pdf"&&_regional is not null)
+        {
+            var empresa=EmpresaAutorizada();
+            var config=await _db.Set<ConfigEmpresa>().AsNoTracking().SingleOrDefaultAsync(c=>c.EmpresaId==empresa,cancellationToken);
+            loc=await _regional.ResumenAsync(config,config?.ZonaHoraria,cancellationToken);
+        }
+        var culturaPdf=loc?.Locale is string locale?CultureInfo.GetCultureInfo(locale):CultureInfo.InvariantCulture;
+        string FechaExportacion(DateTime fecha)=>formatoNormalizado=="pdf"
+            ?TimeZoneInfo.ConvertTime(CalendarioEmpresa.InstanteUtc(fecha),zonaPdf).ToString(loc?.Locale is null?"yyyy-MM-dd HH:mm:ss zzz":"g zzz",culturaPdf)
+            :fecha.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);
         string[] encabezados;
         List<string[]> filas;
         string nombre;
@@ -286,7 +299,7 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
                     SiNo(x.EsAdministrador), x.EstadoAcceso,
                     x.PermisosEfectivos.ToString(CultureInfo.InvariantCulture),
                     x.PermisosSensibles.ToString(CultureInfo.InvariantCulture),
-                    x.FechaCreacion.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                    FechaExportacion(x.FechaCreacion)
                 }).ToList();
                 nombre = "usuarios-accesos";
                 break;
@@ -311,9 +324,9 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
             }
             case "auditoria":
             {
-                var (desde, hasta) = NormalizarPeriodo(filtro);
+                var (desde, hasta) = await NormalizarPeriodoAsync(filtro,cancellationToken);
                 var datos = await AuditoriaEmpresa()
-                    .Where(x => x.Fecha >= desde && x.Fecha <= hasta)
+                    .Where(x => x.Fecha >= desde && x.Fecha < hasta)
                     .OrderByDescending(x => x.Fecha)
                     .Take(50_000)
                     .ToListAsync(cancellationToken);
@@ -321,7 +334,7 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
                 filas = datos.Select(x => new[]
                 {
                     x.Id.ToString(CultureInfo.InvariantCulture),
-                    x.Fecha.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    FechaExportacion(x.Fecha),
                     x.NombreUsuario, x.Modulo.ToString(), x.Accion.ToString(), x.Entidad ?? string.Empty,
                     x.ReferenciaId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     x.Descripcion, x.Motivo ?? string.Empty, x.Resultado, x.CorrelationId ?? string.Empty,
@@ -343,19 +356,19 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
         };
     }
 
-    private static (DateTime Desde, DateTime Hasta) NormalizarPeriodo(ReporteAdministrativoFiltroDto filtro)
+    private async Task<(DateTime Desde, DateTime Hasta)> NormalizarPeriodoAsync(ReporteAdministrativoFiltroDto filtro,CancellationToken ct)
     {
-        var hoy = DateTime.UtcNow.Date;
-        var desde = (filtro.Desde ?? hoy.AddDays(-29)).Date;
-        var hastaBase = (filtro.Hasta ?? hoy).Date;
-        var hasta = hastaBase.AddDays(1).AddTicks(-1);
+        var zona=await CalendarioEmpresa.ZonaAsync(_db,EmpresaAutorizada(),ct:ct);
+        var hoy=CalendarioEmpresa.FechaCivil(DateTimeOffset.UtcNow,zona);
+        var desde=filtro.Desde is DateTime d?DateOnly.FromDateTime(d):hoy.AddDays(-29);
+        var hastaBase=filtro.Hasta is DateTime h?DateOnly.FromDateTime(h):hoy;
 
-        if (hasta < desde)
+        if (hastaBase < desde)
             throw new BusinessRuleException("La fecha hasta no puede ser anterior a la fecha desde.");
-        if ((hastaBase - desde).TotalDays > 366)
+        if (hastaBase.DayNumber-desde.DayNumber>366)
             throw new BusinessRuleException("El período máximo permitido es de 366 días.");
 
-        return (desde, hasta);
+        return (Solqaryn.Domain.ValueObjects.LimitesDiaCivil.Calcular(desde,zona).Inicio.UtcDateTime,Solqaryn.Domain.ValueObjects.LimitesDiaCivil.Calcular(hastaBase,zona).FinExclusivo.UtcDateTime);
     }
 
     private static void AgregarAlertas(

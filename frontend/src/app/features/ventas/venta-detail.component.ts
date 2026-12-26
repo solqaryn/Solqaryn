@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
@@ -22,7 +24,7 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
 @Component({
   selector: 'app-venta-detail',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, ProductoImagenComponent],
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, ProductoImagenComponent],
   templateUrl: './venta-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './venta-detail.component.scss'

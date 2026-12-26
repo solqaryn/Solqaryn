@@ -1,3 +1,4 @@
+import {FormatoRegionalService} from "../../shared/localizacion/formato-regional.service";
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
@@ -31,6 +32,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     TestBed.resetTestingModule();
     vi.resetAllMocks();confirmar.mockResolvedValue(true);
     TestBed.configureTestingModule({ providers: [FormBuilder,{provide:TenantContextService,useValue:tenant},{provide:PermisosRuntimeService,useValue:{puede:()=>true}},{provide:AppAlertService,useValue:alertas}] });
+    TestBed.inject(FormatoRegionalService).activar("empresa:1","es-HN","America/Tegucigalpa","HNL",2);
     oc = TestBed.runInInjectionContext(() => new OrdenCompraFormComponent(
       {} as ActivatedRoute, router as unknown as Router, orden as unknown as OrdenCompraService,
       {} as ProveedorService, solicitud as unknown as SolicitudCompraService, producto as unknown as ProductoService));

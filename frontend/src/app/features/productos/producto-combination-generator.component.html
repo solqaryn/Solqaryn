@@ -79,7 +79,7 @@
         @for (fila of preview(); track fila.clave) {
           <div class="preview-row">
             <strong>{{ fila.etiqueta }}</strong>
-            <span>{{ fila.cantidad }} u. · L. {{ fila.costo | number:'1.2-2' }} → L. {{ fila.precio | number:'1.2-2' }}</span>
+            <span>{{ fila.cantidad }} u. · {{ fila.costo  | monedaRegional }} → {{ fila.precio  | monedaRegional }}</span>
           </div>
         }
       </div>

@@ -1,3 +1,6 @@
+import {campoInstanteUtc,instanteCampoUtc} from "../../shared/localizacion/formato-regional";
+import {FormatoRegionalService} from "../../shared/localizacion/formato-regional.service";
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -36,7 +39,7 @@ type LineaForm = FormGroup<{
 @Component({
   selector: 'app-orden-compra-form',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [NumeroRegionalPipe, MatTooltipModule, CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     @if (!contextoVigente()) { <p role="alert">La empresa o los permisos cambiaron. Vuelve al listado y abre la orden nuevamente.</p> } @else {
     <section class="form-shell" aria-labelledby="orden-form-title">
@@ -86,7 +89,7 @@ type LineaForm = FormGroup<{
               </mat-form-field>
 
               <mat-form-field appearance="outline">
-                <mat-label>Fecha esperada</mat-label>
+                <mat-label>Fecha esperada (UTC)</mat-label>
                 <input matInput type="datetime-local" formControlName="fechaEsperadaUtc">
               </mat-form-field>
 
@@ -139,7 +142,7 @@ type LineaForm = FormGroup<{
                     <mat-form-field appearance="outline"><mat-label>Impuesto</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuesto"></mat-form-field>
                     <mat-form-field appearance="outline" class="wide"><mat-label>Observación de línea</mat-label><input matInput formControlName="observacion" maxlength="500"></mat-form-field>
                   </div>
-                  <div class="line-total" aria-label="Total de la línea">{{ totalLinea(i) | number:'1.2-2' }}</div>
+                  <div class="line-total" aria-label="Total de la línea">{{ totalLinea(i) | numeroRegional:'1.2-2' }}</div>
                   <button mat-icon-button type="button" (click)="eliminarLinea(i)" [disabled]="saving() || detalles.length === 1" [attr.aria-label]="'Eliminar línea ' + (i + 1)"><mat-icon>delete</mat-icon></button>
                 </article>
               }
@@ -147,10 +150,10 @@ type LineaForm = FormGroup<{
           </section>
 
           <aside class="totals" aria-label="Totales derivados">
-            <div><span>Subtotal</span><strong>{{ subtotal() | number:'1.2-2' }}</strong></div>
-            <div><span>Descuento</span><strong>{{ descuentoTotal() | number:'1.2-2' }}</strong></div>
-            <div><span>Impuesto</span><strong>{{ impuestoTotal() | number:'1.2-2' }}</strong></div>
-            <div class="grand"><span>Total</span><strong>{{ total() | number:'1.2-2' }}</strong></div>
+            <div><span>Subtotal</span><strong>{{ subtotal() | numeroRegional:'1.2-2' }}</strong></div>
+            <div><span>Descuento</span><strong>{{ descuentoTotal() | numeroRegional:'1.2-2' }}</strong></div>
+            <div><span>Impuesto</span><strong>{{ impuestoTotal() | numeroRegional:'1.2-2' }}</strong></div>
+            <div class="grand"><span>Total</span><strong>{{ total() | numeroRegional:'1.2-2' }}</strong></div>
           </aside>
 
           <div class="actions">
@@ -192,6 +195,7 @@ type LineaForm = FormGroup<{
   `]
 })
 export class OrdenCompraFormComponent implements OnInit, OnDestroy {
+  private readonly formatoRegional=inject(FormatoRegionalService);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
@@ -219,7 +223,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   readonly form = this.fb.group({
     solicitudCompraId: this.fb.control<number | null>(null),
     proveedorId: this.fb.control<number | null>(null, Validators.required),
-    moneda: this.fb.nonNullable.control('HNL', [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)]),
+    moneda: this.fb.nonNullable.control(this.formatoRegional.estado().moneda??'', [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)]),
     condicionesCompra: this.fb.nonNullable.control('', Validators.maxLength(1000)),
     fechaEsperadaUtc: this.fb.control<string | null>(null),
     observaciones: this.fb.nonNullable.control('', Validators.maxLength(1000)),
@@ -541,7 +545,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
       proveedorId: raw.proveedorId!,
       moneda: raw.moneda.trim().toUpperCase(),
       condicionesCompra: raw.condicionesCompra.trim() || null,
-      fechaEsperadaUtc: raw.fechaEsperadaUtc ? new Date(raw.fechaEsperadaUtc).toISOString() : null,
+      fechaEsperadaUtc: raw.fechaEsperadaUtc ? instanteCampoUtc(raw.fechaEsperadaUtc).toISOString() : null,
       observaciones: raw.observaciones.trim() || null,
       detalles: raw.detalles.map(linea => ({
         productoId: linea.productoId!,
@@ -560,11 +564,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   }
 
   private toLocalDateTime(value?: string | null): string | null {
-    if (!value) return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 16);
+    return campoInstanteUtc(value);
   }
 
   private numero(value: number | null | undefined): number { return Number.isFinite(Number(value)) ? Number(value) : 0; }

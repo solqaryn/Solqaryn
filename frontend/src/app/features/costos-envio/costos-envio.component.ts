@@ -1,3 +1,6 @@
+import {campoInstanteUtc,instanteCampoUtc} from "../../shared/localizacion/formato-regional";
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
@@ -29,7 +32,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 @Component({
   selector: 'app-costos-envio',
   standalone: true,
-  imports: [DireccionSelectorComponent, MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, DireccionSelectorComponent, MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, CommonModule, ReactiveFormsModule, MatButtonModule, MatCheckboxModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatTableModule, MatDialogModule],
   templateUrl: './costos-envio.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -312,8 +315,8 @@ export class CostosEnvioComponent {
       nombre:raw.nombre.trim(), descripcion:raw.descripcion?.trim() || undefined, departamento:raw.departamento?.trim() || undefined,
       ciudad:raw.ciudad?.trim() || undefined, zona:raw.zona?.trim() || undefined, modalidad:raw.modalidad?.trim() || undefined,
       monto, prioridad:Number(raw.prioridad), esPredeterminado:raw.esPredeterminado === true, activo:raw.activo === true,
-      vigenteDesde:raw.vigenteDesde ? new Date(raw.vigenteDesde).toISOString() : null,
-      vigenteHasta:raw.vigenteHasta ? new Date(raw.vigenteHasta).toISOString() : null
+      vigenteDesde:raw.vigenteDesde ? instanteCampoUtc(raw.vigenteDesde).toISOString() : null,
+      vigenteHasta:raw.vigenteHasta ? instanteCampoUtc(raw.vigenteHasta).toISOString() : null
     };
     const id = this.editandoId(), ref = this.modalRef, anterior = JSON.stringify(raw);
     const campos = ['nombre','descripcion','departamento','ciudad','zona','modalidad','monto','prioridad','vigenteDesde','vigenteHasta'];
@@ -439,7 +442,7 @@ export class CostosEnvioComponent {
     this.simulacion.set(null); this.simulacionError.set(null); this.simulando.set(true);
     this.service.resolver({ ...(raw.destinoGeografico?{destinoGeografico:raw.destinoGeografico}:{}), departamento:raw.departamento?.trim() || undefined, ciudad:raw.ciudad?.trim() || undefined,
       zona:raw.zona?.trim() || undefined, modalidad:raw.modalidad?.trim() || undefined,
-      fechaUtc:raw.fecha ? new Date(raw.fecha).toISOString() : undefined }).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      fechaUtc:raw.fecha ? instanteCampoUtc(raw.fecha).toISOString() : undefined }).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         if (!this.vigente(empresa) || request !== this.simulacionRequest) return;
         this.simulando.set(false);
@@ -484,9 +487,6 @@ export class CostosEnvioComponent {
     return item.modalidad ? `${ubicacion} · ${item.modalidad}` : ubicacion;
   }
   private fechaInput(fecha?: string): string {
-    if (!fecha) return '';
-    const d=new Date(fecha);
-    if (!Number.isFinite(d.getTime())) return '';
-    return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    return campoInstanteUtc(fecha)??'';
   }
 }

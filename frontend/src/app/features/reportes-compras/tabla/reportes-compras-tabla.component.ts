@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../../shared/localizacion/formato-regional.pipes";
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../../shared/paginador-institucional';
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, DecimalPipe, DatePipe } from '@angular/common';
@@ -14,7 +15,7 @@ import { PagedResult } from '../../../core/models/api-response.model';
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-reportes-compras-tabla',
   standalone: true,
-  imports: [
+  imports: [FechaRegionalPipe, NumeroRegionalPipe,
     CommonModule,
     MatTableModule,
     MatPaginatorModule,

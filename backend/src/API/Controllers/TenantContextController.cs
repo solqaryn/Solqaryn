@@ -58,7 +58,7 @@ public sealed class TenantContextController : ControllerBase
         int empresaId,
         [FromServices] IEmpresaRepository empresas,
         [FromServices] IEmpresaConfiguracionRepository configuraciones,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,[FromServices] ILocalizacionRegionalService? regional=null,[FromServices] IMonedaBaseService? monedaBase=null)
     {
         var contexto = empresaId > 0
             ? await _usuarioScopeService.ObtenerActualAsync(empresaId, cancellationToken)
@@ -76,7 +76,9 @@ public sealed class TenantContextController : ControllerBase
             Nombre = empresa.Nombre,
             empresa.LogoUrl,
             Moneda = config?.Moneda,
+            MonedaBase=config is null||monedaBase is null?null:await monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda,cancellationToken),
             ZonaHoraria = config?.ZonaHoraria,
+            Localizacion=regional is null?null:await regional.ResumenAsync(config,config?.ZonaHoraria,cancellationToken),
             Facebook = identidad?.Facebook,
             Instagram = identidad?.Instagram,
             WhatsApp = identidad?.WhatsApp

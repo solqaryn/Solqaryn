@@ -338,7 +338,8 @@ export class StorefrontProductoComponent implements OnInit {
     const marca = this.identidad.config().nombreComercial || 'Empresa';
     const sku = this.skuVisible();
     const enlaceProducto = this.enlaceProductoActual();
-    const mensaje = mensajeWhatsappCompraDirecta(marca, 'HNL', {
+    const moneda=this.identidad.config().moneda;if(!/^[A-Z]{3}$/.test(moneda))return;
+    const mensaje = mensajeWhatsappCompraDirecta(marca, moneda, {
       nombre: producto.nombre,
       modelo: modelo.nombre || undefined,
       sku: sku || undefined,
@@ -511,7 +512,7 @@ export class StorefrontProductoComponent implements OnInit {
       this.imagenes()[0],
       this.precioActual(),
       this.modeloSeleccionado()?.disponible,
-      this.identidad.config().moneda || 'HNL'
+      this.identidad.config().moneda || ''
     );
     if (producto.slug && producto.slug !== slugSolicitado) {
       const extras = this.retornoCatalogo

@@ -4,6 +4,8 @@ namespace Solqaryn.Application.DTOs;
 
 public class EmpresaConfiguracionDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalizacionRegionalResumen? Localizacion {get;set;}
     public bool DocumentoRegistrado { get; set; }
     public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public string? Revision { get; set; }
@@ -49,6 +51,8 @@ public class EmpresaConfiguracionDto
 
 public class UpdateEmpresaConfiguracionDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalizacionRegionalEntrada? LocalizacionEntrada {get;set;}
     public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public string? Seccion { get; set; }
     public string? Revision { get; set; }
@@ -94,6 +98,8 @@ public class UpdateEmpresaConfiguracionDto
 /// </summary>
 public sealed class ConfigEmpresaTenantDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalizacionRegionalResumen? Localizacion {get;set;}
     public bool DocumentoRegistrado { get; set; }
     public DocumentoIdentidadResumenDto? DocumentoResumen { get; set; }
     public string? TelefonoE164 { get; set; }
@@ -125,6 +131,8 @@ public sealed class ConfigEmpresaTenantDto
 
 public sealed class UpdateConfigEmpresaTenantDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalizacionRegionalEntrada? LocalizacionEntrada {get;set;}
     public DocumentoEntradaDto? DocumentoEntrada { get; set; }
     public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public bool? TelefonoPublico { get; set; }

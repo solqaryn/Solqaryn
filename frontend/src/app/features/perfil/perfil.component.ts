@@ -1,3 +1,5 @@
+import {LocalizacionPersonalCardComponent} from "../../shared/localizacion/localizacion-personal-card.component";
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
@@ -36,7 +38,7 @@ const MAX_FOTO_BYTES = 5 * 1024 * 1024;
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [LocalizacionPersonalCardComponent, FechaRegionalPipe, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatButtonModule, MatIconModule, MatProgressSpinnerModule
   ],

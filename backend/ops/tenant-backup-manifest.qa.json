@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "schemaBase": "20261226073000_QaDireccionesLogistica",
+  "schemaBase": "20261226080500_QaLocalizacionRegional",
   "expectedTables": 174,
   "frequency": "weekly",
   "rules": {
@@ -830,7 +830,10 @@
         "ZonaHoraria",
         "MonedaCatalogoId",
         "MonedaEspecificacionId",
-        "PaisMonedaBaseId"
+        "PaisMonedaBaseId",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ],
       "columns": [
         "CorreoConfigurado",
@@ -855,7 +858,10 @@
         "ZonaHoraria",
         "MonedaCatalogoId",
         "MonedaEspecificacionId",
-        "PaisMonedaBaseId"
+        "PaisMonedaBaseId",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ]
     },
     "ConfiguracionesContables": {
@@ -4402,7 +4408,10 @@
         "ActualizadoPorNombreUsuario",
         "ActualizadoPorUsuarioId",
         "CreadoPorNombreUsuario",
-        "CreadoPorUsuarioId"
+        "CreadoPorUsuarioId",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ],
       "physicalColumns": [
         "Activa",
@@ -4415,7 +4424,10 @@
         "FechaCreacion",
         "Id",
         "RolId",
-        "UsuarioId"
+        "UsuarioId",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ],
       "columns": [
         "Activa",
@@ -5388,7 +5400,10 @@
         "DivisionDireccionId",
         "LocalidadDireccionId",
         "ZonaDireccion",
-        "CodigoPostalDireccion"
+        "CodigoPostalDireccion",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ]
     },
     "Empresas": {
@@ -6185,7 +6200,10 @@
         "RolId",
         "TelefonoE164",
         "TelefonoReglaId",
-        "VersionSesion"
+        "VersionSesion",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ],
       "omit": [
         "ActualizadoPorUsuarioId",
@@ -6202,7 +6220,10 @@
         "PasswordHash",
         "TelefonoE164",
         "TelefonoReglaId",
-        "VersionSesion"
+        "VersionSesion",
+        "PaisLocalizacionId",
+        "IdiomaLocalizacionId",
+        "ZonaHorariaLocalizacionId"
       ]
     },
     "VariacionesCostoEstandarInventario": {

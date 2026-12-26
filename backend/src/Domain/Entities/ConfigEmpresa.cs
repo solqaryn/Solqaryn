@@ -6,8 +6,11 @@ namespace Solqaryn.Domain.Entities;
 /// Configuración operativa aislada por empresa. La identidad legal/comercial
 /// permanece en Empresa; esta entidad contiene sólo valores operativos del tenant.
 /// </summary>
-public sealed class ConfigEmpresa : AuditableEntity
+public sealed class ConfigEmpresa : AuditableEntity, ILocalizacionRegionalPropietario
 {
+    public int? PaisLocalizacionId {get;set;}
+    public int? IdiomaLocalizacionId {get;set;}
+    public int? ZonaHorariaLocalizacionId {get;set;}
     private ConfigEmpresa()
     {
     }

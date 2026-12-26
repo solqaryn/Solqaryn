@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { Component, OnDestroy, OnInit, computed, inject, signal, input, Injector, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -22,7 +23,7 @@ import { ReportesAdministrativosComponent } from '../reportes-administrativos/re
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-auditoria-list',
   standalone: true,
-  imports: [
+  imports: [FechaRegionalPipe,
     CommonModule, FormsModule, MatFormFieldModule, MatSelectModule, MatInputModule,
     MatIconModule, MatButtonModule, MatTooltipModule, MatPaginatorModule, FeedbackStateComponent,
     ReportesAdministrativosComponent

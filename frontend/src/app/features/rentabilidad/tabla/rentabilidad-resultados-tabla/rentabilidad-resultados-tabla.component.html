@@ -35,9 +35,9 @@
           <tr>
             <td>{{ resultado.agrupacion }}</td>
             <td>{{ resultado.nombre }}</td>
-            <td class="numeric">{{ resultado.venta | currency }}</td>
-            <td class="numeric">{{ resultado.costo | currency }}</td>
-            <td class="numeric">{{ resultado.utilidadBruta | currency }}</td>
+            <td class="numeric">{{ resultado.venta | monedaRegional }}</td>
+            <td class="numeric">{{ resultado.costo | monedaRegional }}</td>
+            <td class="numeric">{{ resultado.utilidadBruta | monedaRegional }}</td>
             <td class="text-center">{{ resultado.incluyeDescuentoEncabezadoEnUtilidad ? 'Sí' : 'No' }}</td>
             <td>{{ resultado.semantica }}</td>
           </tr>

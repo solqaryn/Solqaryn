@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
@@ -27,7 +29,7 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-compras-list',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, MatTooltipModule, CommonModule, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
   templateUrl: './compras-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './compras-list.component.scss'

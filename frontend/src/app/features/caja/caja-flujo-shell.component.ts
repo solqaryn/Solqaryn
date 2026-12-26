@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -71,7 +72,7 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
 @Component({
   selector: 'app-caja-flujo-shell',
   standalone: true,
-  imports: [MatTooltipModule, MatSlideToggleModule, ConsultaRegistroDirective,
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, MatTooltipModule, MatSlideToggleModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -141,15 +142,15 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
         }
         @if (sesion; as s) {
           <section class="metrics" aria-label="Resumen de sesión">
-            <article><span>Fondo inicial</span><strong>{{ s.fondoInicial | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
-            <article><span>Ingresos</span><strong>{{ s.totalIngresos | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
-            <article><span>Retiros</span><strong>{{ s.totalRetiros | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
-            <article><span>Depósitos</span><strong>{{ s.totalDepositos | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
+            <article><span>Fondo inicial</span><strong>{{ s.fondoInicial | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
+            <article><span>Ingresos</span><strong>{{ s.totalIngresos | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
+            <article><span>Retiros</span><strong>{{ s.totalRetiros | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
+            <article><span>Depósitos</span><strong>{{ s.totalDepositos | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
             @if (s.saldoEsperado !== null) {
-              <article><span>Saldo esperado</span><strong>{{ s.saldoEsperado | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
+              <article><span>Saldo esperado</span><strong>{{ s.saldoEsperado | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
             }
             @if (s.diferencia !== null) {
-              <article><span>Diferencia</span><strong>{{ s.diferencia | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
+              <article><span>Diferencia</span><strong>{{ s.diferencia | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
             }
           </section>
           <div class="actions" aria-label="Acciones disponibles">
@@ -233,12 +234,12 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
                   <tbody>
                     @for (movimiento of s.movimientos; track trackMovimiento($index, movimiento)) {
                       <tr>
-                        <td>{{ movimiento.fechaOperacion | date:'dd/MM/yyyy HH:mm' }}</td>
+                        <td>{{ movimiento.fechaOperacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
                         <td><span class="movement-type">{{ tipoMovimiento(movimiento.tipo) }}</span></td>
                         <td>{{ movimiento.referencia || '—' }}</td>
-                        <td class="amount">{{ movimiento.monto | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
-                        <td class="amount" [class.negative]="movimiento.impactoSaldo < 0">{{ movimiento.impactoSaldo | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
-                        <td><button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver movimiento de caja ' + movimiento.id" [appConsultaRegistro]="{ titulo: 'Movimiento de caja #' + movimiento.id, campos: { 'Sesión': movimiento.cajaSesionId, 'Usuario (ID)': movimiento.usuarioId, 'Tipo': tipoMovimiento(movimiento.tipo), 'Referencia': movimiento.referencia, 'Monto (HNL)': movimiento.monto, 'Impacto (HNL)': movimiento.impactoSaldo, 'Fecha': (movimiento.fechaOperacion | date:'dd/MM/yyyy HH:mm') } }"><mat-icon>visibility</mat-icon></button></td>
+                        <td class="amount">{{ movimiento.monto | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
+                        <td class="amount" [class.negative]="movimiento.impactoSaldo < 0">{{ movimiento.impactoSaldo | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
+                        <td><button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver movimiento de caja ' + movimiento.id" [appConsultaRegistro]="{ titulo: 'Movimiento de caja #' + movimiento.id, campos: { 'Sesión': movimiento.cajaSesionId, 'Usuario (ID)': movimiento.usuarioId, 'Tipo': tipoMovimiento(movimiento.tipo), 'Referencia': movimiento.referencia, 'Monto': (movimiento.monto | monedaRegional), 'Impacto': (movimiento.impactoSaldo | monedaRegional), 'Fecha': (movimiento.fechaOperacion | fechaRegional:'dd/MM/yyyy HH:mm') } }"><mat-icon>visibility</mat-icon></button></td>
                       </tr>
                     }
                   </tbody>

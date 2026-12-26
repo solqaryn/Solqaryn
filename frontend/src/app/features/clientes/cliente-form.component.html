@@ -113,7 +113,7 @@
           <div class="credit-status">
             <h3>Excepción autorizada</h3>
             @if (credito()!.montoExcepcion != null) {
-              <p><strong>{{ credito()!.montoExcepcion | number:'1.2-2' }}</strong> · vigente hasta {{ credito()!.excepcionVigenteHastaUtc | date:'medium' }}</p>
+              <p><strong>{{ credito()!.montoExcepcion | numeroRegional:'1.2-2' }}</strong> · vigente hasta {{ credito()!.excepcionVigenteHastaUtc | fechaRegional:'medium' }}</p>
             }
             @if (credito()!.montoExcepcion == null) {
               <p>Sin excepción vigente registrada.</p>

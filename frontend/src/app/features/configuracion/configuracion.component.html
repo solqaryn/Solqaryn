@@ -85,7 +85,8 @@
       <h2><mat-icon aria-hidden="true">description</mat-icon> Facturación y textos del sistema</h2><p class="section-description">Preferencias globales y textos institucionales.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>Moneda actual</mat-label><input matInput formControlName="moneda" readonly></mat-form-field><app-moneda-selector #selectorMoneda [plataforma]="true" [actual]="monedaResumen" [deshabilitado]="saving()||confirmando()||!puedeEditar()"></app-moneda-selector>
-        <mat-form-field appearance="outline"><mat-label>Zona horaria</mat-label><input matInput formControlName="zonaHoraria"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Zona horaria</mat-label><input matInput formControlName="zonaHoraria" readonly></mat-form-field>
+<app-localizacion-selector [modo]="'plataforma'" [actual]="localizacionActual" [pendiente]="form.controls.localizacionEntrada.value" [deshabilitado]="form.disabled || saving() || confirmando()" (cambio)="form.controls.localizacionEntrada.setValue($event)"></app-localizacion-selector>
         <mat-form-field appearance="outline"><mat-label>Formato de fecha</mat-label><input matInput formControlName="formatoFecha"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Mensaje del login</mat-label><textarea matInput formControlName="mensajeLogin" rows="2"></textarea></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Información fiscal</mat-label><textarea matInput formControlName="informacionFiscal" rows="2"></textarea></mat-form-field>

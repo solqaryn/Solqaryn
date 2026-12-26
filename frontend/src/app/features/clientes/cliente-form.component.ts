@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
@@ -30,7 +31,7 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
-  imports: [DireccionSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, DireccionSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
   templateUrl: './cliente-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cliente-form.component.scss'

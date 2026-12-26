@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
@@ -35,7 +37,7 @@ const MAX_IMAGENES_VARIANTE = 5;
 @Component({
   selector: 'app-producto-variantes',
   standalone: true,
-  imports: [MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, MatDialogModule,
+  imports: [MonedaRegionalPipe, MatSlideToggleModule, MatTooltipModule, ConsultaRegistroDirective, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTableModule,
     ProductoImagenComponent

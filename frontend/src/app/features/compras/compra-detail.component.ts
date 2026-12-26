@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
@@ -24,7 +26,7 @@ import { descargarBlobSeguro } from '../../shared/descarga-segura';
 @Component({
   selector: 'app-compra-detail',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, ProductoImagenComponent],
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, ProductoImagenComponent],
   templateUrl: './compra-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './compra-detail.component.scss'

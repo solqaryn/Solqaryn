@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
@@ -27,7 +28,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
 @Component({
   selector: 'app-trazabilidad-variante-panel',
   standalone: true,
-  imports: [MatTooltipModule, MatSlideToggleModule,
+  imports: [FechaRegionalPipe, MatTooltipModule, MatSlideToggleModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -124,10 +125,10 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                             <strong>{{ lote.codigo }}</strong>
                             <p>
                               @if (lote.fechaFabricacion) {
-                                <span>Fab. {{ lote.fechaFabricacion | date:'yyyy-MM-dd' }}</span>
+                                <span>Fab. {{ lote.fechaFabricacion | fechaRegional:'yyyy-MM-dd' }}</span>
                               }
                               @if (lote.fechaVencimiento) {
-                                <span> · Vence {{ lote.fechaVencimiento | date:'yyyy-MM-dd' }}</span>
+                                <span> · Vence {{ lote.fechaVencimiento | fechaRegional:'yyyy-MM-dd' }}</span>
                               }
                             </p>
                           </div>

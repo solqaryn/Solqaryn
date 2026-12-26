@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,7 +19,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
 @Component({
   selector: 'app-reserva-inventario-detail',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule, CommonModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [FechaRegionalPipe, MatTooltipModule, MatDialogModule, CommonModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="reserva-title">{{ reserva?.numero || 'Reserva' }}</h2> }
@@ -59,7 +60,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     
       @if (!loading && reserva; as item) {
         <section class="summary">
-          <div><span>Estado</span><strong>{{ item.estado }}</strong></div><div><span>Venta</span><strong>{{ item.ventaId ? ('#' + item.ventaId) : 'Sin venta' }}</strong></div><div><span>Creada</span><strong>{{ item.fechaCreacion | date:'short' }}</strong></div><div><span>Expira</span><strong>{{ item.fechaExpiracion ? (item.fechaExpiracion | date:'short') : 'Sin expiración' }}</strong></div>
+          <div><span>Estado</span><strong>{{ item.estado }}</strong></div><div><span>Venta</span><strong>{{ item.ventaId ? ('#' + item.ventaId) : 'Sin venta' }}</strong></div><div><span>Creada</span><strong>{{ item.fechaCreacion | fechaRegional:'short' }}</strong></div><div><span>Expira</span><strong>{{ item.fechaExpiracion ? (item.fechaExpiracion | fechaRegional:'short') : 'Sin expiración' }}</strong></div>
         </section>
         @if (mensaje) {
           <div class="message" role="status">{{ mensaje }}</div>

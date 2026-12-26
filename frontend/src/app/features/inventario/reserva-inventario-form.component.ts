@@ -1,3 +1,4 @@
+import {campoInstanteUtc,instanteCampoUtc} from "../../shared/localizacion/formato-regional";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -43,7 +44,7 @@ import type { ReservaInventarioDetalleInput } from '../../core/models/reserva-in
         <form id="reserva-form-title-form" [formGroup]="form" (ngSubmit)="guardar()">
           <section class="card general">
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Venta (opcional)</mat-label><input matInput type="number" min="1" max="2147483647" [readonly]="editando" formControlName="ventaId" /></mat-form-field>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Fecha de expiración</mat-label><input matInput type="datetime-local" [min]="fechaExpiracionMinima" formControlName="fechaExpiracion" /><mat-hint>Debe ser futura.</mat-hint></mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Fecha de expiración (UTC)</mat-label><input matInput type="datetime-local" [min]="fechaExpiracionMinima" formControlName="fechaExpiracion" /><mat-hint>Debe ser futura.</mat-hint></mat-form-field>
           </section>
           <section class="card" formArrayName="detalles">
             <div class="section-title"><div><h2>Detalle físico</h2><p>La existencia seleccionada define variante, almacén y ubicación sin pedir IDs manuales.</p></div><button mat-icon-button type="button" (click)="agregarDetalle()" aria-label="Agregar línea" title="Agregar línea" matTooltip="Agregar línea"><mat-icon aria-hidden="true">add</mat-icon></button></div>
@@ -223,7 +224,7 @@ export class ReservaInventarioFormComponent implements OnInit {
 
     const fechaExpiracionRaw = raw['fechaExpiracion'] as string | null;
     if (fechaExpiracionRaw) {
-      const fechaExpiracionDate = new Date(fechaExpiracionRaw);
+      const fechaExpiracionDate = instanteCampoUtc(fechaExpiracionRaw);
       if (Number.isNaN(fechaExpiracionDate.getTime()) || fechaExpiracionDate.getTime() <= Date.now()) {
         this.error = 'La fecha de expiración debe ser futura.';
         return;
@@ -235,7 +236,7 @@ export class ReservaInventarioFormComponent implements OnInit {
     if (this.editando && ventaId !== this.ventaOriginal) {
       this.error = 'La venta vinculada no puede cambiarse al editar la reserva.'; return;
     }
-    const fechaExpiracion = fechaExpiracionRaw ? new Date(fechaExpiracionRaw).toISOString() : null;
+    const fechaExpiracion = fechaExpiracionRaw ? instanteCampoUtc(fechaExpiracionRaw).toISOString() : null;
     this.guardando = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de reserva?', confirmarTexto: 'Guardar' })) { this.guardando = false; return; }
     if (!this.editor.valido(accion) || !this.registroListo || !this.catalogosValidos ||
@@ -338,10 +339,6 @@ export class ReservaInventarioFormComponent implements OnInit {
   }
 
   private toLocalInput(value?: string | null): string | null {
-    if (!value) return null;
-    const date = new Date(this.instantePersistido(value));
-    if (!Number.isFinite(date.getTime())) return null;
-    const offset = date.getTimezoneOffset() * 60000;
-    return new Date(date.getTime() - offset).toISOString().slice(0,16);
+    return campoInstanteUtc(value);
   }
 }

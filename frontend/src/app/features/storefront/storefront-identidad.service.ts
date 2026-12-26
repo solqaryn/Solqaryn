@@ -1,3 +1,4 @@
+import {FormatoRegionalService} from "../../shared/localizacion/formato-regional.service";
 import { Injectable, computed, signal } from '@angular/core';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 import { EmpresaConfiguracion } from '../../core/models/empresa-configuracion.model';
@@ -17,9 +18,9 @@ const STORE_DEFAULT_CONFIG: EmpresaConfiguracion = {
   usarAnioAutomaticoCopyright: true,
   encabezadoActivo: false,
   piePaginaActivo: false,
-  moneda: 'HNL',
-  zonaHoraria: 'America/Tegucigalpa',
-  formatoFecha: 'dd/MM/yyyy'
+  moneda: '',
+  zonaHoraria: '',
+  formatoFecha: ''
 };
 
 /**
@@ -55,7 +56,7 @@ export class StorefrontIdentidadService {
 
   constructor(
     private tiendaService: StorefrontService,
-    private empresaService: EmpresaConfiguracionService
+    private empresaService: EmpresaConfiguracionService,private regional?:FormatoRegionalService
   ) {}
 
   cargar(force = false): Observable<TiendaBootstrapPublico | null> {
@@ -86,7 +87,7 @@ export class StorefrontIdentidadService {
     this._bootstrap.set(bootstrap);
     this._config.set({
       ...STORE_DEFAULT_CONFIG,
-      ...bootstrap.identidad,
+      ...bootstrap.identidad,zonaHoraria:bootstrap.identidad.zonaHoraria??"",
       whatsApp: bootstrap.identidad.whatsApp || undefined,
       facebook: bootstrap.identidad.facebook || undefined,
       instagram: bootstrap.identidad.instagram || undefined,
@@ -98,19 +99,20 @@ export class StorefrontIdentidadService {
       encabezadoTexto: bootstrap.identidad.encabezadoTexto || undefined,
       piePaginaTexto: bootstrap.identidad.piePaginaTexto || undefined
     });
+    this.regional?.activar("publico:"+bootstrap.identidad.nombreComercial,bootstrap.identidad.locale,bootstrap.identidad.zonaHoraria,bootstrap.identidad.moneda,bootstrap.identidad.decimalesMoneda);
     this.cargada = true;
   }
 
   private cargarLegacy(revision: number): Observable<null> {
     // Solo el bootstrap acredita de qué tienda proviene el destino de contacto.
     if (revision === this.revision) {
-      this._bootstrap.set(null);
+      this._bootstrap.set(null);this.regional?.activar("publico:sin-identidad");
       this._config.set({ ...this._config(), whatsApp: undefined, facebook: undefined, instagram: undefined, tikTok: undefined, sitioWeb: undefined });
       this.cargada = false;
     }
     return this.empresaService.getPublica().pipe(
       map((res) => ({
-        ...STORE_DEFAULT_CONFIG, ...(res.success ? res.data : {}),
+        ...STORE_DEFAULT_CONFIG, ...(res.success ? {mensajeLogin:res.data?.mensajeLogin??''} : {}),
         whatsApp: undefined, facebook: undefined, instagram: undefined, tikTok: undefined, sitioWeb: undefined
       })),
       catchError(() => of(STORE_DEFAULT_CONFIG)),

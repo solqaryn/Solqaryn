@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -26,7 +27,7 @@ const ESTADOS:Readonly<Record<string,string>>={Pendiente:'Pendiente',Procesando:
 
 @Component({
  selector:'app-respaldo-empresa-card',standalone:true,
- imports:[FormsModule,DatePipe,MatButtonModule,MatIconModule,MatTooltipModule,MatSlideToggleModule,MatSelectModule,MatFormFieldModule],
+ imports:[FechaRegionalPipe, FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,MatSlideToggleModule,MatSelectModule,MatFormFieldModule],
  changeDetection:ChangeDetectionStrategy.OnPush,
  template:`
  @if(puedeVer()&&tenant.contextoVerificado()){
@@ -56,8 +57,8 @@ const ESTADOS:Readonly<Record<string,string>>={Pendiente:'Pendiente',Procesando:
     @if(!v.trabajos.length){<p>Todavía no hay respaldos disponibles.</p>}@else{
       <div role="list" class="historial">
       @for(t of v.trabajos;track t.id){<article role="listitem">
-        <div><strong>{{t.periodoUtc|date:'dd/MM/yyyy':'UTC'}}</strong><small>{{estado(t.estado)}} @if(t.bytes){ · {{mib(t.bytes)}} MiB}</small>@if(t.expiraUtc){<small>Vence {{t.expiraUtc|date:'dd/MM/yyyy HH:mm':'UTC'}} UTC</small>}</div>
-        <button mat-icon-button type="button" [disabled]="!puedeDescargar()||!disponible(t)||ocupado()||sucio()" (click)="descargar(t)" [attr.aria-label]="'Descargar copia del '+(t.periodoUtc|date:'dd/MM/yyyy':'UTC')" matTooltip="Descargar respaldo"><mat-icon aria-hidden="true">download</mat-icon></button>
+        <div><strong>{{t.periodoUtc| fechaRegional:'dd/MM/yyyy':'UTC'}}</strong><small>{{estado(t.estado)}} @if(t.bytes){ · {{mib(t.bytes)}} MiB}</small>@if(t.expiraUtc){<small>Vence {{t.expiraUtc| fechaRegional:'dd/MM/yyyy HH:mm':'UTC'}} UTC</small>}</div>
+        <button mat-icon-button type="button" [disabled]="!puedeDescargar()||!disponible(t)||ocupado()||sucio()" (click)="descargar(t)" [attr.aria-label]="'Descargar copia del '+(t.periodoUtc| fechaRegional:'dd/MM/yyyy':'UTC')" matTooltip="Descargar respaldo"><mat-icon aria-hidden="true">download</mat-icon></button>
       </article>}
       </div>
     }

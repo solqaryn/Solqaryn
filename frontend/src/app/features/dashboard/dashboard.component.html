@@ -28,7 +28,7 @@
           <article class="metric-card">
             <div>
               <p>{{ etiquetaKpi(kpi) }}</p>
-              <span>{{ kpi.valor | number:'1.0-2' }}</span>
+              <span>{{ kpi.valor | numeroRegional:'1.0-2' }}</span>
             </div>
             <mat-icon aria-hidden="true">{{ iconoKpi(kpi.metricKey) }}</mat-icon>
           </article>
@@ -47,20 +47,20 @@
           <p class="empty" role="status">No hay actividad comercial reciente.</p>
         } @else {
         <div class="combo-chart" role="img" aria-label="Gráfico de actividad comercial reciente">
-          @for (v of ventasRecientes(r); track v.numeroVenta) { <div class="chart-column" [title]="'Venta ' + v.numeroVenta + ': L. ' + v.total"><div class="bars" aria-hidden="true"><span class="bar venta" [style.height.%]="barraPorcentaje(v.total, r)"></span></div><small>{{ v.fecha | date:'dd/MM' }}</small></div> }
-          @for (c of comprasRecientes(r); track c.numeroCompra) { <div class="chart-column" [title]="'Compra ' + c.numeroCompra + ': L. ' + c.total"><div class="bars" aria-hidden="true"><span class="bar compra" [style.height.%]="barraPorcentaje(c.total, r)"></span></div><small>{{ c.fecha | date:'dd/MM' }}</small></div> }
+          @for (v of ventasRecientes(r); track v.numeroVenta) { <div class="chart-column" [title]="'Venta ' + v.numeroVenta + ': L. ' + v.total"><div class="bars" aria-hidden="true"><span class="bar venta" [style.height.%]="barraPorcentaje(v.total, r)"></span></div><small>{{ v.fecha | fechaRegional:'dd/MM' }}</small></div> }
+          @for (c of comprasRecientes(r); track c.numeroCompra) { <div class="chart-column" [title]="'Compra ' + c.numeroCompra + ': L. ' + c.total"><div class="bars" aria-hidden="true"><span class="bar compra" [style.height.%]="barraPorcentaje(c.total, r)"></span></div><small>{{ c.fecha | fechaRegional:'dd/MM' }}</small></div> }
         </div>
         }
       </article>
 
       <article class="card company-summary">
         <div class="panel-heading"><div><h2>Estado de la empresa</h2><p>Lectura rápida de la operación.</p></div></div>
-        <div class="summary-row"><span>Ventas del mes</span><strong>{{ r.ventasDelMes | number }}</strong></div>
+        <div class="summary-row"><span>Ventas del mes</span><strong>{{ r.ventasDelMes | numeroRegional }}</strong></div>
         @if (esAdministrador()) {
-          <div class="summary-row"><span>Compras del mes</span><strong>{{ r.comprasDelMes | number }}</strong></div>
+          <div class="summary-row"><span>Compras del mes</span><strong>{{ r.comprasDelMes | numeroRegional }}</strong></div>
         }
-        <div class="summary-row"><span>Productos registrados</span><strong>{{ r.totalProductos | number }}</strong></div>
-        <div class="summary-row"><span>Unidades en inventario</span><strong>{{ r.totalUnidades | number }}</strong></div>
+        <div class="summary-row"><span>Productos registrados</span><strong>{{ r.totalProductos | numeroRegional }}</strong></div>
+        <div class="summary-row"><span>Unidades en inventario</span><strong>{{ r.totalUnidades | numeroRegional }}</strong></div>
         <div class="summary-row warning"><span>Stock bajo</span><strong>{{ r.productosStockBajo.length }}</strong></div>
         @if (puedeVerProductos()) { <a routerLink="/productos" class="summary-link">Ir a inventario <mat-icon>arrow_forward</mat-icon></a> }
       </article>
@@ -70,7 +70,7 @@
       <article class="card table-card">
         <div class="panel-heading"><h2>Últimas ventas</h2>@if (puedeVerVentas()) { <a routerLink="/ventas">Ver todas</a> }</div>
         @if (r.ultimasVentas.length === 0) { <p class="empty">Aún no hay ventas registradas.</p> } @else {
-          <table><caption class="sr-only">Últimas ventas registradas</caption><thead><tr><th scope="col">Número</th><th scope="col">Cliente</th><th scope="col">Total</th><th scope="col">Estado</th></tr></thead><tbody>@for (v of r.ultimasVentas.slice(0, 5); track v.numeroVenta) { <tr><td>{{ v.numeroVenta }}</td><td>{{ v.clienteNombre }}</td><td>L. {{ v.total | number:'1.2-2' }}</td><td>{{ v.estado }}</td></tr> }</tbody></table>
+          <table><caption class="sr-only">Últimas ventas registradas</caption><thead><tr><th scope="col">Número</th><th scope="col">Cliente</th><th scope="col">Total</th><th scope="col">Estado</th></tr></thead><tbody>@for (v of r.ultimasVentas.slice(0, 5); track v.numeroVenta) { <tr><td>{{ v.numeroVenta }}</td><td>{{ v.clienteNombre }}</td><td>{{ v.total  | monedaRegional }}</td><td>{{ v.estado }}</td></tr> }</tbody></table>
         }
       </article>
 

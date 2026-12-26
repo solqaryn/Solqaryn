@@ -301,11 +301,14 @@ export class AppComponent implements OnDestroy {
   private aplicarContextoRuta(url: string): void {
     this.rutaFavicon.set(url);
     const revision = ++this.revisionTemaRuta;
+    if (!this.auth.isAuthenticated()) this.identidad.limpiarPreferencia?.();
     if (this.esPortadaTiendaPublicada()) {
+      this.identidad.limpiarFormato?.();
       this.seo.aplicarNoIndex('Tienda');
       return;
     }
     if (this.esRutaTienda(url)) {
+      this.identidad.limpiarFormato?.();
       actualizarFaviconIdentidad(this.document);
       this.themeApplier.aplicarTemaPlataforma();
       void this.aplicarIdentidadTienda(url,revision);
@@ -314,14 +317,14 @@ export class AppComponent implements OnDestroy {
 
     if (this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
       this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
-      this.identidad.cargar(false, this.tenantContext.empresaIdVerificada()).subscribe();
+      this.identidad.cargar(false, this.tenantContext.empresaIdVerificada()).subscribe(()=>{if(!this.auth.esRevisionPlataforma?.()&&this.auth.isAuthenticated())this.identidad.cargarPreferencia?.(this.auth.generacionSesion());});
     } else {
       this.themeApplier.aplicarTemaPlataforma();
       // Una sesión empresarial en verificación no debe solicitar ni presentar
       // la marca pública de plataforma mientras se resuelve su propio ámbito.
       if (!this.auth.isAuthenticated() || this.auth.sesionPlataforma?.()) {
         this.identidad.usarPlataforma();
-        this.identidad.cargar().subscribe();
+        this.identidad.cargar().subscribe(()=>{if(this.auth.isAuthenticated()&&this.auth.sesionPlataforma?.())this.identidad.cargarPreferencia?.(this.auth.generacionSesion());});
       }
     }
 

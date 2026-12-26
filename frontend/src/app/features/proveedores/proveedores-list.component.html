@@ -34,7 +34,7 @@
             <td>{{ p.documento || '—' }}</td>
             <td>{{ p.correo || '—' }}</td>
             <td>{{ p.totalCompras }}</td>
-            <td>{{ p.totalComprado | currency:'HNL':'symbol':'1.2-2' }}</td>
+            <td>{{ p.totalComprado | monedaRegional:undefined:'symbol':'1.2-2' }}</td>
             <td class="app-col-center">
               @if (puedeCambiarEstado(p)) {
                 <mat-slide-toggle [checked]="p.activo" [disabled]="cambiandoEstado()" (change)="toggleActivo(p, $event)" [aria-label]="(p.activo ? 'Desactivar ' : 'Activar ') + p.nombre"></mat-slide-toggle>
@@ -48,7 +48,7 @@
                   <app-registro-galeria tipo="proveedores" [registroId]="p.id" [empresaId]="empresa" [soloLectura]="true"></app-registro-galeria>
                 }
               </ng-template>
-              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + p.nombre" [appConsultaRegistro]="{ historial: { tipo: 'proveedores', id: p.id }, titulo: 'Proveedor: ' + p.nombre, campos: { 'Nombre': p.nombre, 'Documento': p.documento, 'Teléfono': p.telefono, 'Correo': p.correo, 'Dirección': p.direccion, 'Estado': p.activo, 'Compras': p.totalCompras, 'Total comprado (HNL)': p.totalComprado, 'Creado por': p.creadoPorNombreUsuario, 'Fecha de creación': p.fechaCreacion }, galeriaPrivada: galeriaEmpresa() ? galeriaRegistro : undefined }"><mat-icon>visibility</mat-icon></button>
+              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + p.nombre" [appConsultaRegistro]="{ historial: { tipo: 'proveedores', id: p.id }, titulo: 'Proveedor: ' + p.nombre, campos: { 'Nombre': p.nombre, 'Documento': p.documento, 'Teléfono': p.telefono, 'Correo': p.correo, 'Dirección': p.direccion, 'Estado': p.activo, 'Compras': p.totalCompras, 'Total comprado': (p.totalComprado | monedaRegional), 'Creado por': p.creadoPorNombreUsuario, 'Fecha de creación': p.fechaCreacion }, galeriaPrivada: galeriaEmpresa() ? galeriaRegistro : undefined }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
                 <button [disabled]="cambiandoEstado()" type="button"  (click)="abrirEditor(p.id)" mat-icon-button [attr.aria-label]="'Editar ' + p.nombre" title="Editar"><mat-icon>edit</mat-icon></button>
               }

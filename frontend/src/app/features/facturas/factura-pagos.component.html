@@ -21,20 +21,20 @@
     <div class="resumen">
       <mat-card>
         <span>Total</span>
-        <strong>{{ item.total | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
+        <strong>{{ item.total | monedaRegional:item.moneda:'symbol':'1.2-2' }}</strong>
       </mat-card>
       <mat-card>
         <span>Total pagado</span>
-        <strong>{{ item.totalPagado | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
+        <strong>{{ item.totalPagado | monedaRegional:item.moneda:'symbol':'1.2-2' }}</strong>
       </mat-card>
       @if ((item.totalCreditoAplicado ?? 0) > 0) {
         <mat-card><span>Crédito aplicado</span>
-          <strong>{{ item.totalCreditoAplicado | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
+          <strong>{{ item.totalCreditoAplicado | monedaRegional:item.moneda:'symbol':'1.2-2' }}</strong>
         </mat-card>
       }
       <mat-card class="saldo">
         <span>Saldo pendiente</span>
-        <strong>{{ item.saldoPendiente | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</strong>
+        <strong>{{ item.saldoPendiente | monedaRegional:item.moneda:'symbol':'1.2-2' }}</strong>
       </mat-card>
     </div>
 
@@ -62,7 +62,7 @@
             <input matInput type="number" min="0.01" [attr.max]="metodoSeleccionado()?.permiteCambio ? null : item.saldoPendiente" step="0.01" [disabled]="guardando() || confirmandoPago()" [(ngModel)]="pago.monto">
             <span matTextPrefix>{{ item.moneda }}&nbsp;</span>
             @if (cambioEstimado() > 0) {
-              <mat-hint>Cambio estimado: {{ cambioEstimado() | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</mat-hint>
+              <mat-hint>Cambio estimado: {{ cambioEstimado() | monedaRegional:item.moneda:'symbol':'1.2-2' }}</mat-hint>
             }
           </mat-form-field>
 
@@ -200,9 +200,9 @@
             <tbody>
               @for (pagoItem of pagosOnline(); track pagoItem.id) {
                 <tr>
-                  <td>{{ pagoItem.creadoUtc | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ pagoItem.creadoUtc | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
                   <td>{{ pagoItem.proveedor }}</td>
-                  <td>{{ pagoItem.monto | currency:pagoItem.moneda:'symbol':'1.2-2' }}</td>
+                  <td>{{ pagoItem.monto | monedaRegional:pagoItem.moneda:'symbol':'1.2-2' }}</td>
                   <td><span class="estado-online">{{ etiquetaEstadoOnline(pagoItem.estado) }}</span></td>
                   <td>{{ pagoItem.referenciaProveedor || '—' }}</td>
                   <td>
@@ -258,13 +258,13 @@
             <tbody>
               @for (pagoItem of item.pagos; track pagoItem.id) {
                 <tr [class.anulado]="pagoItem.anulado">
-                  <td>{{ pagoItem.fechaPago | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ pagoItem.fechaPago | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
                   <td>{{ pagoItem.metodoPago }}</td>
                   <td>{{ pagoItem.bancoNombre || '—' }}@if (pagoItem.bancoCodigo) { ({{ pagoItem.bancoCodigo }}) }</td>
                   <td>{{ pagoItem.referencia || '—' }}</td>
-                  <td>{{ pagoItem.montoRecibido | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</td>
-                  <td>{{ pagoItem.monto | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</td>
-                  <td>{{ pagoItem.cambio | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</td>
+                  <td>{{ pagoItem.montoRecibido | monedaRegional:item.moneda:'symbol':'1.2-2' }}</td>
+                  <td>{{ pagoItem.monto | monedaRegional:item.moneda:'symbol':'1.2-2' }}</td>
+                  <td>{{ pagoItem.cambio | monedaRegional:item.moneda:'symbol':'1.2-2' }}</td>
                   <td>{{ pagoItem.anulado ? 'Anulado' : 'Aplicado' }}</td>
                   <td>
                     <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver pago ' + pagoItem.id" [appConsultaRegistro]="{ titulo: 'Pago #' + pagoItem.id, campos: { 'Fecha': pagoItem.fechaPago, 'Método de pago': pagoItem.metodoPago, 'Banco': pagoItem.bancoNombre, 'Código de banco': pagoItem.bancoCodigo, 'Referencia': pagoItem.referencia, 'Moneda': item.moneda, 'Recibido': pagoItem.montoRecibido, 'Aplicado': pagoItem.monto, 'Cambio': pagoItem.cambio, 'Observaciones': pagoItem.observaciones, 'Estado': pagoItem.anulado ? 'Anulado' : 'Aplicado', 'Fecha de anulación': pagoItem.fechaAnulacion, 'Motivo de anulación': pagoItem.motivoAnulacion } }"><mat-icon>visibility</mat-icon></button>

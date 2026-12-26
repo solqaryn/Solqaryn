@@ -1,3 +1,4 @@
+import type {LocalizacionEntrada,LocalizacionResumen} from "../shared/localizacion/localizacion.model";
 import type { DireccionGeograficaEntrada } from "../shared/direcciones/direccion-selector.component";
 import { MonedaBaseEntrada, MonedaBaseResumen } from '../shared/monedas/moneda-selector.component';
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../shared/documentos/documento-reglas';
@@ -20,11 +21,15 @@ export interface CapacidadesConfiguracionPlataforma {
 }
 
 export interface IdentidadShellEmpresa {
+  monedaBase?:MonedaBaseResumen|null;
   empresaId: number;
   nombre: string;
   logoUrl?: string | null;
   moneda?: string | null;
   zonaHoraria?: string | null;
+  localizacion?:LocalizacionResumen|null;
+  localizacionEntrada?:LocalizacionEntrada|null;
+  locale?:string|null;
   facebook?: string | null;
   instagram?: string | null;
   whatsApp?: string | null;
@@ -68,6 +73,9 @@ export interface ConfigEmpresaTenant {
   logoUrl?: string | null;
   moneda: string;
   zonaHoraria: string;
+  localizacion?:LocalizacionResumen|null;
+  localizacionEntrada?:LocalizacionEntrada|null;
+  locale?:string|null;
   impuestosJson: string;
   emisionJson: string;
   correoRemitente?: string | null;
@@ -92,6 +100,9 @@ export interface ActualizarConfigEmpresaTenant {
   direccionEntrada?:DireccionGeograficaEntrada|null;
   moneda: string;
   zonaHoraria: string;
+  localizacion?:LocalizacionResumen|null;
+  localizacionEntrada?:LocalizacionEntrada|null;
+  locale?:string|null;
   impuestosJson: string;
   emisionJson: string;
   correoRemitente?: string | null;

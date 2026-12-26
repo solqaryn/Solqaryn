@@ -1,3 +1,4 @@
+import {NumeroRegionalPipe} from "../localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
@@ -16,7 +17,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
 @Component({
   selector: 'app-historial-comercial-dialog',
   standalone: true,
-  imports: [MatTooltipModule, DecimalPipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, RouterLink],
+  imports: [NumeroRegionalPipe, MatTooltipModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, RouterLink],
   template: `
     <h2 mat-dialog-title>Historial comercial</h2>
     <mat-dialog-content>
@@ -74,13 +75,13 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
                   </div>
                   <dl>
                     @if (fila.cantidad !== null && fila.cantidad !== undefined) {
-                      <div><dt>{{ etiquetaCantidad() }}</dt><dd>{{ fila.cantidad | number:'1.0-4' }}</dd></div>
+                      <div><dt>{{ etiquetaCantidad() }}</dt><dd>{{ fila.cantidad | numeroRegional:'1.0-4' }}</dd></div>
                     }
-                    @if (fila.reservada !== null && fila.reservada !== undefined) { <div><dt>Reservada</dt><dd>{{ fila.reservada | number:'1.0-4' }}</dd></div> }
-                    @if (fila.disponible !== null && fila.disponible !== undefined) { <div><dt>Disponible</dt><dd>{{ fila.disponible | number:'1.0-4' }}</dd></div> }
-                    @if (fila.transito !== null && fila.transito !== undefined) { <div><dt>En tránsito</dt><dd>{{ fila.transito | number:'1.0-4' }}</dd></div> }
+                    @if (fila.reservada !== null && fila.reservada !== undefined) { <div><dt>Reservada</dt><dd>{{ fila.reservada | numeroRegional:'1.0-4' }}</dd></div> }
+                    @if (fila.disponible !== null && fila.disponible !== undefined) { <div><dt>Disponible</dt><dd>{{ fila.disponible | numeroRegional:'1.0-4' }}</dd></div> }
+                    @if (fila.transito !== null && fila.transito !== undefined) { <div><dt>En tránsito</dt><dd>{{ fila.transito | numeroRegional:'1.0-4' }}</dd></div> }
                     @if (fila.importe !== null && fila.importe !== undefined) {
-                      <div><dt>{{ etiquetaImporte() }}</dt><dd>{{ fila.moneda || '' }} {{ fila.importe | number:'1.2-4' }}</dd></div>
+                      <div><dt>{{ etiquetaImporte() }}</dt><dd>{{ fila.moneda || '' }} {{ fila.importe | numeroRegional:'1.2-4' }}</dd></div>
                     }
                   </dl>
                   @if (rutaDocumento(fila); as ruta) {

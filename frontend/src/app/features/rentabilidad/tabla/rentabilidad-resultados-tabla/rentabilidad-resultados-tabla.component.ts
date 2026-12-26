@@ -1,3 +1,4 @@
+import {MonedaRegionalPipe} from "../../../../shared/localizacion/formato-regional.pipes";
 import { CommonModule } from '@angular/common';
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { ReporteRentabilidadDto } from '../../../../core/models/reporte-rentabilidad.models';
@@ -5,7 +6,7 @@ import { ReporteRentabilidadDto } from '../../../../core/models/reporte-rentabil
 @Component({
   selector: 'app-rentabilidad-resultados-tabla',
   standalone: true,
-  imports: [CommonModule],
+  imports: [MonedaRegionalPipe, CommonModule],
   templateUrl: './rentabilidad-resultados-tabla.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./rentabilidad-resultados-tabla.component.css'],

@@ -32,7 +32,7 @@
                 <app-producto-imagen variant="thumbnail" [src]="null" fallbackLabel="Venta sin productos"></app-producto-imagen>
               }
             </td>
-            <td>{{ v.numeroVenta }}</td><td>{{ v.fecha | date:'dd/MM/yyyy' }}</td><td>{{ v.clienteNombre }}</td><td class="app-col-number">L. {{ v.total | number:'1.2-2' }}</td><td>{{ v.numeroFactura || '—' }}</td>
+            <td>{{ v.numeroVenta }}</td><td>{{ v.fecha | fechaRegional:'dd/MM/yyyy' }}</td><td>{{ v.clienteNombre }}</td><td class="app-col-number">{{ v.total  | monedaRegional }}</td><td>{{ v.numeroFactura || '—' }}</td>
             <td class="app-col-center"><span class="badge" [class.borrador]="v.estado === 'Borrador'" [class.confirmada]="v.estado === 'Confirmada'" [class.anulada]="v.estado === 'Anulada'">{{ v.estado }}</span></td>
             <td>{{ v.confirmadoPorNombreUsuario || v.creadoPorNombreUsuario || '—' }}</td>
             <td class="actions">

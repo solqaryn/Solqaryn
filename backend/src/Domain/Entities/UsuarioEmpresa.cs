@@ -9,8 +9,11 @@ namespace Solqaryn.Domain.Entities;
 /// constraints físicas, migración, backfill y consumidores de autenticación
 /// pertenecen a las unidades posteriores de N6.4.
 /// </summary>
-public sealed class UsuarioEmpresa : AuditableEntity
+public sealed class UsuarioEmpresa : AuditableEntity, ILocalizacionRegionalPropietario
 {
+    public int? PaisLocalizacionId {get;set;}
+    public int? IdiomaLocalizacionId {get;set;}
+    public int? ZonaHorariaLocalizacionId {get;set;}
     private UsuarioEmpresa()
     {
     }

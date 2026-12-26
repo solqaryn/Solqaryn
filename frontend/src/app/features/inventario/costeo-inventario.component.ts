@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
@@ -33,7 +34,7 @@ import {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-costeo-inventario',
   standalone: true,
-  imports: [MatTooltipModule, ConsultaRegistroDirective,
+  imports: [FechaRegionalPipe, MatTooltipModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -83,9 +84,9 @@ import {
                 <p class="method-description">{{ descripcion }}</p>
               }
               <dl>
-                <div><dt>Vigente desde</dt><dd>{{ vigente.vigenteDesdeUtc | date:'dd/MM/yyyy HH:mm' }}</dd></div>
+                <div><dt>Vigente desde</dt><dd>{{ vigente.vigenteDesdeUtc | fechaRegional:'dd/MM/yyyy HH:mm' }}</dd></div>
                 <div><dt>Motivo</dt><dd>{{ motivoVisible(vigente.motivo, vigente.metodo) }}</dd></div>
-                <div><dt>Última actualización</dt><dd>{{ vigente.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</dd></div>
+                <div><dt>Última actualización</dt><dd>{{ vigente.fechaActualizacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</dd></div>
               </dl>
             </mat-card-content>
           </mat-card>
@@ -194,8 +195,8 @@ import {
                   @for (politica of historial; track politica.id) {
                     <tr>
                       <td><strong>{{ politica.metodoNombre }}</strong></td>
-                      <td>{{ politica.vigenteDesdeUtc | date:'dd/MM/yyyy HH:mm' }}</td>
-                      <td>{{ politica.vigenteHastaUtc ? (politica.vigenteHastaUtc | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                      <td>{{ politica.vigenteDesdeUtc | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
+                      <td>{{ politica.vigenteHastaUtc ? (politica.vigenteHastaUtc | fechaRegional:'dd/MM/yyyy HH:mm') : '—' }}</td>
                       <td><span class="badge" [class.active]="politica.estaVigente">{{ politica.estaVigente ? 'Vigente' : 'Histórica' }}</span></td>
                       <td>{{ motivoVisible(politica.motivo, politica.metodo) }}</td><td class="actions"><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver política de costeo ' + politica.id" [appConsultaRegistro]="{ titulo: 'Política de costeo: ' + politica.metodoNombre, campos: { 'Método': politica.metodoNombre, 'Vigente desde': politica.vigenteDesdeUtc, 'Vigente hasta': politica.vigenteHastaUtc, 'Estado': politica.estaVigente ? 'Vigente' : 'Histórica', 'Motivo': motivoVisible(politica.motivo, politica.metodo), 'Fecha de creación': politica.fechaCreacion, 'Fecha de actualización': politica.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button></td>
                     </tr>

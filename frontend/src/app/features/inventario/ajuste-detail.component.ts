@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AperturaRutaInstitucionalDirective } from '../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { CommonModule } from '@angular/common';
@@ -16,7 +17,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
 @Component({
   selector: 'app-ajuste-detail',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, AperturaRutaInstitucionalDirective],
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, MatTooltipModule, CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, AperturaRutaInstitucionalDirective],
   template: `
     <section class="detail-page" aria-labelledby="ajuste-title">
       @if (loading()) {
@@ -40,8 +41,8 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
 
         <div class="summary-grid">
           <article><span>Estado</span><strong class="status" [class]="'status ' + item.estado.toLowerCase()">{{ item.estado }}</strong></article>
-          <article><span>Fecha</span><strong>{{ item.fechaAjuste | date:'dd/MM/yyyy HH:mm' }}</strong></article>
-          <article><span>Impacto total</span><strong>{{ item.impactoCostoTotalSnapshot ?? 0 | currency:'HNL':'symbol-narrow':'1.2-2' }}</strong></article>
+          <article><span>Fecha</span><strong>{{ item.fechaAjuste | fechaRegional:'dd/MM/yyyy HH:mm' }}</strong></article>
+          <article><span>Impacto total</span><strong>{{ item.impactoCostoTotalSnapshot ?? 0 | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
           <article><span>Detalles</span><strong>{{ item.detalles.length }}</strong></article>
         </div>
 
@@ -58,10 +59,10 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
           <section class="card audit">
             <h2>Trazabilidad</h2>
             @if (item.fechaConfirmacion) {
-              <p><strong>Confirmado:</strong> {{ item.fechaConfirmacion | date:'dd/MM/yyyy HH:mm' }} · {{ item.confirmadoPorNombreUsuario || 'Usuario no disponible' }}</p>
+              <p><strong>Confirmado:</strong> {{ item.fechaConfirmacion | fechaRegional:'dd/MM/yyyy HH:mm' }} · {{ item.confirmadoPorNombreUsuario || 'Usuario no disponible' }}</p>
             }
             @if (item.fechaAnulacion) {
-              <p><strong>Anulado:</strong> {{ item.fechaAnulacion | date:'dd/MM/yyyy HH:mm' }} · {{ item.anuladoPorNombreUsuario || 'Usuario no disponible' }}</p>
+              <p><strong>Anulado:</strong> {{ item.fechaAnulacion | fechaRegional:'dd/MM/yyyy HH:mm' }} · {{ item.anuladoPorNombreUsuario || 'Usuario no disponible' }}</p>
               <p><strong>Motivo de anulación:</strong> {{ item.motivoAnulacion || 'Sin motivo registrado' }}</p>
             }
           </section>
@@ -92,8 +93,8 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                     <td>{{ detalle.cantidadAnteriorSnapshot ?? '—' }}</td>
                     <td>{{ detalle.cantidadNuevaSnapshot ?? detalle.cantidadObjetivo }}</td>
                     <td>{{ detalle.diferenciaSnapshot ?? '—' }}</td>
-                    <td>{{ detalle.costoUnitarioSnapshot == null ? '—' : (detalle.costoUnitarioSnapshot | currency:'HNL':'symbol-narrow':'1.2-2') }}</td>
-                    <td>{{ detalle.impactoCostoSnapshot == null ? '—' : (detalle.impactoCostoSnapshot | currency:'HNL':'symbol-narrow':'1.2-2') }}</td>
+                    <td>{{ detalle.costoUnitarioSnapshot == null ? '—' : (detalle.costoUnitarioSnapshot | monedaRegional:undefined:'symbol-narrow':'1.2-2') }}</td>
+                    <td>{{ detalle.impactoCostoSnapshot == null ? '—' : (detalle.impactoCostoSnapshot | monedaRegional:undefined:'symbol-narrow':'1.2-2') }}</td>
                   </tr>
                 } @empty {
                   <tr><td colspan="8" class="empty">No hay detalles registrados.</td></tr>

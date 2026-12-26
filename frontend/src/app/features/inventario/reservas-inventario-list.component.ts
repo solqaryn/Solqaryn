@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
@@ -24,7 +25,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-reservas-inventario-list',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [FechaRegionalPipe, MatTooltipModule, CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="reservas-title">
       <header class="header">
@@ -68,7 +69,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     
     @if (!loading && !error && items.length) {
       <div class="table-wrap app-table-shell" role="region" tabindex="0" aria-label="reservas"><table class="app-data-table"><thead><tr><th>Número</th><th>Estado</th><th>Venta</th><th>Expira</th><th>Detalle</th><th class="actions-heading">Acciones</th></tr></thead><tbody>@for (item of items; track item) {
-      <tr><td><strong>{{ item.numero }}</strong><small>{{ item.fechaCreacion | date:'short' }}</small></td><td><span class="badge">{{ item.estado }}</span></td><td>{{ item.ventaId ? ('#' + item.ventaId) : '—' }}</td><td>{{ item.fechaExpiracion ? (item.fechaExpiracion | date:'short') : 'Sin expiración' }}</td><td>{{ item.detalles.length }} línea(s)<small>{{ totalReservado(item) }} unidades reservadas</small></td><td class="actions"><button class="action-view" mat-icon-button type="button" aria-label="Ver reserva" (click)="ver(item.id)"><mat-icon>visibility</mat-icon></button>@if (puedeEditar && item.estado === 'Borrador') {
+      <tr><td><strong>{{ item.numero }}</strong><small>{{ item.fechaCreacion | fechaRegional:'short' }}</small></td><td><span class="badge">{{ item.estado }}</span></td><td>{{ item.ventaId ? ('#' + item.ventaId) : '—' }}</td><td>{{ item.fechaExpiracion ? (item.fechaExpiracion | fechaRegional:'short') : 'Sin expiración' }}</td><td>{{ item.detalles.length }} línea(s)<small>{{ totalReservado(item) }} unidades reservadas</small></td><td class="actions"><button class="action-view" mat-icon-button type="button" aria-label="Ver reserva" (click)="ver(item.id)"><mat-icon>visibility</mat-icon></button>@if (puedeEditar && item.estado === 'Borrador') {
       <button class="action-edit" mat-icon-button type="button" aria-label="Editar reserva" (click)="editar(item.id)"><mat-icon>edit</mat-icon></button>
     }</td></tr>
     }</tbody></table></div>

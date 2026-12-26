@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,7 +27,7 @@ type RecepcionLinea = {
 @Component({
   selector: 'app-transferencia-detail',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule, CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [FechaRegionalPipe, MatTooltipModule, MatDialogModule, CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   template: `
     <div [class.app-dialog-layout]="!!editor.ref">
       @if (editor.ref) { <h2 mat-dialog-title id="transferencia-title">{{ item?.numero || 'Transferencia' }}</h2> }
@@ -66,19 +67,19 @@ type RecepcionLinea = {
           <h2>Trazabilidad</h2>
           <div class="dates">
             @if (transferencia.fechaSolicitud) {
-              <span>Solicitada: {{ transferencia.fechaSolicitud | date:'short' }}</span>
+              <span>Solicitada: {{ transferencia.fechaSolicitud | fechaRegional:'short' }}</span>
             }
             @if (transferencia.fechaAprobacion) {
-              <span>Aprobada: {{ transferencia.fechaAprobacion | date:'short' }}</span>
+              <span>Aprobada: {{ transferencia.fechaAprobacion | fechaRegional:'short' }}</span>
             }
             @if (transferencia.fechaDespacho) {
-              <span>Despachada: {{ transferencia.fechaDespacho | date:'short' }}</span>
+              <span>Despachada: {{ transferencia.fechaDespacho | fechaRegional:'short' }}</span>
             }
             @if (transferencia.fechaRecepcion) {
-              <span>Recibida: {{ transferencia.fechaRecepcion | date:'short' }}</span>
+              <span>Recibida: {{ transferencia.fechaRecepcion | fechaRegional:'short' }}</span>
             }
             @if (transferencia.fechaCancelacion) {
-              <span>Cancelada: {{ transferencia.fechaCancelacion | date:'short' }}</span>
+              <span>Cancelada: {{ transferencia.fechaCancelacion | fechaRegional:'short' }}</span>
             }
           </div>
           @if (transferencia.observaciones) {

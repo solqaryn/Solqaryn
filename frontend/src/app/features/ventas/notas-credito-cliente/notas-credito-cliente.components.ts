@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../../shared/localizacion/formato-regional.pipes";
 import { AperturaRutaInstitucionalDirective } from '../../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { descartarRutaInstitucional } from '../../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
@@ -71,7 +72,7 @@ export class NotasCreditoClienteHomeComponent {
 @Component({
   selector: 'app-nota-credito-cliente-detail',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink],
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, FormsModule, RouterLink],
   template: `
     @if(!contextoVigente()){<p role="alert">La empresa cambió. Vuelve a abrir el documento.</p>}@else{
     <section class="page">
@@ -88,8 +89,8 @@ export class NotasCreditoClienteHomeComponent {
           <div class="fact"><strong>Factura</strong>{{ n.facturaId }}</div>
           <div class="fact"><strong>Venta</strong>{{ n.ventaId }}</div>
           <div class="fact"><strong>Moneda</strong>{{ n.moneda }}</div>
-          <div class="fact"><strong>Monto crédito</strong>{{ n.montoCredito | number:'1.2-4' }}</div>
-          <div class="fact"><strong>Creada</strong>{{ n.fechaCreacion | date:'medium' }}</div>
+          <div class="fact"><strong>Monto crédito</strong>{{ n.montoCredito | numeroRegional:'1.2-4' }}</div>
+          <div class="fact"><strong>Creada</strong>{{ n.fechaCreacion | fechaRegional:'medium' }}</div>
           <div class="fact full"><strong>Motivo</strong>{{ n.motivo }}</div>
           @if (n.observaciones) { <div class="fact full"><strong>Observaciones</strong>{{ n.observaciones }}</div> }
           @if (n.creadoPorNombreUsuario) { <div class="fact full"><strong>Creada por</strong>{{ n.creadoPorNombreUsuario }}</div> }
@@ -100,9 +101,9 @@ export class NotasCreditoClienteHomeComponent {
             <p>Una nota de crédito no registra un cobro ni devuelve dinero.</p>
             <dl class="facts">
               <div class="fact"><dt>Estado</dt><dd data-testid="estado-nota">{{ n.estado }}</dd></div>
-              <div class="fact"><dt>Emitido</dt><dd>{{ n.importeEmitido == null ? 'Sin emitir' : (n.importeEmitido | number:'1.2-2') }}</dd></div>
-              <div class="fact"><dt>Aplicado</dt><dd>{{ (n.importeAplicado ?? 0) | number:'1.2-2' }}</dd></div>
-              <div class="fact"><dt>Saldo a favor</dt><dd data-testid="saldo-nota">{{ (n.saldoAFavor ?? 0) | number:'1.2-2' }}</dd></div>
+              <div class="fact"><dt>Emitido</dt><dd>{{ n.importeEmitido == null ? 'Sin emitir' : (n.importeEmitido | numeroRegional:'1.2-2') }}</dd></div>
+              <div class="fact"><dt>Aplicado</dt><dd>{{ (n.importeAplicado ?? 0) | numeroRegional:'1.2-2' }}</dd></div>
+              <div class="fact"><dt>Saldo a favor</dt><dd data-testid="saldo-nota">{{ (n.saldoAFavor ?? 0) | numeroRegional:'1.2-2' }}</dd></div>
             </dl>
             @if (n.devolucionClienteId) {
               <a [routerLink]="['/devoluciones-clientes', n.devolucionClienteId]">Ver devolución vinculada</a>
@@ -140,7 +141,7 @@ export class NotasCreditoClienteHomeComponent {
               <h3>Aplicaciones</h3>
               <ul>
                 @for (a of n.aplicaciones ?? []; track a.id) {
-                  <li>Factura #{{ a.facturaId }} · {{ n.moneda }} {{ a.importe | number:'1.2-2' }} · {{ a.revertidaUtc ? 'Revertida' : 'Vigente' }}
+                  <li>Factura #{{ a.facturaId }} · {{ n.moneda }} {{ a.importe | numeroRegional:'1.2-2' }} · {{ a.revertidaUtc ? 'Revertida' : 'Vigente' }}
                     @if (a.motivoReversion) { <span> · {{ a.motivoReversion }}</span> }
                     @if (!a.revertidaUtc && n.estado === 'Emitida' && permisos.puede('Facturacion','Anular')) {
                       <div class="field">

@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -16,7 +17,7 @@ import { UsuarioDetalle } from '../../core/models/usuario.model';
 @Component({
   selector: 'app-usuario-detail',
   standalone: true,
-  imports: [MatSlideToggleModule, MatTooltipModule, MatDialogModule,CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule],
+  imports: [FechaRegionalPipe, MatSlideToggleModule, MatTooltipModule, MatDialogModule,CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule],
   templateUrl: './usuario-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './usuario-detail.component.scss'

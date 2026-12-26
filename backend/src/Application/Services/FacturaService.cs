@@ -21,6 +21,7 @@ public class FacturaService : IFacturaService
     private readonly IReservaInventarioRepository? _reservasPedido;
     private readonly IAuditoriaService? _auditoria;
     private readonly IMonedaOperacionService? _monedaOperacion;
+    private readonly ILocalizacionRegionalService? _regional;
 
     public FacturaService(IFacturaRepository repository, IEmpresaConfiguracionService empresaConfiguracionService)
         : this(repository, empresaConfiguracionService, null)
@@ -33,7 +34,7 @@ public class FacturaService : IFacturaService
         IMovimientoFinancieroRepository? movimientoFinancieroRepository,
         IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null,
         IReservaInventarioRepository? reservasPedido = null,
-        IAuditoriaService? auditoria = null, IMonedaOperacionService? monedaOperacion = null)
+        IAuditoriaService? auditoria = null, IMonedaOperacionService? monedaOperacion = null,ILocalizacionRegionalService? regional=null)
     {
         _repository = repository;
         _empresaConfiguracionService = empresaConfiguracionService;
@@ -41,7 +42,7 @@ public class FacturaService : IFacturaService
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
         _reservasPedido = reservasPedido;
         _auditoria = auditoria;
-        _monedaOperacion = monedaOperacion;
+        _monedaOperacion = monedaOperacion;_regional=regional;
     }
 
     public async Task<FacturaDto?> GetByIdAsync(int id)
@@ -147,7 +148,7 @@ public class FacturaService : IFacturaService
             {
                 ClaveIdempotenciaHash = clave,
                 HuellaSolicitud = huella,
-                FechaPago = dto.FechaPago?.ToUniversalTime() ?? DateTime.UtcNow,
+                FechaPago = dto.FechaPago is DateTime fecha ? (fecha.Kind==DateTimeKind.Unspecified?DateTime.SpecifyKind(fecha,DateTimeKind.Utc):fecha.ToUniversalTime()) : DateTime.UtcNow,
                 Monto = montoAplicado,
                 MontoRecibido = montoRecibido,
                 Cambio = cambio,
@@ -399,6 +400,16 @@ public class FacturaService : IFacturaService
         {
             var identidad = await _empresaDocumentoIdentity.ObtenerAsync(escritura: false);
             dto.EmpresaLogoUrl = identidad.LogoUrl;
+            if(_regional is not null)
+            {
+                var loc=await _regional.ResumenAsync(identidad,identidad.ZonaHoraria);
+                dto.LocalePresentacion=loc.Locale;dto.ZonaPresentacion=loc.ZonaHoraria;
+            }
+            if(_monedaOperacion is not null)
+            {
+                var unidad=await _monedaOperacion.ResolverOperacionAsync();
+                if(!unidad.Legado&&unidad.Codigo==dto.Moneda)dto.DecimalesPresentacion=unidad.Decimales;
+            }
             return dto;
         }
         var empresa = await _empresaConfiguracionService.GetActivaAsync();

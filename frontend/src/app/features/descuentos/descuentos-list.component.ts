@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom, Subscription } from 'rxjs';
@@ -21,7 +22,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-descuentos-list',
   standalone: true,
-  imports: [MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, CommonModule, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
+  imports: [FechaRegionalPipe, MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, CommonModule, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
   templateUrl: './descuentos-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './descuentos-list.component.scss'
@@ -37,8 +38,8 @@ export class DescuentosListComponent implements OnInit, OnDestroy {
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
   readonly visibles = computed(() => {
     if (!this.contextoVigente()) return [];
-    const termino = this.buscar().trim().toLocaleLowerCase('es-HN');
-    return this.descuentos().filter(item => (!termino || item.nombre.toLocaleLowerCase('es-HN').includes(termino)) &&
+    const termino = this.buscar().trim().toLowerCase();
+    return this.descuentos().filter(item => (!termino || item.nombre.toLowerCase().includes(termino)) &&
       (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos')));
   });
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }

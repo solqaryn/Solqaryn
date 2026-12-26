@@ -40,7 +40,9 @@ public sealed class TrazabilidadInventarioRepository : ITrazabilidadInventarioRe
             query = query.Where(x => x.FechaVencimiento <= filtro.VenceHasta.Value.Date);
         if (filtro.SoloVencidos.HasValue)
         {
-            var hoy = DateTime.UtcNow.Date;
+            var zona=_context.AuthorizedEmpresaId is int empresa
+                ?await CalendarioEmpresa.ZonaAsync(_context,empresa):TimeZoneInfo.Utc;
+            var hoy=CalendarioEmpresa.FechaCivil(DateTimeOffset.UtcNow,zona).ToDateTime(TimeOnly.MinValue);
             query = filtro.SoloVencidos.Value
                 ? query.Where(x => x.FechaVencimiento.HasValue && x.FechaVencimiento.Value < hoy)
                 : query.Where(x => !x.FechaVencimiento.HasValue || x.FechaVencimiento.Value >= hoy);

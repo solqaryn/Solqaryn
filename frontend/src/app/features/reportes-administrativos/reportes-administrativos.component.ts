@@ -1,3 +1,4 @@
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, OnDestroy, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -23,7 +24,7 @@ import { TenantContextService } from '../../core/auth/tenant-context.service';
 @Component({
   selector: 'app-reportes-administrativos',
   standalone: true,
-  imports: [
+  imports: [NumeroRegionalPipe,
     CommonModule,
     FormsModule,
     MatButtonModule,

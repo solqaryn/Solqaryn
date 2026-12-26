@@ -1,3 +1,4 @@
+import {FormatoRegionalService} from "../shared/localizacion/formato-regional.service";
 import { Injectable, computed, signal } from '@angular/core';
 import { catchError, map, of, tap } from 'rxjs';
 import { EmpresaConfiguracion } from '../core/models/empresa-configuracion.model';
@@ -15,9 +16,9 @@ const DEFAULT_CONFIG: EmpresaConfiguracion = {
   usarAnioAutomaticoCopyright: true,
   encabezadoActivo: true,
   piePaginaActivo: true,
-  moneda: 'HNL',
-  zonaHoraria: 'America/Tegucigalpa',
-  formatoFecha: 'dd/MM/yyyy'
+  moneda: '',
+  zonaHoraria: '',
+  formatoFecha: ''
 };
 
 @Injectable({ providedIn: 'root' })
@@ -47,7 +48,7 @@ export class EmpresaIdentidadService {
     return actual.copyright.replace(/\b20\d{2}\b/, String(new Date().getFullYear()));
   });
 
-  constructor(private empresaService: EmpresaConfiguracionService) {}
+  constructor(private empresaService: EmpresaConfiguracionService,private regional?:FormatoRegionalService) {}
 
   cargar(force = false, empresaId: number | null = this.empresaId) {
     if (this.empresaId !== empresaId) {
@@ -55,7 +56,7 @@ export class EmpresaIdentidadService {
       this.cargada = false;
       this.ambitoConfirmado.set(undefined);
       this.estado.set('pendiente');
-      this._config.set({ ...DEFAULT_CONFIG });
+      this._config.set({ ...DEFAULT_CONFIG });this.regional?.limpiar();
       ++this.generacion;
     }
     if (this.cargada && !force) return of(this._config());
@@ -79,8 +80,8 @@ export class EmpresaIdentidadService {
             eslogan: '',
             descripcionSistema: '',
             logoUrl: identidad.logoUrl ?? undefined,
-            moneda: identidad.moneda ?? '',
-            zonaHoraria: identidad.zonaHoraria ?? '',
+            moneda: identidad.moneda ?? '',monedaBase:identidad.monedaBase??null,
+            zonaHoraria: identidad.zonaHoraria ?? '',localizacion:identidad.localizacion??null,
             facebook: identidad.facebook ?? undefined,
             instagram: identidad.instagram ?? undefined,
             whatsApp: identidad.whatsApp ?? undefined,
@@ -91,7 +92,7 @@ export class EmpresaIdentidadService {
     return fuente.pipe(
       tap(config => {
         if (generacion !== this.generacion || empresaId !== this.empresaId) return;
-        this._config.set(config);
+        this._config.set(config);this.regional?.activar(empresaId===null?"plataforma":"empresa:"+empresaId,config.localizacion?.locale,config.localizacion?.zonaHoraria??config.zonaHoraria,config.moneda,config.monedaBase?.decimales);
         this.cargada = true;
         this.ambitoConfirmado.set(empresaId);
         this.estado.set('listo');
@@ -105,23 +106,34 @@ export class EmpresaIdentidadService {
     );
   }
 
+  cargarPreferencia(generacion:number):void{this.regional?.cargarPreferencia(generacion);}
+  limpiarPreferencia():void{this.regional?.limpiarPreferencia();}
+  limpiarFormato():void{this.regional?.limpiar();}
   usarPlataforma(): void {
     if (this.empresaId === null) return;
     ++this.generacion;
     this.empresaId = null;
     this.ambitoConfirmado.set(undefined);
     this.estado.set('pendiente');
-    this._config.set({ ...DEFAULT_CONFIG });
+    this._config.set({ ...DEFAULT_CONFIG });this.regional?.limpiar();
     this.cargada = false;
   }
 
   refrescarDespuesDeGuardar(config: EmpresaConfiguracion): void {
     if (this.empresaId !== null) return;
     ++this.generacion;
-    this._config.set({ ...DEFAULT_CONFIG, ...config });
+    this._config.set({ ...DEFAULT_CONFIG, ...config });this.regional?.activar("plataforma",config.localizacion?.locale,config.localizacion?.zonaHoraria??config.zonaHoraria,config.moneda,config.monedaBase?.decimales);
     this.cargada = true;
     this.ambitoConfirmado.set(null);
     this.estado.set('listo');
+  }
+
+  refrescarRegionEmpresa(empresaId:number,moneda:string,zonaHoraria:string,monedaBase:EmpresaConfiguracion['monedaBase'],localizacion:EmpresaConfiguracion['localizacion']):void {
+    if(this.empresaId!==empresaId||!this.identidadVigente(empresaId))return;
+    ++this.generacion;
+    this._config.update(config=>({...config,moneda,zonaHoraria,monedaBase,localizacion}));
+    this.regional?.activar("empresa:"+empresaId,localizacion?.locale,localizacion?.zonaHoraria??zonaHoraria,moneda,monedaBase?.decimales);
+    this.cargada=true;this.estado.set('listo');
   }
 
   refrescarLogoEmpresa(empresaId: number, logoUrl: string | null | undefined): void {

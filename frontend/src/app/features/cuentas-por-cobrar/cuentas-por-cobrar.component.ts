@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,7 +15,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-cuentas-por-cobrar',
   standalone: true,
-  imports: [MatTooltipModule, CommonModule, RouterLink, MatIconModule, MatButtonModule],
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, MatTooltipModule, CommonModule, RouterLink, MatIconModule, MatButtonModule],
   template: `
     <section class="page" aria-labelledby="cxc-title">
       <header class="page-header">
@@ -35,7 +36,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
           <div class="summary-card" aria-label="Saldo pendiente por moneda">
             <span>Saldo pendiente por moneda</span>
             @for (saldo of saldosPorMoneda(); track saldo.moneda) {
-              <strong>{{ saldo.moneda }} {{ saldo.total | number:'1.2-2' }}</strong>
+              <strong>{{ saldo.moneda }} {{ saldo.total | numeroRegional:'1.2-2' }}</strong>
             } @empty {
               <strong>—</strong>
             }
@@ -102,17 +103,17 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
                   <td data-label="Cliente">{{ cuenta.clienteNombre }}</td>
                   <td data-label="Vencimiento">
                     <span [class.overdue]="estaVencida(cuenta)">
-                      {{ cuenta.fechaVencimiento ? (cuenta.fechaVencimiento | date:'dd/MM/yyyy') : 'Sin fecha' }}
+                      {{ cuenta.fechaVencimiento ? (cuenta.fechaVencimiento | fechaRegional:'dd/MM/yyyy') : 'Sin fecha' }}
                     </span>
                   </td>
                   <td data-label="Estado"><span class="status">{{ cuenta.estadoPago || cuenta.estado }}</span></td>
-                  <td data-label="Total" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.total | number:'1.2-2' }}</td>
-                  <td data-label="Pagado" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.totalPagado | number:'1.2-2' }}
+                  <td data-label="Total" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.total | numeroRegional:'1.2-2' }}</td>
+                  <td data-label="Pagado" class="numeric app-col-number">{{ cuenta.moneda }} {{ cuenta.totalPagado | numeroRegional:'1.2-2' }}
                     @if ((cuenta.totalCreditoAplicado ?? 0) > 0) {
-                      <div>Crédito: {{ cuenta.moneda }} {{ cuenta.totalCreditoAplicado | number:'1.2-2' }}</div>
+                      <div>Crédito: {{ cuenta.moneda }} {{ cuenta.totalCreditoAplicado | numeroRegional:'1.2-2' }}</div>
                     }
                   </td>
-                  <td data-label="Saldo" class="numeric balance app-col-number">{{ cuenta.moneda }} {{ cuenta.saldoPendiente | number:'1.2-2' }}</td>
+                  <td data-label="Saldo" class="numeric balance app-col-number">{{ cuenta.moneda }} {{ cuenta.saldoPendiente | numeroRegional:'1.2-2' }}</td>
                   <td data-label="Acciones" class="actions">
                     <a class="action-view" mat-icon-button title="Ver factura" [attr.aria-label]="'Ver factura ' + cuenta.numeroFactura" [routerLink]="['/facturas', cuenta.id]"><mat-icon>visibility</mat-icon></a>
                     @if (puedeAplicarPago() && cuenta.saldoPendiente > 0) {

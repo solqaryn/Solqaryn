@@ -291,6 +291,7 @@ public partial class AppDbContext : DbContext
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
         ValidarDireccionesGeograficas();
+        ValidarLocalizacionesRegionales();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
         if (RequiereBloqueoMonetario())throw new InvalidOperationException("Las escrituras monetarias HTTP requieren SaveChangesAsync.");
@@ -311,6 +312,7 @@ public partial class AppDbContext : DbContext
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
         ValidarDireccionesGeograficas();
+        ValidarLocalizacionesRegionales();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
         // Share the same config row lock as selection, until the write commits.
@@ -751,6 +753,7 @@ public partial class AppDbContext : DbContext
         DocumentoContactoModel.Configure(modelBuilder);
         MonedaBaseModel.Configure(modelBuilder);
         DireccionNormalizadaModel.Configure(modelBuilder);
+        LocalizacionRegionalModel.Configure(modelBuilder);
         QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

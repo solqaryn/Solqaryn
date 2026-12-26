@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -20,7 +22,7 @@ const MAX_COMBINACIONES = 100;
 @Component({
   selector: 'app-producto-combination-generator',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [MonedaRegionalPipe, MatTooltipModule,
     CommonModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatSelectModule
   ],

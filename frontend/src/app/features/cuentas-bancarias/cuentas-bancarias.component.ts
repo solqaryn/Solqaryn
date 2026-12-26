@@ -1,3 +1,4 @@
+import {FormatoRegionalService} from "../../shared/localizacion/formato-regional.service";
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -85,6 +86,7 @@ type PeriodoConciliacionVista = {id:number; cuentaBancariaId:number; estado:stri
   styleUrls: ['./cuentas-bancarias.component.scss']
 })
 export class CuentasBancariasComponent implements OnInit {
+  private readonly formatoRegional=inject(FormatoRegionalService);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly cuentaService = inject(CuentaBancariaService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -160,7 +162,7 @@ export class CuentasBancariasComponent implements OnInit {
     bancoId: [0, [Validators.required, Validators.min(1)]],
     nombre: ['', Validators.required],
     numeroCuenta: ['', Validators.required],
-    moneda: ['HNL', Validators.required],
+    moneda: [this.formatoRegional.estado().moneda??'', Validators.required],
     saldoInicial: [0, [Validators.required, Validators.min(0)]]
   });
 
@@ -169,7 +171,7 @@ export class CuentasBancariasComponent implements OnInit {
     effect(() => {
       if (!this.mostrarFormulario()) {
         this.cuentaEnEdicion.set(null);
-        this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
+        this.formulario.reset({ moneda: this.formatoRegional.estado().moneda??'', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
       }
     });
     effect(() => {
@@ -184,7 +186,7 @@ export class CuentasBancariasComponent implements OnInit {
       this.loading.set(false);
       this.mostrarFormulario.set(false);
       this.cuentaEnEdicion.set(null);
-      this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
+      this.formulario.reset({ moneda: this.formatoRegional.estado().moneda??'', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
       this.limpiarConciliacion();
       this.errorMessage.set(null);
     });
@@ -338,7 +340,7 @@ export class CuentasBancariasComponent implements OnInit {
             if (!this.contextoVigente()) return;
             this.mostrarFormulario.set(false);
             this.cuentaEnEdicion.set(null);
-            this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
+            this.formulario.reset({ moneda: this.formatoRegional.estado().moneda??'', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
             this.cargarCuentas();
           },
           error: (err) => { if (this.contextoVigente()) this.errorMessage.set(this.extractErrorMessage(err, 'Ocurrió un error al actualizar la cuenta.')); }
@@ -357,7 +359,7 @@ export class CuentasBancariasComponent implements OnInit {
         next: () => {
           if (!this.contextoVigente()) return;
           this.mostrarFormulario.set(false);
-          this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
+          this.formulario.reset({ moneda: this.formatoRegional.estado().moneda??'', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
           this.cargarCuentas();
         },
         error: (err) => { if (this.contextoVigente()) this.errorMessage.set(this.extractErrorMessage(err, 'Ocurrió un error al crear la cuenta.')); }
@@ -382,7 +384,7 @@ export class CuentasBancariasComponent implements OnInit {
         abierta !== this.mostrarFormulario() || datos !== JSON.stringify(this.formulario.getRawValue())) return;
     if (abierta) {
       this.cuentaEnEdicion.set(null);
-      this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
+      this.formulario.reset({ moneda: this.formatoRegional.estado().moneda??'', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
     } else {
       this.unidadBase.set(null);
       this.submitting.set(true);

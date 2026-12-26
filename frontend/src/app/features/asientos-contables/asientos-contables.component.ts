@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
@@ -52,7 +53,7 @@ export function asientoBalanceValidator(control: AbstractControl): ValidationErr
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-asientos-contables',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, MatTooltipModule,
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule,
     MatInputModule, MatSelectModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatTableModule, MatPaginatorModule, MatSnackBarModule,

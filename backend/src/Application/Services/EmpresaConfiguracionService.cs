@@ -32,6 +32,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private readonly IUnitOfWork? _unidad;
     private readonly IMonedaBaseService? _monedaBase;
     private readonly IDireccionGeograficaService? _direcciones;
+    private readonly ILocalizacionRegionalService? _regional;
 
     // Constructor histórico conservado para compatibilidad con pruebas y consumidores legacy.
     public EmpresaConfiguracionService(
@@ -50,18 +51,19 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         IImageStorageService imageStorage,
         IAuditoriaService auditoria,
         IEmpresaRepository empresaRepository,
-        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null,IDireccionGeograficaService? direcciones=null)
+        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null,IDireccionGeograficaService? direcciones=null,ILocalizacionRegionalService? regional=null)
         : this(repository, imageStorage, auditoria)
     {
         _empresaRepository = empresaRepository;
         _usuarioScopeService = usuarioScopeService;
-        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;_direcciones=direcciones;
+        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;_direcciones=direcciones;_regional=regional;
     }
 
     public async Task<EmpresaConfiguracionDto> GetActivaAsync()
     {
         var config = await GetActivaEntidadAsync();
         var resultado=ToDto(config);
+        if(_regional is not null)resultado.Localizacion=await _regional.ResumenAsync(config,config.ZonaHoraria);
         if(_monedaBase is not null)resultado.MonedaBase=await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda);
         if (_documentos is not null && config.DocumentoTipoId.HasValue)
             resultado.DocumentoResumen=await _documentos.ResumenConfiguracionPlataformaAsync(config);
@@ -75,6 +77,15 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
     public async Task<EmpresaConfiguracionDto> UpdateAsync(UpdateEmpresaConfiguracionDto dto)
     {
+        if(dto.LocalizacionEntrada is not null)
+        {
+            if(dto.Seccion!="facturacion"||dto.DocumentoEntrada is not null||dto.DireccionEntrada is not null||_regional is null||_unidad is null)
+                throw new BusinessRuleException("Gestiona la localización únicamente en su tarjeta.");
+            if(dto.MonedaBaseEntrada is not null&&_monedaBase is null)throw new BusinessRuleException("La selección monetaria no está disponible.");
+            EmpresaConfiguracionDto? conLocalizacion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conLocalizacion=await UpdateGlobalInternoAsync(dto));
+            return conLocalizacion!;
+        }
         if(dto.DireccionEntrada is not null)
         {
             if(dto.Seccion is not (null or "contacto")||dto.MonedaBaseEntrada is not null||_unidad is null)
@@ -168,8 +179,20 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             if(dto.MonedaBaseEntrada is not null)
                 await _monedaBase!.AplicarPlataformaAsync(config,dto.MonedaBaseEntrada);
             else CambioMonedaBase.ExigirSinCambioLibre(config.Moneda,string.IsNullOrWhiteSpace(dto.Moneda)?config.Moneda:dto.Moneda.Trim());
-            config.ZonaHoraria = string.IsNullOrWhiteSpace(dto.ZonaHoraria) ? "America/Tegucigalpa" : dto.ZonaHoraria.Trim();
-            config.FormatoFecha = string.IsNullOrWhiteSpace(dto.FormatoFecha) ? "dd/MM/yyyy" : dto.FormatoFecha.Trim();
+            if(dto.LocalizacionEntrada is not null)
+                config.ZonaHoraria=(await _regional!.AplicarAsync(config,dto.LocalizacionEntrada)).ZonaHoraria!;
+            else if(!string.IsNullOrWhiteSpace(dto.ZonaHoraria)&&dto.ZonaHoraria.Trim()!=config.ZonaHoraria)
+            {
+                if(_regional is not null||config.PaisLocalizacionId.HasValue)throw new BusinessRuleException("Selecciona país, idioma y zona de referencia.");
+                config.ZonaHoraria=dto.ZonaHoraria.Trim();
+            }
+            if(!string.IsNullOrWhiteSpace(dto.FormatoFecha))
+            {
+                var formato=dto.FormatoFecha.Trim();
+                if(formato!=config.FormatoFecha&&formato is not ("dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd" or "regional"))
+                    throw new BusinessRuleException("Formato de fecha no admitido.");
+                config.FormatoFecha=formato;
+            }
             config.InformacionFiscal = Limpiar(dto.InformacionFiscal);
             config.TextoLegal = Limpiar(dto.TextoLegal);
             config.TextoFactura = Limpiar(dto.TextoFactura);
@@ -186,6 +209,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         }
 
         var nueva = ToDto(config);
+        if(_regional is not null)nueva.Localizacion=await _regional.ResumenAsync(config,config.ZonaHoraria);
         if(_monedaBase is not null)nueva.MonedaBase=await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda);
         await _auditoria.RegistrarAsync(
             ModuloSistema.ConfiguracionPlataforma,
@@ -283,6 +307,15 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         UpdateConfigEmpresaTenantDto dto,
         CancellationToken cancellationToken = default)
     {
+        if(dto.LocalizacionEntrada is not null)
+        {
+            if(dto.Seccion!="localizacion"||dto.DocumentoEntrada is not null||dto.DireccionEntrada is not null||_regional is null||_unidad is null)
+                throw new BusinessRuleException("Gestiona la localización únicamente en su tarjeta.");
+            if(dto.MonedaBaseEntrada is not null&&_monedaBase is null)throw new BusinessRuleException("La selección monetaria no está disponible.");
+            ConfigEmpresaTenantDto? conLocalizacion=null;
+            await _unidad.ExecuteSerializableAsync(async()=>conLocalizacion=await UpdateTenantInternoAsync(empresaId,dto,cancellationToken));
+            return conLocalizacion!;
+        }
         if(dto.DireccionEntrada is not null)
         {
             if(dto.Seccion is not (null or "datos")||dto.MonedaBaseEntrada is not null||_unidad is null)
@@ -345,7 +378,13 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             if(dto.MonedaBaseEntrada is not null)
                 await _monedaBase!.AplicarEmpresaAsync(config,dto.MonedaBaseEntrada,cancellationToken);
             else CambioMonedaBase.ExigirSinCambioLibre(config.Moneda,dto.Moneda.Trim());
-            config.ZonaHoraria = dto.ZonaHoraria.Trim();
+            if(dto.LocalizacionEntrada is not null)
+                config.ZonaHoraria=(await _regional!.AplicarAsync(config,dto.LocalizacionEntrada,cancellationToken)).ZonaHoraria!;
+            else if(dto.ZonaHoraria.Trim()!=config.ZonaHoraria)
+            {
+                if(_regional is not null||config.PaisLocalizacionId.HasValue)throw new BusinessRuleException("Selecciona país, idioma y zona de referencia.");
+                config.ZonaHoraria=dto.ZonaHoraria.Trim();
+            }
         }
         if (dto.Seccion is null or "impuestos")
         {
@@ -605,6 +644,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             LogoUrl = empresa.LogoUrl,
             Moneda = config.Moneda,
             MonedaBase = _monedaBase is null?null:await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda,cancellationToken),
+            Localizacion=_regional is null?null:await _regional.ResumenAsync(config,config.ZonaHoraria,cancellationToken),
             ZonaHoraria = config.ZonaHoraria,
             ImpuestosJson = config.ImpuestosJson,
             EmisionJson = config.EmisionJson,

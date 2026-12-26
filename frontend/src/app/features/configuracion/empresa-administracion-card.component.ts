@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { DocumentoSelectorComponent } from '../../shared/documentos/documento-selector.component';
@@ -42,7 +43,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
 @Component({
   selector: 'app-empresa-administracion-card',
   standalone: true,
-  imports: [DireccionSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent,
+  imports: [FechaRegionalPipe, DireccionSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -99,7 +100,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
                 <tr role="row">
                   <td role="cell" data-label="Nombre"><strong>{{ empresa.nombre }}</strong></td>
                   <td role="cell" data-label="Estado"><mat-slide-toggle class="status-toggle" [checked]="empresa.activa" [disabled]="!directorioVerificado() || ocupada() || (empresa.activa ? !puedeDesactivar() : !puedeActivar())" (change)="cambiarEstadoSwitch(empresa,$event)" [aria-label]="empresa.activa ? 'Desactivar empresa' : 'Activar empresa'" [matTooltip]="empresa.activa ? 'Desactivar empresa' : 'Activar empresa'"></mat-slide-toggle></td>
-                  <td role="cell" data-label="Actualizada">{{ empresa.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td role="cell" data-label="Actualizada">{{ empresa.fechaActualizacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
                   <td role="cell" data-label="Acciones" class="actions">
                     <button mat-icon-button type="button" (click)="ver(empresa.id)" [disabled]="ocupada()" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                     @if (puedeEditar()) {
@@ -125,7 +126,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
     <ng-template #detalleEmpresaModal>
       <div class="app-dialog-layout"><h2 mat-dialog-title>Detalle de empresa</h2>
         <mat-dialog-content class="app-dialog-layout__body">
-          @if(detalle();as d){<div class="detail" role="region" aria-label="Detalle de empresa"><div><strong>{{d.nombre}}</strong><mat-slide-toggle class="status-toggle" [checked]="d.activa" [disabled]="true" [aria-label]="d.activa?'Activa':'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle><span>Actualizada: {{d.fechaActualizacion | date:'dd/MM/yyyy HH:mm'}}</span></div></div>}
+          @if(detalle();as d){<div class="detail" role="region" aria-label="Detalle de empresa"><div><strong>{{d.nombre}}</strong><mat-slide-toggle class="status-toggle" [checked]="d.activa" [disabled]="true" [aria-label]="d.activa?'Activa':'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle><span>Actualizada: {{d.fechaActualizacion | fechaRegional:'dd/MM/yyyy HH:mm'}}</span></div></div>}
         </mat-dialog-content><mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cerrarDetalle()" aria-label="Cerrar" matTooltip="Cerrar" title="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions>
       </div>
     </ng-template>

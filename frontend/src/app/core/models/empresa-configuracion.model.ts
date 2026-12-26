@@ -1,3 +1,4 @@
+import type {LocalizacionEntrada,LocalizacionResumen} from "../../shared/localizacion/localizacion.model";
 import type { DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { MonedaBaseEntrada, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
@@ -40,6 +41,9 @@ export interface EmpresaConfiguracion {
   decimalesMoneda?: number | null;
   monedaBase?:MonedaBaseResumen|null;
   zonaHoraria: string;
+  localizacion?:LocalizacionResumen|null;
+  localizacionEntrada?:LocalizacionEntrada|null;
+  locale?:string|null;
   formatoFecha: string;
   informacionFiscal?: string;
   textoLegal?: string;

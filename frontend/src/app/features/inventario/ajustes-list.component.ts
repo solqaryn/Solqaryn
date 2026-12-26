@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
@@ -29,7 +30,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ajustes-list',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -135,13 +136,13 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                 @for (ajuste of ajustes(); track trackById($index, ajuste)) {
                   <tr>
                     <td data-label="Número"><strong>{{ ajuste.numeroAjuste }}</strong></td>
-                    <td data-label="Fecha">{{ ajuste.fechaAjuste | date:'dd/MM/yyyy HH:mm' }}</td>
+                    <td data-label="Fecha">{{ ajuste.fechaAjuste | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
                     <td data-label="Estado">
                       <span class="status" [class]="'status ' + ajuste.estado.toLowerCase()">{{ ajuste.estado }}</span>
                     </td>
                     <td data-label="Motivo">{{ ajuste.motivo }}</td>
                     <td data-label="Detalles">{{ ajuste.detalles.length }}</td>
-                    <td data-label="Impacto">{{ (ajuste.impactoCostoTotalSnapshot || 0) | currency:'HNL':'symbol-narrow':'1.2-2' }}</td>
+                    <td data-label="Impacto">{{ (ajuste.impactoCostoTotalSnapshot || 0) | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</td>
                     <td data-label="Acciones" class="row-actions">
                       <button mat-icon-button type="button" [disabled]="processingId() !== null" (click)="ver(ajuste)" aria-label="Ver" title="Ver" matTooltip="Ver"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                       @if (puedeEditar() && ajuste.estado === 'Borrador') {

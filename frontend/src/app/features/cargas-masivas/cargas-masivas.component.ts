@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, ElementRef, ViewChild, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -31,7 +32,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
 @Component({
   selector: 'app-cargas-masivas',
   standalone: true,
-  imports: [
+  imports: [FechaRegionalPipe,
     CommonModule,
     FormsModule,
     MatButtonModule,

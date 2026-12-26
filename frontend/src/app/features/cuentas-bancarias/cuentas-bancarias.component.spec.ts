@@ -1,3 +1,4 @@
+import {FormatoRegionalService} from "../../shared/localizacion/formato-regional.service";
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -115,6 +116,7 @@ describe('CuentasBancariasComponent', () => {
       ]
     }).compileComponents();
 
+    TestBed.inject(FormatoRegionalService).activar("empresa:1","es-HN","America/Tegucigalpa","HNL",2);
     fixture = TestBed.createComponent(CuentasBancariasComponent);
     component = fixture.componentInstance;
   });

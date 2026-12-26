@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
@@ -31,7 +33,7 @@ type OrdenMovimientoFinanciero = 'fecha' | 'concepto' | 'tipo' | 'monto';
 @Component({
   selector: 'app-finanzas',
   standalone: true,
-  imports: [MatTooltipModule, ConsultaRegistroDirective,
+  imports: [MonedaRegionalPipe, FechaRegionalPipe, NumeroRegionalPipe, MatTooltipModule, ConsultaRegistroDirective,
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, MetodoPagoSelectComponent, TesoreriaCajaComponent
   ],

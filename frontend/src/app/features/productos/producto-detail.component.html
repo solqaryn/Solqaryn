@@ -49,8 +49,8 @@
 
         <div class="detail-grid">
           <div><span class="label">Existencias consolidadas</span><span>{{ p.cantidad }}</span></div>
-          <div><span class="label">Precio</span><span>@if (p.precioMinimo !== p.precioMaximo) { L. {{ p.precioMinimo | number:'1.2-2' }} – L. {{ p.precioMaximo | number:'1.2-2' }} } @else { L. {{ p.precio | number:'1.2-2' }} }</span></div>
-          <div><span class="label">Costo promedio</span><span>L. {{ p.costo | number:'1.2-2' }}</span></div>
+          <div><span class="label">Precio</span><span>@if (p.precioMinimo !== p.precioMaximo) { {{ p.precioMinimo  | monedaRegional }} – {{ p.precioMaximo  | monedaRegional }} } @else { {{ p.precio  | monedaRegional }} }</span></div>
+          <div><span class="label">Costo promedio</span><span>{{ p.costo  | monedaRegional }}</span></div>
           <div><span class="label">Variantes</span><span>{{ p.totalVariantes }}</span></div>
           <div><span class="label">Categoría</span><span>{{ p.categoriaNombre || 'Sin categoría' }}</span></div>
           <div><span class="label">Talla o tamaño</span><span>{{ p.tallaNombre || 'Sin talla' }}</span></div>
@@ -74,7 +74,7 @@
             <div class="variante-color"><i [style.background]="v.colorCodigoVisual || '#64748b'"></i><strong>{{ v.colorNombre }}</strong></div>
             <span class="sku">{{ v.sku }}</span>
             <div><span>Stock</span><strong>{{ v.cantidad }}</strong></div>
-            <div><span>Precio</span><strong>L. {{ v.precio | number:'1.2-2' }}</strong></div>
+            <div><span>Precio</span><strong>{{ v.precio  | monedaRegional }}</strong></div>
             <span class="badge" [class.danger]="v.estaAgotada || v.tieneStockBajo">{{ v.activo ? v.estadoInventario : 'Inactiva' }}</span>
           </article>
         }

@@ -34,13 +34,13 @@
 
     <div class="detail-grid">
       <div><span class="label">Rol</span><span>{{ u.rolNombre || u.rol }}</span></div>
-      <div><span class="label">Miembro desde</span><span>{{ u.fechaCreacion | date:'dd/MM/yyyy' }}</span></div>
+      <div><span class="label">Miembro desde</span><span>{{ u.fechaCreacion | fechaRegional:'dd/MM/yyyy' }}</span></div>
       @if (u.fechaActualizacion) {
-        <div><span class="label">Última actualización</span><span>{{ u.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</span></div>
+        <div><span class="label">Última actualización</span><span>{{ u.fechaActualizacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</span></div>
       }
       @if (u.bloqueado) {
         <div class="full-width"><span class="label">Motivo del bloqueo</span><span>{{ u.motivoBloqueo }}</span></div>
-        <div><span class="label">Fecha de bloqueo</span><span>{{ u.fechaBloqueo | date:'dd/MM/yyyy HH:mm' }}</span></div>
+        <div><span class="label">Fecha de bloqueo</span><span>{{ u.fechaBloqueo | fechaRegional:'dd/MM/yyyy HH:mm' }}</span></div>
       }
     </div>
 

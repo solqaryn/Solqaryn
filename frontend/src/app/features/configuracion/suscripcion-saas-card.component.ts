@@ -1,3 +1,4 @@
+import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { CommonModule } from '@angular/common';
@@ -28,7 +29,7 @@ interface ModuloSaaSUx {
 @Component({
   selector: 'app-suscripcion-saas-card',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [FechaRegionalPipe, MatTooltipModule,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -74,8 +75,8 @@ interface ModuloSaaSUx {
           </div>
           <dl>
             <div><dt>Estado</dt><dd>{{ estadoLegible(suscripcion()!.estado) }}</dd></div>
-            <div><dt>Inicio</dt><dd>{{ suscripcion()!.inicioUtc | date:'dd/MM/yyyy HH:mm' }}</dd></div>
-            <div><dt>Fin</dt><dd>{{ suscripcion()!.finUtc ? (suscripcion()!.finUtc | date:'dd/MM/yyyy HH:mm') : 'Sin fecha definida' }}</dd></div>
+            <div><dt>Inicio</dt><dd>{{ suscripcion()!.inicioUtc | fechaRegional:'dd/MM/yyyy HH:mm' }}</dd></div>
+            <div><dt>Fin</dt><dd>{{ suscripcion()!.finUtc ? (suscripcion()!.finUtc | fechaRegional:'dd/MM/yyyy HH:mm') : 'Sin fecha definida' }}</dd></div>
           </dl>
         </article>
 

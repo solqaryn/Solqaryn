@@ -29,7 +29,7 @@ export class CategoriasListComponent implements OnInit, OnDestroy {
   private readonly acciones = crearAccionesInstitucionales('Categorias');
   readonly buscar = signal('');
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
-  readonly visibles = computed(() => { const termino = this.buscar().trim().toLocaleLowerCase('es-HN'); return this.categorias().filter(item => (!termino || item.nombre.toLocaleLowerCase('es-HN').includes(termino)) && (this.estadoFiltro() === 'todos' || item.activa === (this.estadoFiltro() === 'activos'))); });
+  readonly visibles = computed(() => { const termino = this.buscar().trim().toLowerCase(); return this.categorias().filter(item => (!termino || item.nombre.toLowerCase().includes(termino)) && (this.estadoFiltro() === 'todos' || item.activa === (this.estadoFiltro() === 'activos'))); });
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }
 
   private readonly destroyRef = inject(DestroyRef);

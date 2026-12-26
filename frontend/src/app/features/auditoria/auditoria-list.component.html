@@ -75,7 +75,7 @@
         <tbody>
           @for (r of registros(); track r.id) {
             <tr [class.error-row]="esResultadoAdverso(r.resultado)">
-              <td>{{ r.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ r.fecha | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ r.nombreUsuario }}</td>
               <td>{{ r.modulo }}</td>
               <td>
@@ -148,7 +148,7 @@
           (keydown.space)="$event.preventDefault(); toggleDetalle(r.id)">
           <div class="audit-card-header">
             <span class="badge" [class.error-badge]="esResultadoAdverso(r.resultado)">{{ r.accion }}</span>
-            <span class="fecha">{{ r.fecha | date:'dd/MM HH:mm' }}</span>
+            <span class="fecha">{{ r.fecha | fechaRegional:'dd/MM HH:mm' }}</span>
           </div>
           <p class="audit-card-desc">{{ r.descripcion }}</p>
           <div class="audit-card-meta"><span>{{ r.nombreUsuario }}</span><span>{{ r.modulo }}</span><span>Resultado: {{ r.resultado }}</span></div>

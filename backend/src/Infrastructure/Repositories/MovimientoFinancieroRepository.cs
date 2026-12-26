@@ -244,9 +244,12 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
         string moneda, DateTime fecha, int actor)
     {
         if (cobro.HasValue==pago.HasValue || monto<=0m || decimal.Round(monto,2)!=monto
-            || fecha.Date != DateTime.UtcNow.Date)
+             )
             throw new BusinessRuleException("El pago en caja debe ser del día, con monto monetario y un solo documento.");
         var empresa=_context.AuthorizedEmpresaId ?? throw new ForbiddenAccessException("Empresa de caja no autorizada.");
+        var zona=await CalendarioEmpresa.ZonaAsync(_context,empresa,escritura:true);
+        if(CalendarioEmpresa.FechaCivil(CalendarioEmpresa.InstanteUtc(fecha),zona)!=CalendarioEmpresa.FechaCivil(DateTimeOffset.UtcNow,zona))
+            throw new BusinessRuleException("El pago en caja debe corresponder al día comercial de la empresa.");
         var configurada=await _context.Set<ConfigEmpresa>().AnyAsync(c=>c.EmpresaId==empresa && c.Moneda==moneda);
         if (!configurada) throw new BusinessRuleException("La moneda no corresponde a la caja de la empresa.");
         await ExigirPermisoTesoreriaAsync(ModuloSistema.Caja,AccionPermiso.Crear);

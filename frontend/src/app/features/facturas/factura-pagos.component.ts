@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
@@ -31,7 +32,7 @@ import {
 @Component({
   selector: 'app-factura-pagos',
   standalone: true,
-  imports: [MatTooltipModule, ConsultaRegistroDirective, DestinoTesoreriaComponent,
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, MatTooltipModule, ConsultaRegistroDirective, DestinoTesoreriaComponent,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -82,7 +83,7 @@ export class FacturaPagosComponent implements OnInit {
   ];
 
   pago: RegistrarFacturaPago = this.nuevoPago();
-  pagoOnline = { monto: 0, moneda: 'HNL', proveedor: 'demo' };
+  pagoOnline = { monto: 0, moneda: '', proveedor: 'demo' };
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -119,7 +120,7 @@ export class FacturaPagosComponent implements OnInit {
     this.paginaOnline.set(1);
     this.totalOnline.set(0);
     this.pago = this.nuevoPago();
-    this.pagoOnline = { monto: 0, moneda: 'HNL', proveedor: 'demo' };
+    this.pagoOnline = { monto: 0, moneda: '', proveedor: 'demo' };
     this.cargando.set(true);
     if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
       this.errorCarga.set('La factura no está disponible o no tienes acceso a ella.');

@@ -1,9 +1,11 @@
+import {describe,it,expect} from "vitest";
 import { fiscalCheckoutValido } from './storefront-checkout.rules';
 import { monedaPublica } from './moneda-publica';
 describe('Moneda pública GEO05',()=>{
   it('respeta símbolo, código y precisión de cada empresa sin heredar otra marca',()=>{
-    expect(monedaPublica(1250,{moneda:'JPY',simboloMoneda:'¥',decimalesMoneda:0})).toMatch(/^¥ 1[,.\s]250 JPY$/);
-    expect(monedaPublica(1250.5,{moneda:'HNL',simboloMoneda:'L',decimalesMoneda:2})).toMatch(/^L 1[,.\s]250[,.]50 HNL$/);
+    expect(monedaPublica(1250,{moneda:'JPY',simboloMoneda:'¥',decimalesMoneda:0,locale:'en-US'})).toMatch(/^¥ 1[,.\s]250 JPY$/);
+    expect(monedaPublica(1250.5,{moneda:'HNL',simboloMoneda:'L',decimalesMoneda:2,locale:'en-US'})).toMatch(/^L 1[,.\s]250[,.]50 HNL$/);
+    expect(monedaPublica(1250,{moneda:'JPY',simboloMoneda:'¥',decimalesMoneda:0})).toBe('¥ 1250 JPY');
   });
   it('no presenta moneda inválida como lempiras',()=>expect(monedaPublica(11,{moneda:'?'})).not.toContain('L'));
 });

@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, NumeroRegionalPipe} from "../../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CxpSolicitud, type CxpSolicitudPendiente } from './cxp-solicitud';
 import { TenantContextService } from '../../../core/auth/tenant-context.service';
@@ -35,7 +36,7 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-cuentas-por-pagar',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [FechaRegionalPipe, NumeroRegionalPipe, MatTooltipModule,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -143,10 +144,10 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
                   <ng-container matColumnDef="id"><th mat-header-cell *matHeaderCellDef>ID</th><td mat-cell *matCellDef="let row">{{ row.id }}</td></ng-container>
                   <ng-container matColumnDef="factura"><th mat-header-cell *matHeaderCellDef>Factura</th><td mat-cell *matCellDef="let row">#{{ row.facturaProveedorId }}</td></ng-container>
                   <ng-container matColumnDef="proveedor"><th mat-header-cell *matHeaderCellDef>Proveedor</th><td mat-cell *matCellDef="let row">#{{ row.proveedorId }}</td></ng-container>
-                  <ng-container matColumnDef="vencimiento"><th mat-header-cell *matHeaderCellDef>Vencimiento</th><td mat-cell *matCellDef="let row">{{ row.fechaVencimientoUtc | date:'mediumDate' }}</td></ng-container>
+                  <ng-container matColumnDef="vencimiento"><th mat-header-cell *matHeaderCellDef>Vencimiento</th><td mat-cell *matCellDef="let row">{{ row.fechaVencimientoUtc | fechaRegional:'mediumDate' }}</td></ng-container>
                   <ng-container matColumnDef="condicion"><th mat-header-cell *matHeaderCellDef>Condición</th><td mat-cell *matCellDef="let row">{{ condicionLabel(row.condicionPago) }}</td></ng-container>
                   <ng-container matColumnDef="estado"><th mat-header-cell *matHeaderCellDef>Estado</th><td mat-cell *matCellDef="let row"><span class="status" [attr.data-status]="row.estado">{{ estadoLabel(row.estado) }}</span></td></ng-container>
-                  <ng-container matColumnDef="saldo"><th mat-header-cell *matHeaderCellDef>Saldo</th><td mat-cell *matCellDef="let row">{{ row.saldo | number:'1.2-2' }} {{ row.moneda }}</td></ng-container>
+                  <ng-container matColumnDef="saldo"><th mat-header-cell *matHeaderCellDef>Saldo</th><td mat-cell *matCellDef="let row">{{ row.saldo | numeroRegional:'1.2-2' }} {{ row.moneda }}</td></ng-container>
                   <ng-container matColumnDef="acciones"><th mat-header-cell *matHeaderCellDef>Acciones</th><td mat-cell *matCellDef="let row"><button mat-icon-button type="button" (click)="seleccionar(row.id)" [disabled]="operando()" aria-label="Ver detalle de cuenta por pagar"><mat-icon>visibility</mat-icon></button></td></ng-container>
                   <tr mat-header-row *matHeaderRowDef="columns"></tr>
                   <tr mat-row *matRowDef="let row; columns: columns"></tr>
@@ -179,10 +180,10 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
           <mat-card-content>
             <div class="summary-grid">
               <div><span>Condición</span><strong>{{ condicionLabel(cuenta.condicionPago) }}</strong></div>
-              <div><span>Vencimiento</span><strong>{{ cuenta.fechaVencimientoUtc | date:'mediumDate' }}</strong></div>
-              <div><span>Original</span><strong>{{ cuenta.montoOriginal | number:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
-              <div><span>Aplicado</span><strong>{{ cuenta.montoAplicado | number:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
-              <div><span>Saldo</span><strong>{{ cuenta.saldo | number:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
+              <div><span>Vencimiento</span><strong>{{ cuenta.fechaVencimientoUtc | fechaRegional:'mediumDate' }}</strong></div>
+              <div><span>Original</span><strong>{{ cuenta.montoOriginal | numeroRegional:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
+              <div><span>Aplicado</span><strong>{{ cuenta.montoAplicado | numeroRegional:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
+              <div><span>Saldo</span><strong>{{ cuenta.saldo | numeroRegional:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
             </div>
             @if (aplicacionPendiente(cuenta.id)) {
               <p role="status">Hay una aplicación pendiente de confirmación. Reintenta con los mismos datos antes de realizar otra operación.</p>
@@ -211,8 +212,8 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
               <div class="applications">
                 @for (app of cuenta.aplicaciones; track app.id) {
                   <div class="application">
-                    <div><strong>{{ tipoAplicacionLabel(app.tipo) }}</strong><span>{{ app.monto | number:'1.2-2' }} {{ cuenta.moneda }}</span></div>
-                    <div><span>{{ app.fechaAplicacionUtc | date:'short' }}</span><span>{{ app.referenciaExterna || 'Sin referencia' }}</span></div>
+                    <div><strong>{{ tipoAplicacionLabel(app.tipo) }}</strong><span>{{ app.monto | numeroRegional:'1.2-2' }} {{ cuenta.moneda }}</span></div>
+                    <div><span>{{ app.fechaAplicacionUtc | fechaRegional:'short' }}</span><span>{{ app.referenciaExterna || 'Sin referencia' }}</span></div>
                     <span class="status">{{ app.revertida ? 'Revertida' : 'Activa' }}</span>
                     @if (!app.revertida && puedeEditar() && cuenta.estado !== 4) {
                       <button mat-icon-button color="warn" type="button" (click)="revertir(app.idempotencyKey)" [disabled]="operando() || aplicacionPendiente(cuenta.id)" aria-label="Revertir" title="Revertir" matTooltip="Revertir"><mat-icon aria-hidden="true">undo</mat-icon></button>

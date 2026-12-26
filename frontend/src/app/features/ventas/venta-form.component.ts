@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -39,7 +41,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 @Component({
   selector: 'app-venta-form',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
+  imports: [MonedaRegionalPipe, NumeroRegionalPipe, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatCheckboxModule, ProductoImagenComponent,

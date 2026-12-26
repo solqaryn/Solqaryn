@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { crearContextoListadoInventario, catalogoInventarioValido, catalogoPaginadoInventario } from './contexto-listado-inventario';
@@ -37,7 +38,7 @@ interface OpcionFiltro {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-movimientos-list',
   standalone: true,
-  imports: [MatTooltipModule, ConsultaRegistroDirective,
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, MatTooltipModule, ConsultaRegistroDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,

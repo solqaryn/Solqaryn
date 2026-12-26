@@ -1,3 +1,5 @@
+import {FormatoRegionalService} from "../localizacion/formato-regional.service";
+import {fechaRegional} from "../localizacion/formato-regional";
 import { Component, Directive, DestroyRef, Injector, TemplateRef, ChangeDetectionStrategy, effect, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RegistroHistorialComercial } from '../../services/historial-comercial.service';
@@ -30,13 +32,13 @@ export function estadoBinarioConsulta(campo:readonly [string,ValorConsulta]):boo
   return /^(Estado|Activo|Activa)$/i.test(nombre.trim())&&typeof valor==='boolean' ? valor : null;
 }
 
-export function mostrarValorConsulta(valor: ValorConsulta): string {
+export function mostrarValorConsulta(valor: ValorConsulta,locale?:string|null,zona?:string|null): string {
   if (valor == null || valor === '') return '—';
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
   if (typeof valor === 'object') return valor.length ? valor.join(', ') : 'Ninguno';
   if (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(valor)) {
     const fecha = new Date(valor);
-    if (!Number.isNaN(fecha.getTime())) return new Intl.DateTimeFormat('es-HN', { dateStyle: 'medium', timeStyle: 'short' }).format(fecha);
+    if (!Number.isNaN(fecha.getTime())) return fechaRegional(valor,locale,zona,'short')??String(valor);
   }
   return String(valor);
 }
@@ -96,7 +98,8 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
 export class ConsultaRegistroDialog {
   readonly data = inject<ConsultaRegistro>(MAT_DIALOG_DATA);
   readonly campos = Object.entries(this.data.campos);
-  readonly mostrar = mostrarValorConsulta;
+  private readonly regional=inject(FormatoRegionalService);
+  readonly mostrar=(v:ValorConsulta)=>mostrarValorConsulta(v,this.regional.estado().locale,this.regional.estado().zona);
   readonly estadoBinario=estadoBinarioConsulta;
   readonly imagenes = signal<CategoriaImagen[]>([]);
   readonly cargando = signal(false);

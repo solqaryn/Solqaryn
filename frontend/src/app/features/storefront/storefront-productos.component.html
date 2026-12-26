@@ -90,12 +90,12 @@
           <legend>Rango de precio</legend>
           <div class="price-range">
             <label class="price-field">
-              <span>{{ identidad.config().moneda || 'HNL' }}</span>
+              <span>{{ identidad.config().moneda || '—' }}</span>
               <input #precioMin type="number" min="0" step="0.01" placeholder="Mínimo" [value]="precioMinimo() ?? ''" (input)="cambiarPrecioMinimo(precioMin.value)" aria-label="Precio mínimo">
             </label>
             <span class="price-separator" aria-hidden="true">—</span>
             <label class="price-field">
-              <span>{{ identidad.config().moneda || 'HNL' }}</span>
+              <span>{{ identidad.config().moneda || '—' }}</span>
               <input #precio type="number" min="0" step="0.01" placeholder="Máximo" [value]="precioMaximo() ?? ''" (input)="cambiarPrecio(precio.value)" aria-label="Precio máximo">
             </label>
           </div>

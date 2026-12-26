@@ -154,8 +154,8 @@
               </td>
               <td>{{ p.categoriaNombre || '—' }}</td>
               <td class="number-cell app-col-number">{{ p.cantidad }}</td>
-              <td class="money-cell app-col-number">L. {{ p.costo | number:'1.2-2' }}</td>
-              <td class="money-cell app-col-number">L. {{ p.precio | number:'1.2-2' }}</td>
+              <td class="money-cell app-col-number">{{ p.costo  | monedaRegional }}</td>
+              <td class="money-cell app-col-number">{{ p.precio  | monedaRegional }}</td>
               <td class="status-cell app-col-center">
                 <div class="status-group">
                   @if (puedeCambiarEstado(p)) {

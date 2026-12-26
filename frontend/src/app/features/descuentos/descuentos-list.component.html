@@ -34,7 +34,7 @@
             <td>{{ d.tipo === 'Porcentaje' ? d.valor + '%' : ('L. ' + d.valor) }}</td>
             <td>
               @if (d.fechaInicio || d.fechaFin) {
-                {{ (d.fechaInicio | date:'shortDate') || '...' }} - {{ (d.fechaFin | date:'shortDate') || '...' }}
+                {{ (d.fechaInicio | fechaRegional:'shortDate') || '...' }} - {{ (d.fechaFin | fechaRegional:'shortDate') || '...' }}
               } @else { Sin límite }
             </td>
             <td>{{ d.usosRealizados }}{{ d.limiteTotalUsos ? ' / ' + d.limiteTotalUsos : '' }}</td>

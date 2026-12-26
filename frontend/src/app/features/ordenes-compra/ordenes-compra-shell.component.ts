@@ -1,3 +1,4 @@
+import {FechaRegionalPipe, MonedaRegionalPipe, NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { crearAperturaRutaInstitucional } from '../../shared/modal-institucional/apertura-ruta-institucional';
 import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
@@ -26,7 +27,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ordenes-compra-shell',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [FechaRegionalPipe, MonedaRegionalPipe, NumeroRegionalPipe, MatTooltipModule,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -122,8 +123,8 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
                   <td><strong>{{ orden.numeroOrden }}</strong></td>
                   <td>{{ orden.proveedorNombre }}</td>
                   <td><span class="status" [attr.data-status]="orden.estado">{{ etiquetaEstado(orden.estado) }}</span></td>
-                  <td>{{ orden.fechaEsperadaUtc ? (orden.fechaEsperadaUtc | date:'mediumDate') : '—' }}</td>
-                  <td class="numeric app-col-number">{{ orden.total | currency:orden.moneda:'symbol-narrow':'1.2-2' }}</td>
+                  <td>{{ orden.fechaEsperadaUtc ? (orden.fechaEsperadaUtc | fechaRegional:'mediumDate') : '—' }}</td>
+                  <td class="numeric app-col-number">{{ orden.total | monedaRegional:orden.moneda:'symbol-narrow':'1.2-2' }}</td>
                   <td class="row-actions actions">
                     <button mat-icon-button type="button" (click)="verDetalle(orden.id)" [disabled]="operacionEnCurso()" aria-label="Ver" title="Ver" matTooltip="Ver"><mat-icon aria-hidden="true">visibility</mat-icon></button>
                     @if (esBorrador(orden) && permisosRuntime.puede('Compras', 'Editar')) {
@@ -179,9 +180,9 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
             <div><dt>Proveedor</dt><dd>{{ orden.proveedorNombre }}</dd></div>
             <div><dt>Estado</dt><dd>{{ etiquetaEstado(orden.estado) }}</dd></div>
             <div><dt>Moneda</dt><dd>{{ orden.moneda }}</dd></div>
-            <div><dt>Total</dt><dd>{{ orden.total | currency:orden.moneda:'symbol-narrow':'1.2-2' }}</dd></div>
+            <div><dt>Total</dt><dd>{{ orden.total | monedaRegional:orden.moneda:'symbol-narrow':'1.2-2' }}</dd></div>
             <div><dt>Solicitud origen</dt><dd>{{ orden.solicitudCompraId || 'Sin vínculo' }}</dd></div>
-            <div><dt>Fecha esperada</dt><dd>{{ orden.fechaEsperadaUtc ? (orden.fechaEsperadaUtc | date:'mediumDate') : 'Sin definir' }}</dd></div>
+            <div><dt>Fecha esperada</dt><dd>{{ orden.fechaEsperadaUtc ? (orden.fechaEsperadaUtc | fechaRegional:'mediumDate') : 'Sin definir' }}</dd></div>
           </dl>
 
           <div class="lifecycle-actions" aria-label="Acciones de ciclo de vida de la orden">
@@ -206,7 +207,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
                   <strong>{{ linea.productoNombreSnapshot || ('Producto #' + linea.productoId) }}</strong>
                   <span>{{ descripcionVariante(linea) }}</span>
                 </div>
-                <div class="line-totals"><span>{{ linea.cantidadOrdenada }} × {{ linea.precioUnitario | number:'1.2-2' }}</span><strong>{{ linea.total | currency:orden.moneda:'symbol-narrow':'1.2-2' }}</strong></div>
+                <div class="line-totals"><span>{{ linea.cantidadOrdenada }} × {{ linea.precioUnitario | numeroRegional:'1.2-2' }}</span><strong>{{ linea.total | monedaRegional:orden.moneda:'symbol-narrow':'1.2-2' }}</strong></div>
               </div>
             }
           </div>

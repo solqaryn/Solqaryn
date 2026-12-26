@@ -17,8 +17,8 @@ public sealed class EmpresaDocumentoIdentity(AppDbContext db,IDocumentoIdentidad
         var empresa = await db.Set<Empresa>()
             .SingleOrDefaultAsync(e => e.Id == id && e.Activa, cancellationToken)
             ?? throw new ForbiddenAccessException("La empresa del documento no está disponible.");
-        var moneda = await db.Set<ConfigEmpresa>().AsNoTracking()
-            .Where(c => c.EmpresaId == id).Select(c => c.Moneda).SingleOrDefaultAsync(cancellationToken);
+        var config = await db.Set<ConfigEmpresa>().AsNoTracking()
+            .SingleOrDefaultAsync(c => c.EmpresaId == id,cancellationToken);
 
         // No importar identidad, contactos ni textos de otra empresa. El correo
         // operativo de envío tampoco constituye una dirección comercial pública.
@@ -28,7 +28,9 @@ public sealed class EmpresaDocumentoIdentity(AppDbContext db,IDocumentoIdentidad
             RTN = empresa.DocumentoTipoId.HasValue ? (escritura ? await (documentos??throw new InvalidOperationException("Protección de documento no disponible.")).FiscalEmpresaParaEmisionAsync(empresa,cancellationToken) : null) : empresa.Rtn,
             Direccion = empresa.Direccion,
             LogoUrl = empresa.LogoUrl,
-            Moneda = moneda ?? "HNL",
+            Moneda = config?.Moneda ?? "",
+            ZonaHoraria=config?.ZonaHoraria ?? "",
+            PaisLocalizacionId=config?.PaisLocalizacionId,IdiomaLocalizacionId=config?.IdiomaLocalizacionId,ZonaHorariaLocalizacionId=config?.ZonaHorariaLocalizacionId,
             MostrarCopyright = false,
             Copyright = string.Empty
         };

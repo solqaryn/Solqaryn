@@ -1,3 +1,5 @@
+import {MonedaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
+import {NumeroRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -35,7 +37,7 @@ import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/c
 @Component({
   selector: 'app-compra-form',
   standalone: true,
-  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
+  imports: [MonedaRegionalPipe, TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, ProductoImagenComponent, CodigoScannerInputComponent
