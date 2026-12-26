@@ -12,7 +12,7 @@ public partial class AppDbContext
     public bool RequierePoliticaIntentos=>_http?.HttpContext?.RequestServices is not null;
     private int? _intentoUsuario, _intentoEmpresa, _intentoCuenta, _politicaEmpresa;
     private bool _politicaGlobal, _editarPolitica;
-    private bool AutoridadIntentosOcupada=>_motorProposito.HasValue||_intentoUsuario.HasValue||_intentoCuenta.HasValue||_politicaGlobal||_politicaEmpresa.HasValue;
+    private bool AutoridadIntentosOcupada=>_motorEntregaCorreo||_motorProposito.HasValue||_intentoUsuario.HasValue||_intentoCuenta.HasValue||_politicaGlobal||_politicaEmpresa.HasValue;
     private static ForbiddenAccessException IntentoDenegado()=>new("Autoridad de seguridad no acreditada.");
     private bool RutaAnonimaIntentos(bool cliente)
     {

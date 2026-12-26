@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-04 candidato
+- Transporte de recuperación por correo con remitente dedicado, conexión TLS OAuth2 compartida sin reintentos ciegos, enlace exacto de origen y plantilla mínima. Worker autónomo QA, autoridad EF sólo outbox por titular/lease, mínimos grants de MySQL, revalidación de contacto y credencial, sin puerto, canal apagado por defecto. No migración ni frontend; pruebas dirigidas y recepción real controlada pendientes. ADR QA_AUTH_04_TRANSPORTE_CORREO.md. MAPA_ARQUITECTURA: ACTUALIZADO; rollback por revert.
+
 ## 2026-12-26 13:30 HN — QA AUTH-03 cierre técnico
 - Motor seguro de recuperación certificado técnicamente, 30/83. Candidato d42638fff79aa529210c05b22ad458ed071b316d, corrección exclusivamente de prueba 5422f1190c18fa788f1ba1fc90f4f96a5896d747; 34/34 backend/MySQL dirigidos, 3197/3197 backend final, 73 unitarias y 8 fachada, 176 Chromium, 3/3 MySQL administrativo, 649.05 kB, auditorías sin vulnerabilidades reportadas.
 - Único barrido canónico 51992639631 SUCCESS: 612/612 en 16 resoluciones; todos los grupos 153/153, ninguna recuperación. Auditoría Hostinger sólo lectura aprobada. Evidencia QA_AUTH_03_ACTA_CIERRE_2026-12-26.md. Active runtime GEO-11 intacto; AUTH-10 integra y despliega acumulado. Sin canales reales, cambio de contraseña, migración activa, compras ni producción. Siguiente AUTH-04.

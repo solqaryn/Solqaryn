@@ -18,7 +18,7 @@ namespace Solqaryn.Infrastructure.Services;
 /// Envío SMTP transaccional para facturas. Usa MailKit para negociar STARTTLS
 /// de forma explícita en el puerto 587, SSL directo en 465 y errores SMTP más
 /// precisos. Los certificados se validan con el almacén de confianza del sistema.
-public sealed class SmtpEmailService : IEmailService
+public sealed partial class SmtpEmailService : IEmailService
 {
     private const int MaximoAdjuntos = 5;
     private const int MaximoTotalAdjuntosBytes = 20 * 1024 * 1024;

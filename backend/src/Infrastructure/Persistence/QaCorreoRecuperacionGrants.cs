@@ -1,0 +1,37 @@
+// Separate worker principal: no DDL or general business/credential privileges.
+// Generate statements only for the explicitly reviewed QA or disposable schema.
+using System.Text.RegularExpressions;
+namespace Solqaryn.Infrastructure.Persistence;
+
+public static class QaCorreoRecuperacionGrants
+{
+    public static IReadOnlyList<string> Para(string schema,string usuario,string host)
+    {
+        bool qa=schema=="solqaryn_qa"&&usuario=="solqaryn_qa_recovery_mail"&&host=="172.29.20.11";
+        bool fixture=Regex.IsMatch(schema,@"\Atest_qa_auth04_[a-f0-9]{32}\z")&&
+            Regex.IsMatch(usuario,@"\Aqa_mail_[a-f0-9]{16}\z")&&host=="%";
+        if(!qa&&!fixture)throw new ArgumentException("Principal de correo no acreditado.");
+        var principal=$"'{usuario}'@'{host}'";
+        var grants=new List<string>();
+        void Select(string tabla,string columnas)=>grants.Add($"GRANT SELECT ({columnas}) ON `{schema}`.`{tabla}` TO {principal}");
+        void SelectTabla(string tabla)=>grants.Add($"GRANT SELECT ON `{schema}`.`{tabla}` TO {principal}");
+        Select("Usuarios","Id,NombreUsuario,Activo,Bloqueado,Eliminado,VersionSesion");
+        Select("TiendaCuentasCliente","Id,EmpresaId,ClienteId,CorreoNormalizado,VersionCredencial,Activa");
+        Select("Clientes","Id,EmpresaId,Activo");
+        Select("Empresas","Id,Nombre,Activa,Eliminado");
+        Select("Roles","Id,Nombre,Activo,Eliminado,Ambito,EmpresaId,EsAdministrador");
+        Select("UsuarioEmpresas","UsuarioId,EmpresaId,RolId,Activa");
+        Select("UsuarioRolesPlataforma","UsuarioId,RolId,Activa");
+        Select("RolPermisos","RolId,PermisoId");
+        Select("Permisos","Id,Ambito,Activo,Eliminado,Modulo,Accion");
+        Select("TiendasPublicadas","EmpresaId,Slug,Principal,Publicada,SlugAutorizado,SubdominioAutorizado,DominioPropioAutorizado,SlugHabilitado,SubdominioHabilitado,DominioPropioHabilitado,SlugPrivadoHabilitado,SubdominioPrivadoHabilitado,DominioPropioPrivadoHabilitado,DominioPropio,DominioProveedorVerificado,DominioVerificadoUtc,DominioValidoHastaUtc");
+        Select("PoliticasIntentosGlobales","Proposito");
+        foreach(var tabla in new[]{"UsuarioContactosRecuperacion","CuentaClienteContactosRecuperacion","UsuarioRecuperacionDesafios","CuentaClienteRecuperacionDesafios"})SelectTabla(tabla);
+        foreach(var tabla in new[]{"UsuarioRecuperacionOutbox","CuentaClienteRecuperacionOutbox"})
+        {
+            SelectTabla(tabla);
+            grants.Add($"GRANT UPDATE (Estado,Revision,Intentos,LeaseId,LeaseHastaUtc,NoAntesUtc,CerradoUtc,ClaveVersion,Nonce,Cifrado,Tag) ON `{schema}`.`{tabla}` TO {principal}");
+        }
+        return grants;
+    }
+}

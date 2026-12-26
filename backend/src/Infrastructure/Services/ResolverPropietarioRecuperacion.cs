@@ -46,15 +46,17 @@ internal sealed class ResolverPropietarioRecuperacion(AppDbContext db,
     // Invocar después del lock SELECT ... FOR UPDATE del propietario. Para
     // confirmar, repetir también la detección de colisiones con el identificador
     // leído de la identidad actual (no el recibido en request).
-    public async Task<bool> AutoridadPersonalAsync(ContextoRutaRecuperacion ruta,Usuario u,CancellationToken ct)
+    public Task<bool> AutoridadPersonalAsync(ContextoRutaRecuperacion ruta,Usuario u,CancellationToken ct)
+        =>AutoridadPersonalDatosAsync(ruta,u.Id,u.NombreUsuario,u.Activo,u.Bloqueado,u.Eliminado,ct);
+    // El proceso de correo proyecta sólo estos atributos, nunca PasswordHash.
+    internal async Task<bool> AutoridadPersonalDatosAsync(ContextoRutaRecuperacion ruta,int id,string nombre,
+        bool activo,bool bloqueado,bool eliminado,CancellationToken ct)
     {
-        if(!u.Activo||u.Bloqueado||u.Eliminado||!await rutas.SigueVigenteAsync(ruta,true,ct))return false;
-        if((await BuscarAsync(ruta,u.NombreUsuario.Trim().ToLowerInvariant(),ct))?.UsuarioId!=u.Id)return false;
+        if(!activo||bloqueado||eliminado||!await rutas.SigueVigenteAsync(ruta,true,ct))return false;
+        if((await BuscarAsync(ruta,nombre.Trim().ToLowerInvariant(),ct))?.UsuarioId!=id)return false;
         if(ruta.EmpresaEntrada>0)
-            return await UsuarioScopeService.ContextosTenantValidos(db,u.Id,ruta.EmpresaEntrada).AnyAsync(ct);
-        // Plataforma global exige grant vigente de entrada; el empleado de
-        // empresa debe usar su dirección autorizada. No emitir JWT para comprobarlo.
-        return await UsuarioScopeService.GrantsPlataformaVigentes(db,u.Id).AnyAsync(ct);
+            return await UsuarioScopeService.ContextosTenantValidos(db,id,ruta.EmpresaEntrada).AnyAsync(ct);
+        return await UsuarioScopeService.GrantsPlataformaVigentes(db,id).AnyAsync(ct);
     }
     public async Task<bool> AutoridadClienteAsync(ContextoRutaRecuperacion ruta,TiendaCuentaCliente c,CancellationToken ct)
     {

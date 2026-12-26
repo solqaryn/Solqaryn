@@ -4,6 +4,13 @@ set -eu
 case "${SOLQARYN_ENV:-}" in QA) ;; *) echo 'Binding VPS QA no autorizado' >&2; exit 1;; esac
 case "${TiendaPublicacion__ProveedorHosting:-}" in hostinger-vps) ;; *) exit 1;; esac
 case "${Database__ApplyMigrationsOnStartup:-false}" in false) ;; *) exit 1;; esac
+# Separately profiled recovery worker: no HTTP process, no API/backup credentials.
+if [ "${SOLQARYN_RECOVERY_MAIL_WORKER:-false}" = true ]; then
+  test -r /run/secrets/recovery_mail_db
+  export ConnectionStrings__RecuperacionCorreo="$(cat /run/secrets/recovery_mail_db)"
+  export DOTNET_ENVIRONMENT=Staging
+  exec dotnet Solqaryn.API.dll --qa-recuperacion-correo-worker
+fi
 test -r /run/secrets/connection_db
 export ConnectionStrings__DefaultConnection="$(cat /run/secrets/connection_db)"
 if [ "${RespaldoEmpresa__TrabajadorActivo:-false}" = true ]; then

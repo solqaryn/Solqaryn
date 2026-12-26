@@ -13,6 +13,7 @@ public partial class AppDbContext
 {
     private int? _motorUsuario, _motorEmpresa, _motorCuenta, _motorEntrada;
     private Guid? _motorDesafio;
+    private bool _motorEntregaCorreo;
     private CanalContactoRecuperacion? _motorCanal;
     private PropositoIntento? _motorProposito;
 
@@ -23,7 +24,7 @@ public partial class AppDbContext
         CanalContactoRecuperacion canal,PropositoIntento proposito,Guid referencia)
     {
         bool cliente=cuenta.HasValue;
-        if(_motorProposito.HasValue||AutoridadIntentosOcupada||
+        if(_motorEntregaCorreo||_motorProposito.HasValue||AutoridadIntentosOcupada||
             _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
             !Enum.IsDefined(canal)||referencia==Guid.Empty||entrada<0||
             (proposito is not (PropositoIntento.SolicitudRecuperacion or PropositoIntento.ComprobanteRecuperacion))||
@@ -55,6 +56,68 @@ public partial class AppDbContext
         _motorDesafio=referencia;
     }
 
+    // Autoridad de proceso sin HTTP: el servicio obtiene la pista estrecha por
+    // consulta parametrizada y adquiere el lock real del titular antes de llamar.
+    // Exigir contexto DI con guardas activas y transacción relacional; nunca
+    // fabricar un HttpContext ni asignar autorización comercial.
+    internal bool ProcesoEntregaCorreoAcreditable => CommercialRequestRequiresTenant && _http?.HttpContext is null && Database.IsRelational() && Database.CurrentTransaction is not null && !AutoridadIntentosOcupada && !_recuperacionUsuarioId.HasValue && !_recuperacionCuentaId.HasValue;
+
+    internal bool EntregaCorreoEmpresaAutorizada(int empresa)=>_motorEntregaCorreo&&_motorEmpresa==empresa&&_motorCuenta.HasValue&&_http?.HttpContext is null&&Database.CurrentTransaction is not null;
+
+    internal void AutorizarEntregaCorreo(int? usuario,int? empresa,int? cuenta,int entrada,Guid referencia)
+    {
+        bool cliente=cuenta.HasValue;
+        if(!CommercialRequestRequiresTenant||_http?.HttpContext is not null||
+            !Database.IsRelational()||Database.CurrentTransaction is null||
+            _motorEntregaCorreo||AutoridadIntentosOcupada||
+            _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
+            entrada<0||referencia==Guid.Empty||
+            (cliente?(usuario.HasValue||empresa is not >0||cuenta is not >0||entrada!=empresa):
+                (usuario is not >0||empresa.HasValue)))
+            throw MotorDenegado();
+        _motorEntregaCorreo=true;_motorUsuario=usuario;_motorEmpresa=empresa;
+        _motorCuenta=cuenta;_motorEntrada=entrada;
+        _motorCanal=CanalContactoRecuperacion.Correo;_motorDesafio=referencia;
+    }
+
+    private void ValidarEscrituraEntregaCorreo()
+    {
+        if(!_motorEntregaCorreo)return;
+        if(_http?.HttpContext is not null||Database.CurrentTransaction is null)throw MotorDenegado();
+        foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if(e.State!=EntityState.Modified||e.Entity is not IRecuperacionOutbox o||o.DesafioId!=_motorDesafio)
+                throw MotorDenegado();
+            bool Inmutable(string p)=>Equals(e.Property(p).OriginalValue,e.Property(p).CurrentValue);
+            bool propio=e.Entity switch
+            {
+                UsuarioRecuperacionOutbox u=>u.UsuarioId==_motorUsuario&&Inmutable("UsuarioId"),
+                CuentaClienteRecuperacionOutbox c=>c.EmpresaId==_motorEmpresa&&c.CuentaClienteId==_motorCuenta&&Inmutable("EmpresaId")&&Inmutable("CuentaClienteId"),
+                _=>false
+            };
+            if(!propio||!Inmutable("DesafioId")||!Inmutable("ExpiraUtc")||
+                o.Revision!=checked((long)e.Property("Revision").OriginalValue!+1)||
+                e.Properties.Where(p=>p.IsModified).Any(p=>p.Metadata.Name is not
+                    ("Estado" or "Revision" or "Intentos" or "LeaseId" or "LeaseHastaUtc" or "NoAntesUtc" or "CerradoUtc" or "ClaveVersion" or "Nonce" or "Cifrado" or "Tag")))
+                throw MotorDenegado();
+            var anterior=(EstadoEntregaRecuperacion)e.Property("Estado").OriginalValue!;
+            var intentos=(int)e.Property("Intentos").OriginalValue!;
+            bool antesActivo=anterior is EstadoEntregaRecuperacion.Pendiente or EstadoEntregaRecuperacion.Adjudicada;
+            bool terminal=o.Estado is EstadoEntregaRecuperacion.Entregada or EstadoEntregaRecuperacion.Cancelada or EstadoEntregaRecuperacion.FalloTerminal;
+            bool cifradoIgual=Inmutable("ClaveVersion")&&new[]{"Nonce","Cifrado","Tag"}.All(n=>
+                e.Property(n).OriginalValue is byte[] a&&e.Property(n).CurrentValue is byte[] b&&a.AsSpan().SequenceEqual(b));
+            bool legal=antesActivo&&(terminal
+                ? o.Intentos==intentos&&o.CerradoUtc.HasValue&&o.LeaseId is null&&o.LeaseHastaUtc is null&&
+                    o.ClaveVersion is null&&o.Nonce is null&&o.Cifrado is null&&o.Tag is null&&
+                    (o.Estado!=EstadoEntregaRecuperacion.Entregada||anterior==EstadoEntregaRecuperacion.Adjudicada)
+                : cifradoIgual&&o.CerradoUtc is null&&(o.Estado==EstadoEntregaRecuperacion.Adjudicada&&
+                    o.Intentos==intentos+1&&o.LeaseId.HasValue&&o.LeaseId!=Guid.Empty&&o.LeaseHastaUtc.HasValue&&o.LeaseHastaUtc<=o.ExpiraUtc||
+                    o.Estado==EstadoEntregaRecuperacion.Pendiente&&anterior==EstadoEntregaRecuperacion.Adjudicada&&
+                    o.Intentos==intentos&&o.LeaseId is null&&o.LeaseHastaUtc is null&&o.NoAntesUtc<o.ExpiraUtc));
+            if(!legal)throw MotorDenegado();
+        }
+    }
+
     private void ConfigurarFiltrosMotorRecuperacion(ModelBuilder m)
     {
         // En solicitud se necesita el desafío activo del dueño para cerrar una
@@ -81,6 +144,7 @@ public partial class AppDbContext
     private void ValidarEscriturasMotorRecuperacion()
     {
         if(!CommercialRequestRequiresTenant)return;
+        if(_motorEntregaCorreo){ValidarEscrituraEntregaCorreo();return;}
         bool solicitud=_motorProposito==PropositoIntento.SolicitudRecuperacion;
         bool comprobacion=_motorProposito==PropositoIntento.ComprobanteRecuperacion;
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))

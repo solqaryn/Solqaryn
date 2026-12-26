@@ -28,6 +28,11 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Microsoft.Net.Http.Headers;
 
+if (args is ["--qa-recuperacion-correo-worker"])
+{
+    await RecuperacionCorreoHost.EjecutarQaAsync();
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
 var port = Environment.GetEnvironmentVariable("PORT");
 var isRender = string.Equals(Environment.GetEnvironmentVariable("RENDER"), "true", StringComparison.OrdinalIgnoreCase);

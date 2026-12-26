@@ -9,6 +9,7 @@ using Solqaryn.Domain.Security;
 using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
+internal sealed record PistaEntregaCorreo(PropietarioRecuperacion Propietario,int Entrada,Guid Desafio);
 internal sealed record PropietarioReferenciaRecuperacion(PropietarioRecuperacion Propietario,CanalContactoRecuperacion Canal);
 
 internal sealed class RecuperacionBloqueos(AppDbContext db)
@@ -64,6 +65,63 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
         }
         return encontrados.Count==1?encontrados[0]:null;
     }
+    // La lista de trabajo no contiene destinatarios, pruebas ni payloads.
+    // Una pista puede quedar obsoleta; sólo otorga derecho a intentar el lock
+    // y verificar nuevamente el desafío, contacto, ruta y revisión.
+    public async Task<IReadOnlyList<PistaEntregaCorreo>> DescubrirCorreoAsync(DateTime now,CancellationToken ct)
+    {
+        if(!db.ProcesoEntregaCorreoAcreditable||now.Kind!=DateTimeKind.Utc)
+            throw new InvalidOperationException("Proceso de recuperación no acreditado.");
+        var lista=new List<PistaEntregaCorreo>(32);
+        foreach(bool cliente in new[]{false,true})
+        {
+            string sql=cliente?
+                "SELECT d.EmpresaId,d.CuentaClienteId,d.EmpresaEntradaId,d.Id FROM CuentaClienteRecuperacionDesafios d JOIN CuentaClienteRecuperacionOutbox o ON d.EmpresaId=o.EmpresaId AND d.CuentaClienteId=o.CuentaClienteId AND d.Id=o.DesafioId WHERE d.Canal=@canal AND ((o.Estado=1 AND o.NoAntesUtc<=@now) OR (o.Estado=2 AND o.LeaseHastaUtc<=@now)) ORDER BY o.NoAntesUtc,d.Id LIMIT 16":
+                "SELECT 0,d.UsuarioId,d.EmpresaEntradaId,d.Id FROM UsuarioRecuperacionDesafios d JOIN UsuarioRecuperacionOutbox o ON d.UsuarioId=o.UsuarioId AND d.Id=o.DesafioId WHERE d.Canal=@canal AND ((o.Estado=1 AND o.NoAntesUtc<=@now) OR (o.Estado=2 AND o.LeaseHastaUtc<=@now)) ORDER BY o.NoAntesUtc,d.Id LIMIT 16";
+            await using var cmd=Comando(sql);
+            Parametro(cmd,"@canal",(int)CanalContactoRecuperacion.Correo,DbType.Int32);
+            Parametro(cmd,"@now",now,DbType.DateTime);
+            await using var r=await cmd.ExecuteReaderAsync(ct);
+            while(await r.ReadAsync(ct))
+            {
+                var empresa=r.GetInt32(0);var owner=r.GetInt32(1);
+                var p=cliente?new PropietarioRecuperacion(null,empresa,owner):new(owner,null,null);
+                var id=Guid.Parse(r.GetValue(3).ToString()!);
+                lista.Add(new(p,r.GetInt32(2),id));
+            }
+        }
+        return lista;
+    }
+
+    // El trabajador no tiene UPDATE de Usuarios ni de TiendaCuentasCliente.
+    // FOR SHARE protege contra la revisión/consumo concurrente (AUTH03 usa
+    // FOR UPDATE del dueño); luego se serializan trabajadores por outbox.
+    public async Task<bool> BloquearEntregaCorreoAsync(PistaEntregaCorreo pista,CancellationToken ct)
+    {
+        if(!db.ProcesoEntregaCorreoAcreditable)return false;
+        var p=pista.Propietario;bool cliente=p.CuentaClienteId.HasValue;
+        if(cliente?(p.EmpresaId is not >0||p.CuentaClienteId is not >0||p.UsuarioId.HasValue):
+            (p.UsuarioId is not >0||p.EmpresaId.HasValue))return false;
+        await using(var cmd=Comando(cliente?
+            "SELECT Id FROM TiendaCuentasCliente WHERE EmpresaId=@empresa AND Id=@id FOR SHARE":
+            "SELECT Id FROM Usuarios WHERE Id=@id FOR SHARE"))
+        {
+            Parametro(cmd,"@id",cliente?p.CuentaClienteId!.Value:p.UsuarioId!.Value,DbType.Int32);
+            if(cliente)Parametro(cmd,"@empresa",p.EmpresaId!.Value,DbType.Int32);
+            if(await cmd.ExecuteScalarAsync(ct) is null)return false;
+        }
+        await BloquearPoliticaCompartidaAsync(PropositoIntento.SolicitudRecuperacion,ct);
+        await using(var cmd=Comando(cliente?
+            "SELECT DesafioId FROM CuentaClienteRecuperacionOutbox WHERE EmpresaId=@empresa AND CuentaClienteId=@id AND DesafioId=@ref FOR UPDATE":
+            "SELECT DesafioId FROM UsuarioRecuperacionOutbox WHERE UsuarioId=@id AND DesafioId=@ref FOR UPDATE"))
+        {
+            Parametro(cmd,"@id",cliente?p.CuentaClienteId!.Value:p.UsuarioId!.Value,DbType.Int32);
+            if(cliente)Parametro(cmd,"@empresa",p.EmpresaId!.Value,DbType.Int32);
+            Parametro(cmd,"@ref",pista.Desafio.ToString("D"),DbType.String);
+            return await cmd.ExecuteScalarAsync(ct) is not null;
+        }
+    }
+
     // Mismo orden de locking que AUTH02: dueño primero, política global luego.
     public async Task<bool> BloquearPropietarioAsync(PropietarioRecuperacion p,CancellationToken ct)
     {
@@ -75,6 +133,14 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
             "SELECT Id FROM Usuarios WHERE Id=@id FOR UPDATE");
         Parametro(cmd,"@id",cliente?p.CuentaClienteId!.Value:p.UsuarioId!.Value,DbType.Int32);
         if(cliente)Parametro(cmd,"@empresa",p.EmpresaId!.Value,DbType.Int32);
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+    internal async Task<bool> ClienteDeCuentaActivoAsync(int empresa,int cliente,CancellationToken ct)
+    {
+        if(empresa<=0||cliente<=0||!db.EntregaCorreoEmpresaAutorizada(empresa))return false;
+        await using var cmd=Comando("SELECT Id FROM Clientes WHERE EmpresaId=@empresa AND Id=@id AND Activo=1 LIMIT 1");
+        Parametro(cmd,"@empresa",empresa,DbType.Int32);
+        Parametro(cmd,"@id",cliente,DbType.Int32);
         return await cmd.ExecuteScalarAsync(ct) is not null;
     }
     public async Task BloquearPoliticaCompartidaAsync(PropositoIntento proposito,CancellationToken ct)

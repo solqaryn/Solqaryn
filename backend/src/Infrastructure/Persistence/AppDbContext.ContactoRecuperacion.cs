@@ -15,7 +15,7 @@ public partial class AppDbContext
 
     internal void AutorizarContactoPersonal(int usuarioId)
     {
-        if(_motorProposito.HasValue || usuarioId<=0 || _http?.HttpContext?.User.Identity?.IsAuthenticated!=true ||
+        if(_motorEntregaCorreo || _motorProposito.HasValue || usuarioId<=0 || _http?.HttpContext?.User.Identity?.IsAuthenticated!=true ||
            _http.HttpContext.User.FindFirst("id")?.Value!=usuarioId.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
            _recuperacionCuentaId.HasValue ||
            (_recuperacionUsuarioId.HasValue && _recuperacionUsuarioId!=usuarioId))
@@ -24,7 +24,7 @@ public partial class AppDbContext
     }
     internal void AutorizarContactoCliente(int empresaId,int cuentaId,int sesionId)
     {
-        if(_motorProposito.HasValue || empresaId<=0 || cuentaId<=0 || sesionId<=0 || _recuperacionUsuarioId.HasValue ||
+        if(_motorEntregaCorreo || _motorProposito.HasValue || empresaId<=0 || cuentaId<=0 || sesionId<=0 || _recuperacionUsuarioId.HasValue ||
            PublicStoreEmpresaId!=empresaId || LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey)!=empresaId ||
            (_recuperacionCuentaId.HasValue &&
             (_recuperacionEmpresaId!=empresaId || _recuperacionCuentaId!=cuentaId || _recuperacionSesionId!=sesionId)))
@@ -71,7 +71,7 @@ public partial class AppDbContext
             bool protegido=e.Entity is UsuarioContactoRecuperacion or UsuarioDesafioContacto or
                 CuentaClienteContactoRecuperacion or CuentaClienteDesafioContacto;
             if(!protegido)continue;
-            if(_motorProposito.HasValue)throw new ForbiddenAccessException("Motor no autoriza editar contacto.");
+            if(_motorEntregaCorreo||_motorProposito.HasValue)throw new ForbiddenAccessException("Motor no autoriza editar contacto.");
             if(Database.CurrentTransaction is null && Database.IsRelational())
                 throw new InvalidOperationException("La edición de recuperación requiere transacción.");
             bool Inmutable(string p)=>e.State==EntityState.Added||Equals(e.Property(p).OriginalValue,e.Property(p).CurrentValue);

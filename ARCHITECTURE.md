@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## QA AUTH-04: transporte privado de recuperación
+
+[ADR AUTH-04](docs/adr/QA_AUTH_04_TRANSPORTE_CORREO.md): trabajador autónomo QA Hostinger, sin puerto público, cuenta MySQL de mínimo privilegio, lease exacto y SMTP TLS de un intento con remitente dedicado. Candidato, sin despliegue ni canal real habilitado.
+
 ## QA GEO-05: catálogo y unidad monetaria
 
 [ADR GEO-05](docs/adr/QA_GEO_05_MONEDA_BASE.md): catálogo de especificaciones inmutables, referencia normalizada por país/ámbito, bloqueo de cambio ante dependencias y captura monetaria por transacción. Snapshot fiscal histórico preservado; migración activa reservada a GEO-11.

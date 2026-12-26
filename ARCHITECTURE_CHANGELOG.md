@@ -1,5 +1,9 @@
 ## 2026-12-23 Honduras — QA P3 certificado
 
+## QA AUTH-04 — 2026-12-26 Honduras
+
+Candidato de transporte privado de recuperación: MailKit TLS y OAuth2 reutilizados, remitente separado y operación única, trabajador Hostinger sin HTTP, cuenta mínima y lease de outbox. No se modifica esquema ni frontend. [ADR](docs/adr/QA_AUTH_04_TRANSPORTE_CORREO.md); pendiente CI, recepción efectiva y despliegue compatible AUTH-10.
+
 ## QA P6 — 2026-12-23 Honduras
 
 Certificado directorio y canónica pública por empresa resuelta; QA noindex. [ADR P6](docs/adr/QA_TIENDA_DIRECCION_P6.md). [Acta P6](docs/evidencias/QA_TIENDA_DIRECCION_P6_CIERRE_2026-12-23.md).
