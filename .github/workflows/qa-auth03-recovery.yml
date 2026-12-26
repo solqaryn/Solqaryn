@@ -1,0 +1,106 @@
+name: QA - AUTH03 conciliación autorización residual y runtime anterior
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth03-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth03-recovery
+  cancel-in-progress: false
+jobs:
+  authorization-residual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, equivalencia ejecutable y evidencia exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d42638fff79aa529210c05b22ad458ed071b316d
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend/src frontend scripts .agents AGENTS.md render.yaml ops
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = "$(printf '%s\n' '.github/workflows/qa-auth03-recovery.yml' 'CHANGELOG_AI.md' 'backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs' | sort)"
+          gh api repos/solqaryn/Solqaryn/actions/runs/51988731443 --jq '.head_sha+" "+.conclusion' | grep -Fx 'd42638fff79aa529210c05b22ad458ed071b316d success'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160741763855 --jq '.conclusion' | grep -Fx success
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160741764215 --jq '.conclusion' | grep -Fx success
+          gh api repos/solqaryn/Solqaryn/actions/runs/51988731742 --jq '.head_sha' | grep -Fx 'd42638fff79aa529210c05b22ad458ed071b316d'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160741924683 --jq '.conclusion' | grep -Fx failure
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/17928350312 --jq '.name' | grep -Fx qa-backend-tests
+          gh run download 51988731742 -R solqaryn/Solqaryn -n qa-backend-tests -D "$RUNNER_TEMP/previous"
+          python3 - <<'PYTHON'
+          import os,pathlib,xml.etree.ElementTree as ET
+          p=list(pathlib.Path(os.environ['RUNNER_TEMP'],'previous').rglob('qa-tests.trx'))
+          assert len(p)==1,p
+          res=ET.parse(p[0]).getroot().findall('.//{*}UnitTestResult')
+          assert len(res)==3197 and sum(x.attrib['outcome']=='Passed' for x in res)==3196
+          failed={x.attrib['testName'] for x in res if x.attrib['outcome']=='Failed'}
+          assert failed=={'Solqaryn.Tests.Priority3AuthorizationSurfaceTests.EveryControllerEndpointHasExplicitAuthorizationIntent'},failed
+          print('QA_AUTH03_BACKEND_PREVIOUS=PASS 3196/3197; one exact authorization contract')
+          PYTHON
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y revalidar únicamente el residual
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName=Solqaryn.Tests.Priority3AuthorizationSurfaceTests.EveryControllerEndpointHasExplicitAuthorizationIntent' --logger 'trx;LogFileName=qa-auth03-authorization-residual.trx'
+          echo QA_AUTH03_AUTHORIZATION_RESIDUAL=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth03-authorization-residual
+          path: backend/**/TestResults/qa-auth03-authorization-residual.trx
+          if-no-files-found: warn
+          retention-days: 14
+  runtime-anterior:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FRONTEND: https://solqarynqa-nu.vercel.app
+      BACKEND: https://solqaryn.onrender.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar runtime previo sin afirmar despliegue candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d42638fff79aa529210c05b22ad458ed071b316d
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code HEAD^ HEAD -- backend/src frontend scripts .agents AGENTS.md render.yaml ops
+          gh api repos/solqaryn/Solqaryn/actions/runs/51988731443 --jq '.head_sha+" "+.conclusion' | grep -Fx 'd42638fff79aa529210c05b22ad458ed071b316d success'
+          live=ee71ea4a67fc41d3039135fa1a355204d56f1dac
+          git merge-base --is-ancestor "$live" HEAD
+          git diff --exit-code "$live" HEAD -- backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Configuration/EnvironmentDatabaseGuard.cs backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+          test "$(git diff --numstat "$live" HEAD -- backend/src/API/Program.cs | cut -f1,2)" = "$(printf '9\t1')"
+          git diff "$live" HEAD -- backend/src/API/Program.cs | grep -E '^[-+]builder.Services' > "$RUNNER_TEMP/auth03-di-policy.txt"
+          test "$(wc -l < "$RUNNER_TEMP/auth03-di-policy.txt")" = 10
+          echo 'd483aa1f087b32daa19ec041dc210c6d7cfeb71d6663b3afd6a2658f36bbae9c  '"$RUNNER_TEMP/auth03-di-policy.txt" | sha256sum -c -
+          for pair in "direct:$BACKEND/health" "proxy:$FRONTEND/api/health"; do
+            name="${pair%%:*}"; url="${pair#*:}"
+            curl -fsS --connect-timeout 15 --max-time 45 --retry 2 --retry-delay 30 --retry-max-time 180 -D "$RUNNER_TEMP/$name.headers" "$url" -o "$RUNNER_TEMP/$name.json"
+            jq -e '.status=="ok" and .service=="Solqaryn API"' "$RUNNER_TEMP/$name.json" >/dev/null
+            grep -i "^x-solqaryn-backend-commit: $live" "$RUNNER_TEMP/$name.headers"
+          done
+          grep -i '^x-solqaryn-environment: QA' "$RUNNER_TEMP/proxy.headers"
+          curl -fsS --connect-timeout 15 --max-time 45 --retry 2 --retry-delay 30 --retry-max-time 180 "$BACKEND/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          echo QA_AUTH03_PREVIOUS_RUNTIME_BINDING=PASS
+          echo QA_AUTH03_CANDIDATE_RUNTIME_BINDING_PENDING_AUTH10=YES

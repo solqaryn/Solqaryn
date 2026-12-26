@@ -15,6 +15,12 @@ public sealed class Priority3AuthorizationSurfaceTests
         "Solqaryn.API.Controllers.CatalogoDireccionesController.Publica", // GEO-07: GET de referencias mínimas, sólo tienda publicada resuelta, sin domicilios ni sesión ERP.
         "Solqaryn.API.Controllers.CatalogoTelefoniaController.Vigentes", // Solo reglas globales vigentes sin contactos ni PII.
         "Solqaryn.API.Controllers.AuthController.Login",
+        // AUTH03: recuperación anónima, respuesta neutra/credencial restringida.
+        // Sólo estos cuatro POST exactos; no autoriza sesión ERP ni reset de clave.
+        "Solqaryn.API.Controllers.AuthRecuperacionController.Solicitar",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.Confirmar",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.SolicitarPrivada",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.ConfirmarPrivada",
         // P5: only opaque, expiring, origin-bound tickets; no ERP session until
         // the issuer consumes the ticket and revalidates current membership.
         // Private entry resolves an authorized route and verifies credentials and current
@@ -157,6 +163,43 @@ public sealed class Priority3AuthorizationSurfaceTests
                 violations.Add($"Unexpected anonymous endpoint outside the reviewed allowlist: {endpointName}");
         }
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+
+        // AUTH03: revisar el alcance exacto del nuevo motor, incluidos los
+        // puntos del controlador público ya cubierto por el contrato storefront.
+        // Cualquier nuevo verbo, ruta, método o ausencia de límites falla.
+        var motor=typeof(Solqaryn.API.Controllers.AuthRecuperacionController);
+        Assert.Equal("auth",Assert.Single(motor.GetCustomAttributes<RouteAttribute>()).Template);
+        Assert.True(motor.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
+        Assert.Equal("AuthRecuperacion",motor.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+        var esperados=new Dictionary<string,string>{
+            ["Solicitar"]="recuperacion/solicitar",["Confirmar"]="recuperacion/confirmar",
+            ["SolicitarPrivada"]="entrada-privada/recuperacion/solicitar",["ConfirmarPrivada"]="entrada-privada/recuperacion/confirmar"};
+        var metodos=motor.GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.DeclaredOnly).Where(IsHttpEndpoint).ToArray();
+        Assert.Equal(esperados.Count,metodos.Length);
+        foreach(var m in metodos)
+        {
+            Assert.True(HasAttribute<AllowAnonymousAttribute>(motor,m));
+            Assert.False(HasAttribute<AuthorizeAttribute>(motor,m));
+            Assert.False(HasAttribute<RequierePermisoAttribute>(motor,m));
+            Assert.Equal(esperados[m.Name],Assert.Single(m.GetCustomAttributes<HttpPostAttribute>()).Template);
+            Assert.Single(m.GetCustomAttributes<HttpMethodAttribute>());
+            Assert.NotNull(m.GetCustomAttribute<RequestSizeLimitAttribute>());
+        }
+        var publica=typeof(Solqaryn.API.Controllers.TiendaCuentaController);
+        Assert.True(publica.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
+        foreach(var (nombre,ruta) in new[]{("SolicitarRecuperacion","recuperacion/solicitar"),("ConfirmarRecuperacion","recuperacion/confirmar")})
+        {
+            var m=publica.GetMethod(nombre)!;
+            Assert.Equal(ruta,Assert.Single(m.GetCustomAttributes<HttpPostAttribute>()).Template);
+            Assert.Single(m.GetCustomAttributes<HttpMethodAttribute>());
+            Assert.Equal("AuthRecuperacion",m.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+            Assert.NotNull(m.GetCustomAttribute<RequestSizeLimitAttribute>());
+            Assert.True(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/cuenta/"+ruta));
+            Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("GET","/tienda/cuenta/"+ruta));
+            Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("DELETE","/tienda/cuenta/"+ruta));
+            Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/cuenta/"+ruta+"/1"));
+        }
+        Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/cuenta/recuperacion/restablecer"));
     }
 
     [Fact]
