@@ -1669,6 +1669,9 @@ ux06_platform_parent = "34eec7a106df30b7ab4175298d0e656429a5a1a9"
 ux06_platform_files = {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ux06-dirigido.yml","frontend/src/app/features/plataforma/plataforma.component.ts","frontend/src/app/features/plataforma/plataforma-ux06-confirmaciones.spec.ts","CHANGELOG_AI.md"}
 ux06_platform = before==ux06_platform_parent and set(changed)==ux06_platform_files
 ux06_directed = ux06_directed_initial or ux06_recovery or ux06_platform
+ux06_final_parent = "aa2d4cbe2db906289c77ce3d5381383a1a0d3511"
+ux06_final_files = {'.github/qa/qa-ui01-cierre-plan.py', 'docs/evidencias/QA_UX_06_OPERACIONES_2026-12-25.csv', 'docs/evidencias/QA_UX_06_TRAZABILIDAD_PRECIERRE_2026-12-25.md', 'docs/evidencias/QA_UX_06_CONTROLES_2026-12-25.csv', '.github/workflows/qa-ui01-cierre-unico.yml', '.github/workflows/qa-vercel-predeploy.yml', 'CHANGELOG_AI.md'}
+ux06_final = before==ux06_final_parent and set(changed)==ux06_final_files
 if ux06_directed_initial:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA UX06 parent mismatch")
@@ -1710,7 +1713,34 @@ if ux06_platform:
     if not all(x in log for x in ["QA_PUBLIC_PACKAGE=PASS","QA_UX06_PUBLIC_ADDRESS_CONFIRM=PASS","P3_BROWSER_MODE_PASS empresaa","P3_BROWSER_MODE_PASS empresab","1 passed"]):
         raise SystemExit("QA UX06 previous directed evidence incomplete")
     print("QA_UX06_PLATFORM_SCOPE=PASS prior=51879211883 job=160394499364")
+if ux06_final:
+    import csv
+    import hashlib
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("QA UX06 final parent mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code","783fb98d4725e58b66c31b8fdd697453b94248a3",head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    for rid,sha in ((51880383233,before),(51880383023,before),(51879211883,"34eec7a106df30b7ab4175298d0e656429a5a1a9"),(51877430570,"3d384108552c15e746a5eea6879f7d0188f5cb77"),(51872054918,"783fb98d4725e58b66c31b8fdd697453b94248a3"),(51872054532,"783fb98d4725e58b66c31b8fdd697453b94248a3")):
+        run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/"+str(rid)],text=True))
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",sha,"completed","success",1):
+            raise SystemExit("QA UX06 final prior evidence mismatch: "+str(rid))
+    docs=Path("docs/evidencias")
+    controls=docs/"QA_UX_06_CONTROLES_2026-12-25.csv"
+    actions=docs/"QA_UX_06_OPERACIONES_2026-12-25.csv"
+    for file,digest in ((controls,"5b160ecdd33f7fca1bd7d898482f981b61b05a8e20662e558234702bf9710616"),(actions,"5db2d80a494fb8602c87b7764e91b8f72b3250b353c00e5644bc2d4c629b35a6")):
+        if hashlib.sha256(file.read_bytes()).hexdigest()!=digest:
+            raise SystemExit("QA UX06 evidence digest mismatch")
+    with controls.open(encoding="utf-8",newline="") as f:
+        cr=list(csv.DictReader(f))
+    with actions.open(encoding="utf-8",newline="") as f:
+        ar=list(csv.DictReader(f))
+    historic={i for r in cr for i in r["historicos_asociados"].split(" ; ") if i}
+    if len(cr)!=1985 or len({r["id"] for r in cr})!=1985 or len(historic)!=1820 or "UXA-162-005" in historic or len(ar)!=293 or len({r["id_vigente"] for r in ar})!=293 or {r["id_vigente"] for r in ar}!={r["id"] for r in cr if r["candidato_HTTP"]=="SI"} or any(not r["clasificacion"] or not r["evidencia"] for r in ar):
+        raise SystemExit("QA UX06 trace coverage incomplete")
+    print("QA_UX06_FINAL_SCOPE=PASS controls=1985 actions=293 historic=1820 retired=1 prior=51880383233 identity=51880383023 recovery=51879211883 G=51877430570")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("ux06_final=" + ("true" if ux06_final else "false") + "\n")
     out.write("ux06_directed=" + ("true" if ux06_directed else "false") + "\n")
     out.write("ux05_causal=" + ("true" if ux05_causal else "false") + "\n")
     out.write("favicon_causal=" + ("true" if favicon_causal else "false") + "\n")
@@ -1756,7 +1786,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

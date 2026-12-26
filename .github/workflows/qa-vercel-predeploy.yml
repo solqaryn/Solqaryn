@@ -59,7 +59,19 @@ jobs:
             id=$(jq -r '.id' <<< "$run")
             jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100&filter=latest")
             commit=$(gh api "repos/solqaryn/Solqaryn/commits/$GITHUB_SHA")
-            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ux05-directed.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/e2e/qa-ux05-actions.spec.ts","frontend/public-qa/test/brand-cards-p4-browser.cjs","frontend/src/styles/_institutional-controls.scss"]' '(.parents|length)==1 and .parents[0].sha=="9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","docs/evidencias/QA_UX_06_TRAZABILIDAD_PRECIERRE_2026-12-25.md","docs/evidencias/QA_UX_06_CONTROLES_2026-12-25.csv","docs/evidencias/QA_UX_06_OPERACIONES_2026-12-25.csv"]' '(.parents|length)==1 and .parents[0].sha=="aa2d4cbe2db906289c77ce3d5381383a1a0d3511" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+              jq -e '
+                (.total_count==(.jobs|length)) and
+                ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and
+                ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))]|length==4 and all(.conclusion=="success")) and
+                ([.jobs[]|select(.name=="verify-required-closure")]|length==1 and all(.conclusion=="success"))
+              ' <<< "$jobs"
+              plan_job=$(jq -r '.jobs[]|select(.name=="plan")|.id' <<< "$jobs")
+              closure_job=$(jq -r '.jobs[]|select(.name=="verify-required-closure")|.id' <<< "$jobs")
+              gh api --allow-escape-sequences "repos/solqaryn/Solqaryn/actions/jobs/$plan_job/logs" | grep -F 'QA_UX06_FINAL_SCOPE=PASS controls=1985 actions=293 historic=1820 retired=1'
+              gh api --allow-escape-sequences "repos/solqaryn/Solqaryn/actions/jobs/$closure_job/logs" | grep -F 'QA_UX06_FINAL_CLOSURE=PASS'
+              echo QA_UX06_FINAL_PREDEPLOY=PASS
+            elif jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ux05-directed.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/e2e/qa-ux05-actions.spec.ts","frontend/public-qa/test/brand-cards-p4-browser.cjs","frontend/src/styles/_institutional-controls.scss"]' '(.parents|length)==1 and .parents[0].sha=="9ae611c6e7cfba4837f2c2f5d6fb5b3de4c61bdb" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
               jq -e '
                 (.total_count==(.jobs|length)) and
                 ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and
