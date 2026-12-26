@@ -84,7 +84,7 @@ export class CatalogoGeograficoService {
     return id===null ? this.http.post<ApiResponse<GeoTerritorioGlobal>>(url,dto) : this.http.put<ApiResponse<GeoTerritorioGlobal>>(`${url}/${id}`,dto);
   }
   estadoTerritorio(tipo: GeoTipoTerritorial,id:number,activo:boolean,revision:number) {
-    return this.http.patch<ApiResponse<GeoTerritorioGlobal>>(`${this.api}/plataforma/territorial/${tipo}/${activo?'activar':'desactivar'}`,{revision});
+    return this.http.patch<ApiResponse<GeoTerritorioGlobal>>(`${this.api}/plataforma/territorial/${tipo}/${id}/${activo?'activar':'desactivar'}`,{revision});
   }
   estadoReferencia(tipo: GeoTipo, id: number, activo: boolean, revision: number) {
     return this.http.patch<ApiResponse<GeoReferenciaPlataforma>>(`${this.api}/plataforma/referencias/${tipo}/${id}/${activo ? 'activar' : 'desactivar'}`, { revision });

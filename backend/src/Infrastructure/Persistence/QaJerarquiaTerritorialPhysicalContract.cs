@@ -102,7 +102,21 @@ public static class QaJerarquiaTerritorialPhysicalContract
           SELECT ((SELECT COUNT(*) FROM Empresas)+(SELECT COUNT(*) FROM Usuarios)+(SELECT COUNT(*) FROM Paises)+
             (SELECT COUNT(*) FROM NivelesDivisionAdministrativa)+(SELECT COUNT(*) FROM DivisionesAdministrativas)+(SELECT COUNT(*) FROM LocalidadesGeograficas)) AS Value
           """).SingleAsync(ct);
-        if(total!=0)throw new InvalidOperationException("No se adopta GEO-02 sobre datos existentes.");
+        if(total!=0 || (await db.Database.GetAppliedMigrationsAsync(ct)).Contains(MigrationId))
+            throw new InvalidOperationException("No se adopta GEO-02 sobre datos existentes o una migración registrada.");
+        // Oracle EF EnsureCreated puede omitir la colación relacional por columna.
+        // Sólo en el esquema recién creado, vacío y sin marcador GEO-02, aplicar
+        // exactamente la colación declarada por la migración SQL, sin relajar el verificador.
+        await db.Database.ExecuteSqlRawAsync("""
+          ALTER TABLE DivisionesAdministrativas
+            MODIFY CodigoNormalizado varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NULL,
+            MODIFY NombreNormalizado varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NOT NULL
+          """,ct);
+        await db.Database.ExecuteSqlRawAsync("""
+          ALTER TABLE LocalidadesGeograficas
+            MODIFY CodigoNormalizado varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NULL,
+            MODIFY NombreNormalizado varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NOT NULL
+          """,ct);
         foreach(var t in Triggers) await db.Database.ExecuteSqlRawAsync(t.Sql,ct);
         await VerificarAsync(db,ct);
         await db.Database.ExecuteSqlRawAsync("""

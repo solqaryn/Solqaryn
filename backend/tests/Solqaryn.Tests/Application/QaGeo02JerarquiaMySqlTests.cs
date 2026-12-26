@@ -66,6 +66,9 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             Assert.Equal(2,(await svc.ListarTerritorialPlataformaAsync(GeoTipoTerritorial.Localidad,pa.Id,null,null,dc.Registro.Id,null,true,1,25,ct)).Total);
             await svc.CambiarEstadoTerritorialAsync(GeoTipoTerritorial.Localidad,localidad.Registro.Id,false,localidad.Revision,ct);
             Assert.Single((await svc.ListarTerritorialPlataformaAsync(GeoTipoTerritorial.Localidad,pa.Id,null,null,dc.Registro.Id,null,true,1,25,ct)).Items);
+            var acento=await Alta(GeoTipoTerritorial.Localidad,Localidad(pa.Id,dc.Registro.Id,"0003","Tegucigalpá"));
+            Assert.NotEqual(localidad.Registro.Id,acento.Registro.Id);
+            await Assert.ThrowsAsync<ConflictException>(()=>Alta(GeoTipoTerritorial.Localidad,Localidad(pa.Id,dc.Registro.Id,"0004","TEGUCIGALPÁ")));
             await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Servicio(db,true,solo:AccionPermiso.Ver).GuardarTerritorialAsync(GeoTipoTerritorial.Nivel,null,Nivel(pb.Id,3,"NUEVO","Nuevo"),ct));
             // The physical schema independently rejects cross-country FK and self/incorrect parent level.
             var physical=await Assert.ThrowsAsync<MySql.Data.MySqlClient.MySqlException>(()=>db.Database.ExecuteSqlInterpolatedAsync($"UPDATE DivisionesAdministrativas SET PadreId={otro.Registro.Id},PadreClave={otro.Registro.Id} WHERE Id={dc.Registro.Id}",ct));

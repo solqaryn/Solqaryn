@@ -1969,7 +1969,10 @@ geo02_recovery_files = {'.github/qa/qa-ui01-cierre-plan.py', 'CHANGELOG_AI.md', 
 geo02_recovery = before == geo02_recovery_parent and set(changed) == geo02_recovery_files
 geo02_log_recovery_parent = "3111e423244079701fada71a9ceb7a9f42d82237"
 geo02_log_recovery = before == geo02_log_recovery_parent and set(changed) == {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo02-dirigido.yml","CHANGELOG_AI.md"}
-geo02 = geo02_initial or geo02_recovery or geo02_log_recovery
+geo02_physical_parent = "3617cdb83a53410bfb02edf4e11e877045ff209b"
+geo02_physical_files = {'.github/workflows/qa-geo02-dirigido.yml', 'backend/src/Infrastructure/Persistence/QaJerarquiaTerritorialPhysicalContract.cs', 'frontend/src/app/services/catalogo-geografico.service.ts', 'CHANGELOG_AI.md', '.github/qa/qa-ui01-cierre-plan.py', '.github/workflows/qa-ux04-caja.yml', 'frontend/src/app/services/catalogo-geografico.service.spec.ts', 'backend/tests/Solqaryn.Tests/Application/QaGeo02JerarquiaMySqlTests.cs', 'frontend/e2e/qa-geo02-territorial.spec.ts'}
+geo02_physical_recovery = before == geo02_physical_parent and set(changed) == geo02_physical_files
+geo02 = geo02_initial or geo02_recovery or geo02_log_recovery or geo02_physical_recovery
 if ".github/workflows/qa-geo02-dirigido.yml" in changed and not geo02:
     raise SystemExit("QA GEO02 scope mismatch")
 if geo02_initial:
@@ -2022,6 +2025,61 @@ if geo02_recovery or geo02_log_recovery:
     subprocess.check_call(["git","diff","--check",before,head])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","frontend/src","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     print("QA_GEO02_CAUSAL_RECOVERY=PASS prior_units=18 prior_browser=2 prior_nuget=PASS")
+if geo02_physical_recovery:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip() != before:
+        raise SystemExit("QA GEO02 physical recovery parent mismatch")
+    def geo02_evidence(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    def geo02_log(jid):
+        return subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"],text=True)
+    def geo02_run(rid,sha,conclusion):
+        run=geo02_evidence("actions/runs/"+str(rid))
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",sha,"completed",conclusion,1):
+            raise SystemExit("QA GEO02 prior run mismatch: "+str(rid))
+    def geo02_job(rid,jid,conclusion):
+        job=geo02_evidence("actions/jobs/"+str(jid))
+        if (job["run_id"],job["conclusion"]) != (rid,conclusion):
+            raise SystemExit("QA GEO02 prior job mismatch: "+str(jid))
+    geo02_run(51895236909,before,"failure")
+    geo02_job(51895236909,160445757463,"success")
+    geo02_job(51895236909,160445914854,"success")
+    geo02_job(51895236909,160445914863,"failure")
+    geo02_job(51895236909,160445914880,"failure")
+    backend=geo02_log(160445914854)
+    if "Passed:  3080" not in backend or "QA_GEO02_BACKEND_REGRESSION=PASS" not in backend:
+        raise SystemExit("QA GEO02 backend evidence mismatch")
+    mysql=geo02_log(160445914880)
+    if mysql.count("GEO-02: colación de identidad incorrecta.") < 4 or "Failed:     4, Passed:     2" not in mysql:
+        raise SystemExit("QA GEO02 physical failure evidence mismatch")
+    browser=geo02_log(160445914863)
+    if not all(v in browser for v in ("Expected: 2","Received: 1","expect(writes).toBe(2)","1 failed")):
+        raise SystemExit("QA GEO02 browser causal mismatch")
+    geo02_run(51893715557,geo02_recovery_parent,"failure")
+    geo02_job(51893715557,160441128854,"failure")
+    initial_browser=geo02_log(160441128854)
+    if not all(v in initial_browser for v in ("18 passed","2 passed","1 failed")):
+        raise SystemExit("QA GEO02 previous tenant green evidence mismatch")
+    for rid,jid in [(51893715264,160440884673),(51893715198,160440885230),(51893715244,160440885020),(51893715197,160440885197),(51893715196,160440884949),(51893715210,160440884959),(51893715253,160440884951)]:
+        geo02_run(rid,geo02_recovery_parent,"failure")
+        geo02_job(rid,jid,"failure")
+        log=geo02_log(jid)
+        if "error CS1061" not in log or "QaGeo01CatalogoMySqlTests.cs" not in log:
+            raise SystemExit("QA GEO02 native causal mismatch")
+    # Reutilizar pruebas backend no-integración: único cambio runtime se limita
+    # al método MySQL de adopción fresh, inexistente en SQLite; migración intacta.
+    physical_path="backend/src/Infrastructure/Persistence/QaJerarquiaTerritorialPhysicalContract.cs"
+    oldphysical=subprocess.check_output(["git","show",before+":"+physical_path],text=True)
+    currentphysical=Path(physical_path).read_text()
+    marker="    public static async Task AdoptarFreshAsync"
+    if currentphysical.split(marker)[0] != oldphysical.split(marker)[0] or currentphysical.count("ALTER TABLE ") != 2 or "GetAppliedMigrationsAsync(ct)).Contains(MigrationId)" not in currentphysical:
+        raise SystemExit("QA GEO02 physical verifier changed")
+    apppath="frontend/src/app/services/catalogo-geografico.service.ts"
+    oldapp=subprocess.check_output(["git","show",before+":"+apppath],text=True)
+    if Path(apppath).read_text()!=oldapp.replace("/territorial/${tipo}/${activo","/territorial/${tipo}/${id}/${activo",1):
+        raise SystemExit("QA GEO02 frontend service change mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src/Application","backend/src/Domain","backend/src/API","backend/src/Infrastructure.Migrations","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO02_PHYSICAL_RECOVERY=PASS backend_prior=3080 mysql_prior_static=2 tenant_browser_prior=2")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo02=" + ("true" if geo02 else "false") + "\n")
     out.write("geo01=" + ("true" if geo01 else "false") + "\n")

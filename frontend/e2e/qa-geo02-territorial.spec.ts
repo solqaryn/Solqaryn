@@ -85,7 +85,7 @@ test('GEO-02 plataforma: alta territorial, confirmación, baja bloqueada, 16 anc
    const dto=req.postDataJSON() as GeoTerritorioGuardar;expect(dto.paisId).toBe(100);expect(dto.fuenteId).toBe(10);expect(dto.codigo).toBe('MUN');writes++;
    const {fuenteId,revision,...registro}=dto;expect(revision).toBeNull();const nuevo={registro:{...registro,id:32},activo:true,revision:1,fuenteId};rows=[...rows,nuevo];return route.fulfill({json:ok(nuevo)});
   }
-  if(p==='/geografia/plataforma/territorial/Nivel/31/desactivar'&&m==='PATCH'){writes++;return route.fulfill({status:400,json:{success:false,message:'El nivel tiene divisiones o niveles posteriores activos.'}});}
+  if(p==='/geografia/plataforma/territorial/Nivel/31/desactivar'&&m==='PATCH'){expect(req.postDataJSON()).toEqual({revision:1});writes++;return route.fulfill({status:400,json:{success:false,message:'El nivel tiene divisiones o niveles posteriores activos.'}});}
   tenant++;return route.fulfill({status:403,json:{success:false,message:'Fuera de ámbito'}});
  });
  await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:'Abrir catálogo territorial'}).click();
@@ -101,7 +101,7 @@ test('GEO-02 plataforma: alta territorial, confirmación, baja bloqueada, 16 anc
  await expect(page.getByRole('dialog').last()).toContainText('Operación realizada');await responder(page,true);
  await expect(modal).toContainText('Municipio QA');expect(writes).toBe(1);
  await modal.getByRole('button',{name:'Desactivar Departamento QA'}).click();await responder(page,true);
- await expect(page.getByRole('dialog').last()).toContainText('Operación no confirmada');await responder(page,true);
+ await expect(page.getByRole('dialog').last()).toContainText('Operación no confirmada');await expect(page.getByRole('dialog').last()).toContainText('El nivel tiene divisiones o niveles posteriores activos.');await responder(page,true);
  expect(writes).toBe(2);expect(tenant).toBe(0);await expect(modal).toContainText('Departamento QA');
 });
 for(const empresa of [9,10])test(`GEO-02 empresa ${empresa}: consulta territorial sin gestión global, 16 anchos`,async({page})=>{

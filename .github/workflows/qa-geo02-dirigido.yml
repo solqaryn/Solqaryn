@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 3111e423244079701fada71a9ceb7a9f42d82237
+          test "$(git rev-parse HEAD^)" = 3617cdb83a53410bfb02edf4e11e877045ff209b
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -39,7 +39,7 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          filter='FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests|FullyQualifiedName~TenantBackupContractTests'
+          filter='Category=Integration&(FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests)'
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo02-mysql.trx"
           echo QA_GEO02_MYSQL=PASS
       - if: always()
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 3111e423244079701fada71a9ceb7a9f42d82237
+          test "$(git rev-parse HEAD^)" = 3617cdb83a53410bfb02edf4e11e877045ff209b
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -76,6 +76,10 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
+          npm run lint
+          npm run test:unit -- --include=src/app/services/catalogo-geografico.service.spec.ts --include=src/app/features/configuracion/catalogo-territorial-dialog.component.spec.ts
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo02-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo02-build.log"
           bash ../.github/qa/install-chromium.sh
           export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-geo02-server.log" 2>&1 &
@@ -97,55 +101,65 @@ jobs:
           path: frontend/test-results/
           if-no-files-found: warn
           retention-days: 14
-  backend-regression:
+  native-mysql-regression:
+    name: GEO02 recuperación regresiones MySQL interrumpidas
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
-    name: GEO02 Backend Release y pruebas
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Verificar el candidato exacto antes de la regresión
-        working-directory: .
+      - name: Verificar alcance exacto
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 3111e423244079701fada71a9ceb7a9f42d82237
+          test "$(git rev-parse HEAD^)" = 3617cdb83a53410bfb02edf4e11e877045ff209b
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-          cache: true
-          cache-dependency-path: backend/**/*.csproj
-      - name: Restaurar y auditar dependencias NuGet directas y transitivas
-        run: dotnet restore Solqaryn.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905
-      - name: Verificar inventario NuGet sin vulnerabilidades conocidas
-        shell: bash
+      - name: Integraciones nativas no ejecutadas por compilación anterior
+        working-directory: backend
         run: |
           set -euo pipefail
-          dotnet list Solqaryn.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
-          jq -e '(.projects | type == "array" and length > 0) and ([.. | objects | .vulnerabilities? // empty | arrays | .[]] | length == 0)' "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: qa-nuget-vulnerabilities
-          path: ${{ runner.temp }}/qa-nuget-vulnerabilities.json
-          if-no-files-found: warn
-          retention-days: 14
-      - run: dotnet build Solqaryn.sln --configuration Release --no-restore
-      - run: |
+          filter='Category=Integration&(FullyQualifiedName~RegistroGaleria|FullyQualifiedName~QaTec03SqlContractTests|FullyQualifiedName~QaFn02P2DevolucionFisicaMixtaTests|FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~QaPedidoFacturaMySqlTests|FullyQualifiedName~HistorialComercial|FullyQualifiedName~QaTec06ContextTests|FullyQualifiedName~ImagenUploadSecurityTests|FullyQualifiedName~QaPaymentCatalogTenantReadTests|FullyQualifiedName~QaFreshOwnershipScopeSqlTests|FullyQualifiedName~QaCommercialOwnershipMySqlTests|FullyQualifiedName~QaCommercialOwnershipV2MySqlTests|FullyQualifiedName~QaCommercialOwnershipV3MySqlTests|FullyQualifiedName~QaCommercialOwnershipV4MySqlTests|FullyQualifiedName~SeedFiscalMySqlIntegrationTests|FullyQualifiedName~SucursalGaleria)'
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo02-native-mysql.trx"
+          echo QA_GEO02_NATIVE_MYSQL=PASS
+      - name: Comprobar snapshot y generar migración EF exacta
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_ownership_design_only;User=root;Password=root;'
+        run: |
           set -euo pipefail
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-tests.trx"
-          echo QA_GEO02_BACKEND_REGRESSION=PASS
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261125212000_CategoriasGalerias 20261126170000_QaCommercialOwnershipV1 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-commercial-ownership.sql"
+          test -s "$RUNNER_TEMP/qa-commercial-ownership.sql"
+          dotnet ef migrations script 20261126170000_QaCommercialOwnershipV1 20261126211000_QaCommercialOwnershipV2 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-commercial-v2.sql"
+          test -s "$RUNNER_TEMP/qa-commercial-v2.sql"
+          dotnet ef migrations script 20261126211000_QaCommercialOwnershipV2 20261126223000_QaCommercialOwnershipV3 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-commercial-v3.sql"
+          test -s "$RUNNER_TEMP/qa-commercial-v3.sql"
+          dotnet ef migrations script 20261126223000_QaCommercialOwnershipV3 20261128150000_QaCommercialOwnershipV4 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-commercial-v4.sql"
+          test -s "$RUNNER_TEMP/qa-commercial-v4.sql"
+          echo QA_COMMERCIAL_EF_MODEL=PASS
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-backend-tests
-          path: backend/**/TestResults/*.trx
-          if-no-files-found: ignore
+          name: qa-geo02-native-mysql-trx
+          path: backend/**/TestResults/qa-geo02-native-mysql.trx
+          if-no-files-found: error
           retention-days: 14

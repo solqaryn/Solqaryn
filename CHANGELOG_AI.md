@@ -3320,3 +3320,5 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 - QA GEO-02 recuperación causal: corregir dos referencias DbSet en fixture MySQL y la ruta global del recorrido Chromium. Reusar los 18 casos unitarios y dos recorridos de empresa aprobados; sin cambios al código de aplicación ni esquema activo.
 
 - QA GEO-02: lectura de evidencia ANSI de GitHub explícitamente autorizada por la CLI. El control mantiene las comparaciones exactas del fallo y la equivalencia; ninguna prueba llegó a ejecutarse en el intento anterior.
+
+- QA GEO-02 recuperación causal de esquema fresh y URL de estado territorial: colación explícita únicamente en esquema vacío sin marcador, verificador intacto; ruta con ID y tests de contrato; regresiones MySQL nativas interrumpidas, sin modificar QA activa.

@@ -107,6 +107,18 @@ jobs:
             gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160310727410/logs | grep -F 'Error: replay traslado HTTP 400'
             echo QA_CAJA_UNITARIAS_PREVIAS=PASS
           fi
+          if [ "$GITHUB_EVENT_BEFORE" = "3617cdb83a53410bfb02edf4e11e877045ff209b" ]; then
+            test "$(git rev-parse HEAD^)" = "$GITHUB_EVENT_BEFORE"
+            previous=$(gh api repos/solqaryn/Solqaryn/actions/runs/51893715197)
+            jq -e '.head_sha=="5a5a3cb830d130fdd2aa629c0c4bff7376c0de81" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' <<< "$previous"
+            gh api repos/solqaryn/Solqaryn/actions/jobs/160440885197 | jq -e '.run_id==51893715197 and .conclusion=="failure" and any(.steps[];.name=="Preparar API y MySQL aislado" and .conclusion=="failure")'
+            gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160440885197/logs > "$RUNNER_TEMP/qa-caja-prior.log"
+            grep -F 'error CS1061' "$RUNNER_TEMP/qa-caja-prior.log" | grep -F 'QaGeo01CatalogoMySqlTests.cs'
+            # El código y las pruebas de Caja permanecen iguales; sólo se recupera
+            # el bootstrap territorial corregido y la ejecución interrumpida.
+            git diff --exit-code "$GITHUB_EVENT_BEFORE" HEAD -- backend/src/Application backend/src/Domain backend/src/API frontend/src/app/features/caja .github/qa/qa-ux04-caja
+            echo QA_GEO02_CAJA_CAUSAL_SCOPE=PASS
+          fi
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
