@@ -62,7 +62,8 @@ public sealed class ReporteAdministrativoService : IReporteAdministrativoService
     {
         var empresaId = EmpresaAutorizada();
         return _db.RegistrosAuditoria.AsNoTracking()
-            .Where(x => x.EmpresaId == empresaId && x.AmbitoAutoridad == AmbitoAutorizacion.Empresa);
+            .Where(x => x.EmpresaId == empresaId && x.AmbitoAutoridad == AmbitoAutorizacion.Empresa &&
+                x.OrigenAutorizacion != OrigenAutorizacion.CuentaCliente && x.OrigenAutorizacion != OrigenAutorizacion.MotorRecuperacion);
     }
 
     public async Task<ResumenAdministrativoDto> ObtenerResumenAsync(

@@ -12,8 +12,10 @@ export const storefrontPublicTransport:HttpInterceptorFn=(req,next)=>{
   if(!req.url.startsWith('/api/tienda')||/[?#%\\]/.test(req.url)||req.url.includes('//')||
       req.headers.has('Authorization')||req.headers.has('X-Empresa-Id')||req.headers.has('X-Storefront-Scope'))return throwError(()=>new HttpErrorResponse({status:403,statusText:'Operación pública no permitida'}));
   const relative=req.url.slice('/api/tienda'.length);
+  const recuperacionPermitida=req.method==='POST'&&/^\/cuenta\/recuperacion\/(?:solicitar|confirmar)$/.test(relative);
   const contactoPermitido=(req.method==='GET'&&relative==='/cuenta/contactos-recuperacion')||(req.method==='POST'&&/^\/cuenta\/contactos-recuperacion\/(?:solicitar|confirmar|revocar)$/.test(relative));
-  const allowed=contactoPermitido||relative==='/bootstrap'||(req.method==='GET'&&(relative==='/telefonia'||/^\/geografia\/(?:paises|divisiones|localidades|resumen)$/.test(relative)))||/^\/(?:productos|categorias)(?:\/[A-Za-z0-9-]{1,180})?$/.test(relative)||
+  if(recuperacionPermitida&&req.headers.has("X-Storefront-Session"))return throwError(()=>new HttpErrorResponse({status:403,statusText:"Operación pública no permitida"}));
+  const allowed=recuperacionPermitida||contactoPermitido||relative==='/bootstrap'||(req.method==='GET'&&(relative==='/telefonia'||/^\/geografia\/(?:paises|divisiones|localidades|resumen)$/.test(relative)))||/^\/(?:productos|categorias)(?:\/[A-Za-z0-9-]{1,180})?$/.test(relative)||
     relative==='/checkout/validar'||/^\/cuenta(?:\/(?:registrar|login|acceso|logout|direcciones(?:\/[1-9][0-9]{0,9})?|favoritos(?:\/[1-9][0-9]{0,9})?|notificaciones|pedidos(?:\/(?:checkout(?:\/[1-9][0-9]{0,9})?|[1-9][0-9]{0,9}))?))?$/.test(relative);
   if(!allowed)return throwError(()=>new HttpErrorResponse({status:403,statusText:'Operación pública no permitida'}));
   const operation=relative.startsWith('/cuenta')?relative.slice(1):'catalogo'+relative;

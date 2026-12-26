@@ -1,0 +1,160 @@
+// AUTH-03: candidato local, pendiente de validación causal en QA.
+// Extender ganchos existentes ConfigurarFiltros/ValidarEscrituras sólo cuando
+// la resolución real del dueño, la transacción y los endpoints estén implementados.
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Solqaryn.Application.Exceptions;
+using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
+using Solqaryn.Domain.Security;
+
+namespace Solqaryn.Infrastructure.Persistence;
+public partial class AppDbContext
+{
+    private int? _motorUsuario, _motorEmpresa, _motorCuenta, _motorEntrada;
+    private Guid? _motorDesafio;
+    private CanalContactoRecuperacion? _motorCanal;
+    private PropositoIntento? _motorProposito;
+
+    private static ForbiddenAccessException MotorDenegado()=>new("Autoridad de recuperación no acreditada.");
+    // No devuelve permisos ni altera CommercialRead/WriteEmpresaId. El dueño debe
+    // haber sido resuelto por identificador/desafío, ruta real y lock parametrizado.
+    internal void AutorizarMotorRecuperacion(int? usuario,int? empresa,int? cuenta,int entrada,
+        CanalContactoRecuperacion canal,PropositoIntento proposito,Guid referencia)
+    {
+        bool cliente=cuenta.HasValue;
+        if(_motorProposito.HasValue||AutoridadIntentosOcupada||
+            _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
+            !Enum.IsDefined(canal)||referencia==Guid.Empty||entrada<0||
+            (proposito is not (PropositoIntento.SolicitudRecuperacion or PropositoIntento.ComprobanteRecuperacion))||
+            (cliente?(usuario.HasValue||empresa is not >0||cuenta is not >0||entrada!=empresa): (usuario is not >0||empresa.HasValue))||
+            (Database.IsRelational()&&Database.CurrentTransaction is null))
+            throw MotorDenegado();
+        if(CommercialRequestRequiresTenant)
+        {
+            var h=_http?.HttpContext;
+            if(h is null||!HttpMethods.IsPost(h.Request.Method)||h.User.Identity?.IsAuthenticated==true||AuthorizedEmpresaId.HasValue)
+                throw MotorDenegado();
+            string? ruta=h.Request.Path.Value;
+            bool solicitud=proposito==PropositoIntento.SolicitudRecuperacion;
+            string publica=solicitud?"/tienda/cuenta/recuperacion/solicitar":"/tienda/cuenta/recuperacion/confirmar";
+            string principal=solicitud?"/auth/recuperacion/solicitar":"/auth/recuperacion/confirmar";
+            string privada=solicitud?"/auth/entrada-privada/recuperacion/solicitar":"/auth/entrada-privada/recuperacion/confirmar";
+            if(ruta==publica)
+            {
+                if(entrada<=0||PublicStoreEmpresaId!=entrada||LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey)!=entrada)
+                    throw MotorDenegado();
+            }
+            else if(cliente||!(entrada==0&&ruta==principal||entrada>0&&ruta==privada))
+                throw MotorDenegado();
+            // Para entrada privada el service debe acreditar registro, modalidad
+            // y membresía bajo lock. No leer empresa del body ni inferir la ruta.
+        }
+        _motorUsuario=usuario;_motorEmpresa=empresa;_motorCuenta=cuenta;_motorEntrada=entrada;
+        _motorCanal=canal;_motorProposito=proposito;
+        _motorDesafio=referencia;
+    }
+
+    private void ConfigurarFiltrosMotorRecuperacion(ModelBuilder m)
+    {
+        // En solicitud se necesita el desafío activo del dueño para cerrar una
+        // emisión previa, incluso de otra ruta legítima del mismo dueño.
+        // En comprobación sólo se permite la referencia seleccionada.
+        m.Entity<UsuarioRecuperacionDesafio>().HasQueryFilter("MotorDesafioPropio",x=>
+          !CommercialRequestRequiresTenant||_motorUsuario.HasValue&&x.UsuarioId==_motorUsuario&&
+          (_motorProposito==PropositoIntento.SolicitudRecuperacion||x.Id==_motorDesafio&&x.EmpresaEntradaId==_motorEntrada&&x.Canal==_motorCanal));
+        m.Entity<CuentaClienteRecuperacionDesafio>().HasQueryFilter("MotorDesafioCuenta",x=>
+          !CommercialRequestRequiresTenant||_motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&
+          (_motorProposito==PropositoIntento.SolicitudRecuperacion||x.Id==_motorDesafio&&x.EmpresaEntradaId==_motorEntrada&&x.Canal==_motorCanal));
+        m.Entity<UsuarioRecuperacionOutbox>().HasQueryFilter("MotorEntregaPropia",x=>
+          !CommercialRequestRequiresTenant||_motorUsuario.HasValue&&x.UsuarioId==_motorUsuario&&
+          (_motorProposito==PropositoIntento.SolicitudRecuperacion||x.DesafioId==_motorDesafio));
+        m.Entity<CuentaClienteRecuperacionOutbox>().HasQueryFilter("MotorEntregaCuenta",x=>
+          !CommercialRequestRequiresTenant||_motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&
+          (_motorProposito==PropositoIntento.SolicitudRecuperacion||x.DesafioId==_motorDesafio));
+        m.Entity<UsuarioRecuperacionSesion>().HasQueryFilter("MotorSesionPropia",x=>
+          !CommercialRequestRequiresTenant||_motorProposito==PropositoIntento.ComprobanteRecuperacion&&_motorUsuario.HasValue&&x.UsuarioId==_motorUsuario&&x.DesafioId==_motorDesafio);
+        m.Entity<CuentaClienteRecuperacionSesion>().HasQueryFilter("MotorSesionCuenta",x=>
+          !CommercialRequestRequiresTenant||_motorProposito==PropositoIntento.ComprobanteRecuperacion&&_motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&x.DesafioId==_motorDesafio);
+    }
+
+    private void ValidarEscriturasMotorRecuperacion()
+    {
+        if(!CommercialRequestRequiresTenant)return;
+        bool solicitud=_motorProposito==PropositoIntento.SolicitudRecuperacion;
+        bool comprobacion=_motorProposito==PropositoIntento.ComprobanteRecuperacion;
+        foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if(e.Entity is TiendaCuentaCliente&&e.State==EntityState.Modified)
+            {
+                bool cambiaClave=e.Property("PasswordHash").IsModified;
+                long antes=(long)e.Property("VersionCredencial").OriginalValue!;
+                long despues=(long)e.Property("VersionCredencial").CurrentValue!;
+                if(cambiaClave?despues!=checked(antes+1):despues!=antes)
+                    throw MotorDenegado();
+            }
+            if(e.Entity is RegistroAuditoria audit&&(audit.OrigenAutorizacion==OrigenAutorizacion.MotorRecuperacion||e.State!=EntityState.Added&&e.Property("OrigenAutorizacion").OriginalValue is OrigenAutorizacion.MotorRecuperacion))
+            {
+                bool propio=_motorUsuario.HasValue?audit.UsuarioId==_motorUsuario&&audit.EmpresaId is null&&audit.ReferenciaId==_motorUsuario&&audit.AmbitoAutoridad==AmbitoAutorizacion.Plataforma
+                    :_motorEmpresa.HasValue&&_motorCuenta.HasValue&&audit.UsuarioId is null&&audit.EmpresaId==_motorEmpresa&&audit.ReferenciaId==_motorCuenta&&audit.AmbitoAutoridad==AmbitoAutorizacion.Empresa;
+                if(!propio||!(solicitud||comprobacion)||e.State!=EntityState.Added||audit.Entidad!="MotorRecuperacion"||
+                    audit.NombreUsuario!=""||audit.Descripcion is not ("Solicitud de recuperación registrada." or "Comprobante de recuperación rechazado." or "Sesión restringida de recuperación emitida.")||
+                    audit.Resultado is not ("Exito" or "Rechazado")||audit.ValoresAnteriores is not null||audit.ValoresNuevos is not null||audit.Ip is not null||audit.UserAgent is not null||
+                    audit.Motivo is not null||audit.Error is not null||audit.CorrelationId is not null||
+                    Database.IsRelational()&&Database.CurrentTransaction is null)throw MotorDenegado();
+            }
+            if(e.Entity is not (IRecuperacionDesafio or IRecuperacionOutbox or IRecuperacionSesion))continue;
+            if(!(solicitud||comprobacion)||Database.IsRelational()&&Database.CurrentTransaction is null||e.State==EntityState.Deleted)
+                throw MotorDenegado();
+            bool alta=e.State==EntityState.Added;
+            bool Inmutable(string p)=>alta||Equals(e.Property(p).OriginalValue,e.Property(p).CurrentValue);
+            bool propietario=e.Entity switch
+            {
+                UsuarioRecuperacionDesafio u=>_motorUsuario==u.UsuarioId&&Inmutable("UsuarioId"),
+                UsuarioRecuperacionOutbox u=>_motorUsuario==u.UsuarioId&&Inmutable("UsuarioId"),
+                UsuarioRecuperacionSesion u=>_motorUsuario==u.UsuarioId&&Inmutable("UsuarioId"),
+                CuentaClienteRecuperacionDesafio c=>_motorEmpresa==c.EmpresaId&&_motorCuenta==c.CuentaClienteId&&Inmutable("EmpresaId")&&Inmutable("CuentaClienteId"),
+                CuentaClienteRecuperacionOutbox c=>_motorEmpresa==c.EmpresaId&&_motorCuenta==c.CuentaClienteId&&Inmutable("EmpresaId")&&Inmutable("CuentaClienteId"),
+                CuentaClienteRecuperacionSesion c=>_motorEmpresa==c.EmpresaId&&_motorCuenta==c.CuentaClienteId&&Inmutable("EmpresaId")&&Inmutable("CuentaClienteId"),
+                _=>false
+            };
+            if(!propietario)throw MotorDenegado();
+            // Restrict changed members rather than assuming a blob revision implies
+            // that unchanged fields stayed unchanged. Compare hashes by content.
+            bool Solo(params string[] nombres)=>alta||e.Properties.Where(p=>p.IsModified).All(p=>nombres.Contains(p.Metadata.Name));
+            bool revision=alta?(long)e.Property("Revision").CurrentValue! ==1:
+                (long)e.Property("Revision").CurrentValue! ==checked((long)e.Property("Revision").OriginalValue!+1);
+            if(!revision)throw MotorDenegado();
+            switch(e.Entity)
+            {
+                case IRecuperacionDesafio d:
+                    if(alta)
+                    {
+                        if(!solicitud||d.Id!=_motorDesafio||d.EmpresaEntradaId!=_motorEntrada||d.Canal!=_motorCanal||
+                            d.Estado!=EstadoRecuperacion.Pendiente||d.SlotActivo!=1||d.Fallos!=0)throw MotorDenegado();
+                    }
+                    else if(!Solo("Estado","SlotActivo","Fallos","Revision","CerradoUtc","ClaveVersion","ComprobanteHmac")||
+                      (EstadoRecuperacion)e.Property("Estado").OriginalValue! !=EstadoRecuperacion.Pendiente||
+                      (solicitud?d.Estado!=EstadoRecuperacion.Invalidado: d.Id!=_motorDesafio||d.EmpresaEntradaId!=_motorEntrada||d.Canal!=_motorCanal))
+                        throw MotorDenegado();
+                    break;
+                case IRecuperacionOutbox o:
+                    if(alta)
+                    {
+                        if(!solicitud||o.DesafioId!=_motorDesafio||o.Estado!=EstadoEntregaRecuperacion.Pendiente||o.Intentos!=0)throw MotorDenegado();
+                    }
+                    else if(!Solo("Estado","Revision","LeaseId","LeaseHastaUtc","CerradoUtc","ClaveVersion","Nonce","Cifrado","Tag")||
+                        o.Estado!=EstadoEntregaRecuperacion.Cancelada||comprobacion&&o.DesafioId!=_motorDesafio||
+                        ((EstadoEntregaRecuperacion)e.Property("Estado").OriginalValue! is not (EstadoEntregaRecuperacion.Pendiente or EstadoEntregaRecuperacion.Adjudicada)))
+                        throw MotorDenegado();
+                    break;
+                case IRecuperacionSesion s:
+                    // AUTH03 sólo emite capacidad después de prueba válida; AUTH07/08
+                    // introducirán su consumo y revocación con otra autoridad.
+                    if(!alta||!comprobacion||s.DesafioId!=_motorDesafio||s.Estado!=EstadoSesionRecuperacion.Pendiente||!ChangeTracker.Entries().Any(d=>d.State==EntityState.Modified&&d.Entity is IRecuperacionDesafio dr&&dr.Id==s.DesafioId&&dr.Estado==EstadoRecuperacion.Consumido&&dr.RevisionContacto==s.RevisionContacto&&dr.RevisionCredencial==s.RevisionCredencial&&d.Property("Estado").OriginalValue is EstadoRecuperacion.Pendiente&&((d.Entity is UsuarioRecuperacionDesafio up&&up.UsuarioId==_motorUsuario)||(d.Entity is CuentaClienteRecuperacionDesafio cp&&cp.EmpresaId==_motorEmpresa&&cp.CuentaClienteId==_motorCuenta))))
+                        throw MotorDenegado();
+                    break;
+            }
+        }
+    }
+}

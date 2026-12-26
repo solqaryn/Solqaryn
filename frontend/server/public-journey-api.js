@@ -23,6 +23,7 @@ const endpoints = [
   ['POST', /^cuenta\/(registrar|login|acceso|logout|direcciones)$/, '/tienda/cuenta/$1'],
   ['GET', /^cuenta\/(direcciones|favoritos|pedidos|notificaciones|contactos-recuperacion)$/, '/tienda/cuenta/$1'],
   ['POST', /^cuenta\/contactos-recuperacion\/(solicitar|confirmar|revocar)$/, '/tienda/cuenta/contactos-recuperacion/$1'],
+  ['POST', /^cuenta\/recuperacion\/(solicitar|confirmar)$/, '/tienda/cuenta/recuperacion/$1'],
   ['DELETE', new RegExp('^cuenta/direcciones/('+ID+')$'), '/tienda/cuenta/direcciones/$1'],
   ['PUT', new RegExp('^cuenta/favoritos/('+ID+')$'), '/tienda/cuenta/favoritos/$1'],
   ['DELETE', new RegExp('^cuenta/favoritos/('+ID+')$'), '/tienda/cuenta/favoritos/$1'],
@@ -61,6 +62,7 @@ async function dispatchJourneyApi(req,{customHosts=[],fetchImpl=fetch,binding=QA
   if(!scope||!/^[0-9a-f]{64}$/.test(scope))return bad(403);
   headers['x-storefront-scope']=scope;
   const session=textHeader(req.headers,'x-storefront-session');
+  if(operation.path.startsWith('/tienda/cuenta/recuperacion/')&&(req.headers?.['x-storefront-session']!==undefined||req.headers?.['x-storefront-order-key']!==undefined))return bad(403);
   if(req.headers?.['x-storefront-session']!==undefined&&(!session||!/^[A-Za-z0-9_-]{32,128}$/.test(session)))return bad(400);
   if(session)headers['x-storefront-session']=session;
   const orderKey=textHeader(req.headers,'x-storefront-order-key');

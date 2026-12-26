@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226164500_QaPoliticasIntentos",
-  "expectedTables": 186,
+  "schemaBase": "20261226180500_QaMotorRecuperacion",
+  "expectedTables": 192,
   "frequency": "weekly",
   "rules": {
     "AgendasRespaldoEmpresa": {
@@ -5057,7 +5057,7 @@
     },
     "RegistrosAuditoria": {
       "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa AND t.AmbitoAutoridad=1 AND (t.OrigenAutorizacion IS NULL OR t.OrigenAutorizacion<>4)",
+      "predicate": "t.EmpresaId=@empresa AND t.AmbitoAutoridad=1 AND (t.OrigenAutorizacion IS NULL OR (t.OrigenAutorizacion<>4 AND t.OrigenAutorizacion<>5))",
       "columns": [
         "Accion",
         "EmpresaId",
@@ -5866,7 +5866,8 @@
         "Id",
         "Nombre",
         "PasswordHash",
-        "UltimoAccesoUtc"
+        "UltimoAccesoUtc",
+        "VersionCredencial"
       ],
       "columns": [
         "Activa",
@@ -6813,6 +6814,133 @@
       "physicalColumns": [
         "MigrationId",
         "ProductVersion"
+      ]
+    },
+    "UsuarioRecuperacionDesafios": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "UsuarioId",
+        "ContactoId",
+        "Canal",
+        "TipoPrueba",
+        "EmpresaEntradaId",
+        "OrigenCanonicoHash",
+        "RevisionContacto",
+        "RevisionCredencial",
+        "ClaveVersion",
+        "ComprobanteHmac",
+        "Estado",
+        "SlotActivo",
+        "Fallos",
+        "Revision",
+        "EmitidoUtc",
+        "ExpiraUtc",
+        "CerradoUtc"
+      ]
+    },
+    "UsuarioRecuperacionOutbox": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "DesafioId",
+        "UsuarioId",
+        "Estado",
+        "Intentos",
+        "Revision",
+        "LeaseId",
+        "LeaseHastaUtc",
+        "NoAntesUtc",
+        "ExpiraUtc",
+        "CerradoUtc",
+        "ClaveVersion",
+        "Nonce",
+        "Cifrado",
+        "Tag"
+      ]
+    },
+    "UsuarioRecuperacionSesiones": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "DesafioId",
+        "UsuarioId",
+        "Estado",
+        "Revision",
+        "RevisionCredencial",
+        "RevisionContacto",
+        "ClaveVersion",
+        "TokenHmac",
+        "EmitidaUtc",
+        "ExpiraUtc",
+        "CerradaUtc"
+      ]
+    },
+    "CuentaClienteRecuperacionDesafios": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "EmpresaId",
+        "CuentaClienteId",
+        "ContactoId",
+        "Canal",
+        "TipoPrueba",
+        "EmpresaEntradaId",
+        "OrigenCanonicoHash",
+        "RevisionContacto",
+        "RevisionCredencial",
+        "ClaveVersion",
+        "ComprobanteHmac",
+        "Estado",
+        "SlotActivo",
+        "Fallos",
+        "Revision",
+        "EmitidoUtc",
+        "ExpiraUtc",
+        "CerradoUtc"
+      ]
+    },
+    "CuentaClienteRecuperacionOutbox": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "DesafioId",
+        "EmpresaId",
+        "CuentaClienteId",
+        "Estado",
+        "Intentos",
+        "Revision",
+        "LeaseId",
+        "LeaseHastaUtc",
+        "NoAntesUtc",
+        "ExpiraUtc",
+        "CerradoUtc",
+        "ClaveVersion",
+        "Nonce",
+        "Cifrado",
+        "Tag"
+      ]
+    },
+    "CuentaClienteRecuperacionSesiones": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "DesafioId",
+        "EmpresaId",
+        "CuentaClienteId",
+        "Estado",
+        "Revision",
+        "RevisionCredencial",
+        "RevisionContacto",
+        "ClaveVersion",
+        "TokenHmac",
+        "EmitidaUtc",
+        "ExpiraUtc",
+        "CerradaUtc"
       ]
     }
   },

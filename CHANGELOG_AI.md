@@ -3487,3 +3487,6 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 
 ## 2026-12-26 — QA AUTH-02 certificación técnica
 - Política global y por empresa, umbral 3/5/10, bloqueo temporal, propósito, autoridad y aislamiento. Migración candidata en MySQL desechable, 19/19 dirigidas y 3176/3176 backend, 3/3 MySQL institucional y 176 Chromium. Único barrido canónico 51982598782 aprobado 612/612 en 16 anchos. El coordinador anterior omitió el barrido y preservó el guard de binding no desplegado; verificación separada exacta de GEO-11. Sin cambios de infraestructura ni DB activa. Acta y matriz únicas; 29/83, AUTH-03 siguiente. [Evidencia](docs/evidencias/QA_AUTH_02_ACTA_CIERRE_2026-12-26.md).
+
+## 2026-12-26 — QA AUTH-03 candidato motor de recuperación
+- Desafío y sesión restringida de un solo uso, origen/propietario/contacto y revisión vinculados, límites persistentes AUTH02 por propósito, outbox cifrado e idempotente, auditoría privada sin revelar destino ni credenciales, recuperación anónima con respuestas neutrales. Seis tablas privadas y versión de credencial; migración aditiva sólo MySQL desechable; backend y frontera pública exacta, no proveedor real ni cambio de contraseña antes de sus filas. Pruebas causales, concurrencia, aislamiento y modelo pendientes de CI. Sin despliegue ni base activa.

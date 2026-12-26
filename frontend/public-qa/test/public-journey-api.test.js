@@ -71,3 +71,24 @@ test('GEO07 geografía pública: sólo lecturas de referencias y parámetros exp
  req.query.empresaId='2';
  const x=await dispatchJourneyApi(req,{customHosts,fetchImpl:()=>assert.fail('tenant impuesto')});assert.ok(x.status>=400&&x.status<500);
 });
+test('AUTH03 recuperación anónima sólo dos POST exactos, no sesión ni empresa forjada',async()=>{
+ for(const action of ['solicitar','confirmar']){
+  assert.equal(matchOperation('GET','cuenta/recuperacion/'+action),null);
+  assert.ok(matchOperation('POST','cuenta/recuperacion/'+action));
+  assert.equal(matchOperation('POST','cuenta/recuperacion/'+action+'/1'),null);
+  const req=make(root,'/empresaa/cuenta','cuenta/recuperacion/'+action,'POST');
+  delete req.headers['x-storefront-session'];delete req.headers['x-storefront-order-key'];
+  const response=await dispatchJourneyApi(req,{customHosts,fetchImpl:async(url,opt)=>{
+   assert.equal(url.pathname,'/tienda/cuenta/recuperacion/'+action);
+   assert.equal(opt.headers['x-storefront-scope'],key);
+   assert.equal(opt.headers['x-storefront-session'],undefined);
+   assert.equal(opt.headers.authorization,undefined);
+   return new Response(JSON.stringify({success:true,data:{referencia:'fixture',mensaje:'neutral'}}),{status:202,headers:{'content-type':'application/json'}});
+  }});assert.equal(response.status,202);
+  for(const headers of [{'x-storefront-session':token},{'x-storefront-order-key':key},{authorization:'Bearer fixture'},{'x-empresa-id':'2'}]){
+   const bad=await dispatchJourneyApi({...req,headers:{...req.headers,...headers}},{customHosts,fetchImpl:()=>assert.fail('autorización anónima no acreditada')});
+   assert.equal(bad.status,403);
+  }
+ }
+ assert.equal(matchOperation('POST','cuenta/recuperacion/restablecer'),null);
+});

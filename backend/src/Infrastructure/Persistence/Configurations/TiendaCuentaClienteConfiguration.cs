@@ -8,7 +8,8 @@ public sealed class TiendaCuentaClienteConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<TiendaCuentaCliente> builder)
     {
-        builder.ToTable("TiendaCuentasCliente");
+        builder.ToTable("TiendaCuentasCliente",t=>t.HasCheckConstraint("CK_TiendaCuentasCliente_VersionCredencial","VersionCredencial>0"));
+        builder.Property(x=>x.VersionCredencial).HasDefaultValue(1L).IsConcurrencyToken();
         builder.Property(x => x.Nombre).IsRequired().HasMaxLength(120);
         builder.Property(x => x.Correo).IsRequired().HasMaxLength(160);
         builder.Property(x => x.CorreoNormalizado).IsRequired().HasMaxLength(160);

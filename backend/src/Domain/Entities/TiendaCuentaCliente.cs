@@ -11,6 +11,8 @@ public sealed class TiendaCuentaCliente : BaseEntity
     public string Correo { get; set; } = string.Empty;
     public string CorreoNormalizado { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
+    public long VersionCredencial {get;private set;}=1;
+    public void IncrementarVersionCredencial()=>VersionCredencial=checked(VersionCredencial+1);
     public bool Activa { get; set; } = true;
     public DateTime? UltimoAccesoUtc { get; set; }
 

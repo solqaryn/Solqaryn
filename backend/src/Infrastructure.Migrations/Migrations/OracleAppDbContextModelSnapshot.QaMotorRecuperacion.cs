@@ -1,0 +1,171 @@
+using Microsoft.EntityFrameworkCore;
+namespace Solqaryn.Infrastructure.Migrations.Oracle;
+partial class OracleAppDbContextModelSnapshot
+{
+ private static void QaMotorRecuperacion(ModelBuilder m)
+ {
+  m.Entity("Solqaryn.Domain.Entities.TiendaCuentaCliente",b=>{
+   b.Property<long>("VersionCredencial").HasColumnType("bigint").HasDefaultValue(1L).IsConcurrencyToken().ValueGeneratedOnAdd();
+   b.ToTable("TiendaCuentasCliente",t=>t.HasCheckConstraint("CK_TiendaCuentasCliente_VersionCredencial","VersionCredencial>0"));
+  });
+  m.Entity("Solqaryn.Domain.Entities.UsuarioContactoRecuperacion",b=>b.HasAlternateKey("UsuarioId","Id").HasName("AK_UContacto_Usuario"));
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteContactoRecuperacion",b=>b.HasAlternateKey("EmpresaId","CuentaClienteId","Id").HasName("AK_CContacto_Cuenta"));
+  m.Entity("Solqaryn.Domain.Entities.UsuarioRecuperacionDesafio",b=>{
+   b.Property<Guid>("Id").HasColumnType("char(36)").ValueGeneratedNever();
+   b.Property<int>("UsuarioId").HasColumnType("int");
+   b.Property<int>("ContactoId").HasColumnType("int");
+   b.Property<int>("Canal").HasColumnType("int");
+   b.Property<int>("TipoPrueba").HasColumnType("int");
+   b.Property<int>("EmpresaEntradaId").HasColumnType("int");
+   b.Property<byte[]>("OrigenCanonicoHash").HasColumnType("binary(32)").IsRequired();
+   b.Property<long>("RevisionContacto").HasColumnType("bigint");
+   b.Property<long>("RevisionCredencial").HasColumnType("bigint");
+   b.Property<int?>("ClaveVersion").HasColumnType("int");
+   b.Property<byte[]>("ComprobanteHmac").HasColumnType("binary(32)");
+   b.Property<int>("Estado").HasColumnType("int");
+   b.Property<int?>("SlotActivo").HasColumnType("int");
+   b.Property<int>("Fallos").HasColumnType("int");
+   b.Property<long>("Revision").HasColumnType("bigint").IsConcurrencyToken();
+   b.Property<DateTime>("EmitidoUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("ExpiraUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime?>("CerradoUtc").HasColumnType("datetime(6)");
+   b.HasKey("Id");
+   b.HasAlternateKey("UsuarioId","Id").HasName("AK_URDesafio_Usuario");
+   b.HasIndex("UsuarioId","SlotActivo").IsUnique().HasDatabaseName("UX_URDesafio_Activo");
+   b.HasIndex("UsuarioId","ContactoId").HasDatabaseName("IX_URDesafio_Contacto");
+   b.HasIndex("ExpiraUtc").HasDatabaseName("IX_URDesafio_Expira");
+   b.ToTable("UsuarioRecuperacionDesafios",t=>{
+    t.HasCheckConstraint("CK_UsuarioRecuperacionDesafios_Datos","ContactoId>0 AND Canal BETWEEN 1 AND 3 AND TipoPrueba IN (1,2) AND EmpresaEntradaId>=0 AND Revision>0 AND RevisionContacto>0 AND RevisionCredencial>0 AND Fallos BETWEEN 0 AND 10 AND ExpiraUtc>EmitidoUtc");
+    t.HasCheckConstraint("CK_UsuarioRecuperacionDesafios_Estado","(Estado=1 AND SlotActivo IS NOT NULL AND SlotActivo=1 AND CerradoUtc IS NULL AND ClaveVersion IS NOT NULL AND ClaveVersion>0 AND ComprobanteHmac IS NOT NULL) OR (Estado BETWEEN 2 AND 5 AND SlotActivo IS NULL AND CerradoUtc IS NOT NULL AND CerradoUtc>=EmitidoUtc AND ClaveVersion IS NULL AND ComprobanteHmac IS NULL)");
+   });
+  });
+  m.Entity("Solqaryn.Domain.Entities.UsuarioRecuperacionOutbox",b=>{
+   b.Property<Guid>("DesafioId").HasColumnType("char(36)").ValueGeneratedNever();
+   b.Property<int>("UsuarioId").HasColumnType("int");
+   b.Property<int>("Estado").HasColumnType("int");
+   b.Property<int>("Intentos").HasColumnType("int");
+   b.Property<long>("Revision").HasColumnType("bigint").IsConcurrencyToken();
+   b.Property<Guid?>("LeaseId").HasColumnType("char(36)");
+   b.Property<DateTime?>("LeaseHastaUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("NoAntesUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("ExpiraUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime?>("CerradoUtc").HasColumnType("datetime(6)");
+   b.Property<int?>("ClaveVersion").HasColumnType("int");
+   b.Property<byte[]>("Nonce").HasColumnType("binary(12)");
+   b.Property<byte[]>("Cifrado").HasColumnType("varbinary(64)");
+   b.Property<byte[]>("Tag").HasColumnType("binary(16)");
+   b.HasKey("DesafioId");
+   b.HasIndex("UsuarioId","DesafioId").HasDatabaseName("IX_UROutbox_Dueno");
+   b.HasIndex("Estado","NoAntesUtc","ExpiraUtc").HasDatabaseName("IX_UROutbox_Elegible");
+   b.ToTable("UsuarioRecuperacionOutbox",t=>{
+    t.HasCheckConstraint("CK_UsuarioRecuperacionOutbox_Datos","Revision>0 AND Intentos BETWEEN 0 AND 10 AND NoAntesUtc<=ExpiraUtc");
+    t.HasCheckConstraint("CK_UsuarioRecuperacionOutbox_Estado","(Estado IN (1,2) AND CerradoUtc IS NULL AND ClaveVersion IS NOT NULL AND ClaveVersion>0 AND Nonce IS NOT NULL AND Cifrado IS NOT NULL AND LENGTH(Cifrado) IN (6,64) AND Tag IS NOT NULL AND ((Estado=1 AND LeaseId IS NULL AND LeaseHastaUtc IS NULL) OR (Estado=2 AND LeaseId IS NOT NULL AND LeaseHastaUtc IS NOT NULL))) OR (Estado BETWEEN 3 AND 5 AND CerradoUtc IS NOT NULL AND ClaveVersion IS NULL AND Nonce IS NULL AND Cifrado IS NULL AND Tag IS NULL AND LeaseId IS NULL AND LeaseHastaUtc IS NULL)");
+   });
+  });
+  m.Entity("Solqaryn.Domain.Entities.UsuarioRecuperacionSesion",b=>{
+   b.Property<Guid>("Id").HasColumnType("char(36)").ValueGeneratedNever();
+   b.Property<Guid>("DesafioId").HasColumnType("char(36)");
+   b.Property<int>("UsuarioId").HasColumnType("int");
+   b.Property<int>("Estado").HasColumnType("int");
+   b.Property<long>("Revision").HasColumnType("bigint").IsConcurrencyToken();
+   b.Property<long>("RevisionCredencial").HasColumnType("bigint");
+   b.Property<long>("RevisionContacto").HasColumnType("bigint");
+   b.Property<int?>("ClaveVersion").HasColumnType("int");
+   b.Property<byte[]>("TokenHmac").HasColumnType("binary(32)");
+   b.Property<DateTime>("EmitidaUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("ExpiraUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime?>("CerradaUtc").HasColumnType("datetime(6)");
+   b.HasKey("Id");
+   b.HasIndex("DesafioId").IsUnique().HasDatabaseName("UX_URSesion_Desafio");
+   b.HasIndex("UsuarioId","DesafioId").HasDatabaseName("IX_URSesion_Dueno");
+   b.HasIndex("ExpiraUtc").HasDatabaseName("IX_URSesion_Expira");
+   b.ToTable("UsuarioRecuperacionSesiones",t=>{
+    t.HasCheckConstraint("CK_UsuarioRecuperacionSesiones_Datos","Revision>0 AND RevisionContacto>0 AND RevisionCredencial>0 AND ExpiraUtc>EmitidaUtc");
+    t.HasCheckConstraint("CK_UsuarioRecuperacionSesiones_Estado","(Estado=1 AND CerradaUtc IS NULL AND ClaveVersion IS NOT NULL AND ClaveVersion>0 AND TokenHmac IS NOT NULL) OR (Estado BETWEEN 2 AND 4 AND CerradaUtc IS NOT NULL AND CerradaUtc>=EmitidaUtc AND ClaveVersion IS NULL AND TokenHmac IS NULL)");
+   });
+  });
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteRecuperacionDesafio",b=>{
+   b.Property<Guid>("Id").HasColumnType("char(36)").ValueGeneratedNever();
+   b.Property<int>("EmpresaId").HasColumnType("int");
+   b.Property<int>("CuentaClienteId").HasColumnType("int");
+   b.Property<int>("ContactoId").HasColumnType("int");
+   b.Property<int>("Canal").HasColumnType("int");
+   b.Property<int>("TipoPrueba").HasColumnType("int");
+   b.Property<int>("EmpresaEntradaId").HasColumnType("int");
+   b.Property<byte[]>("OrigenCanonicoHash").HasColumnType("binary(32)").IsRequired();
+   b.Property<long>("RevisionContacto").HasColumnType("bigint");
+   b.Property<long>("RevisionCredencial").HasColumnType("bigint");
+   b.Property<int?>("ClaveVersion").HasColumnType("int");
+   b.Property<byte[]>("ComprobanteHmac").HasColumnType("binary(32)");
+   b.Property<int>("Estado").HasColumnType("int");
+   b.Property<int?>("SlotActivo").HasColumnType("int");
+   b.Property<int>("Fallos").HasColumnType("int");
+   b.Property<long>("Revision").HasColumnType("bigint").IsConcurrencyToken();
+   b.Property<DateTime>("EmitidoUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("ExpiraUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime?>("CerradoUtc").HasColumnType("datetime(6)");
+   b.HasKey("Id");
+   b.HasAlternateKey("EmpresaId","CuentaClienteId","Id").HasName("AK_CRDesafio_Cuenta");
+   b.HasIndex("EmpresaId","CuentaClienteId","SlotActivo").IsUnique().HasDatabaseName("UX_CRDesafio_Activo");
+   b.HasIndex("EmpresaId","CuentaClienteId","ContactoId").HasDatabaseName("IX_CRDesafio_Contacto");
+   b.HasIndex("ExpiraUtc").HasDatabaseName("IX_CRDesafio_Expira");
+   b.ToTable("CuentaClienteRecuperacionDesafios",t=>{
+    t.HasCheckConstraint("CK_CuentaClienteRecuperacionDesafios_Datos","ContactoId>0 AND Canal BETWEEN 1 AND 3 AND TipoPrueba IN (1,2) AND EmpresaEntradaId>=0 AND Revision>0 AND RevisionContacto>0 AND RevisionCredencial>0 AND Fallos BETWEEN 0 AND 10 AND ExpiraUtc>EmitidoUtc AND EmpresaEntradaId=EmpresaId");
+    t.HasCheckConstraint("CK_CuentaClienteRecuperacionDesafios_Estado","(Estado=1 AND SlotActivo IS NOT NULL AND SlotActivo=1 AND CerradoUtc IS NULL AND ClaveVersion IS NOT NULL AND ClaveVersion>0 AND ComprobanteHmac IS NOT NULL) OR (Estado BETWEEN 2 AND 5 AND SlotActivo IS NULL AND CerradoUtc IS NOT NULL AND CerradoUtc>=EmitidoUtc AND ClaveVersion IS NULL AND ComprobanteHmac IS NULL)");
+   });
+  });
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteRecuperacionOutbox",b=>{
+   b.Property<Guid>("DesafioId").HasColumnType("char(36)").ValueGeneratedNever();
+   b.Property<int>("EmpresaId").HasColumnType("int");
+   b.Property<int>("CuentaClienteId").HasColumnType("int");
+   b.Property<int>("Estado").HasColumnType("int");
+   b.Property<int>("Intentos").HasColumnType("int");
+   b.Property<long>("Revision").HasColumnType("bigint").IsConcurrencyToken();
+   b.Property<Guid?>("LeaseId").HasColumnType("char(36)");
+   b.Property<DateTime?>("LeaseHastaUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("NoAntesUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("ExpiraUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime?>("CerradoUtc").HasColumnType("datetime(6)");
+   b.Property<int?>("ClaveVersion").HasColumnType("int");
+   b.Property<byte[]>("Nonce").HasColumnType("binary(12)");
+   b.Property<byte[]>("Cifrado").HasColumnType("varbinary(64)");
+   b.Property<byte[]>("Tag").HasColumnType("binary(16)");
+   b.HasKey("DesafioId");
+   b.HasIndex("EmpresaId","CuentaClienteId","DesafioId").HasDatabaseName("IX_CROutbox_Dueno");
+   b.HasIndex("Estado","NoAntesUtc","ExpiraUtc").HasDatabaseName("IX_CROutbox_Elegible");
+   b.ToTable("CuentaClienteRecuperacionOutbox",t=>{
+    t.HasCheckConstraint("CK_CuentaClienteRecuperacionOutbox_Datos","Revision>0 AND Intentos BETWEEN 0 AND 10 AND NoAntesUtc<=ExpiraUtc");
+    t.HasCheckConstraint("CK_CuentaClienteRecuperacionOutbox_Estado","(Estado IN (1,2) AND CerradoUtc IS NULL AND ClaveVersion IS NOT NULL AND ClaveVersion>0 AND Nonce IS NOT NULL AND Cifrado IS NOT NULL AND LENGTH(Cifrado) IN (6,64) AND Tag IS NOT NULL AND ((Estado=1 AND LeaseId IS NULL AND LeaseHastaUtc IS NULL) OR (Estado=2 AND LeaseId IS NOT NULL AND LeaseHastaUtc IS NOT NULL))) OR (Estado BETWEEN 3 AND 5 AND CerradoUtc IS NOT NULL AND ClaveVersion IS NULL AND Nonce IS NULL AND Cifrado IS NULL AND Tag IS NULL AND LeaseId IS NULL AND LeaseHastaUtc IS NULL)");
+   });
+  });
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteRecuperacionSesion",b=>{
+   b.Property<Guid>("Id").HasColumnType("char(36)").ValueGeneratedNever();
+   b.Property<Guid>("DesafioId").HasColumnType("char(36)");
+   b.Property<int>("EmpresaId").HasColumnType("int");
+   b.Property<int>("CuentaClienteId").HasColumnType("int");
+   b.Property<int>("Estado").HasColumnType("int");
+   b.Property<long>("Revision").HasColumnType("bigint").IsConcurrencyToken();
+   b.Property<long>("RevisionCredencial").HasColumnType("bigint");
+   b.Property<long>("RevisionContacto").HasColumnType("bigint");
+   b.Property<int?>("ClaveVersion").HasColumnType("int");
+   b.Property<byte[]>("TokenHmac").HasColumnType("binary(32)");
+   b.Property<DateTime>("EmitidaUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime>("ExpiraUtc").HasColumnType("datetime(6)");
+   b.Property<DateTime?>("CerradaUtc").HasColumnType("datetime(6)");
+   b.HasKey("Id");
+   b.HasIndex("DesafioId").IsUnique().HasDatabaseName("UX_CRSesion_Desafio");
+   b.HasIndex("EmpresaId","CuentaClienteId","DesafioId").HasDatabaseName("IX_CRSesion_Dueno");
+   b.HasIndex("ExpiraUtc").HasDatabaseName("IX_CRSesion_Expira");
+   b.ToTable("CuentaClienteRecuperacionSesiones",t=>{
+    t.HasCheckConstraint("CK_CuentaClienteRecuperacionSesiones_Datos","Revision>0 AND RevisionContacto>0 AND RevisionCredencial>0 AND ExpiraUtc>EmitidaUtc");
+    t.HasCheckConstraint("CK_CuentaClienteRecuperacionSesiones_Estado","(Estado=1 AND CerradaUtc IS NULL AND ClaveVersion IS NOT NULL AND ClaveVersion>0 AND TokenHmac IS NOT NULL) OR (Estado BETWEEN 2 AND 4 AND CerradaUtc IS NOT NULL AND CerradaUtc>=EmitidaUtc AND ClaveVersion IS NULL AND TokenHmac IS NULL)");
+   });
+  });
+  m.Entity("Solqaryn.Domain.Entities.UsuarioRecuperacionDesafio",b=>b.HasOne("Solqaryn.Domain.Entities.UsuarioContactoRecuperacion",null).WithMany().HasForeignKey("UsuarioId","ContactoId").HasPrincipalKey("UsuarioId","Id").OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_URDesafio_Contacto"));
+  m.Entity("Solqaryn.Domain.Entities.UsuarioRecuperacionOutbox",b=>b.HasOne("Solqaryn.Domain.Entities.UsuarioRecuperacionDesafio",null).WithMany().HasForeignKey("UsuarioId","DesafioId").HasPrincipalKey("UsuarioId","Id").OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_UROutbox_Desafio"));
+  m.Entity("Solqaryn.Domain.Entities.UsuarioRecuperacionSesion",b=>b.HasOne("Solqaryn.Domain.Entities.UsuarioRecuperacionDesafio",null).WithMany().HasForeignKey("UsuarioId","DesafioId").HasPrincipalKey("UsuarioId","Id").OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_URSesion_Desafio"));
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteRecuperacionDesafio",b=>b.HasOne("Solqaryn.Domain.Entities.CuentaClienteContactoRecuperacion",null).WithMany().HasForeignKey("EmpresaId","CuentaClienteId","ContactoId").HasPrincipalKey("EmpresaId","CuentaClienteId","Id").OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_CRDesafio_Contacto"));
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteRecuperacionOutbox",b=>b.HasOne("Solqaryn.Domain.Entities.CuentaClienteRecuperacionDesafio",null).WithMany().HasForeignKey("EmpresaId","CuentaClienteId","DesafioId").HasPrincipalKey("EmpresaId","CuentaClienteId","Id").OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_CROutbox_Desafio"));
+  m.Entity("Solqaryn.Domain.Entities.CuentaClienteRecuperacionSesion",b=>b.HasOne("Solqaryn.Domain.Entities.CuentaClienteRecuperacionDesafio",null).WithMany().HasForeignKey("EmpresaId","CuentaClienteId","DesafioId").HasPrincipalKey("EmpresaId","CuentaClienteId","Id").OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_CRSesion_Desafio"));
+ }
+}

@@ -8,5 +8,6 @@ public enum OrigenAutorizacion
     MembresiaEmpresa = 1,
     RolPlataforma = 2,
     AutogestionPersonal = 3,
-    CuentaCliente = 4
+    CuentaCliente = 4,
+    MotorRecuperacion = 5
 }

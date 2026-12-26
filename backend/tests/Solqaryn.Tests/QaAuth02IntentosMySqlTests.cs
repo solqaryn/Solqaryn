@@ -10,6 +10,8 @@ using Solqaryn.Application.Services;
 using Solqaryn.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Domain.Security;
@@ -40,17 +42,21 @@ public sealed class QaAuth02IntentosMySqlTests
             await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
             await QaPoliticasIntentosPhysicalContract.VerificarAsync(setup,ct);
             Assert.False(setup.Database.HasPendingModelChanges());
-            Assert.Equal(QaPoliticasIntentosPhysicalContract.MigrationId,(await setup.Database.GetAppliedMigrationsAsync(ct)).Last());
-            Assert.Equal(186L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            Assert.Equal(QaMotorRecuperacionPhysicalContract.MigrationId,(await setup.Database.GetAppliedMigrationsAsync(ct)).Last());
+            Assert.Equal(192L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             Assert.StartsWith("test_qa_auth02_",setup.Database.GetDbConnection().Database);
+            await QaAuth03ReconstruccionDesechable.RetirarAsync(setup,ct);
             foreach(var sql in new[]{"DROP TABLE CuentaClienteEstadoIntentos","DROP TABLE UsuarioEstadoIntentos","DROP TABLE PoliticasIntentosEmpresa","DROP TABLE PoliticasIntentosGlobales"})
                 await setup.Database.ExecuteSqlRawAsync(sql,ct);
             await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaPoliticasIntentosPhysicalContract.MigrationId}",ct);
-            Assert.Equal(new[]{QaPoliticasIntentosPhysicalContract.MigrationId},(await setup.Database.GetPendingMigrationsAsync(ct)).ToArray());
-            await setup.Database.MigrateAsync(ct);
+            Assert.Equal(new[]{QaPoliticasIntentosPhysicalContract.MigrationId,QaMotorRecuperacionPhysicalContract.MigrationId},(await setup.Database.GetPendingMigrationsAsync(ct)).ToArray());
+            await setup.Database.GetService<IMigrator>().MigrateAsync(QaPoliticasIntentosPhysicalContract.MigrationId,ct);
             await QaPoliticasIntentosPhysicalContract.VerificarAsync(setup,ct);
             Assert.Equal(4,await setup.Set<PoliticaIntentosGlobal>().CountAsync(ct));
             Assert.Equal(186L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            await setup.Database.MigrateAsync(ct);
+            await QaMotorRecuperacionPhysicalContract.VerificarAsync(setup,ct);
+            Assert.Equal(192L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             var a=new Empresa("QA AUTH02 A");var b=new Empresa("QA AUTH02 B");setup.AddRange(a,b);await setup.SaveChangesAsync();
             await using(var tx=await setup.Database.BeginTransactionAsync())
             {await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,a.Id);await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,b.Id);await tx.CommitAsync();}
