@@ -13,7 +13,7 @@ public sealed class CheckoutTiendaService(
     IPromocionPublicaService _promocionPublicaService,
     IInventarioPublicoService _inventarioPublicoService,
     ICostoEnvioService _costoEnvioService,
-    ICalculoService _calculoService) : ICheckoutTiendaService
+    ICalculoService _calculoService, IMonedaOperacionService? _monedaOperacion=null) : ICheckoutTiendaService
 {
     private const int MaxLineasCheckout = 50;
     private const int MaxUnidadesPorLinea = 999;
@@ -67,6 +67,9 @@ public sealed class CheckoutTiendaService(
         if (agrupadas.Any(item => item.Unidades > MaxUnidadesPorLinea))
             return CheckoutTiendaResultado.Invalido("La cantidad acumulada de un producto supera el máximo permitido.");
 
+        var unidad=_monedaOperacion is null?null:await _monedaOperacion.ResolverOperacionAsync();
+        var precision=unidad?.Decimales??2;
+        var nuevaUnidad=unidad is {Legado:false};
         var lineas = new List<CheckoutTiendaLineaDto>(agrupadas.Count);
         var ahoraUtc = DateTime.UtcNow;
 
@@ -170,7 +173,7 @@ public sealed class CheckoutTiendaService(
                 PrecioUnitario = precioVigente,
                 PrecioBase = precio,
                 CategoriaId = producto.CategoriaId,
-                Total = FiscalCheckoutSnapshot.Moneda(precioVigente * solicitud.Unidades)
+                Total = FiscalCheckoutSnapshot.Moneda(precioVigente * solicitud.Unidades,precision)
             });
         }
 
@@ -192,7 +195,7 @@ public sealed class CheckoutTiendaService(
 
             primera.Unidades = unidades;
             primera.StockDisponible = stock;
-            primera.Total = FiscalCheckoutSnapshot.Moneda(primera.PrecioUnitario * unidades);
+            primera.Total = FiscalCheckoutSnapshot.Moneda(primera.PrecioUnitario * unidades,precision);
             normalizadas.Add(primera);
         }
         lineas = normalizadas;
@@ -207,12 +210,12 @@ public sealed class CheckoutTiendaService(
         try
         {
             var impuestos = await _calculoService.CalcularImpuestosCheckoutPublicoAsync(Bases(false), Bases(true), ahoraUtc);
-            fiscal = new FiscalCheckoutSnapshot(1,
+            fiscal = new FiscalCheckoutSnapshot(nuevaUnidad?2:1,
                 lineas.OrderBy(l => l.ProductoId).ThenBy(l => l.ProductoVarianteId)
                     .Select(l => new FiscalCheckoutLinea(l.ProductoId, l.ProductoVarianteId, l.Unidades,
-                        l.PrecioBase, l.PrecioUnitario)).ToArray(),
+                        l.PrecioBase, l.PrecioUnitario,nuevaUnidad?precision:null)).ToArray(),
                 impuestos.Select(i => new FiscalCheckoutImpuesto(i.ImpuestoId, i.Nombre, i.Codigo,
-                    i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio)).ToArray());
+                    i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio)).ToArray(),nuevaUnidad?precision:null,nuevaUnidad?unidad!.Codigo:null,nuevaUnidad?unidad!.EspecificacionId:null);
             huellaFiscal = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fiscal.Serializar()))).ToLowerInvariant();
         }
         catch (Exception e) when (e is BusinessRuleException or InvalidOperationException or OverflowException)
@@ -225,7 +228,7 @@ public sealed class CheckoutTiendaService(
             Departamento = envio?.Departamento, Ciudad = envio?.Ciudad,
             Zona = envio?.Zona, Modalidad = envio?.Modalidad, FechaUtc = ahoraUtc
         });
-        var costoEnvio = tarifa is { Monto: >= 0m } ? tarifa.Monto : (decimal?)null;
+        var costoEnvio = tarifa is { Monto: >= 0m } ? FiscalCheckoutSnapshot.Moneda(tarifa.Monto,precision) : (decimal?)null;
         var expira = ahoraUtc.Add(VigenciaValidacionCheckout);
         if (costoEnvio.HasValue && tarifa?.VigenteHasta is DateTime limite)
         {

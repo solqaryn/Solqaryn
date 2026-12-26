@@ -80,7 +80,7 @@ type LineaForm = FormGroup<{
 
               <mat-form-field appearance="outline">
                 <mat-label>Moneda</mat-label>
-                <input matInput formControlName="moneda" maxlength="3" autocomplete="off" required>
+                <input matInput formControlName="moneda" readonly required>
                 <mat-hint>Código ISO, por ejemplo HNL o USD.</mat-hint>
                 @if (form.controls.moneda.touched && form.controls.moneda.invalid) { <mat-error>Use un código de 3 letras.</mat-error> }
               </mat-form-field>
@@ -275,9 +275,11 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
       proveedores: this.proveedorService.getActivos(),
       solicitudes: this.solicitudService.getPaged({ page: 1, pageSize: 100, estado: 'Aprobada' }),
       productos: this.productoService.getPaged({ page: 1, pageSize: 100, activo: true, sortBy: 'Nombre', sortDirection: 'asc' }),
-      orden: id === null ? of(null) : this.ordenService.getById(id)
+      orden: id === null ? of(null) : this.ordenService.getById(id),
+      moneda: id === null ? this.ordenService.getMonedaBase() : of(null)
     }).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: ({ proveedores, solicitudes, productos, orden }) => {
+      next: ({ proveedores, solicitudes, productos, orden, moneda }) => {
+        if(!this.contextoVigente())return;
         if (!proveedores?.success || !Array.isArray(proveedores.data) ||
             !solicitudes?.success || !Array.isArray(solicitudes.data?.items) ||
             !productos?.success || !Array.isArray(productos.data?.items)) {
@@ -294,6 +296,12 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
             return;
           }
           this.hidratar(orden.data);
+        } else {
+          if(!moneda?.success || !moneda.data || !/^[A-Z]{3}$/.test(moneda.data.codigo)) {
+            this.editorError.set('No se pudo verificar la moneda de su empresa. Reintenta la consulta.');return;
+          }
+          this.form.controls.moneda.setValue(moneda.data.codigo);
+          this.borradorInicial=JSON.stringify(this.form.getRawValue());
         }
         this.proveedores.set(proveedores.data);
         this.solicitudes.set(solicitudes.data.items);

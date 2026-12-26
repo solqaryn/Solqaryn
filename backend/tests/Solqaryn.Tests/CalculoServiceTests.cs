@@ -43,6 +43,22 @@ public class CalculoServiceTests
             _costoEnvioRepository.Object);
     }
 
+    [Theory]
+    [InlineData("JPY",0,101,15,116)]
+    [InlineData("HNL",2,100.55,15.08,115.63)]
+    public async Task GEO05_calculo_real_usa_la_precision_del_contexto(string codigo,int precision,double bruto,double impuesto,double total)
+    {
+        ConfigurarImpuesto(2,"Impuesto fixture","QA15",15m,incluido:false);
+        var unidad=new Mock<IMonedaOperacionService>();
+        unidad.Setup(x=>x.ResolverOperacionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new MonedaBaseResumenDto(1,2,codigo,codigo,precision,false,3));
+        var s=new CalculoService(_descuentoRepository.Object,_impuestoRepository.Object,_costoEnvioRepository.Object,unidad.Object);
+        var r=await s.CalcularVentaAsync([new(){ProductoId=1,Cantidad=1,PrecioUnitario=100.55m}],null,null,null);
+        Assert.Equal(Convert.ToDecimal(bruto),r.ImporteBruto);
+        Assert.Equal(Convert.ToDecimal(impuesto),r.TotalImpuesto);
+        Assert.Equal(Convert.ToDecimal(total),r.Total);
+        Assert.Equal(r.Subtotal+r.ImpuestoIncluido+r.ImpuestoAdicional+r.CostoEnvio-r.TotalDescuento,r.Total);
+    }
+
     [Fact]
     public async Task CalcularVentaAsync_ImpuestoIncluido_No_Se_Suma_Dos_Veces()
     {

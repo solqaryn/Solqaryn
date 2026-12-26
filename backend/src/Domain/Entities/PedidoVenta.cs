@@ -54,7 +54,7 @@ public class PedidoVenta : ConfirmableEntity
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(lineas);
         if (cliente.Id <= 0 || !cliente.Activo || envio < 0m ||
-            decimal.Round(envio, 2) != envio || envio >= 10000000000000000m ||
+            FiscalCheckoutSnapshot.Moneda(envio,fiscal?.Precision??2) != envio || envio >= 10000000000000000m ||
             moneda.Length != 3 || moneda.Any(c => c is < 'A' or > 'Z') ||
             string.IsNullOrWhiteSpace(tarifa) || tarifa.Length > 120 ||
             string.IsNullOrWhiteSpace(entregaJson) || entregaJson.Length > 12000 ||
@@ -63,6 +63,8 @@ public class PedidoVenta : ConfirmableEntity
 
         if (fiscal is not null)
         {
+            if(fiscal.Version==2&&fiscal.CodigoMoneda!=moneda)
+                throw new InvalidOperationException("La moneda del desglose no coincide con el pedido.");
             var entrega = JsonNode.Parse(entregaJson) as JsonObject
                 ?? throw new InvalidOperationException("El snapshot de entrega no es válido.");
             if (entrega.ContainsKey("Fiscal"))

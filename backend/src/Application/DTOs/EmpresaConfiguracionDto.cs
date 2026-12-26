@@ -34,6 +34,7 @@ public class EmpresaConfiguracionDto
     public bool PiePaginaActivo { get; set; }
     public string? PiePaginaTexto { get; set; }
     public string Moneda { get; set; } = "HNL";
+    public MonedaBaseResumenDto? MonedaBase { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
     public string FormatoFecha { get; set; } = "dd/MM/yyyy";
     public string? InformacionFiscal { get; set; }
@@ -72,6 +73,7 @@ public class UpdateEmpresaConfiguracionDto
     public bool PiePaginaActivo { get; set; }
     public string? PiePaginaTexto { get; set; }
     public string Moneda { get; set; } = "HNL";
+    public MonedaBaseEntradaDto? MonedaBaseEntrada { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
     public string FormatoFecha { get; set; } = "dd/MM/yyyy";
     public string? InformacionFiscal { get; set; }
@@ -102,6 +104,7 @@ public sealed class ConfigEmpresaTenantDto
     public string? Direccion { get; set; }
     public string? LogoUrl { get; set; }
     public string Moneda { get; set; } = "HNL";
+    public MonedaBaseResumenDto? MonedaBase { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
     public string ImpuestosJson { get; set; } = "{}";
     public string EmisionJson { get; set; } = "{}";
@@ -126,6 +129,7 @@ public sealed class UpdateConfigEmpresaTenantDto
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
     public string Moneda { get; set; } = "HNL";
+    public MonedaBaseEntradaDto? MonedaBaseEntrada { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
     public string ImpuestosJson { get; set; } = "{}";
     public string EmisionJson { get; set; } = "{}";

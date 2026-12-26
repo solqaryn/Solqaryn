@@ -20,6 +20,14 @@ public sealed class OrdenesCompraController : ControllerBase
         _service = service ?? throw new ArgumentNullException(nameof(service));
     }
 
+    [HttpGet("moneda-base")]
+    [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Ver)]
+    public async Task<IActionResult> MonedaBase([FromServices] IMonedaOperacionService moneda,CancellationToken ct)
+    {
+        var unidad=await moneda.ResolverOperacionAsync(ct);
+        return Ok(ApiResponse<MonedaBaseResumenDto>.Ok(unidad));
+    }
+
     [HttpGet]
     [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Ver)]
     public async Task<IActionResult> Buscar([FromQuery] OrdenCompraFiltroDto filtro)

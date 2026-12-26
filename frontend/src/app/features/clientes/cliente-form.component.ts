@@ -283,6 +283,17 @@ export class ClienteFormComponent implements OnInit {
             diasCredito: actual.diasCredito,
             umbralAlertaPorcentaje: actual.umbralAlertaPorcentaje
           });
+        } else {
+          this.creditoService.getMonedaBase().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+            next: unidad=>{
+              if(this.clienteId!==clienteId||!unidad?.success||!unidad.data||!/^[A-Z]{3}$/.test(unidad.data.codigo)){fail();return;}
+              this.creditoForm.patchValue({moneda:unidad.data.codigo});
+              this.creditoInicial=JSON.stringify(this.creditoForm.getRawValue());
+              this.aplicarPermisosCredito();
+              this.creditoLoading.set(false);
+            }, error:fail
+          });
+          return;
         }
         this.creditoInicial=JSON.stringify(this.creditoForm.getRawValue());
         this.aplicarPermisosCredito();

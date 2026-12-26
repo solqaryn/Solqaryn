@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226053000_QaDocumentosPais",
-  "expectedTables": 171,
+  "schemaBase": "20261226061500_QaMonedaBase",
+  "expectedTables": 172,
   "frequency": "weekly",
   "rules": {
     "AjusteInventarioDetalles": {
@@ -817,7 +817,10 @@
         "WhatsApp",
         "WhatsAppE164",
         "WhatsAppReglaId",
-        "ZonaHoraria"
+        "ZonaHoraria",
+        "MonedaCatalogoId",
+        "MonedaEspecificacionId",
+        "PaisMonedaBaseId"
       ],
       "columns": [
         "CorreoConfigurado",
@@ -839,7 +842,10 @@
         "WhatsApp",
         "WhatsAppE164",
         "WhatsAppReglaId",
-        "ZonaHoraria"
+        "ZonaHoraria",
+        "MonedaCatalogoId",
+        "MonedaEspecificacionId",
+        "PaisMonedaBaseId"
       ]
     },
     "ConfiguracionesContables": {
@@ -1318,7 +1324,9 @@
         "Moneda",
         "Nombre",
         "NumeroCuenta",
-        "SaldoInicial"
+        "SaldoInicial",
+        "MonedaCatalogoId",
+        "MonedaEspecificacionId"
       ],
       "columns": [
         "BancoId",
@@ -1331,7 +1339,9 @@
         "Moneda",
         "Nombre",
         "NumeroCuenta",
-        "SaldoInicial"
+        "SaldoInicial",
+        "MonedaCatalogoId",
+        "MonedaEspecificacionId"
       ],
       "omit": [
         "ActualizadoPorNombreUsuario",
@@ -5334,7 +5344,10 @@
         "WhatsApp",
         "WhatsAppE164",
         "WhatsAppReglaId",
-        "ZonaHoraria"
+        "ZonaHoraria",
+        "MonedaCatalogoId",
+        "MonedaEspecificacionId",
+        "PaisMonedaBaseId"
       ]
     },
     "Empresas": {
@@ -6438,6 +6451,22 @@
         "LongitudMax",
         "AlgoritmoChecksum",
         "ObligatorioEnTramiteFiscal",
+        "FechaRegistroUtc",
+        "Activa",
+        "ClaveActiva",
+        "Revision"
+      ]
+    },
+    "MonedaEspecificaciones": {
+      "kind": "excluded",
+      "reason": "Catálogo global de moneda. Restitución de referencias versionadas por plataforma; no duplicar fuentes ni datos globales.",
+      "physicalColumns": [
+        "Id",
+        "MonedaId",
+        "Version",
+        "FuenteId",
+        "Simbolo",
+        "Decimales",
         "FechaRegistroUtc",
         "Activa",
         "ClaveActiva",

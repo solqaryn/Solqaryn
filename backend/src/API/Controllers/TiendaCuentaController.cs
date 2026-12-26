@@ -490,7 +490,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
             Modelo = x.ProductoModeloSnapshot,
             Cantidad = x.Cantidad,
             PrecioUnitario = x.PrecioUnitario,
-            Total = pedido.FiscalCheckout is null ? x.Total : Solqaryn.Domain.ValueObjects.FiscalCheckoutSnapshot.Moneda(x.Total)
+            Total = pedido.FiscalCheckout is null ? x.Total : Solqaryn.Domain.ValueObjects.FiscalCheckoutSnapshot.Moneda(x.Total,pedido.FiscalCheckout?.Precision??2)
         }).ToList()
     };
 

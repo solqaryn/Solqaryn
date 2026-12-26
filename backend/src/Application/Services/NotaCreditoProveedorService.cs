@@ -72,6 +72,8 @@ public sealed class NotaCreditoProveedorService : INotaCreditoProveedorService
         var usuarioId = ObtenerUsuarioId();
 
         var factura = await ObtenerFacturaRegistradaAsync(dto.FacturaProveedorId);
+        if(NormalizarMoneda(dto.Moneda)!=factura.Moneda)
+            throw new BusinessRuleException("La moneda de la nota debe coincidir con la de su factura.");
         var proveedor = await _proveedores.GetByIdAsync(factura.ProveedorId)
             ?? throw new BusinessRuleException("El proveedor asociado a la factura no existe.");
         await ValidarDevolucionOpcionalAsync(dto.DevolucionProveedorId, factura);
@@ -156,7 +158,8 @@ public sealed class NotaCreditoProveedorService : INotaCreditoProveedorService
 
             entity.NumeroNotaCredito = numero;
             entity.FechaEmisionUtc = dto.FechaEmisionUtc;
-            entity.Moneda = NormalizarMoneda(dto.Moneda);
+            if(entity.Moneda!=NormalizarMoneda(dto.Moneda))
+                throw new BusinessRuleException("No se puede cambiar la moneda de la nota de crédito.");
             entity.ReferenciaFiscal = Normalizar(dto.ReferenciaFiscal);
             entity.Motivo = dto.Motivo.Trim();
             entity.Observaciones = Normalizar(dto.Observaciones);

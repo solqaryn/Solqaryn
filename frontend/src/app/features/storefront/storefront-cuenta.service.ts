@@ -192,7 +192,7 @@ export class StorefrontCuentaService {
         typeof data.estado !== 'string' || !data.estado.trim() ||
         !Number.isFinite(data.total) || data.total < 0 || typeof data.subtotal !== 'number' || !Number.isFinite(data.subtotal) || data.subtotal < 0 ||
         typeof data.costoEnvio !== 'number' || !Number.isFinite(data.costoEnvio) || data.costoEnvio < 0 ||
-        !fiscalCheckoutValido(data.fiscal, data.subtotal, data.costoEnvio, data.total) ||
+        !fiscalCheckoutValido(data.fiscal, data.subtotal, data.costoEnvio, data.total, data.moneda) ||
         !data.moneda || !/^[A-Z]{3}$/.test(data.moneda) ||
         !Array.isArray(data.lineas) || !data.lineas.length ||
         !data.lineas.every(linea => linea && Number.isSafeInteger(linea.productoId) && linea.productoId > 0

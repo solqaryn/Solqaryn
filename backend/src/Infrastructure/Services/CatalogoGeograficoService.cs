@@ -260,6 +260,10 @@ public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentU
             throw new BusinessRuleException("No se retira un prefijo con versiones de numeración históricas.");
         await ConciliarAsync<PaisPrefijo>(pais.Id, p, nameof(PaisPrefijo.PrefijoId), ct);
         await ConciliarAsync<PaisIdioma>(pais.Id, i, nameof(PaisIdioma.IdiomaId), ct);
+        var monedasSolicitadas=m.Select(x=>x.ReferenciaId).ToArray();
+        if(await db.Set<ConfigEmpresa>().IgnoreQueryFilters().AnyAsync(x=>x.PaisMonedaBaseId==pais.Id&&x.MonedaCatalogoId.HasValue&&!monedasSolicitadas.Contains(x.MonedaCatalogoId.Value),ct)||
+            await db.EmpresaConfiguraciones.AnyAsync(x=>x.PaisMonedaBaseId==pais.Id&&x.MonedaCatalogoId.HasValue&&!monedasSolicitadas.Contains(x.MonedaCatalogoId.Value),ct))
+            throw new ConflictException("No se retira una moneda vinculada a una configuración.");
         await ConciliarAsync<PaisMoneda>(pais.Id, m, nameof(PaisMoneda.MonedaId), ct);
         await ConciliarAsync<PaisZonaHoraria>(pais.Id, z, nameof(PaisZonaHoraria.ZonaHorariaId), ct);
         await db.SaveChangesAsync(ct);
@@ -284,6 +288,9 @@ public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentU
             throw new ConflictException("Desactiva primero las reglas documentales vigentes del país.");
         if(!activo&&await db.ReglasTelefonicasPais.AnyAsync(x=>x.PaisId==id&&x.Activa,ct))
             throw new BusinessRuleException("Desactiva primero las reglas de numeración vigentes del país.");
+        if(!activo&&(await db.Set<ConfigEmpresa>().IgnoreQueryFilters().AnyAsync(x=>x.PaisMonedaBaseId==id,ct)||
+            await db.EmpresaConfiguraciones.AnyAsync(x=>x.Activa&&x.PaisMonedaBaseId==id,ct)))
+            throw new ConflictException("El país tiene monedas base vinculadas.");
         pais.Activo = activo;
         pais.Revision = checked(pais.Revision + 1);
         var accion = activo ? AccionPermiso.Activar : AccionPermiso.Desactivar;
@@ -426,6 +433,8 @@ public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentU
         if (anterior.Activo == activo) return anterior;
         if (!activo && await ReferenciaEnUsoAsync(tipo, id, ct))
             throw new ConflictException("La referencia está asociada a un país activo; no se puede desactivar.");
+        if(!activo&&tipo==GeoTipoReferencia.Moneda&&await db.MonedaEspecificaciones.AnyAsync(x=>x.MonedaId==id&&x.Activa,ct))
+            throw new ConflictException("Desactiva primero las especificaciones monetarias vigentes.");
         var entry = db.Entry(e);
         entry.Property<bool>(estado).CurrentValue = activo;
         entry.Property<long>("Revision").CurrentValue = checked(anterior.Revision + 1);

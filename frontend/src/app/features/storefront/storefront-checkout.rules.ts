@@ -2,12 +2,19 @@ import { CheckoutEnvioRequest, CheckoutLineaValidada, DatosCompradorCheckout, Fi
 import { normalizarTelefonoWhatsApp } from '../../core/services/whatsapp-share.service';
 
 /** V6 legacy receipts have no fiscal breakdown. New snapshots must reconcile exactly. */
-export function fiscalCheckoutValido(fiscal: FiscalCheckout | null | undefined, subtotal: number, envio: number, total: number): boolean {
+export function fiscalCheckoutValido(fiscal: FiscalCheckout | null | undefined, subtotal: number, envio: number, total: number, monedaEsperada?:string|null): boolean {
   const igual = (a: number, b: number) => Math.abs(a - b) < 0.005;
   if (fiscal == null) return igual(total, subtotal + envio);
   const montos = [fiscal.importeProductos, fiscal.subtotal, fiscal.totalDescuento, fiscal.impuestoIncluido, fiscal.impuestoAdicional];
-  if (fiscal.version !== 1 || !montos.every(m => Number.isFinite(m) && m >= 0) ||
-      !Array.isArray(fiscal.impuestos) || !fiscal.impuestos.every(i => i && Number.isFinite(i.monto) && i.monto > 0 &&
+  const legado=fiscal.version===1&&fiscal.decimalesMoneda==null&&fiscal.codigoMoneda==null&&fiscal.especificacionMonedaId==null;
+  const normalizado=fiscal.version===2&&Number.isInteger(fiscal.decimalesMoneda)&&fiscal.decimalesMoneda!>=0&&fiscal.decimalesMoneda!<=2&&
+    typeof fiscal.codigoMoneda==='string'&&/^[A-Z]{3}$/.test(fiscal.codigoMoneda)&&(!monedaEsperada||fiscal.codigoMoneda===monedaEsperada)&&
+    Number.isSafeInteger(fiscal.especificacionMonedaId)&&fiscal.especificacionMonedaId!>0;
+  const precision=normalizado?fiscal.decimalesMoneda!:2;
+  const importeValido=(m:number)=>Number.isFinite(m)&&m>=0&&Math.abs(m*10**precision-Math.round(m*10**precision))<0.00001;
+  if ((!legado&&!normalizado) || !montos.every(m => importeValido(m)) ||
+      (normalizado&&![subtotal,envio,total].every(importeValido)) ||
+      !Array.isArray(fiscal.impuestos) || !fiscal.impuestos.every(i => i && importeValido(i.monto) && i.monto > 0 &&
         typeof i.incluidoEnPrecio === 'boolean' && typeof i.nombre === 'string' && typeof i.codigo === 'string')) return false;
   return igual(fiscal.subtotal, subtotal) && igual(fiscal.importeProductos - fiscal.totalDescuento, subtotal) &&
     igual(fiscal.impuestoIncluido, fiscal.impuestos.filter(i => i.incluidoEnPrecio).reduce((s,i) => s+i.monto,0)) &&

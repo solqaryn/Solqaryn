@@ -50,6 +50,11 @@ public class RequierePermisoAttribute : Attribute, IAsyncActionFilter
         var permisoService = context.HttpContext.RequestServices.GetRequiredService<IPermisoService>();
         await permisoService.VerificarPermisoAsync(empresaId, _modulo, _accion);
         TenantPermissionContext.MarkAuthorizedEmpresaId(context.HttpContext, empresaId);
+        // Capture before the action reads or calculates amounts. GET consumers
+        // that calculate resolve the same contract in their own service.
+        if (!HttpMethods.IsGet(context.HttpContext.Request.Method)&&!HttpMethods.IsHead(context.HttpContext.Request.Method)&&
+            context.HttpContext.RequestServices.GetService<IMonedaOperacionService>() is { } moneda)
+            await moneda.ResolverOperacionAsync(context.HttpContext.RequestAborted);
         await next();
     }
 }

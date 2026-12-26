@@ -1,3 +1,4 @@
+import { MonedaBaseEntrada, MonedaBaseResumen } from '../../shared/monedas/moneda-selector.component';
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface EmpresaConfiguracion {
@@ -32,6 +33,9 @@ export interface EmpresaConfiguracion {
   piePaginaActivo: boolean;
   piePaginaTexto?: string;
   moneda: string;
+  simboloMoneda?: string | null;
+  decimalesMoneda?: number | null;
+  monedaBase?:MonedaBaseResumen|null;
   zonaHoraria: string;
   formatoFecha: string;
   informacionFiscal?: string;
@@ -40,4 +44,4 @@ export interface EmpresaConfiguracion {
   textoReportes?: string;
 }
 
-export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string; documentoEntrada?:DocumentoEntrada; telefonoEntrada?:TelefonoEntrada; whatsAppEntrada?:TelefonoEntrada };
+export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string; monedaBaseEntrada?:MonedaBaseEntrada; documentoEntrada?:DocumentoEntrada; telefonoEntrada?:TelefonoEntrada; whatsAppEntrada?:TelefonoEntrada };

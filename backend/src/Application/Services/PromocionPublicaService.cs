@@ -13,11 +13,13 @@ namespace Solqaryn.Application.Services;
 public sealed class PromocionPublicaService : IPromocionPublicaService
 {
     private readonly IDescuentoRepository _repository;
+    private readonly IMonedaOperacionService? _monedaOperacion;
     private readonly SemaphoreSlim _cargaLock = new(1, 1);
     private readonly ConcurrentDictionary<int, Task<int>> _usos = new();
     private List<Descuento>? _vigentes;
 
-    public PromocionPublicaService(IDescuentoRepository repository) => _repository = repository;
+    public PromocionPublicaService(IDescuentoRepository repository, IMonedaOperacionService? monedaOperacion=null)
+    { _repository=repository; _monedaOperacion=monedaOperacion; }
 
     public async Task<OfertaPublicaDto?> ResolverAsync(
         int productoId,
@@ -28,6 +30,8 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
         if (productoId <= 0 || precioNormal <= 0)
             return null;
 
+        var precision=_monedaOperacion is null ? 2 : (await _monedaOperacion.ResolverOperacionAsync()).Decimales;
+        decimal RedondearImporte(decimal v)=>PrecisionMonetaria.Redondear(v,precision);
         var vigentes = await ObtenerVigentesAsync(fechaUtc);
         var aplicados = new List<Descuento>();
         decimal descuentoTotal = 0m;
@@ -44,14 +48,14 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
                     continue;
             }
 
-            var monto = Redondear(precioNormal * descuento.Valor / 100m);
-            var restante = Redondear(precioNormal - descuentoTotal);
+            var monto = RedondearImporte(precioNormal * descuento.Valor / 100m);
+            var restante = RedondearImporte(precioNormal - descuentoTotal);
 
             // El checkout publico vigente requiere precio unitario positivo.
             if (monto <= 0 || monto >= restante)
                 continue;
 
-            descuentoTotal = Redondear(descuentoTotal + monto);
+            descuentoTotal = RedondearImporte(descuentoTotal + monto);
             aplicados.Add(descuento);
 
             if (!descuento.Acumulable)
@@ -61,16 +65,16 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
         if (aplicados.Count == 0 || descuentoTotal <= 0 || descuentoTotal >= precioNormal)
             return null;
 
-        var precioOferta = Redondear(precioNormal - descuentoTotal);
+        var precioOferta = RedondearImporte(precioNormal - descuentoTotal);
         if (precioOferta <= 0 || precioOferta >= precioNormal)
             return null;
 
         return new OfertaPublicaDto
         {
-            PrecioNormal = Redondear(precioNormal),
+            PrecioNormal = RedondearImporte(precioNormal),
             PrecioOferta = precioOferta,
-            Ahorro = Redondear(precioNormal - precioOferta),
-            PorcentajeAhorro = Redondear((precioNormal - precioOferta) * 100m / precioNormal),
+            Ahorro = RedondearImporte(precioNormal - precioOferta),
+            PorcentajeAhorro = Math.Round((precioNormal - precioOferta) * 100m / precioNormal,2,MidpointRounding.AwayFromZero),
             Nombre = string.Join(" + ", aplicados.Select(d => d.Nombre).Where(n => !string.IsNullOrWhiteSpace(n))),
             VigenteDesdeUtc = aplicados.Where(d => d.FechaInicio.HasValue).Select(d => d.FechaInicio).Max(),
             VigenteHastaUtc = aplicados.Where(d => d.FechaFin.HasValue).Select(d => d.FechaFin).Min()
@@ -131,6 +135,4 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
             || (categoriaId.HasValue && descuento.Categorias.Any(c => c.CategoriaId == categoriaId.Value));
     }
 
-    private static decimal Redondear(decimal valor) =>
-        Math.Round(valor, 2, MidpointRounding.AwayFromZero);
 }

@@ -24,6 +24,8 @@ public sealed class TiendaIdentidadPublicaDto
     public string? SitioWeb { get; init; }
     public string? LogoUrl { get; init; }
     public string Moneda { get; init; } = "HNL";
+    public string? SimboloMoneda { get; init; }
+    public int? DecimalesMoneda { get; init; }
     public bool EncabezadoActivo { get; init; }
     public string? EncabezadoTexto { get; init; }
     public bool PiePaginaActivo { get; init; }

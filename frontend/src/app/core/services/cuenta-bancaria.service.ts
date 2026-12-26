@@ -33,6 +33,10 @@ export class CuentaBancariaService {
     return this.http.get<CuentaBancariaPage<CuentaBancaria>>(this.apiUrl, { params });
   }
 
+  getMonedaBase(): Observable<{codigo:string;decimales:number;simbolo:string;legado:boolean}> {
+    return this.http.get<{codigo:string;decimales:number;simbolo:string;legado:boolean}>(`${this.apiUrl}/moneda-base`);
+  }
+
   getActivas(): Observable<CuentaBancaria[]> {
     return this.http.get<CuentaBancaria[]>(`${this.apiUrl}/activas`);
   }

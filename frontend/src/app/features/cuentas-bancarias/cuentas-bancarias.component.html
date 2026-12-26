@@ -48,7 +48,7 @@
           </mat-form-field>
           <mat-form-field>
             <mat-label>Moneda</mat-label>
-            <input matInput formControlName="moneda" aria-label="Moneda" [readonly]="!!cuentaEnEdicion()" />
+            <input matInput formControlName="moneda" aria-label="Moneda" readonly />
             @if (formulario.controls.moneda.hasError('required')) {
               <mat-error>Requerido</mat-error>
             }

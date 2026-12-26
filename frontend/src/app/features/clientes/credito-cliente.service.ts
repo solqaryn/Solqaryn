@@ -33,6 +33,10 @@ export class CreditoClienteService {
 
   constructor(private http: HttpClient) {}
 
+  getMonedaBase(): Observable<ApiResponse<{codigo:string;decimales:number;legado:boolean}>> {
+    return this.http.get<ApiResponse<{codigo:string;decimales:number;legado:boolean}>>(`${this.apiUrl}/moneda-base`);
+  }
+
   getByCliente(clienteId: number): Observable<ApiResponse<CreditoCliente[]>> {
     return this.http.get<ApiResponse<CreditoCliente[]>>(`${this.apiUrl}/cliente/${clienteId}`);
   }

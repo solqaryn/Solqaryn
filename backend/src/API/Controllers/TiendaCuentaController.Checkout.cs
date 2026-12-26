@@ -79,15 +79,11 @@ public sealed partial class TiendaCuentaController
             if (datos is null)
                 return cotizado.EsConflicto ? Conflict(ApiResponse<object>.Fail(cotizado.Mensaje)) :
                     BadRequest(ApiResponse<object>.Fail(cotizado.Mensaje));
-            // Public QA registry authority must use that tenant's currency,
-            // never the historical global storefront configuration.
-            var moneda = HttpContext.Items.TryGetValue(AppDbContext.PublicStoreRegistryTenantItemKey, out var registro)
-                && registro is int propietario && propietario == empresa
-                ? await _db.Set<ConfigEmpresa>().AsNoTracking().Where(x => x.EmpresaId == empresa)
-                    .Select(x => x.Moneda).SingleOrDefaultAsync(ct)
-                : await _db.EmpresaConfiguraciones.AsNoTracking().Where(x => x.Activa)
-                    .Select(x => x.Moneda).SingleOrDefaultAsync(ct);
-            if (moneda is null || moneda != dto.MonedaEsperada || datos.CostoEnvio is not decimal envio ||
+            // Sólo la configuración del tenant resuelto. El registro histórico
+            // sin configuración conserva HNL; no hereda la moneda de plataforma.
+            var moneda = await _db.Set<ConfigEmpresa>().AsNoTracking().Where(x=>x.EmpresaId==empresa)
+                .Select(x=>x.Moneda).SingleOrDefaultAsync(ct) ?? "HNL";
+            if (moneda != dto.MonedaEsperada || datos.CostoEnvio is not decimal envio ||
                 datos.Fiscal is null || string.IsNullOrEmpty(datos.HuellaFiscal) ||
                 datos.HuellaFiscal != dto.HuellaFiscalEsperada || datos.Total != dto.TotalEsperado ||
                 datos.ExpiraUtc <= DateTime.UtcNow || string.IsNullOrWhiteSpace(datos.TarifaEnvio) ||

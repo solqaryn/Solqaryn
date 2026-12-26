@@ -40,6 +40,7 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
     };
 
     const cuentaService = {
+      getMonedaBase: vi.fn().mockReturnValue(of({codigo:"HNL",decimales:2,simbolo:"L",legado:true})),
       getAll: vi.fn().mockReturnValue(of({
         items: [cuenta],
         page: 1,

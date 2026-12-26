@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-05 moneda base y precisión
+
+- Candidato aislado: especificaciones monetarias versionadas, selección por propietario, integridad de precios y tesorería, controles de concurrencia y datos históricos, frontend y respaldo. No modifica la base activa ni publica producción.
+
+
 ## 2026-12-25 HN — QA GEO-04 documentos por país
 
 - Candidato aislado: catálogo por emisor/tipo, versión, fuente, formato y checksum; inscripción cifrada, unicidad por ámbito, permisos, protección de histórico, formularios y respaldo. Las nuevas escrituras legadas en HTTP se bloquean; los documentos del cliente/proveedor se gestionan por contacto y se usan sólo internamente para emisión. Importes, roles, operaciones, datos activos y producción se conservan.

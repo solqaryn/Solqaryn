@@ -22,7 +22,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
   const products = { getPaged:vi.fn(), getVariantes:vi.fn() };
   const providers = { getActivos:vi.fn() };
   const requests = { getPaged:vi.fn(), getById:vi.fn(), create:vi.fn(), update:vi.fn() };
-  const orders = { getById:vi.fn(), create:vi.fn(), update:vi.fn() };
+  const orders = { getMonedaBase:vi.fn(), getById:vi.fn(), create:vi.fn(), update:vi.fn() };
   const confirmar=vi.fn().mockResolvedValue(true);
   const alertas={confirmar};
   const router = { navigate:vi.fn(async()=>true) };
@@ -43,6 +43,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
     products.getPaged.mockReturnValue(of(ok({items:[product],totalCount:1})));
     products.getVariantes.mockReturnValue(of(ok([])));
     providers.getActivos.mockReturnValue(of(ok([provider])));
+    orders.getMonedaBase.mockReturnValue(of(ok({codigo:"HNL",decimales:2,legado:true})));
     requests.getPaged.mockReturnValue(of(ok({items:[],totalCount:0})));
     TestBed.configureTestingModule({providers:[FormBuilder,{provide:TenantContextService,useValue:tenant},{provide:PermisosRuntimeService,useValue:permits},{provide:AppAlertService,useValue:alertas}]});
     oc=TestBed.runInInjectionContext(()=>new OrdenCompraFormComponent(

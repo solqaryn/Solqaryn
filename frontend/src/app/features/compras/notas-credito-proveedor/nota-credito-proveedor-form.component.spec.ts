@@ -20,7 +20,7 @@ function registrar(id?:string){
     {provide:AppAlertService,useValue:{confirmar}},
     {provide:ActivatedRoute,useValue:{paramMap:params,snapshot:{paramMap:params.value}}},
     {provide:Router,useValue:{navigate}},
-    {provide:NotaCreditoProveedorService,useValue:{create,update,getById}},
+    {provide:NotaCreditoProveedorService,useValue:{create,update,getById,consultarFacturaMoneda:vi.fn((id:number)=>of({success:true,data:{id,moneda:"HNL"}}))}},
     {provide:PermisosRuntimeService,useValue:{puede:()=>true}},
     {provide:TenantContextService,useValue:{contextoVerificado:contexto}}
   ]});

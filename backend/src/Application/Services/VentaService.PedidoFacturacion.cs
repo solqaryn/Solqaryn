@@ -68,10 +68,16 @@ public partial class VentaService
                     EstadoPreparacionPedidoVenta.Despachado or EstadoPreparacionPedidoVenta.Entregado)))
                 throw new BusinessRuleException("Completa la preparación logística existente antes de facturar.");
 
+            var fiscal = pedido.FiscalCheckout;
+            var monedaOperacion = _monedaOperacion is null ? null : await _monedaOperacion.ResolverOperacionAsync();
+            var precision = fiscal?.Precision ?? monedaOperacion?.Decimales ?? 2;
+            if (fiscal?.Version == 2 && (monedaOperacion is null || fiscal.CodigoMoneda != monedaOperacion.Codigo ||
+                fiscal.Precision != monedaOperacion.Decimales))
+                throw new BusinessRuleException("La unidad monetaria histórica del pedido no coincide con su empresa.");
             var detalles = pedido.Detalles.OrderBy(d => d.Id).ToArray();
             if (detalles.Any(d => d.ProductoVarianteId is not > 0 || d.Cantidad <= 0 ||
                 d.Cantidad > int.MaxValue || decimal.Truncate(d.Cantidad) != d.Cantidad ||
-                FiscalCheckoutSnapshot.Moneda(d.PrecioUnitario) != d.PrecioUnitario))
+                FiscalCheckoutSnapshot.Moneda(d.PrecioUnitario, precision) != d.PrecioUnitario))
                 throw new BusinessRuleException("El pedido requiere variantes físicas y cantidades/precios representables en factura.");
             var demanda = detalles.Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, (int)d.Cantidad)).ToArray();
             var pedidoPorVariante = demanda.GroupBy(d => d.ProductoVarianteId!.Value)
@@ -94,10 +100,9 @@ public partial class VentaService
             var catalogo = await ResolverMetodoPagoAsync(metodo);
             if (!string.Equals(catalogo.Codigo, metodo, StringComparison.OrdinalIgnoreCase))
                 throw new BusinessRuleException("Indica el código del método de pago activo.");
-            var fiscal = pedido.FiscalCheckout;
             if (pedido.CostoEnvio.HasValue && fiscal is null)
                 throw new BusinessRuleException("El checkout histórico no contiene desglose fiscal. Requiere revisión comercial antes de facturar.");
-            if (fiscal?.Lineas.Any(l => FiscalCheckoutSnapshot.Moneda(l.PrecioBase) != l.PrecioBase) == true)
+            if (fiscal?.Lineas.Any(l => FiscalCheckoutSnapshot.Moneda(l.PrecioBase, precision) != l.PrecioBase) == true)
                 throw new BusinessRuleException("El precio histórico no es representable en la precisión monetaria de factura.");
 
             if (_costeoPedido is not null) await _costeoPedido.PrepararAsync();
@@ -146,7 +151,7 @@ public partial class VentaService
                 }).ToList(), pedido.ClienteId)).Select(i => new FiscalCheckoutImpuesto(
                     i.ImpuestoId, i.Nombre, i.Codigo, i.Tasa, i.BaseImponible, i.Monto, i.IncluidoEnPrecio)).ToArray();
 
-            var brutoProductos = fiscal?.ImporteProductos ?? FiscalCheckoutSnapshot.Moneda(detalles.Sum(d => d.Total));
+            var brutoProductos = fiscal?.ImporteProductos ?? FiscalCheckoutSnapshot.Moneda(detalles.Sum(d => d.Total), precision);
             var descuento = fiscal?.TotalDescuento ?? 0m;
             var incluido = impuestos.Where(i => i.IncluidoEnPrecio).Sum(i => i.Monto);
             var adicional = impuestos.Where(i => !i.IncluidoEnPrecio).Sum(i => i.Monto);
@@ -207,8 +212,8 @@ public partial class VentaService
                     if (tomar == 0) continue;
                     restantes[a.Id] -= tomar;
                     cantidad -= tomar;
-                    var bruto = FiscalCheckoutSnapshot.Moneda(tomar * precioBase);
-                    var neto = FiscalCheckoutSnapshot.Moneda(tomar * d.PrecioUnitario);
+                    var bruto = FiscalCheckoutSnapshot.Moneda(tomar * precioBase, precision);
+                    var neto = FiscalCheckoutSnapshot.Moneda(tomar * d.PrecioUnitario, precision);
                     var costo = FiscalCheckoutSnapshot.Moneda(variante.Costo ?? stock.Productos[d.ProductoId].Costo);
                     venta.Detalles.Add(new VentaDetalle
                     {
@@ -272,7 +277,7 @@ public partial class VentaService
                 {
                     ProductoId = d.ProductoId, Tipo = TipoMovimientoInventario.Salida, Causa = CausaMovimientoInventario.Venta,
                     Cantidad = d.Cantidad, StockAnterior = anterior, StockNuevo = anterior - d.Cantidad,
-                    PrecioUnitario = FiscalCheckoutSnapshot.Moneda(relacionadas.Sum(l => l.Subtotal) / d.Cantidad),
+                    PrecioUnitario = FiscalCheckoutSnapshot.Moneda(relacionadas.Sum(l => l.Subtotal) / d.Cantidad, precision),
                     CostoUnitario = primera.CostoUnitarioSnapshot, ProductoSkuSnapshot = primera.ProductoSkuSnapshot,
                     ProductoMarcaSnapshot = primera.ProductoMarcaSnapshot, ProductoModeloSnapshot = primera.ProductoModeloSnapshot,
                     ProductoColorSnapshot = primera.ProductoColorSnapshot, ProductoTallaSnapshot = primera.ProductoTallaSnapshot,

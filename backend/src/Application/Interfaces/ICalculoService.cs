@@ -20,6 +20,8 @@ public interface ICalculoService
         List<DetalleCalculoInput> preciosBase, List<DetalleCalculoInput> preciosVigentes, DateTime fechaUtc);
 
     Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoAsync(List<DetalleCalculoInput> preciosAcordados, int clienteId);
+    Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoConPrecisionAsync(List<DetalleCalculoInput> preciosAcordados,int clienteId,int precision) =>
+        precision==2?CalcularImpuestosPedidoAsync(preciosAcordados,clienteId):throw new InvalidOperationException("El cálculo histórico requiere su precisión monetaria.");
 
     Task<ResultadoCalculoDto> CalcularCompraAsync(
         List<DetalleCalculoInput> detalles,

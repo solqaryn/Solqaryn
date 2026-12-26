@@ -26,6 +26,9 @@ public sealed class ConfigEmpresa : AuditableEntity
     public Empresa Empresa { get; private set; } = null!;
 
     public string Moneda { get; set; } = "HNL";
+    public int? PaisMonedaBaseId { get; set; }
+    public int? MonedaCatalogoId { get; set; }
+    public int? MonedaEspecificacionId { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
 
     /// <summary>

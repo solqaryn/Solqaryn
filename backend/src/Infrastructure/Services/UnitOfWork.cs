@@ -3,6 +3,8 @@ using Solqaryn.Application.Exceptions;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Data;
+using Microsoft.EntityFrameworkCore.Storage;
 using System.Threading.Tasks;
 
 namespace Solqaryn.Infrastructure.Services;
@@ -17,7 +19,9 @@ public class UnitOfWork : IUnitOfWork
         _context = context;
     }
 
-    public async Task ExecuteInTransactionAsync(Func<Task> operation)
+    public Task ExecuteInTransactionAsync(Func<Task> operation) => EjecutarAsync(operation,null);
+    public Task ExecuteSerializableAsync(Func<Task> operation) => EjecutarAsync(operation,IsolationLevel.Serializable);
+    private async Task EjecutarAsync(Func<Task> operation,IsolationLevel? isolation)
     {
         ArgumentNullException.ThrowIfNull(operation);
 
@@ -27,6 +31,8 @@ public class UnitOfWork : IUnitOfWork
         // reintento completo ante errores transitorios 1205/1213.
         if (_context.Database.CurrentTransaction is not null)
         {
+            if (isolation.HasValue && _context.Database.CurrentTransaction.GetDbTransaction().IsolationLevel != isolation.Value)
+                throw new InvalidOperationException("La operación exige una transacción serializable.");
             await operation();
             return;
         }
@@ -35,7 +41,9 @@ public class UnitOfWork : IUnitOfWork
         while (true)
         {
             attempt++;
-            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await using var transaction = isolation.HasValue
+                ? await _context.Database.BeginTransactionAsync(isolation.Value)
+                : await _context.Database.BeginTransactionAsync();
             try
             {
                 await operation();

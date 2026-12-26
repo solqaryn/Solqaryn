@@ -20,6 +20,7 @@ public class FacturaService : IFacturaService
     private readonly IEmpresaDocumentoIdentity? _empresaDocumentoIdentity;
     private readonly IReservaInventarioRepository? _reservasPedido;
     private readonly IAuditoriaService? _auditoria;
+    private readonly IMonedaOperacionService? _monedaOperacion;
 
     public FacturaService(IFacturaRepository repository, IEmpresaConfiguracionService empresaConfiguracionService)
         : this(repository, empresaConfiguracionService, null)
@@ -32,7 +33,7 @@ public class FacturaService : IFacturaService
         IMovimientoFinancieroRepository? movimientoFinancieroRepository,
         IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null,
         IReservaInventarioRepository? reservasPedido = null,
-        IAuditoriaService? auditoria = null)
+        IAuditoriaService? auditoria = null, IMonedaOperacionService? monedaOperacion = null)
     {
         _repository = repository;
         _empresaConfiguracionService = empresaConfiguracionService;
@@ -40,6 +41,7 @@ public class FacturaService : IFacturaService
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
         _reservasPedido = reservasPedido;
         _auditoria = auditoria;
+        _monedaOperacion = monedaOperacion;
     }
 
     public async Task<FacturaDto?> GetByIdAsync(int id)
@@ -70,7 +72,10 @@ public class FacturaService : IFacturaService
         string? nombreUsuario)
     {
         var clave = HashClave(dto.ClaveIdempotencia);
-        var montoRecibido = Math.Round(dto.Monto, 2, MidpointRounding.AwayFromZero);
+        var unidad = _monedaOperacion is null ? null : await _monedaOperacion.ResolverOperacionAsync();
+        var montoRecibido = unidad is {Legado:false} ?
+            PrecisionMonetaria.ExigirImporte(dto.Monto,unidad.Decimales) :
+            Math.Round(dto.Monto, 2, MidpointRounding.AwayFromZero);
         if (montoRecibido <= 0)
             throw new BusinessRuleException("El monto del pago debe ser mayor que cero.");
 

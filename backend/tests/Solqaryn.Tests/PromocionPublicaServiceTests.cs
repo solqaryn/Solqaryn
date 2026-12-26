@@ -11,6 +11,22 @@ namespace Solqaryn.Tests;
 public class PromocionPublicaServiceTests
 {
     [Fact]
+    public async Task GEO05_precio_promocional_respeta_unidad_sin_redondear_porcentaje_a_entero()
+    {
+        var ahora=new DateTime(2026,12,26,0,0,0,DateTimeKind.Utc);
+        var repo=new Mock<IDescuentoRepository>();
+        repo.Setup(x=>x.GetVigentesConRelacionesAsync(ahora)).ReturnsAsync(new List<Descuento>{
+            new(){Id=1,Nombre="QA",Activo=true,Tipo=TipoDescuento.Porcentaje,Valor=15,Prioridad=1}
+        });
+        var moneda=new Mock<IMonedaOperacionService>();
+        moneda.Setup(x=>x.ResolverOperacionAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MonedaBaseResumenDto(1,1,"JPY","¥",0,false,1));
+        var oferta=await new PromocionPublicaService(repo.Object,moneda.Object).ResolverAsync(1,null,101,ahora);
+        Assert.NotNull(oferta);Assert.Equal(86m,oferta!.PrecioOferta);
+        Assert.Equal(15m,oferta.Ahorro);Assert.Equal(14.85m,oferta.PorcentajeAhorro);
+    }
+
+    [Fact]
     public async Task ResolverAsync_PorcentajeVigenteDeProducto_CalculaPrecioYAhorro()
     {
         var ahora = new DateTime(2026, 9, 18, 12, 0, 0, DateTimeKind.Utc);

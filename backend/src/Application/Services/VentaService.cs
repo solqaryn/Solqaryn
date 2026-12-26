@@ -21,6 +21,7 @@ public partial class VentaService : IVentaService
     private readonly IMovimientoFinancieroRepository _movimientoFinancieroRepository;
     private readonly IEmpresaConfiguracionService _empresaConfiguracionService;
     private readonly IEmpresaDocumentoIdentity? _empresaDocumentoIdentity;
+    private readonly IMonedaOperacionService? _monedaOperacion;
     private readonly ICalculoService _calculoService;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
@@ -68,7 +69,7 @@ public partial class VentaService : IVentaService
         IPedidoTrazabilidadComercial? trazabilidadPedido = null,
         Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null,
         IAlmacenRepository? almacenes = null,
-        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null)
+        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null, IDocumentoIdentidadService? documentos=null, IMonedaOperacionService? monedaOperacion = null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -91,6 +92,7 @@ public partial class VentaService : IVentaService
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
+        _monedaOperacion = monedaOperacion;
         _calculoService = calculoService;
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;

@@ -20,6 +20,14 @@ public sealed class CreditosClienteController : ControllerBase
         _service = service ?? throw new ArgumentNullException(nameof(service));
     }
 
+    [HttpGet("moneda-base")]
+    [RequierePermiso(ModuloSistema.Clientes, AccionPermiso.Ver)]
+    public async Task<IActionResult> MonedaBase([FromServices] IMonedaOperacionService moneda,CancellationToken ct)
+    {
+        var unidad=await moneda.ResolverOperacionAsync(ct);
+        return Ok(ApiResponse<MonedaBaseResumenDto>.Ok(unidad));
+    }
+
     [HttpGet("{id:int}")]
     [RequierePermiso(ModuloSistema.Clientes, AccionPermiso.Ver)]
     public async Task<IActionResult> GetById(int id)

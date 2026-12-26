@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Solqaryn.Infrastructure.Persistence;
 
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     private readonly IPublicStoreCache? _publicStoreCache;
     private readonly IHttpContextAccessor? _http;
@@ -191,6 +191,7 @@ public class AppDbContext : DbContext
     public DbSet<PrefijoInternacional> PrefijosInternacionales => Set<PrefijoInternacional>();
     public DbSet<Idioma> Idiomas => Set<Idioma>();
     public DbSet<Moneda> Monedas => Set<Moneda>();
+    public DbSet<MonedaEspecificacion> MonedaEspecificaciones => Set<MonedaEspecificacion>();
     public DbSet<ZonaHoraria> ZonasHorarias => Set<ZonaHoraria>();
     public DbSet<PaisPrefijo> PaisPrefijos => Set<PaisPrefijo>();
     public DbSet<PaisIdioma> PaisIdiomas => Set<PaisIdioma>();
@@ -235,7 +236,7 @@ public class AppDbContext : DbContext
         if (!CommercialRequestRequiresTenant) return;
         if (!ChangeTracker.Entries().Any(e =>
             (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
-                or Idioma or Moneda or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
+                or Idioma or Moneda or MonedaEspecificacion or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
                 or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional or TipoDocumentoPais or ReglaDocumentoPais) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
         var context = _http?.HttpContext;
@@ -288,6 +289,8 @@ public class AppDbContext : DbContext
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
         ValidarDocumentosProtegidos();
+        ValidarSeleccionMoneda();
+        if (RequiereBloqueoMonetario())throw new InvalidOperationException("Las escrituras monetarias HTTP requieren SaveChangesAsync.");
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
             (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -305,6 +308,11 @@ public class AppDbContext : DbContext
         ValidarEscriturasRespaldo();
         ValidarEscriturasCatalogoGeografico();
         ValidarDocumentosProtegidos();
+        ValidarSeleccionMoneda();
+        // Share the same config row lock as selection, until the write commits.
+        await using var monedaTx = RequiereBloqueoMonetario()&&Database.IsRelational()&&Database.CurrentTransaction is null
+            ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        await VerificarMonedaOperacionAsync(cancellationToken);
         await ContabilidadAlcanceEstandar.ValidateWritesAsync(this, cancellationToken);
         await ValidateCentroCostoWritesAsync(cancellationToken);
         await ValidateCreditoClienteWritesAsync(cancellationToken);
@@ -317,6 +325,8 @@ public class AppDbContext : DbContext
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
         QaNotaCreditoClienteModel.ValidarEscrituras(this);
         var guardados = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if(monedaTx is not null)await monedaTx.CommitAsync(cancellationToken);
+        _seleccionesMoneda.Clear();
 
         if (guardados > 0 && cacheSegments.Count > 0)
             _publicStoreCache?.InvalidateAll(cacheSegments.ToArray());
@@ -735,6 +745,7 @@ public class AppDbContext : DbContext
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
         // El índice documental usa la propiedad sombra EmpresaId declarada por el modelo de propiedad comercial.
         DocumentoContactoModel.Configure(modelBuilder);
+        MonedaBaseModel.Configure(modelBuilder);
         QaNotaCreditoClienteModel.Configure(modelBuilder, this);
         modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));

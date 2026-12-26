@@ -1,3 +1,4 @@
+import { MonedaBaseEntrada, MonedaBaseResumen } from '../shared/monedas/moneda-selector.component';
 import { DocumentoEntrada, DocumentoIdentidadResumen } from '../shared/documentos/documento-reglas';
 import { TelefonoEntrada } from '../shared/telefonia/telefono-reglas';
 import { TemaVisual } from '../core/models/tema-visual.model';
@@ -51,6 +52,7 @@ export interface IdentidadVisualEmpresa {
 }
 
 export interface ConfigEmpresaTenant {
+  monedaBase?:MonedaBaseResumen|null;
   documentoRegistrado?:boolean; documentoResumen?:DocumentoIdentidadResumen;
   telefonoE164?:string|null; telefonoReglaId?:number|null; telefonoPublico?:boolean; whatsAppE164?:string|null; whatsAppReglaId?:number|null;
   identidadVisual?: IdentidadVisualEmpresa | null;
@@ -73,6 +75,7 @@ export interface ConfigEmpresaTenant {
 }
 
 export interface ActualizarConfigEmpresaTenant {
+  monedaBaseEntrada?:MonedaBaseEntrada;
   documentoEntrada?:DocumentoEntrada;
   telefonoEntrada?:TelefonoEntrada; telefonoPublico?:boolean; whatsAppEntrada?:TelefonoEntrada;
   seccion?: string;

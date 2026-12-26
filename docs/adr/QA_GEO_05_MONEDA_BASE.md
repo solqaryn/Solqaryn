@@ -1,0 +1,8 @@
+# QA GEO-05 — Unidad monetaria versionada
+Estado: candidato técnico aislado. No migrar la base activa ni desplegar hasta GEO-11.
+
+- Reutiliza Monedas y PaisMonedas de GEO-01. Especificación de símbolo, precisión, fuente, revisión, vigencia y versión inmutable; catálogo administrable exclusivo de plataforma. Una regla activa por moneda. Las unidades de más de dos decimales requieren una ampliación física antes de operar.
+- La selección de país y especificación es explícita, vigente y autorizada. ConfigEmpresa y EmpresaConfiguracion son ámbitos distintos; no se infiere país ni se reasigna un código histórico. Los instrumentos bancarios nuevos referencian la unidad del propietario. La configuración empresarial no recibe moneda de plataforma.
+- El cambio de unidad y las escrituras económicas toman el mismo bloqueo de ConfigEmpresas. El cambio se ejecuta en transacción serializable y se bloquea si hay dependencias. La operación captura su unidad por autoridad verificada y la reconcilia al persistir. Los documentos históricos no se convierten; GEO-06 aborda tipos de cambio.
+- Cálculos comerciales y checkout nuevos usan precisión de unidad; el snapshot fiscal v2 conserva código, precisión y versión, sin cambiar el contrato JSON v1. Costos técnicos de inventario no se deforman por precisión de precios. Los importes directos no pueden introducir fracciones no representables en la unidad.
+- Pruebas: dos empresas/monedas, operación obsoleta, código inválido, dependencia histórica, respaldo y migración en MySQL desechable, navegador 16 resoluciones y permisos. Rollback del esquema sólo sin datos normalizados; restauración integral probada antes de aplicación real. Sin escrituras en base activa ni cambios de infraestructura.

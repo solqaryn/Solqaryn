@@ -18,7 +18,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute } from '@angular/router';
-import { Subject, debounceTime, defaultIfEmpty, finalize, map, of, switchMap, Subscription } from 'rxjs';
+import { Subject, firstValueFrom, debounceTime, defaultIfEmpty, finalize, map, of, switchMap, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -179,6 +179,7 @@ export class CuentasBancariasComponent implements OnInit {
       this.mutacion?.unsubscribe();
       this.conciliacion?.unsubscribe();
       this.datosCuentas.set([]);
+      this.unidadBase.set(null);
       this.total.set(0);
       this.loading.set(false);
       this.mostrarFormulario.set(false);
@@ -345,7 +346,11 @@ export class CuentasBancariasComponent implements OnInit {
       return;
     }
 
-    const dto: CreateCuentaBancariaDto = formValue;
+    const unidad=this.unidadBase();
+    if(!unidad||formValue.moneda!==unidad.codigo) {
+      this.submitting.set(false);this.errorMessage.set('Consulta nuevamente la moneda base autorizada.');return;
+    }
+    const dto: CreateCuentaBancariaDto = { ...formValue, moneda:unidad.codigo };
     this.mutacion = this.cuentaService.create(dto)
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.submitting.set(false)))
       .subscribe({
@@ -359,6 +364,7 @@ export class CuentasBancariasComponent implements OnInit {
       });
   }
 
+  readonly unidadBase = signal<{codigo:string;decimales:number;simbolo:string;legado:boolean}|null>(null);
   private cuentaInicial = '';
   async alternarFormulario(): Promise<void> {
     const editada = this.cuentaEnEdicion(), abierta = this.mostrarFormulario();
@@ -377,7 +383,22 @@ export class CuentasBancariasComponent implements OnInit {
     if (abierta) {
       this.cuentaEnEdicion.set(null);
       this.formulario.reset({ moneda: 'HNL', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
-    } else this.cuentaInicial = JSON.stringify(this.formulario.getRawValue());
+    } else {
+      this.unidadBase.set(null);
+      this.submitting.set(true);
+      try {
+        const unidad=await firstValueFrom(this.cuentaService.getMonedaBase().pipe(takeUntilDestroyed(this.destroyRef)));
+        if(!permitido()||this.mostrarFormulario()||!this.contextoVigente())return;
+        if(!/^[A-Z]{3}$/.test(unidad.codigo)||!Number.isInteger(unidad.decimales)||unidad.decimales<0||unidad.decimales>2)
+          throw new Error('Unidad monetaria no disponible.');
+        this.unidadBase.set(unidad);
+        this.formulario.patchValue({moneda:unidad.codigo});
+        this.cuentaInicial=JSON.stringify(this.formulario.getRawValue());
+      } catch {
+        if(this.contextoVigente())this.errorMessage.set('No se pudo consultar la moneda base. Intenta de nuevo.');
+        return;
+      } finally {this.submitting.set(false);}
+    }
     this.mostrarFormulario.set(!abierta);
   }
 

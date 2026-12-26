@@ -20,6 +20,7 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
     private readonly ILogger<FacturaProveedorService> _logger;
+    private readonly IMonedaOperacionService? _monedaOperacion;
     private readonly IProveedorRepository? _proveedores;
     private readonly IDocumentoIdentidadService? _documentos;
 
@@ -30,9 +31,10 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria,
-        ILogger<FacturaProveedorService> logger, IDependenciasAnulacionCompra? dependencias = null,IProveedorRepository? proveedores=null,IDocumentoIdentidadService? documentos=null)
+        ILogger<FacturaProveedorService> logger, IDependenciasAnulacionCompra? dependencias = null,IProveedorRepository? proveedores=null,IDocumentoIdentidadService? documentos=null, IMonedaOperacionService? monedaOperacion = null)
     {
-        _dependencias = dependencias;_proveedores=proveedores;_documentos=documentos;
+        _dependencias = dependencias;
+        _monedaOperacion = monedaOperacion;_proveedores=proveedores;_documentos=documentos;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ordenesCompra = ordenesCompra ?? throw new ArgumentNullException(nameof(ordenesCompra));
         _recepcionesCompra = recepcionesCompra ?? throw new ArgumentNullException(nameof(recepcionesCompra));
@@ -99,6 +101,7 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
                 var orden = await ObtenerOrdenAprobadaAsync(dto.OrdenCompraId, dto.ProveedorId);
                 var ahora = DateTime.UtcNow;
                 var factura = ConstruirFactura(dto, orden);
+                await ValidarImportesAsync(factura);
                 factura.FechaCreacion = ahora;
                 factura.FechaActualizacion = ahora;
                 factura.CreadoPorUsuarioId = ObtenerUsuarioId();
@@ -140,7 +143,10 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
                 throw new ConflictException("El número de factura ya existe para el proveedor indicado.");
 
             var orden = await ObtenerOrdenAprobadaAsync(dto.OrdenCompraId, dto.ProveedorId);
+            if(!string.Equals(factura.Moneda,dto.Moneda,StringComparison.Ordinal))
+                throw new BusinessRuleException("No se puede cambiar la moneda de una factura existente.");
             AplicarDocumento(factura, dto, orden);
+            await ValidarImportesAsync(factura);
             factura.FechaActualizacion = DateTime.UtcNow;
             factura.ActualizadoPorUsuarioId = ObtenerUsuarioId();
             factura.ActualizadoPorNombreUsuario = Normalizar(_currentUser.NombreUsuario);
@@ -288,6 +294,8 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
 
     private static void AplicarDocumento(FacturaProveedor factura, CreateFacturaProveedorDto dto, OrdenCompra orden)
     {
+        if(!string.Equals(dto.Moneda,orden.Moneda,StringComparison.Ordinal))
+            throw new BusinessRuleException("La moneda de la factura debe coincidir con la de su orden de compra.");
         var lineasOrden = orden.Detalles.ToDictionary(x => x.Id);
         var repetidas = dto.Detalles.GroupBy(x => x.OrdenCompraDetalleId).Any(x => x.Count() > 1);
         if (repetidas)
@@ -329,6 +337,21 @@ public sealed class FacturaProveedorService : IFacturaProveedorService
         factura.Detalles.Clear();
         foreach (var detalle in detalles)
             factura.Detalles.Add(detalle);
+    }
+
+    private async Task ValidarImportesAsync(FacturaProveedor factura)
+    {
+        if(_monedaOperacion is null)return;
+        var unidad=await _monedaOperacion.ResolverOperacionAsync();
+        if(unidad.Legado||factura.Moneda!=unidad.Codigo)return;
+        foreach(var d in factura.Detalles)
+        {
+            PrecisionMonetaria.ExigirImporte(d.PrecioUnitarioSnapshot,unidad.Decimales);
+            PrecisionMonetaria.ExigirImporte(d.SubtotalSnapshot,unidad.Decimales);
+            PrecisionMonetaria.ExigirImporte(d.DescuentoSnapshot,unidad.Decimales);
+            PrecisionMonetaria.ExigirImporte(d.ImpuestoSnapshot,unidad.Decimales);
+            PrecisionMonetaria.ExigirImporte(d.TotalSnapshot,unidad.Decimales);
+        }
     }
 
     private async Task<FacturaProveedor> ObtenerBloqueadaAsync(int id)

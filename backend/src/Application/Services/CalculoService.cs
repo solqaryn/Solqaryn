@@ -11,15 +11,18 @@ public class CalculoService : ICalculoService
     private readonly IDescuentoRepository _descuentoRepository;
     private readonly IImpuestoRepository _impuestoRepository;
     private readonly ICostoEnvioRepository _costoEnvioRepository;
+    private readonly IMonedaOperacionService? _monedaOperacion;
+    private async Task<int> PrecisionAsync()=>_monedaOperacion is null?2:(await _monedaOperacion.ResolverOperacionAsync()).Decimales;
 
     public CalculoService(
         IDescuentoRepository descuentoRepository,
         IImpuestoRepository impuestoRepository,
-        ICostoEnvioRepository costoEnvioRepository)
+        ICostoEnvioRepository costoEnvioRepository, IMonedaOperacionService? monedaOperacion=null)
     {
         _descuentoRepository = descuentoRepository;
         _impuestoRepository = impuestoRepository;
         _costoEnvioRepository = costoEnvioRepository;
+        _monedaOperacion=monedaOperacion;
     }
 
     public Task<ResultadoCalculoDto> CalcularVentaAsync(
@@ -43,15 +46,16 @@ public class CalculoService : ICalculoService
         string? codigoPromocional, int? costoEnvioId, bool envioExonerado,
         string? motivoExoneracionEnvio, bool esTienda)
     {
+        var precision=await PrecisionAsync();
         if (esTienda && (clienteId is not > 0 || costoEnvioId is not > 0))
             throw new BusinessRuleException("El checkout requiere cliente y tarifa vigentes.");
-        var brutoLineas = RedondearMoneda(detalles.Sum(CalcularSubtotalLinea));
-        var envio = await ResolverEnvioAsync(costoEnvioId, envioExonerado, motivoExoneracionEnvio, brutoLineas, esTienda);
+        var brutoLineas = RedondearMoneda(precision, detalles.Sum(d=>CalcularSubtotalLinea(precision,d)));
+        var envio = await ResolverEnvioAsync(precision, costoEnvioId, envioExonerado, motivoExoneracionEnvio, brutoLineas, esTienda);
         // El ERP legacy descompone envío incluido. La tienda presenta envío
         // adicional: no descontarlo del precio de los productos ni prorratear
         // impuestos/descuentos sobre el envío.
-        var importeBruto = esTienda ? RedondearMoneda(brutoLineas + envio.Monto) : brutoLineas;
-        var importeProductos = esTienda ? brutoLineas : RedondearMoneda(Math.Max(0, importeBruto - envio.Monto));
+        var importeBruto = esTienda ? RedondearMoneda(precision, brutoLineas + envio.Monto) : brutoLineas;
+        var importeProductos = esTienda ? brutoLineas : RedondearMoneda(precision, Math.Max(0, importeBruto - envio.Monto));
         var brutoReglas = esTienda ? importeProductos : importeBruto;
         var cantidadTotal = detalles.Sum(d => d.Cantidad);
         var ahora = DateTime.UtcNow;
@@ -84,11 +88,11 @@ public class CalculoService : ICalculoService
             if (descuento.Clientes.Any() && (!clienteId.HasValue || descuento.Clientes.All(c => c.ClienteId != clienteId.Value))) continue;
             if (descuento.Roles.Any() && (!rolIdUsuario.HasValue || descuento.Roles.All(r => r.RolId != rolIdUsuario.Value))) continue;
 
-            var baseElegibleBruta = CalcularBaseElegible(
+            var baseElegibleBruta = CalcularBaseElegible(precision,
                 detalles,
                 descuento.Productos.Select(p => p.ProductoId),
                 descuento.Categorias.Select(c => c.CategoriaId));
-            var baseElegible = AjustarBaseSinEnvio(baseElegibleBruta, brutoReglas, importeProductos);
+            var baseElegible = AjustarBaseSinEnvio(precision, baseElegibleBruta, brutoReglas, importeProductos);
             if (baseElegible <= 0) continue;
 
             if (descuento.LimiteTotalUsos.HasValue &&
@@ -100,13 +104,13 @@ public class CalculoService : ICalculoService
                 continue;
 
             var monto = descuento.Tipo == TipoDescuento.Porcentaje
-                ? RedondearMoneda(baseElegible * descuento.Valor / 100m)
-                : RedondearMoneda(descuento.Valor);
+                ? RedondearMoneda(precision, baseElegible * descuento.Valor / 100m)
+                : RedondearMoneda(precision, descuento.Valor);
 
             if (descuento.MontoMaximoDescuento.HasValue && monto > descuento.MontoMaximoDescuento.Value)
-                monto = RedondearMoneda(descuento.MontoMaximoDescuento.Value);
+                monto = RedondearMoneda(precision, descuento.MontoMaximoDescuento.Value);
 
-            var disponible = RedondearMoneda(Math.Max(0, importeProductos - totalDescuento));
+            var disponible = RedondearMoneda(precision, Math.Max(0, importeProductos - totalDescuento));
             if (monto > disponible) monto = disponible;
             if (monto <= 0) continue;
 
@@ -119,12 +123,12 @@ public class CalculoService : ICalculoService
                 Valor = descuento.Valor,
                 Monto = monto
             });
-            totalDescuento = RedondearMoneda(totalDescuento + monto);
+            totalDescuento = RedondearMoneda(precision, totalDescuento + monto);
 
             if (!descuento.Acumulable) break;
         }
 
-        var impuestosAplicados = await CalcularImpuestosAsync(
+        var impuestosAplicados = await CalcularImpuestosAsync(precision,
             detalles,
             OperacionImpuesto.Venta,
             brutoReglas,
@@ -133,7 +137,7 @@ public class CalculoService : ICalculoService
             clienteId,
             proveedorId: null);
 
-        return ConstruirResultado(
+        return ConstruirResultado(precision,
             importeBruto,
             importeProductos,
             totalDescuento,
@@ -144,8 +148,9 @@ public class CalculoService : ICalculoService
 
     public async Task<ResultadoCalculoDto> CalcularCompraAsync(List<DetalleCalculoInput> detalles, int? proveedorId)
     {
-        var importeBruto = RedondearMoneda(detalles.Sum(CalcularSubtotalLinea));
-        var impuestosAplicados = await CalcularImpuestosAsync(
+        var precision=await PrecisionAsync();
+        var importeBruto = RedondearMoneda(precision, detalles.Sum(d=>CalcularSubtotalLinea(precision,d)));
+        var impuestosAplicados = await CalcularImpuestosAsync(precision,
             detalles,
             OperacionImpuesto.Compra,
             importeBruto,
@@ -154,7 +159,7 @@ public class CalculoService : ICalculoService
             clienteId: null,
             proveedorId);
 
-        return ConstruirResultado(
+        return ConstruirResultado(precision,
             importeBruto,
             importeBruto,
             totalDescuento: 0,
@@ -163,7 +168,7 @@ public class CalculoService : ICalculoService
             new EnvioResuelto());
     }
 
-    private async Task<EnvioResuelto> ResolverEnvioAsync(
+    private async Task<EnvioResuelto> ResolverEnvioAsync(int precision,
         int? costoEnvioId,
         bool exonerado,
         string? motivoExoneracion,
@@ -203,11 +208,11 @@ public class CalculoService : ICalculoService
             Ciudad = costo.Ciudad,
             Zona = costo.Zona,
             Modalidad = costo.Modalidad,
-            Monto = RedondearMoneda(costo.Monto)
+            Monto = RedondearMoneda(precision, costo.Monto)
         };
     }
 
-    private static ResultadoCalculoDto ConstruirResultado(
+    private static ResultadoCalculoDto ConstruirResultado(int precision,
         decimal importeBruto,
         decimal importeProductos,
         decimal totalDescuento,
@@ -215,24 +220,24 @@ public class CalculoService : ICalculoService
         List<ImpuestoAplicadoDto> impuestosAplicados,
         EnvioResuelto envio)
     {
-        importeBruto = RedondearMoneda(importeBruto);
-        importeProductos = RedondearMoneda(importeProductos);
-        totalDescuento = RedondearMoneda(totalDescuento);
-        var impuestoIncluido = RedondearMoneda(impuestosAplicados.Where(i => i.IncluidoEnPrecio).Sum(i => i.Monto));
-        var impuestoAdicional = RedondearMoneda(impuestosAplicados.Where(i => !i.IncluidoEnPrecio).Sum(i => i.Monto));
+        importeBruto = RedondearMoneda(precision, importeBruto);
+        importeProductos = RedondearMoneda(precision, importeProductos);
+        totalDescuento = RedondearMoneda(precision, totalDescuento);
+        var impuestoIncluido = RedondearMoneda(precision, impuestosAplicados.Where(i => i.IncluidoEnPrecio).Sum(i => i.Monto));
+        var impuestoAdicional = RedondearMoneda(precision, impuestosAplicados.Where(i => !i.IncluidoEnPrecio).Sum(i => i.Monto));
 
         // El subtotal y el impuesto incluido describen el precio comercial antes
         // del descuento. El descuento se presenta y descuenta como componente separado.
-        var subtotalNeto = RedondearMoneda(Math.Max(0, importeProductos - impuestoIncluido));
-        var total = RedondearMoneda(Math.Max(0,
+        var subtotalNeto = RedondearMoneda(precision, Math.Max(0, importeProductos - impuestoIncluido));
+        var total = RedondearMoneda(precision, Math.Max(0,
             subtotalNeto + impuestoIncluido + impuestoAdicional + envio.Monto - totalDescuento));
 
         // Invariante monetaria de documento: después de redondear todos los componentes
-        // a centavos, el total persistible siempre se deriva de esos mismos componentes.
-        var totalConciliado = RedondearMoneda(
+        // a la precisión de la moneda, el total persistible siempre se deriva de esos mismos componentes.
+        var totalConciliado = RedondearMoneda(precision,
             subtotalNeto + impuestoIncluido + impuestoAdicional + envio.Monto - totalDescuento);
         if (total != Math.Max(0, totalConciliado))
-            throw new BusinessRuleException("No fue posible conciliar los componentes monetarios del documento al centavo.");
+            throw new BusinessRuleException("No fue posible conciliar los componentes monetarios del documento a la unidad menor de la moneda.");
 
         return new ResultadoCalculoDto
         {
@@ -242,7 +247,7 @@ public class CalculoService : ICalculoService
             DescuentosAplicados = descuentosAplicados,
             TotalDescuento = totalDescuento,
             ImpuestosAplicados = impuestosAplicados,
-            TotalImpuesto = RedondearMoneda(impuestoIncluido + impuestoAdicional),
+            TotalImpuesto = RedondearMoneda(precision, impuestoIncluido + impuestoAdicional),
             ImpuestoIncluido = impuestoIncluido,
             ImpuestoAdicional = impuestoAdicional,
             CostoEnvioId = envio.Id,
@@ -251,7 +256,7 @@ public class CalculoService : ICalculoService
             CostoEnvioCiudad = envio.Ciudad,
             CostoEnvioZona = envio.Zona,
             CostoEnvioModalidad = envio.Modalidad,
-            CostoEnvio = RedondearMoneda(envio.Monto),
+            CostoEnvio = RedondearMoneda(precision, envio.Monto),
             EnvioExonerado = envio.Exonerado,
             MotivoExoneracionEnvio = envio.MotivoExoneracion,
             Total = total
@@ -314,28 +319,33 @@ public class CalculoService : ICalculoService
     }
 
     // Reuse the fiscal engine without applying storefront discounts a second time.
-    public Task<List<ImpuestoAplicadoDto>> CalcularImpuestosCheckoutPublicoAsync(
+    public async Task<List<ImpuestoAplicadoDto>> CalcularImpuestosCheckoutPublicoAsync(
         List<DetalleCalculoInput> preciosBase, List<DetalleCalculoInput> preciosVigentes, DateTime fechaUtc)
     {
+        var precision=await PrecisionAsync();
         if (preciosBase.Count == 0 || preciosBase.Count != preciosVigentes.Count ||
             !preciosBase.Zip(preciosVigentes).All(p => p.First.ProductoId == p.Second.ProductoId &&
                 p.First.CategoriaId == p.Second.CategoriaId && p.First.Cantidad == p.Second.Cantidad &&
                 p.Second.PrecioUnitario > 0 && p.First.PrecioUnitario >= p.Second.PrecioUnitario))
             throw new BusinessRuleException("Las bases fiscales del checkout no coinciden.");
-        var bruto = RedondearMoneda(preciosBase.Sum(CalcularSubtotalLinea));
-        return CalcularImpuestosAsync(preciosBase, OperacionImpuesto.Venta, bruto, bruto, 0,
+        var bruto = RedondearMoneda(precision, preciosBase.Sum(d=>CalcularSubtotalLinea(precision,d)));
+        return await CalcularImpuestosAsync(precision, preciosBase, OperacionImpuesto.Venta, bruto, bruto, 0,
             clienteId: null, proveedorId: null, detallesNetos: preciosVigentes, fechaUtc: fechaUtc);
     }
 
-    public Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoAsync(List<DetalleCalculoInput> preciosAcordados, int clienteId)
+    public async Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoAsync(List<DetalleCalculoInput> preciosAcordados, int clienteId)
+        => await CalcularImpuestosPedidoConPrecisionAsync(preciosAcordados,clienteId,await PrecisionAsync());
+
+    public Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoConPrecisionAsync(List<DetalleCalculoInput> preciosAcordados,int clienteId,int precision)
     {
+        PrecisionMonetaria.ExigirRepresentable(precision);
         if (clienteId <= 0 || preciosAcordados.Count == 0)
             throw new BusinessRuleException("El pedido requiere cliente y líneas válidos.");
-        var bruto = RedondearMoneda(preciosAcordados.Sum(CalcularSubtotalLinea));
-        return CalcularImpuestosAsync(preciosAcordados, OperacionImpuesto.Venta, bruto, bruto, 0, clienteId, proveedorId: null);
+        var bruto = RedondearMoneda(precision, preciosAcordados.Sum(d=>CalcularSubtotalLinea(precision,d)));
+        return CalcularImpuestosAsync(precision, preciosAcordados, OperacionImpuesto.Venta, bruto, bruto, 0, clienteId, proveedorId: null);
     }
 
-    private async Task<List<ImpuestoAplicadoDto>> CalcularImpuestosAsync(
+    private async Task<List<ImpuestoAplicadoDto>> CalcularImpuestosAsync(int precision,
         List<DetalleCalculoInput> detalles,
         OperacionImpuesto operacion,
         decimal importeBruto,
@@ -361,23 +371,23 @@ public class CalculoService : ICalculoService
                 impuesto.ProveedoresExentos.Any(p => p.ProveedorId == proveedorId.Value))
                 continue;
 
-            var baseElegibleBruta = CalcularBaseElegible(
+            var baseElegibleBruta = CalcularBaseElegible(precision,
                 detalles,
                 impuesto.Productos.Select(p => p.ProductoId),
                 impuesto.Categorias.Select(c => c.CategoriaId));
-            var baseElegibleProductos = AjustarBaseSinEnvio(baseElegibleBruta, importeBruto, importeProductos);
+            var baseElegibleProductos = AjustarBaseSinEnvio(precision, baseElegibleBruta, importeBruto, importeProductos);
             if (baseElegibleProductos <= 0) continue;
 
             var descuentoProrrateado = importeProductos <= 0
                 ? 0
-                : RedondearMoneda(totalDescuento * (baseElegibleProductos / importeProductos));
+                : RedondearMoneda(precision, totalDescuento * (baseElegibleProductos / importeProductos));
 
             // El descuento reduce el total final, pero no reescribe la composición
             // histórica de un impuesto que ya estaba incluido en el precio comercial.
-            var importeSujeto = RedondearMoneda(impuesto.IncluidoEnPrecio || impuesto.SeCalculaAntesDescuento
+            var importeSujeto = RedondearMoneda(precision, impuesto.IncluidoEnPrecio || impuesto.SeCalculaAntesDescuento
                 ? baseElegibleProductos
                 : detallesNetos is not null
-                    ? CalcularBaseElegible(detallesNetos, impuesto.Productos.Select(p => p.ProductoId),
+                    ? CalcularBaseElegible(precision, detallesNetos, impuesto.Productos.Select(p => p.ProductoId),
                         impuesto.Categorias.Select(c => c.CategoriaId))
                     : Math.Max(0, baseElegibleProductos - descuentoProrrateado));
 
@@ -389,22 +399,22 @@ public class CalculoService : ICalculoService
                 if (impuesto.Tipo == TipoImpuesto.Porcentaje)
                 {
                     if (impuesto.Tasa <= 0) continue;
-                    baseImponible = RedondearMoneda(
+                    baseImponible = RedondearMoneda(precision,
                         importeSujeto / (1m + impuesto.Tasa / 100m));
-                    monto = RedondearMoneda(importeSujeto - baseImponible);
+                    monto = RedondearMoneda(precision, importeSujeto - baseImponible);
                 }
                 else
                 {
-                    monto = RedondearMoneda(Math.Min(impuesto.MontoFijo ?? 0, importeSujeto));
-                    baseImponible = RedondearMoneda(Math.Max(0, importeSujeto - monto));
+                    monto = RedondearMoneda(precision, Math.Min(impuesto.MontoFijo ?? 0, importeSujeto));
+                    baseImponible = RedondearMoneda(precision, Math.Max(0, importeSujeto - monto));
                 }
             }
             else
             {
-                baseImponible = RedondearMoneda(importeSujeto);
+                baseImponible = RedondearMoneda(precision, importeSujeto);
                 monto = impuesto.Tipo == TipoImpuesto.Porcentaje
-                    ? RedondearMoneda(baseImponible * impuesto.Tasa / 100m)
-                    : RedondearMoneda(impuesto.MontoFijo ?? 0);
+                    ? RedondearMoneda(precision, baseImponible * impuesto.Tasa / 100m)
+                    : RedondearMoneda(precision, impuesto.MontoFijo ?? 0);
             }
 
             if (monto <= 0) continue;
@@ -426,14 +436,14 @@ public class CalculoService : ICalculoService
         return impuestosAplicados;
     }
 
-    private static decimal AjustarBaseSinEnvio(decimal baseElegibleBruta, decimal importeBruto, decimal importeProductos)
+    private static decimal AjustarBaseSinEnvio(int precision, decimal baseElegibleBruta, decimal importeBruto, decimal importeProductos)
     {
         if (importeBruto <= 0 || importeProductos >= importeBruto)
-            return RedondearMoneda(baseElegibleBruta);
-        return RedondearMoneda(baseElegibleBruta * (importeProductos / importeBruto));
+            return RedondearMoneda(precision, baseElegibleBruta);
+        return RedondearMoneda(precision, baseElegibleBruta * (importeProductos / importeBruto));
     }
 
-    private static decimal CalcularBaseElegible(
+    private static decimal CalcularBaseElegible(int precision,
         List<DetalleCalculoInput> detalles,
         IEnumerable<int> productoIds,
         IEnumerable<int> categoriaIds)
@@ -442,19 +452,19 @@ public class CalculoService : ICalculoService
         var categorias = categoriaIds.ToHashSet();
 
         if (productos.Count == 0 && categorias.Count == 0)
-            return RedondearMoneda(detalles.Sum(CalcularSubtotalLinea));
+            return RedondearMoneda(precision, detalles.Sum(d=>CalcularSubtotalLinea(precision,d)));
 
-        return RedondearMoneda(detalles
+        return RedondearMoneda(precision, detalles
             .Where(d => productos.Contains(d.ProductoId) ||
                 (d.CategoriaId.HasValue && categorias.Contains(d.CategoriaId.Value)))
-            .Sum(CalcularSubtotalLinea));
+            .Sum(d=>CalcularSubtotalLinea(precision,d)));
     }
 
-    private static decimal CalcularSubtotalLinea(DetalleCalculoInput detalle) =>
-        RedondearMoneda(detalle.Cantidad * detalle.PrecioUnitario);
+    private static decimal CalcularSubtotalLinea(int precision, DetalleCalculoInput detalle) =>
+        RedondearMoneda(precision, detalle.Cantidad * detalle.PrecioUnitario);
 
-    private static decimal RedondearMoneda(decimal valor) =>
-        Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+    private static decimal RedondearMoneda(int precision, decimal valor) =>
+        PrecisionMonetaria.Redondear(valor,precision);
 
     private sealed class EnvioResuelto
     {

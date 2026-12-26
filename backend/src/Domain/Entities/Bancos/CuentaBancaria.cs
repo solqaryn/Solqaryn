@@ -14,6 +14,14 @@ public class CuentaBancaria : AuditableEntity
     public string Nombre { get; private set; } = null!;
     public string NumeroCuenta { get; private set; } = null!;
     public string Moneda { get; private set; } = null!;
+    public int? MonedaCatalogoId { get; private set; }
+    public int? MonedaEspecificacionId { get; private set; }
+    public void VincularMoneda(int monedaId,int especificacionId)
+    {
+        if(monedaId<=0||especificacionId<=0||Id>0||MonedaCatalogoId.HasValue||MonedaEspecificacionId.HasValue)
+            throw new InvalidOperationException("La moneda de la cuenta no se puede reasignar.");
+        MonedaCatalogoId=monedaId;MonedaEspecificacionId=especificacionId;
+    }
     public decimal SaldoInicial { get; private set; }
     public EstadoCuentaBancaria Estado { get; private set; }
 

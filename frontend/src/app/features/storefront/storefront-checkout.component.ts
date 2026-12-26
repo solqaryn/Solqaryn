@@ -1,3 +1,4 @@
+import { monedaPublica } from './moneda-publica';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
@@ -316,11 +317,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   moneda(valor: number): string {
-    try {
-      return new Intl.NumberFormat('es-HN', { style: 'currency', currency: this.identidad.config().moneda || 'HNL' }).format(valor);
-    } catch {
-      return new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL' }).format(valor);
-    }
+    return monedaPublica(valor,this.identidad.config());
   }
 
   mostrarError(campo: 'nombre' | 'telefono' | 'correo' | 'notas'): boolean {

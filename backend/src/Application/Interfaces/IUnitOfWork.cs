@@ -5,4 +5,5 @@ namespace Solqaryn.Application.Interfaces;
 public interface IUnitOfWork
 {
     Task ExecuteInTransactionAsync(Func<Task> operation);
+    Task ExecuteSerializableAsync(Func<Task> operation) => throw new InvalidOperationException("La operación exige una transacción serializable.");
 }

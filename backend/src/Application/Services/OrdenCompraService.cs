@@ -22,6 +22,7 @@ public sealed class OrdenCompraService : IOrdenCompraService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly IMonedaOperacionService? _monedaOperacion;
 
     public OrdenCompraService(
         IOrdenCompraRepository repository,
@@ -30,9 +31,10 @@ public sealed class OrdenCompraService : IOrdenCompraService
         ISolicitudCompraRepository solicitudes,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null)
+        IAuditoriaService auditoria, IDependenciasAnulacionCompra? dependencias = null, IMonedaOperacionService? monedaOperacion = null)
     {
         _dependencias = dependencias;
+        _monedaOperacion = monedaOperacion;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _proveedores = proveedores ?? throw new ArgumentNullException(nameof(proveedores));
         _productos = productos ?? throw new ArgumentNullException(nameof(productos));
@@ -91,6 +93,7 @@ public sealed class OrdenCompraService : IOrdenCompraService
                 var usuarioId = ObtenerUsuarioId();
                 var ahora = DateTime.UtcNow;
                 var documento = await ConstruirDocumentoAsync(dto);
+                await ValidarUnidadNuevaAsync(dto.Moneda,documento.Detalles);
                 var orden = new OrdenCompra
                 {
                     NumeroOrden = await GenerarNumeroAsync(),
@@ -137,6 +140,9 @@ public sealed class OrdenCompraService : IOrdenCompraService
             ValidarDominio(orden.AsegurarEditable);
             var anterior = Snapshot(orden);
             var documento = await ConstruirDocumentoAsync(dto);
+            if(!string.Equals(orden.Moneda,NormalizarMoneda(dto.Moneda),StringComparison.Ordinal))
+                throw new BusinessRuleException("No se puede cambiar la moneda de una orden existente.");
+            await ValidarImportesAsync(orden.Moneda,documento.Detalles);
 
             orden.SolicitudCompraId = dto.SolicitudCompraId;
             orden.ProveedorId = documento.Proveedor.Id;
@@ -372,6 +378,36 @@ public sealed class OrdenCompraService : IOrdenCompraService
         };
         var json = JsonSerializer.Serialize(canonico);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+    }
+
+    private async Task ValidarUnidadNuevaAsync(string moneda, List<OrdenCompraDetalle> detalles)
+    {
+        if(_monedaOperacion is null)return;
+        var unidad=await _monedaOperacion.ResolverOperacionAsync();
+        if(NormalizarMoneda(moneda)!=unidad.Codigo)
+            throw new BusinessRuleException("La orden nueva debe utilizar la moneda de su empresa.");
+        if(!unidad.Legado)ValidarImportes(detalles,unidad.Decimales);
+    }
+
+    private async Task ValidarImportesAsync(string moneda,List<OrdenCompraDetalle> detalles)
+    {
+        if(_monedaOperacion is null)return;
+        var unidad=await _monedaOperacion.ResolverOperacionAsync();
+        // Una orden persistida es la autoridad de su propia moneda histórica.
+        // La adopción con dependencias conserva el código y los dos decimales.
+        if(!unidad.Legado&&moneda==unidad.Codigo)ValidarImportes(detalles,unidad.Decimales);
+    }
+
+    private static void ValidarImportes(List<OrdenCompraDetalle> detalles,int precision)
+    {
+        foreach(var d in detalles)
+        {
+            PrecisionMonetaria.ExigirImporte(d.PrecioUnitario,precision);
+            PrecisionMonetaria.ExigirImporte(d.Subtotal,precision);
+            PrecisionMonetaria.ExigirImporte(d.Descuento,precision);
+            PrecisionMonetaria.ExigirImporte(d.Impuesto,precision);
+            PrecisionMonetaria.ExigirImporte(d.Total,precision);
+        }
     }
 
     private static string NormalizarMoneda(string? moneda)

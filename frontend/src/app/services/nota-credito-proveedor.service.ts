@@ -10,6 +10,10 @@ export class NotaCreditoProveedorService {
   private readonly apiUrl = `${environment.apiUrl}/notas-credito-proveedor`;
   constructor(private http: HttpClient) {}
 
+  consultarFacturaMoneda(id:number):Observable<ApiResponse<{id:number;moneda:string}>> {
+    return this.http.get<ApiResponse<{id:number;moneda:string}>>(`${environment.apiUrl}/facturas-proveedor/${id}`);
+  }
+
   getPaged(filtro: NotaCreditoProveedorFiltro): Observable<ApiResponse<PagedResult<NotaCreditoProveedor>>> {
     let params = new HttpParams()
       .set('page', Math.max(1, Math.trunc(filtro.page)))

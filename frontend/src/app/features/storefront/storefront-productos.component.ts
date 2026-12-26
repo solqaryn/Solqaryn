@@ -1,3 +1,4 @@
+import { monedaPublica } from './moneda-publica';
 import { StorefrontCommercialPressDirective } from './storefront-commercial-press.directive';
 import { StorefrontGalleryStateDirective } from './storefront-gallery-state.directive';
 import { StorefrontImageRotationDirective } from './storefront-image-rotation.directive';
@@ -328,8 +329,7 @@ export class StorefrontProductosComponent implements OnInit {
   }
 
   moneda(valor: number): string {
-    try { return new Intl.NumberFormat('es-HN', { style: 'currency', currency: this.identidad.config().moneda || 'HNL' }).format(valor); }
-    catch { return new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL' }).format(valor); }
+    return monedaPublica(valor,this.identidad.config());
   }
 
   cargarCatalogo(): void {

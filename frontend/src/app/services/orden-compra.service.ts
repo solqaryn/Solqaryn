@@ -15,6 +15,10 @@ export class OrdenCompraService {
 
   constructor(private http: HttpClient) {}
 
+  getMonedaBase(): Observable<ApiResponse<{codigo:string;decimales:number;legado:boolean}>> {
+    return this.http.get<ApiResponse<{codigo:string;decimales:number;legado:boolean}>>(`${this.apiUrl}/moneda-base`);
+  }
+
   getPaged(filtro: OrdenCompraFiltro): Observable<ApiResponse<PagedResult<OrdenCompra>>> {
     let params = new HttpParams()
       .set('page', Math.max(1, Math.trunc(filtro.page)))

@@ -36,6 +36,9 @@ public class EmpresaConfiguracion
     public bool PiePaginaActivo { get; set; } = true;
     public string? PiePaginaTexto { get; set; }
     public string Moneda { get; set; } = "HNL";
+    public int? PaisMonedaBaseId { get; set; }
+    public int? MonedaCatalogoId { get; set; }
+    public int? MonedaEspecificacionId { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
     public string FormatoFecha { get; set; } = "dd/MM/yyyy";
     public string? InformacionFiscal { get; set; }

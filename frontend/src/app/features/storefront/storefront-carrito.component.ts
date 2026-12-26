@@ -1,3 +1,4 @@
+import { monedaPublica } from './moneda-publica';
 
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -140,14 +141,7 @@ export class StorefrontCarritoComponent implements OnInit {
   }
 
   moneda(valor: number): string {
-    try {
-      return new Intl.NumberFormat('es-HN', {
-        style: 'currency',
-        currency: this.identidad.config().moneda || 'HNL'
-      }).format(valor);
-    } catch {
-      return new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL' }).format(valor);
-    }
+    return monedaPublica(valor,this.identidad.config());
   }
 
   private cargarCatalogo(): void {

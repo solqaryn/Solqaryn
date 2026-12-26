@@ -117,6 +117,8 @@ export interface TiendaIdentidadPublica {
   sitioWeb?: string | null;
   logoUrl?: string | null;
   moneda: string;
+  simboloMoneda?: string | null;
+  decimalesMoneda?: number | null;
   encabezadoActivo: boolean;
   encabezadoTexto?: string | null;
   piePaginaActivo: boolean;
@@ -291,6 +293,9 @@ export interface CheckoutEnvioRequest {
 
 export interface FiscalCheckout {
   version: number;
+  decimalesMoneda?:number|null;
+  codigoMoneda?:string|null;
+  especificacionMonedaId?:number|null;
   importeProductos: number;
   subtotal: number;
   totalDescuento: number;

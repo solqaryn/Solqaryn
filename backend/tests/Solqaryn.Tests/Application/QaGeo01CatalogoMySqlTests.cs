@@ -266,7 +266,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                     var pais = await db.Paises.SingleAsync(x=>x.Id==paisA);
                     db.Paises.Remove(pais);await db.SaveChangesAsync();
                 });
-                Assert.Equal(171,TenantBackupContract.Cargar().Tablas);
+                Assert.Equal(172,TenantBackupContract.Cargar().Tablas);
                 Assert.DoesNotContain(TenantBackupContract.Cargar().Preparar(TenantBackupContract.Cargar().EsquemaEsperado(),
                     QaDocumentosPaisPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
             }

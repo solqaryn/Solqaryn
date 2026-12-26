@@ -551,7 +551,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
             ProductoTallaSnapshot = x.ProductoTallaSnapshot,
             Cantidad = x.Cantidad,
             PrecioUnitario = x.PrecioUnitario,
-            Total = pedido.FiscalCheckout is null ? x.Total : Solqaryn.Domain.ValueObjects.FiscalCheckoutSnapshot.Moneda(x.Total)
+            Total = pedido.FiscalCheckout is null ? x.Total : Solqaryn.Domain.ValueObjects.FiscalCheckoutSnapshot.Moneda(x.Total,pedido.FiscalCheckout?.Precision??2)
         }).ToList()
     };
 }

@@ -17,6 +17,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly IEmpresaConfiguracionRepository? _configuracionesTenant;
     private readonly IEmpresaRepository? _empresas;
     private readonly ILogger<TiendaBootstrapService>? _logger;
+    private readonly IMonedaOperacionService? _monedaOperacion;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
@@ -28,7 +29,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         ICategoriaGaleriaService? galerias = null,
         IEmpresaConfiguracionRepository? configuracionesTenant = null,
         IEmpresaRepository? empresas = null,
-        ILogger<TiendaBootstrapService>? logger = null)
+        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
@@ -40,6 +41,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         _configuracionesTenant = configuracionesTenant;
         _empresas = empresas;
         _logger = logger;
+        _monedaOperacion = monedaOperacion;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -91,6 +93,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             return null;
 
         var identidad = IdentidadVisualEmpresaCodec.LeerConfig(config);
+        var moneda = _monedaOperacion is null ? null : await _monedaOperacion.ResolverOperacionAsync(cancellationToken);
         // La identidad y el contexto empresarial ya se comprobaron. Las dos lecturas
         // comerciales se mantienen secuenciales (DbContext no admite concurrencia).
         // Si una falla, la otra conserva su resultado y la UI ofrece reintentar sólo esa sección.
@@ -105,7 +108,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
                 NombreComercial = empresa.Nombre,
                 Telefono = empresa.TelefonoPublico ? empresa.TelefonoE164 : null,
                 LogoUrl = empresa.LogoUrl,
-                Moneda = config?.Moneda ?? "HNL",
+                Moneda = moneda?.Codigo ?? config?.Moneda ?? "HNL",
+                SimboloMoneda = moneda is {Legado:false} ? moneda.Simbolo : null,
+                DecimalesMoneda = moneda is {Legado:false} ? moneda.Decimales : null,
                 WhatsApp = config?.WhatsAppE164 ?? NormalizarContactoPublico(identidad?.WhatsApp),
                 Facebook = identidad?.Facebook,
                 Instagram = identidad?.Instagram,
@@ -155,6 +160,8 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         cancellationToken.ThrowIfCancellationRequested();
 
         var identidadTenant = await ObtenerIdentidadTenantAsync(tenantKey, cancellationToken);
+        var moneda = _monedaOperacion is not null && tenantKey?.StartsWith("empresa:", StringComparison.Ordinal)==true
+            ? await _monedaOperacion.ResolverOperacionAsync(cancellationToken) : null;
 
         // La ruta heredada no puede publicar el contacto global dentro de una empresa.
         string? telefonoPublico=null;
@@ -178,7 +185,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             TikTok = identidadTenant?.TikTok,
             SitioWeb = identidadTenant?.SitioWeb,
             LogoUrl = configuracion.LogoUrl,
-            Moneda = configuracion.Moneda,
+            Moneda = moneda?.Codigo ?? configuracion.Moneda,
+            SimboloMoneda = moneda is {Legado:false} ? moneda.Simbolo : null,
+            DecimalesMoneda = moneda is {Legado:false} ? moneda.Decimales : null,
             EncabezadoActivo = configuracion.EncabezadoActivo,
             EncabezadoTexto = configuracion.EncabezadoTexto,
             PiePaginaActivo = configuracion.PiePaginaActivo,

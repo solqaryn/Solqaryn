@@ -1,3 +1,4 @@
+import { monedaPublica } from './moneda-publica';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { CommonModule } from '@angular/common';
@@ -326,14 +327,7 @@ export class StorefrontCuentaComponent implements OnInit {
   }
 
   moneda(valor: number): string {
-    try {
-      return new Intl.NumberFormat('es-HN', {
-        style: 'currency',
-        currency: this.identidad.config().moneda || 'HNL'
-      }).format(valor);
-    } catch {
-      return `L ${valor.toFixed(2)}`;
-    }
+    return monedaPublica(valor,this.identidad.config());
   }
 
   private cargarPanel(): void {

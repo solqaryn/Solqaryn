@@ -1,5 +1,10 @@
 # ARCHITECTURE — Solqaryn
 
+## QA GEO-05: catálogo y unidad monetaria
+
+[ADR GEO-05](docs/adr/QA_GEO_05_MONEDA_BASE.md): catálogo de especificaciones inmutables, referencia normalizada por país/ámbito, bloqueo de cambio ante dependencias y captura monetaria por transacción. Snapshot fiscal histórico preservado; migración activa reservada a GEO-11.
+
+
 ## QA GEO-04: tipos y documentos de identidad
 
 [ADR GEO-04](docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md): catálogo global versionado, secretos externos, AES-GCM y huellas HMAC independientes, autoridad de propietario, validación explícita y transacción, preservación de historial comercial. Migración aditiva no activa; integración y ensayo coordinados en GEO-11.

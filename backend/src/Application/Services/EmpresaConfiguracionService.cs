@@ -30,6 +30,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private readonly IContactoTelefonicoService? _telefonia;
     private readonly IDocumentoIdentidadService? _documentos;
     private readonly IUnitOfWork? _unidad;
+    private readonly IMonedaBaseService? _monedaBase;
 
     // Constructor histórico conservado para compatibilidad con pruebas y consumidores legacy.
     public EmpresaConfiguracionService(
@@ -48,18 +49,19 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         IImageStorageService imageStorage,
         IAuditoriaService auditoria,
         IEmpresaRepository empresaRepository,
-        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null)
+        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null)
         : this(repository, imageStorage, auditoria)
     {
         _empresaRepository = empresaRepository;
         _usuarioScopeService = usuarioScopeService;
-        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;
+        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;
     }
 
     public async Task<EmpresaConfiguracionDto> GetActivaAsync()
     {
         var config = await GetActivaEntidadAsync();
         var resultado=ToDto(config);
+        if(_monedaBase is not null)resultado.MonedaBase=await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda);
         if (_documentos is not null && config.DocumentoTipoId.HasValue)
             resultado.DocumentoResumen=await _documentos.ResumenConfiguracionPlataformaAsync(config);
         return resultado;
@@ -72,6 +74,14 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
 
     public async Task<EmpresaConfiguracionDto> UpdateAsync(UpdateEmpresaConfiguracionDto dto)
     {
+        if(dto.MonedaBaseEntrada is not null)
+        {
+            if(dto.Seccion!="facturacion"||dto.DocumentoEntrada is not null||_monedaBase is null||_unidad is null)
+                throw new BusinessRuleException("Gestiona la moneda únicamente en su tarjeta de configuración.");
+            EmpresaConfiguracionDto? actualizada=null;
+            await _unidad.ExecuteSerializableAsync(async()=>actualizada=await UpdateGlobalInternoAsync(dto));
+            return actualizada!;
+        }
         if(dto.DocumentoEntrada is null)return await UpdateGlobalInternoAsync(dto);
         ExigirDocumentos();
         if(dto.Seccion is not (null or "contacto")||!string.IsNullOrWhiteSpace(dto.RTN))
@@ -140,7 +150,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             config.MensajeLogin = string.IsNullOrWhiteSpace(dto.MensajeLogin)
                 ? $"Inicia sesión para administrar {config.NombreVisibleSistema}"
                 : dto.MensajeLogin.Trim();
-            config.Moneda = string.IsNullOrWhiteSpace(dto.Moneda) ? "HNL" : dto.Moneda.Trim().ToUpperInvariant();
+            if(dto.MonedaBaseEntrada is not null)
+                await _monedaBase!.AplicarPlataformaAsync(config,dto.MonedaBaseEntrada);
+            else CambioMonedaBase.ExigirSinCambioLibre(config.Moneda,string.IsNullOrWhiteSpace(dto.Moneda)?config.Moneda:dto.Moneda.Trim());
             config.ZonaHoraria = string.IsNullOrWhiteSpace(dto.ZonaHoraria) ? "America/Tegucigalpa" : dto.ZonaHoraria.Trim();
             config.FormatoFecha = string.IsNullOrWhiteSpace(dto.FormatoFecha) ? "dd/MM/yyyy" : dto.FormatoFecha.Trim();
             config.InformacionFiscal = Limpiar(dto.InformacionFiscal);
@@ -159,6 +171,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         }
 
         var nueva = ToDto(config);
+        if(_monedaBase is not null)nueva.MonedaBase=await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda);
         await _auditoria.RegistrarAsync(
             ModuloSistema.ConfiguracionPlataforma,
             AccionPermiso.Editar,
@@ -255,6 +268,14 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         UpdateConfigEmpresaTenantDto dto,
         CancellationToken cancellationToken = default)
     {
+        if(dto.MonedaBaseEntrada is not null)
+        {
+            if(dto.Seccion!="localizacion"||dto.DocumentoEntrada is not null||_monedaBase is null||_unidad is null)
+                throw new BusinessRuleException("Gestiona la moneda únicamente en su tarjeta de configuración.");
+            ConfigEmpresaTenantDto? actualizada=null;
+            await _unidad.ExecuteSerializableAsync(async()=>actualizada=await UpdateTenantInternoAsync(empresaId,dto,cancellationToken));
+            return actualizada!;
+        }
         if(dto.DocumentoEntrada is null)return await UpdateTenantInternoAsync(empresaId,dto,cancellationToken);
         ExigirDocumentos();
         if(dto.Seccion is not (null or "datos")||!string.IsNullOrWhiteSpace(dto.Rtn))
@@ -292,7 +313,9 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         }
         if (dto.Seccion is null or "localizacion")
         {
-            config.Moneda = dto.Moneda.Trim().ToUpperInvariant();
+            if(dto.MonedaBaseEntrada is not null)
+                await _monedaBase!.AplicarEmpresaAsync(config,dto.MonedaBaseEntrada,cancellationToken);
+            else CambioMonedaBase.ExigirSinCambioLibre(config.Moneda,dto.Moneda.Trim());
             config.ZonaHoraria = dto.ZonaHoraria.Trim();
         }
         if (dto.Seccion is null or "impuestos")
@@ -552,6 +575,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             Direccion = empresa.Direccion,
             LogoUrl = empresa.LogoUrl,
             Moneda = config.Moneda,
+            MonedaBase = _monedaBase is null?null:await _monedaBase.ResumenReferenciaAsync(config.PaisMonedaBaseId,config.MonedaEspecificacionId,config.Moneda,cancellationToken),
             ZonaHoraria = config.ZonaHoraria,
             ImpuestosJson = config.ImpuestosJson,
             EmisionJson = config.EmisionJson,

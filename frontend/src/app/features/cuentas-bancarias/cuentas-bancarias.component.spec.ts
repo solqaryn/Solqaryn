@@ -17,7 +17,7 @@ import { CuentaBancariaService } from '../../core/services/cuenta-bancaria.servi
 import { CuentasBancariasComponent } from './cuentas-bancarias.component';
 
 type CuentaServiceMock = Mocked<
-  Pick<CuentaBancariaService, 'getAll' | 'create' | 'update' | 'activar' | 'desactivar'>
+  Pick<CuentaBancariaService, 'getMonedaBase' | 'getAll' | 'create' | 'update' | 'activar' | 'desactivar'>
 >;
 type PermisosMock = Mocked<Pick<PermisosRuntimeService, 'puede'>>;
 
@@ -86,6 +86,7 @@ describe('CuentasBancariasComponent', () => {
     confirmar.mockReset(); confirmar.mockResolvedValue(true);
     contexto.set({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     cuentaService = {
+      getMonedaBase: vi.fn().mockReturnValue(of({codigo:"HNL",decimales:2,simbolo:"L",legado:true})),
       getAll: vi.fn<CuentaBancariaService['getAll']>().mockReturnValue(of(cuentasPage)),
       create: vi.fn<CuentaBancariaService['create']>(),
       update: vi.fn<CuentaBancariaService['update']>(),
@@ -203,7 +204,7 @@ describe('CuentasBancariasComponent', () => {
   it('no permite envíos duplicados mientras la creación está pendiente', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
-    component.mostrarFormulario.set(true);
+    await component.alternarFormulario();
     cuentaService.getAll.mockClear();
 
     const dto = {
@@ -231,7 +232,7 @@ describe('CuentasBancariasComponent', () => {
   it('restablece el estado submitting al completar la creación con éxito', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
-    component.mostrarFormulario.set(true);
+    await component.alternarFormulario();
 
     const dto = {
       bancoId: 1,
@@ -251,7 +252,7 @@ describe('CuentasBancariasComponent', () => {
   it('restablece el estado submitting cuando la creación falla', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
-    component.mostrarFormulario.set(true);
+    await component.alternarFormulario();
 
     const dto = {
       bancoId: 1,
@@ -276,7 +277,7 @@ describe('CuentasBancariasComponent', () => {
   it('crea una cuenta válida, resetea el formulario y recarga', async () => {
     permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
-    component.mostrarFormulario.set(true);
+    await component.alternarFormulario();
     cuentaService.getAll.mockClear();
 
     const dto = {
@@ -546,6 +547,16 @@ describe('CuentasBancariasComponent', () => {
     expect(component.page()).toBe(1);
     expect(component.cuentas()).toEqual(cuentasPage.items);
     expect(component.loading()).toBe(false);
+  });
+
+  it('carga la moneda de la empresa y rechaza un código alterado antes de enviar',async()=>{
+    permisos.puede.mockReturnValue(true);fixture.detectChanges();
+    cuentaService.getMonedaBase.mockReturnValue(of({codigo:'JPY',simbolo:'¥',decimales:0,legado:false}));
+    await component.alternarFormulario();
+    expect(component.formulario.controls.moneda.value).toBe('JPY');
+    component.formulario.patchValue({bancoId:1,nombre:'QA',numeroCuenta:'123',moneda:'USD',saldoInicial:0});
+    await component.guardarCuenta();
+    expect(cuentaService.create).not.toHaveBeenCalled();
   });
 
   it('abre directamente y permite rechazar el descarte bancario sin enviar información', async () => {

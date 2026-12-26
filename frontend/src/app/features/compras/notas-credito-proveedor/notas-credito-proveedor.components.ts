@@ -159,7 +159,7 @@ export class NotasCreditoProveedorListComponent implements OnInit {
   selector: 'app-nota-credito-proveedor-form',
   standalone: true,
   imports: [...UI_FORM, ReactiveFormsModule],
-  template: `<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} nota de crédito</h1><button mat-stroked-button type="button" (click)="cancelar()">Cancelar</button></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroNotaCredito"></mat-form-field>@if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Factura proveedor ID</mat-label><input matInput type="number" formControlName="facturaProveedorId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Devolución proveedor ID (opcional)</mat-label><input matInput type="number" formControlName="devolucionProveedorId"></mat-form-field>}<mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput maxlength="3" formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput maxlength="120" formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput maxlength="500" formControlName="motivo"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput maxlength="1000" formControlName="observaciones"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Subtotal crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="subtotalCredito"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuestoCredito"></mat-form-field></mat-card-content></mat-card>@if(aviso()){<p role="alert" data-testid="nota-proveedor-error-guardado">{{aviso()}}</p>}@if(requiereRelectura() || (esEdicion && aviso() && !actual())){<button mat-stroked-button type="button" (click)="recargar()">Volver a leer la nota</button>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando() || requiereRelectura() || (esEdicion && !actual())">Guardar</button></div></form>}</section>`,
+  template: `<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} nota de crédito</h1><button mat-stroked-button type="button" (click)="cancelar()">Cancelar</button></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroNotaCredito"></mat-form-field>@if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Factura proveedor ID</mat-label><input matInput type="number" formControlName="facturaProveedorId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Devolución proveedor ID (opcional)</mat-label><input matInput type="number" formControlName="devolucionProveedorId"></mat-form-field>}<mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput maxlength="3" formControlName="moneda" readonly></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput maxlength="120" formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput maxlength="500" formControlName="motivo"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput maxlength="1000" formControlName="observaciones"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Subtotal crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="subtotalCredito"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuestoCredito"></mat-form-field></mat-card-content></mat-card>@if(aviso()){<p role="alert" data-testid="nota-proveedor-error-guardado">{{aviso()}}</p>}@if(requiereRelectura() || (esEdicion && aviso() && !actual())){<button mat-stroked-button type="button" (click)="recargar()">Volver a leer la nota</button>}<div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando() || requiereRelectura() || (esEdicion && !actual())">Guardar</button></div></form>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.page{max-width:980px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center{text-align:center;padding:36px}header,.actions{flex-wrap:wrap}mat-form-field{min-width:0;max-width:100%}h1{min-width:0;overflow-wrap:anywhere}@media(max-width:850px){.grid{grid-template-columns:minmax(0,1fr)}}`]
 })
@@ -176,6 +176,8 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
   private contexto: TenantContextoVerificado | null = null;
   private epoch = 0;
   private altaIncierta: string | null = null;
+  private facturaMonedaId:number|null=null;
+  private consultaMoneda?:Subscription;
   readonly cargando = signal(false);
   readonly guardando = signal(false);
   readonly requiereRelectura = signal(false);
@@ -197,6 +199,7 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.form.controls.facturaProveedorId.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id=>{if(!this.esEdicion)this.consultarMoneda(id);});
     combineLatest([this.route.paramMap.pipe(map(p => p.get('id')), distinctUntilChanged()), this.empresa$])
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([raw, ctx]) => this.iniciar(raw, ctx));
   }
@@ -205,6 +208,7 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     const version = ++this.epoch;
     this.contexto = ctx;
     this.altaIncierta = null;
+    this.consultaMoneda?.unsubscribe();this.facturaMonedaId=null;
     this.actual.set(null);
     this.aviso.set('');
     this.cargando.set(false);
@@ -212,7 +216,7 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     this.requiereRelectura.set(false);
     this.form.enable({emitEvent:false});
     this.form.reset({
-      fechaEmisionUtc: new Date().toISOString().slice(0, 10), moneda: 'HNL', subtotalCredito: 0, impuestoCredito: 0
+      fechaEmisionUtc: new Date().toISOString().slice(0, 10), moneda: '', subtotalCredito: 0, impuestoCredito: 0
     });
     this.esEdicion = raw !== null;
     this.notaId = idDetalleProveedor(raw);
@@ -225,6 +229,23 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
       this.aviso.set('No tiene permiso para esta acción.'); return;
     }
     if (this.notaId !== null) this.cargar(this.notaId, version);
+  }
+
+  private consultarMoneda(id:number|null):void {
+    this.consultaMoneda?.unsubscribe();
+    this.facturaMonedaId=null;
+    this.form.controls.moneda.setValue('',{emitEvent:false});
+    if(!idComercial(id)||!this.vigente(this.epoch))return;
+    const version=this.epoch;
+    this.consultaMoneda=this.service.consultarFacturaMoneda(Number(id)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:res=>{
+        if(!this.vigente(version)||this.form.controls.facturaProveedorId.value!==id)return;
+        if(!res?.success||res.data?.id!==id||!/^[A-Z]{3}$/.test(res.data.moneda)){this.aviso.set('No se verificó la moneda de la factura.');return;}
+        this.facturaMonedaId=id;
+        this.form.controls.moneda.setValue(res.data.moneda,{emitEvent:false});
+      },
+      error:()=>{if(this.vigente(version))this.aviso.set('No se verificó la moneda de la factura.');}
+    });
   }
 
   private vigente(v: number): boolean {
@@ -245,7 +266,7 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
     if (this.form.invalid || !numero || !motivo || moneda.length !== 3 || !fecha ||
       typeof subtotal !== 'number' || typeof impuesto !== 'number' || !Number.isFinite(subtotal) ||
       !Number.isFinite(impuesto) || subtotal < 0 || impuesto < 0 || subtotal + impuesto < 0.00005 ||
-      (!this.esEdicion && (!idComercial(r.facturaProveedorId) ||
+      (!this.esEdicion && (!idComercial(r.facturaProveedorId) || this.facturaMonedaId!==r.facturaProveedorId ||
         (r.devolucionProveedorId !== null && !idComercial(r.devolucionProveedorId))))) {
       this.form.markAllAsTouched();
       this.aviso.set('Complete los datos requeridos.'); return;

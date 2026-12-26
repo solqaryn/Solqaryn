@@ -13,14 +13,16 @@ public sealed class CreditoClienteService : ICreditoClienteService
     private readonly IAuditoriaService _auditoria;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IMonedaOperacionService? _monedaOperacion;
 
     public CreditoClienteService(
         ICreditoClienteRepository repository,
         IClienteRepository clientes,
         IAuditoriaService auditoria,
         ICurrentUserService currentUser,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork, IMonedaOperacionService? monedaOperacion = null)
     {
+        _monedaOperacion=monedaOperacion;
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _clientes = clientes ?? throw new ArgumentNullException(nameof(clientes));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
@@ -50,6 +52,8 @@ public sealed class CreditoClienteService : ICreditoClienteService
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var cliente = await _clientes.GetByIdAsync(dto.ClienteId) ?? throw new ResourceNotFoundException($"Cliente con Id {dto.ClienteId} no encontrado.");
+            if(_monedaOperacion is not null&&PrecisionMonetaria.CodigoCanonico(dto.Moneda?.Trim().ToUpperInvariant())!=(await _monedaOperacion.ResolverOperacionAsync()).Codigo)
+                throw new BusinessRuleException("El crédito nuevo debe utilizar la moneda de su empresa.");
             var credito = CreditoCliente.Crear(cliente, dto.Moneda, dto.LimiteCredito, dto.DiasCredito, dto.UmbralAlertaPorcentaje);
             await _repository.AddAsync(credito);
             await _repository.SaveChangesAsync();
@@ -72,6 +76,8 @@ public sealed class CreditoClienteService : ICreditoClienteService
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var credito = await ObtenerParaActualizarAsync(id);
+            if(!string.Equals(credito.Moneda,dto.Moneda?.Trim().ToUpperInvariant(),StringComparison.Ordinal))
+                throw new BusinessRuleException("No se puede cambiar la moneda del crédito existente.");
             credito.ActualizarPolitica(dto.Moneda, dto.LimiteCredito, dto.DiasCredito, dto.UmbralAlertaPorcentaje);
             _repository.Update(credito);
             await _repository.SaveChangesAsync();

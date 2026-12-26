@@ -10,11 +10,12 @@ public sealed class CuentaBancariaService : ICuentaBancariaService
 {
     private readonly ICuentaBancariaRepository _repository;
     private readonly IAuditoriaService _auditoria;
+    private readonly IMonedaOperacionService? _monedaOperacion;
 
-    public CuentaBancariaService(ICuentaBancariaRepository repository, IAuditoriaService auditoria)
+    public CuentaBancariaService(ICuentaBancariaRepository repository, IAuditoriaService auditoria,IMonedaOperacionService? monedaOperacion=null)
     {
         _repository = repository;
-        _auditoria = auditoria;
+        _auditoria = auditoria;_monedaOperacion=monedaOperacion;
     }
 
     public async Task<CuentaBancariaDto?> GetByIdAsync(int id)
@@ -40,6 +41,10 @@ public sealed class CuentaBancariaService : ICuentaBancariaService
 
     public async Task<CuentaBancariaDto> AddAsync(CreateCuentaBancariaDto dto)
     {
+        var baseMonetaria=_monedaOperacion is null?null:await _monedaOperacion.ResolverOperacionAsync();
+        if(baseMonetaria is not null&&!string.Equals(dto.Moneda,baseMonetaria.Codigo,StringComparison.Ordinal))
+            throw new Solqaryn.Application.Exceptions.BusinessRuleException("La cuenta debe usar la moneda base vigente de su empresa.");
+        if(baseMonetaria is not null)PrecisionMonetaria.ExigirImporte(dto.SaldoInicial,baseMonetaria.Decimales);
         var cuenta = new CuentaBancaria(
             dto.BancoId,
             dto.Nombre,
@@ -47,6 +52,7 @@ public sealed class CuentaBancariaService : ICuentaBancariaService
             dto.Moneda,
             dto.SaldoInicial);
 
+        if(baseMonetaria is {Legado:false})cuenta.VincularMoneda(baseMonetaria.MonedaId!.Value,baseMonetaria.EspecificacionId!.Value);
         await _repository.AddAsync(cuenta);
         await _repository.SaveChangesAsync();
 

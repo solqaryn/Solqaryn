@@ -14811,6 +14811,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaJerarquiaTerritorial(modelBuilder);
             QaTelefoniaInternacional(modelBuilder);
             QaDocumentosPais(modelBuilder);
+            QaMonedaBase(modelBuilder);
 
 #pragma warning restore 612, 618
         }

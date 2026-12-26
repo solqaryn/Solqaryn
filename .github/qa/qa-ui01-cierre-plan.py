@@ -2511,7 +2511,131 @@ if geo04_evidence_recovery:
 # The GEO04 plan must NEVER select a historical live application or deploy.
 if geo04 and (one or recovery or post_v10):
     raise SystemExit("GEO04 cannot select historical V10 or deployment")
+geo05_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo05-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'ARCHITECTURE.md',
+    'CHANGELOG_AI.md',
+    'backend/ops/tenant-backup-manifest.qa.json',
+    'backend/src/API/Controllers/CatalogoMonedasController.cs',
+    'backend/src/API/Controllers/CreditosClienteController.cs',
+    'backend/src/API/Controllers/CuentaBancariaController.cs',
+    'backend/src/API/Controllers/OrdenesCompraController.cs',
+    'backend/src/API/Controllers/TiendaCuentaController.Checkout.cs',
+    'backend/src/API/Controllers/TiendaCuentaController.cs',
+    'backend/src/API/Filters/RequierePermisoAttribute.cs',
+    'backend/src/API/Program.cs',
+    'backend/src/Application/DTOs/EmpresaConfiguracionDto.cs',
+    'backend/src/Application/DTOs/GeoMonedaDto.cs',
+    'backend/src/Application/DTOs/TiendaBootstrapDto.cs',
+    'backend/src/Application/Interfaces/ICalculoService.cs',
+    'backend/src/Application/Interfaces/ICatalogoMonedaService.cs',
+    'backend/src/Application/Interfaces/IMonedaBaseService.cs',
+    'backend/src/Application/Interfaces/IMonedaOperacionService.cs',
+    'backend/src/Application/Interfaces/IUnitOfWork.cs',
+    'backend/src/Application/Services/CalculoService.cs',
+    'backend/src/Application/Services/CambioMonedaBase.cs',
+    'backend/src/Application/Services/CheckoutTiendaService.cs',
+    'backend/src/Application/Services/CreditoClienteService.cs',
+    'backend/src/Application/Services/CuentaBancariaService.cs',
+    'backend/src/Application/Services/EmpresaConfiguracionService.cs',
+    'backend/src/Application/Services/FacturaProveedorService.cs',
+    'backend/src/Application/Services/FacturaService.cs',
+    'backend/src/Application/Services/NotaCreditoProveedorService.cs',
+    'backend/src/Application/Services/OrdenCompraService.cs',
+    'backend/src/Application/Services/PedidoVentaService.cs',
+    'backend/src/Application/Services/PrecisionMonetaria.cs',
+    'backend/src/Application/Services/PromocionPublicaService.cs',
+    'backend/src/Application/Services/TiendaBootstrapService.cs',
+    'backend/src/Application/Services/VentaService.PedidoFacturacion.cs',
+    'backend/src/Application/Services/VentaService.cs',
+    'backend/src/Domain/Entities/Bancos/CuentaBancaria.cs',
+    'backend/src/Domain/Entities/ConfigEmpresa.cs',
+    'backend/src/Domain/Entities/EmpresaConfiguracion.cs',
+    'backend/src/Domain/Entities/MonedaEspecificacion.cs',
+    'backend/src/Domain/Entities/PedidoVenta.cs',
+    'backend/src/Domain/ValueObjects/FiscalCheckoutSnapshot.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/20261226061500_QaMonedaBase.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaMonedaBase.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/Configurations/MonedaEspecificacionConfiguration.cs',
+    'backend/src/Infrastructure/Persistence/MonedaBaseModel.cs',
+    'backend/src/Infrastructure/Persistence/QaMonedaBasePhysicalContract.cs',
+    'backend/src/Infrastructure/Services/CatalogoGeograficoService.Monedas.cs',
+    'backend/src/Infrastructure/Services/CatalogoGeograficoService.cs',
+    'backend/src/Infrastructure/Services/DependenciasMonedaBase.cs',
+    'backend/src/Infrastructure/Services/MonedaBaseService.cs',
+    'backend/src/Infrastructure/Services/UnitOfWork.cs',
+    'backend/tests/Solqaryn.Tests/Application/CambioMonedaBaseTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/PrecisionMonetariaTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo02JerarquiaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo04DocumentosMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo05MonedaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs',
+    'backend/tests/Solqaryn.Tests/CalculoServiceTests.cs',
+    'backend/tests/Solqaryn.Tests/PromocionPublicaServiceTests.cs',
+    'docs/adr/QA_GEO_05_MONEDA_BASE.md',
+    'frontend/e2e/qa-geo05-monedas.spec.ts',
+    'frontend/scripts/validate-storefront-fase6.mjs',
+    'frontend/src/app/core/models/empresa-configuracion.model.ts',
+    'frontend/src/app/core/services/cuenta-bancaria.service.ts',
+    'frontend/src/app/features/clientes/cliente-form.component.html',
+    'frontend/src/app/features/clientes/cliente-form.component.ts',
+    'frontend/src/app/features/clientes/credito-cliente.service.ts',
+    'frontend/src/app/features/compras/facturas-proveedor/facturas-proveedor.components.ts',
+    'frontend/src/app/features/compras/notas-credito-proveedor/nota-credito-proveedor-form.component.spec.ts',
+    'frontend/src/app/features/compras/notas-credito-proveedor/notas-credito-proveedor.components.ts',
+    'frontend/src/app/features/configuracion/catalogo-monedas-dialog.component.ts',
+    'frontend/src/app/features/configuracion/configuracion.component.html',
+    'frontend/src/app/features/configuracion/configuracion.component.ts',
+    'frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts',
+    'frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html',
+    'frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts',
+    'frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts',
+    'frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.ts',
+    'frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.conciliacion.spec.ts',
+    'frontend/src/app/features/ordenes-compra/orden-compra-form.component.ts',
+    'frontend/src/app/features/ordenes-compra/qa-purchase-editor-recovery.spec.ts',
+    'frontend/src/app/features/storefront/moneda-publica.spec.ts',
+    'frontend/src/app/features/storefront/moneda-publica.ts',
+    'frontend/src/app/features/storefront/storefront-carrito.component.ts',
+    'frontend/src/app/features/storefront/storefront-categoria.component.ts',
+    'frontend/src/app/features/storefront/storefront-checkout.component.ts',
+    'frontend/src/app/features/storefront/storefront-checkout.rules.ts',
+    'frontend/src/app/features/storefront/storefront-cuenta.component.ts',
+    'frontend/src/app/features/storefront/storefront-cuenta.service.ts',
+    'frontend/src/app/features/storefront/storefront-header.component.ts',
+    'frontend/src/app/features/storefront/storefront-producto.component.ts',
+    'frontend/src/app/features/storefront/storefront-productos.component.ts',
+    'frontend/src/app/features/storefront/storefront.component.ts',
+    'frontend/src/app/features/storefront/storefront.models.ts',
+    'frontend/src/app/services/empresa-configuracion.service.ts',
+    'frontend/src/app/services/nota-credito-proveedor.service.ts',
+    'frontend/src/app/services/orden-compra.service.ts',
+    'frontend/src/app/shared/monedas/moneda-selector.component.ts',
+}
+geo05 = before == "5bf653ecf592e467d927f4568a905e531c1dde56" and set(changed) == geo05_files
+if ".github/workflows/qa-geo05-dirigido.yml" in changed and not geo05:
+    raise SystemExit("GEO05 scope differs")
+def geo05_validar_scope():
+    geo05_run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51906694234"],text=True))
+    if (geo05_run["head_sha"],geo05_run["head_branch"],geo05_run["status"],geo05_run["conclusion"])!=("935f18541500240515b75393ba7712b5f1555e7d","qa","completed","success"):
+        raise SystemExit("QA GEO05 predecessor not certified")
+    subprocess.check_call(["git","diff","--exit-code","935f18541500240515b75393ba7712b5f1555e7d",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO05_SCOPE=PASS isolated_schema_only predecessor=51906694234")
+if geo05:
+    if one or recovery or post_v10:
+        raise SystemExit("GEO05 cannot select historical application or deployment")
+    geo05_validar_scope()
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("geo05=" + ("true" if geo05 else "false") + "\n")
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")
     out.write("geo02=" + ("true" if geo02 else "false") + "\n")
@@ -2565,7 +2689,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
