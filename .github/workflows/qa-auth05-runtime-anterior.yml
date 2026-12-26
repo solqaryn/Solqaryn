@@ -1,0 +1,82 @@
+name: QA - AUTH05 conciliación runtime anterior sin repetir barrido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth05-runtime-anterior.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth05-runtime-anterior
+  cancel-in-progress: false
+jobs:
+  causal-and-runtime:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      FRONTEND: https://solqarynqa-nu.vercel.app
+      BACKEND: https://solqaryn.onrender.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar evidencia exacta y equivalencia de la corrección documental
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          original=64f0715b623a2489288b34a12ff7b69e0f0f2c6f
+          candidate=b5991aa2ee6110bf7daac58a0a61ea4201a65a81
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          node scripts/verify-project-scope.mjs
+          git diff --check "$candidate" HEAD
+          git diff --exit-code "$original" "$candidate" -- backend frontend scripts .agents AGENTS.md render.yaml ops .github/workflows/qa-responsive-audit.yml
+          git diff --exit-code "$candidate" HEAD -- backend frontend scripts .agents AGENTS.md render.yaml ops .github/workflows/qa-responsive-audit.yml
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-auth05-runtime-anterior.yml
+          gh api repos/solqaryn/Solqaryn/actions/runs/52011380494 --jq '.head_sha+" "+.conclusion' | grep -Fx "$candidate success"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52011168987 --jq '.head_sha+" "+.conclusion' | grep -Fx "$original success"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52011169418 --jq '.head_sha' | grep -Fx "$original"
+          for pair in 160814361915:52011380494 160815123459:52011168987 160813791779:52011169418 160813791796:52011169418 160813791872:52011169418 160813791898:52011169418; do
+            job="${pair%%:*}"; run="${pair#*:}"
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" --jq '(.run_id|tostring)+" "+.conclusion' | grep -Fx "$run success"
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160813792399 --jq '(.run_id|tostring)+" "+.conclusion' | grep -Fx '52011169418 failure'
+          # The coordinated run is the sole integral regression authority; no new generation.
+          gh api --paginate 'repos/solqaryn/Solqaryn/actions/runs/52011169418/jobs?per_page=100' --jq '.jobs[]|select(.name|contains("Rutas y tema -"))|(.id|tostring)+" "+.status+" "+(.conclusion//"")' > "$RUNNER_TEMP/auth05-sweeps.txt"
+          test "$(wc -l < "$RUNNER_TEMP/auth05-sweeps.txt")" -eq 4
+          for job in 160818511873 160818511936 160818511895 160818511870; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" --jq '(.run_id|tostring)+" "+.status' | grep -E '^52011169418 (queued|in_progress|completed)$'
+            grep -E "^$job (queued|in_progress|completed) " "$RUNNER_TEMP/auth05-sweeps.txt"
+          done
+          echo QA_AUTH05_EXISTING_SWEEP_RETAINED=PASS
+      - name: Acreditar runtime anterior y adición exacta del modo WhatsApp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          live=ee71ea4a67fc41d3039135fa1a355204d56f1dac
+          previo=a49ee8d29c83b31472218440f1b84466e2da0d1a
+          git merge-base --is-ancestor "$live" "$previo"
+          git merge-base --is-ancestor "$previo" HEAD
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160796869677 --jq '.conclusion' | grep -Fx success
+          git diff --exit-code "$live" HEAD -- backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Configuration/EnvironmentDatabaseGuard.cs backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml .github/workflows/qa-live-certification.yml
+          test "$(git rev-parse "$previo:backend/src/API/Program.cs")" = 6bf611185a6ac3b76b6ccdd0b4ffd41d4e411c0e
+          test "$(git rev-parse "HEAD:backend/src/API/Program.cs")" = b63f42ba293d88349314c761cc602591479425bb
+          test "$(git diff --numstat "$previo" HEAD -- backend/src/API/Program.cs | cut -f1,2)" = "$(printf '5\t0')"
+          git diff "$previo" HEAD -- backend/src/API/Program.cs | grep -E '^\+[^+]|^-[^-]' > "$RUNNER_TEMP/auth05-worker-mode.txt"
+          echo 'e411815add843c4106d2d5c922588d963947f23d140c6954e13a50e3c72a99d2  '"$RUNNER_TEMP/auth05-worker-mode.txt" | sha256sum -c -
+          for pair in "direct:$BACKEND/health" "proxy:$FRONTEND/api/health"; do
+            name="${pair%%:*}"; url="${pair#*:}"
+            curl -fsS --connect-timeout 15 --max-time 45 --retry 2 --retry-delay 30 --retry-max-time 180 -D "$RUNNER_TEMP/$name.headers" "$url" -o "$RUNNER_TEMP/$name.json"
+            jq -e '.status=="ok" and .service=="Solqaryn API"' "$RUNNER_TEMP/$name.json" >/dev/null
+            grep -i "^x-solqaryn-backend-commit: $live" "$RUNNER_TEMP/$name.headers"
+          done
+          grep -i '^x-solqaryn-environment: QA' "$RUNNER_TEMP/proxy.headers"
+          curl -fsS --connect-timeout 15 --max-time 45 --retry 2 --retry-delay 30 --retry-max-time 180 "$BACKEND/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          echo QA_AUTH05_PREVIOUS_RUNTIME_BINDING=PASS
+          echo QA_AUTH05_CANDIDATE_RUNTIME_BINDING_PENDING_AUTH10=YES
