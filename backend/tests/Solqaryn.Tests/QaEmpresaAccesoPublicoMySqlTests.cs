@@ -51,10 +51,10 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
             setup.UsuarioEmpresas.AddRange(new UsuarioEmpresa(staff.Id,a.Id,roleA.Id),new UsuarioEmpresa(staff.Id,b.Id,roleB.Id));
             var now=DateTime.UtcNow;
             foreach(var (t,slug,domain) in new[]{(a,"p5empresa-a","p5empresa-a.example.com"),(b,"p5empresa-b","p5empresa-b.example.com"),(c,"p5empresa-c","p5empresa-c.example.com")})
-                setup.Set<TiendaPublicacion>().Add(new(){EmpresaId=t.Id,Slug=slug,Publicada=true,SubdominioHabilitado=true,DominioPropio=domain,DominioVerificadoUtc=now.AddMinutes(-2),DominioValidoHastaUtc=now.AddHours(3),Version=Guid.NewGuid().ToString("N")});
+                setup.Set<TiendaPublicacion>().Add(new(){EmpresaId=t.Id,Slug=slug,Publicada=true,SlugAutorizado=true,SubdominioAutorizado=true,DominioPropioAutorizado=true,SlugHabilitado=true,SubdominioHabilitado=true,DominioPropioHabilitado=true,SlugPrivadoHabilitado=true,SubdominioPrivadoHabilitado=true,DominioPropioPrivadoHabilitado=true,DominioPropio=domain,DominioProveedorVerificado="vercel-qa",DominioVerificadoUtc=now.AddMinutes(-2),DominioValidoHastaUtc=now.AddHours(3),Version=Guid.NewGuid().ToString("N")});
             await setup.SaveChangesAsync();
-            AccesoEmpresaPublicaService Service(AppDbContext db)=>new(db,jwt,tickets,new TiendaDireccionResolver(new TiendaDireccionLectura(db),clock));
-            async Task<IActionResult> Public(int tenant, ModalidadDireccionTienda mode, string address, Func<TiendaCuentaController,AccesoEmpresaPublicaService,Task<IActionResult>> action, string path="/tienda/cuenta/acceso")
+            AccesoEmpresaPublicaService Service(AppDbContext db)=>new(db,jwt,tickets,new TiendaDireccionResolver(new TiendaDireccionLectura(db),clock),intentos:new IntentosAccesoService(db,clock));
+            async Task<IActionResult> Public(int tenant, ModalidadDireccionTienda mode, string address, Func<TiendaCuentaController,AccesoEmpresaPublicaService,IntentosAccesoService,Task<IActionResult>> action, string path="/tienda/cuenta/acceso")
             {
                 var h=new DefaultHttpContext();h.Request.Method="POST";h.Request.Path=path;
                 h.Request.Headers[PublicStoreAddressBinding.ModeHeader]=mode switch {ModalidadDireccionTienda.Slug=>"slug",ModalidadDireccionTienda.Subdominio=>"subdominio",_=>"dominio"};
@@ -68,10 +68,10 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
                 var tipo=await db.TipoClientes.SingleAsync(x=>x.EsPredeterminado);
                 var defaultType=new Mock<ITipoClientePredeterminadoResolver>();defaultType.Setup(x=>x.ResolverIdPredeterminadoAsync()).ReturnsAsync(tipo.Id);
                 var ctl=new TiendaCuentaController(db,defaultType.Object){ControllerContext=new(){HttpContext=h}};
-                return await action(ctl,Service(db));
+                return await action(ctl,Service(db),new IntentosAccesoService(db,clock));
             }
             async Task<IActionResult> Acceso(int t, ModalidadDireccionTienda mode,string address,string id,string clave)=>
-                await Public(t,mode,address,(ctl,svc)=>ctl.Acceso(new(){Correo=id,Clave=clave},svc,default));
+                await Public(t,mode,address,(ctl,svc,i)=>ctl.Acceso(new(){Correo=id,Clave=clave},svc,default,i));
             static System.Text.Json.JsonElement Data(IActionResult r) => System.Text.Json.JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)).GetProperty("data");
             foreach(var (t,slug,dom,rol) in new[]{(a,"p5empresa-a","p5empresa-a.example.com",roleA),(b,"p5empresa-b","p5empresa-b.example.com",roleB)})
             {
@@ -98,7 +98,7 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
                     var renewed=await svc.RenovarAsync(staff.Id,t.Id,default);Assert.Equal(t.Id,renewed!.EmpresaEntradaId);
                 }
                 // Same email in two companies remains two distinct customer sessions.
-                Assert.IsType<OkObjectResult>(await Public(t.Id,ModalidadDireccionTienda.Slug,slug,(ctl,_)=>ctl.Registrar(new(){Nombre="Cliente P5",Correo=email,Clave=pass}),"/tienda/cuenta/registrar"));
+                Assert.IsType<OkObjectResult>(await Public(t.Id,ModalidadDireccionTienda.Slug,slug,(ctl,_,__)=>ctl.Registrar(new(){Nombre="Cliente P5",Correo=email,Clave=pass}),"/tienda/cuenta/registrar"));
                 var cliente=Data(await Acceso(t.Id,ModalidadDireccionTienda.Slug,slug,email,pass));
                 Assert.Equal("cliente",cliente.GetProperty("tipo").GetString());Assert.False(cliente.TryGetProperty("codigo",out _));
                 Assert.True(cliente.GetProperty("sesion").GetProperty("token").GetString()!.Length>=32);
@@ -110,7 +110,7 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
             var collision=new Usuario{NombreUsuario=email,NombreCompleto="Colisión P5",PasswordHash=BCrypt.Net.BCrypt.HashPassword(pass,workFactor:4),RolId=roleA.Id,Activo=true};
             setup.Usuarios.Add(collision);await setup.SaveChangesAsync();setup.UsuarioEmpresas.Add(new UsuarioEmpresa(collision.Id,a.Id,roleA.Id));await setup.SaveChangesAsync();
             Assert.IsType<UnauthorizedObjectResult>(await Acceso(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",email,pass));
-            Assert.IsType<UnauthorizedObjectResult>(await Public(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",(ctl,_)=>ctl.Login(new(){Correo=email,Clave=pass}),"/tienda/cuenta/login"));
+            Assert.IsType<UnauthorizedObjectResult>(await Public(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",(ctl,_,i)=>ctl.Login(new(){Correo=email,Clave=pass},i),"/tienda/cuenta/login"));
             Assert.Equal("cliente",Data(await Acceso(b.Id,ModalidadDireccionTienda.Slug,"p5empresa-b",email,pass)).GetProperty("tipo").GetString());
             var revoked=Data(await Acceso(a.Id,ModalidadDireccionTienda.Slug,"p5empresa-a",user,pass)).GetProperty("codigo").GetString();
             var membership=await setup.UsuarioEmpresas.SingleAsync(x=>x.EmpresaId==a.Id&&x.UsuarioId==staff.Id);membership.Desactivar();await setup.SaveChangesAsync();
@@ -125,10 +125,14 @@ public sealed class QaEmpresaAccesoPublicoMySqlTests
     public async Task MiddlewareReemplazaRolObsoletoYRechazaMembresiaRevocada()
     {
         var http=new DefaultHttpContext();
-        http.User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("id","7"),new Claim("empresaEntrada","11"),new Claim("rolId","3"),new Claim("esAdministrador","True"),new Claim(ClaimTypes.Role,"Administrador")},"fixture"));
-        var scope=new Mock<IUsuarioScopeService>();scope.Setup(s=>s.ObtenerActualAsync(11,It.IsAny<CancellationToken>())).ReturnsAsync(new UsuarioTenantScopeActual(7,11,4,"Operador",false));
+        http.User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("id","7"),new Claim("versionSesion","1"),new Claim("empresaEntrada","11"),new Claim("rolId","3"),new Claim("esAdministrador","True"),new Claim(ClaimTypes.Role,"Administrador")},"fixture"));
+        var scope=new Mock<IUsuarioScopeService>();scope.Setup(s=>s.VersionSesionVigenteAsync(1,It.IsAny<CancellationToken>())).ReturnsAsync(true);scope.Setup(s=>s.ObtenerActualAsync(11,It.IsAny<CancellationToken>())).ReturnsAsync(new UsuarioTenantScopeActual(7,11,4,"Operador",false));
         Assert.True(await EntradaEmpresaBinding.AplicarAsync(http,scope.Object));
         Assert.False(http.User.IsInRole("Administrador"));Assert.True(http.User.IsInRole("Operador"));Assert.Equal("False",http.User.FindFirstValue("esAdministrador"));
+        var sinVersion=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("id","7"),new Claim("empresaEntrada","11")},"fixture"))};
+        Assert.False(await EntradaEmpresaBinding.AplicarAsync(sinVersion,scope.Object));
+        var obsoleta=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("id","7"),new Claim("versionSesion","2"),new Claim("empresaEntrada","11")},"fixture"))};
+        Assert.False(await EntradaEmpresaBinding.AplicarAsync(obsoleta,scope.Object));
         scope.Setup(s=>s.ObtenerActualAsync(11,It.IsAny<CancellationToken>())).ReturnsAsync((UsuarioTenantScopeActual?)null);
         Assert.False(await EntradaEmpresaBinding.AplicarAsync(http,scope.Object));
     }

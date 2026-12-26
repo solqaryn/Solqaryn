@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-02 recuperación selectiva (pendiente)
+- Dirigido 51978947647: frontend exitoso; backend compiló, 15/19 casos verdes y cuatro fallos. Corregir extracción nula EF en filtros privados sin ampliar ámbito. Tres casos históricos actualizan fixture de modalidades expresamente autorizadas, versión de sesión y rechazo de modificación de clave compuesta; se añade rechazo físico MySQL y readback, no se relaja ninguna guarda.
+- Recuperar únicamente cuatro casos exactos, conservando las 15 aprobadas, 72 unitarias frontend, Chromium y el control Hostinger de sólo lectura. Ejecutar modelo EF y SQL exacto todavía pendientes.
+
 ## 2026-12-26 HN — QA AUTH-02 candidato pendiente de certificación
 - Política de intentos configurable y normalizada, cuatro propósitos separados, 3/5/10, ventana y bloqueo temporal progresivo, límites globales y autonomía empresarial sólo para clientes. Estado personal compartido entre entradas autorizadas, estado del cliente aislado por empresa/cuenta; locks InnoDB, verificación de identidad vigente, respuestas genéricas, sin exponer contadores, control de versión y auditoría transaccional.
 - Cuatro tablas privadas excluidas del respaldo exportable de empresa; migración aditiva, contrato físico, modelo y restauración aislada por verificar en CI. Tarjetas independientes con guardado, cancelación y restauración, seguridad backend obligatoria. No activa entrega de recuperación ni altera el runtime GEO-11, ninguna migración activa o despliegue.

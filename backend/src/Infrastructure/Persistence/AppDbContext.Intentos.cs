@@ -48,10 +48,10 @@ public partial class AppDbContext
     {
         m.Entity<PoliticaIntentosGlobal>().HasQueryFilter("PoliticaIntentosPrivada",x=>!CommercialRequestRequiresTenant||_politicaGlobal||_politicaEmpresa.HasValue||_intentoUsuario.HasValue||_intentoCuenta.HasValue);
         m.Entity<PoliticaIntentosEmpresa>().HasQueryFilter("PoliticaIntentosTenant",x=>!CommercialRequestRequiresTenant||
-            _politicaEmpresa.HasValue&&x.EmpresaId==_politicaEmpresa.Value||
-            _intentoEmpresa.HasValue&&x.EmpresaId==_intentoEmpresa.Value);
-        m.Entity<UsuarioEstadoIntentos>().HasQueryFilter("EstadoPersonalIntentos",x=>!CommercialRequestRequiresTenant||_intentoUsuario.HasValue&&x.UsuarioId==_intentoUsuario.Value);
-        m.Entity<CuentaClienteEstadoIntentos>().HasQueryFilter("EstadoClienteIntentos",x=>!CommercialRequestRequiresTenant||_intentoEmpresa.HasValue&&_intentoCuenta.HasValue&&x.EmpresaId==_intentoEmpresa.Value&&x.CuentaClienteId==_intentoCuenta.Value);
+            _politicaEmpresa.HasValue&&x.EmpresaId==(int?)_politicaEmpresa||
+            _intentoEmpresa.HasValue&&x.EmpresaId==(int?)_intentoEmpresa);
+        m.Entity<UsuarioEstadoIntentos>().HasQueryFilter("EstadoPersonalIntentos",x=>!CommercialRequestRequiresTenant||_intentoUsuario.HasValue&&x.UsuarioId==(int?)_intentoUsuario);
+        m.Entity<CuentaClienteEstadoIntentos>().HasQueryFilter("EstadoClienteIntentos",x=>!CommercialRequestRequiresTenant||_intentoEmpresa.HasValue&&_intentoCuenta.HasValue&&x.EmpresaId==(int?)_intentoEmpresa&&x.CuentaClienteId==(int?)_intentoCuenta);
     }
     private void ValidarEscriturasIntentos()
     {
