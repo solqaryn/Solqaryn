@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
@@ -21,12 +24,14 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-proveedor-form',
   standalone: true,
-  imports: [MatTooltipModule, RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './proveedor-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedor-form.component.scss'
 })
 export class ProveedorFormComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
+  telefonoOriginal = "";
   readonly editor = crearEditorInstitucional('Proveedores');
   private readonly tenant = inject(TenantContextService);
   private readonly fb = inject(FormBuilder);
@@ -114,6 +119,7 @@ export class ProveedorFormComponent implements OnInit {
     this.errorMessage.set(null);
     this.proveedorId = null;
     this.activoOriginal = true;
+    this.telefonoOriginal = "";this.selectorTelefono?.reset();
     this.isEdit.set(param !== null);
     this.form.reset();this.borradorInicial=JSON.stringify(this.form.getRawValue());
     this.form.disable();
@@ -163,6 +169,7 @@ export class ProveedorFormComponent implements OnInit {
           return;
         }
         this.activoOriginal = p.activo;
+        this.telefonoOriginal = p.telefono ?? "";
         this.form.reset({
           nombre: p.nombre, telefono: p.telefono ?? '', documento: p.documento ?? '',
           correo: p.correo ?? '', direccion: p.direccion ?? ''
@@ -196,6 +203,10 @@ export class ProveedorFormComponent implements OnInit {
     const id = this.proveedorId;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     const value = this.valor();
+    const telefonoActual=()=>this.selectorTelefono?.resultado(value.telefono,this.telefonoOriginal)
+      ?? resolverEdicionTelefono(value.telefono,this.telefonoOriginal,undefined);
+    const tel=telefonoActual();
+    if(!tel.valido){this.errorMessage.set('Selecciona un país y un prefijo válidos para el teléfono.');return;}
     const vigente = () => g === this.generacion && id === this.proveedorId && !this.editor.destroyRef.destroyed;
     this.saving.set(true);
     this.errorMessage.set(null);
@@ -206,14 +217,14 @@ export class ProveedorFormComponent implements OnInit {
     if (!vigente()) return;
     if (!confirmado || !this.contextoValido(accion) || this.form.invalid || this.form.disabled ||
         this.loading() || this.detalleFallido() || this.galeriaPendiente() ||
-        JSON.stringify(value) !== JSON.stringify(this.valor())) {
+        JSON.stringify(value) !== JSON.stringify(this.valor()) || JSON.stringify(tel)!==JSON.stringify(telefonoActual())) {
       this.saving.set(false);
       if (confirmado && this.contextoValido(accion)) this.errorMessage.set('Los datos cambiaron durante la confirmación. Confirma nuevamente.');
       return;
     }
     const request$ = accion === 'Editar' && id !== null
-      ? this.proveedorService.update(id, value)
-      : this.proveedorService.create(value);
+      ? this.proveedorService.update(id, {...value,...(tel.entrada?{telefonoEntrada:tel.entrada}:{})})
+      : this.proveedorService.create({...value,...(tel.entrada?{telefonoEntrada:tel.entrada}:{})});
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: res => {
         if (!vigente()) return;

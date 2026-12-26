@@ -57,6 +57,8 @@ public sealed class ConfigEmpresa : AuditableEntity
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? WhatsAppE164 { get; set; }
+    public int? WhatsAppReglaId { get; set; }
     public string? SitioWeb { get; set; }
     public string? TikTok { get; set; }
     public long Version { get; set; } = 1;

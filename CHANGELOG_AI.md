@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 HN — QA GEO-03 telefonía internacional
+
+- Candidato aislado: reglas de numeración por país y prefijo, fuentes y versiones inmutables, entrada estructurada E.164, preservación histórica y privacidad; formularios de contacto y publicación, selector y gestión global con RBAC. Dos tablas globales excluidas del respaldo empresarial; no modificar base activa ni desplegar hasta GEO-11.
+
 ## 2026-12-25 HN — QA GEO-02 jerarquía territorial internacional
 
 - Candidato aislado: niveles, divisiones y localidades por país; claves compuestas, restricciones y disparadores, códigos oficiales como texto, bajas auditadas con dependencias y gestión global exclusivamente autorizada. Consulta empresarial de registros vigentes, interfaz con búsquedas paginadas y confirmaciones institucionales. Tres nuevas tablas globales excluidas del respaldo de empresa; no migrar la base activa hasta GEO-11.

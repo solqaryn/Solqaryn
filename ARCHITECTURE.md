@@ -1,5 +1,9 @@
 # ARCHITECTURE — Solqaryn
 
+## QA GEO-03: telefonía internacional
+
+[ADR](docs/adr/QA_GEO_03_TELEFONIA_INTERNACIONAL.md). Catálogo global de reglas versionadas sobre GEO-01, contactos canónicos asociados a su regla y a la autoridad original. Datos preexistentes no se infieren ni convierten. Perfil y teléfonos privados se mantienen fuera de exposición empresarial no autorizada. Integración física activa reservada para GEO-11.
+
 ## QA GEO-01: catálogo internacional
 
 [ADR QA GEO-01](docs/adr/QA_GEO_01_CATALOGO_MAESTRO.md). Nuevo catálogo maestro global normalizado, con fuentes y vínculos auditables; API y UI de gestión global y consulta empresarial autorizada. El esquema candidato incorpora 11 tablas, excluidas del respaldo empresarial. La integración y aplicación autorizada en QA se reservan para GEO-11. No se asigna un país a registros históricos.

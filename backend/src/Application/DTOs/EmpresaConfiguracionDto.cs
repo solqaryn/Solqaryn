@@ -9,12 +9,16 @@ public class EmpresaConfiguracionDto
     public string Eslogan { get; set; } = string.Empty;
     public string? RTN { get; set; }
     public string? Telefono { get; set; }
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
     public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? WhatsAppE164 { get; set; }
+    public int? WhatsAppReglaId { get; set; }
     public string? TikTok { get; set; }
     public string? LogoUrl { get; set; }
     public string NombreVisibleSistema { get; set; } = string.Empty;
@@ -45,12 +49,14 @@ public class UpdateEmpresaConfiguracionDto
     public string Eslogan { get; set; } = string.Empty;
     public string? RTN { get; set; }
     public string? Telefono { get; set; }
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
     public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public TelefonoEntradaDto? WhatsAppEntrada { get; set; }
     public string? TikTok { get; set; }
     public string NombreVisibleSistema { get; set; } = string.Empty;
     public string DescripcionSistema { get; set; } = string.Empty;
@@ -77,6 +83,11 @@ public class UpdateEmpresaConfiguracionDto
 /// </summary>
 public sealed class ConfigEmpresaTenantDto
 {
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
+    public bool TelefonoPublico { get; set; }
+    public string? WhatsAppE164 { get; set; }
+    public int? WhatsAppReglaId { get; set; }
     public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
     public int EmpresaId { get; set; }
     public string Nombre { get; set; } = string.Empty;
@@ -98,6 +109,9 @@ public sealed class ConfigEmpresaTenantDto
 
 public sealed class UpdateConfigEmpresaTenantDto
 {
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
+    public bool? TelefonoPublico { get; set; }
+    public TelefonoEntradaDto? WhatsAppEntrada { get; set; }
     public string? Seccion { get; set; }
     public IdentidadVisualEmpresaDto? IdentidadVisual { get; set; }
     public string Nombre { get; set; } = string.Empty;

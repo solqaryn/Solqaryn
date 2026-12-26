@@ -32,6 +32,9 @@ public sealed class Empresa : AuditableEntity
     public string? Rtn { get; private set; }
     public string? RazonSocial { get; private set; }
     public string? CorreoContacto { get; private set; }
+    public string? TelefonoE164 { get; private set; }
+    public int? TelefonoReglaId { get; private set; }
+    public bool TelefonoPublico { get; private set; }
     public string? Direccion { get; private set; }
     public string? LogoUrl { get; private set; }
     public string? LogoPublicId { get; private set; }
@@ -63,6 +66,12 @@ public sealed class Empresa : AuditableEntity
     {
         if(razonSocial is not null) RazonSocial=NormalizarOpcional(razonSocial);
         if(correoContacto is not null) CorreoContacto=NormalizarOpcional(correoContacto);
+    }
+
+    public void ActualizarTelefono(string? e164,int? reglaId,bool publico)
+    {
+        if ((e164 is null)!=(reglaId is null))throw new ArgumentException("Teléfono y regla deben corresponder.");
+        TelefonoE164=e164;TelefonoReglaId=reglaId;TelefonoPublico=publico&&e164 is not null;
     }
 
     public void Activar()

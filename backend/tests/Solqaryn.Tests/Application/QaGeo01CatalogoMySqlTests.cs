@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
@@ -178,6 +180,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 empresaA=a.Id;empresaB=b.Id;
                 // Only this disposable database: remove the *empty* new tables and history marker, then apply exact migration.
                 // Existing company records simulate the pre-migration schema. No application database is contacted.
+                await db.Database.GetService<IMigrator>().MigrateAsync(QaJerarquiaTerritorialPhysicalContract.MigrationId);
                 await db.Database.ExecuteSqlRawAsync("DROP TABLE LocalidadesGeograficas, DivisionesAdministrativas, NivelesDivisionAdministrativa");
                 await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaJerarquiaTerritorialPhysicalContract.MigrationId}");
                 await db.Database.ExecuteSqlRawAsync("DROP TABLE PaisPrefijos, PaisIdiomas, PaisMonedas, PaisZonasHorarias");
@@ -263,7 +266,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                     var pais = await db.Paises.SingleAsync(x=>x.Id==paisA);
                     db.Paises.Remove(pais);await db.SaveChangesAsync();
                 });
-                Assert.Equal(167,TenantBackupContract.Cargar().Tablas);
+                Assert.Equal(169,TenantBackupContract.Cargar().Tablas);
                 Assert.DoesNotContain(TenantBackupContract.Cargar().Preparar(TenantBackupContract.Cargar().EsquemaEsperado(),
                     QaJerarquiaTerritorialPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
             }

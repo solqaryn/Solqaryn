@@ -199,6 +199,8 @@ public class AppDbContext : DbContext
     public DbSet<NivelDivisionAdministrativa> NivelesDivisionAdministrativa => Set<NivelDivisionAdministrativa>();
     public DbSet<DivisionAdministrativa> DivisionesAdministrativas => Set<DivisionAdministrativa>();
     public DbSet<LocalidadGeografica> LocalidadesGeograficas => Set<LocalidadGeografica>();
+    public DbSet<ReglaTelefonicaPais> ReglasTelefonicasPais => Set<ReglaTelefonicaPais>();
+    public DbSet<RangoTelefonicoNacional> RangosTelefonicosNacionales => Set<RangoTelefonicoNacional>();
 
 
     // La galería privada sólo se muta mediante su repositorio transaccional;
@@ -232,7 +234,7 @@ public class AppDbContext : DbContext
         if (!ChangeTracker.Entries().Any(e =>
             (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
                 or Idioma or Moneda or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
-                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica) &&
+                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
         var context = _http?.HttpContext;
         if (context is null || AuthorizedEmpresaId.HasValue ||
@@ -669,6 +671,7 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        TelefonoContactoModel.Configure(modelBuilder);
         modelBuilder.Entity<AgendaRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         modelBuilder.Entity<TrabajoRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();

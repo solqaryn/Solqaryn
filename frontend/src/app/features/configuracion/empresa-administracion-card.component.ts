@@ -1,3 +1,5 @@
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, Input, inject, signal, computed, effect, untracked, DestroyRef, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
@@ -37,7 +39,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
 @Component({
   selector: 'app-empresa-administracion-card',
   standalone: true,
-  imports: [
+  imports: [TelefonoReglaSelectorComponent,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -141,6 +143,8 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
             <mat-form-field appearance="outline"><mat-label>Identificador fiscal (si aplica)</mat-label><input matInput formControlName="rtn" maxlength="50"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500" autocomplete="street-address"></textarea></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Teléfono de contacto privado</mat-label><input matInput type="tel" formControlName="telefono"></mat-form-field>
+            <app-telefono-regla-selector #selectorTelefono [valor]="form.controls.telefono.value"></app-telefono-regla-selector>
             <p class="hint">No solicites contraseña del proveedor de dominio, redes sociales, datos financieros ni credenciales empresariales aquí.</p>
           }
 
@@ -179,6 +183,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
   `]
 })
 export class EmpresaAdministracionCardComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   private readonly dialog = inject(MatDialog);
   @ViewChild('detalleEmpresaModal') private detalleEmpresaModal?:TemplateRef<unknown>;
   @ViewChild('editorEmpresaModal') private editorEmpresaModal?:TemplateRef<unknown>;
@@ -241,7 +246,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   readonly formVisible = signal(false);
   readonly operandoId = signal<number | null>(null);
   readonly ocupada = computed(() => this.confirmando() || this.saving() || this.operandoId() !== null);
-  readonly form = this.fb.group({ nombre: ['', [Validators.required, Validators.maxLength(200), this.noWhitespaceValidator]], razonSocial:['',Validators.maxLength(250)], rtn:['',Validators.maxLength(50)], correoContacto:['',[Validators.email,Validators.maxLength(254)]], direccion:['',Validators.maxLength(500)] });
+  readonly form = this.fb.group({ nombre: ['', [Validators.required, Validators.maxLength(200), this.noWhitespaceValidator]], razonSocial:['',Validators.maxLength(250)], rtn:['',Validators.maxLength(50)], correoContacto:['',[Validators.email,Validators.maxLength(254)]], direccion:['',Validators.maxLength(500)], telefono:['',Validators.maxLength(64)] });
 
   private readonly vigilarSesion = effect(() => {
     const sesion = this.auth.generacionSesion();
@@ -354,7 +359,7 @@ export class EmpresaAdministracionCardComponent implements OnInit {
   }
 
   private nombreInicial = '';
-  hayCambios():boolean{const v=this.form.getRawValue();return (v.nombre?.trim()??'')!==this.nombreInicial || (this.editingId()===null && [v.razonSocial,v.rtn,v.correoContacto,v.direccion].some(x=>!!x?.trim()));}
+  hayCambios():boolean{const v=this.form.getRawValue();return (v.nombre?.trim()??'')!==this.nombreInicial || (this.editingId()===null && [v.razonSocial,v.rtn,v.correoContacto,v.direccion,v.telefono].some(x=>!!x?.trim()));}
   async nueva(): Promise<void> {
     if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
     if(this.formVisible()){await this.cancelarEdicion();if(this.formVisible())return;}
@@ -410,7 +415,9 @@ export class EmpresaAdministracionCardComponent implements OnInit {
     if (!this.directorioVerificado() || !this.formVisible() || this.ocupada() ||
         (id === null ? !this.puedeCrear() : !this.puedeEditar() || !this.empresas().some(item => item.id === id))) return;
     const data=this.form.getRawValue();const nombre = data.nombre?.trim() ?? '';
-    const alta={nombre,...(data.razonSocial?.trim()?{razonSocial:data.razonSocial.trim()}:{}),...(data.rtn?.trim()?{rtn:data.rtn.trim()}:{}),...(data.correoContacto?.trim()?{correoContacto:data.correoContacto.trim()}:{}),...(data.direccion?.trim()?{direccion:data.direccion.trim()}:{})};
+    const tel=id===null?(this.selectorTelefono?.resultado(data.telefono,"")??resolverEdicionTelefono(data.telefono,"",undefined)):{valido:true,entrada:undefined};
+    if(!tel.valido){void this.alerts.notificar({titulo:"Teléfono no válido",mensaje:"Selecciona país y prefijo.",tipo:"error"});return;}
+    const alta={nombre,...(tel.entrada?{telefonoEntrada:tel.entrada}:{}),...(data.razonSocial?.trim()?{razonSocial:data.razonSocial.trim()}:{}),...(data.rtn?.trim()?{rtn:data.rtn.trim()}:{}),...(data.correoContacto?.trim()?{correoContacto:data.correoContacto.trim()}:{}),...(data.direccion?.trim()?{direccion:data.direccion.trim()}:{})};
     if (!nombre || this.form.invalid) { this.form.controls.nombre.markAsTouched(); return; }
     const revision = this.revision;
     const permiso = () => id === null ? this.puedeCrear() : this.puedeEditar();

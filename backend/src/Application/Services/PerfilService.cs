@@ -12,17 +12,19 @@ public class PerfilService : IPerfilService
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
     private readonly IPerfilImagenStorageService _imagenStorage;
+    private readonly IContactoTelefonicoService? _telefonia;
 
     public PerfilService(
         IUsuarioRepository usuarioRepository,
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
-        IPerfilImagenStorageService imagenStorage)
+        IPerfilImagenStorageService imagenStorage, IContactoTelefonicoService? telefonia = null)
     {
         _usuarioRepository = usuarioRepository;
         _currentUser = currentUser;
         _auditoria = auditoria;
         _imagenStorage = imagenStorage;
+        _telefonia = telefonia;
     }
 
     private async Task<Usuario> GetUsuarioActualAsync()
@@ -55,15 +57,17 @@ public class PerfilService : IPerfilService
         if (existente is not null && existente.Id != usuario.Id)
             throw new BusinessRuleException("Ya existe otro usuario con ese nombre de acceso.");
 
-        if (usuario.NombreUsuario == nombreUsuario && usuario.NombreCompleto == nombreCompleto)
+        var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,usuario.TelefonoE164,usuario.TelefonoE164,usuario.TelefonoReglaId);
+        if (usuario.NombreUsuario == nombreUsuario && usuario.NombreCompleto == nombreCompleto && usuario.TelefonoE164==contacto.E164 && usuario.TelefonoReglaId==contacto.ReglaId)
             return ToDto(usuario);
 
         var anterior = new
         {
             usuario.NombreUsuario,
-            usuario.NombreCompleto
+            usuario.NombreCompleto, Telefono=NormalizacionTelefonica.Enmascarar(usuario.TelefonoE164)
         };
 
+        usuario.TelefonoE164=contacto.E164;usuario.TelefonoReglaId=contacto.ReglaId;
         usuario.NombreUsuario = nombreUsuario;
         usuario.NombreCompleto = nombreCompleto;
         usuario.ActualizadoPorUsuarioId = usuario.Id;
@@ -80,7 +84,7 @@ public class PerfilService : IPerfilService
             usuario.Id,
             entidad: "Usuario",
             valoresAnteriores: anterior,
-            valoresNuevos: new { usuario.NombreUsuario, usuario.NombreCompleto });
+            valoresNuevos: new { usuario.NombreUsuario, usuario.NombreCompleto, Telefono=NormalizacionTelefonica.Enmascarar(usuario.TelefonoE164) });
 
         return ToDto(usuario);
     }
@@ -196,6 +200,7 @@ public class PerfilService : IPerfilService
         NombreCompleto = u.NombreCompleto,
         Rol = u.RolEntidad?.Nombre ?? u.Rol.ToString(),
         FotoPerfilUrl = u.FotoPerfilUrl,
+        TelefonoE164=u.TelefonoE164, TelefonoReglaId=u.TelefonoReglaId,
         FechaCreacion = u.FechaCreacion
     };
 }

@@ -1,8 +1,11 @@
+import { ReglaTelefonica, RangoTelefonico } from '../shared/telefonia/telefono-reglas';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { ApiResponse } from '../core/models/api-response.model';
 
+export interface ReglaTelefonicaGlobal { regla:ReglaTelefonica; fuenteId:number; fechaRegistroUtc:string; activa:boolean; }
+export interface ReglaTelefonicaGuardar { paisId:number; prefijoId:number; fuenteId:number; rangos:RangoTelefonico[]; }
 export type GeoTipo = 'Region' | 'Prefijo' | 'Idioma' | 'Moneda' | 'ZonaHoraria';
 export interface GeoPagina<T> { items: T[]; total: number; pagina: number; tamano: number; }
 export interface GeoReferencia { id: number; codigo: string; nombre: string; }
@@ -85,6 +88,16 @@ export class CatalogoGeograficoService {
   }
   estadoTerritorio(tipo: GeoTipoTerritorial,id:number,activo:boolean,revision:number) {
     return this.http.patch<ApiResponse<GeoTerritorioGlobal>>(`${this.api}/plataforma/territorial/${tipo}/${id}/${activo?'activar':'desactivar'}`,{revision});
+  }
+  telefoniaGlobal(buscar:string,pagina:number,activa?:boolean){
+    let params=this.params(buscar,pagina);if(activa!==undefined)params=params.set('activa',activa);
+    return this.http.get<ApiResponse<GeoPagina<ReglaTelefonicaGlobal>>>(`${this.api}/telefonia/plataforma`,{params});
+  }
+  registrarTelefonia(dto:ReglaTelefonicaGuardar){
+    return this.http.post<ApiResponse<ReglaTelefonicaGlobal>>(`${this.api}/telefonia/plataforma`,dto);
+  }
+  estadoTelefonia(id:number,activa:boolean,revision:number){
+    return this.http.patch<ApiResponse<ReglaTelefonicaGlobal>>(`${this.api}/telefonia/plataforma/${id}/${activa?'activar':'desactivar'}`,{revision});
   }
   estadoReferencia(tipo: GeoTipo, id: number, activo: boolean, revision: number) {
     return this.http.patch<ApiResponse<GeoReferenciaPlataforma>>(`${this.api}/plataforma/referencias/${tipo}/${id}/${activo ? 'activar' : 'desactivar'}`, { revision });

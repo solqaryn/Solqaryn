@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+QA GEO-03 candidato aislado: [contrato](docs/adr/QA_GEO_03_TELEFONIA_INTERNACIONAL.md). Gestión de reglas por país/prefijo, teléfonos explícitos y datos históricos preservados. Integración física posterior en GEO-11.
+
 - QA acceso administrativo neutral: [contrato candidato](docs/adr/QA_ACCESO_ADMINISTRATIVO_DIRECTO.md). Separación del ámbito global y la empresa sin selector, pendiente de certificación.
 
 QA vitrina visual P1–P6 certificados y cerrados. [Acta integral P6](docs/evidencias/QA_VITRINA_VISUAL_P6_VALIDACION_2026-12-23.md): cuatro entradas de dos empresas, 432 controles responsive (384 únicos), 32 ciclos de galería, rendimiento, carrito aislado y ERP con rol efectivo; restauración y retiro del secreto sintético verificados. Cierre administrativo el 24 de diciembre de 2026 (Honduras). Sin cambios en producción, DNS o matriz.

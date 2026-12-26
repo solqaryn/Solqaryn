@@ -1,3 +1,4 @@
+import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 /**
  * Contratos canonicos del escaparate publico de Storefront.
  * Independientes de componentes Angular y de modelos administrativos.
@@ -312,6 +313,7 @@ export interface CheckoutValidado {
 }
 
 export interface DatosCompradorCheckout {
+  telefonoEntrada?:TelefonoEntrada;
   nombre: string;
   telefono: string;
   correo?: string;
@@ -319,6 +321,7 @@ export interface DatosCompradorCheckout {
 }
 
 export interface CrearPedidoCheckoutRequest {
+  telefonoEntrada?:TelefonoEntrada;
   checkout: { items: CheckoutItemRequest[]; envio?: CheckoutEnvioRequest };
   nombre: string;
   telefono: string;
@@ -392,6 +395,7 @@ export interface TiendaCuentaSesion {
 }
 
 export interface TiendaDireccionCliente {
+  telefonoEntrada?:TelefonoEntrada;
   id: number;
   alias: string;
   recibe: string;

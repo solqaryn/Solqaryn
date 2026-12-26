@@ -200,6 +200,7 @@ builder.Services.AddScoped<AccesoAdministrativoDirectoService>();
 builder.Services.AddScoped<AccesoRevisionPlataformaService>();
 builder.Services.AddScoped<AdministracionPlataformaService>();
 builder.Services.AddScoped<ICatalogoGeograficoService, CatalogoGeograficoService>();
+builder.Services.AddScoped<IContactoTelefonicoService, ContactoTelefonicoService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
@@ -639,6 +640,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("Identidad diferenciada requiere respaldo y ensayo autorizado en QA.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261226030000_QaCatalogoGeografico"))
         throw new InvalidOperationException("GEO-01 requiere respaldo y ensayo autorizado en QA; aplicación coordinada en GEO-11.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261226044000_QaTelefoniaInternacional"))
+        throw new InvalidOperationException("GEO-03 requiere integración y migración QA previamente autorizadas.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261226040000_QaJerarquiaTerritorial"))
         throw new InvalidOperationException("GEO-02 requiere respaldo y ensayo autorizado en QA; aplicación coordinada en GEO-11.");
     await db.Database.MigrateAsync();

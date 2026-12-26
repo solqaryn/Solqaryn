@@ -14,17 +14,19 @@ public sealed class SucursalService : ISucursalService
     private readonly IEmpresaRepository _empresaRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContactoTelefonicoService? _telefonia;
 
     public SucursalService(
         ISucursalRepository repository,
         IEmpresaRepository empresaRepository,
         ICurrentUserService currentUser,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null)
     {
         _repository = repository;
         _empresaRepository = empresaRepository;
         _currentUser = currentUser;
         _auditoria = auditoria;
+        _telefonia = telefonia;
     }
 
     public async Task<SucursalPaginaDto> BuscarAsync(SucursalFiltroDto filtro, int empresaIdAutorizada)
@@ -75,13 +77,14 @@ public sealed class SucursalService : ISucursalService
         if (await _repository.ExisteCodigoAsync(codigo, empresaId))
             throw new BusinessRuleException($"Ya existe una sucursal activa con el código '{codigo}' para la empresa indicada.");
 
+        var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,null,null,null);
         var sucursal = new Sucursal
         {
             EmpresaId = empresaId,
             Codigo = codigo,
             Nombre = nombre,
             Direccion = Limpiar(dto.Direccion),
-            Telefono = Limpiar(dto.Telefono),
+            Telefono=contacto.Valor, TelefonoE164=contacto.E164, TelefonoReglaId=contacto.ReglaId,
             Correo = Limpiar(dto.Correo),
             ZonaHoraria = zonaHoraria,
             Activa = true,
@@ -127,7 +130,8 @@ public sealed class SucursalService : ISucursalService
         sucursal.Codigo = codigo;
         sucursal.Nombre = nombre;
         sucursal.Direccion = Limpiar(dto.Direccion);
-        sucursal.Telefono = Limpiar(dto.Telefono);
+        var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,sucursal.Telefono,sucursal.TelefonoE164,sucursal.TelefonoReglaId);
+        sucursal.Telefono=contacto.Valor; sucursal.TelefonoE164=contacto.E164; sucursal.TelefonoReglaId=contacto.ReglaId;
         sucursal.Correo = Limpiar(dto.Correo);
         sucursal.ZonaHoraria = zonaHoraria;
         sucursal.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
@@ -303,6 +307,7 @@ public sealed class SucursalService : ISucursalService
         Nombre = s.Nombre,
         Direccion = s.Direccion,
         Telefono = s.Telefono,
+        TelefonoE164=s.TelefonoE164, TelefonoReglaId=s.TelefonoReglaId,
         Correo = s.Correo,
         ZonaHoraria = s.ZonaHoraria,
         Activa = s.Activa,

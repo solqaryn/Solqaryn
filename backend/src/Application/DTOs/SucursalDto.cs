@@ -8,6 +8,8 @@ public class SucursalDto
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
     public string? Telefono { get; set; }
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? Correo { get; set; }
     public string ZonaHoraria { get; set; } = string.Empty;
     public bool Activa { get; set; }
@@ -25,6 +27,7 @@ public class CreateSucursalDto
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
     public string? Telefono { get; set; }
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? Correo { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
 }
@@ -36,6 +39,7 @@ public class UpdateSucursalDto
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
     public string? Telefono { get; set; }
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? Correo { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
 }

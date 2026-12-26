@@ -1,4 +1,7 @@
+import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Perfil {
+  telefonoE164?:string|null;
+  telefonoReglaId?:number|null;
   id: number;
   nombreUsuario: string;
   nombreCompleto: string;
@@ -8,6 +11,7 @@ export interface Perfil {
 }
 
 export interface ActualizarPerfilValue {
+  telefonoEntrada?:TelefonoEntrada;
   nombreUsuario: string;
   nombreCompleto: string;
 }

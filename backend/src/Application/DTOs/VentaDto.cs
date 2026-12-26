@@ -80,6 +80,7 @@ public class VentaDetalleInputDto
 
 public class CreateVentaDto
 {
+    public TelefonoEntradaDto? ClienteTelefonoEntrada { get; set; }
     public int? ClienteId { get; set; }
     public string ClienteNombre { get; set; } = "Cliente final";
     public string? ClienteTelefono { get; set; }

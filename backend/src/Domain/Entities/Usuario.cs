@@ -24,6 +24,8 @@ public class Usuario
     [NotMapped]
     public RolUsuario Rol { get; set; } = RolUsuario.Vendedor;
 
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? FotoPerfilUrl { get; set; }
     public string? FotoPerfilPublicId { get; set; }
     public bool Activo { get; set; } = true;

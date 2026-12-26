@@ -26,6 +26,7 @@
     @else { <p class="proveedor-modo proveedor-nuevo full-width"><mat-icon>person_add</mat-icon> Se registrará un proveedor nuevo.</p> }
     <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="proveedorNombre" [readonly]="!!proveedorSeleccionado()"></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="proveedorTelefono" [readonly]="!!proveedorSeleccionado()"></mat-form-field>
+      @if(!proveedorSeleccionado()){<app-telefono-regla-selector #selectorTelefono [valor]="form.controls.proveedorTelefono.value"></app-telefono-regla-selector>}
     <mat-form-field appearance="outline"><mat-label>Documento/RTN</mat-label><input matInput formControlName="proveedorDocumento" [readonly]="!!proveedorSeleccionado()"></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Factura o referencia</mat-label><input matInput formControlName="documentoReferencia"></mat-form-field>
   </div>

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226040000_QaJerarquiaTerritorial",
-  "expectedTables": 167,
+  "schemaBase": "20261226044000_QaTelefoniaInternacional",
+  "expectedTables": 169,
   "frequency": "weekly",
   "rules": {
     "AjusteInventarioDetalles": {
@@ -446,6 +446,8 @@
         "IdentidadORTNNormalizada",
         "Nombre",
         "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "TipoClienteId"
       ],
       "columns": [
@@ -461,6 +463,8 @@
         "IdentidadORTNNormalizada",
         "Nombre",
         "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "TipoClienteId"
       ],
       "omit": [
@@ -797,6 +801,8 @@
         "TikTok",
         "Version",
         "WhatsApp",
+        "WhatsAppE164",
+        "WhatsAppReglaId",
         "ZonaHoraria"
       ],
       "columns": [
@@ -817,6 +823,8 @@
         "TikTok",
         "Version",
         "WhatsApp",
+        "WhatsAppE164",
+        "WhatsAppReglaId",
         "ZonaHoraria"
       ]
     },
@@ -881,6 +889,7 @@
         "FechaCreacion",
         "Id",
         "NumeroTelefonoE164",
+        "TelefonoReglaId",
         "TokenSecretoReferencia",
         "Version",
         "WebhookSecretoReferencia"
@@ -892,6 +901,7 @@
         "FechaCreacion",
         "Id",
         "NumeroTelefonoE164",
+        "TelefonoReglaId",
         "Version"
       ]
     },
@@ -3267,7 +3277,9 @@
         "FechaCreacion",
         "Id",
         "Nombre",
-        "Telefono"
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId"
       ],
       "columns": [
         "Activo",
@@ -3281,7 +3293,9 @@
         "FechaCreacion",
         "Id",
         "Nombre",
-        "Telefono"
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId"
       ],
       "omit": [
         "ActualizadoPorNombreUsuario",
@@ -3848,6 +3862,8 @@
         "Id",
         "Nombre",
         "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "ZonaHoraria"
       ],
       "columns": [
@@ -3864,6 +3880,8 @@
         "Id",
         "Nombre",
         "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "ZonaHoraria"
       ],
       "omit": [
@@ -5271,12 +5289,16 @@
         "RazonSocial",
         "SitioWeb",
         "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "TextoFactura",
         "TextoLegal",
         "TextoReportes",
         "TikTok",
         "UsarAnioAutomaticoCopyright",
         "WhatsApp",
+        "WhatsAppE164",
+        "WhatsAppReglaId",
         "ZonaHoraria"
       ]
     },
@@ -5308,7 +5330,10 @@
         "LogoUrl",
         "Nombre",
         "RTN",
-        "RazonSocial"
+        "RazonSocial",
+        "TelefonoE164",
+        "TelefonoPublico",
+        "TelefonoReglaId"
       ],
       "columns": [
         "Activa",
@@ -5320,7 +5345,10 @@
         "Id",
         "Nombre",
         "RTN",
-        "RazonSocial"
+        "RazonSocial",
+        "TelefonoE164",
+        "TelefonoPublico",
+        "TelefonoReglaId"
       ]
     },
     "EnlacesPublicosFactura": {
@@ -5879,7 +5907,9 @@
         "Id",
         "Predeterminada",
         "Recibe",
-        "Telefono"
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId"
       ],
       "columns": [
         "Alias",
@@ -5890,7 +5920,9 @@
         "Id",
         "Predeterminada",
         "Recibe",
-        "Telefono"
+        "Telefono",
+        "TelefonoE164",
+        "TelefonoReglaId"
       ],
       "omit": []
     },
@@ -6021,6 +6053,8 @@
         "NombreUsuario",
         "PasswordHash",
         "RolId",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "VersionSesion"
       ],
       "omit": [
@@ -6029,6 +6063,8 @@
         "CreadoPorUsuarioId",
         "EliminadoPorUsuarioId",
         "PasswordHash",
+        "TelefonoE164",
+        "TelefonoReglaId",
         "VersionSesion"
       ]
     },
@@ -6283,6 +6319,34 @@
         "Revision"
       ],
       "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "ReglasTelefonicasPais": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "PrefijoId",
+        "Version",
+        "FuenteId",
+        "FechaRegistroUtc",
+        "Sellada",
+        "Activa",
+        "ClaveActiva",
+        "Revision"
+      ],
+      "reason": "Catálogo telefónico global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "RangosTelefonicosNacionales": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "ReglaId",
+        "PrefijoNacional",
+        "LongitudMin",
+        "LongitudMax",
+        "Troncal"
+      ],
+      "reason": "Catálogo telefónico global; no pertenece a una empresa ni se exporta en su respaldo."
     }
   },
   "notes": [

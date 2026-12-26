@@ -1,3 +1,5 @@
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { ViewChild } from '@angular/core';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -49,7 +51,7 @@ interface DimensionesPdf {
 @Component({
   selector: 'app-factura-view',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule,
     CommonModule, FormsModule, RouterLink, MatButtonModule, MatIconModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressSpinnerModule,
     FacturaFiscalEmisionComponent
@@ -89,6 +91,8 @@ export class FacturaViewComponent implements OnInit {
   readonly preparandoWhatsApp = signal(false);
   readonly enlaceCompartir = signal<EnlaceCompartir | null>(null);
   readonly enlaceWhatsAppFallback = signal('');
+  @ViewChild('selectorTelefono') selectorTelefono?:TelefonoReglaSelectorComponent;
+  telefonoOriginal='';
   telefonoEditable = '';
   mensajeEditable = '';
 
@@ -157,7 +161,7 @@ export class FacturaViewComponent implements OnInit {
     this.mostrarPanelWhatsApp.set(false);
     this.enlaceCompartir.set(null);
     this.enlaceWhatsAppFallback.set('');
-    this.telefonoEditable = '';
+    this.telefonoEditable = '';this.telefonoOriginal='';this.selectorTelefono?.reset();
     this.mensajeEditable = '';
     this.historial.set([]);
     this.mostrarHistorial.set(false);
@@ -378,7 +382,7 @@ export class FacturaViewComponent implements OnInit {
           return;
         }
         this.enlaceCompartir.set(enlace);
-        this.telefonoEditable = enlace.telefonoSugerido;
+        this.telefonoEditable = enlace.telefonoSugerido;this.telefonoOriginal=enlace.telefonoSugerido;this.selectorTelefono?.reset();
         this.mensajeEditable = enlace.mensajeWhatsApp;
         this.enlaceWhatsAppFallback.set('');
         this.mostrarPanelWhatsApp.set(true);
@@ -438,9 +442,11 @@ export class FacturaViewComponent implements OnInit {
     } catch { return false; }
   }
 
-  telefonoValido(): boolean {
-    return Boolean(normalizarTelefonoWhatsApp(this.telefonoEditable));
+  private telefonoConfirmable():string{
+    if(this.telefonoEditable.trim()===this.telefonoOriginal.trim()&&!this.selectorTelefono?.seleccion())return normalizarTelefonoWhatsApp(this.telefonoOriginal);
+    return this.selectorTelefono?.resultado(this.telefonoEditable,'',true).e164??'';
   }
+  telefonoValido(): boolean { return !!this.telefonoConfirmable(); }
 
   async abrirWhatsApp():Promise<void> {
     if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.revocandoEnlaces() || this.preparandoWhatsApp()) return;
@@ -454,10 +460,10 @@ export class FacturaViewComponent implements OnInit {
       return;
     }
 
-    const telefono=this.telefonoEditable,mensaje=this.mensajeEditable,enlace=this.enlaceCompartir();
-    const contexto=await this.confirmarCompartir(factura,'Abrir WhatsApp','Se abrirá WhatsApp con el destinatario y mensaje indicados; la persona decidirá si lo envía.','Abrir WhatsApp',()=>this.telefonoEditable===telefono&&this.mensajeEditable===mensaje&&this.enlaceCompartir()===enlace&&this.enlaceValido(enlace)&&this.telefonoValido()&&!this.revocandoEnlaces()&&!this.preparandoWhatsApp());
+    const telefono=this.telefonoEditable,numeroConfirmado=this.telefonoConfirmable(),mensaje=this.mensajeEditable,enlace=this.enlaceCompartir();
+    const contexto=await this.confirmarCompartir(factura,'Abrir WhatsApp','Se abrirá WhatsApp con el destinatario y mensaje indicados; la persona decidirá si lo envía.','Abrir WhatsApp',()=>this.telefonoEditable===telefono&&this.mensajeEditable===mensaje&&this.enlaceCompartir()===enlace&&this.enlaceValido(enlace)&&this.telefonoConfirmable()===numeroConfirmado&&!this.revocandoEnlaces()&&!this.preparandoWhatsApp());
     if(!contexto)return;
-    const numero = normalizarTelefonoWhatsApp(telefono);
+    const numero = numeroConfirmado;
     const resultado = ejecutarFacturaWhatsAppHandoff({
       numero,
       mensaje,

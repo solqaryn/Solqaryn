@@ -1,3 +1,4 @@
+import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Sucursal {
   id: number;
   empresaId?: number | null;
@@ -15,6 +16,7 @@ export interface Sucursal {
 }
 
 export interface SucursalFormValue {
+  telefonoEntrada?: TelefonoEntrada;
   empresaId: number;
   codigo: string;
   nombre: string;

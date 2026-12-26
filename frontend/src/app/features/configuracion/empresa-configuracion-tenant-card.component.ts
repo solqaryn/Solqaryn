@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
@@ -24,13 +27,13 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
 
-const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
+const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
 type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -65,6 +68,9 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
             <mat-form-field appearance="outline"><mat-label>Correo de contacto</mat-label><input matInput type="email" formControlName="correoContacto" maxlength="254" autocomplete="email"><mat-error>Correo no válido.</mat-error></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn" maxlength="50"></mat-form-field>
             <mat-form-field appearance="outline" class="wide"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2" maxlength="500"></textarea></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Teléfono de empresa</mat-label><input matInput type="tel" formControlName="telefono" maxlength="64"></mat-form-field>
+            @if(puedeEditar()){<app-telefono-regla-selector #selectorTel [valor]="form.controls.telefono.value" [original]="telefonoBase()"></app-telefono-regla-selector>}
+            <mat-slide-toggle formControlName="telefonoPublico">Permitir mostrar este teléfono públicamente</mat-slide-toggle>
           </div>
 
           <h3 class="logo-subtitle">Logo</h3>
@@ -92,6 +98,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
             <mat-form-field appearance="outline"><mat-label>TikTok</mat-label><input matInput type="url" formControlName="tikTok" maxlength="500" placeholder="https://www.tiktok.com/@…"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Sitio web</mat-label><input matInput type="url" formControlName="sitioWeb" maxlength="500" placeholder="https://…"></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>WhatsApp de la empresa</mat-label><input matInput type="tel" formControlName="whatsApp" maxlength="25" placeholder="+504…"></mat-form-field>
+          <app-telefono-regla-selector #selectorWa [valor]="form.controls.whatsApp.value" [original]="whatsappBase()"></app-telefono-regla-selector>
           </div>
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
           </section><section class="tenant-settings-section tenant-settings-wide"><h3>Colores del sistema para esta empresa</h3>
@@ -161,6 +168,10 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
   `]
 })
 export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+  @ViewChild("selectorTel") selectorTel?: TelefonoReglaSelectorComponent;
+  @ViewChild("selectorWa") selectorWa?: TelefonoReglaSelectorComponent;
+  telefonoBase(){return this.baseFormulario?.telefono??"";}
+  whatsappBase(){return this.baseFormulario?.whatsApp??"";}
   private readonly fb = inject(FormBuilder);
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -202,6 +213,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     correoContacto: ['', [Validators.email, Validators.maxLength(254)]],
     rtn: ['', Validators.maxLength(50)],
     direccion: ['', Validators.maxLength(500)],
+    telefono: ['', Validators.maxLength(64)],
+    telefonoPublico: [false],
     moneda: ['HNL', [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)]],
     zonaHoraria: ['America/Tegucigalpa', [Validators.required, Validators.maxLength(100)]],
     impuestosJson: ['{}', Validators.required],
@@ -340,6 +353,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       correoContacto: config.correoContacto ?? '',
       rtn: config.rtn ?? '',
       direccion: config.direccion ?? '',
+      telefono: config.telefonoE164 ?? '',
+      telefonoPublico: config.telefonoPublico ?? false,
       moneda: config.moneda,
       zonaHoraria: config.zonaHoraria,
       impuestosJson: config.impuestosJson || '{}',
@@ -354,6 +369,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       tema: config.identidadVisual?.tema ?? {}
     });
     this.baseFormulario = this.form.getRawValue();
+    if(!preservar||preservar==="datos")this.selectorTel?.reset();if(!preservar||preservar==="redes")this.selectorWa?.reset();
     if (preservar && base) {
       const claves = (Object.keys(anterior) as (keyof typeof anterior)[]).filter(k => (preservar === 'logo' || !(SECCIONES_EMPRESA[preservar] as readonly string[]).includes(k)) && JSON.stringify(anterior[k]) !== JSON.stringify(base[k]));
       this.form.patchValue(Object.fromEntries(claves.map(k=>[k,anterior[k]])));
@@ -457,10 +473,14 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     const value = { ...this.baseFormulario, ...Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k=>[k,actual[k]])) };
     const nombre = value.nombre?.trim(), zonaHoraria = value.zonaHoraria?.trim();
     if (!nombre || !zonaHoraria) return;
+    const tel=seccion==='datos'?(this.selectorTel?.resultado(value.telefono,this.telefonoBase())??resolverEdicionTelefono(value.telefono,this.telefonoBase(),undefined)):{valido:true,entrada:undefined};
+    const wa=seccion==='redes'?(this.selectorWa?.resultado(value.whatsApp,this.whatsappBase())??resolverEdicionTelefono(value.whatsApp,this.whatsappBase(),undefined)):{valido:true,entrada:undefined};
+    if(!tel.valido||!wa.valido){void this.alerts.notificar({titulo:'Teléfono no válido',mensaje:'Selecciona un país y un prefijo válidos.',tipo:'error'});return;}
     const visualModificado = seccion === 'redes' || seccion === 'tema';
     const version = this.version;
     return this.confirmarMutacion(contexto, 'guardar', 'Los cambios se guardarán únicamente para la empresa activa.', () => this.empresaService.updateTenant(contexto.empresaId, {
       seccion,
+      ...(tel.entrada?{telefonoEntrada:tel.entrada}:{}), ...(seccion==="datos"?{telefonoPublico:!!value.telefonoPublico}:{}), ...(wa.entrada?{whatsAppEntrada:wa.entrada}:{}),
       ...(visualModificado ? { identidadVisual: {
         facebook: value.facebook?.trim() || null,
         instagram: value.instagram?.trim() || null,

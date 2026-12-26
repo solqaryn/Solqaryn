@@ -7,6 +7,7 @@ const ID = '[1-9][0-9]{0,9}';
 const productQuery = new Set(['page','pageSize','search','categoriaId','colorId','tallaId','marcaId','modeloId','agotado','esDestacado','sortBy','sortDirection','soloDisponibles','soloOfertas','precioMinimo','precioMaximo']);
 const endpoints = [
   ['GET', /^catalogo\/bootstrap$/, '/tienda/bootstrap'],
+  ['GET', /^catalogo\/telefonia$/, '/tienda/telefonia',new Set(['paisId','buscar','pagina','tamano'])],
   ['GET', /^catalogo\/productos$/, '/tienda/productos',productQuery],
   ['GET', /^catalogo\/productos\/destacados$/, '/tienda/productos/destacados',new Set(['limite'])],
   ['POST', /^catalogo\/productos\/contexto$/, '/tienda/productos/contexto'],

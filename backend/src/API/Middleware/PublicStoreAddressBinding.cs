@@ -59,7 +59,7 @@ public static partial class PublicStoreAddressBinding
             _ => false
         };
     }
-    [GeneratedRegex(@"\A/tienda/(?:bootstrap|productos(?:/destacados|/[A-Za-z0-9-]{1,180})?|categorias(?:/[A-Za-z0-9-]{1,180})?|cuenta(?:/(?:direcciones|favoritos|notificaciones|pedidos(?:/(?:checkout/)?[1-9][0-9]{0,9})?))?)\z",RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A/tienda/(?:bootstrap|telefonia|productos(?:/destacados|/[A-Za-z0-9-]{1,180})?|categorias(?:/[A-Za-z0-9-]{1,180})?|cuenta(?:/(?:direcciones|favoritos|notificaciones|pedidos(?:/(?:checkout/)?[1-9][0-9]{0,9})?))?)\z",RegexOptions.CultureInvariant)]
     private static partial Regex ReadPaths();
     [GeneratedRegex(@"\A/tienda/(?:productos/contexto|checkout/validar|cuenta/(?:registrar|login|acceso|logout|direcciones|pedidos/checkout))\z",RegexOptions.CultureInvariant)]
     private static partial Regex PostPaths();

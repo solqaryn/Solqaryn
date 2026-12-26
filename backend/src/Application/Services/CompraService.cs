@@ -23,6 +23,7 @@ public class CompraService : ICompraService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContactoTelefonicoService? _telefonia;
     private readonly IExistenciaVarianteConcurrencyService? _existenciasFisicas;
     private readonly ICosteoCompraConfirmada? _costeoCompraPredeterminado;
     private readonly Func<ICosteoCompraConfirmada?>? _resolverICosteoCompraConfirmada;
@@ -43,7 +44,7 @@ public class CompraService : ICompraService
         IKardexMovimientoWriter? kardexMovimientoWriter = null,
         IExistenciaVarianteConcurrencyService? existenciasFisicas = null,
         ICosteoCompraConfirmada? costeoCompra = null,
-        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null)
+        Func<ICosteoCompraConfirmada?>? resolverICosteoCompraConfirmada = null, IContactoTelefonicoService? telefonia=null)
     {
         _compraRepository = compraRepository;
         _proveedorRepository = proveedorRepository;
@@ -57,6 +58,7 @@ public class CompraService : ICompraService
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
+        _telefonia=telefonia;
         _existenciasFisicas = existenciasFisicas;
         _costeoCompraPredeterminado = costeoCompra;
         _resolverICosteoCompraConfirmada = resolverICosteoCompraConfirmada;
@@ -625,20 +627,24 @@ public class CompraService : ICompraService
             if (!proveedor.Activo)
                 throw new BusinessRuleException("El proveedor seleccionado está inactivo.");
         }
-        else if (DebeGestionarProveedor(dto.ProveedorNombre, dto.ProveedorDocumento, dto.ProveedorTelefono))
+        else if (dto.ProveedorTelefonoEntrada is not null || DebeGestionarProveedor(dto.ProveedorNombre, dto.ProveedorDocumento, dto.ProveedorTelefono))
         {
+            ContactoTelefonicoCambio? contacto=null;
+            if(dto.ProveedorTelefonoEntrada is not null)
+                contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.ProveedorTelefonoEntrada,dto.ProveedorTelefono,null,null,null);
             proveedor = await _proveedorRepository.BuscarCoincidenciaActivaAsync(
                 dto.ProveedorDocumento,
                 null,
-                dto.ProveedorTelefono,
+                contacto?.E164??dto.ProveedorTelefono,
                 dto.ProveedorNombre);
 
             if (proveedor is null)
             {
+                contacto??=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,null,dto.ProveedorTelefono,null,null,null);
                 proveedor = new Proveedor
                 {
                     Nombre = dto.ProveedorNombre.Trim(),
-                    Telefono = dto.ProveedorTelefono,
+                    Telefono=contacto.Valor, TelefonoE164=contacto.E164, TelefonoReglaId=contacto.ReglaId,
                     Documento = dto.ProveedorDocumento,
                     Activo = true,
                     CreadoPorUsuarioId = _currentUser.UsuarioId,

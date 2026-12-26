@@ -7,12 +7,12 @@ public sealed class TenantBackupContractTests
     public void ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas()
     {
         var c=TenantBackupContract.Cargar();var schema=c.EsquemaEsperado();var consultas=c.Preparar(schema,c.MigracionBase);
-        Assert.Equal(167,schema.Count);Assert.Equal(133,consultas.Count);
+        Assert.Equal(169,schema.Count);Assert.Equal(133,consultas.Count);
         Assert.Equal("weekly",c.Frecuencia);
         Assert.All(consultas,q=>{Assert.Contains("@empresa",q.Sql);Assert.DoesNotContain("SELECT *",q.Sql);Assert.NotEmpty(q.Columnas);});
-        foreach(var tabla in new[]{"EmpresaConfiguraciones","UsuarioRolesPlataforma","SesionesRevisionPlataforma","TiendaSesionesCliente","EnlacesPublicosFactura","MensajesOutbox","WebhooksEntrantes","Planes","FuentesCatalogoGeografico","RegionesGeograficas","Paises","PrefijosInternacionales","Idiomas","Monedas","ZonasHorarias","PaisPrefijos","PaisIdiomas","PaisMonedas","PaisZonasHorarias","NivelesDivisionAdministrativa","DivisionesAdministrativas","LocalidadesGeograficas"})
+        foreach(var tabla in new[]{"EmpresaConfiguraciones","UsuarioRolesPlataforma","SesionesRevisionPlataforma","TiendaSesionesCliente","EnlacesPublicosFactura","MensajesOutbox","WebhooksEntrantes","Planes","FuentesCatalogoGeografico","RegionesGeograficas","Paises","PrefijosInternacionales","Idiomas","Monedas","ZonasHorarias","PaisPrefijos","PaisIdiomas","PaisMonedas","PaisZonasHorarias","NivelesDivisionAdministrativa","DivisionesAdministrativas","LocalidadesGeograficas","ReglasTelefonicasPais","RangosTelefonicosNacionales"})
             Assert.DoesNotContain(consultas,q=>q.Tabla==tabla);
-        var usuario=Assert.Single(consultas,q=>q.Tabla=="Usuarios");Assert.DoesNotContain("PasswordHash",usuario.Columnas);Assert.Contains("NOT EXISTS",usuario.Sql);
+        var usuario=Assert.Single(consultas,q=>q.Tabla=="Usuarios");Assert.DoesNotContain("PasswordHash",usuario.Columnas);Assert.DoesNotContain("TelefonoE164",usuario.Columnas);Assert.DoesNotContain("TelefonoReglaId",usuario.Columnas);Assert.Contains("NOT EXISTS",usuario.Sql);
         var publicacion=Assert.Single(consultas,q=>q.Tabla=="TiendasPublicadas");Assert.True(publicacion.SoloReferencia);Assert.DoesNotContain("DesafioDns",publicacion.Columnas);
         var auditoria=Assert.Single(consultas,q=>q.Tabla=="RegistrosAuditoria");Assert.DoesNotContain("ValoresNuevos",auditoria.Columnas);Assert.Contains("t.AmbitoAutoridad=1",auditoria.Sql);
     }

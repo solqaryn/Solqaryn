@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
 import { Component, OnDestroy, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy, WritableSignal } from '@angular/core';
@@ -32,7 +35,7 @@ const MAX_FOTO_BYTES = 5 * 1024 * 1024;
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatButtonModule, MatIconModule, MatProgressSpinnerModule
   ],
@@ -41,6 +44,7 @@ const MAX_FOTO_BYTES = 5 * 1024 * 1024;
   styleUrl: './perfil.component.scss'
 })
 export class PerfilComponent implements OnInit, OnDestroy {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   private readonly fb = inject(FormBuilder);
   private readonly router=inject(Router,{optional:true});
   private readonly destroyRef = inject(DestroyRef);
@@ -75,7 +79,8 @@ export class PerfilComponent implements OnInit, OnDestroy {
 
   readonly formPerfil = this.fb.group({
     nombreUsuario: ['', [Validators.required, Validators.pattern(USUARIO_VALIDO)]],
-    nombreCompleto: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(150)]]
+    nombreCompleto: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(150)]],
+    telefono: ['', [Validators.maxLength(64)]]
   });
 
   readonly formPassword = this.fb.group({
@@ -207,15 +212,19 @@ export class PerfilComponent implements OnInit, OnDestroy {
     const nombreCompleto = (valor.nombreCompleto ?? '').trim().replace(/\s+/g, ' ');
     this.errorMessage.set(null);
     this.successMessage.set(null);
+    const telefonoActual=()=>this.selectorTelefono?.resultado(this.formPerfil.controls.telefono.value,this.perfil()?.telefonoE164)
+      ?? resolverEdicionTelefono(this.formPerfil.controls.telefono.value,this.perfil()?.telefonoE164,undefined);
+    const tel=telefonoActual();
+    if(!tel.valido){this.errorMessage.set('Selecciona un país y un prefijo válidos para el teléfono.');return;}
     if (!USUARIO_VALIDO.test(nombreUsuario) || nombreCompleto.length < 3 || nombreCompleto.length > 150) {
       this.errorMessage.set('Revisa el nombre de usuario y el nombre completo.');
       return;
     }
     return this.confirmarPerfil('guardar', 'Se actualizarán los datos de tu perfil personal.',
       () => this.formPerfil.valid && valor.nombreUsuario === this.formPerfil.controls.nombreUsuario.value &&
-        valor.nombreCompleto === this.formPerfil.controls.nombreCompleto.value, () => this.mutarPerfil(
-      () => this.perfilService.update({nombreUsuario, nombreCompleto}),
-      p => p.nombreUsuario === nombreUsuario && p.nombreCompleto === nombreCompleto,
+        valor.nombreCompleto === this.formPerfil.controls.nombreCompleto.value && JSON.stringify(tel)===JSON.stringify(telefonoActual()), () => this.mutarPerfil(
+      () => this.perfilService.update({nombreUsuario, nombreCompleto,...(tel.entrada?{telefonoEntrada:tel.entrada}:{})}),
+      p => p.nombreUsuario === nombreUsuario && p.nombreCompleto === nombreCompleto && (!tel.entrada || (p.telefonoE164??null)===(tel.e164??null)),
       this.saving, 'No se confirmó el perfil actualizado. Consulta el perfil antes de volver a guardar.',
       () => {
         this.successMessage.set('Perfil actualizado y verificado correctamente.');
@@ -390,7 +399,7 @@ export class PerfilComponent implements OnInit, OnDestroy {
 
   private mismoPerfil(a: Perfil, b: Perfil): boolean {
     return a.id === b.id && a.nombreUsuario === b.nombreUsuario && a.nombreCompleto === b.nombreCompleto &&
-      a.rol === b.rol && (a.fotoPerfilUrl || null) === (b.fotoPerfilUrl || null) &&
+      (a.telefonoE164??null)===(b.telefonoE164??null) && a.rol === b.rol && (a.fotoPerfilUrl || null) === (b.fotoPerfilUrl || null) &&
       Date.parse(a.fechaCreacion) === Date.parse(b.fechaCreacion);
   }
 
@@ -400,8 +409,10 @@ export class PerfilComponent implements OnInit, OnDestroy {
     this.generacionPerfil.set(generacion);
     this.formPerfil.patchValue({
       nombreUsuario: perfil.nombreUsuario,
-      nombreCompleto: perfil.nombreCompleto
+      nombreCompleto: perfil.nombreCompleto,
+      telefono: perfil.telefonoE164 ?? ""
     });
+    this.selectorTelefono?.reset();
     this.auth.actualizarIdentidad(perfil);
     return true;
   }

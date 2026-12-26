@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
@@ -27,7 +29,8 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             var pa=new Pais{IsoAlfa2="XX",IsoAlfa3="XXX",Nombre="QA A",RegionId=region.Id,FuenteId=fuente.Id};
             var pb=new Pais{IsoAlfa2="YY",IsoAlfa3="YYY",Nombre="QA B",RegionId=region.Id,FuenteId=fuente.Id};
             db.AddRange(pa,pb);await db.SaveChangesAsync(ct);
-            await db.Database.ExecuteSqlRawAsync("DROP TABLE LocalidadesGeograficas, DivisionesAdministrativas, NivelesDivisionAdministrativa");
+            await db.Database.GetService<IMigrator>().MigrateAsync(QaJerarquiaTerritorialPhysicalContract.MigrationId);
+                await db.Database.ExecuteSqlRawAsync("DROP TABLE LocalidadesGeograficas, DivisionesAdministrativas, NivelesDivisionAdministrativa");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaJerarquiaTerritorialPhysicalContract.MigrationId}");
             Assert.Contains(QaJerarquiaTerritorialPhysicalContract.MigrationId,await db.Database.GetPendingMigrationsAsync(ct));
             await db.Database.MigrateAsync(ct);await QaJerarquiaTerritorialPhysicalContract.VerificarAsync(db);
@@ -73,7 +76,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             // The physical schema independently rejects cross-country FK and self/incorrect parent level.
             var physical=await Assert.ThrowsAsync<MySql.Data.MySqlClient.MySqlException>(()=>db.Database.ExecuteSqlInterpolatedAsync($"UPDATE DivisionesAdministrativas SET PadreId={otro.Registro.Id},PadreClave={otro.Registro.Id} WHERE Id={dc.Registro.Id}",ct));
             Assert.Contains(physical.Number,new[]{1644,1452});
-            var contrato=TenantBackupContract.Cargar();Assert.Equal(167,contrato.Tablas);
+            var contrato=TenantBackupContract.Cargar();Assert.Equal(169,contrato.Tablas);
             Assert.DoesNotContain(contrato.Preparar(contrato.EsquemaEsperado(),contrato.MigracionBase),x=>x.Tabla=="LocalidadesGeograficas"||x.Tabla=="DivisionesAdministrativas"||x.Tabla=="NivelesDivisionAdministrativa");
         }
         finally{await db.Database.EnsureDeletedAsync(ct);}

@@ -25,6 +25,7 @@ public partial class VentaService : IVentaService
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContactoTelefonicoService? _telefonia;
     private readonly ITipoClientePredeterminadoResolver _predeterminadoResolver;
     private readonly IKardexMovimientoWriter _kardex;
     private readonly IPedidoVentaRepository? _pedidos;
@@ -66,7 +67,7 @@ public partial class VentaService : IVentaService
         IPedidoTrazabilidadComercial? trazabilidadPedido = null,
         Func<IPedidoTrazabilidadComercial?>? resolverIPedidoTrazabilidadComercial = null,
         IAlmacenRepository? almacenes = null,
-        IDevolucionClienteRepository? devoluciones = null)
+        IDevolucionClienteRepository? devoluciones = null, IContactoTelefonicoService? telefonia=null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -93,6 +94,7 @@ public partial class VentaService : IVentaService
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _auditoria = auditoria;
+        _telefonia=telefonia;
         _predeterminadoResolver = predeterminadoResolver;
     }
 
@@ -697,22 +699,26 @@ public partial class VentaService : IVentaService
             if (!cliente.Activo)
                 throw new BusinessRuleException("El cliente seleccionado está inactivo.");
         }
-        else if (DebeGestionarCliente(dto.ClienteNombre, dto.ClienteIdentidadORTN, dto.ClienteCorreo, dto.ClienteTelefono))
+        else if (dto.ClienteTelefonoEntrada is not null || DebeGestionarCliente(dto.ClienteNombre, dto.ClienteIdentidadORTN, dto.ClienteCorreo, dto.ClienteTelefono))
         {
+            ContactoTelefonicoCambio? contacto=null;
+            if(dto.ClienteTelefonoEntrada is not null)
+                contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.ClienteTelefonoEntrada,dto.ClienteTelefono,null,null,null);
             cliente = await _clienteRepository.BuscarCoincidenciaActivaAsync(
                 dto.ClienteIdentidadORTN,
                 dto.ClienteCorreo,
-                dto.ClienteTelefono,
+                contacto?.E164??dto.ClienteTelefono,
                 dto.ClienteNombre);
 
             if (cliente is null)
             {
+                contacto??=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,null,dto.ClienteTelefono,null,null,null);
                 int tipoClienteId = await _predeterminadoResolver.ResolverIdPredeterminadoAsync();
 
                 cliente = new Cliente
                 {
                     Nombre = dto.ClienteNombre.Trim(),
-                    Telefono = dto.ClienteTelefono,
+                    Telefono=contacto.Valor, TelefonoE164=contacto.E164, TelefonoReglaId=contacto.ReglaId,
                     IdentidadORTN = dto.ClienteIdentidadORTN,
                     Correo = dto.ClienteCorreo,
                     Direccion = dto.ClienteDireccion,

@@ -14,6 +14,7 @@
       <form id="cliente-form-institucional" [formGroup]="form" (ngSubmit)="submit()">
         <mat-form-field appearance="outline"><mat-label>Nombre *</mat-label><input matInput formControlName="nombre" required><mat-error>El nombre es obligatorio</mat-error></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="telefono"></mat-form-field>
+        <app-telefono-regla-selector #selectorTelefono [valor]="form.get('telefono')?.value" [original]="telefonoOriginal"></app-telefono-regla-selector>
         <mat-form-field appearance="outline"><mat-label>Identidad/RTN</mat-label><input matInput formControlName="identidadORTN"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput formControlName="correo" type="email"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><input matInput formControlName="direccion"></mat-form-field>

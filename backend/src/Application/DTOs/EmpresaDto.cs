@@ -6,6 +6,8 @@ public sealed class EmpresaDto
     public string Nombre { get; set; } = string.Empty;
     public string? RazonSocial { get; set; }
     public string? CorreoContacto { get; set; }
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? Rtn { get; set; }
     public string? Direccion { get; set; }
     public bool Activa { get; set; }
@@ -15,6 +17,7 @@ public sealed class EmpresaDto
 
 public sealed class CreateEmpresaDto
 {
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string? RazonSocial { get; set; }
     public string? CorreoContacto { get; set; }

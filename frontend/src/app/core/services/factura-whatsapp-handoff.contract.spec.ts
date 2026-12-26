@@ -27,7 +27,7 @@ describe('Factura → FacturaService WhatsApp handoff contract', () => {
     const caso = escenario(true);
     expect(caso.resultado?.aperturaAceptada).toBe(true);
     expect(caso.resultado?.payload).toEqual({
-      canal: 'WhatsApp', destinatario: '50499999999', resultado: 'WHATSAPP_CLIENT_OPEN_REQUESTED'
+      canal: 'WhatsApp', destinatario: '+50499999999', resultado: 'WHATSAPP_CLIENT_OPEN_REQUESTED'
     });
     expect(caso.resultado?.payload.destinatario).not.toContain('*');
     expect(caso.llamadas).toHaveLength(1);

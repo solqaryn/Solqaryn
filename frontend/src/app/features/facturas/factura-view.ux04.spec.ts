@@ -81,7 +81,7 @@ describe('UX04 invoice continuity and confirmation', () => {
   }
   function link(url = 'https://qa.example.invalid/factura/token') {
     return { urlPdfPublica: url, fechaExpiracion: new Date(Date.now() + 600000).toISOString(),
-      telefonoSugerido: '50499999999', mensajeWhatsApp: 'Factura QA' };
+      telefonoSugerido: '+50499999999', mensajeWhatsApp: 'Factura QA' };
   }
   beforeEach(() => {
     requests = new Map();

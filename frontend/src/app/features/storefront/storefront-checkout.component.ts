@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
@@ -25,12 +28,13 @@ type IdentidadAgrupacion = { modeloNombre: string | null; marcaNombre: string | 
 @Component({
   selector: 'app-storefront-checkout',
   standalone: true,
-  imports: [ReactiveFormsModule, StorefrontHeaderComponent, IconoTiendaComponent],
+  imports: [TelefonoReglaSelectorComponent, ReactiveFormsModule, StorefrontHeaderComponent, IconoTiendaComponent],
   templateUrl: './storefront-checkout.component.html',
   styleUrl: './storefront-checkout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontCheckoutComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   readonly paths = inject(StorefrontNavigationPaths);
   private readonly servicio = inject(StorefrontService);
   private readonly pedidos = inject(StorefrontPedidoService);
@@ -195,7 +199,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   private registrarPedidoWhatsapp(validado: CheckoutValidado): void {
-    if (this.procesando() || typeof validado.costoEnvio !== 'number') return;
+    if (this.procesando() || typeof validado.costoEnvio !== 'number' || !this.validarFormulario()) return;
     const comprador = this.datosComprador();
     const envio = this.datosEnvio();
     const moneda = (this.identidad.config().moneda || 'HNL').toUpperCase();
@@ -449,8 +453,13 @@ export class StorefrontCheckoutComponent implements OnInit {
       this.error.set('Revisa los datos de contacto marcados antes de continuar.');
       return false;
     }
+    if(!this.telefonoActual().valido){this.error.set('Selecciona un país y verifica el prefijo y teléfono.');return false;}
     this.error.set('');
     return true;
+  }
+  private telefonoActual(){
+    const raw=this.formulario.controls.telefono.value;
+    return this.selectorTelefono?.resultado(raw,'',true)??resolverEdicionTelefono(raw,'',undefined,true);
   }
 
   private datosEnvio(): CheckoutEnvioRequest | undefined {
@@ -461,7 +470,8 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   private datosComprador(): DatosCompradorCheckout {
-    return normalizarDatosComprador(this.formulario.getRawValue());
+    const tel=this.telefonoActual();
+    return normalizarDatosComprador({...this.formulario.getRawValue(),telefono:tel.e164??'',telefonoEntrada:tel.entrada});
   }
 
   private guardarRecibo(validado: CheckoutValidado, estado: ReciboPedidoPublico['estado']): void {

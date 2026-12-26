@@ -1,3 +1,4 @@
+import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 import { ImpuestoAplicado, ResultadoCalculo } from './venta.model';
 
 export interface CompraDetalle {
@@ -67,6 +68,7 @@ export interface CompraDetalleInput {
 }
 
 export interface CompraFormValue {
+  proveedorTelefonoEntrada?:TelefonoEntrada;
   proveedorId?: number | null;
   proveedorNombre: string;
   proveedorTelefono?: string;

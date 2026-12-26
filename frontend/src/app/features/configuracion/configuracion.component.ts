@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
@@ -42,7 +45,7 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 @Component({
   selector: 'app-configuracion',
   standalone: true,
-  imports: [MatTooltipModule,
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule,
     ReactiveFormsModule,
     FormsModule,
     MatFormFieldModule,
@@ -65,6 +68,10 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
   styleUrl: './configuracion.component.scss'
 })
 export class ConfiguracionComponent implements OnInit {
+  @ViewChild("selectorTel") selectorTel?: TelefonoReglaSelectorComponent;
+  @ViewChild("selectorWa") selectorWa?: TelefonoReglaSelectorComponent;
+  telefonoBase(){return this.baseFormulario?.telefono??"";}
+  whatsappBase(){return this.baseFormulario?.whatsApp??"";}
   private readonly fb = inject(FormBuilder);
   private readonly tenantContext = inject(TenantContextService);
   private readonly injectorGeo = inject(Injector);
@@ -194,17 +201,17 @@ export class ConfiguracionComponent implements OnInit {
     const contexto = this.tenantContext.contextoVerificado();
     return !!contexto && !contexto.esRevisionPlataforma && this.injectorGeo.get(PermisosRuntimeService).puede('Configuracion', 'Ver');
   }
-  async abrirCatalogoGeo(territorial = false): Promise<void> {
-    if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo()) return;
+  async abrirCatalogoGeo(territorial: boolean | "telefonia" = false): Promise<void> {
+    if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo() || (territorial==="telefonia"&&!this.esSesionPlataforma())) return;
     const sesion = this.auth.generacionSesion(), plataforma = this.esSesionPlataforma();
     const contexto = this.tenantContext.contextoVerificado();
     this.abriendoCatalogoGeo.set(true);
     try {
-      const componente = territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
+      const componente = territorial==="telefonia" ? (await import("./catalogo-telefonia-dialog.component")).CatalogoTelefoniaDialogComponent : territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
       if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
           this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo()) { this.abriendoCatalogoGeo.set(false); return; }
       const ref = this.injectorGeo.get(MatDialog).open<unknown>(componente,
-        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
+        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial==='telefonia'?'Reglas telefónicas':territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
       ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.abriendoCatalogoGeo.set(false));
       return;
     } catch {
@@ -413,11 +420,16 @@ export class ConfiguracionComponent implements OnInit {
     const actual = this.form.getRawValue();
     const v = {...this.baseFormulario, ...Object.fromEntries(SECCIONES_PLATAFORMA[seccion].map(k=>[k,actual[k]]))};
     const revision = this.revision;
+    const contacto=()=>seccion==='contacto'?(this.selectorTel?.resultado(v.telefono,this.telefonoBase())??resolverEdicionTelefono(v.telefono,this.telefonoBase(),undefined)):{valido:true,entrada:undefined};
+    const whatsapp=()=>seccion==='redes'?(this.selectorWa?.resultado(v.whatsApp,this.whatsappBase())??resolverEdicionTelefono(v.whatsApp,this.whatsappBase(),undefined)):{valido:true,entrada:undefined};
+    const tel=contacto(),wa=whatsapp();
+    if(!tel.valido||!wa.valido){void this.alerts.notificar({titulo:'Teléfono no válido',mensaje:'Selecciona un país y un prefijo válidos.',tipo:'error'});return;}
     const borrador = JSON.stringify(actual);
     return this.confirmarCambio('guardar', 'Solo se guardarán los cambios de esta tarjeta.',
-      () => this.datosCargados && this.seccionValida(seccion) && revision === this.revision && borrador === JSON.stringify(this.form.getRawValue()),
+      () => this.datosCargados && this.seccionValida(seccion) && revision === this.revision && borrador === JSON.stringify(this.form.getRawValue()) && JSON.stringify(tel)===JSON.stringify(contacto()) && JSON.stringify(wa)===JSON.stringify(whatsapp()),
       this.saving, () => this.empresaService.update({
       seccion, revision,
+      ...(tel.entrada?{telefonoEntrada:tel.entrada}:{}), ...(wa.entrada?{whatsAppEntrada:wa.entrada}:{}),
       nombreComercial: v.nombreComercial!, razonSocial: v.razonSocial || undefined, eslogan: v.eslogan || '',
       rtn: v.rtn || undefined, telefono: v.telefono || undefined, correo: v.correo || undefined,
       direccion: v.direccion || undefined, sitioWeb: v.sitioWeb || undefined, facebook: v.facebook || undefined,
@@ -430,7 +442,7 @@ export class ConfiguracionComponent implements OnInit {
       informacionFiscal: v.informacionFiscal || undefined, textoLegal: v.textoLegal || undefined,
       textoFactura: v.textoFactura || undefined, textoReportes: v.textoReportes || undefined
     }), data => {
-        this.cargarEmpresa(data,seccion); this.identidadService.refrescarDespuesDeGuardar(data);
+        if(seccion==="contacto")this.selectorTel?.reset();if(seccion==="redes")this.selectorWa?.reset();this.cargarEmpresa(data,seccion); this.identidadService.refrescarDespuesDeGuardar(data);
         void this.alerts.notificar({titulo:'Configuración guardada',mensaje:'Se guardó únicamente esta tarjeta.',tipo:'success'});
       }, this.errorMessage,seccion);
   }

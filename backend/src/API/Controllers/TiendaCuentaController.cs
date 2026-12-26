@@ -26,11 +26,13 @@ public sealed partial class TiendaCuentaController : ControllerBase
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(12);
     private readonly AppDbContext _db;
     private readonly ITipoClientePredeterminadoResolver _tipoClienteResolver;
+    private readonly IContactoTelefonicoService? _telefonia;
 
-    public TiendaCuentaController(AppDbContext db, ITipoClientePredeterminadoResolver tipoClienteResolver)
+    public TiendaCuentaController(AppDbContext db, ITipoClientePredeterminadoResolver tipoClienteResolver,IContactoTelefonicoService? telefonia=null)
     {
         _db = db;
         _tipoClienteResolver = tipoClienteResolver;
+        _telefonia=telefonia;
     }
 
     [HttpPost("registrar")]
@@ -203,6 +205,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
                 Alias = x.Alias,
                 Recibe = x.Recibe,
                 Telefono = x.Telefono,
+                TelefonoE164=x.TelefonoE164, TelefonoReglaId=x.TelefonoReglaId,
                 Direccion = x.Direccion,
                 Predeterminada = x.Predeterminada
             })
@@ -219,7 +222,8 @@ public sealed partial class TiendaCuentaController : ControllerBase
 
         var alias = Limpiar(dto?.Alias);
         var recibe = Limpiar(dto?.Recibe);
-        var telefono = Limpiar(dto?.Telefono);
+        var contacto=await NormalizarTelefonoTiendaAsync(dto?.TelefonoEntrada,HttpContext.RequestAborted);
+        var telefono=contacto?.E164;
         var direccion = Limpiar(dto?.Direccion);
         if (alias is null || alias.Length > 60 || recibe is null || recibe.Length > 120
             || telefono is null || telefono.Length > 30 || direccion is null || direccion.Length > 300)
@@ -246,6 +250,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
             Alias = alias,
             Recibe = recibe,
             Telefono = telefono,
+            TelefonoE164=contacto!.E164,TelefonoReglaId=contacto.ReglaId,
             Direccion = direccion,
             Predeterminada = predeterminada
         };
@@ -258,9 +263,18 @@ public sealed partial class TiendaCuentaController : ControllerBase
             Alias = item.Alias,
             Recibe = item.Recibe,
             Telefono = item.Telefono,
+            TelefonoE164=item.TelefonoE164,TelefonoReglaId=item.TelefonoReglaId,
             Direccion = item.Direccion,
             Predeterminada = item.Predeterminada
         }, "Dirección guardada."));
+    }
+
+    private async Task<TelefonoNormalizadoDto?> NormalizarTelefonoTiendaAsync(TelefonoEntradaDto? entrada,CancellationToken ct)
+    {
+        if (_telefonia is null || entrada is null)return null;
+        try { return await _telefonia.NormalizarAsync(entrada,true,ct); }
+        catch (Solqaryn.Application.Exceptions.BusinessRuleException) { return null; }
+        catch (Solqaryn.Application.Exceptions.ConflictException) { return null; }
     }
 
     [HttpDelete("direcciones/{id:int}")]

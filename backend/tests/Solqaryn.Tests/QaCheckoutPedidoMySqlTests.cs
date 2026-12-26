@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -115,9 +116,10 @@ public sealed class QaCheckoutPedidoMySqlTests
                 Assert.Equal(49.50m, Assert.Single(await cb.CalcularImpuestosCheckoutPublicoAsync(lineasB,lineasB,DateTime.UtcNow)).Monto);
             }
             admin.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = a;
+            var contacto=await QaGeo01CatalogoMySqlTests.PrepararTelefonoCheckoutAsync(options);
             var dto = new CrearPedidoCheckoutDto
             {
-                Nombre = "Invitado QA", Telefono = "99991111", Correo = "pedido@example.invalid",
+                Nombre = "Invitado QA", Telefono = "+7721234567", TelefonoEntrada=contacto, Correo = "pedido@example.invalid",
                 Checkout = new() { Items = new() { new() { ProductoId = producto, Unidades = 2 } } },
                 SubtotalEsperado = 50m, EnvioEsperado = 7m, MonedaEsperada = "USD", HuellaFiscalEsperada = quote.HuellaFiscal, TotalEsperado = quote.Total,
                 LineasEsperadas = new() { new() { ProductoId = producto, Unidades = 2, PrecioUnitario = 25m } }
@@ -134,7 +136,7 @@ public sealed class QaCheckoutPedidoMySqlTests
                 var accessor = new Mock<IHttpContextAccessor>();
                 accessor.SetupGet(x => x.HttpContext).Returns(ctx);
                 await using var db = new AppDbContext(options, httpContextAccessor: accessor.Object);
-                var controller = new TiendaCuentaController(db, resolver.Object)
+                var controller = new TiendaCuentaController(db, resolver.Object,new ContactoTelefonicoService(db))
                     { ControllerContext = new ControllerContext { HttpContext = ctx } };
                 return id.HasValue ? await controller.PedidoCheckout(id.Value, default) :
                     await controller.CrearPedidoCheckout(dto, ServicioCheckout(db,tenant), default);

@@ -13,18 +13,20 @@ public class ClienteService : IClienteService
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
     private readonly ITipoClientePredeterminadoResolver _predeterminadoResolver;
+    private readonly IContactoTelefonicoService? _telefonia;
 
     public ClienteService(
         IClienteRepository repository,
         ITipoClienteRepository tipoClienteRepository,
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
-        ITipoClientePredeterminadoResolver predeterminadoResolver)
+        ITipoClientePredeterminadoResolver predeterminadoResolver, IContactoTelefonicoService? telefonia = null)
     {
         _repository = repository;
         _tipoClienteRepository = tipoClienteRepository;
         _currentUser = currentUser;
         _auditoria = auditoria;
+        _telefonia = telefonia;
         _predeterminadoResolver = predeterminadoResolver;
     }
 
@@ -75,10 +77,13 @@ public class ClienteService : IClienteService
             tipoClienteId = await _predeterminadoResolver.ResolverIdPredeterminadoAsync();
         }
 
+        var contacto = await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,null,null,null);
         var cliente = new Cliente
         {
             Nombre = nombre,
-            Telefono = Limpiar(dto.Telefono),
+            Telefono = contacto.Valor,
+            TelefonoE164 = contacto.E164,
+            TelefonoReglaId = contacto.ReglaId,
             IdentidadORTN = identidad,
             Correo = Limpiar(dto.Correo),
             Direccion = Limpiar(dto.Direccion),
@@ -118,7 +123,10 @@ public class ClienteService : IClienteService
         }
 
         cliente.Nombre = nombre;
-        cliente.Telefono = Limpiar(dto.Telefono);
+        var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,cliente.Telefono,cliente.TelefonoE164,cliente.TelefonoReglaId);
+        cliente.Telefono=contacto.Valor;
+        cliente.TelefonoE164=contacto.E164;
+        cliente.TelefonoReglaId=contacto.ReglaId;
         cliente.IdentidadORTN = identidad;
         cliente.Correo = Limpiar(dto.Correo);
         cliente.Direccion = Limpiar(dto.Direccion);
@@ -180,6 +188,8 @@ public class ClienteService : IClienteService
         Id = c.Id,
         Nombre = c.Nombre,
         Telefono = c.Telefono,
+        TelefonoE164 = c.TelefonoE164,
+        TelefonoReglaId = c.TelefonoReglaId,
         IdentidadORTN = c.IdentidadORTN,
         Correo = c.Correo,
         Direccion = c.Direccion,

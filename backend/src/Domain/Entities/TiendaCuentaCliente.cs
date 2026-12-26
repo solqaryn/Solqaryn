@@ -36,6 +36,8 @@ public sealed class TiendaDireccionCliente : BaseEntity
     public string Alias { get; set; } = string.Empty;
     public string Recibe { get; set; } = string.Empty;
     public string Telefono { get; set; } = string.Empty;
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string Direccion { get; set; } = string.Empty;
     public bool Predeterminada { get; set; }
 }

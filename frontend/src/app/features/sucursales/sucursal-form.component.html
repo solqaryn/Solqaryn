@@ -66,6 +66,7 @@
           <mat-label>Teléfono</mat-label>
           <input matInput formControlName="telefono" maxlength="50" autocomplete="tel">
         </mat-form-field>
+        <app-telefono-regla-selector #selectorTelefono [valor]="form.get('telefono')?.value" [original]="telefonoOriginal"></app-telefono-regla-selector>
 
         <mat-form-field appearance="outline">
           <mat-label>Correo</mat-label>

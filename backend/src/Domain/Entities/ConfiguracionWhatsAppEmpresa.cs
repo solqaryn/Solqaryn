@@ -37,6 +37,7 @@ public sealed class ConfiguracionWhatsAppEmpresa : AuditableEntity
     /// Número remitente en formato E.164. Es configuración operativa no secreta.
     /// </summary>
     public string NumeroTelefonoE164 { get; private set; } = string.Empty;
+    public int? TelefonoReglaId { get; set; }
 
     /// <summary>
     /// Referencia opaca al access token de Meta/WhatsApp en almacenamiento seguro.

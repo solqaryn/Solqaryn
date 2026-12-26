@@ -95,7 +95,7 @@ export class StorefrontHeaderComponent {
     const logo = this.identidad.logoUrl();
     return Boolean(publicGalleryImages([logo]).length && this.logoFallido() !== logo);
   });
-  readonly enlaceWhatsapp = computed(() => this.telefono() ? `https://wa.me/${this.telefono()}` : '');
+  readonly enlaceWhatsapp = computed(() => this.telefono() ? `https://wa.me/${this.telefono().slice(1)}` : '');
 
   readonly enlaces = {
     inicio: this.paths.inicio,

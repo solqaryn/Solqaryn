@@ -29,6 +29,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
     private readonly IAuditoriaService _auditoria;
     private readonly ILogger<CargaMasivaService> _logger;
     private readonly ITipoClientePredeterminadoResolver _predeterminadoResolver;
+    private readonly IContactoTelefonicoService? _telefonia;
 
     public CargaMasivaService(
         AppDbContext db,
@@ -36,7 +37,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
         ILogger<CargaMasivaService> logger,
-        ITipoClientePredeterminadoResolver predeterminadoResolver)
+        ITipoClientePredeterminadoResolver predeterminadoResolver,IContactoTelefonicoService? telefonia=null)
     {
         _db = db;
         _unitOfWork = unitOfWork;
@@ -44,6 +45,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         _auditoria = auditoria;
         _logger = logger;
         _predeterminadoResolver = predeterminadoResolver;
+        _telefonia=telefonia;
     }
 
     private sealed record CargaScope(int? EmpresaId, int UsuarioId, bool EsAdministrador);
@@ -552,7 +554,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         foreach (var fila in filas)
         {
             NormalizarTexto(fila, "Nombre", 200, true, errores);
-            NormalizarTexto(fila, "Telefono", 30, false, errores);
+            await NormalizarTelefonoArchivoAsync(fila,errores,ct);
             NormalizarTexto(fila, "IdentidadORTN", 50, false, errores);
             NormalizarTexto(fila, "Correo", 150, false, errores);
             NormalizarTexto(fila, "Direccion", 300, false, errores);
@@ -575,6 +577,9 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 AgregarError(errores, fila.NumeroFila, "Nombre", "DUPLICADO_ARCHIVO", "La misma persona aparece más de una vez en el archivo.", V(fila, "Nombre"));
 
             var existente = BuscarPersona(existentes, fila.Datos, x => x.IdentidadORTN, x => x.Correo, x => x.Telefono, x => x.Nombre, "IdentidadORTN");
+            if(!TieneReglaTelefonica(fila)&&!string.IsNullOrWhiteSpace(V(fila,"Telefono"))&&
+                !string.Equals(V(fila,"Telefono")?.Trim(),existente?.Telefono?.Trim(),StringComparison.Ordinal))
+                AgregarError(errores,fila.NumeroFila,"Telefono","REGLA_TELEFONICA_REQUERIDA","Selecciona una regla vigente y su revisión para registrar un teléfono nuevo.",null);
             fila.Accion = existente is null ? "Crear" : "Actualizar";
         }
     }
@@ -587,7 +592,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         foreach (var fila in filas)
         {
             NormalizarTexto(fila, "Nombre", 200, true, errores);
-            NormalizarTexto(fila, "Telefono", 30, false, errores);
+            await NormalizarTelefonoArchivoAsync(fila,errores,ct);
             NormalizarTexto(fila, "Documento", 50, false, errores);
             NormalizarTexto(fila, "Correo", 150, false, errores);
             NormalizarTexto(fila, "Direccion", 300, false, errores);
@@ -599,6 +604,9 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 AgregarError(errores, fila.NumeroFila, "Nombre", "DUPLICADO_ARCHIVO", "El mismo proveedor aparece más de una vez en el archivo.", V(fila, "Nombre"));
 
             var existente = BuscarPersona(existentes, fila.Datos, x => x.Documento, x => x.Correo, x => x.Telefono, x => x.Nombre, "Documento");
+            if(!TieneReglaTelefonica(fila)&&!string.IsNullOrWhiteSpace(V(fila,"Telefono"))&&
+                !string.Equals(V(fila,"Telefono")?.Trim(),existente?.Telefono?.Trim(),StringComparison.Ordinal))
+                AgregarError(errores,fila.NumeroFila,"Telefono","REGLA_TELEFONICA_REQUERIDA","Selecciona una regla vigente y su revisión para registrar un teléfono nuevo.",null);
             fila.Accion = existente is null ? "Crear" : "Actualizar";
         }
     }
@@ -844,7 +852,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
             else actualizados++;
 
             cliente.Nombre = V(fila, "Nombre")!;
-            cliente.Telefono = NuloSiVacio(V(fila, "Telefono"));
+            var contacto=await Solqaryn.Application.Services.ContactoTelefonicoEdicion.ResolverAsync(_telefonia,EntradaArchivo(fila),V(fila,"Telefono"),cliente.Telefono,cliente.TelefonoE164,cliente.TelefonoReglaId,ct);
+            cliente.Telefono=contacto.Valor;cliente.TelefonoE164=contacto.E164;cliente.TelefonoReglaId=contacto.ReglaId;
             cliente.IdentidadORTN = NuloSiVacio(V(fila, "IdentidadORTN"));
             cliente.Correo = NuloSiVacio(V(fila, "Correo"));
             cliente.Direccion = NuloSiVacio(V(fila, "Direccion"));
@@ -883,7 +892,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
             else actualizados++;
 
             proveedor.Nombre = V(fila, "Nombre")!;
-            proveedor.Telefono = NuloSiVacio(V(fila, "Telefono"));
+            var contacto=await Solqaryn.Application.Services.ContactoTelefonicoEdicion.ResolverAsync(_telefonia,EntradaArchivo(fila),V(fila,"Telefono"),proveedor.Telefono,proveedor.TelefonoE164,proveedor.TelefonoReglaId,ct);
+            proveedor.Telefono=contacto.Valor;proveedor.TelefonoE164=contacto.E164;proveedor.TelefonoReglaId=contacto.ReglaId;
             proveedor.Documento = NuloSiVacio(V(fila, "Documento"));
             proveedor.Correo = NuloSiVacio(V(fila, "Correo"));
             proveedor.Direccion = NuloSiVacio(V(fila, "Direccion"));
@@ -1316,6 +1326,36 @@ public sealed class CargaMasivaService : ICargaMasivaService
         {
             throw new BusinessRuleException("La vista previa almacenada no puede recuperarse. Valida el archivo nuevamente.");
         }
+    }
+
+    private static bool TieneReglaTelefonica(CargaMasivaFilaDto fila) =>
+        !string.IsNullOrWhiteSpace(V(fila,"TelefonoReglaId"))||!string.IsNullOrWhiteSpace(V(fila,"TelefonoRevision"));
+    private static TelefonoEntradaDto? EntradaArchivo(CargaMasivaFilaDto fila)
+    {
+        if(!TieneReglaTelefonica(fila))return null;
+        if(!int.TryParse(V(fila,"TelefonoReglaId"),NumberStyles.None,CultureInfo.InvariantCulture,out var regla)||regla<=0||
+           !long.TryParse(V(fila,"TelefonoRevision"),NumberStyles.None,CultureInfo.InvariantCulture,out var revision)||revision<=0)
+            throw new BusinessRuleException("La regla telefónica y revisión no son válidas.");
+        return new(regla,revision,V(fila,"Telefono"));
+    }
+    private async Task NormalizarTelefonoArchivoAsync(CargaMasivaFilaDto fila,List<CargaMasivaErrorDto> errores,CancellationToken ct)
+    {
+        var valor=V(fila,"Telefono");
+        if(valor?.Length>64)
+        {
+            AgregarError(errores,fila.NumeroFila,"Telefono","TELEFONO_INVALIDO","El teléfono excede el límite permitido.",null);
+            return;
+        }
+        if(!TieneReglaTelefonica(fila))return;
+        try
+        {
+            var entrada=EntradaArchivo(fila);
+            if(_telefonia is null)throw new BusinessRuleException("Validación telefónica no disponible.");
+            var resultado=await _telefonia.NormalizarAsync(entrada,false,ct);
+            fila.Datos["Telefono"]=resultado?.E164;
+        }
+        catch(BusinessRuleException){AgregarError(errores,fila.NumeroFila,"Telefono","TELEFONO_INVALIDO","Revisa teléfono, regla y revisión vigentes.",null);}
+        catch(ConflictException){AgregarError(errores,fila.NumeroFila,"Telefono","REGLA_TELEFONICA_CAMBIO","La regla cambió; vuelve a consultar el catálogo.",null);}
     }
 
     private static void NormalizarTexto(

@@ -1,3 +1,4 @@
+import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface Proveedor {
   id: number;
   nombre: string;
@@ -13,6 +14,7 @@ export interface Proveedor {
 }
 
 export interface ProveedorFormValue {
+  telefonoEntrada?: TelefonoEntrada;
   nombre: string;
   telefono?: string;
   documento?: string;

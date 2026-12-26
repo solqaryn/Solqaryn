@@ -47,6 +47,7 @@
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>RTN</mat-label><input matInput formControlName="rtn"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="telefono"></mat-form-field>
+          <app-telefono-regla-selector #selectorTel [valor]="form.controls.telefono.value" [original]="telefonoBase()"></app-telefono-regla-selector>
         <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput formControlName="correo">@if (form.get('correo')?.hasError('email')) { <mat-error>Correo no válido.</mat-error> }</mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Sitio web</mat-label><input matInput formControlName="sitioWeb"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Dirección</mat-label><textarea matInput formControlName="direccion" rows="2"></textarea></mat-form-field>
@@ -59,6 +60,7 @@
         <mat-form-field appearance="outline" class="full-width"><mat-label>Facebook</mat-label><input matInput type="url" maxlength="250" placeholder="https://www.facebook.com/…" formControlName="facebook"></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Instagram</mat-label><input matInput type="url" maxlength="250" placeholder="https://www.instagram.com/…" formControlName="instagram"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>WhatsApp</mat-label><input matInput type="tel" maxlength="25" placeholder="+código de país y número" formControlName="whatsApp"></mat-form-field>
+          <app-telefono-regla-selector #selectorWa [valor]="form.controls.whatsApp.value" [original]="whatsappBase()"></app-telefono-regla-selector>
         <mat-form-field appearance="outline"><mat-label>TikTok</mat-label><input matInput type="url" formControlName="tikTok" maxlength="500" placeholder="https://www.tiktok.com/@…"></mat-form-field>
       </div>
       @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
@@ -110,7 +112,7 @@
     <section class="card settings-section">
       <h2><mat-icon aria-hidden="true">public</mat-icon> Catálogo geográfico</h2>
       <p class="section-description">{{ esSesionPlataforma() ? 'Administra países, regiones y referencias internacionales del catálogo maestro.' : 'Consulta países y referencias autorizadas sin cambiar los datos de tu empresa.' }}</p>
-      <div class="form-actions"><button mat-icon-button type="button" (click)="abrirCatalogoGeo()" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo geográfico" matTooltip="Abrir catálogo geográfico"><mat-icon aria-hidden="true">open_in_new</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo(true)" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo territorial" matTooltip="Divisiones y localidades"><mat-icon aria-hidden="true">account_tree</mat-icon></button></div>
+      <div class="form-actions"><button mat-icon-button type="button" (click)="abrirCatalogoGeo()" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo geográfico" matTooltip="Abrir catálogo geográfico"><mat-icon aria-hidden="true">open_in_new</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo(true)" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo territorial" matTooltip="Divisiones y localidades"><mat-icon aria-hidden="true">account_tree</mat-icon></button>@if(esSesionPlataforma()){<button mat-icon-button type="button" (click)="abrirCatalogoGeo('telefonia')" [disabled]="abriendoCatalogoGeo()" aria-label="Reglas telefónicas" matTooltip="Reglas telefónicas"><mat-icon aria-hidden="true">phone</mat-icon></button>}</div>
     </section>
   }
   @if (esSesionPlataforma() && capacidadesPlataforma().ver) {

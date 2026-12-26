@@ -8,12 +8,16 @@ public class EmpresaConfiguracion
     public string Eslogan { get; set; } = string.Empty;
     public string? RTN { get; set; }
     public string? Telefono { get; set; }
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
     public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }
     public string? WhatsApp { get; set; }
+    public string? WhatsAppE164 { get; set; }
+    public int? WhatsAppReglaId { get; set; }
     public string? TikTok { get; set; }
     public string? LogoUrl { get; set; }
     public string? LogoPublicId { get; set; }

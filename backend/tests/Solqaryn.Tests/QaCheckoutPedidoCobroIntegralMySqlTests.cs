@@ -1,3 +1,4 @@
+using Solqaryn.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Solqaryn.API.Controllers;
@@ -170,8 +171,9 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(18.18m,quote.Fiscal.ImpuestoIncluido);
                 Assert.Equal(new[]{taxId,incId}.OrderBy(x=>x),quote.Fiscal.Impuestos.Select(x=>x.ImpuestoId).OrderBy(x=>x));
             }
+            var contacto=await QaGeo01CatalogoMySqlTests.PrepararTelefonoCheckoutAsync(options);
             var dto=new CrearPedidoCheckoutDto {
-                Nombre="Invitado QA integral",Telefono="00000000",Correo="integral@example.invalid",Notas="QA sintético, sin entrega externa",
+                Nombre="Invitado QA integral",Telefono="+7721234567",TelefonoEntrada=contacto,Correo="integral@example.invalid",Notas="QA sintético, sin entrega externa",
                 Checkout=request,SubtotalEsperado=180m,EnvioEsperado=37.25m,MonedaEsperada="HNL",HuellaFiscalEsperada=quote.HuellaFiscal,
                 TotalEsperado=244.25m,LineasEsperadas=new(){new(){ProductoId=product,ProductoVarianteId=variant,Unidades=2,PrecioUnitario=90m}}
             };
@@ -182,7 +184,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 var auth=Public(tenant,path,id.HasValue?"GET":"POST",capability);
                 await using var db=new AppDbContext(options,httpContextAccessor:auth);
                 var resolver=new TipoClientePredeterminadoResolver(new TipoClienteRepository(db),NullLogger<TipoClientePredeterminadoResolver>.Instance);
-                var controller=new TiendaCuentaController(db,resolver){ControllerContext=new ControllerContext{HttpContext=auth.HttpContext!}};
+                var controller=new TiendaCuentaController(db,resolver,new ContactoTelefonicoService(db)){ControllerContext=new ControllerContext{HttpContext=auth.HttpContext!}};
                 return id.HasValue?await controller.PedidoCheckout(id.Value,default):await controller.CrearPedidoCheckout(dto,Checkout(db,auth),default);
             }
             var first=Assert.IsType<ObjectResult>(await PublicOrder(a,key));

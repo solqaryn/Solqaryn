@@ -1,3 +1,5 @@
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -17,12 +19,13 @@ import { StorefrontVerifiedScope } from './storefront-verified-scope';
 @Component({
   selector: 'app-storefront-cuenta',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
+  imports: [TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
   templateUrl: './storefront-cuenta.component.html',
   styleUrl: './storefront-cuenta.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StorefrontCuentaComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   readonly paths = inject(StorefrontNavigationPaths);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
@@ -157,7 +160,7 @@ export class StorefrontCuentaComponent implements OnInit {
     this.catalogo.set([]);
     this.loginForm.reset();
     this.registroForm.reset();
-    this.direccionForm.reset();
+    this.direccionForm.reset();this.selectorTelefono?.reset();
     this.procesando.set(false);
     this.cargando.set(false);
     this.error.set('');
@@ -168,11 +171,15 @@ export class StorefrontCuentaComponent implements OnInit {
   guardarDireccion(): void {
     this.direccionForm.markAllAsTouched();
     if (!this.cuenta.autenticado() || this.direccionForm.invalid || this.procesando()) return;
+    const raw=this.direccionForm.getRawValue();
+    const tel=this.selectorTelefono?.resultado(raw.telefono,'',true)??resolverEdicionTelefono(raw.telefono,'',undefined,true);
+    if(!tel.valido){this.error.set('Selecciona un país y verifica el prefijo y teléfono.');return;}
     this.procesando.set(true);
-    this.cuenta.guardarDireccion(this.direccionForm.getRawValue()).pipe(takeUntil(this.finSesion$), takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.cuenta.guardarDireccion({...raw,telefono:tel.e164!,telefonoEntrada:tel.entrada}).pipe(takeUntil(this.finSesion$), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.procesando.set(false);
         this.direccionForm.reset({ alias: '', recibe: '', telefono: '', direccion: '', predeterminada: false });
+        this.selectorTelefono?.reset();
         this.aviso.set('Dirección guardada.');
         this.recargarDirecciones();
       },

@@ -1,3 +1,4 @@
+import { TelefonoEntrada } from '../shared/telefonia/telefono-reglas';
 import { TemaVisual } from '../core/models/tema-visual.model';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -49,6 +50,7 @@ export interface IdentidadVisualEmpresa {
 }
 
 export interface ConfigEmpresaTenant {
+  telefonoE164?:string|null; telefonoReglaId?:number|null; telefonoPublico?:boolean; whatsAppE164?:string|null; whatsAppReglaId?:number|null;
   identidadVisual?: IdentidadVisualEmpresa | null;
   empresaId: number;
   nombre: string;
@@ -69,6 +71,7 @@ export interface ConfigEmpresaTenant {
 }
 
 export interface ActualizarConfigEmpresaTenant {
+  telefonoEntrada?:TelefonoEntrada; telefonoPublico?:boolean; whatsAppEntrada?:TelefonoEntrada;
   seccion?: string;
   identidadVisual?: IdentidadVisualEmpresa;
   nombre: string;

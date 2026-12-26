@@ -5,6 +5,8 @@ public class ClienteDto
     public int Id { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string? Telefono { get; set; }
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? IdentidadORTN { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
@@ -22,6 +24,7 @@ public class CreateClienteDto
 {
     public string Nombre { get; set; } = string.Empty;
     public string? Telefono { get; set; }
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? IdentidadORTN { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }
@@ -32,6 +35,7 @@ public class UpdateClienteDto
 {
     public string Nombre { get; set; } = string.Empty;
     public string? Telefono { get; set; }
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string? IdentidadORTN { get; set; }
     public string? Correo { get; set; }
     public string? Direccion { get; set; }

@@ -8,12 +8,15 @@ public class PerfilDto
     public string NombreUsuario { get; set; } = string.Empty;
     public string NombreCompleto { get; set; } = string.Empty;
     public string Rol { get; set; } = string.Empty;
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? FotoPerfilUrl { get; set; }
     public DateTime FechaCreacion { get; set; }
 }
 
 public class ActualizarPerfilDto
 {
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string NombreUsuario { get; set; } = string.Empty;
     public string NombreCompleto { get; set; } = string.Empty;
 }

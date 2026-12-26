@@ -348,6 +348,6 @@ export class StorefrontComponent implements OnInit {
   }
 
   enlaceWhatsapp(): string {
-    return this.telefono() ? `https://wa.me/${this.telefono()}` : '';
+    return this.telefono() ? `https://wa.me/${this.telefono().slice(1)}` : '';
   }
 }

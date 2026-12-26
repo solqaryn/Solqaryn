@@ -27,6 +27,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private readonly IAuditoriaService _auditoria;
     private readonly IEmpresaRepository? _empresaRepository;
     private readonly IUsuarioScopeService? _usuarioScopeService;
+    private readonly IContactoTelefonicoService? _telefonia;
 
     // Constructor histórico conservado para compatibilidad con pruebas y consumidores legacy.
     public EmpresaConfiguracionService(
@@ -45,11 +46,12 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         IImageStorageService imageStorage,
         IAuditoriaService auditoria,
         IEmpresaRepository empresaRepository,
-        IUsuarioScopeService usuarioScopeService)
+        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null)
         : this(repository, imageStorage, auditoria)
     {
         _empresaRepository = empresaRepository;
         _usuarioScopeService = usuarioScopeService;
+        _telefonia = telefonia;
     }
 
     public async Task<EmpresaConfiguracionDto> GetActivaAsync()
@@ -87,7 +89,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         if (seccion is null or "contacto")
         {
             config.RTN = Limpiar(dto.RTN);
-            config.Telefono = Limpiar(dto.Telefono);
+            var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,config.Telefono,config.TelefonoE164,config.TelefonoReglaId);
+            config.Telefono=contacto.Valor;config.TelefonoE164=contacto.E164;config.TelefonoReglaId=contacto.ReglaId;
             config.Correo = Limpiar(dto.Correo);
             config.Direccion = Limpiar(dto.Direccion);
             config.SitioWeb = IdentidadVisualEmpresaCodec.SitioWebSeguro(dto.SitioWeb);
@@ -95,11 +98,12 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         }
         if (seccion is null or "redes")
         {
+            var whatsapp=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.WhatsAppEntrada,dto.WhatsApp,config.WhatsApp,config.WhatsAppE164,config.WhatsAppReglaId);
             var redes=IdentidadVisualEmpresaCodec.Leer(IdentidadVisualEmpresaCodec.Guardar(new IdentidadVisualEmpresaDto {
-                Facebook=dto.Facebook,Instagram=dto.Instagram,WhatsApp=dto.WhatsApp,TikTok=dto.TikTok
+                Facebook=dto.Facebook,Instagram=dto.Instagram,WhatsApp=whatsapp.Valor,TikTok=dto.TikTok
             }))!;
             if(redes.Facebook?.Length>250||redes.Instagram?.Length>250)throw new BusinessRuleException("Facebook e Instagram admiten hasta 250 caracteres.");
-            config.Facebook=redes.Facebook; config.Instagram=redes.Instagram; config.WhatsApp=redes.WhatsApp; config.TikTok=redes.TikTok;
+            config.Facebook=redes.Facebook; config.Instagram=redes.Instagram; config.WhatsApp=whatsapp.Valor; config.WhatsAppE164=whatsapp.E164; config.WhatsAppReglaId=whatsapp.ReglaId; config.TikTok=redes.TikTok;
         }
         if (seccion is null or "textos")
         {
@@ -138,8 +142,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             "Configuración de plataforma actualizada.",
             config.Id,
             entidad: "EmpresaConfiguracion",
-            valoresAnteriores: anterior,
-            valoresNuevos: nueva);
+            valoresAnteriores: AuditarSinTelefonos(anterior),
+            valoresNuevos: AuditarSinTelefonos(nueva));
 
         return nueva;
     }
@@ -174,8 +178,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             "Logo de plataforma actualizado.",
             config.Id,
             entidad: "EmpresaConfiguracion",
-            valoresAnteriores: anterior,
-            valoresNuevos: nueva);
+            valoresAnteriores: AuditarSinTelefonos(anterior),
+            valoresNuevos: AuditarSinTelefonos(nueva));
 
         return nueva;
     }
@@ -206,8 +210,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             "Logo de plataforma restaurado al valor predeterminado.",
             config.Id,
             entidad: "EmpresaConfiguracion",
-            valoresAnteriores: anterior,
-            valoresNuevos: nueva);
+            valoresAnteriores: AuditarSinTelefonos(anterior),
+            valoresNuevos: AuditarSinTelefonos(nueva));
 
         return nueva;
     }
@@ -242,6 +246,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             empresa.CambiarNombre(dto.Nombre);
             empresa.ActualizarDatosAlta(dto.RazonSocial,dto.CorreoContacto);
             empresa.ActualizarIdentidadLegal(dto.Rtn, dto.Direccion, empresa.LogoUrl, empresa.LogoPublicId);
+            var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,empresa.TelefonoE164,empresa.TelefonoE164,empresa.TelefonoReglaId,cancellationToken);
+            empresa.ActualizarTelefono(contacto.E164,contacto.ReglaId,dto.TelefonoPublico??empresa.TelefonoPublico);
             empresaRepository.Update(empresa);
         }
         if (dto.Seccion is null or "localizacion")
@@ -268,6 +274,11 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
                 visual.TikTok = actual.TikTok; visual.WhatsApp = actual.WhatsApp; visual.SitioWeb = actual.SitioWeb;
             }
             if (dto.Seccion == "redes") visual.Tema = actual.Tema;
+            if(dto.Seccion is null or "redes")
+            {
+                var whatsapp=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.WhatsAppEntrada,visual.WhatsApp,config.WhatsApp,config.WhatsAppE164,config.WhatsAppReglaId,cancellationToken);
+                visual.WhatsApp=whatsapp.Valor;config.WhatsAppE164=whatsapp.E164;config.WhatsAppReglaId=whatsapp.ReglaId;
+            }
             IdentidadVisualEmpresaCodec.AplicarConfig(config, IdentidadVisualEmpresaCodec.Guardar(visual));
         }
         config.Version++;
@@ -283,8 +294,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             $"Configuración tenant de empresa {empresaId} actualizada.",
             empresaId,
             entidad: "ConfigEmpresa",
-            valoresAnteriores: anterior,
-            valoresNuevos: nueva);
+            valoresAnteriores: AuditarSinTelefonos(anterior),
+            valoresNuevos: AuditarSinTelefonos(nueva));
 
         return nueva;
     }
@@ -493,6 +504,8 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             IdentidadVisual = IdentidadVisualEmpresaCodec.LeerConfig(config),
             Nombre = empresa.Nombre,
             RazonSocial=empresa.RazonSocial, CorreoContacto=empresa.CorreoContacto,
+            TelefonoE164=empresa.TelefonoE164, TelefonoReglaId=empresa.TelefonoReglaId, TelefonoPublico=empresa.TelefonoPublico,
+            WhatsAppE164=config.WhatsAppE164, WhatsAppReglaId=config.WhatsAppReglaId,
             Rtn = empresa.Rtn,
             Direccion = empresa.Direccion,
             LogoUrl = empresa.LogoUrl,
@@ -506,6 +519,27 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             Version = config.Version,
             PlantillasCorreo = plantillas.Select(ToTenantPlantillaDto).ToArray()
         };
+    }
+
+    private static object? AuditarSinTelefonos(object? datos)
+    {
+        var nodo=JsonSerializer.SerializeToNode(datos);
+        void Redactar(System.Text.Json.Nodes.JsonNode? n)
+        {
+            if(n is System.Text.Json.Nodes.JsonObject obj)
+            {
+                foreach(var par in obj.ToArray())
+                {
+                    if(par.Value is System.Text.Json.Nodes.JsonValue valor && valor.TryGetValue<string>(out var texto) &&
+                       (par.Key.Contains("Telefono",StringComparison.OrdinalIgnoreCase)||par.Key.Contains("WhatsApp",StringComparison.OrdinalIgnoreCase)))
+                        obj[par.Key]=NormalizacionTelefonica.Enmascarar(texto);
+                    else Redactar(par.Value);
+                }
+            }
+            else if(n is System.Text.Json.Nodes.JsonArray arr)foreach(var child in arr)Redactar(child);
+        }
+        Redactar(nodo);
+        return nodo;
     }
 
     private static PlantillaCorreoEmpresaDto ToTenantPlantillaDto(PlantillaCorreoEmpresa plantilla) => new()
@@ -631,13 +665,13 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         RazonSocial = c.RazonSocial,
         Eslogan = c.Eslogan,
         RTN = c.RTN,
-        Telefono = c.Telefono,
+        Telefono = c.Telefono, TelefonoE164=c.TelefonoE164, TelefonoReglaId=c.TelefonoReglaId,
         Correo = c.Correo,
         Direccion = c.Direccion,
         SitioWeb = c.SitioWeb,
         Facebook = c.Facebook,
         Instagram = c.Instagram,
-        WhatsApp = c.WhatsApp,
+        WhatsApp = c.WhatsApp, WhatsAppE164=c.WhatsAppE164, WhatsAppReglaId=c.WhatsAppReglaId,
         TikTok = c.TikTok,
         LogoUrl = c.LogoUrl,
         NombreVisibleSistema = c.NombreVisibleSistema,

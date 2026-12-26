@@ -1,5 +1,9 @@
 # PROJECT_INDEX — Solqaryn
 
+## 2026-12-25 Honduras — QA GEO-03, candidato
+
+[ADR y alcance](docs/adr/QA_GEO_03_TELEFONIA_INTERNACIONAL.md). Reglas telefónicas, E.164, consumidores y privacidad; pruebas aisladas pendientes.
+
 ## 2026-12-25 Honduras — QA GEO-01, candidato
 
 [ADR y alcance](docs/adr/QA_GEO_01_CATALOGO_MAESTRO.md). Países, fuentes y referencias internacionales normalizadas; autoridad de plataforma y lectura empresarial, CI aislado pendiente. GEO-11 integra y despliega el bloque.

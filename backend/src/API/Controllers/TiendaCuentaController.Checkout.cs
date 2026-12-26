@@ -34,14 +34,14 @@ public sealed partial class TiendaCuentaController
         if (Request.Headers.ContainsKey(SessionHeader) && cuenta is null)
             return NoAutorizado();
         var nombre = Limpiar(dto?.Nombre);
-        var telefono = Limpiar(dto?.Telefono);
+        var telefonoLegado=Limpiar(dto?.Telefono);
         var correo = NormalizarCorreo(dto?.Correo);
         var notas = Limpiar(dto?.Notas);
         if (dto?.Checkout?.Items is not { Count: > 0 and <= 50 } items ||
             items.Any(x => x is null) || dto.LineasEsperadas is not { Count: > 0 and <= 50 } esperadas ||
             esperadas.Any(x => x is null) ||
             nombre is null || nombre.Length is < 2 or > 120 ||
-            telefono is null || !Regex.IsMatch(telefono, @"^\+?[0-9 ()-]{8,24}$") ||
+            (dto.TelefonoEntrada is null && (telefonoLegado is null || !Regex.IsMatch(telefonoLegado, @"^\+?[0-9 ()-]{8,24}$"))) ||
             (!string.IsNullOrWhiteSpace(dto.Correo) && correo is null) ||
             (notas?.Length ?? 0) > 600 ||
             dto.SubtotalEsperado is null or < 0 || dto.EnvioEsperado is null or < 0 ||
@@ -71,6 +71,9 @@ public sealed partial class TiendaCuentaController
         try
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var contacto=await NormalizarTelefonoTiendaAsync(dto.TelefonoEntrada,ct);
+            if(contacto is null)return BadRequest(ApiResponse<object>.Fail("Selecciona país, prefijo y teléfono vigentes."));
+            var telefono=contacto.E164;
             var cotizado = await checkout.ValidarAsync(dto.Checkout);
             var datos = cotizado.Datos;
             if (datos is null)
@@ -120,7 +123,7 @@ public sealed partial class TiendaCuentaController
                 // existing customer/account. The guest is specific to this draft.
                 cliente = new Cliente
                 {
-                    Nombre = nombre, Telefono = telefono, Correo = correo,
+                    Nombre = nombre, Telefono = telefono, TelefonoE164=telefono, TelefonoReglaId=contacto.ReglaId, Correo = correo,
                     Activo = true, TipoClienteId = await _tipoClienteResolver.ResolverIdPredeterminadoAsync(),
                     CreadoPorNombreUsuario = "storefront-invitado"
                 };
@@ -129,7 +132,7 @@ public sealed partial class TiendaCuentaController
                 await _db.SaveChangesAsync(ct);
             }
 
-            var entrega = JsonSerializer.Serialize(new { Nombre = nombre, Telefono = telefono,
+            var entrega = JsonSerializer.Serialize(new { Nombre = nombre, Telefono = telefono, TelefonoReglaId=contacto.ReglaId,
                 Correo = correo, Cobertura = dto.Checkout.Envio });
             var pedido = PedidoVenta.CrearDesdeCheckout(cliente,
                 datos.Lineas.Select(x => new LineaPedidoCheckout(x.ProductoId, x.ProductoVarianteId,

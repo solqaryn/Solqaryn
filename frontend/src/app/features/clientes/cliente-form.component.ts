@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -23,12 +26,14 @@ import { CreditoCliente, CreditoClienteService } from './credito-cliente.service
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule, CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule],
   templateUrl: './cliente-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cliente-form.component.scss'
 })
 export class ClienteFormComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
+  telefonoOriginal = "";
   readonly editor = crearEditorInstitucional('Clientes');
   readonly loading = signal(false);
   confirmarCambioIdentidad(): Promise<boolean> {
@@ -142,6 +147,7 @@ export class ClienteFormComponent implements OnInit {
             return;
           }
           this.activoOriginal = res.data.activo;
+        this.telefonoOriginal = res.data.telefono ?? "";
           this.tipoOriginal.set({ id: res.data.tipoClienteId, nombre: res.data.tipoClienteNombre });
           this.form.patchValue(res.data);
           this.datosIniciales=JSON.stringify(this.form.getRawValue());
@@ -208,6 +214,10 @@ export class ClienteFormComponent implements OnInit {
     this.saving.set(true);
     this.errorMessage.set(null);
     const value = this.form.getRawValue() as any;
+    const tel=this.selectorTelefono?.resultado(value.telefono,this.telefonoOriginal)
+      ?? resolverEdicionTelefono(value.telefono,this.telefonoOriginal,undefined);
+    if(!tel.valido){this.saving.set(false);this.errorMessage.set('Selecciona un país y un prefijo válidos para el teléfono.');return;}
+    if(tel.entrada)value.telefonoEntrada=tel.entrada;
     // PUT conserva la clasificación existente cuando no se envía un ID positivo.
     // No reenviar un tipo inactivo ni sustituirlo silenciosamente por el predeterminado.
     if (this.isEdit() && this.tipoOriginalNoDisponible() && value.tipoClienteId === this.tipoOriginal()?.id) {

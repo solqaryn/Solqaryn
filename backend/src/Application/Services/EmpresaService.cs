@@ -12,15 +12,17 @@ public sealed class EmpresaService : IEmpresaService
     private readonly IEmpresaRepository _repository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContactoTelefonicoService? _telefonia;
 
     public EmpresaService(
         IEmpresaRepository repository,
         ICurrentUserService currentUser,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria,IContactoTelefonicoService? telefonia=null)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
+        _telefonia=telefonia;
     }
 
     public async Task<List<EmpresaDto>> ListAsync(bool? activa = null, CancellationToken cancellationToken = default)
@@ -48,6 +50,8 @@ public sealed class EmpresaService : IEmpresaService
         ValidarDatosAlta(dto.RazonSocial,dto.CorreoContacto,dto.Rtn,dto.Direccion);
         empresa.ActualizarDatosAlta(dto.RazonSocial,dto.CorreoContacto);
         empresa.ActualizarIdentidadLegal(dto.Rtn,dto.Direccion,null,null);
+        var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,null,null,null,null,cancellationToken);
+        empresa.ActualizarTelefono(contacto.E164,contacto.ReglaId,false);
         await _repository.AddAsync(empresa, cancellationToken);
         if (!await _repository.SaveChangesAsync(cancellationToken))
             throw new BusinessRuleException("No se pudo crear la empresa.");
@@ -153,6 +157,7 @@ public sealed class EmpresaService : IEmpresaService
         Id = empresa.Id,
         Nombre = empresa.Nombre,
         RazonSocial = incluirDatos ? empresa.RazonSocial : null, CorreoContacto=incluirDatos ? empresa.CorreoContacto : null,
+        TelefonoE164=incluirDatos?empresa.TelefonoE164:null, TelefonoReglaId=incluirDatos?empresa.TelefonoReglaId:null,
         Rtn=incluirDatos ? empresa.Rtn : null, Direccion=incluirDatos ? empresa.Direccion : null,
         Activa = empresa.Activa,
         FechaCreacion = empresa.FechaCreacion,

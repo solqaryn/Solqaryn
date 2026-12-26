@@ -1,3 +1,4 @@
+import { TelefonoEntrada } from '../../shared/telefonia/telefono-reglas';
 export interface EmpresaConfiguracion {
   id: number;
   revision?: string;
@@ -6,6 +7,10 @@ export interface EmpresaConfiguracion {
   eslogan: string;
   rtn?: string;
   telefono?: string;
+  telefonoE164?:string|null;
+  telefonoReglaId?:number|null;
+  whatsAppE164?:string|null;
+  whatsAppReglaId?:number|null;
   correo?: string;
   direccion?: string;
   sitioWeb?: string;
@@ -33,4 +38,4 @@ export interface EmpresaConfiguracion {
   textoReportes?: string;
 }
 
-export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string };
+export type ActualizarEmpresaConfiguracionValue = Omit<EmpresaConfiguracion, 'id' | 'logoUrl'> & { seccion?: string; telefonoEntrada?:TelefonoEntrada; whatsAppEntrada?:TelefonoEntrada };

@@ -61,6 +61,7 @@ public class CompraDetalleInputDto
 
 public class CreateCompraDto
 {
+    public TelefonoEntradaDto? ProveedorTelefonoEntrada { get; set; }
     public int? ProveedorId { get; set; }
     public string ProveedorNombre { get; set; } = string.Empty;
     public string? ProveedorTelefono { get; set; }

@@ -83,6 +83,8 @@ public class Sucursal : AuditableEntity
     public string Nombre { get; set; } = string.Empty;
     public string? Direccion { get; set; }
     public string? Telefono { get; set; }
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string? Correo { get; set; }
     public string ZonaHoraria { get; set; } = "America/Tegucigalpa";
     public bool Activa { get; set; } = true;

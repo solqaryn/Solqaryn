@@ -33,12 +33,15 @@ public sealed class TiendaDireccionDto
     public string Alias { get; set; } = string.Empty;
     public string Recibe { get; set; } = string.Empty;
     public string Telefono { get; set; } = string.Empty;
+    public string? TelefonoE164 { get; set; }
+    public int? TelefonoReglaId { get; set; }
     public string Direccion { get; set; } = string.Empty;
     public bool Predeterminada { get; set; }
 }
 
 public sealed class TiendaDireccionGuardarDto
 {
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public string Alias { get; set; } = string.Empty;
     public string Recibe { get; set; } = string.Empty;
     public string Telefono { get; set; } = string.Empty;
@@ -80,6 +83,8 @@ public sealed class TiendaNotificacionPedidoDto
 }
 public sealed class CrearPedidoCheckoutDto
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TelefonoEntradaDto? TelefonoEntrada { get; set; }
     public ValidarCheckoutTiendaDto Checkout { get; set; } = new();
     public string Nombre { get; set; } = string.Empty;
     public string Telefono { get; set; } = string.Empty;

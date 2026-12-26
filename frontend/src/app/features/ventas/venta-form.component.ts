@@ -1,3 +1,5 @@
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { Almacen } from '../../core/models/almacen.model';
@@ -37,7 +39,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 @Component({
   selector: 'app-venta-form',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule,
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatCheckboxModule, ProductoImagenComponent,
@@ -48,6 +50,7 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
   styleUrl: './venta-form.component.scss'
 })
 export class VentaFormComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   readonly editor = crearEditorInstitucional('Ventas');
   confirmarCambioIdentidad(): Promise<boolean> {
     return confirmarCambioIdentidadEditor(this.editor,()=>!this.saving()&&!this.procesandoEscaneo()&&this.isEdit(),()=>JSON.stringify([this.form.getRawValue(),this.clienteId,this.buscadorCliente.value,this.buscadorProducto.value]),()=>this.hayCambios());
@@ -606,16 +609,19 @@ export class VentaFormComponent implements OnInit {
         this.calculando() || this.detalles.length === 0 || !this.resultado() || !this.vigenciaCalculo.coincide(this.firmaCalculo())) return;
     this.saving.set(true); this.errorGuardado.set(null);
     const raw = this.form.getRawValue();
+    const telefonoActual=()=>this.clienteSeleccionado()?{valido:true,entrada:undefined}:(this.selectorTelefono?.resultado(raw.clienteTelefono,'')??resolverEdicionTelefono(raw.clienteTelefono,'',undefined));
+    const tel=telefonoActual();
+    if(!tel.valido){this.saving.set(false);this.errorGuardado.set('Selecciona un país y prefijo válidos para el teléfono.');return;}
     const firmaCompleta = JSON.stringify(raw);
     const detalles = this.detalles.getRawValue().map(({ almacenId, ubicacionAlmacenId, ...detalle }) => almacenId
       ? { ...detalle, almacenId, ubicacionAlmacenId: ubicacionAlmacenId ?? null }
       : detalle);
-    const value = { ...raw, estadoPago: 'Pendiente', detalles, descuento: 0, impuesto: 0 } as any;
+    const value = { ...raw, ...(tel.entrada?{clienteTelefonoEntrada:tel.entrada}:{}), estadoPago: 'Pendiente', detalles, descuento: 0, impuesto: 0 } as any;
     const id = this.ventaId, accion = id === null ? 'Crear' : 'Editar', revision = this.cargaRevision;
     const confirmado = await this.editor.confirmar(accion, { titulo: 'Guardar borrador de venta', mensaje: '¿Deseas guardar los datos y las líneas de este borrador?', confirmarTexto: 'Guardar' });
     if (revision !== this.cargaRevision) return;
     if (!confirmado) { this.saving.set(false); return; }
-    if (!this.editor.valido(accion) || firmaCompleta !== JSON.stringify(this.form.getRawValue()) ||
+    if (!this.editor.valido(accion) || firmaCompleta !== JSON.stringify(this.form.getRawValue()) || JSON.stringify(tel)!==JSON.stringify(telefonoActual()) ||
         !this.vigenciaCalculo.coincide(this.firmaCalculo()) || this.calculando()) {
       this.saving.set(false); this.errorGuardado.set('Los datos del borrador cambiaron. Revisá el total antes de guardar.'); return;
     }

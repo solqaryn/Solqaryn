@@ -190,11 +190,12 @@
     <h3><mat-icon>chat</mat-icon> Compartir por WhatsApp</h3>
     <mat-form-field appearance="outline" class="full-width">
       <mat-label>Número de teléfono (con código de país)</mat-label>
-      <input matInput [(ngModel)]="telefonoEditable" placeholder="Ej. 50499999999">
+      <input matInput [(ngModel)]="telefonoEditable" placeholder="Número internacional con +">
       @if (!telefonoValido()) {
         <mat-hint class="hint-error">Ingresa un número internacional válido de 10 a 15 dígitos.</mat-hint>
       }
     </mat-form-field>
+    <app-telefono-regla-selector #selectorTelefono [valor]="telefonoEditable" [original]="telefonoOriginal"></app-telefono-regla-selector>
     <mat-form-field appearance="outline" class="full-width">
       <mat-label>Mensaje</mat-label>
       <textarea matInput [(ngModel)]="mensajeEditable" rows="5"></textarea>

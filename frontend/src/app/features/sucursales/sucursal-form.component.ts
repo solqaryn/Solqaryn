@@ -1,3 +1,6 @@
+import { ViewChild } from '@angular/core';
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { confirmarCambioIdentidadEditor } from '../../shared/modal-institucional/cambio-identidad-editor';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -31,7 +34,7 @@ interface EmpresaOpcion {
 @Component({
   selector: 'app-sucursal-form',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule,
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -46,6 +49,8 @@ interface EmpresaOpcion {
   styleUrl: './sucursal-form.component.scss'
 })
 export class SucursalFormComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
+  telefonoOriginal = "";
   readonly editor = crearEditorInstitucional('Sucursales');
   private borradorInicial: string | null = null;
   hayCambios():boolean{return this.borradorInicial===null||this.borradorInicial!==JSON.stringify(this.form.getRawValue())||!!this.galeria()?.modificada();}
@@ -149,12 +154,16 @@ export class SucursalFormComponent implements OnInit {
       return;
     }
 
+    const tel=this.selectorTelefono?.resultado(raw.telefono,this.telefonoOriginal)
+      ?? resolverEdicionTelefono(raw.telefono,this.telefonoOriginal,undefined);
+    if(!tel.valido){this.saving.set(false);this.errorMessage.set('Selecciona un país y un prefijo válidos para el teléfono.');return;}
     const value: SucursalFormValue = {
       empresaId,
       codigo: raw.codigo?.trim() ?? '',
       nombre: raw.nombre?.trim() ?? '',
       direccion: this.opcional(raw.direccion),
       telefono: this.opcional(raw.telefono),
+      ...(tel.entrada?{telefonoEntrada:tel.entrada}:{}),
       correo: this.opcional(raw.correo),
       zonaHoraria: raw.zonaHoraria?.trim() || 'America/Tegucigalpa'
     };
@@ -244,6 +253,7 @@ export class SucursalFormComponent implements OnInit {
           this.errorMessage.set('No se pudo cargar la sucursal.');
           return;
         }
+        this.telefonoOriginal = sucursal.telefono ?? "";
         this.form.patchValue({
           empresaId: sucursal.empresaId ?? null,
           codigo: sucursal.codigo,

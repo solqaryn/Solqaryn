@@ -103,9 +103,10 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             Identidad = new()
             {
                 NombreComercial = empresa.Nombre,
+                Telefono = empresa.TelefonoPublico ? empresa.TelefonoE164 : null,
                 LogoUrl = empresa.LogoUrl,
                 Moneda = config?.Moneda ?? "HNL",
-                WhatsApp = identidad?.WhatsApp,
+                WhatsApp = config?.WhatsAppE164 ?? WhatsAppSharePolicy.NormalizePhone(identidad?.WhatsApp),
                 Facebook = identidad?.Facebook,
                 Instagram = identidad?.Instagram,
                 TikTok = identidad?.TikTok,
@@ -155,13 +156,23 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
 
         var identidadTenant = await ObtenerIdentidadTenantAsync(tenantKey, cancellationToken);
 
+        // La ruta heredada no puede publicar el contacto global dentro de una empresa.
+        string? telefonoPublico=null;
+        if(tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)==true &&
+            int.TryParse(tenantKey["empresa:".Length..],out var empresaId) && _empresas is not null)
+        {
+            var empresa=await _empresas.GetByIdAsync(empresaId,cancellationToken);
+            if(empresa?.Id==empresaId&&empresa.Activa&&empresa.TelefonoPublico)telefonoPublico=empresa.TelefonoE164;
+        }
+        else if(tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)!=true)
+            telefonoPublico=configuracion.TelefonoE164??WhatsAppSharePolicy.NormalizePhone(configuracion.Telefono);
         return new TiendaIdentidadPublicaDto
         {
             NombreComercial = configuracion.NombreComercial,
             Eslogan = configuracion.Eslogan,
-            Telefono = configuracion.Telefono,
+            Telefono = telefonoPublico,
             Correo = configuracion.Correo,
-            WhatsApp = identidadTenant?.WhatsApp,
+            WhatsApp = WhatsAppSharePolicy.NormalizePhone(identidadTenant?.WhatsApp),
             Facebook = identidadTenant?.Facebook,
             Instagram = identidadTenant?.Instagram,
             TikTok = identidadTenant?.TikTok,

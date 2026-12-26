@@ -11,12 +11,14 @@ public class ProveedorService : IProveedorService
     private readonly IProveedorRepository _repository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContactoTelefonicoService? _telefonia;
 
-    public ProveedorService(IProveedorRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria)
+    public ProveedorService(IProveedorRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria, IContactoTelefonicoService? telefonia = null)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
+        _telefonia = telefonia;
     }
 
     public async Task<List<ProveedorDto>> GetAllAsync()
@@ -53,10 +55,13 @@ public class ProveedorService : IProveedorService
         if (documento is not null && await _repository.ExisteDocumentoAsync(documento))
             throw new BusinessRuleException($"Ya existe un proveedor con el documento '{documento}'.");
 
+        var contacto = await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,null,null,null);
         var proveedor = new Proveedor
         {
             Nombre = nombre,
-            Telefono = Limpiar(dto.Telefono),
+            Telefono = contacto.Valor,
+            TelefonoE164 = contacto.E164,
+            TelefonoReglaId = contacto.ReglaId,
             Documento = documento,
             Correo = Limpiar(dto.Correo),
             Direccion = Limpiar(dto.Direccion),
@@ -86,7 +91,10 @@ public class ProveedorService : IProveedorService
             throw new BusinessRuleException($"Ya existe otro proveedor con el documento '{documento}'.");
 
         proveedor.Nombre = nombre;
-        proveedor.Telefono = Limpiar(dto.Telefono);
+        var contacto=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.TelefonoEntrada,dto.Telefono,proveedor.Telefono,proveedor.TelefonoE164,proveedor.TelefonoReglaId);
+        proveedor.Telefono=contacto.Valor;
+        proveedor.TelefonoE164=contacto.E164;
+        proveedor.TelefonoReglaId=contacto.ReglaId;
         proveedor.Documento = documento;
         proveedor.Correo = Limpiar(dto.Correo);
         proveedor.Direccion = Limpiar(dto.Direccion);
@@ -147,6 +155,8 @@ public class ProveedorService : IProveedorService
         Id = p.Id,
         Nombre = p.Nombre,
         Telefono = p.Telefono,
+        TelefonoE164 = p.TelefonoE164,
+        TelefonoReglaId = p.TelefonoReglaId,
         Documento = p.Documento,
         Correo = p.Correo,
         Direccion = p.Direccion,

@@ -1,3 +1,5 @@
+import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
+import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Almacen } from '../../core/models/almacen.model';
 import { UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
@@ -33,7 +35,7 @@ import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/c
 @Component({
   selector: 'app-compra-form',
   standalone: true,
-  imports: [MatTooltipModule, MatDialogModule,
+  imports: [TelefonoReglaSelectorComponent, MatTooltipModule, MatDialogModule,
     CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, ProductoImagenComponent, CodigoScannerInputComponent
@@ -43,6 +45,7 @@ import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/c
   styleUrl: './compra-form.component.scss'
 })
 export class CompraFormComponent implements OnInit {
+  @ViewChild("selectorTelefono") selectorTelefono?: TelefonoReglaSelectorComponent;
   readonly editor = crearEditorInstitucional('Compras');
   async cancelarModal(): Promise<void> {
     const disponible = () => !this.saving() && !this.procesandoEscaneo();
@@ -682,6 +685,9 @@ export class CompraFormComponent implements OnInit {
 
     this.saving.set(true); this.errorMessage.set(null);
     const versionCalculo = this.versionCalculo;
+    const telefonoActual=()=>this.proveedorSeleccionado()?{valido:true,entrada:undefined}:(this.selectorTelefono?.resultado(this.form.controls.proveedorTelefono.value,'')??resolverEdicionTelefono(this.form.controls.proveedorTelefono.value,'',undefined));
+    const tel=telefonoActual();
+    if(!tel.valido){this.saving.set(false);this.errorMessage.set('Selecciona un país y prefijo válidos para el teléfono.');return;}
     const value = this.payloadCompra();
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!await this.editor.confirmar(accion, { titulo: 'Guardar borrador de compra', mensaje: '¿Deseas guardar los datos y las líneas de este borrador?', confirmarTexto: 'Guardar' })) {
@@ -689,12 +695,12 @@ export class CompraFormComponent implements OnInit {
     }
     if (!this.identidadRutaVigente() || versionCalculo !== this.versionCalculo || !this.resultado() || this.calculando() ||
         this.form.invalid || this.form.disabled || this.cargandoMetodosPago() || !this.metodoPagoVigente() || !!this.errorMetodosPago() ||
-        JSON.stringify(value) !== JSON.stringify(this.payloadCompra())) {
+        JSON.stringify(value) !== JSON.stringify(this.payloadCompra()) || JSON.stringify(tel)!==JSON.stringify(telefonoActual())) {
       this.saving.set(false);
       this.errorMessage.set('Los datos cambiaron durante la confirmación. Revisa el cálculo y vuelve a guardar.');
       return;
     }
-    const request$ = this.isEdit() ? this.compraService.update(this.compraId!, value) : this.compraService.create(value);
+    const request$ = this.isEdit() ? this.compraService.update(this.compraId!, {...value,...(tel.entrada?{proveedorTelefonoEntrada:tel.entrada}:{})}) : this.compraService.create({...value,...(tel.entrada?{proveedorTelefonoEntrada:tel.entrada}:{})});
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: res => {
         if (!this.editor.valido(accion)) return;

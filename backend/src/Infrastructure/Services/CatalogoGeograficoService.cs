@@ -255,6 +255,9 @@ public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentU
         pais.FuenteId = dto.FuenteId;
         await ExigirGlobalAsync(accion, ct);
         await db.SaveChangesAsync(ct);
+        var prefijosSolicitados=p.Select(x=>x.ReferenciaId).ToArray();
+        if(await db.ReglasTelefonicasPais.AnyAsync(x=>x.PaisId==pais.Id&&!prefijosSolicitados.Contains(x.PrefijoId),ct))
+            throw new BusinessRuleException("No se retira un prefijo con versiones de numeración históricas.");
         await ConciliarAsync<PaisPrefijo>(pais.Id, p, nameof(PaisPrefijo.PrefijoId), ct);
         await ConciliarAsync<PaisIdioma>(pais.Id, i, nameof(PaisIdioma.IdiomaId), ct);
         await ConciliarAsync<PaisMoneda>(pais.Id, m, nameof(PaisMoneda.MonedaId), ct);
@@ -277,6 +280,8 @@ public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentU
                 ValidarVinculos(anterior.Idiomas, "idiomas"), ValidarVinculos(anterior.Monedas, "monedas"), ValidarVinculos(anterior.ZonasHorarias, "zonas horarias"), ct);
         if (!activo && await db.NivelesDivisionAdministrativa.AnyAsync(x => x.PaisId == id && x.Activo, ct))
             throw new BusinessRuleException("Desactiva primero los niveles territoriales vigentes del país.");
+        if(!activo&&await db.ReglasTelefonicasPais.AnyAsync(x=>x.PaisId==id&&x.Activa,ct))
+            throw new BusinessRuleException("Desactiva primero las reglas de numeración vigentes del país.");
         pais.Activo = activo;
         pais.Revision = checked(pais.Revision + 1);
         var accion = activo ? AccionPermiso.Activar : AccionPermiso.Desactivar;
