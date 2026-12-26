@@ -101,8 +101,8 @@ test('GEO-04 plataforma: registro de regla documental, cancelación, y 16 anchos
  const modal=page.getByRole('dialog',{name:'Catálogo documental'});await expect(modal).toContainText('Fiscal QA');
  await geometria(page,modal);
  await modal.getByRole('button',{name:'Registrar versión de regla'}).click();
- await modal.getByLabel('Tipo documental',{exact:true}).selectOption({label:'País inicial QA · Fiscal QA'});
- await modal.getByLabel('Fuente verificada',{exact:true}).selectOption({label:'Fixture QA · 1'});
+ await modal.getByRole('combobox',{name:'Tipo documental',exact:true}).selectOption({label:'País inicial QA · Fiscal QA'});
+ await modal.getByRole('combobox',{name:'Fuente verificada',exact:true}).selectOption({label:'Fixture QA · 1'});
  await modal.getByLabel('Máscara A/N/X (opcional)',{exact:true}).fill('AANNNN');
  await modal.getByLabel('Longitud mínima',{exact:true}).fill('6');await modal.getByLabel('Longitud máxima',{exact:true}).fill('6');
  await geometria(page,modal);
@@ -125,11 +125,11 @@ for(const empresa of [9,10])test(`GEO-04 empresa ${empresa}: catálogo mínimo y
  await page.goto('/configuracion');
  await expect(page.getByRole('button',{name:'Catálogo documental',exact:true})).toHaveCount(0);
  const selector=page.locator('app-documento-selector').first();await expect(selector).toBeVisible();
- await selector.getByLabel('Operación',{exact:true}).selectOption('registrar');
- await selector.getByLabel('País emisor y tipo de documento',{exact:true}).selectOption({label:'País inicial QA · Fiscal QA'});
+ await selector.getByRole('combobox',{name:'Operación',exact:true}).selectOption('registrar');
+ await selector.getByRole('combobox',{name:'País emisor y tipo de documento',exact:true}).selectOption({label:'País inicial QA · Fiscal QA'});
  await selector.getByLabel('Valor del documento',{exact:true}).fill('AB0012');
  await expect(selector).toContainText('no verifica titularidad');
  expect(lecturas).toBeGreaterThan(0);expect(globales).toBe(0);
- await selector.getByLabel('Operación',{exact:true}).selectOption('conservar');
+ await selector.getByRole('combobox',{name:'Operación',exact:true}).selectOption('conservar');
  await expect(selector.getByLabel('Valor del documento',{exact:true})).toHaveCount(0);
 });

@@ -2391,7 +2391,9 @@ geo04_initial = before == geo04_parent and set(changed) == geo04_files
 geo04_scope_recovery = before == "9df346744f8d695f5bb967abe5e860bdc8368396" and set(changed) == {
     "docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml"}
 geo04_model_recovery = before == "6500afc997ef7549bb8226d71b153890dace3c5f" and set(changed) == {'.github/qa/qa-geo04-backend-failed.txt','.github/qa/qa-ui01-cierre-plan.py','.github/workflows/qa-geo04-dirigido.yml','.github/workflows/qa-ux04-caja.yml','backend/src/Infrastructure/Persistence/AppDbContext.cs','backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs'}
-geo04 = geo04_initial or geo04_scope_recovery or geo04_model_recovery
+geo04_browser_recovery = before == "ce6a565071985143a876407de1ae11992caba378" and set(changed) == {
+    ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml","frontend/e2e/qa-geo04-documentos.spec.ts"}
+geo04 = geo04_initial or geo04_scope_recovery or geo04_model_recovery or geo04_browser_recovery
 if ".github/workflows/qa-geo04-dirigido.yml" in changed and not geo04:
     raise SystemExit("GEO04 scope differs")
 if geo04_initial:
@@ -2433,6 +2435,31 @@ if geo04_model_recovery:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend","backend/src/Application","backend/src/Domain","backend/src/API","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO04_MODEL_CAUSAL_SCOPE=PASS backend_previous_green=2830 backend_retry=279 mysql=6 commerce=17")
+if geo04_browser_recovery:
+    def api04(path):return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    recovery=api04("actions/runs/51904699441")
+    if (recovery["head_sha"],recovery["head_branch"],recovery["status"],recovery["conclusion"])!=(before,"qa","completed","failure"):
+        raise SystemExit("GEO04 browser predecessor mismatch")
+    for jid in [160476235726,160476235745]:
+        job=api04("actions/jobs/"+str(jid))
+        if job["run_id"]!=51904699441 or job["conclusion"]!="success":raise SystemExit("GEO04 backend o migración pendientes; recuperación puntual no autorizada")
+    commerce=api04("actions/jobs/160476235610")
+    if commerce["run_id"]!=51904699441 or commerce["conclusion"]!="failure":
+        raise SystemExit("GEO04 evidencia comercial previa no coincide")
+    commerce_log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160476235610/logs"],text=True)
+    failing=[line for line in commerce_log.splitlines() if "  Failed Solqaryn.Tests." in line]
+    if len(failing)!=6 or not all("QaFn03RecepcionKardexCosteadaMySqlTests.Recepciones_reales_valoran_salida_del_mismo_almacen" in line for line in failing) or not all(x in commerce_log for x in ["Failed:     6, Passed:    17, Skipped:     0, Total:    23","Authentication to host '127.0.0.1'","Access denied for user 'root'"]):
+        raise SystemExit("GEO04 evidencia de seis fallos de credencial no coincide")
+    print("QA_GEO04_PREVIOUS_COMMERCE_17=PASS six_costeo_fixture_authentication_retry")
+    original=api04("actions/jobs/160474251096")
+    if original["run_id"]!=51904105955 or original["conclusion"]!="failure" or not any(x["name"]=="Calidad, seguridad, unitarias y paquete" and x["conclusion"]=="success" for x in original["steps"]):
+        raise SystemExit("GEO04 prior frontend quality mismatch")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160474251096/logs"],text=True)
+    if not all(x in log for x in ["1552 passed","649.22 kB","3 failed","getByLabel('Tipo documental'","getByLabel('Operación'"]):
+        raise SystemExit("GEO04 browser locator evidence mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend/src","frontend/scripts","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO04_BROWSER_CAUSAL_SCOPE=PASS previous_frontend_1552 previous_backend_mysql=PASS previous_commerce_17=PASS three_browser_six_costeo_cases_only")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")
