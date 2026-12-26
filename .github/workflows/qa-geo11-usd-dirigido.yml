@@ -1,4 +1,4 @@
-name: QA - GEO11 USD operación integral aislada - recuperación dirigida
+name: QA - GEO11 USD operación integral aislada - recuperación dirigida 2
 on:
   push:
     branches: [qa]

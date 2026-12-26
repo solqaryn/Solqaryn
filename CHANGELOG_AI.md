@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 USD referencias únicas
+
+- Recuperación dirigida: el fixture telefónico y monetario reutilizan las referencias globales de idioma, moneda USD y zona horaria; el catálogo rechazó correctamente el código duplicado. El escenario prepara una sola vez el teléfono y registra las asociaciones de país sin duplicación. No se altera producto ni catálogo activo.
+
 ## 2026-12-26 HN — QA GEO-11 USD recuperación dirigida
 
 - La prueba USD recibió el rechazo previsto por la guarda de unidad monetaria en la preparación directa de datos de prueba. Capturar la unidad mediante el servicio real antes de las escrituras del fixture y antes del servicio de confirmar pedido (equivalente al filtro HTTP). No se modifica la guarda ni el código de producto.

@@ -84,7 +84,12 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,b);
                 await tx.CommitAsync();
             }
-            if(usd)await QaGeo01CatalogoMySqlTests.PrepararUsdCheckoutAsync(options,a);
+            TelefonoEntradaDto? contactoUsd=null;
+            if(usd)
+            {
+                contactoUsd=await QaGeo01CatalogoMySqlTests.PrepararTelefonoCheckoutAsync(options);
+                await QaGeo01CatalogoMySqlTests.PrepararUsdCheckoutAsync(options,a);
+            }
             var codigo=usd?"USD":"HNL";
             // The service-level integration test supplies the already authorized
             // server-side scope, not a client header. HTTP grants are tested separately.
@@ -220,7 +225,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(18.18m,quote.Fiscal.ImpuestoIncluido);
                 Assert.Equal(new[]{taxId,incId}.OrderBy(x=>x),quote.Fiscal.Impuestos.Select(x=>x.ImpuestoId).OrderBy(x=>x));
             }
-            var contacto=await QaGeo01CatalogoMySqlTests.PrepararTelefonoCheckoutAsync(options);
+            var contacto=contactoUsd??await QaGeo01CatalogoMySqlTests.PrepararTelefonoCheckoutAsync(options);
             var dto=new CrearPedidoCheckoutDto {
                 Nombre="Invitado QA integral",Telefono="+7721234567",TelefonoEntrada=contacto,Correo="integral@example.invalid",Notas="QA sintético, sin entrega externa",
                 Checkout=request,SubtotalEsperado=180m,EnvioEsperado=37.25m,MonedaEsperada=codigo,HuellaFiscalEsperada=quote.HuellaFiscal,

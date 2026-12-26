@@ -40,9 +40,11 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             var fuente=(await s.RegistrarFuenteAsync(new("QA fixture","GEO11 USD","Prueba sintética ISO4217","Prueba interna",new string('d',64)),ct)).Id;
             var region=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Region,null,new("021","QA región",fuente,null),ct)).Id;
             var prefijo=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Prefijo,null,new("1",null,fuente,null),ct)).Id;
-            var idioma=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Idioma,null,new("en","QA idioma",fuente,null),ct)).Id;
-            var zona=(await s.GuardarReferenciaAsync(GeoTipoReferencia.ZonaHoraria,null,new("America/New_York",null,fuente,null),ct)).Id;
-            var moneda=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Moneda,null,new("USD","Dólar estadounidense",fuente,null),ct)).Id;
+            // El fixture telefónico ya creó estas tres referencias globales.
+            // Las relaciones de otro país usan las referencias únicas existentes.
+            var idioma=await global.Idiomas.Where(x=>x.Codigo=="en"&&x.Activo).Select(x=>x.Id).SingleAsync(ct);
+            var zona=await global.ZonasHorarias.Where(x=>x.Codigo=="America/New_York"&&x.Activa).Select(x=>x.Id).SingleAsync(ct);
+            var moneda=await global.Monedas.Where(x=>x.Codigo=="USD"&&x.Activa).Select(x=>x.Id).SingleAsync(ct);
             pais=(await s.GuardarPaisAsync(null,new("US","USA","Estados Unidos",region,fuente,null,[new(prefijo,fuente)],[new(idioma,fuente)],[new(moneda,fuente)],[new(zona,fuente)]),ct)).Pais.Id;
             regla=await s.RegistrarEspecificacionAsync(new(moneda,"$",2,fuente),ct);
             regla=await s.CambiarEstadoEspecificacionAsync(regla.Regla.Id,true,regla.Regla.Revision,ct);
