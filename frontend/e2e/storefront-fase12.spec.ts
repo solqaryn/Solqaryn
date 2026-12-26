@@ -14,7 +14,6 @@ function responderCuenta(route: Route, options: Parameters<Route['fulfill']>[0])
 
 const TOKEN = 'fase12_cliente_token_seguro_0123456789ABCDEF';
 const empresa = {
-  id: 1200,
   nombreComercial: 'Storefront Fase 12',
   nombreVisibleSistema: 'Administración interna',
   eslogan: 'Compra sin barreras',
@@ -28,6 +27,9 @@ const empresa = {
   piePaginaActivo: true,
   piePaginaTexto: 'Tienda pública',
   moneda: 'HNL',
+  locale: 'es-HN',
+  simboloMoneda: 'L',
+  decimalesMoneda: 2,
   zonaHoraria: 'America/Tegucigalpa',
   formatoFecha: 'dd/MM/yyyy'
 };
@@ -105,9 +107,9 @@ const pedido = {
 };
 
 async function prepararBase(page: Page): Promise<void> {
-  // Fallback explícito del entorno local; LIVE acredita el bootstrap real.
+  // La identidad pública autorizada no incluye el ID interno. La vista previa local utiliza clave neutra.
   await page.route('http://localhost:5005/tienda/bootstrap', route => route.fulfill({
-    status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ success: false })
+    status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ success: true, data: { identidad: empresa, tema: {}, categorias: [], destacados: [] } })
   }));
   await page.route('http://localhost:5005/whatsapp/publico', route => route.fulfill({
     status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ disponible: false, numeroTelefonoE164: null })
@@ -342,7 +344,7 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
       const key = Object.keys(localStorage).find(item => item.startsWith('storefront:carrito:v2:') && item.endsWith(':bd')) || '';
       return { key, raw: key ? localStorage.getItem(key) : null };
     });
-    expect(carrito.key).toContain(':1200:bd');
+    expect(carrito.key).toContain(':0:bd');
     expect(carrito.raw).not.toBeNull();
     const referencias = JSON.parse(carrito.raw || '[]');
     expect(referencias).toEqual([{ productoId: 11, modeloClave: 'variante:111', unidades: 2 }]);
@@ -365,7 +367,7 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
     });
     await page.goto('/tienda/cuenta');
     await expect(page.getByRole('heading', { level: 2, name: 'Cliente Fase 12' })).toBeVisible();
-    const key = 'storefront:carrito:v2:1200:bd';
+    const key = 'storefront:carrito:v2:0:bd';
     const previa = { productoId: 22, modeloClave: 'variante:221', unidades: 1 };
     await page.evaluate(({ key, previa }) => localStorage.setItem(key, JSON.stringify([previa])), { key, previa });
     await page.locator('details summary').filter({ hasText: 'Pedido #7001' }).click();

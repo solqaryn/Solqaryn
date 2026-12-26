@@ -1,7 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 
 const empresaBase = {
-  id: 905,
   nombreComercial: 'Storefront Cart Audit',
   nombreVisibleSistema: 'Storefront Cart Audit',
   eslogan: 'Compra simple y segura',
@@ -15,18 +14,21 @@ const empresaBase = {
   piePaginaActivo: true,
   piePaginaTexto: 'Pie público',
   moneda: 'HNL',
+  locale: 'es-HN',
+  simboloMoneda: 'L',
+  decimalesMoneda: 2,
   zonaHoraria: 'America/Tegucigalpa',
   formatoFecha: 'dd/MM/yyyy',
   whatsApp: '9876-5432'
 };
 
 async function prepararEmpresa(page: Page): Promise<void> {
-  await page.route('http://localhost:5005/empresa-configuracion/publica', async route => {
+  await page.route('http://localhost:5005/tienda/bootstrap', async route => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       headers: { 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ success: true, data: empresaBase })
+      body: JSON.stringify({ success: true, data: { identidad: empresaBase, tema: {}, categorias: [], destacados: [] } })
     });
   });
 }
@@ -172,7 +174,7 @@ test.describe('Storefront Fase 5 — carrito global y persistente', () => {
     await expect(page.locator('.cart-summary')).toContainText('1');
 
     const persistido = await page.evaluate(() => {
-      const raw = localStorage.getItem('storefront:carrito:v2:905:demo');
+      const raw = localStorage.getItem('storefront:carrito:v2:0:demo');
       return raw ? JSON.parse(raw) : null;
     });
     expect(persistido).toHaveLength(1);
@@ -240,7 +242,7 @@ test.describe('Storefront Fase 5 — carrito global y persistente', () => {
     await mockCatalogoReal(page, 1750, 3);
     await page.goto('/tienda/carrito');
     await page.evaluate(() => {
-      localStorage.setItem('storefront:carrito:v2:905:bd', JSON.stringify([{
+      localStorage.setItem('storefront:carrito:v2:0:bd', JSON.stringify([{
         productoId: 501,
         modeloClave: JSON.stringify([5010, 'Modelo auditoría', 'Marca real']),
         unidades: 99,
@@ -256,7 +258,7 @@ test.describe('Storefront Fase 5 — carrito global y persistente', () => {
     await expect(item.locator('.item-price')).toContainText('1,750');
     await expect(item.locator('.item-total')).toContainText('5,250');
 
-    const persistido = await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:905:bd') || '[]'));
+    const persistido = await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:0:bd') || '[]'));
     expect(persistido).toHaveLength(1);
     expect(Object.keys(persistido[0]).sort()).toEqual(['modeloClave', 'productoId', 'unidades']);
     expect(persistido[0].unidades).toBe(3);
@@ -306,11 +308,11 @@ test.describe('Storefront Fase 5 — carrito global y persistente', () => {
     });
     await page.goto('/tienda/carrito');
     await page.evaluate(referencias => {
-      localStorage.setItem('storefront:carrito:v2:905:bd', JSON.stringify(referencias));
+      localStorage.setItem('storefront:carrito:v2:0:bd', JSON.stringify(referencias));
     }, referencias);
     await page.getByRole('group', { name: 'Origen de datos' }).getByRole('button', { name: 'Base de datos' }).click();
     const reintentar = page.getByRole('button', { name: 'Intentar de nuevo', exact: true });
-    const leerPersistencia = () => page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:905:bd') || '[]'));
+    const leerPersistencia = () => page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:0:bd') || '[]'));
     const esperado = [productos.slice(0, 100).map(producto => producto.id), [601]];
     await expect(reintentar).toBeVisible();
     expect(solicitudes).toEqual(esperado);

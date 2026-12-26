@@ -14,6 +14,9 @@ const empresaBase = {
   piePaginaActivo: true,
   piePaginaTexto: 'Pie público',
   moneda: 'HNL',
+  locale: 'es-HN',
+  simboloMoneda: 'L',
+  decimalesMoneda: 2,
   zonaHoraria: 'America/Tegucigalpa',
   formatoFecha: 'dd/MM/yyyy',
   whatsApp: '+50498765432'
@@ -25,6 +28,11 @@ const modeloClaveReal = JSON.stringify([5010, 'Modelo auditoría', 'Marca real']
 const modeloClaveDemo = JSON.stringify([101, '8 GB / 256 GB', 'Demo']);
 
 async function prepararEmpresa(page: Page, whatsApp: string | null = empresaBase.whatsApp): Promise<void> {
+  // Regla sintética explícita de este escenario; no se consulta ni inventa una regla real.
+  await page.route('http://localhost:5005/tienda/telefonia?*', async route => {
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ success: true, data: { total: 1, items: [{ id: 906, paisId: 1, pais: 'Honduras QA', isoAlfa2: 'HN', prefijoId: 1, prefijo: '504', version: 1, revision: 1, rangos: [{ prefijoNacional: '9', longitudMin: 8, longitudMax: 8, troncal: null }] }] } }) });
+  });
   await page.route('http://localhost:5005/tienda/bootstrap', async route => {
     await route.fulfill({
       status: 200,
@@ -133,6 +141,7 @@ async function sembrarCarrito(page: Page, fuente: 'bd' | 'demo', modeloClave: st
 async function llenarComprador(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Nombre completo' }).fill('Cliente Auditoría');
   await page.getByRole('textbox', { name: 'Teléfono' }).fill('+504 9999-1111');
+  await page.getByRole('combobox', { name: 'Regla vigente' }).selectOption('906');
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('cliente@example.com');
   await page.getByRole('textbox', { name: 'Notas para el comercio' }).fill('Entregar por la tarde.');
 }
@@ -155,6 +164,8 @@ async function mockPedidoPersistido(page: Page, productoId: number, varianteId: 
       expect(body.checkout.items[0]).toMatchObject({ productoId, productoVarianteId: varianteId, unidades: cantidad });
       expect(body.subtotalEsperado).toBe(pedido.subtotal);
       expect(body.envioEsperado).toBe(envio);
+      expect(body.monedaEsperada).toBe('HNL');
+      expect(body.telefonoEntrada).toMatchObject({ reglaId: 906, revision: 1, valor: '+504 9999-1111' });
       if (conFiscal) {
         expect(body.huellaFiscalEsperada).toBe(huellaFiscalE2e);
         expect(body.totalEsperado).toBe(pedido.total);
@@ -398,8 +409,8 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     expect(mensaje).toContain('Precio unitario:');
     expect(mensaje).toContain('Subtotal:');
     expect(mensaje).toContain('💰 *TOTAL:');
-    expect(mensaje).toContain('4,200');
-    expect(mensaje).toContain('4,867');
+    expect(mensaje).toContain('4200.00 HNL');
+    expect(mensaje).toContain('TOTAL: 4867.00 HNL');
     expect(mensaje).toContain('Impuestos adicionales');
     expect(mensaje).toContain('Costo de envío:');
     expect(mensaje).toContain('📝 *Nota del cliente*');

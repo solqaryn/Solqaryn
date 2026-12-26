@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 regresión histórica de storefront
+
+- Los 19 casos de navegador del coordinador histórico empleaban mocks previos al catálogo normalizado. Se actualiza únicamente el contrato de fixtures: bootstrap público sin ID interno, moneda HNL con locale/símbolo/precisión confirmados, claves neutras de la vista previa local, regla telefónica sintética con selección explícita, importes de WhatsApp en formato neutral exacto con código. Se conservan aserciones de importes, persistencia, privacidad y protección de checkout. No se modifica código ejecutable ni datos; rutas publicadas conservan su alcance verificado.
+
 ## 2026-12-26 HN — QA GEO-11 USD referencias únicas
 
 - Recuperación dirigida: el fixture telefónico y monetario reutilizan las referencias globales de idioma, moneda USD y zona horaria; el catálogo rechazó correctamente el código duplicado. El escenario prepara una sola vez el teléfono y registra las asociaciones de país sin duplicación. No se altera producto ni catálogo activo.

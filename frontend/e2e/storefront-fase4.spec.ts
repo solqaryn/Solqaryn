@@ -15,6 +15,9 @@ const empresaBase = {
   piePaginaActivo: true,
   piePaginaTexto: 'Pie de auditoría',
   moneda: 'HNL',
+  locale: 'es-HN',
+  simboloMoneda: 'L',
+  decimalesMoneda: 2,
   zonaHoraria: 'America/Tegucigalpa',
   formatoFecha: 'dd/MM/yyyy',
   whatsApp: '+50498765432'
@@ -602,6 +605,6 @@ test.describe('Storefront Fase 4 — detalle público de producto', () => {
     await expect(preview).toContainText('VISTA PREVIA — NO ENVIADO');
     await expect(preview).toContainText('Laptop Pro 14');
     await expect(preview).toContainText('Cantidad: *2*');
-    await expect(preview).toContainText('36,980');
+    await expect(preview).toContainText('TOTAL: 36980.00 HNL');
   });
 });
