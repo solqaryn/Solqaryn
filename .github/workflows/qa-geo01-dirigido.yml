@@ -40,6 +40,8 @@ jobs:
               git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
             73139dd56dfc79fde8d22655daa46041dacc227a)
               git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend/src ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss" ;;
+            2b9f741eb8bf4249d1abe22c5623ca6267c351b9)
+              git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
             *) exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
@@ -85,6 +87,8 @@ jobs:
               git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
             73139dd56dfc79fde8d22655daa46041dacc227a)
               git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend/src ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss" ;;
+            2b9f741eb8bf4249d1abe22c5623ca6267c351b9)
+              git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
             *) exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
@@ -145,7 +149,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 73139dd56dfc79fde8d22655daa46041dacc227a
+          case "$(git rev-parse HEAD^)" in
+            73139dd56dfc79fde8d22655daa46041dacc227a|2b9f741eb8bf4249d1abe22c5623ca6267c351b9) ;;
+            *) exit 1 ;;
+          esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -180,4 +187,3 @@ jobs:
           path: backend/**/TestResults/*.trx
           if-no-files-found: ignore
           retention-days: 14
-

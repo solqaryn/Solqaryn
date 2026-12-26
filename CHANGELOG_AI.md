@@ -2,6 +2,8 @@
 
 ## 2026-12-25 HN — QA GEO-01, catálogo maestro internacional
 
+- Recuperación de higiene del workflow 51889985913: se retira una línea vacía de EOF; el alcance causal previo se preserva, no se alteran fuentes ejecutables ni pruebas.
+
 - Recuperación causal de 51888377687: frontend integral e higiene aprobados; la compilación de las pruebas .NET tenía dos usos de un DbSet inexistente, corregidos por Set<Empresa>(). Chromium reveló un título de modal sin contracción en 320 px y una simulación empresarial incompleta de publicación/respaldo; se corrigen el marco y esos fixtures, conservando aserciones, autorización y datos. Se revalida backend completo, MySQL y Chromium únicamente, más lint/compilación y unitarias dirigidas de frontend.
 
 - Recuperación exclusiva del alcance: el acta de UX-06 contenía una identidad retirada detectada antes de ejecutar las pruebas de GEO-01. Se conserva íntegramente la evidencia y se utiliza descripción neutral en GitHub; la protección queda intacta. Se verifica la ejecución original y la equivalencia del código del candidato antes de reanudar.

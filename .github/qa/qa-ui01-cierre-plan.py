@@ -1789,11 +1789,28 @@ geo01_repair_files = {
     'frontend/e2e/qa-geo01-catalogo.spec.ts',
     'frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss',
 }
-geo01_repair = before == geo01_repair_parent and set(changed) == geo01_repair_files
+geo01_repair_initial = before == geo01_repair_parent and set(changed) == geo01_repair_files
+geo01_whitespace_parent = "2b9f741eb8bf4249d1abe22c5623ca6267c351b9"
+geo01_whitespace_files = {".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo01-dirigido.yml", "CHANGELOG_AI.md"}
+geo01_whitespace = before == geo01_whitespace_parent and set(changed) == geo01_whitespace_files
+geo01_repair = geo01_repair_initial or geo01_whitespace
+if geo01_whitespace:
+    prior_paths=set(subprocess.check_output(["git","diff","--name-only",geo01_repair_parent,before],text=True).splitlines())
+    if prior_paths!=geo01_repair_files:
+        raise SystemExit("QA GEO01 repair scope mismatch")
+    r=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51889985913"],text=True))
+    j=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160428917767"],text=True))
+    if (r["head_branch"],r["head_sha"],r["status"],r["conclusion"],r["run_attempt"],j["run_id"],j["conclusion"])!=("qa",before,"completed","failure",1,51889985913,"failure"):
+        raise SystemExit("QA GEO01 whitespace recovery mismatch")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160428917767/logs"],text=True)
+    if "QA_GEO01_SECOND_CAUSAL_SCOPE=PASS" not in log or ".github/workflows/qa-geo01-dirigido.yml:183: new blank line at EOF." not in log:
+        raise SystemExit("QA GEO01 whitespace cause not verified")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    print("QA_GEO01_WHITESPACE_RECOVERY=PASS original=51889985913")
 geo01 = geo01_initial or geo01_recovery or geo01_repair
 if geo01_repair:
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51888377687"],text=True))
-    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa",before,"completed","failure",1):
+    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa",geo01_repair_parent,"completed","failure",1):
         raise SystemExit("QA GEO01 second recovery predecessor mismatch")
     for jid,expected in ((160423766561,"success"),(160423969380,"success"),(160423969609,"success"),
                          (160423967456,"failure"),(160423967463,"failure"),(160423969333,"failure"),(160423969352,"failure")):
@@ -1811,7 +1828,7 @@ if geo01_repair:
         raise SystemExit("QA GEO01 browser cause not verified")
     # No new application code except layout in the new catalog. No change to
     # backend runtime, dependencies, other routes, or prior approved unit tests.
-    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend/src",
+    subprocess.check_call(["git","diff","--exit-code",geo01_repair_parent,head,"--","backend/src","backend/ops","frontend/src",
         ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss"])
     print("QA_GEO01_SECOND_CAUSAL_SCOPE=PASS frontend_prior=160423969380 backend_retry=160423969333 mysql_retry=160423967456 browser_retry=160423967463")
 
