@@ -45,8 +45,19 @@ public static class RecuperacionCorreoHost
         b.Services.AddScoped<ResolverRutaRecuperacion>();
         b.Services.AddScoped<ResolverPropietarioRecuperacion>();
         b.Services.AddScoped<RecuperacionBloqueos>();
-        b.Services.AddSingleton<SmtpEmailService>();
-        b.Services.AddSingleton<ITransporteCorreoRecuperacion,TransporteCorreoRecuperacion>();
+        switch(b.Configuration["RecuperacionCorreo:Proveedor"])
+        {
+            case "MicrosoftGraph":
+                b.Services.AddSingleton(_=>GraphCorreoRecuperacion.CrearCliente());
+                b.Services.AddSingleton<ITransporteCorreoRecuperacion,GraphCorreoRecuperacion>();
+                break;
+            case "Smtp":
+                b.Services.AddSingleton<SmtpEmailService>();
+                b.Services.AddSingleton<ITransporteCorreoRecuperacion,TransporteCorreoRecuperacion>();
+                break;
+            default:
+                throw new InvalidOperationException("Proveedor de seguridad no acreditado.");
+        }
         b.Services.AddSingleton<ICanalMotorRecuperacion,CanalCorreoTrabajador>();
         b.Services.AddSingleton<EntregaCorreoRecuperacion>();
         b.Services.AddHostedService<ServicioCorreoRecuperacion>();

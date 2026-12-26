@@ -57,15 +57,36 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await expect(hero.getByRole('button', { name: 'Ver producto' })).toBeVisible();
     for (const width of [320,360,375,390,412,414,430,480,768,1024,1280,1366,1920,2048,2400,2560]) {
       await page.setViewportSize({ width, height: 900 });
-      const frame = (await hero.boundingBox())!;
+      // Measure the frame and all children in one layout snapshot after the
+      // viewport has settled; individually awaited rectangles can be from
+      // different frames while fonts/images/layout are updating.
+      const geometry = await hero.evaluate(async element => {
+        await document.fonts.ready;
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const rect = (node: Element) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        const selectors = ['h1', '.hero-price', '.hero-copy button.primary', '.hero-visual'];
+        return {
+          frame: rect(element),
+          parts: selectors.map(selector => {
+            const part = element.querySelector(selector);
+            if (!part) throw new Error('Componente ausente: ' + selector);
+            return { selector, bounds: rect(part) };
+          }),
+          noOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1
+        };
+      });
+      const { frame } = geometry;
       expect(frame.height, 'hero a ' + width).toBeLessThan(420);
-      for (const part of [hero.locator('h1'), hero.locator('.hero-price'), hero.getByRole('button', { name: 'Ver producto' }), hero.locator('.hero-visual')]) {
-        const bounds = (await part.boundingBox())!;
-        expect(bounds.x).toBeGreaterThanOrEqual(frame.x - 1);
-        expect(bounds.x+bounds.width).toBeLessThanOrEqual(frame.x+frame.width+1);
-        expect(bounds.y+bounds.height).toBeLessThanOrEqual(frame.y+frame.height+1);
+      for (const { selector, bounds } of geometry.parts) {
+        const label = width + 'px ' + selector;
+        expect(bounds.x, label).toBeGreaterThanOrEqual(frame.x - 1);
+        expect(bounds.x+bounds.width, label).toBeLessThanOrEqual(frame.x+frame.width+1);
+        expect(bounds.y+bounds.height, label).toBeLessThanOrEqual(frame.y+frame.height+1);
       }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+      expect(geometry.noOverflow, 'overflow a ' + width).toBeTruthy();
     }
     await expect(page.locator('.hero-placeholder,.hero-checkout,.benefits,.purchase-path,.featured-grid')).toHaveCount(0);
     await expect(page.getByText('Todo lo que buscas', { exact: false })).toHaveCount(0);

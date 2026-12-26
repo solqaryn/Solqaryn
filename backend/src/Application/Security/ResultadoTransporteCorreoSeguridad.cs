@@ -1,8 +1,8 @@
-// AUTH04 borrador independiente. No integrado, ejecutado ni conectado a SMTP.
+// AUTH04: transport-neutral outcome; provider acceptance is not inbox delivery.
 namespace Solqaryn.Application.Security;
 
 public enum FaseEnvioSeguridad { NoIniciado=0, Conectando=1, Autenticando=2, Preparado=3, Transmitiendo=4, Aceptado=5 }
-public enum ResultadoEnvioSeguridad { RechazoDefinitivo=1, FalloCiertoReintentable=2, AceptacionSmtp=3, EntregaIncierta=4 }
+public enum ResultadoEnvioSeguridad { RechazoDefinitivo=1, FalloCiertoReintentable=2, AceptacionSmtp=3, EntregaIncierta=4, AceptacionGraph=5 }
 
 public sealed record TransicionCorreoSeguridad(ResultadoEnvioSeguridad Resultado,
     bool FalloCierto,bool PuedeReintentar,bool AceptadoPorServidor);

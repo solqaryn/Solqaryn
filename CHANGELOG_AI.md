@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-04 Graph
+- Transporte Graph delegado explícito, remitente dedicado y scopes exclusivos de envío, HTTPS sin redirecciones, sin fallback comercial. Prueba externa sintética HTTP 202 y recepción por propietario confirmadas; ninguna activación del proceso QA. Resultado incierto post-POST nunca se reintenta. Pruebas dirigidas HTTP sintéticas y regresión de SMTP; mapa y ADR actualizados. La geometría dirigida de portada mide marco e hijos atómicamente tras estabilizar fuentes/viewport: mismos 16 anchos, límites y aserciones, sin modificar aplicación frontend.
+
 ## 2026-12-26 HN — QA AUTH-04 recuperación compilación de pruebas
 - Corrida 51998995403 detuvo antes de pruebas por auxiliares S/C ausentes del fixture y nulabilidad explícita MIME. Ajuste exclusivo de pruebas y workflow dirigido, sin tocar código ejecutable, aserciones ni alcance de seguridad. Revalidar la suite que aún no corrió.
 
