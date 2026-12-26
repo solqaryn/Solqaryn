@@ -13,6 +13,7 @@ public sealed class QaGeo01CatalogoSqliteTests
     {
         await using var conexion = new SqliteConnection("Data Source=:memory:");
         await conexion.OpenAsync();
+        conexion.CreateFunction<string?, int?>("CHAR_LENGTH", value => value?.Length);
         var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conexion).Options;
         await using var db = new AppDbContext(options);
         await db.Database.EnsureCreatedAsync();
@@ -25,7 +26,8 @@ public sealed class QaGeo01CatalogoSqliteTests
         foreach(var (a,b) in new[]{("us","USX"),("ÜS","USX"),("U1","USX"),("XX","xxa"),("XX","AAA1"),("US","USX"),("XX","USA")})
         {
             db.Add(Nuevo(a,b));
-            await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());
+            var error = await Assert.ThrowsAsync<DbUpdateException>(()=>db.SaveChangesAsync());
+            Assert.Equal(19, Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
             db.ChangeTracker.Clear();
         }
         Assert.Single(await db.Paises.AsNoTracking().ToListAsync());

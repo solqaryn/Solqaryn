@@ -2,6 +2,8 @@
 
 ## 2026-12-25 HN — QA GEO-01, catálogo maestro internacional
 
+- Recuperación final selectiva de 51890971494: los diez casos históricos SQLite y el recorrido global Chromium aprobaron. El ensayo nuevo omitía la función histórica CHAR_LENGTH del fixture SQLite; se registra igual que en las pruebas existentes y se exige error de restricción relacional. Solo se ejecuta ese ensayo nuevo, sin cambios en código de aplicación ni controles.
+
 - Recuperación dirigida de 51890230032: MySQL 8/8 incluidas autorizaciones y restauración, compilación Release sin advertencias y 3069/3079 pruebas no integrales. Diez SQLite requerían la expresión ISO ASCII equivalente con GLOB. El catálogo global en Chromium superó geometría inicial; los dos recorridos empresariales aprobaron y el global quedó en un selector accesible. Se revalida únicamente SQLite y el recorrido global, preservando los verdes.
 
 - Recuperación de higiene del workflow 51889985913: se retira una línea vacía de EOF; el alcance causal previo se preserva, no se alteran fuentes ejecutables ni pruebas.

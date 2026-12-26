@@ -2,6 +2,7 @@
 import fnmatch
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from qa_ui01_live_identity import POST_V10_BASE, POST_V10_FILES, verify_post_v10_tree
@@ -1817,11 +1818,20 @@ geo01_targeted_files = {
     'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoSqliteTests.cs',
     'frontend/e2e/qa-geo01-catalogo.spec.ts',
 }
-geo01_targeted = before == geo01_targeted_parent and set(changed) == geo01_targeted_files
+geo01_fixture_parent = "3fc12b6e790f762aa0e14ea98e3f531d1aebd0e0"
+geo01_fixture_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo01-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'CHANGELOG_AI.md',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoSqliteTests.cs',
+}
+geo01_fixture = before == geo01_fixture_parent and set(changed) == geo01_fixture_files
+geo01_targeted = (before == geo01_targeted_parent and set(changed) == geo01_targeted_files) or geo01_fixture
 geo01 = geo01_initial or geo01_recovery or geo01_repair or geo01_targeted
 if geo01_targeted:
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51890230032"],text=True))
-    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa",before,"completed","failure",1):
+    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa",geo01_targeted_parent,"completed","failure",1):
         raise SystemExit("QA GEO01 targeted predecessor mismatch")
     for jid,expected in ((160429687463,"success"),(160429854409,"success"),(160429854439,"failure"),(160429854357,"failure")):
         job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)],text=True))
@@ -1838,17 +1848,33 @@ if geo01_targeted:
     if "1 failed" not in browserlog or "2 passed" not in browserlog or "locator.selectOption: Test timeout" not in browserlog or "getByLabel('Catálogo', { exact: true })" not in browserlog:
         raise SystemExit("QA GEO01 Chromium failure differs")
     contextpath="backend/src/Infrastructure/Persistence/AppDbContext.cs"
-    contextbefore=subprocess.check_output(["git","show",before+":"+contextpath],text=True)
+    contextbefore=subprocess.check_output(["git","show",geo01_targeted_parent+":"+contextpath],text=True)
     only_sqlite='        // El mismo código ISO ASCII mayúsculo en el motor relacional de pruebas.\n        // No altera las expresiones ASCII() de MySQL, su migración ni la restricción.\n        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")\n            modelBuilder.Entity<Pais>().ToTable("Paises", t =>\n            {\n                t.HasCheckConstraint("CK_Paises_Iso2", "length(`IsoAlfa2`) = 2 AND `IsoAlfa2` GLOB \'[A-Z][A-Z]\'");\n                t.HasCheckConstraint("CK_Paises_Iso3", "length(`IsoAlfa3`) = 3 AND `IsoAlfa3` GLOB \'[A-Z][A-Z][A-Z]\'");\n            });\n'
     anchor="        // La autoridad pública de tienda y el contexto de lectura comercial"
     if contextbefore.count(anchor)!=1 or Path(contextpath).read_text()!=contextbefore.replace(anchor,only_sqlite+anchor):
         raise SystemExit("QA GEO01 MySQL runtime not equivalent")
     testpath="frontend/e2e/qa-geo01-catalogo.spec.ts"
-    testbefore=subprocess.check_output(["git","show",before+":"+testpath],text=True)
+    testbefore=subprocess.check_output(["git","show",geo01_targeted_parent+":"+testpath],text=True)
     if Path(testpath).read_text()!=testbefore.replace("modal.getByLabel('Catálogo',{exact:true}).selectOption(tipo)","modal.getByRole('combobox',{name:'Catálogo',exact:true}).selectOption(tipo)"):
         raise SystemExit("QA GEO01 browser correction not exact")
-    subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend/src","backend/ops","backend/src/Infrastructure.Migrations"])
+    subprocess.check_call(["git","diff","--exit-code",geo01_targeted_parent,head,"--","frontend/src","backend/ops","backend/src/Infrastructure.Migrations"])
     print("QA_GEO01_TARGETED_SCOPE=PASS mysql_prior=160429854409 backend_green=3069 sqlite_retry=10 chromium_tenants=2 chromium_retry=1")
+
+if geo01_fixture:
+    if set(subprocess.check_output(["git","diff","--name-only",geo01_targeted_parent,before],text=True).splitlines()) != geo01_targeted_files:
+        raise SystemExit("QA GEO01 prior exact scope mismatch")
+    r=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51890971494"],text=True))
+    if (r["head_branch"],r["head_sha"],r["status"],r["conclusion"],r["run_attempt"]) != ("qa",before,"completed","failure",1):
+        raise SystemExit("QA GEO01 fixture predecessor mismatch")
+    for jid,expected in ((160432073372,"success"),(160432272178,"success"),(160432272190,"failure")):
+        j=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)],text=True))
+        if (j["run_id"],j["status"],j["conclusion"]) != (51890971494,"completed",expected):
+            raise SystemExit("QA GEO01 fixture evidence mismatch")
+    log=geo_log(160432272190)
+    if "CHAR_LENGTH" not in log or not re.search(r"Failed:\s+1, Passed:\s+10",log) or "QA_GEO01_CHROMIUM=PASS" not in geo_log(160432272178):
+        raise SystemExit("QA GEO01 fixture cause differs")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    print("QA_GEO01_FIXTURE_SCOPE=PASS original_sqlite=10 browser=3")
 
 if geo01_repair:
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51888377687"],text=True))
@@ -1905,6 +1931,7 @@ if geo01:
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo01=" + ("true" if geo01 else "false") + "\n")
     out.write("geo01_repair=" + ("true" if geo01_repair else "false") + "\n")
+    out.write("geo01_fixture=" + ("true" if geo01_fixture else "false") + "\n")
     out.write("geo01_targeted=" + ("true" if geo01_targeted else "false") + "\n")
     out.write("ux06_final=" + ("true" if ux06_final else "false") + "\n")
     out.write("ux06_directed=" + ("true" if ux06_directed else "false") + "\n")

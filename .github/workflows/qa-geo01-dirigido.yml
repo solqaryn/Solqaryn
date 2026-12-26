@@ -8,6 +8,9 @@ on:
       targeted:
         type: boolean
         default: false
+      fixture:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -73,7 +76,7 @@ jobs:
           retention-days: 14
   browser:
     name: GEO01 Chromium global y empresa
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: inputs.fixture != true && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -211,7 +214,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 31ef57f2127be6da3dd3e187614b1680ca369a63
+          case "$(git rev-parse HEAD^)" in 31ef57f2127be6da3dd3e187614b1680ca369a63|3fc12b6e790f762aa0e14ea98e3f531d1aebd0e0) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -219,11 +222,15 @@ jobs:
           dotnet-version: '10.0.401'
       - name: Compilar y comprobar únicamente los casos causales de SQLite
         working-directory: backend
+        env:
+          FIXTURE: ${{ inputs.fixture }}
         run: |
           set -euo pipefail
           dotnet build Solqaryn.sln --configuration Release
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.SegundoClaim_No_Obtiene_Mensaje_Y_Outcome_Queda_Guardado_Por_Intento|FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.Claim_Esta_Aislado_Por_Tenant|FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.StaleRecovery_Invalida_Outcome_Del_Worker_Viejo_Y_Permite_Reclaim|FullyQualifiedName=Solqaryn.Tests.TtlValidationTests.Stale_Recovery_Esta_Aislado_Por_Tenant|FullyQualifiedName=Solqaryn.Tests.TtlValidationTests.Stale_Claim_No_Se_Recupera_Antes_Del_Cutoff_Y_Si_En_El_Limite|FullyQualifiedName=Solqaryn.Tests.SecuenciaDocumentoServiceTests.ReservarSiguienteAsync_PersisteAuditoriaConLaReserva|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Misma_Clave_No_Puede_Duplicarse_Dentro_Del_Mismo_Tenant|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Misma_Clave_Es_Valida_En_Tenants_Diferentes|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Lookup_De_Dedup_No_Filtra_Claves_De_Otro_Tenant|FullyQualifiedName=Solqaryn.Tests.SucursalGaleriaSqliteTests.EnsureCreated_ConservaCheckDeFormaVersionYLimitesEnSqlite|FullyQualifiedName~QaGeo01CatalogoSqliteTests' --logger "trx;LogFileName=qa-geo01-sqlite-recovery.trx"
-          echo QA_GEO01_SQLITE_RECOVERY=PASS
+          filter='FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.SegundoClaim_No_Obtiene_Mensaje_Y_Outcome_Queda_Guardado_Por_Intento|FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.Claim_Esta_Aislado_Por_Tenant|FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.StaleRecovery_Invalida_Outcome_Del_Worker_Viejo_Y_Permite_Reclaim|FullyQualifiedName=Solqaryn.Tests.TtlValidationTests.Stale_Recovery_Esta_Aislado_Por_Tenant|FullyQualifiedName=Solqaryn.Tests.TtlValidationTests.Stale_Claim_No_Se_Recupera_Antes_Del_Cutoff_Y_Si_En_El_Limite|FullyQualifiedName=Solqaryn.Tests.SecuenciaDocumentoServiceTests.ReservarSiguienteAsync_PersisteAuditoriaConLaReserva|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Misma_Clave_No_Puede_Duplicarse_Dentro_Del_Mismo_Tenant|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Misma_Clave_Es_Valida_En_Tenants_Diferentes|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Lookup_De_Dedup_No_Filtra_Claves_De_Otro_Tenant|FullyQualifiedName=Solqaryn.Tests.SucursalGaleriaSqliteTests.EnsureCreated_ConservaCheckDeFormaVersionYLimitesEnSqlite|FullyQualifiedName~QaGeo01CatalogoSqliteTests'
+          if [ "$FIXTURE" = true ]; then filter='FullyQualifiedName~QaGeo01CatalogoSqliteTests'; fi
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter "$filter" --logger "trx;LogFileName=qa-geo01-sqlite-recovery.trx"
+          if [ "$FIXTURE" = true ]; then echo QA_GEO01_SQLITE_FIXTURE=PASS; else echo QA_GEO01_SQLITE_RECOVERY=PASS; fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

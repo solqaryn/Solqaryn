@@ -85,6 +85,7 @@ jobs:
       geo01: ${{ steps.plan.outputs.geo01 }}
       geo01_repair: ${{ steps.plan.outputs.geo01_repair }}
       geo01_targeted: ${{ steps.plan.outputs.geo01_targeted }}
+      geo01_fixture: ${{ steps.plan.outputs.geo01_fixture }}
       ux06_final: ${{ steps.plan.outputs.ux06_final }}
       ux06_directed: ${{ steps.plan.outputs.ux06_directed }}
       ux05_causal: ${{ steps.plan.outputs.ux05_causal }}
@@ -195,6 +196,7 @@ jobs:
     with:
       repair: ${{ needs.plan.outputs.geo01_repair == 'true' }}
       targeted: ${{ needs.plan.outputs.geo01_targeted == 'true' }}
+      fixture: ${{ needs.plan.outputs.geo01_fixture == 'true' }}
   ux06-directed:
     needs: plan
     if: needs.plan.outputs.ux06_directed == 'true'
