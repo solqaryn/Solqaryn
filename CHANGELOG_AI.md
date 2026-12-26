@@ -3271,3 +3271,7 @@ QA-UI-01 integral permanece NO CERTIFICADO; incremento de rutas integrales: 0. Q
 ## Historial preservado
 
 El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación en [CHANGELOG_AI_HISTORICO_ad1d1dc0.md](CHANGELOG_AI_HISTORICO_ad1d1dc0.md), con el mismo blob `4310e4f1378906f6a1d53d4374beaeaae013b924`. Ese archivo mantiene los enlaces a los historiales previos.
+
+## 2026-12-26 — QA UX-05 acciones independientes (candidato)
+- Respuesta visual institucional mediante tokens comunes, sin cambios de contratos ni datos. Hover fino, pulso táctil, foco y movimiento reducido; controles internos de tarjetas sin acumulación de escala.
+- Estado informativo de módulos no contratados, sin falso botón. Pruebas de navegador y barrida integral de anchos requeridas antes de certificar.

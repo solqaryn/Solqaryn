@@ -59,7 +59,18 @@ jobs:
             id=$(jq -r '.id' <<< "$run")
             jobs=$(gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100&filter=latest")
             commit=$(gh api "repos/solqaryn/Solqaryn/commits/$GITHUB_SHA")
-            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-favicon-dirigido.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/public-qa/test/public-browser.cjs","frontend/src/app/core/ui/identity-favicon.spec.ts","frontend/src/app/core/ui/identity-favicon.ts"]' '(.parents|length)==1 and .parents[0].sha=="51e0f49ff2208049c978ea8ebddefd8e2acd96f6" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+            if jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ux05-directed.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/e2e/qa-ux05-actions.spec.ts","frontend/public-qa/test/brand-cards-p4-browser.cjs","frontend/public-qa/test/public-browser.cjs","frontend/src/app/features/configuracion/suscripcion-saas-card.component.spec.ts","frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts","frontend/src/styles/_institutional-controls.scss"]' '(.parents|length)==1 and .parents[0].sha=="0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
+              jq -e '
+                (.total_count==(.jobs|length)) and
+                ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and
+                ([.jobs[]|select(.name=="ux05 / Acciones independientes QA")]|length==1 and all(.conclusion=="success")) and
+                ([.jobs[]|select(.name|startswith("sweep / Rutas y tema - "))]|length==4 and all(.conclusion=="success")) and
+                ([.jobs[]|select(.name=="verify-required-closure")]|length==1 and all(.conclusion=="success"))
+              ' <<< "$jobs"
+              plan_job=$(jq -r '.jobs[]|select(.name=="plan")|.id' <<< "$jobs")
+              gh api --allow-escape-sequences "repos/solqaryn/Solqaryn/actions/jobs/$plan_job/logs" | grep -F 'QA_UX05_CAUSAL_EQUIVALENCE=PASS prior=51867328519 predeploy=51867328343'
+              echo QA_UX05_CAUSAL_PREDEPLOY=PASS
+            elif jq -e --argjson paths '[".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-favicon-dirigido.yml",".github/workflows/qa-vercel-predeploy.yml","CHANGELOG_AI.md","frontend/public-qa/test/public-browser.cjs","frontend/src/app/core/ui/identity-favicon.spec.ts","frontend/src/app/core/ui/identity-favicon.ts"]' '(.parents|length)==1 and .parents[0].sha=="51e0f49ff2208049c978ea8ebddefd8e2acd96f6" and ([.files[].filename]|sort)==($paths|sort)' <<< "$commit" >/dev/null; then
               jq -e '
                 (.total_count==(.jobs|length)) and
                 ([.jobs[]|select(.name=="plan")]|length==1 and all(.conclusion=="success" and any(.steps[];.name=="Scope Lock QA y plan de pruebas" and .conclusion=="success"))) and

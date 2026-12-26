@@ -105,6 +105,20 @@ describe('QA lote 30: suscripción aislada por contexto verificado', () => {
     service.obtenerModulos.mockReturnValueOnce(of(ok([{clave:'ROLES',nombre:'Roles',habilitado:true},{clave:'CAJA',nombre:'Caja',habilitado:false}])));
     const c=create();expect(c.modulos().map(m=>m.clave)).toEqual(['ROLES','CAJA']);expect(c.modulos()[1].habilitado).toBe(false);
   });
+  it('muestra disponibilidad como estado informativo sin controles de acción falsos',()=>{
+    service.obtenerModulos.mockReturnValueOnce(of(ok([{clave:'ROLES',nombre:'Roles',habilitado:true},{clave:'CAJA',nombre:'Caja',habilitado:false}])));
+    const fixture=TestBed.createComponent(SuscripcionSaaSCardComponent);
+    fixture.detectChanges(); TestBed.tick(); fixture.detectChanges();
+    const host=fixture.nativeElement as HTMLElement;
+    const tiles=Array.from(host.querySelectorAll('.module-tile'));
+    expect(tiles).toHaveLength(2);
+    for(const tile of tiles){expect(tile.querySelector('button,a,[tabindex],[role="button"]')).toBeNull();
+      expect(tile.querySelector('.module-status')?.getAttribute('role')).toBe('status');}
+    expect(tiles[0].querySelector('.module-status')?.textContent?.trim()).toBe('Incluido');
+    expect(tiles[1].querySelector('.module-status')?.textContent?.trim()).toBe('No incluido');
+    expect(tiles[1].querySelector('.module-status')?.getAttribute('aria-label')).toContain('no está incluido');
+    fixture.destroy();
+  });
   it('la empresa sin plan sólo consulta; incluso Configuración.Crear no crea suscripciones',()=>{
     service.obtenerActual.mockImplementation(missing);
     const c=create();expect(c.contextoCargado()).toBe(true);expect(c.suscripcion()).toBeNull();

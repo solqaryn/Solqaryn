@@ -17,6 +17,62 @@
     box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px color-mix(in srgb, var(--color-control-focus) 38%, transparent) !important;
   }
 
+  /* UX-05: respuesta visual única de acciones independientes. No cambia
+     semántica, geometría de layout, permisos ni las acciones de la UI.
+     Los selectores compuestos (switch, tabs, tarjetas y galerías) mantienen
+     su propia autoridad; el botón interno jamás acumula otra escala. */
+  :root {
+    --action-motion-duration: var(--motion-slow);
+    --action-lift: -2px;
+    --action-scale: 1.03;
+    --action-press-scale: .985;
+    --action-feedback: color-mix(in srgb, var(--color-control-focus) 48%, transparent);
+  }
+  $action: ':is(button, a:is([mat-button], [mat-icon-button], [mat-stroked-button], [mat-raised-button], [mat-flat-button], .button, .action-view, .link-button, .header-access, .header-whatsapp, .mobile-whatsapp, .contact-link, .secondary-link), [role="button"][tabindex="0"])';
+  $enabled: ':not(:disabled, [disabled], [aria-disabled="true"], [aria-busy="true"], [hidden], [tabindex="-1"], [role="switch"], [role="tab"], [role="checkbox"], .mat-mdc-menu-item, .overlay, .platform-hub-card, .segment-card, .category-card, .upload-zone, .main-image-button, .thumbnail, .gallery-trigger, .brand, .skip-link, [data-commercial-card], [data-action-informativa])';
+  $action-enabled: '#{$action}#{$enabled}:not(:where([inert] *, .mat-mdc-slide-toggle *, .mat-mdc-checkbox *))';
+  /* Los contenedores compuestos heredan una sola respuesta de movimiento.
+     Los botones internos preservan su propio estado visual sin doble escala. */
+  :where([data-commercial-card], .segment-card, .platform-hub-card, .gallery-frame, .main-image-button, .thumbnail, .gallery-trigger, .table-wrap, table, mat-table, .mat-mdc-paginator, .mat-mdc-dialog-actions, .mat-mdc-form-field, .mat-mdc-select-panel, .mat-mdc-menu-panel, .mat-mdc-slide-toggle, .mat-mdc-checkbox, [role="tablist"], .store-nav, .search-box, .sidebar, .templates, [inert]) {
+    --action-hover-scale: none;
+    --action-hover-translate: none;
+    --action-active-scale: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #{$action-enabled} {
+      transition: translate var(--action-motion-duration) var(--ease-standard),
+        scale var(--action-motion-duration) var(--ease-standard),
+        outline-color var(--action-motion-duration) var(--ease-standard),
+        background-color var(--action-motion-duration) var(--ease-standard),
+        border-color var(--action-motion-duration) var(--ease-standard),
+        color var(--action-motion-duration) var(--ease-standard),
+        box-shadow var(--action-motion-duration) var(--ease-standard);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      #{$action-enabled}:hover {
+        translate: var(--action-hover-translate, 0 var(--action-lift));
+        scale: var(--action-hover-scale, var(--action-scale));
+      }
+    }
+    #{$action-enabled}:active {
+      translate: none;
+      scale: var(--action-active-scale, var(--action-press-scale));
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #{$action-enabled}:hover {
+      outline: 1px solid var(--action-feedback);
+      outline-offset: -1px;
+    }
+  }
+  #{$action-enabled}:active {
+    outline: 2px solid var(--action-feedback);
+    outline-offset: -2px;
+  }
+  @media (forced-colors: active) {
+    :root { --action-feedback: Highlight; }
+  }
+
   /* Material gestiona el indicador de foco de estos controles en el
      contorno compuesto; no se resetea ni elimina su indicador nativo. */
 

@@ -82,6 +82,7 @@ jobs:
       p5_flow_backend: ${{ steps.plan.outputs.p5_flow_backend }}
       ci: ${{ steps.plan.outputs.ci }}
       sweep: ${{ steps.plan.outputs.sweep }}
+      ux05_causal: ${{ steps.plan.outputs.ux05_causal }}
       favicon_causal: ${{ steps.plan.outputs.favicon_causal }}
       configuracion_causal: ${{ steps.plan.outputs.configuracion_causal }}
       homologacion_retry: ${{ steps.plan.outputs.homologacion_retry }}
@@ -182,9 +183,13 @@ jobs:
       reuse_lote07_backend: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
       reuse_lote06_frontend: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
+  ux05:
+    needs: plan
+    if: needs.plan.outputs.ux05_causal == 'true'
+    uses: ./.github/workflows/qa-ux05-directed.yml
   sweep:
-    needs: [plan, ci, smoke]
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweep == 'true' && (needs.plan.outputs.configuracion_causal != 'true' || needs.smoke.result == 'success') && ((needs.plan.outputs.ci == 'true' && needs.ci.result == 'success') || (needs.plan.outputs.ci != 'true' && needs.ci.result == 'skipped')) }}
+    needs: [plan, ci, smoke, ux05]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweep == 'true' && (needs.plan.outputs.ux05_causal != 'true' || needs.ux05.result == 'success') && (needs.plan.outputs.configuracion_causal != 'true' || needs.smoke.result == 'success') && ((needs.plan.outputs.ci == 'true' && needs.ci.result == 'success') || (needs.plan.outputs.ci != 'true' && needs.ci.result == 'skipped')) }}
     uses: ./.github/workflows/qa-responsive-audit.yml
     with:
       homologacion_retry: ${{ needs.plan.outputs.homologacion_retry == 'true' }}
@@ -1673,12 +1678,14 @@ jobs:
     uses: ./.github/workflows/qa-favicon-dirigido.yml
 
   verify-required-closure:
-    needs: [plan,favicon,p3-backend,p4-backend,p4-rev-backend,p5-flow-backend,p6-profitability,p6-browser-retry,p6-documents-retry,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
+    needs: [plan,ux05,favicon,p3-backend,p4-backend,p4-rev-backend,p5-flow-backend,p6-profitability,p6-browser-retry,p6-documents-retry,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       PLAN: ${{ needs.plan.result }}
+      UX05_REQUIRED: ${{ needs.plan.outputs.ux05_causal }}
+      UX05_RESULT: ${{ needs.ux05.result }}
       FAVICON_REQUIRED: ${{ needs.plan.outputs.favicon_causal }}
       FAVICON_RESULT: ${{ needs.favicon.result }}
       P3_BACKEND_REQUIRED: ${{ needs.plan.outputs.p3_backend }}
@@ -1808,6 +1815,18 @@ jobs:
         run: |
           set -euo pipefail
           test "$PLAN" = success
+          case "$UX05_REQUIRED" in
+            true)
+              test "$UX05_RESULT" = success
+              test "$SWEEP_REQUIRED" = true
+              test "$SWEEP_RESULT" = success
+              test "$CI_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              echo QA_UX05_REQUIRED_CLOSURE=PASS
+              ;;
+            false) test "$UX05_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
           case "$FAVICON_REQUIRED" in
             true)
               test "$FAVICON_RESULT" = success

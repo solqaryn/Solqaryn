@@ -1599,7 +1599,23 @@ if favicon_causal:
     if expected != {j["id"] for j in jobs["jobs"] if j["conclusion"]=="success" and j["id"] in expected}:
         raise SystemExit("QA favicon prior coverage incomplete")
     print("QA_FAVICON_CAUSAL_EQUIVALENCE=PASS prior=51854615547 predeploy=51854615193 audit=51859978565")
+ux05_parent = "0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974"
+ux05_certified = "457eb65eae8b15ca339987814bbfb93854b8ebc1"
+ux05_files = {'frontend/public-qa/test/brand-cards-p4-browser.cjs', 'CHANGELOG_AI.md', '.github/qa/qa-ui01-cierre-plan.py', 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.spec.ts', 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts', '.github/workflows/qa-ui01-cierre-unico.yml', 'frontend/public-qa/test/public-browser.cjs', 'frontend/src/styles/_institutional-controls.scss', 'frontend/e2e/qa-ux05-actions.spec.ts', '.github/workflows/qa-vercel-predeploy.yml', '.github/workflows/qa-ux05-directed.yml'}
+ux05_causal = before == ux05_parent and set(changed) == ux05_files
+if ux05_causal:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("QA UX05 parent mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",ux05_certified,before,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml"])
+    for rid in (51867328519,51867328343):
+        run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/"+str(rid)],text=True))
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",ux05_certified,"completed","success",1):
+            raise SystemExit("QA UX05 prior evidence mismatch")
+    print("QA_UX05_CAUSAL_EQUIVALENCE=PASS prior=51867328519 predeploy=51867328343")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("ux05_causal=" + ("true" if ux05_causal else "false") + "\n")
     out.write("favicon_causal=" + ("true" if favicon_causal else "false") + "\n")
     out.write("configuracion_causal=" + ("true" if configuracion_causal else "false") + "\n")
     out.write("homologacion_retry=" + ("true" if homologacion_retry else "false") + "\n")
@@ -1643,7 +1659,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

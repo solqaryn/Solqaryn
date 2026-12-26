@@ -1,0 +1,72 @@
+name: QA - UX05 acciones independientes
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  identity:
+    name: Acciones independientes QA
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - name: Alcance del ajuste exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend scripts render.yaml
+      - name: Calidad, seguridad y revalidacion unitaria
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+          npm audit --audit-level=moderate
+          npm audit --omit=dev --audit-level=moderate
+          npm run test:unit
+          node --test public-qa/test/*.test.js
+      - name: Compilar y empaquetar ambos frontend
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-angular-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-angular-build.log"
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+      - name: Chromium de acciones, identidad, tarjetas y las tres direcciones
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          bash ../.github/qa/install-chromium.sh
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/public-browser.cjs
+          node public-qa/test/brand-home-browser.cjs
+          node public-qa/test/brand-circle-p2-browser.cjs
+          node public-qa/test/brand-cards-p4-browser.cjs
+          node public-qa/test/public-journey-browser.cjs
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-ux05-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
+              npx playwright test e2e/qa-ux05-actions.spec.ts e2e/qa-configuracion-tarjetas-aislamiento.spec.ts e2e/qa-plataforma-usuarios-institucional.spec.ts --retries=0 --fail-on-flaky-tests
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ux05-public-package
+          path: frontend/dist/public-qa-deployment
+          retention-days: 14

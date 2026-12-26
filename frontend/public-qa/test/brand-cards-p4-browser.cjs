@@ -118,6 +118,13 @@ async function hoverCheck(page,card,media,label){
  const before=await snapshot(card,media);
  await card.hover({position:{x:6,y:6}});await page.waitForTimeout(320);
  const over=await snapshot(card,media);assert.ok(Math.abs(over.scale-1.03)<.002,label+' scale '+over.scale);assert.ok(Math.abs(over.y+4)<.15,label+' translation '+over.y);assert.notEqual(over.shadow,before.shadow,label+' shadow');assert.deepEqual(over.frame,before.frame,label+' no frame size change');assert.deepEqual(over.image,before.image,label+' no internal image enlargement');
+ const action=card.locator('button:not([disabled]),a.button').first();
+ if(await action.count()&&await action.isVisible()){
+   await action.hover();await page.waitForTimeout(300);
+   assert.equal(await action.evaluate(el=>getComputedStyle(el).scale),'none',label+' nested action does not multiply scale');
+   assert.equal(await action.evaluate(el=>getComputedStyle(el).translate),'none',label+' nested action does not multiply lift');
+   const nested=await snapshot(card,media);assert.ok(Math.abs(nested.scale-1.03)<.002,label+' parent hover preserved');
+ }
  await page.mouse.move(1,1);await page.waitForTimeout(300);let rest=await snapshot(card,media);assert.ok(Math.abs(rest.scale-1)<.002&&Math.abs(rest.y)<.1,label+' leaves hover');
 }
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
