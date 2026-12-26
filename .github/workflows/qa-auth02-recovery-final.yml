@@ -1,0 +1,98 @@
+name: QA - AUTH02 recuperación del único caso residual
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth02-recovery-final.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth02-recovery-final
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth02_design_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = dba67e147ff9951222aea41798333bb67335ccb2
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Conciliar evidencia anterior exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/51978947647 --jq '.head_sha+" "+.conclusion' | grep -Fx '284a611480af1b92ff7eef5596331257b730dcde failure'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160710728106 --jq '.conclusion' | grep -Fx success
+          gh run download 51978947647 -R solqaryn/Solqaryn -n qa-auth02-resultados -D "$RUNNER_TEMP/previous"
+          gh api repos/solqaryn/Solqaryn/actions/runs/51979802732 --jq '.head_sha+" "+.conclusion' | grep -Fx 'dba67e147ff9951222aea41798333bb67335ccb2 failure'
+          gh run download 51979802732 -R solqaryn/Solqaryn -n qa-auth02-recovery-resultados -D "$RUNNER_TEMP/recovery"
+
+          python3 - <<'PYTHON'
+          import pathlib,xml.etree.ElementTree as ET
+          paths=list(pathlib.Path(__import__('os').environ['RUNNER_TEMP'],'previous').rglob('qa-auth02.trx'))
+          assert len(paths)==1,paths
+          root=ET.parse(paths[0]).getroot()
+          results=root.findall('.//{*}UnitTestResult')
+          failed={r.attrib['testName'] for r in results if r.attrib['outcome']=='Failed'}
+          expected={
+              'Solqaryn.Tests.QaAuth02IntentosMySqlTests.AUTH02_umbral_atomico_tenant_A_B_y_personal_global_con_expiracion',
+              'Solqaryn.Tests.QaStorefrontTenantAccountsMySqlTests.SameEmailPerTenantAndCrossCompanySessionFailsClosed',
+              'Solqaryn.Tests.QaEmpresaAccesoPublicoMySqlTests.EntradaUnica_TresModalidades_DosEmpresas_RolVigente_NoAmbiguedad',
+              'Solqaryn.Tests.QaEmpresaAccesoPublicoMySqlTests.MiddlewareReemplazaRolObsoletoYRechazaMembresiaRevocada'
+          }
+          assert len(results)==19 and sum(r.attrib['outcome']=='Passed' for r in results)==15
+          assert failed==expected,failed
+          paths2=list(pathlib.Path(__import__('os').environ['RUNNER_TEMP'],'recovery').rglob('qa-auth02-recovery.trx'))
+          assert len(paths2)==1
+          results2=ET.parse(paths2[0]).getroot().findall('.//{*}UnitTestResult')
+          assert len(results2)==4 and sum(r.attrib['outcome']=='Passed' for r in results2)==3
+          assert {r.attrib['testName'] for r in results2}==expected
+          assert {r.attrib['testName'] for r in results2 if r.attrib['outcome']=='Failed'}=={'Solqaryn.Tests.QaAuth02IntentosMySqlTests.AUTH02_umbral_atomico_tenant_A_B_y_personal_global_con_expiracion'}
+          print('QA_AUTH02_EVIDENCIA_PREVIA=PASS 18/19; un fallo exacto')
+          PYTHON
+      - name: Compilar y probar únicamente el fallo residual y contrato EF
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAuth02IntentosMySqlTests.AUTH02_umbral_atomico_tenant_A_B_y_personal_global_con_expiracion' --logger 'trx;LogFileName=qa-auth02-recovery-final.trx'
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261226153000_QaContactosRecuperacion 20261226164500_QaPoliticasIntentos --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-auth02.sql"
+          test -s "$RUNNER_TEMP/qa-auth02.sql"
+          echo QA_AUTH02_RECOVERY_MYSQL=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth02-recovery-final-resultados
+          path: |
+            backend/**/TestResults/qa-auth02-recovery-final.trx
+            ${{ runner.temp }}/qa-auth02.sql
+          if-no-files-found: warn
+          retention-days: 14

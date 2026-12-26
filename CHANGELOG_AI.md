@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-02 último caso dirigido (pendiente)
+- Recuperación 51979802732: tres casos históricos aprobados; 18/19 conciliados. El contador personal rechazó la clave durante bloqueo, pero la lectura de prueba reutilizó entidad rastreada (1). Releer sin tracking preservando aserción de 5 y bloqueo, verificar resto de caso y contrato EF sin repetir los 18 aprobados. Sólo cambia el método de prueba.
+
 ## 2026-12-26 HN — QA AUTH-02 recuperación selectiva (pendiente)
 - Dirigido 51978947647: frontend exitoso; backend compiló, 15/19 casos verdes y cuatro fallos. Corregir extracción nula EF en filtros privados sin ampliar ámbito. Tres casos históricos actualizan fixture de modalidades expresamente autorizadas, versión de sesión y rechazo de modificación de clave compuesta; se añade rechazo físico MySQL y readback, no se relaja ninguna guarda.
 - Recuperar únicamente cuatro casos exactos, conservando las 15 aprobadas, 72 unitarias frontend, Chromium y el control Hostinger de sólo lectura. Ejecutar modelo EF y SQL exacto todavía pendientes.

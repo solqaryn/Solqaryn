@@ -119,7 +119,7 @@ public sealed class QaAuth02IntentosMySqlTests
                 Assert.Null((await Personal("incorrecta")).Resultado);
                 Assert.Null((await Personal("incorrecta",empresa:b.Id)).Resultado);
                 Assert.False((await Personal(Password)).CredencialValida);
-                var e=await lectura.Set<UsuarioEstadoIntentos>().SingleAsync();Assert.Equal(5,e.Fallos);Assert.NotNull(e.BloqueadoHastaUtc);
+                var e=await lectura.Set<UsuarioEstadoIntentos>().AsNoTracking().SingleAsync();Assert.Equal(5,e.Fallos);Assert.NotNull(e.BloqueadoHastaUtc);
             }
             // Actual controller action writes a scoped client session, only after valid credentials.
             async Task<IActionResult> LoginCliente(int empresa,string correo,string clave)
