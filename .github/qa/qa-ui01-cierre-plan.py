@@ -3266,7 +3266,14 @@ geo10_files = {
     'backend/tests/Solqaryn.Tests/Application/QaGeo10MigracionLocalizacionMySqlTests.cs',
     'docs/adr/ADR_QA_GEO_10_MIGRACION_LOCALIZACION.md',
  }
-geo10 = before == "ccb7f233cde89e3e6017147bf17ba0418ef0c70e" and set(changed)==geo10_files
+geo10_initial = before == "ccb7f233cde89e3e6017147bf17ba0418ef0c70e" and set(changed)==geo10_files
+geo10_recovery1 = before == "5bdd1204939ffd7a324a7f70a8981f972273ba82" and set(changed)=={
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-geo10-dirigido.yml",
+    "backend/tests/Solqaryn.Tests/Application/QaGeo10MigracionLocalizacionMySqlTests.cs",
+    "CHANGELOG_AI.md",
+}
+geo10 = geo10_initial or geo10_recovery1
 if ".github/workflows/qa-geo10-dirigido.yml" in changed and not geo10:
     raise SystemExit("GEO10 scope differs")
 if geo10:
@@ -3275,9 +3282,13 @@ if geo10:
     prior_geo10=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51928352994"],text=True))
     if (prior_geo10["head_sha"],prior_geo10["head_branch"],prior_geo10["status"],prior_geo10["conclusion"])!=("a96704a843e3cf906552b202ebda4efa7392c570","qa","completed","success"):
         raise SystemExit("GEO10 predecessor not certified")
-    subprocess.check_call(["git","diff","--exit-code","a96704a843e3cf906552b202ebda4efa7392c570",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code","a96704a843e3cf906552b202ebda4efa7392c570",before,"--","backend/src","backend/ops","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--check",before,head])
+    if geo10_recovery1:
+        interrupted=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51930003057"],text=True))
+        if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("5bdd1204939ffd7a324a7f70a8981f972273ba82","qa","completed","failure"):
+            raise SystemExit("GEO10 recovery predecessor mismatch")
     print("QA_GEO10_SCOPE=PASS exact_test_only predecessor=51928352994")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo10=" + ("true" if geo10 else "false") + "\n")

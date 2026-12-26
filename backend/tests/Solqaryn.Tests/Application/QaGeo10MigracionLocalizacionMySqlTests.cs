@@ -88,10 +88,10 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
                 return output;
             }
             await ExecuteSql(script);
-            var inventory=await ExecuteSql(Environment.GetEnvironmentVariable("QA_GEO10_INVENTORY") ?? throw new InvalidOperationException("Falta inventario GEO10"));
-            Assert.Matches(@"(?m)^Clientes.Telefono\t(?:[2-9]|[1-9][0-9]+)\r?$",inventory);
-            Assert.Matches(@"(?m)^ConfigEmpresas.Moneda\t(?:[2-9]|[1-9][0-9]+)\r?$",inventory);
-            Assert.All(inventory.Split('\n',StringSplitOptions.RemoveEmptyEntries),line=>Assert.Matches(@"^[A-Za-z.]+\t[0-9]+\r?$",line));
+            var pendientes=await ExecuteSql(Environment.GetEnvironmentVariable("QA_GEO10_PENDIENTES") ?? throw new InvalidOperationException("Falta inventario GEO10"));
+            Assert.Matches(@"(?m)^Clientes.Telefono\t(?:[2-9]|[1-9][0-9]+)\r?$",pendientes);
+            Assert.Matches(@"(?m)^ConfigEmpresas.Moneda\t(?:[2-9]|[1-9][0-9]+)\r?$",pendientes);
+            Assert.All(pendientes.Split('\n',StringSplitOptions.RemoveEmptyEntries),line=>Assert.Matches(@"^[A-Za-z.]+\t[0-9]+\r?$",line));
             await QaCatalogoGeograficoPhysicalContract.VerificarAsync(db,ct);
             await QaJerarquiaTerritorialPhysicalContract.VerificarAsync(db,ct,freshConDirecciones:true);
             await QaTelefoniaInternacionalPhysicalContract.VerificarAsync(db,ct);

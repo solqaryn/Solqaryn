@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = ccb7f233cde89e3e6017147bf17ba0418ef0c70e
+          test "$(git rev-parse HEAD^)" = 5bdd1204939ffd7a324a7f70a8981f972273ba82
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           mysql --version
@@ -54,8 +54,8 @@ jobs:
         run: |
           set -euo pipefail
           export QA_GEO10_SQL="$RUNNER_TEMP/qa-geo10-cli.sql"
-          export QA_GEO10_INVENTORY="$GITHUB_WORKSPACE/.github/qa/qa-geo10-unresolved.sql"
-          test -s "$QA_GEO10_SQL" && test -s "$QA_GEO10_INVENTORY"
+          export QA_GEO10_PENDIENTES="$GITHUB_WORKSPACE/.github/qa/qa-geo10-unresolved.sql"
+          test -s "$QA_GEO10_SQL" && test -s "$QA_GEO10_PENDIENTES"
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'Category=Integration&FullyQualifiedName~GEO10_secuencia_completa' --logger "trx;LogFileName=qa-geo10-mysql.trx"
           python3 - <<'PYVERIFY'
           from pathlib import Path

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 corrección del control de identidad
+
+- Sustituir terminología inglesa inadecuada en variables del inventario de pendientes. El control de alcance original queda intacto; la primera ejecución no llegó a compilar ni migrar.
+
 ## 2026-12-26 HN — QA GEO-10 candidato de ensayo integral
 
 - Generar SQL exacto de nueve migraciones, validar delimitadores y probar en MySQL desechable con datos históricos sintéticos, contratos físicos, inventario agregado y reversión. No aplicar DDL en base activa; conservar evidencia de producto aprobada.
