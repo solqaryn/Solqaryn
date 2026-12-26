@@ -2393,7 +2393,7 @@ geo04_scope_recovery = before == "9df346744f8d695f5bb967abe5e860bdc8368396" and 
 geo04_model_recovery = before == "6500afc997ef7549bb8226d71b153890dace3c5f" and set(changed) == {'.github/qa/qa-geo04-backend-failed.txt','.github/qa/qa-ui01-cierre-plan.py','.github/workflows/qa-geo04-dirigido.yml','.github/workflows/qa-ux04-caja.yml','backend/src/Infrastructure/Persistence/AppDbContext.cs','backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs'}
 geo04_browser_recovery = before == "ce6a565071985143a876407de1ae11992caba378" and set(changed) == {
     ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml","frontend/e2e/qa-geo04-documentos.spec.ts"}
-geo04_evidence_recovery = before == "66acf7ab4afe11bb8cc0f906c60055d171476363" and set(changed) == {
+geo04_evidence_recovery = before in ("66acf7ab4afe11bb8cc0f906c60055d171476363","18c7929a01fc9691257e1e6b12b0acf5834c8c39") and set(changed) == {
     ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo04-dirigido.yml"}
 geo04 = geo04_initial or geo04_scope_recovery or geo04_model_recovery or geo04_browser_recovery or geo04_evidence_recovery
 if ".github/workflows/qa-geo04-dirigido.yml" in changed and not geo04:
@@ -2462,11 +2462,11 @@ if geo04_browser_recovery:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend/src","frontend/scripts","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO04_BROWSER_CAUSAL_SCOPE=PASS previous_frontend_1552 previous_backend_mysql=PASS previous_commerce_17=PASS three_browser_six_costeo_cases_only")
-if geo04_evidence_recovery:
+def geo04_reconcile_final_evidence(before,head):
     def geo04_final_api(path):return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
     def geo04_final_log(jid):return subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"],text=True)
     geo04_final_previous=geo04_final_api("actions/runs/51905582680")
-    if (geo04_final_previous["head_sha"],geo04_final_previous["head_branch"],geo04_final_previous["status"],geo04_final_previous["conclusion"])!=(before,"qa","completed","failure"):
+    if (geo04_final_previous["head_sha"],geo04_final_previous["head_branch"],geo04_final_previous["status"],geo04_final_previous["conclusion"])!=("66acf7ab4afe11bb8cc0f906c60055d171476363","qa","completed","failure"):
         raise SystemExit("GEO04 final previous run mismatch")
     geo04_final_all=geo04_final_api("actions/runs/51905582680/jobs?per_page=100")
     if len(geo04_final_all["jobs"])!=geo04_final_all["total_count"]:
@@ -2488,17 +2488,26 @@ if geo04_evidence_recovery:
     geo04_final_close_log=geo04_final_log(geo04_final_failures[0]["id"])
     if "ONE_SHOT: true" not in geo04_final_close_log or "QA_GEO04_CLOSURE=PASS" not in geo04_final_close_log:
         raise SystemExit("GEO04 final closure cause mismatch")
-    for jid,patterns in [
+    for jid,geo04_expected_patterns in [
         (160478966449,["Failed:     0, Passed:     6, Skipped:     0, Total:     6","QA_GEO04_COMMERCE=PASS"]),
         (160478966450,["3 passed","QA_GEO04_CHROMIUM=PASS"])]:
         geo04_final_job=geo04_final_api("actions/jobs/"+str(jid))
-        if geo04_final_job["run_id"]!=51905582680 or geo04_final_job["conclusion"]!="success" or not all(x in geo04_final_log(jid) for x in patterns):
+        if geo04_final_job["run_id"]!=51905582680 or geo04_final_job["conclusion"]!="success" or not all(x in geo04_final_log(jid) for x in geo04_expected_patterns):
             raise SystemExit("GEO04 final directed evidence mismatch")
+    if before=="18c7929a01fc9691257e1e6b12b0acf5834c8c39":
+        geo04_last_plan=geo04_final_api("actions/runs/51906538984")
+        geo04_last_job=geo04_final_api("actions/jobs/160481805904")
+        geo04_last_log=geo04_final_log(160481805904)
+        if (geo04_last_plan["head_sha"],geo04_last_plan["head_branch"],geo04_last_plan["status"],geo04_last_plan["conclusion"])!=(before,"qa","completed","failure") or geo04_last_job["run_id"]!=51906538984 or geo04_last_job["conclusion"]!="failure" or not all(x in geo04_last_log for x in ["QA_GEO04_FINAL_CAUSAL_SCOPE=PASS","for gate, paths in patterns.items()","AttributeError: 'list' object has no attribute 'items'"]):
+            raise SystemExit("GEO04 final planner namespace recovery mismatch")
+        subprocess.check_call(["git","diff","--exit-code","66acf7ab4afe11bb8cc0f906c60055d171476363",before,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     # Exact prior recovery2 committed product and schema, initial frontend verified
     # by prior recovery3 plan. This new change is limited to closure orchestration.
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO04_FINAL_CAUSAL_SCOPE=PASS previous_backend_mysql_frontend=PASS previous_commerce23=PASS chromium3=PASS historical_v10=SKIPPED")
+if geo04_evidence_recovery:
+    geo04_reconcile_final_evidence(before,head)
 # The GEO04 plan must NEVER select a historical live application or deploy.
 if geo04 and (one or recovery or post_v10):
     raise SystemExit("GEO04 cannot select historical V10 or deployment")
