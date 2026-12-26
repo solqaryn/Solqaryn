@@ -710,6 +710,14 @@ public class AppDbContext : DbContext
             modelBuilder.Entity<SucursalGaleria>().ToTable("SucursalesGalerias", t =>
                 t.HasCheckConstraint("CK_SucursalesGalerias_Estado",
                     "length(`Version`) = 32 AND (CASE WHEN json_valid(`ImagenesJson`) = 1 AND json_valid(`PendientesRetiroJson`) = 1 THEN json_type(`ImagenesJson`) = 'array' AND json_array_length(`ImagenesJson`) <= 5 AND json_type(`PendientesRetiroJson`) = 'array' AND json_array_length(`PendientesRetiroJson`) <= 50 ELSE 0 END)"));
+        // El mismo código ISO ASCII mayúsculo en el motor relacional de pruebas.
+        // No altera las expresiones ASCII() de MySQL, su migración ni la restricción.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+            modelBuilder.Entity<Pais>().ToTable("Paises", t =>
+            {
+                t.HasCheckConstraint("CK_Paises_Iso2", "length(`IsoAlfa2`) = 2 AND `IsoAlfa2` GLOB '[A-Z][A-Z]'");
+                t.HasCheckConstraint("CK_Paises_Iso3", "length(`IsoAlfa3`) = 3 AND `IsoAlfa3` GLOB '[A-Z][A-Z][A-Z]'");
+            });
         // La autoridad pública de tienda y el contexto de lectura comercial
         // nunca autorizan fotografías privadas de sucursales.
         modelBuilder.Entity<SucursalGaleria>().HasQueryFilter(g => AuthorizedEmpresaId.HasValue &&

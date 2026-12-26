@@ -2,6 +2,8 @@
 
 ## 2026-12-25 HN — QA GEO-01, catálogo maestro internacional
 
+- Recuperación dirigida de 51890230032: MySQL 8/8 incluidas autorizaciones y restauración, compilación Release sin advertencias y 3069/3079 pruebas no integrales. Diez SQLite requerían la expresión ISO ASCII equivalente con GLOB. El catálogo global en Chromium superó geometría inicial; los dos recorridos empresariales aprobaron y el global quedó en un selector accesible. Se revalida únicamente SQLite y el recorrido global, preservando los verdes.
+
 - Recuperación de higiene del workflow 51889985913: se retira una línea vacía de EOF; el alcance causal previo se preserva, no se alteran fuentes ejecutables ni pruebas.
 
 - Recuperación causal de 51888377687: frontend integral e higiene aprobados; la compilación de las pruebas .NET tenía dos usos de un DbSet inexistente, corregidos por Set<Empresa>(). Chromium reveló un título de modal sin contracción en 320 px y una simulación empresarial incompleta de publicación/respaldo; se corrigen el marco y esos fixtures, conservando aserciones, autorización y datos. Se revalida backend completo, MySQL y Chromium únicamente, más lint/compilación y unitarias dirigidas de frontend.

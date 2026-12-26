@@ -103,7 +103,7 @@ test('GEO-01 plataforma: alta, edición, baja cancelada, confirmación única y 
  await modal.getByLabel('ISO alfa-2',{exact:true}).fill('CA');await modal.getByLabel('ISO alfa-3',{exact:true}).fill('CAN');
  await modal.getByLabel('Nombre del país',{exact:true}).fill('País nuevo QA');
  await modal.getByRole('button',{name:'Elegir fuente Fixture QA 1'}).click();
- for(const [tipo,r] of Object.entries(refs)){await modal.getByLabel('Catálogo',{exact:true}).selectOption(tipo);await modal.getByRole('button',{name:`Seleccionar ${r.codigo}`,exact:true}).click();}
+ for(const [tipo,r] of Object.entries(refs)){await modal.getByRole('combobox',{name:'Catálogo',exact:true}).selectOption(tipo);await modal.getByRole('button',{name:`Seleccionar ${r.codigo}`,exact:true}).click();}
  await expect(modal.getByRole('button',{name:'Guardar registro geográfico'})).toBeEnabled();
  await geometria(page,modal);
  await modal.getByRole('button',{name:'Guardar registro geográfico'}).click();await responder(page,false);expect(escrituras).toBe(0);

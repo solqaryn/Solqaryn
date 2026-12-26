@@ -5,13 +5,16 @@ on:
       repair:
         type: boolean
         default: false
+      targeted:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
 jobs:
   mysql:
     name: GEO01 migración, autorización y respaldo aislados
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: inputs.targeted != true && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -42,6 +45,8 @@ jobs:
               git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend/src ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss" ;;
             2b9f741eb8bf4249d1abe22c5623ca6267c351b9)
               git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
+            31ef57f2127be6da3dd3e187614b1680ca369a63)
+              git diff --exit-code HEAD^ HEAD -- frontend/src backend/ops backend/src/Infrastructure.Migrations scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
             *) exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
@@ -89,6 +94,8 @@ jobs:
               git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend/src ":!frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.scss" ;;
             2b9f741eb8bf4249d1abe22c5623ca6267c351b9)
               git diff --exit-code HEAD^ HEAD -- backend frontend scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
+            31ef57f2127be6da3dd3e187614b1680ca369a63)
+              git diff --exit-code HEAD^ HEAD -- frontend/src backend/ops backend/src/Infrastructure.Migrations scripts render.yaml ops .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md ;;
             *) exit 1 ;;
           esac
           node scripts/verify-project-scope.mjs
@@ -102,6 +109,7 @@ jobs:
         working-directory: frontend
         env:
           REPAIR: ${{ inputs.repair }}
+          TARGETED: ${{ inputs.targeted }}
         run: |
           set -euo pipefail
           npm ci
@@ -118,7 +126,9 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              npx playwright test e2e/qa-geo01-catalogo.spec.ts --retries=0 --fail-on-flaky-tests
+              args=()
+              if [[ "$TARGETED" == true ]]; then args+=(--grep "GEO-01 plataforma:"); fi
+              npx playwright test e2e/qa-geo01-catalogo.spec.ts --retries=0 --fail-on-flaky-tests "${args[@]}"
               echo QA_GEO01_CHROMIUM=PASS
               exit 0
             fi
@@ -133,7 +143,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   backend-regression:
-    if: inputs.repair == true && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: inputs.repair == true && inputs.targeted != true && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     name: GEO01 recuperación Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -186,4 +196,38 @@ jobs:
           name: qa-backend-tests
           path: backend/**/TestResults/*.trx
           if-no-files-found: ignore
+          retention-days: 14
+  sqlite-recovery:
+    name: GEO01 recuperación de los diez casos SQLite y nuevo contrato
+    if: inputs.targeted == true && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar SHA y alcance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 31ef57f2127be6da3dd3e187614b1680ca369a63
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y comprobar únicamente los casos causales de SQLite
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet build Solqaryn.sln --configuration Release
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.SegundoClaim_No_Obtiene_Mensaje_Y_Outcome_Queda_Guardado_Por_Intento|FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.Claim_Esta_Aislado_Por_Tenant|FullyQualifiedName=Solqaryn.Tests.N72DOutboxRepositoryClaimTests.StaleRecovery_Invalida_Outcome_Del_Worker_Viejo_Y_Permite_Reclaim|FullyQualifiedName=Solqaryn.Tests.TtlValidationTests.Stale_Recovery_Esta_Aislado_Por_Tenant|FullyQualifiedName=Solqaryn.Tests.TtlValidationTests.Stale_Claim_No_Se_Recupera_Antes_Del_Cutoff_Y_Si_En_El_Limite|FullyQualifiedName=Solqaryn.Tests.SecuenciaDocumentoServiceTests.ReservarSiguienteAsync_PersisteAuditoriaConLaReserva|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Misma_Clave_No_Puede_Duplicarse_Dentro_Del_Mismo_Tenant|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Misma_Clave_Es_Valida_En_Tenants_Diferentes|FullyQualifiedName=Solqaryn.Tests.NotificationDedupContractTests.Lookup_De_Dedup_No_Filtra_Claves_De_Otro_Tenant|FullyQualifiedName=Solqaryn.Tests.SucursalGaleriaSqliteTests.EnsureCreated_ConservaCheckDeFormaVersionYLimitesEnSqlite|FullyQualifiedName~QaGeo01CatalogoSqliteTests' --logger "trx;LogFileName=qa-geo01-sqlite-recovery.trx"
+          echo QA_GEO01_SQLITE_RECOVERY=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo01-sqlite-recovery
+          path: backend/**/TestResults/qa-geo01-sqlite-recovery.trx
+          if-no-files-found: error
           retention-days: 14

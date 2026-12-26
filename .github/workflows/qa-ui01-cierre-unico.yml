@@ -84,6 +84,7 @@ jobs:
       sweep: ${{ steps.plan.outputs.sweep }}
       geo01: ${{ steps.plan.outputs.geo01 }}
       geo01_repair: ${{ steps.plan.outputs.geo01_repair }}
+      geo01_targeted: ${{ steps.plan.outputs.geo01_targeted }}
       ux06_final: ${{ steps.plan.outputs.ux06_final }}
       ux06_directed: ${{ steps.plan.outputs.ux06_directed }}
       ux05_causal: ${{ steps.plan.outputs.ux05_causal }}
@@ -193,6 +194,7 @@ jobs:
     uses: ./.github/workflows/qa-geo01-dirigido.yml
     with:
       repair: ${{ needs.plan.outputs.geo01_repair == 'true' }}
+      targeted: ${{ needs.plan.outputs.geo01_targeted == 'true' }}
   ux06-directed:
     needs: plan
     if: needs.plan.outputs.ux06_directed == 'true'
@@ -1700,6 +1702,7 @@ jobs:
       PLAN: ${{ needs.plan.result }}
       GEO01_REQUIRED: ${{ needs.plan.outputs.geo01 }}
       GEO01_REPAIR: ${{ needs.plan.outputs.geo01_repair }}
+      GEO01_TARGETED: ${{ needs.plan.outputs.geo01_targeted }}
       GEO01_RESULT: ${{ needs.geo01-directed.result }}
       UX06_FINAL_REQUIRED: ${{ needs.plan.outputs.ux06_final }}
       UX06_DIRECTED_REQUIRED: ${{ needs.plan.outputs.ux06_directed }}
@@ -1838,13 +1841,13 @@ jobs:
           case "$GEO01_REQUIRED" in
             true)
               test "$GEO01_RESULT" = success
-              case "$GEO01_REPAIR" in
-                true)
+              case "$GEO01_REPAIR:$GEO01_TARGETED" in
+                true:false|false:true)
                   test "$CI_REQUIRED" = false
                   test "$CI_RESULT" = skipped
                   echo QA_GEO01_CAUSAL_CLOSURE=PASS
                   ;;
-                false)
+                false:false)
                   test "$CI_REQUIRED" = true
                   test "$CI_RESULT" = success
                   ;;
