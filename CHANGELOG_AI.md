@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 USD recuperación dirigida
+
+- La prueba USD recibió el rechazo previsto por la guarda de unidad monetaria en la preparación directa de datos de prueba. Capturar la unidad mediante el servicio real antes de las escrituras del fixture y antes del servicio de confirmar pedido (equivalente al filtro HTTP). No se modifica la guarda ni el código de producto.
+
 ## 2026-12-26 HN — QA GEO-11 USD
 
 - El catálogo QA incorpora USD junto con HNL y GTQ, con referencias verificadas para SV y US. Validación LIVE: empresa sintética con localización HN y moneda USD independiente, GTQ ajena intacta, accesos cruzados 403. Prueba dirigida en MySQL desechable para checkout, factura, cobros internos, idempotencia y rechazo de moneda incorrecta; sin cobro externo ni cambio de aplicación.

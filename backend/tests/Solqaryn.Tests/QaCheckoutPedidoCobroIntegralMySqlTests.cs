@@ -137,6 +137,8 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
             int product, variant, warehouse, taxId, incId;
             await using (var db=new AppDbContext(options,httpContextAccessor:Authority(a)))
             {
+                // Fixture product writes use the same verified unit required by the permission filter.
+                if(usd) Assert.Equal("USD",(await Unidad(db)!.ResolverOperacionAsync()).Codigo);
                 var cfg=await db.EmpresaConfiguraciones.SingleOrDefaultAsync(x=>x.Activa);
                 if(cfg is null) db.EmpresaConfiguraciones.Add(new EmpresaConfiguracion { Moneda="HNL", NombreComercial="QA integral A" });
                 else { cfg.Moneda="HNL"; cfg.NombreComercial="QA integral A"; }
@@ -292,6 +294,8 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
             var authA=Authority(a);
             await using(var db=new AppDbContext(options,httpContextAccessor:authA))
             {
+                // The HTTP permission filter resolves the unit before the real service call.
+                if(usd) Assert.Equal("USD",(await Unidad(db)!.ResolverOperacionAsync()).Codigo);
                 await Services(db,authA).Pedidos.ConfirmarAsync(oid,new ConfirmarPedidoVentaDto {
                     Asignaciones=new List<AsignacionReservaPedidoDto>{new(){ProductoVarianteId=variant,AlmacenId=warehouse,Cantidad=2}}});
             }
@@ -305,6 +309,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(8,await db.ExistenciasVariante.SumAsync(x=>x.StockFisico));
                 Assert.Equal(2,await db.ExistenciasVariante.SumAsync(x=>x.StockReservado));
                 // Change an isolated tax rule after acceptance; invoice must keep the snapshot.
+                if(usd) Assert.Equal("USD",(await Unidad(db)!.ResolverOperacionAsync()).Codigo);
                 (await db.Impuestos.SingleAsync(x=>x.Id==taxId)).Tasa=20m;
                 await db.SaveChangesAsync();
             }
