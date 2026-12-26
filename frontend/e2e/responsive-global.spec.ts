@@ -750,9 +750,25 @@ test.describe('Responsive global — route sweep y regression gate', () => {
       page.setDefaultNavigationTimeout(12000);
       const manifest: RouteFixtureManifest = JSON.parse(process.env.QA_ROUTE_FIXTURE_MANIFEST ?? '{}');
       if (process.env.QA_RESPONSIVE_WIDTHS && !process.env.QA_ROUTE_FIXTURE_MANIFEST) throw new Error('Falta manifest de fixtures reales.');
+      // The normal sweep remains exhaustive. Only the separately identified,
+      // disposable recovery workflow may select the exact previously failed routes.
+      const recovery = process.env.QA_AUTH01_RECOVERY_ROUTES;
+      let rutas: readonly string[] = RESPONSIVE_ROUTES;
+      if (recovery) {
+        if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
+            process.env.GITHUB_WORKFLOW !== 'QA - AUTH01 recuperación granular del barrido' ||
+            !process.env.QA_RESPONSIVE_WIDTHS || process.env.QA_UI02_ROUTES === 'true')
+          throw new Error('Selección granular denegada fuera de recuperación QA.');
+        const seleccion: unknown = JSON.parse(recovery)[String(viewport.width)];
+        if (!Array.isArray(seleccion) || !seleccion.length ||
+            new Set(seleccion).size !== seleccion.length ||
+            seleccion.some(r => typeof r !== 'string' || !RESPONSIVE_ROUTES.includes(r)))
+          throw new Error('Selección granular no acreditada.');
+        rutas = seleccion;
+      }
       const resultados: { ruta: string; urlProbada?: string; estado: 'PASS' | 'FAIL' | 'NOT_RUN'; motivo?: string;
         modo?: 'LOGIN' | 'TIENDA_PREVIEW' | 'AUTH_FIXTURE' | 'AUTH_BASE'; interfaz?: InterfaceEvidence; accesibilidad?: AuditEvidence }[] =
-        RESPONSIVE_ROUTES.map(ruta => ({ ruta, estado: 'NOT_RUN' }));
+        rutas.map(ruta => ({ ruta, estado: 'NOT_RUN' }));
       const errors: string[] = [];
       const guestErrors: string[] = [];
       const pageActivity = monitor(page, errors);

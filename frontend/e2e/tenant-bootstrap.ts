@@ -90,6 +90,10 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     SET Activa = 1, FechaActualizacion = UTC_TIMESTAMP()
     WHERE Id = @tenant_id;
 
+    INSERT INTO ConfigEmpresas(EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion)
+    SELECT @tenant_id,'HNL','America/Tegucigalpa','{}','{}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+    WHERE NOT EXISTS(SELECT 1 FROM ConfigEmpresas WHERE EmpresaId=@tenant_id);
+
     INSERT INTO Suscripciones(EmpresaId,PlanId,Estado,InicioUtc,FechaCreacion,FechaActualizacion)
     SELECT @tenant_id,@plan_id,1,UTC_TIMESTAMP(6)-INTERVAL 1 MINUTE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
     WHERE NOT EXISTS(SELECT 1 FROM Suscripciones WHERE EmpresaId=@tenant_id AND Estado=1 AND (FinUtc IS NULL OR FinUtc>UTC_TIMESTAMP(6)));

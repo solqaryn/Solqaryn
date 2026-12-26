@@ -74,7 +74,7 @@ export async function prepareRouteFixtures(): Promise<void> {
   const label = 'QA matriz ' + nonce;
 
   // Do not publish response bodies, credentials or request headers in artifacts.
-  async function call(path: string, method: 'GET' | 'POST' | 'PUT' = 'GET',
+  async function call(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' = 'GET',
       data?: Record<string, unknown>, multipart?: Record<string, string>): Promise<any> {
     stage = method + ' ' + path;
     lastStatus = undefined;
@@ -120,10 +120,38 @@ export async function prepareRouteFixtures(): Promise<void> {
 
   try {
     if (!process.env.PHASE7_ADMIN_USERNAME || !process.env.PHASE7_ADMIN_PASSWORD) throw new Error('Credenciales CI ausentes');
+    // Seed the normalized references via the actual platform API, using only
+    // the separate disposable platform identity. No real destination or PII.
+    const platform = await call('/auth/login', 'POST', { accesoDirecto: true, nombreUsuario: process.env.SeedAdmin__Username, password: process.env.SeedAdmin__Password });
+    if (platform.sesionPlataforma !== true || typeof platform.token !== 'string') throw new Error('Identidad global sintética no acreditada');
+    auth = { Authorization: 'Bearer ' + platform.token };
+    const source = idOf(await call('/geografia/plataforma/fuentes', 'POST', { proveedor: 'Fixture sintético QA', version: '1', documento: 'QA recuperación de homologación', licencia: 'Prueba interna', sha256: 'd'.repeat(64) }));
+    const ref = async (tipo: number, codigo: string, nombre: string | null) => idOf(await call('/geografia/plataforma/referencias/' + tipo, 'POST', { codigo, nombre, fuenteId: source }));
+    const region = await ref(1, '029', 'Región sintética QA');
+    const prefijo = await ref(2, '1', null);
+    const idioma = await ref(3, 'en', 'Idioma QA');
+    const moneda = await ref(4, 'USD', 'Moneda QA');
+    const zona = await ref(5, 'America/New_York', null);
+    const refs = (referenciaId: number) => [{ referenciaId, fuenteId: source }];
+    const pais = (await call('/geografia/plataforma/paises', 'POST', { isoAlfa2: 'US', isoAlfa3: 'USA', nombre: 'País fixture US', regionId: region, fuenteId: source, prefijos: refs(prefijo), idiomas: refs(idioma), monedas: refs(moneda), zonasHorarias: refs(zona) })).pais;
+    const phone = await call('/geografia/telefonia/plataforma', 'POST', { paisId: idOf(pais), prefijoId: prefijo, fuenteId: source, rangos: [{ prefijoNacional: '202', longitudMin: 10, longitudMax: 10, troncal: null }] });
+    const phoneActive = await call('/geografia/telefonia/plataforma/' + idOf(phone.regla) + '/activar', 'PATCH', { revision: phone.regla.revision });
+    if (!phoneActive.activa) throw new Error('Regla telefónica sintética no activada');
+    const docType = idOf(await call('/geografia/documentos/plataforma/tipos', 'POST', { paisId: idOf(pais), codigo: 'FISCAL_QA', nombre: 'Documento sintético QA', fiscal: true, personal: false, fuenteId: source }));
+    const doc = await call('/geografia/documentos/plataforma/reglas', 'POST', { tipoDocumentoId: docType, fuenteId: source, mascaraCanonica: 'AANNNN', separadores: '-', longitudMin: 6, longitudMax: 6, algoritmoChecksum: null, obligatorioEnTramiteFiscal: false });
+    const docActive = await call('/geografia/documentos/plataforma/reglas/' + doc.regla.reglaId + '/activar', 'PATCH', { revision: doc.regla.revision });
+    if (!docActive.activa) throw new Error('Regla documental sintética no activada');
+    auth = {};
     const login = await call('/auth/login', 'POST', { nombreUsuario: process.env.PHASE7_ADMIN_USERNAME, password: process.env.PHASE7_ADMIN_PASSWORD });
     if (typeof login.token !== 'string' || !login.token) throw new Error('Login sin JWT');
     auth = { Authorization: 'Bearer ' + login.token, 'X-Empresa-Id': '1' };
     await call('/tenant-context/1');
+    const tel = await call('/geografia/telefonia/vigentes?buscar=US');
+    if (!tel.items.some((x: any) => x.id === phoneActive.regla.id)) throw new Error('Regla telefónica no visible en contexto autorizado');
+    const docs = await call('/geografia/documentos/vigentes');
+    if (!docs.items.some((x: any) => x.reglaId === docActive.regla.reglaId)) throw new Error('Regla documental no visible en contexto autorizado');
+    process.env.QA_FIXTURE_PHONE = JSON.stringify(phoneActive.regla);
+    process.env.QA_FIXTURE_DOCUMENT = JSON.stringify(docActive.regla);
     let productoId = 0, varianteId = 0, almacenId = 0, sucursalId = 0;
     await family(families.common, async () => {
       sucursalId = idOf(await call('/sucursales', 'POST', { codigo: 'QA-' + nonce, nombre: label, direccion: 'Datos de prueba CI', zonaHoraria: 'America/Tegucigalpa' }));
@@ -192,7 +220,8 @@ export async function prepareRouteFixtures(): Promise<void> {
       bind('/roles/1/editar', '/roles/' + idOf(rol) + '/editar');
     });
     await family(['/impuestos/1/editar'], async () => {
-      const impuesto = await persisted('/impuestos', 1);
+      const impuestoId = idOf(await call('/impuestos', 'POST', { nombre: label, codigo: 'QA-' + nonce, tipo: 'Porcentaje', tasa: 0, operaciones: ['Venta'] }));
+      const impuesto = await persisted('/impuestos', impuestoId);
       bind('/impuestos/1/editar', '/impuestos/' + idOf(impuesto) + '/editar');
     });
     await family(['/categorias/1/editar'], async () => {
@@ -349,6 +378,7 @@ export async function prepareRouteFixtures(): Promise<void> {
       const facturaId = idOf(await call('/facturas/venta/' + ventaId));
       const factura = await persisted('/facturas', facturaId);
       if (Number(factura.ventaId) !== ventaId) throw new Error('Factura no corresponde a venta');
+      if (!/^[A-Z]{3}$/.test(factura.moneda) || factura.moneda !== 'HNL') throw new Error('Unidad monetaria sintética no acreditada');
       if (factura.metodoPago !== paymentMethod.nombre) throw new Error('Factura no conserva el método acreditado');
       bind('/facturas/1', '/facturas/' + facturaId);
       if (!(Number(factura.saldoPendiente) > 0)) throw new Error('Factura de prueba sin saldo pendiente');

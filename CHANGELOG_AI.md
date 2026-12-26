@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-01 recuperación granular del barrido (pendiente de CI)
+- El barrido único 51969019571 terminó sus cuatro grupos con 576/612 pruebas verdes y 36 fallidas; 163 combinaciones ruta/resolución afectadas, 20 pruebas funcionales repetidas entre grupos y 16 recorridos responsive parciales. No se relaja la compuerta integral.
+- Corregir geometría táctil del selector telefónico (44×44), emisión monetaria desde el resolvedor comercial autorizado (compatibilidad histórica existente; nunca moneda vacía), fixtures fiscales/monetarios y reglas normalizadas de contacto/documento exclusivamente en MySQL desechable. Revalidar APIs, persistencia, permisos, controles de emisión/cobro y cuatro grupos de rutas afectadas sin repetir las 576 pruebas verdes. Candidato sin despliegue ni migración activa.
+
 ## 2026-12-26 HN — QA AUTH-01 recuperación de transporte
 - Autorizar exclusivamente GET de contactos y POST solicitar/confirmar/revocar en interceptor público; sin rutas ERP ni métodos comodín. Pruebas locales 2/2 transporte y 80 comprobaciones Chromium (32 públicas + 48 Perfil). Conserva backend/migración aprobados en 51969019127 y regresión 73+99+4 del coordinador 51969019571. Control previo al despliegue diferencia runtime GEO-11 activo de candidato AUTH-01, sin relajar compuerta de despliegue.
 

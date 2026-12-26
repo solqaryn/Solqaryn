@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Http;
+using Moq;
+using Solqaryn.Application.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Application.DTOs;
@@ -24,7 +26,7 @@ public sealed class QaCommercialOwnershipV4MySqlTests
         var accessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
         try
         {
-            int a, b;
+            int a, b, legacy;
             await using (var setup = new AppDbContext(options))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
@@ -33,9 +35,10 @@ public sealed class QaCommercialOwnershipV4MySqlTests
                 ea.ActualizarIdentidadLegal("QA111", "Dirección A", "https://example.invalid/a.png", null);
                 var eb = new Empresa("Empresa fiscal B");
                 eb.ActualizarIdentidadLegal("QA222", "Dirección B", "https://example.invalid/b.png", null);
-                setup.AddRange(ea, eb);
+                var ec = new Empresa("Empresa fiscal histórica QA");
+                setup.AddRange(ea, eb, ec);
                 await setup.SaveChangesAsync();
-                a = ea.Id; b = eb.Id;
+                a = ea.Id; b = eb.Id; legacy = ec.Id;
                 setup.AddRange(new ConfigEmpresa(a) { Moneda = "HNL" }, new ConfigEmpresa(b) { Moneda = "USD" });
                 await setup.SaveChangesAsync();
                 await using var transaction = await setup.Database.BeginTransactionAsync();
@@ -67,7 +70,8 @@ public sealed class QaCommercialOwnershipV4MySqlTests
                 cot.Convertir(1, DateTime.UtcNow);
                 db.Set<PedidoVenta>().Add(pedido);
                 await db.SaveChangesAsync();
-                var identidad = await new EmpresaDocumentoIdentity(db).ObtenerAsync(escritura: true);
+                var unidad = new MonedaBaseService(db, Mock.Of<ICurrentUserService>(), Mock.Of<IUsuarioScopeService>(), Mock.Of<IPermisoService>());
+                var identidad = await new EmpresaDocumentoIdentity(db, moneda: unidad).ObtenerAsync(escritura: true);
                 Assert.Equal("Empresa fiscal " + suffix, identidad.NombreComercial);
                 Assert.Equal(suffix == "A" ? "QA111" : "QA222", identidad.RTN);
                 Assert.Equal(suffix == "A" ? "HNL" : "USD", identidad.Moneda);
@@ -77,6 +81,15 @@ public sealed class QaCommercialOwnershipV4MySqlTests
             }
             var aa = await Create(a, "A");
             var bb = await Create(b, "B");
+            accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = legacy;
+            await using (var db = new AppDbContext(options, httpContextAccessor: accessor))
+            {
+                var unidad = new MonedaBaseService(db, Mock.Of<ICurrentUserService>(), Mock.Of<IUsuarioScopeService>(), Mock.Of<IPermisoService>());
+                Assert.False(await db.Set<ConfigEmpresa>().AnyAsync(c=>c.EmpresaId==legacy));
+                Assert.Equal("HNL", (await new EmpresaDocumentoIdentity(db, moneda: unidad).ObtenerAsync(escritura:true)).Moneda);
+                await Assert.ThrowsAsync<BusinessRuleException>(()=>new EmpresaDocumentoIdentity(db).ObtenerAsync(escritura:true));
+                Assert.False(await db.Set<ConfigEmpresa>().AnyAsync(c=>c.EmpresaId==legacy));
+            }
             Assert.NotEqual(aa.Pedido, bb.Pedido);
             foreach (var side in new[] { (Owner:a, Own:aa, Foreign:bb), (Owner:b, Own:bb, Foreign:aa) })
             {

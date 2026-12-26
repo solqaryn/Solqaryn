@@ -730,16 +730,19 @@ test('QA-UI-01 punto 2: clientes poblados, paginación, orden y CSV completo', a
     const prefix = tableFixturePrefix('CLI');
     const tipoClienteId = fixtureId('/tipo-clientes/1/editar', /^\/tipo-clientes\/(\d+)\/editar$/);
     const created: Cliente[] = [];
+    const phone = JSON.parse(process.env.QA_FIXTURE_PHONE || '{}');
+    expect(phone.id).toBeGreaterThan(0); expect(phone.revision).toBeGreaterThan(0);
     for (let i = 1; i <= 12; i++) {
       const suffix = String(i).padStart(2, '0');
       const nombre = prefix + suffix;
       const correo = (nombre.toLowerCase() + '@example.invalid');
       const row = await data<Cliente>(await api.post('/clientes', {
         headers: { 'Idempotency-Key': nombre },
-        data: { nombre, correo, telefono: '555500' + suffix, tipoClienteId, activo: true }
+        data: { nombre, correo, telefonoEntrada: { reglaId: phone.id, revision: phone.revision, valor: '20255501' + suffix }, tipoClienteId, activo: true }
       }));
       expect(row.id).toBeGreaterThan(0);
       expect(row.nombre).toBe(nombre);
+      expect(row.telefono).toBe('+120255501' + suffix);
       created.push(row);
     }
     const all = await data<Cliente[]>(await api.get('/clientes'));
@@ -2262,7 +2265,10 @@ for (const caso of editorRoutes) {
             expect(await data<Credit[]>(await creditLoad)).toHaveLength(0);
             await expect(credit.getByRole('heading', { name: 'Crédito del cliente' })).toBeVisible();
             await expect(credit.getByRole('alert')).toHaveCount(0);
-            await credit.locator('input[formControlName="moneda"]').fill('HNL');
+            const baseMonetaria = await data<{codigo:string}>(await a.get('/creditos-clientes/moneda-base'));
+            expect(baseMonetaria.codigo).toBe('HNL');
+            await expect(credit.locator('input[formControlName="moneda"]')).toHaveValue(baseMonetaria.codigo);
+            await expect(credit.locator('input[formControlName="moneda"]')).not.toBeEditable();
             await credit.locator('input[formControlName="limiteCredito"]').fill('100');
             await credit.locator('input[formControlName="diasCredito"]').fill('30');
             async function creditAction(button: string, method: string, endpoint: string, heading: string, confirm: string) {
@@ -4679,7 +4685,7 @@ test('QA-UI-01 lote 05 límites y validación de proveedor', async ({ page }) =>
   await name.fill('N'.repeat(200));
   await expect(save).toBeEnabled();
   await name.fill('QA proveedor válido');
-  for(const [field,limit] of [['telefono',30],['documento',50],['direccion',300]] as const){
+  for(const [field,limit] of [['telefono',30],['direccion',300]] as const){
     const input=form.locator('input[formControlName="'+field+'"]');
     await input.fill('X'.repeat(limit+1));
     await expect(save).toBeDisabled();
@@ -4692,6 +4698,22 @@ test('QA-UI-01 lote 05 límites y validación de proveedor', async ({ page }) =>
   await expect(save).toBeDisabled();
   await mail.fill('qa@example.invalid');
   await expect(save).toBeEnabled();
+  const docRule = JSON.parse(process.env.QA_FIXTURE_DOCUMENT || '{}');
+  expect(docRule.reglaId).toBeGreaterThan(0);
+  const doc = form.locator('app-documento-selector');
+  await doc.getByLabel('Operación').selectOption('registrar');
+  await doc.getByLabel('País emisor y tipo de documento').selectOption(String(docRule.reglaId));
+  await doc.getByLabel('Valor del documento').fill('AB12345');
+  await save.click();
+  await expect(host.getByRole('alert').filter({hasText:'Longitud no válida.'})).toBeVisible();
+  expect(writes).toEqual([]);
+  await doc.getByLabel('Valor del documento').fill('AB1234');
+  await save.click();
+  const confirmacion = page.locator('app-alert-dialog');
+  await expect(confirmacion.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+  await confirmacion.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(confirmacion).toHaveCount(0);
+  expect(writes).toEqual([]);
   await anchoLote04(page,'/proveedores/nuevo');
   await host.getByRole('button',{name:'Cancelar',exact:true}).click();
     await aceptarDescarteInstitucional(page);
