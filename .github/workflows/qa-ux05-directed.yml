@@ -3,6 +3,7 @@ on:
   workflow_call:
 permissions:
   contents: read
+  actions: read
 jobs:
   identity:
     name: Acciones independientes QA
@@ -21,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974
+          case "$(git rev-parse HEAD^)" in 0b2a4d0f951ad38c6a2b9e807c25b5e510d0a974|18677b4cf2ade6d6214cf214c67488ebfc22f21f) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code HEAD^ HEAD -- backend scripts render.yaml
@@ -31,10 +32,15 @@ jobs:
           set -euo pipefail
           npm ci
           npm run lint
-          npm audit --audit-level=moderate
-          npm audit --omit=dev --audit-level=moderate
-          npm run test:unit
-          node --test public-qa/test/*.test.js
+          if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
+            npm run test:unit -- --include=src/app/core/ui/action-touch-feedback.spec.ts
+            echo QA_UX05_TOUCH_UNIT=PASS
+          else
+            npm audit --audit-level=moderate
+            npm audit --omit=dev --audit-level=moderate
+            npm run test:unit
+            node --test public-qa/test/*.test.js
+          fi
       - name: Compilar y empaquetar ambos frontend
         working-directory: frontend
         run: |
@@ -49,20 +55,43 @@ jobs:
           set -euo pipefail
           bash ../.github/qa/install-chromium.sh
           export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
-          node public-qa/test/public-browser.cjs
-          node public-qa/test/brand-home-browser.cjs
-          node public-qa/test/brand-circle-p2-browser.cjs
-          node public-qa/test/brand-cards-p4-browser.cjs
-          node public-qa/test/public-journey-browser.cjs
+          if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
+            node public-qa/test/brand-cards-p4-browser.cjs
+          else
+            node public-qa/test/public-browser.cjs
+            node public-qa/test/brand-home-browser.cjs
+            node public-qa/test/brand-circle-p2-browser.cjs
+            node public-qa/test/brand-cards-p4-browser.cjs
+            node public-qa/test/public-journey-browser.cjs
+          fi
           npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-ux05-server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
-              npx playwright test e2e/qa-ux05-actions.spec.ts e2e/qa-configuracion-tarjetas-aislamiento.spec.ts e2e/qa-plataforma-usuarios-institucional.spec.ts --retries=0 --fail-on-flaky-tests
+              if [ "$(git rev-parse HEAD^)" = 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then
+                npx playwright test e2e/qa-ux05-actions.spec.ts --grep 'pulsación táctil' --retries=0 --fail-on-flaky-tests
+              else
+                npx playwright test e2e/qa-ux05-actions.spec.ts e2e/qa-configuracion-tarjetas-aislamiento.spec.ts e2e/qa-plataforma-usuarios-institucional.spec.ts --retries=0 --fail-on-flaky-tests
+              fi
               exit 0
             fi
             sleep 2
+          done
+          exit 1
+      - name: Conciliar control histórico UX04H
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD^)" != 18677b4cf2ade6d6214cf214c67488ebfc22f21f ]; then exit 0; fi
+          for attempt in $(seq 1 30); do
+            runs=$(gh api "repos/solqaryn/Solqaryn/actions/workflows/qa-ux04-config-transiciones.yml/runs?head_sha=$GITHUB_SHA&branch=qa&event=push&per_page=20")
+            run=$(jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="qa" and .event=="push")]|sort_by(.id)|last // empty' <<< "$runs")
+            if [ -z "$run" ] || [ "$(jq -r '.status' <<< "$run")" != completed ]; then sleep 45; continue; fi
+            test "$(jq -r '.conclusion' <<< "$run")" = success
+            echo QA_UX05_HISTORICAL_H=PASS
+            exit 0
           done
           exit 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

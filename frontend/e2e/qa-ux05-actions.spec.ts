@@ -62,8 +62,10 @@ test('UX-05: pulsación táctil y cancelación sin activar el enlace',async({bro
     const initial=page.url();const box=await profile.boundingBox();expect(box).not.toBeNull();
     const cdp=await context.newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box!.x+box!.width/2,y:box!.y+box!.height/2}]});
+    await expect(profile).toHaveAttribute('data-action-pressed','true');
     await expect.poll(()=>scale(profile)).toBeCloseTo(.985,2);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    await expect(profile).not.toHaveAttribute('data-action-pressed','true');
     await expect.poll(()=>scale(profile)).toBeCloseTo(1,2);
     expect(page.url()).toBe(initial);
     await page.emulateMedia({reducedMotion:'reduce'});

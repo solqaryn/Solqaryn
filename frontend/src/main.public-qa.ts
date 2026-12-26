@@ -1,3 +1,4 @@
+import { instalarRespuestaTactil } from './app/core/ui/action-touch-feedback';
 import { registerLocaleData } from '@angular/common';
 import localeEsHn from '@angular/common/locales/es-HN';
 import { provideHttpClient, withInterceptors, HttpErrorResponse } from '@angular/common/http';
@@ -13,6 +14,7 @@ import { actualizarFaviconIdentidad } from './app/core/ui/identity-favicon';
 import { STOREFRONT_CONFIG } from './app/features/storefront/storefront.config';
 
 registerLocaleData(localeEsHn, 'es-HN');
+instalarRespuestaTactil(document);
 const plataforma='solqarynqa.cloud';
 const reservados=new Set(['api','admin','login','dashboard','tienda','tiendas','assets','configuracion','usuarios','roles','health','www','mx-qa','productos','producto','categorias','categoria','carrito','checkout','cuenta','pedido','ofertas','servicio-publico','servicio-publicacion-direccion']);
 const slug=/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;

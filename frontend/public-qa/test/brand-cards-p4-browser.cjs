@@ -168,6 +168,14 @@ async function hoverCheck(page,card,media,label){
  await cc.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});await touch.waitForTimeout(300);assert.equal(await cancelCard.getAttribute('data-commercial-pressed'),null);
  await touch.emulateMedia({reducedMotion:'reduce'});await cancelBtn.scrollIntoViewIfNeeded();bb=await cancelBtn.boundingBox();tx=bb.x+bb.width/2;ty=bb.y+bb.height/2;
  await cc.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tx,y:ty}]});await touch.waitForTimeout(100);assert.equal((await snapshot(cancelCard,'.product-media')).scale,1);await cc.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});await cc.detach();
+ await touch.emulateMedia({reducedMotion:'no-preference'});await goto(touch,e,origin,base,'','.category-gallery');const cart=touch.locator('.cart-trigger');await cart.scrollIntoViewIfNeeded();const cb=await cart.boundingBox();const ct=await touch.context().newCDPSession(touch);const touchPoint={x:cb.x+cb.width/2,y:cb.y+cb.height/2};const initialUrl=touch.url();
+ await ct.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touchPoint]});
+ await touch.waitForFunction(()=>{const el=document.querySelector('.cart-trigger');return el?.getAttribute('data-action-pressed')==='true'&&Math.abs(Number(getComputedStyle(el).scale)-.985)<.003;});
+ await ct.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+ await touch.waitForFunction(()=>{const el=document.querySelector('.cart-trigger');return !el?.hasAttribute('data-action-pressed')&&getComputedStyle(el).scale==='none';});
+ assert.equal(touch.url(),initialUrl);
+ await touch.emulateMedia({reducedMotion:'reduce'});await ct.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touchPoint]});assert.equal(await cart.evaluate(el=>getComputedStyle(el).scale),'none');await ct.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});await ct.detach();
+ console.log('QA_UX05_PUBLIC_TOUCH=PASS');
  await touch.close();console.log('BRAND_P4_TOUCH_PASS');
  await page.setViewportSize({width:320,height:844});await page.emulateMedia({reducedMotion:'reduce'});
  productsMode='empty';await page.goto(origin+base+'/productos');await page.getByText('Aún no hay productos públicos disponibles').waitFor();assert.equal(await page.locator('.product-card').count(),0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

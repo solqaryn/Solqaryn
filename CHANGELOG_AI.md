@@ -3275,3 +3275,7 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 ## 2026-12-26 — QA UX-05 acciones independientes (candidato)
 - Respuesta visual institucional mediante tokens comunes, sin cambios de contratos ni datos. Hover fino, pulso táctil, foco y movimiento reducido; controles internos de tarjetas sin acumulación de escala.
 - Estado informativo de módulos no contratados, sin falso botón. Pruebas de navegador y barrida integral de anchos requeridas antes de certificar.
+
+## 2026-12-26 — QA UX-05 recuperación táctil
+- La pulsación táctil nativa no conservaba feedback mientras el dedo permanecía sobre el control. Delegación PointerEvent pasiva, sin consumir eventos ni disparar acciones, con limpieza por cancelación, fin, pérdida de captura y salida. Preserva foco, movimiento reducido y escala única.
+- Revalidación causal del único fallo Chromium y tarjetas públicas afectadas por el cambio compartido; controles verdes no afectados se concilian por SHA. Guardia histórica UX04H se actualiza exclusivamente para este candidato con prueba de equivalencia de rutas protegidas y recorrido aislado obligatorio.

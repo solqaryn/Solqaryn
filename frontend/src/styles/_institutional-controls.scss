@@ -54,7 +54,7 @@
         scale: var(--action-hover-scale, var(--action-scale));
       }
     }
-    #{$action-enabled}:active {
+    #{$action-enabled}:is(:active,[data-action-pressed]) {
       translate: none;
       scale: var(--action-active-scale, var(--action-press-scale));
     }
@@ -65,7 +65,7 @@
       outline-offset: -1px;
     }
   }
-  #{$action-enabled}:active {
+  #{$action-enabled}:is(:active,[data-action-pressed]) {
     outline: 2px solid var(--action-feedback);
     outline-offset: -2px;
   }
