@@ -1,5 +1,5 @@
 # QA GEO-05 — Unidad monetaria versionada
-Estado: candidato técnico aislado. No migrar la base activa ni desplegar hasta GEO-11.
+Estado: certificado técnicamente en QA aislado (51912100889). No migrar la base activa ni desplegar hasta GEO-11.
 
 - Reutiliza Monedas y PaisMonedas de GEO-01. Especificación de símbolo, precisión, fuente, revisión, vigencia y versión inmutable; catálogo administrable exclusivo de plataforma. Una regla activa por moneda. Las unidades de más de dos decimales requieren una ampliación física antes de operar.
 - La selección de país y especificación es explícita, vigente y autorizada. ConfigEmpresa y EmpresaConfiguracion son ámbitos distintos; no se infiere país ni se reasigna un código histórico. Los instrumentos bancarios nuevos referencian la unidad del propietario. La configuración empresarial no recibe moneda de plataforma.

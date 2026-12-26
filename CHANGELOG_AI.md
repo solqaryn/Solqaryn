@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-05 cierre técnico
+
+- Candidato 27e9891765763f65cbfade7ca096c03913692cc5 certificado en pruebas aisladas; cierre coordinado 51912100889 aprobado. Evidencia causal conciliada sin repetir verdes: 3118 unitarias backend y 38 dirigidas, 1556 frontend, 3 Chromium, 7 MySQL, 15 comercio y 6 costeo. EF sin cambios pendientes; Hostinger solo lectura aprobado. Acta única en docs/evidencias. No se migró base activa ni se desplegó.
+
 ## 2026-12-26 HN — QA GEO-05 moneda base y precisión
 
 - Candidato aislado: especificaciones monetarias versionadas, selección por propietario, integridad de precios y tesorería, controles de concurrencia y datos históricos, frontend y respaldo. No modifica la base activa ni publica producción.
