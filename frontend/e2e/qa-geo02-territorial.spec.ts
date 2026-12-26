@@ -88,7 +88,7 @@ test('GEO-02 plataforma: alta territorial, confirmación, baja bloqueada, 16 anc
   if(p==='/geografia/plataforma/territorial/Nivel/31/desactivar'&&m==='PATCH'){writes++;return route.fulfill({status:400,json:{success:false,message:'El nivel tiene divisiones o niveles posteriores activos.'}});}
   tenant++;return route.fulfill({status:403,json:{success:false,message:'Fuera de ámbito'}});
  });
- await page.goto('/configuracion');await page.getByRole('button',{name:'Abrir catálogo territorial'}).click();
+ await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:'Abrir catálogo territorial'}).click();
  const modal=page.getByRole('dialog',{name:'Catálogo territorial'});await modal.getByRole('button',{name:'Elegir País inicial QA'}).click();
  await expect(modal).toContainText('Departamento QA');await geometria(page,modal);
  await modal.getByRole('button',{name:'Crear registro territorial'}).click();

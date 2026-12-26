@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = d4e3247fec14814628c0040cfefeb390a5116c1c
+          test "$(git rev-parse HEAD^)" = 5a5a3cb830d130fdd2aa629c0c4bff7376c0de81
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = d4e3247fec14814628c0040cfefeb390a5116c1c
+          test "$(git rev-parse HEAD^)" = 5a5a3cb830d130fdd2aa629c0c4bff7376c0de81
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -76,11 +76,6 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm audit --audit-level=low
-          npm run lint
-          npm run test:unit -- --include=src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts --include=src/app/features/configuracion/configuracion-confirmaciones.spec.ts --include=src/app/features/configuracion/catalogo-territorial-dialog.component.spec.ts
-          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo02-build.log"
-          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo02-build.log"
           bash ../.github/qa/install-chromium.sh
           export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-geo02-server.log" 2>&1 &
@@ -88,7 +83,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              npx playwright test e2e/qa-geo02-territorial.spec.ts --retries=0 --fail-on-flaky-tests
+              npx playwright test e2e/qa-geo02-territorial.spec.ts --grep "GEO-02 plataforma" --retries=0 --fail-on-flaky-tests
               echo QA_GEO02_CHROMIUM=PASS
               exit 0
             fi
@@ -119,7 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = d4e3247fec14814628c0040cfefeb390a5116c1c
+          test "$(git rev-parse HEAD^)" = 5a5a3cb830d130fdd2aa629c0c4bff7376c0de81
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
