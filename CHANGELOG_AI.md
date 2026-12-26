@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-06 cierre técnico
+
+- Candidato 27b932f01cce656e1ff50b96731c19a5d04b1018 certificado en QA aislado, cierre coordinado 51914402646 SUCCESS. Evidencia 3136 backend, 1559 frontend, 3 Chromium, 8 MySQL, 15 comercio, 6 costeo; EF exacto, auditoría de Hostinger solo lectura. Conserva operaciones financieras sin conversiones implícitas. Acta única en docs/evidencias, sin migrar base activa ni desplegar.
+
 ## 2026-12-26 HN — QA GEO-06 tipos de cambio
 
 - Candidato aislado: direcciones monetarias, tasas fechadas con fuente y versión inmutables, publicación única por par, reintento exacto, cálculo decimal preciso y cotizador empresarial sin operaciones financieras. Conserva el contrato de moneda base y las protecciones de tesorería. Migración, respaldo y pruebas aisladas pendientes de certificación; sin base activa ni despliegue.

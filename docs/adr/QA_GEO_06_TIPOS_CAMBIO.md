@@ -1,6 +1,6 @@
 # QA GEO-06 — Moneda transaccional y cotizaciones
 
-Estado: candidato aislado. El punto GEO-05 habilita una unidad monetaria operacional por empresa, y la matriz GEO-06 condiciona la contabilidad multimoneda a su activación explícita. No se habilita por registrar una tasa.
+Estado: certificado técnicamente en QA aislado (51914402646). El punto GEO-05 habilita una unidad monetaria operacional por empresa, y la matriz GEO-06 condiciona la contabilidad multimoneda a su activación explícita. No se habilita por registrar una tasa.
 
 - Catálogo de pares dirigidos y versiones de tasas positivas DECIMAL(20,10), fecha de vigencia UTC, fuente registrada, revisión, estado y una sola publicada por dirección. Históricos inmutables y registro idempotente por identidad completa. Un par inverso sólo se registra explícitamente; no se infiere por división. La tasa debe retirarse antes de publicar otra; las versiones futuras pueden quedar preparadas como borradores.
 - Los importes DECIMAL(18,2) de origen/destino se validan contra precisión de su unidad y se intercambian como cadenas decimales exactas. Servidor obtiene la empresa autenticada y su moneda base vigente; no acepta autoridad de empresa, fecha arbitraria ni tasa aportada por la interfaz. El destino se resuelve desde el catálogo publicado. Una cotización informativa devuelve versión, fuente, vigencia y ambos importes; nunca crea asiento, cobro, transferencia ni un documento comercial.
