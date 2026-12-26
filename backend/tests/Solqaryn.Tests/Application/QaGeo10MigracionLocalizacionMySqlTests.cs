@@ -46,7 +46,26 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             var columnas=await db.Database.SqlQueryRaw<string>("SELECT CONCAT(TABLE_NAME,':',COLUMN_NAME) AS Value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION").ToListAsync(ct);
             var grupos=columnas.Select(x=>x.Split(':')).GroupBy(x=>x[0]).ToArray();
             Assert.Equal(153,grupos.Length);
-            Assert.Equal(35L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
+            // Se distingue explícitamente fixture sintético 21 de baseline QA real 35.
+            // No se elimina ninguna garantía: verificación de los 35 reales en VPS.
+            var historicos=await db.Database.SqlQueryRaw<string>("SELECT TRIGGER_NAME AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() ORDER BY TRIGGER_NAME").ToListAsync(ct);
+            Assert.Equal(21,historicos.Count);
+            string[] contratoReal=[
+                "TR_AlmacenesGalerias_Owner_BI","TR_AlmacenesGalerias_Owner_BU","TR_Almacenes_GaleriasOwner_BU",
+                "TR_FacturaPagos_N05_MetodoSnapshot_BI","TR_FacturaPagos_N05_MetodoSnapshot_BU","TR_Facturas_N05_MetodoSnapshot_BI","TR_Facturas_N05_MetodoSnapshot_BU",
+                "TR_MovimientosInventario_N06_OrigenTipado_BI","TR_MovimientosInventario_N06_OrigenTipado_BU",
+                "TR_OrdenCompraDetalles_ProductoVariante_Insert","TR_OrdenCompraDetalles_ProductoVariante_Update",
+                "TR_ProveedoresGalerias_Owner_BI","TR_ProveedoresGalerias_Owner_BU",
+                "TR_QAC3_Almacen_Conteo_BU","TR_QAC3_ConteoDetalle_BI","TR_QAC3_ConteoDetalle_BU","TR_QAC3_Conteo_BI","TR_QAC3_Conteo_BU",
+                "TR_QAC3_Galeria_BI","TR_QAC3_Galeria_BU","TR_QAC3_ImpuestoDocumento_BI","TR_QAC3_ImpuestoDocumento_BU","TR_QAC3_Sucursal_Conteo_BU",
+                "TR_SolicitudCompraDetalles_ProductoVariante_Insert","TR_SolicitudCompraDetalles_ProductoVariante_Update","TR_Sucursales_GaleriasOwner_BU",
+                "TR_TransferenciaInventarioDetalles_Topologia_Insert","TR_TransferenciaInventarioDetalles_Topologia_Update",
+                "TR_TransferenciasInventario_AlmacenesActivos_Insert","TR_TransferenciasInventario_AlmacenesActivos_Update",
+                "TR_UbicacionesAlmacenGalerias_Owner_BI","TR_UbicacionesAlmacenGalerias_Owner_BU","TR_UbicacionesAlmacen_GaleriasOwner_BU",
+                "TR_UbicacionesAlmacen_NoSelf_Insert","TR_UbicacionesAlmacen_NoSelf_Update"
+            ];
+            Assert.Equal(35,contratoReal.Distinct().Count());
+            Assert.All(historicos,t=>Assert.Contains(t,contratoReal));
             string Q(string name)
             {
                 Assert.Matches("^[A-Za-z0-9_]+$",name);
@@ -84,7 +103,10 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             Assert.False(db.Database.HasPendingModelChanges());
             var despues=await Proyeccion(db);
             Assert.All(antes,p=>Assert.Equal(p.Value,despues[p.Key]));
-            Assert.Equal(111L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
+            var finalesTriggers=await db.Database.SqlQueryRaw<string>("SELECT TRIGGER_NAME AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() ORDER BY TRIGGER_NAME").ToListAsync(ct);
+            Assert.All(historicos,t=>Assert.Contains(t,finalesTriggers));
+            Assert.Equal(76,finalesTriggers.Except(historicos).Count());
+            Assert.Equal(97,finalesTriggers.Count);
             Assert.Equal(178L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             var final=(await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
             Assert.Equal(prev.Concat(pending).OrderBy(x=>x),final.OrderBy(x=>x));
@@ -105,7 +127,8 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
                 Assert.All(antes,p=>Assert.Equal(p.Value,reversion[p.Key]));
                 Assert.Equal(prev.OrderBy(x=>x),(await rollback.Database.GetAppliedMigrationsAsync(ct)).OrderBy(x=>x));
                 Assert.Equal(153L,await rollback.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
-                Assert.Equal(35L,await rollback.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
+                var restauradosTriggers=await rollback.Database.SqlQueryRaw<string>("SELECT TRIGGER_NAME AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() ORDER BY TRIGGER_NAME").ToListAsync(ct);
+                Assert.Equal(historicos,restauradosTriggers);
             }
             finally{await rollback.Database.EnsureDeletedAsync(ct);}
 

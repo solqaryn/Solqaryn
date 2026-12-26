@@ -3293,7 +3293,14 @@ geo10_recovery4 = before == "ef97cb76b4d08dae8ae60693f53f1e2341880ad0" and set(c
     "backend/tests/Solqaryn.Tests/Application/QaGeo10BaselineFixture.cs",
     "CHANGELOG_AI.md",
 }
-geo10 = geo10_initial or geo10_recovery1 or geo10_recovery2 or geo10_recovery3 or geo10_recovery4
+geo10_recovery5 = before == "0f91a71ed9277b419e1a5ccea4e398e63b63396e" and set(changed)=={
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-geo10-dirigido.yml",
+    "backend/tests/Solqaryn.Tests/Application/QaGeo10MigracionLocalizacionMySqlTests.cs",
+    "backend/tests/Solqaryn.Tests/Application/QaGeo10BaselineFixture.cs",
+    "CHANGELOG_AI.md",
+}
+geo10 = geo10_initial or geo10_recovery1 or geo10_recovery2 or geo10_recovery3 or geo10_recovery4 or geo10_recovery5
 if ".github/workflows/qa-geo10-dirigido.yml" in changed and not geo10:
     raise SystemExit("GEO10 scope differs")
 if geo10:
@@ -3324,6 +3331,11 @@ if geo10:
         if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("ef97cb76b4d08dae8ae60693f53f1e2341880ad0","qa","completed","failure"):
             raise SystemExit("GEO10 historical fixture recovery predecessor mismatch")
         subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend",".github/qa/qa-geo10-mysql-cli.py"])
+    if geo10_recovery5:
+        interrupted=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51931933304"],text=True))
+        if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("0f91a71ed9277b419e1a5ccea4e398e63b63396e","qa","completed","failure"):
+            raise SystemExit("GEO10 historical fixture contract mismatch")
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend",".github/qa/qa-geo10-mysql-cli.py",".github/qa/qa-geo10-unresolved.sql"])
     print("QA_GEO10_SCOPE=PASS exact_test_only predecessor=51928352994")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo10=" + ("true" if geo10 else "false") + "\n")

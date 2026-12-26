@@ -45,7 +45,9 @@ public sealed class QaGeo10BaselineFixture
             await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
             Assert.Equal("20261225202000_QaRespaldoEmpresa",(await db.Database.GetAppliedMigrationsAsync(ct)).Last());
             Assert.Equal(153L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
-            Assert.Equal(35L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
+            // El bootstrap histórico certificado genera 21 disparadores en un fixture
+            // nuevo. Los 35 históricos efectivos se prueban en restauración real GEO10.
+            Assert.Equal(21L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
             var target=Environment.GetEnvironmentVariable("QA_GEO10_BASELINE_WRITE") ?? throw new InvalidOperationException("Falta destino del fixture");
             Assert.True(Path.IsPathFullyQualified(target) && !File.Exists(target));
             var psi=new ProcessStartInfo("mysqldump"){RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false};

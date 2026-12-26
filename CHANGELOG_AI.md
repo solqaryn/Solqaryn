@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 diferenciación del fixture y esquema real
+
+- El bootstrap histórico sintético materializa 153 tablas y 21 disparadores; QA real posee 35, inventariados por nombre. El ensayo CI prueba preservación exacta del subconjunto y los 76 nuevos; la compuerta real en VPS sigue exigiendo los 35 históricos y 111 totales. No se modifica ningún contrato ni dato.
+
 ## 2026-12-26 HN — QA GEO-10 respaldo histórico y reversión no destructiva
 
 - El catálogo geográfico rechazó correctamente Down automático. Construir fixture sintético en SHA histórico exacto pre-GEO, restaurar dos esquemas descartables y aplicar SQL sólo en la primera copia; comparar recuperación íntegra en la segunda. Sin modificar contratos canónicos ni datos reales.
