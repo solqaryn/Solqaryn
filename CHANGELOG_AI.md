@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 migración activa y auditor de seguridad
+
+- Migración única de las nueve versiones ensayadas con respaldo cifrado restaurado; 178 tablas, 146 migraciones, 111 disparadores y 7,892 filas históricas preservadas. Render QA reactivado y backend/frontend QA desplegados en ee71ea4; fachada pública 26/26 archivos. Permisos por tabla: 25 nuevas con mínimo DML y 153 históricas intactas; sin privilegios globales, de esquema u otras bases. Auditor de sólo lectura actualizado y huella física fijada; cierre GEO-11 aún pendiente de controles funcionales LIVE. No cambia runtime ni se repite DDL.
+
 ## 2026-12-26 HN — QA GEO-10 cierre técnico y ensayo real
 
 - Candidato cde9c41f963baaf501a5a1567cbc446422ba3d52, coordinación 51933187320 SUCCESS; SQL exacto 149 sentencias y ensayo histórico 1/1. Hostinger: respaldo cifrado, restauración, migración 153→178 tablas, 137→146 migraciones, 35→111 disparadores; 7892 filas históricas en 152 tablas preservadas; metadatos, reversión y limpieza PASS, base activa intacta. 26/83 certificados; GEO-11 exige mantenimiento específico QA.

@@ -8,12 +8,14 @@ q() { /usr/bin/mysql --no-defaults --protocol=SOCKET -uroot -NB solqaryn_qa --in
 is() { [[ "$2" == "$3" ]] || { printf 'QA_AUDIT_FAILED:%s\n' "$1" >&2; exit 1; }; }
 is db "$(q 'SELECT DATABASE()')" solqaryn_qa
 is version "$(q 'SELECT SUBSTRING_INDEX(VERSION(),"-",1)')" 8.4.13
-is tables "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'")" 153
-is history "$(q 'SELECT COUNT(*) FROM __EFMigrationsHistory')" 137
-is last "$(q 'SELECT MAX(MigrationId) FROM __EFMigrationsHistory')" 20261225202000_QaRespaldoEmpresa
+is tables "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'")" 178
+is history "$(q 'SELECT COUNT(*) FROM __EFMigrationsHistory')" 146
+is last "$(q 'SELECT MAX(MigrationId) FROM __EFMigrationsHistory')" 20261226085500_QaPerfilesFiscalesRegionales
 is markers "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId IN ('20261006111818_OracleBaseline','20261128150000_QaCommercialOwnershipV4','20261210190000_QaAccountingOwnershipV11','20261220154434_QaTesoreriaP5','20261222170500_QaIdentidadVisualEmpresa','20261223001500_QaTiendaPublicacion','20261223133000_QaStorefrontCuentaTenant','20261224233000_QaCajaMovimientoIdempotencia','20261225023700_QaHistorialEnvioFacturaResultado','20261225044500_QaAutoridadRevisionPlataforma','20261225052500_QaIdentidadDiferenciada','20261225164000_QaArchivadoEmpresasPlanes','20261225200000_QaModalidadesRedesEmpresa','20261225202000_QaRespaldoEmpresa')")" 14
-is triggers "$(q 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')" 35
+is triggers "$(q 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')" 111
 is trigger_owner "$(q "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND DEFINER='solqaryn_qa_user@%'")" 35
+is geo_trigger_owner "$(q "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND DEFINER='root@localhost'")" 76
+is geo_migrations "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE ProductVersion='10.0.12' AND MigrationId IN ('20261226030000_QaCatalogoGeografico','20261226040000_QaJerarquiaTerritorial','20261226044000_QaTelefoniaInternacional','20261226053000_QaDocumentosPais','20261226061500_QaMonedaBase','20261226070500_QaTiposCambio','20261226073000_QaDireccionesLogistica','20261226080500_QaLocalizacionRegional','20261226085500_QaPerfilesFiscalesRegionales')")" 9
 is cross_fk "$(q 'SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA<>DATABASE()')" 0
 is owners "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='EmpresaId' AND TABLE_NAME IN ('CuentasContables','PeriodosContables','AsientosContables','AsientoDetalles','ConfiguracionesContables')")" 5
 is owner_fks "$(q "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='EmpresaId' AND REFERENCED_COLUMN_NAME='EmpresaId' AND ORDINAL_POSITION=1 AND CONSTRAINT_NAME IN ('FK_QAC11_01','FK_QAC11_02','FK_QAC11_03','FK_QAC11_04','FK_QAC11_05')")" 5
@@ -62,7 +64,8 @@ is runtime_other_schema_grants "$(q "SELECT (SELECT COUNT(*) FROM mysql.db WHERE
 is runtime_role_revision_grants "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='RolPermisosRevisionPlataforma'")" Select,Insert,Delete:
 is runtime_revision_session_grants "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='SesionesRevisionPlataforma'")" Select,Insert,Update:
 is runtime_identity_conversion_grants "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='ConversionesIdentidadEmpresa'")" Select,Insert:
-is runtime_table_grants "$(q "SELECT COUNT(*) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE()")" 153
+is runtime_table_grants "$(q "SELECT COUNT(*) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE()")" 178
+is geo_runtime_grants_hash "$(q "SELECT Table_name,Table_priv,Column_priv FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE()" | sort | sha256sum | cut -d' ' -f1)" 862e0d500283651a7d23dbbfd61cae55c83e040679a383d5b4fad2b1d6f2d08f
 is runtime_schema_grants "$(q "SELECT COUNT(*) FROM mysql.db WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE()")" 0
 is runtime_backup_agenda "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='AgendasRespaldoEmpresa'")" Select,Insert,Update:
 is runtime_backup_jobs "$(q "SELECT CONCAT(Table_priv,':',Column_priv) FROM mysql.tables_priv WHERE User='solqaryn_render_qa_app' AND Host='127.0.0.1' AND Db=DATABASE() AND Table_name='TrabajosRespaldoEmpresa'")" Select,Insert:
@@ -83,5 +86,5 @@ schema_hash="$({
 [[ "$schema_hash" =~ ^[0-9a-f]{64}$ ]] || exit 1
 printf 'QA_HOSTINGER_SCHEMA_SHA256=%s\n' "$schema_hash"
 printf 'QA_HOSTINGER_AUDITOR_SHA256=%s\n' "$(/usr/bin/sha256sum /usr/local/sbin/solqaryn-qa-audit-once | /usr/bin/cut -d' ' -f1)"
-printf '%s\n' 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=153 history=137 triggers=35 accounting_fks=5'
+printf '%s\n' 'QA_HOSTINGER_SCHEMA_COMPATIBILITY=PASS mysql=8.4.13 tables=178 history=146 triggers=111 accounting_fks=5'
 printf '%s\n' 'QA_HOSTINGER_CAJA_IDEMPOTENCIA=PASS' 'QA_HOSTINGER_HISTORIAL_ENVIO_RESULTADO=PASS' 'QA_HOSTINGER_PUBLICATION_ACCOUNT_TENANCY=PASS' 'QA_HOSTINGER_PLATFORM_AUTHORITY=PASS' 'QA_HOSTINGER_QA_RUNTIME_BINDING=PASS schema=solqaryn_qa tls=required and_active=YES' 'QA_DATABASE_WRITES=0'
