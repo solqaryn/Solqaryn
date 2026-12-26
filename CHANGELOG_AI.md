@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-08 recuperación causal
+
+- Unificar lectura de configuración específica del bootstrap público, sin sustituir identidad ni región entre ámbitos. Conservar controles aprobados del mismo candidato y comprobar exclusivamente la causa residual. Sin DDL ni despliegue activo.
+
 ## 2026-12-26 HN — QA GEO-08 candidato localización regional
 
 - Referencias normalizadas por ámbito y preferencias propias, presentación regional, calendario civil IANA y protección de documentos históricos; migración aislada, contratos físicos, respaldo y regresión causal. Sin DDL ni despliegue activo.

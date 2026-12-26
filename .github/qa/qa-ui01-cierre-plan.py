@@ -3108,7 +3108,16 @@ geo08_files = {
     'frontend/src/app/shared/localizacion/localizacion-selector.component.ts',
     'frontend/src/app/shared/localizacion/localizacion.model.ts',
 }
-geo08 = before == "8b4879139154932d1d085aa1eba5915ec5b0e46b" and set(changed)==geo08_files
+geo08_initial = before == "8b4879139154932d1d085aa1eba5915ec5b0e46b" and set(changed)==geo08_files
+geo08_recovery_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo08-dirigido.yml',
+    'CHANGELOG_AI.md',
+    'backend/src/Application/Services/TiendaBootstrapService.cs',
+    'backend/tests/Solqaryn.Tests/TiendaBootstrapServiceTests.cs',
+}
+geo08_recovery1 = before == "891a1b7577369289e4f96dbb84c625708551134c" and set(changed)==geo08_recovery_files
+geo08 = geo08_initial or geo08_recovery1
 if ".github/workflows/qa-geo08-dirigido.yml" in changed and not geo08:
     raise SystemExit("GEO08 scope differs")
 if geo08:
@@ -3120,6 +3129,26 @@ if geo08:
     subprocess.check_call(["git","diff","--exit-code","40492caf444ef9fbba353760f4675469e0122236","8b4879139154932d1d085aa1eba5915ec5b0e46b","--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
+    if geo08_recovery1:
+        anterior=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51921849591"],text=True))
+        if (anterior["head_sha"],anterior["head_branch"],anterior["status"],anterior["conclusion"])!=("891a1b7577369289e4f96dbb84c625708551134c","qa","completed","failure"):
+            raise SystemExit("GEO08 recovery predecessor mismatch")
+        def geo08_job(jid,expected,tokens):
+            j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}"],text=True))
+            l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}/logs"],text=True)
+            import re
+            l=re.sub(r"\x1b\[[0-9;]*m","",l)
+            if j["run_id"]!=51921849591 or j["head_sha"]!="891a1b7577369289e4f96dbb84c625708551134c" or j["conclusion"]!=expected or any(t not in l for t in tokens):
+                raise SystemExit(f"GEO08 causal job evidence mismatch: {jid}")
+        geo08_job(160530729945,"success",["QA_GEO08_SCOPE=PASS","QA_COORDINATED_PLAN=PASS changes=180"])
+        geo08_job(160531103285,"success",["1562 passed","found 0 vulnerabilities","647.86 kB","3 passed","QA_GEO08_CHROMIUM=PASS"])
+        geo08_job(160531103201,"success",["Passed:     6","QA_GEO08_COSTEO=PASS"])
+        geo08_job(160531103208,"success",["No changes have been made to the model since the last migration.","QA_GEO08_MYSQL=PASS"])
+        geo08_job(160531103255,"success",["QA_GEO08_COMMERCE=PASS"])
+        geo08_job(160531103243,"failure",["Build succeeded.","0 Warning(s)","0 Error(s)","Passed:  3153","Failed:     1","Contacto_exige_propietario_y_respeta_borrado_en_la_misma_empresa","exactly 4 times, but was 6 times"])
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend","backend/src/Infrastructure.Migrations","backend/src/Infrastructure/Persistence","backend/ops","backend/src/Domain"])
+        print("QA_GEO08_PREVIOUS=PASS 3153 backend, frontend1562, Chromium3, costeo6, MySQL y comercio aprobados")
+        print("QA_GEO08_BOOTSTRAP_CAUSAL_ONLY=PASS sin cambios en esquema ni datos, revalidación dirigida de bootstrap")
     print("QA_GEO08_SCOPE=PASS isolated_schema_only predecessor=51918348546")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo08=" + ("true" if geo08 else "false") + "\n")

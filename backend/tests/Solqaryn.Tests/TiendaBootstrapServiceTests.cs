@@ -112,7 +112,13 @@ public sealed class TiendaBootstrapServiceTests
         var key = "empresa:11";
         var resolver = new Mock<IPublicStoreTenantKeyProvider>();
         resolver.Setup(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => key);
-        var fila = new ConfigEmpresa(11);
+        var fila = new ConfigEmpresa(11){Moneda="JPY",ZonaHoraria="Asia/Tokyo"};
+        var regional = new Mock<ILocalizacionRegionalService>(MockBehavior.Strict);
+        regional.Setup(x=>x.ResumenAsync(It.IsAny<ILocalizacionRegionalPropietario?>(),It.IsAny<string?>(),It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ILocalizacionRegionalPropietario? propietario,string? zona,CancellationToken _)=>
+                propietario is ConfigEmpresa c && c.EmpresaId==11
+                    ? new LocalizacionRegionalResumen(1,2,3,"ja-JP",zona,"QA","QA",false)
+                    : new LocalizacionRegionalResumen(null,null,null,null,null,null,null,true));
         IdentidadVisualEmpresaCodec.AplicarConfig(fila,IdentidadVisualEmpresaCodec.Guardar(new IdentidadVisualEmpresaDto
         {
             WhatsApp = "+50400000011", Instagram = "https://www.instagram.com/qa-a", TikTok="https://www.tiktok.com/@qa-a"
@@ -120,13 +126,19 @@ public sealed class TiendaBootstrapServiceTests
         var configs = new Mock<IEmpresaConfiguracionRepository>();
         configs.Setup(x => x.GetTenantAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(fila);
         var sut = new TiendaBootstrapService(empresa.Object, tema.Object, categorias.Object, catalogo.Object,
-            tenantKeyProvider: resolver.Object, configuracionesTenant: configs.Object);
+            tenantKeyProvider: resolver.Object, configuracionesTenant: configs.Object,regional:regional.Object);
         var a = (await sut.ObtenerAsync()).Identidad;
+        Assert.Equal("JPY",a.Moneda);
+        Assert.Equal("ja-JP",a.Locale);
+        Assert.Equal("Asia/Tokyo",a.ZonaHoraria);
         Assert.Equal("+50400000011", a.WhatsApp);
         Assert.NotNull(a.Instagram);
         Assert.Equal("https://www.tiktok.com/@qa-a",a.TikTok);
         key = "empresa:12";
         var b = (await sut.ObtenerAsync()).Identidad;
+        Assert.Equal("",b.Moneda);
+        Assert.Null(b.Locale);
+        Assert.Null(b.ZonaHoraria);
         Assert.Null(b.WhatsApp);
         Assert.Null(b.Instagram);
         Assert.Null(b.TikTok);

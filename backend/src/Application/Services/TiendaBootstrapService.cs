@@ -163,17 +163,14 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         var configuracion = await _empresaConfiguracion.GetActivaAsync();
         cancellationToken.ThrowIfCancellationRequested();
 
-        var identidadTenant = await ObtenerIdentidadTenantAsync(tenantKey, cancellationToken);
+        // Una sola lectura de configuración para identidad, moneda legada y región.
+        // Nunca reutilizar una fila cuyo propietario no coincide con la clave resuelta.
+        var configRegional=await ObtenerConfigTenantAsync(tenantKey,cancellationToken);
+        var identidadTenant=configRegional is null?null:IdentidadVisualEmpresaCodec.LeerConfig(configRegional);
         var moneda = _monedaOperacion is not null && tenantKey?.StartsWith("empresa:", StringComparison.Ordinal)==true
             ? await _monedaOperacion.ResolverOperacionAsync(cancellationToken) : null;
 
         var esTenant=tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)==true;
-        ConfigEmpresa? configRegional=null;
-        if(esTenant&&int.TryParse(tenantKey!["empresa:".Length..],out var idRegional)&&_configuracionesTenant is not null)
-        {
-            var cfg=await _configuracionesTenant.GetTenantAsync(idRegional,cancellationToken);
-            if(cfg?.EmpresaId==idRegional)configRegional=cfg;
-        }
         var region=esTenant?(_regional is null?null:await _regional.ResumenAsync(configRegional,configRegional?.ZonaHoraria,cancellationToken)):configuracion.Localizacion;
         // La ruta heredada no puede publicar el contacto global dentro de una empresa.
         string? telefonoPublico=null;
@@ -219,13 +216,19 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
 
     private async Task<IdentidadVisualEmpresaDto?> ObtenerIdentidadTenantAsync(string? tenantKey, CancellationToken cancellationToken)
     {
+        var config=await ObtenerConfigTenantAsync(tenantKey,cancellationToken);
+        return config is null?null:IdentidadVisualEmpresaCodec.LeerConfig(config);
+    }
+
+    private async Task<ConfigEmpresa?> ObtenerConfigTenantAsync(string? tenantKey,CancellationToken cancellationToken)
+    {
         if (_configuracionesTenant is null || tenantKey is null ||
             !tenantKey.StartsWith("empresa:", StringComparison.Ordinal) ||
             !int.TryParse(tenantKey["empresa:".Length..], out var empresaId) || empresaId <= 0)
             return null;
 
         var config = await _configuracionesTenant.GetTenantAsync(empresaId, cancellationToken);
-        return config?.EmpresaId == empresaId ? IdentidadVisualEmpresaCodec.LeerConfig(config) : null;
+        return config?.EmpresaId == empresaId ? config : null;
     }
 
     private async Task<List<CategoriaCatalogoPublicoDto>> ObtenerCategoriasCoreAsync(
