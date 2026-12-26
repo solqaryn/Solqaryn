@@ -1,0 +1,52 @@
+name: QA - AUTH02 vínculo runtime anterior; candidato aislado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth02-runtime-anterior.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth02-runtime-anterior
+  cancel-in-progress: false
+jobs:
+  runtime-anterior:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FRONTEND: https://solqarynqa-nu.vercel.app
+      BACKEND: https://solqaryn.onrender.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar backend y entorno vigente sin atribuir despliegue al candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 22c745931f60d8f8e25f73909e08d65034ff25f4
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 22c745931f60d8f8e25f73909e08d65034ff25f4 HEAD -- backend scripts .agents AGENTS.md render.yaml ops
+          gh api repos/solqaryn/Solqaryn/actions/runs/51980521480 --jq '.head_sha+" "+.conclusion' | grep -Fx '22c745931f60d8f8e25f73909e08d65034ff25f4 success'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160715676142 --jq '.conclusion' | grep -Fx success
+          live=ee71ea4a67fc41d3039135fa1a355204d56f1dac
+          git merge-base --is-ancestor "$live" HEAD
+          git diff --exit-code "$live" HEAD -- backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Configuration/EnvironmentDatabaseGuard.cs backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+          test "$(git diff --numstat "$live" HEAD -- backend/src/API/Program.cs | cut -f1,2)" = "$(printf '7\t0')"
+          git diff "$live" HEAD -- backend/src/API/Program.cs | grep '^+builder.Services' > "$RUNNER_TEMP/auth02-di.txt"
+          echo '78a38727be1deea5a791fcf415fb9eb9927a60057164217a940a1d69eee8a839  '"$RUNNER_TEMP/auth02-di.txt" | sha256sum -c -
+          for pair in "direct:$BACKEND/health" "proxy:$FRONTEND/api/health"; do
+            name="${pair%%:*}"; url="${pair#*:}"
+            curl -fsS --connect-timeout 15 --max-time 45 --retry 2 --retry-delay 30 --retry-max-time 180 -D "$RUNNER_TEMP/$name.headers" "$url" -o "$RUNNER_TEMP/$name.json"
+            jq -e '.status=="ok" and .service=="Solqaryn API"' "$RUNNER_TEMP/$name.json" >/dev/null
+            grep -i "^x-solqaryn-backend-commit: $live" "$RUNNER_TEMP/$name.headers"
+          done
+          grep -i '^x-solqaryn-environment: QA' "$RUNNER_TEMP/proxy.headers"
+          curl -fsS --connect-timeout 15 --max-time 45 --retry 2 --retry-delay 30 --retry-max-time 180 "$BACKEND/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          echo QA_AUTH02_PREVIOUS_RUNTIME_BINDING=PASS
+          echo QA_AUTH02_CANDIDATE_RUNTIME_BINDING_PENDING_AUTH10=YES
