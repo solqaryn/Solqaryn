@@ -1,0 +1,74 @@
+name: QA - AUTH01 fachada y navegador dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth01-browser-dirigido.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth01-browser-dirigido
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FRONTEND: https://solqarynqa-nu.vercel.app
+      BACKEND: https://solqaryn.onrender.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar backend y entorno vigente sin atribuir despliegue al candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 632a5d2ca9ad4078677b5fda291ae2df2dfede92
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend scripts .agents AGENTS.md render.yaml ops
+          gh api repos/solqaryn/Solqaryn/actions/runs/51969019127 --jq '.head_sha+" "+.conclusion' | grep -Fx '632a5d2ca9ad4078677b5fda291ae2df2dfede92 success'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160679381656 --jq '.conclusion' | grep -Fx success
+          live=ee71ea4a67fc41d3039135fa1a355204d56f1dac
+          git merge-base --is-ancestor "$live" HEAD
+          git diff --exit-code "$live" HEAD -- backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Configuration/EnvironmentDatabaseGuard.cs backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
+          test "$(git diff --numstat "$live" HEAD -- backend/src/API/Program.cs | cut -f1,2)" = "$(printf '5\t0')"
+          git diff "$live" HEAD -- backend/src/API/Program.cs | grep '^+builder.Services' > "$RUNNER_TEMP/auth01-di.txt"
+          echo '12327a2a767b1e6676a7abfe3e0b169c5bac1db74040a701b1fb5e9d7c754000  '"$RUNNER_TEMP/auth01-di.txt" | sha256sum -c -
+          for pair in "direct:$BACKEND/health" "proxy:$FRONTEND/api/health"; do
+            name="${pair%%:*}"; url="${pair#*:}"
+            curl -fsS --connect-timeout 15 --max-time 30 -D "$RUNNER_TEMP/$name.headers" "$url" -o "$RUNNER_TEMP/$name.json"
+            jq -e '.status=="ok" and .service=="Solqaryn API"' "$RUNNER_TEMP/$name.json" >/dev/null
+            grep -i "^x-solqaryn-backend-commit: $live" "$RUNNER_TEMP/$name.headers"
+          done
+          grep -i '^x-solqaryn-environment: QA' "$RUNNER_TEMP/proxy.headers"
+          curl -fsS --connect-timeout 15 --max-time 30 "$BACKEND/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          echo QA_AUTH01_PREVIOUS_RUNTIME_BINDING=PASS
+          echo QA_AUTH01_CANDIDATE_RUNTIME_BINDING_PENDING_AUTH10=YES
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Regresión dirigida tienda pública y perfil
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/features/storefront/storefront-transport-contactos.spec.ts
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          bash ../.github/qa/install-chromium.sh
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/qa-auth01-public-browser.cjs
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-auth01-server.log" 2>&1 &
+          pid=$!; trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4200/login >/dev/null && break || sleep 2; done
+          curl -fsS http://127.0.0.1:4200/login >/dev/null
+          ./node_modules/.bin/playwright test e2e/qa-auth01-perfil.spec.ts --config=playwright.config.ts --retries=0
+          echo QA_AUTH01_BROWSER=PASS

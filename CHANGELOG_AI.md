@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-01 recuperación de transporte
+- Autorizar exclusivamente GET de contactos y POST solicitar/confirmar/revocar en interceptor público; sin rutas ERP ni métodos comodín. Pruebas locales 2/2 transporte y 80 comprobaciones Chromium (32 públicas + 48 Perfil). Conserva backend/migración aprobados en 51969019127 y regresión 73+99+4 del coordinador 51969019571. Control previo al despliegue diferencia runtime GEO-11 activo de candidato AUTH-01, sin relajar compuerta de despliegue.
+
 ## 2026-12-26 HN — QA AUTH-01 candidato
 
 - Contactos de recuperación explícitos por identidad personal global y cuenta cliente tenant; desafío de posesión cifrado, reautenticación, consentimiento versionado, límites y revocación. Entrega deshabilitada hasta integración autorizada. Cuatro tablas privadas fuera de respaldos de empresa y auditoría sin valores sensibles. Migración sólo para ensayo aislado; ningún despliegue ni activación real.
