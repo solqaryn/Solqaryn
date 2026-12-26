@@ -1,3 +1,4 @@
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AperturaRutaInstitucionalDirective } from '../../shared/modal-institucional/apertura-ruta-institucional.directive';
 import { descartarRutaInstitucional, confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -307,7 +308,7 @@ export class CotizacionFormComponent implements OnInit {
       });
   }
 }
-@Component({selector:'app-cotizacion-detail',standalone:true,imports:[...UI,FeedbackStateComponent, AperturaRutaInstitucionalDirective],template:`<section class="page">@if(loading()){<app-feedback-state type="loading" title="Cargando cotización"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/cotizaciones">Volver</a></app-feedback-state>}@else if(cotizacion();as c){<header><div><h1>Cotización COT-{{c.id}}</h1><p>{{c.clienteNombreSnapshot}} · {{nombre(c.estado)}}</p></div><a mat-stroked-button routerLink="/cotizaciones">Volver</a></header><div class="actions">@if(esEstado(c.estado,EstadoCotizacion.Borrador)&&puede('Editar')){<button type="button" mat-stroked-button [appAperturaRutaInstitucional]="['/cotizaciones',c.id,'editar']" moduloApertura="Ventas" accionApertura="Editar">Editar</button>}@if(esEstado(c.estado,EstadoCotizacion.Borrador)&&puede('Confirmar')){<button mat-flat-button color="primary" [disabled]="ocupado()" (click)="accion('enviar')">Enviar</button>}@if(esEstado(c.estado,EstadoCotizacion.Enviada)&&puede('Aprobar')){<button mat-flat-button color="primary" [disabled]="ocupado()" (click)="accion('aceptar')">Aceptar</button>}@if(esEstado(c.estado,EstadoCotizacion.Enviada)&&puede('Rechazar')){<button mat-stroked-button color="warn" [disabled]="ocupado()" (click)="rechazar()">Rechazar</button>}@if(esEstado(c.estado,EstadoCotizacion.Aceptada)&&puede('Confirmar')&&puede('Crear')){<button mat-flat-button color="primary" [disabled]="ocupado()" (click)="accion('convertir')">Convertir</button>}@if(puede('Duplicar')){<button mat-stroked-button [disabled]="ocupado()" (click)="accion('duplicar')">Duplicar</button>}</div><mat-card><mat-card-content><p><strong>Cliente:</strong> {{c.clienteNombreSnapshot}}</p><p><strong>Documento:</strong> {{c.clienteDocumentoSnapshot||'—'}}</p><p><strong>Total:</strong> {{c.total|number:'1.2-2'}}</p>@if(c.observaciones){<p><strong>Observaciones:</strong> {{c.observaciones}}</p>}@if(c.motivoRechazo){<p><strong>Motivo de rechazo:</strong> {{c.motivoRechazo}}</p>}<div class="table"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>@for(d of c.detalles;track d.id){<tr><td>{{d.productoNombreSnapshot||('Producto #'+d.productoId)}}</td><td>{{d.cantidad|number:'1.0-4'}}</td><td>{{d.precioUnitario|number:'1.2-4'}}</td><td>{{d.total|number:'1.2-4'}}</td></tr>}</tbody></table></div></mat-card-content></mat-card>}</section>`,changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'app-cotizacion-detail',standalone:true,imports:[...UI,MatTooltipModule,FeedbackStateComponent,AperturaRutaInstitucionalDirective],template:`@if (!contextoVigente()) {<p role="alert">La empresa activa cambió. Vuelve a abrir la sección.</p>} @else {<section class="page">@if(loading()){<app-feedback-state type="loading" title="Cargando cotización"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>}<a mat-icon-button routerLink="/cotizaciones" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></a></app-feedback-state>}@else if(cotizacion();as c){<header><div><h1>Cotización COT-{{c.id}}</h1><p>{{c.clienteNombreSnapshot}} · {{nombre(c.estado)}}</p></div><a mat-icon-button routerLink="/cotizaciones" aria-label="Volver" title="Volver" matTooltip="Volver"><mat-icon aria-hidden="true">arrow_back</mat-icon></a></header><div class="actions">@if(esEstado(c.estado,EstadoCotizacion.Borrador)&&puede('Editar')){<button type="button" mat-icon-button [appAperturaRutaInstitucional]="['/cotizaciones',c.id,'editar']" moduloApertura="Ventas" accionApertura="Editar" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>}@if(esEstado(c.estado,EstadoCotizacion.Borrador)&&puede('Confirmar')){<button type="button" mat-icon-button color="primary" [disabled]="ocupado()" (click)="accion('enviar')" aria-label="Enviar" title="Enviar" matTooltip="Enviar"><mat-icon aria-hidden="true">send</mat-icon></button>}@if(esEstado(c.estado,EstadoCotizacion.Enviada)&&puede('Aprobar')){<button type="button" mat-icon-button color="primary" [disabled]="ocupado()" (click)="accion('aceptar')" aria-label="Aceptar" title="Aceptar" matTooltip="Aceptar"><mat-icon aria-hidden="true">check</mat-icon></button>}@if(esEstado(c.estado,EstadoCotizacion.Enviada)&&puede('Rechazar')){<button type="button" mat-icon-button color="warn" [disabled]="ocupado()" (click)="rechazar()" aria-label="Rechazar" title="Rechazar" matTooltip="Rechazar"><mat-icon aria-hidden="true">close</mat-icon></button>}@if(esEstado(c.estado,EstadoCotizacion.Aceptada)&&puede('Confirmar')&&puede('Crear')){<button type="button" mat-icon-button color="primary" [disabled]="ocupado()" (click)="accion('convertir')" aria-label="Convertir" title="Convertir" matTooltip="Convertir"><mat-icon aria-hidden="true">swap_horiz</mat-icon></button>}@if(puede('Duplicar')){<button type="button" mat-icon-button [disabled]="ocupado()" (click)="accion('duplicar')" aria-label="Duplicar" title="Duplicar" matTooltip="Duplicar"><mat-icon aria-hidden="true">content_copy</mat-icon></button>}</div><mat-card><mat-card-content><p><strong>Cliente:</strong> {{c.clienteNombreSnapshot}}</p><p><strong>Documento:</strong> {{c.clienteDocumentoSnapshot||'—'}}</p><p><strong>Total:</strong> {{c.total|number:'1.2-2'}}</p>@if(c.observaciones){<p><strong>Observaciones:</strong> {{c.observaciones}}</p>}@if(c.motivoRechazo){<p><strong>Motivo de rechazo:</strong> {{c.motivoRechazo}}</p>}<div class="table"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>@for(d of c.detalles;track d.id){<tr><td>{{d.productoNombreSnapshot||('Producto #'+d.productoId)}}</td><td>{{d.cantidad|number:'1.0-4'}}</td><td>{{d.precioUnitario|number:'1.2-4'}}</td><td>{{d.total|number:'1.2-4'}}</td></tr>}</tbody></table></div></mat-card-content></mat-card>}</section>}`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:1100px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}.actions{justify-content:flex-start;flex-wrap:wrap}.center{text-align:center;padding:36px}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--color-border)}@media(max-width:700px){header{align-items:flex-start;flex-direction:column}}`]})
 export class CotizacionDetailComponent implements OnInit {
   private readonly svc = inject(CotizacionService);
@@ -317,6 +318,9 @@ export class CotizacionDetailComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly alerts = inject(AppAlertService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  contextoVigente(): boolean { return !this.destroyRef.destroyed && !!this.contextoInicial && this.contextoInicial === this.tenant.contextoVerificado(); }
   private readonly consulta = new DetalleDocumentalConsulta<Cotizacion>(
     this.destroyRef, id => this.svc.getById(id),
     c => typeof c.clienteNombreSnapshot === 'string' && Number.isSafeInteger(c.clienteId) &&
@@ -334,10 +338,10 @@ export class CotizacionDetailComponent implements OnInit {
   readonly EstadoCotizacion = EstadoCotizacion;
 
   ngOnInit(): void {
-    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => this.consulta.cargar(p.get('id')));
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => { if (this.contextoVigente()) this.consulta.cargar(p.get('id')); });
   }
-  cargar(): void { this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
-  puede(a: string): boolean { return this.permisos.puede('Ventas', a); }
+  cargar(): void { if (this.contextoVigente()) this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
+  puede(a: string): boolean { return this.contextoVigente() && this.permisos.puede('Ventas', a); }
   nombre(e: EstadoCotizacion): string { return typeof e === 'number' ? (EstadoCotizacion[e] ?? String(e)) : String(e); }
   esEstado(actual: EstadoCotizacion, esperado: EstadoCotizacion): boolean {
     return actual === esperado || String(actual) === EstadoCotizacion[esperado];
@@ -352,14 +356,30 @@ export class CotizacionDetailComponent implements OnInit {
     }
   }
 
-  accion(a: 'enviar'|'aceptar'|'convertir'|'duplicar'): void {
+  async accion(a: 'enviar'|'aceptar'|'convertir'|'duplicar'): Promise<void> {
     const c = this.cotizacion();
     if (!c || !this.autorizada(c,a)) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
-    const peticion = a==='enviar' ? this.svc.enviar(c.id) : a==='aceptar' ? this.svc.aceptar(c.id) :
-      a==='convertir' ? this.svc.convertir(c.id) : this.svc.duplicar(c.id);
-    this.ejecutar(version, c.id, peticion, a === 'duplicar');
+    let enviada = false;
+    const opciones = {enviar:['Enviar cotización','La cotización pasará a enviada.'],aceptar:['Aceptar cotización','La cotización quedará aceptada.'],convertir:['Convertir cotización','Se iniciará la conversión de la cotización aceptada.'],duplicar:['Duplicar cotización','Se creará un nuevo documento a partir de la cotización.']};
+    try {
+      const [titulo,mensaje] = opciones[a];
+      const aceptada = await this.alerts.confirmar({titulo,mensaje,confirmarTexto:titulo,cancelarTexto:'Cancelar'});
+      if (!aceptada || !this.consulta.vigente(version) || this.cotizacion() !== c || !this.autorizada(c,a)) return;
+      enviada = true;
+      const peticion = a==='enviar' ? this.svc.enviar(c.id) : a==='aceptar' ? this.svc.aceptar(c.id) :
+        a==='convertir' ? this.svc.convertir(c.id) : this.svc.duplicar(c.id);
+      this.ejecutar(version, c.id, peticion, a === 'duplicar');
+    } catch {
+      if (this.consulta.vigente(version) && this.contextoVigente()) {
+        if (enviada) this.consulta.resultadoIncierto(version);
+        else this.snack.open('No fue posible abrir la confirmación de la acción.','Cerrar',{duration:4000});
+      }
+      this.consulta.terminarAccion(version);
+    } finally {
+      if (!enviada) this.consulta.terminarAccion(version);
+    }
   }
 
   async rechazar(): Promise<void> {
@@ -370,7 +390,7 @@ export class CotizacionDetailComponent implements OnInit {
     let enviada = false;
     try {
       const motivo = await this.alerts.solicitarTexto({titulo:'Rechazar cotización',mensaje:'Indica el motivo del rechazo.',entrada:{etiqueta:'Motivo',requerida:true},tipo:'peligro',confirmarTexto:'Rechazar',cancelarTexto:'Cancelar'});
-      if (!motivo?.trim() || !this.consulta.vigente(version) || !this.autorizada(c,'rechazar')) return;
+      if (!motivo?.trim() || !this.consulta.vigente(version) || this.cotizacion() !== c || !this.autorizada(c,'rechazar')) return;
       enviada = true;
       this.ejecutar(version, c.id, this.svc.rechazar(c.id,motivo));
     } catch {
@@ -389,12 +409,12 @@ export class CotizacionDetailComponent implements OnInit {
     peticion.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
         recibida = true;
-        if (!this.consulta.vigente(version)) return;
+        if (!this.consulta.vigente(version) || !this.contextoVigente()) return;
         if (duplicar) {
           const nuevo = r?.data?.id;
           if (r?.success === true && typeof nuevo === 'number' && Number.isSafeInteger(nuevo) && nuevo > 0 && nuevo !== id) {
             const noAbierta = () => {
-              if (!this.consulta.vigente(version)) return;
+              if (!this.consulta.vigente(version) || !this.contextoVigente()) return;
               this.snack.open('Cotización duplicada COT-' + nuevo + '. Consulta el nuevo documento desde el listado.','Cerrar',{duration:5000});
             };
             void this.router.navigate(['/cotizaciones',nuevo])
@@ -411,7 +431,7 @@ export class CotizacionDetailComponent implements OnInit {
         this.consulta.terminarAccion(version);
       },
       error: e => {
-        if (!this.consulta.vigente(version)) return;
+        if (!this.consulta.vigente(version) || !this.contextoVigente()) return;
         this.snack.open(e?.error?.detail || e?.error?.message || 'No fue posible completar la acción.','Cerrar',{duration:5000});
         this.consulta.resultadoIncierto(version);
         this.consulta.terminarAccion(version);

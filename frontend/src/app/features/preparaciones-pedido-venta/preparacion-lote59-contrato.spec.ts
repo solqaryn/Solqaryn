@@ -1,3 +1,4 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -16,6 +17,8 @@ describe('QA lote 59: preparación de pedidos', () => {
     const reads=new Map<number,Subject<Res>>();
     const writes:Array<{op:string;id:number;s:Subject<Res>}>=[], messages:string[]=[];
     const grants=new Set(['Ver','Crear','Editar','Confirmar','Anular']);
+    let contexto={empresaId:1,usuarioId:2,rolId:3};
+    const confirmar=vi.fn(()=>Promise.resolve(true));
     let resolveDialog:(s:string)=>void=()=>{};
     const dialog=new Promise<string>(resolve=>{resolveDialog=resolve;});
     const request=(op:string,id:number)=>{const s=new Subject<Res>();writes.push({op,id,s});return s;};
@@ -24,7 +27,8 @@ describe('QA lote 59: preparación de pedidos', () => {
       {provide:Router,useValue:{navigate:()=>Promise.resolve(true)}},
       {provide:MatSnackBar,useValue:{open:(message:string)=>messages.push(message)}},
       {provide:PermisosRuntimeService,useValue:{puede:(_m:string,a:string)=>grants.has(a)}},
-      {provide:AppAlertService,useValue:{solicitarTexto:()=>dialog}},
+      {provide:AppAlertService,useValue:{solicitarTexto:()=>dialog,confirmar}},
+      {provide:TenantContextService,useValue:{contextoVerificado:()=>contexto}},
       {provide:PreparacionPedidoVentaService,useValue:{
         getByPedidoVentaId:(id:number)=>{const stream=new Subject<Res>();reads.set(id,stream);return stream;},
         iniciar:(id:number)=>request('inicio',id),
@@ -37,7 +41,7 @@ describe('QA lote 59: preparación de pedidos', () => {
     ]});
     const c=TestBed.runInInjectionContext(()=>new PreparacionesPedidoVentaComponent());c.ngOnInit();
     const resolve=(pedido:number,data=dto(pedido))=>{const r=reads.get(pedido)!;r.next({success:true,data});r.complete();};
-    return {c,params,reads,writes,messages,grants,resolveDialog,resolve};
+    return {c,params,reads,writes,messages,grants,resolveDialog,resolve,confirmar,cambiarEmpresa:()=>{contexto={empresaId:2,usuarioId:2,rolId:3};}};
   }
 
   it('rechaza ID fuera del contrato antes de consultar o iniciar',()=>{
@@ -49,26 +53,32 @@ describe('QA lote 59: preparación de pedidos', () => {
     expect(p.c.preparacion()).toBeNull();p.resolve(22,dto(21));
     expect(p.c.preparacion()).toBeNull();expect(p.c.sinPreparacion()).toBe(false);
   });
-  it('distingue fallo y ausencia, y autoriza iniciar sólo el pedido consultado',()=>{
+  it('distingue fallo y ausencia, y autoriza iniciar sólo el pedido consultado',async()=>{
     const p=setup();p.reads.get(21)!.error({status:503});expect(p.c.puedeIniciar()).toBe(false);
     p.c.reintentar();p.reads.get(21)!.error({status:404});expect(p.c.puedeIniciar()).toBe(true);
-    p.c.actualizarPedido('22');p.c.iniciar();expect(p.writes.length).toBe(0);
-    p.c.actualizarPedido('21');p.c.iniciar();p.c.iniciar();
+    p.c.actualizarPedido('22');await p.c.iniciar();expect(p.writes.length).toBe(0);
+    p.c.actualizarPedido('21');const inicio=p.c.iniciar();await p.c.iniciar();await inicio;
     expect(p.writes.length).toBe(1);expect(p.writes[0].id).toBe(21);
   });
-  it('bloquea transición fuera de orden o sin permiso y comprueba el estado confirmado',()=>{
-    const p=setup();p.resolve(21);p.c.accion('packing');
-    p.grants.delete('Editar');p.c.accion('picking');expect(p.writes.length).toBe(0);
-    p.grants.add('Editar');p.c.accion('picking');p.c.accion('picking');expect(p.writes.length).toBe(1);
+  it('bloquea transición fuera de orden o sin permiso y comprueba el estado confirmado',async()=>{
+    const p=setup();p.resolve(21);await p.c.accion('packing');
+    p.grants.delete('Editar');await p.c.accion('picking');expect(p.writes.length).toBe(0);
+    p.grants.add('Editar');const transicion=p.c.accion('picking');await p.c.accion('picking');await transicion;expect(p.writes.length).toBe(1);
     p.writes[0].s.next({success:true,data:dto(21,E.PickingCompletado)});
     expect(p.c.preparacion()?.estado).toBe(E.PickingCompletado);
   });
-  it('si la mutación queda incierta exige relectura antes de volver a operar',()=>{
-    const p=setup();p.resolve(21);p.c.accion('picking');
+  it('si la mutación queda incierta exige relectura antes de volver a operar',async()=>{
+    const p=setup();p.resolve(21);await p.c.accion('picking');
     p.writes[0].s.next({success:false,data:null});
-    expect(p.messages.length).toBe(0);expect(p.c.preparacion()).toBeNull();p.c.accion('picking');
+    expect(p.messages.length).toBe(0);expect(p.c.preparacion()).toBeNull();await p.c.accion('picking');
     expect(p.writes.length).toBe(1);expect(p.c.error()).toContain('Vuelve a consultar');
-    p.c.reintentar();p.resolve(21,dto(21,E.PickingCompletado));p.c.accion('packing');expect(p.writes[1].op).toBe('packing');
+    p.c.reintentar();p.resolve(21,dto(21,E.PickingCompletado));await p.c.accion('packing');expect(p.writes[1].op).toBe('packing');
+  });
+  it('rechaza el inicio o avance sin escritura y revisa permiso/empresa tras aceptar',async()=>{
+    const p=setup();p.reads.get(21)!.error({status:404});p.confirmar.mockResolvedValueOnce(false);await p.c.iniciar();expect(p.writes).toHaveLength(0);
+    p.c.reintentar();p.resolve(21);p.confirmar.mockResolvedValueOnce(false);await p.c.accion('picking');expect(p.writes).toHaveLength(0);
+    let decidir!:(x:boolean)=>void;p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));const q=p.c.accion('picking');p.grants.delete('Editar');decidir(true);await q;expect(p.writes).toHaveLength(0);
+    p.grants.add('Editar');p.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>decidir=r));const q2=p.c.accion('picking');p.cambiarEmpresa();decidir(true);await q2;expect(p.writes).toHaveLength(0);expect(p.c.contextoVigente()).toBe(false);
   });
   it('no envía la cancelación de un pedido si la ruta cambió mientras el diálogo estaba abierto',async()=>{
     const p=setup();p.resolve(21);const pendiente=p.c.cancelar();

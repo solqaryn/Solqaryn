@@ -131,6 +131,13 @@ test.describe('Solicitud de compra - frontend documental', () => {
     await expect(page.getByRole('heading', { name: 'Detalle de solicitud de compra' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Editar borrador' })).toBeVisible();
     await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    const modal=page.locator('app-alert-dialog');
+    await expect(modal).toBeVisible();
+    expect(enviados).toBe(0);
+    await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+    expect(enviados).toBe(0);
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await modal.getByRole('button',{name:'Enviar solicitud',exact:true}).click();
     await expect.poll(() => enviados).toBe(1);
     await expect(page.getByText('Solicitada', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Editar borrador' })).toHaveCount(0);

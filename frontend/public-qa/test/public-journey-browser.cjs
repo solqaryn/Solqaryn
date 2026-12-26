@@ -22,7 +22,7 @@ let reassigned=false;
 const entradas=[];const admin='https://solqarynqa-nu.vercel.app';const code='d'.repeat(64);
 const byAddress=key=>reassigned&&key==='empresaa'?{...entities[1],slug:'empresaa'}:entities.find(e=>e.slug===key||e.host===key);
 const json=(data,status=200)=>new Response(JSON.stringify({success:status<400,data,message:status<400?'':'No autorizado'}),{status,headers:{'content-type':'application/json'}});
-const authEvents=[],requests=[],orders=new Map();
+const authEvents=[],requests=[],orders=new Map(),addresses=new Map();
 async function backend(url,opts){
  const path=url.pathname;
  if(path==='/tiendas-publicadas/resolver'){
@@ -63,7 +63,9 @@ async function backend(url,opts){
    if(path==='/tienda/cuenta/pedidos/checkout/43')return orders.has(e.slug+':'+key)?json(orders.get(e.slug+':'+key)):json(null,404);
    if(opts.headers['x-storefront-session']!==e.token)return json(null,401);
    if(path==='/tienda/cuenta')return json({id:e.id,nombre:'Cliente '+e.letter,correo:'cliente@example.test'});
-   if(path==='/tienda/cuenta/direcciones'||path==='/tienda/cuenta/favoritos'||path==='/tienda/cuenta/notificaciones')return json([]);
+   if(path==='/tienda/cuenta/direcciones')return json(addresses.get(e.slug)||[]);
+   if(path==='/tienda/cuenta/direcciones/5'&&opts.method==='DELETE'){const rows=addresses.get(e.slug)||[];if(!rows.some(d=>d.id===5))return json(null,404);addresses.set(e.slug,rows.filter(d=>d.id!==5));return json({});}
+   if(path==='/tienda/cuenta/favoritos'||path==='/tienda/cuenta/notificaciones')return json([]);
    const order={id:42,estado:'Borrador',total:120,subtotal:100,costoEnvio:20,moneda:'HNL',tarifaEnvio:'Prueba',fechaUtc:new Date().toISOString(),lineas:[{productoId:e.id,nombre:e.product.nombre,cantidad:1,precioUnitario:100,total:100}]};
    if(path==='/tienda/cuenta/pedidos')return json([order]);
    if(path==='/tienda/cuenta/pedidos/42'||path==='/tienda/cuenta/pedidos/checkout/42')return json(order);
@@ -161,6 +163,7 @@ async function verifyPage(page,origin,base,suffix,e,selector){
     }finally{await new Promise(r=>server.close(r));}
     console.log('P3_BROWSER_MODE_PASS',e.slug,origin,base||'/');
   }
+  for(const e of entities)addresses.set(e.slug,[{id:5,alias:'Dirección '+e.letter,recibe:'Cliente '+e.letter,telefono:'00000000',direccion:'Fixture '+e.letter,predeterminada:false}]);
   await page.goto('https://'+root+'/empresab/cuenta?retorno='+encodeURIComponent('/empresaa/pedido/erp-42'));
   await page.getByRole('heading',{name:'Compra como invitado o guarda tus preferencias'}).waitFor();
   const state=await page.evaluate(()=>Object.keys(sessionStorage));
@@ -175,6 +178,18 @@ async function verifyPage(page,origin,base,suffix,e,selector){
   await page.getByRole('heading',{name:'Cliente B',exact:true}).waitFor({timeout:12000});
   assert.equal(new URL(page.url()).pathname,'/empresab/cuenta');
   assert.equal(await page.title(),'Empresa B');
+  const address=page.locator('.address-card').filter({hasText:'Dirección B'});await address.waitFor();
+  const deletes=()=>requests.filter(r=>r.method==='DELETE'&&r.path==='/tienda/cuenta/direcciones/5').length;
+  const beforeDelete=deletes();
+  await address.getByRole('button',{name:'Eliminar',exact:true}).click();
+  const confirmAddress=page.getByRole('dialog',{name:'Eliminar dirección guardada'});await confirmAddress.waitFor();
+  assert.equal(deletes(),beforeDelete);for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});assert.ok(await confirmAddress.evaluate(e=>{const b=e.getBoundingClientRect();return b.x>=0&&b.right<=innerWidth+1&&b.width>0;}));}
+  await page.keyboard.press('Escape');await confirmAddress.waitFor({state:'hidden'});assert.equal(deletes(),beforeDelete);assert.equal(await address.count(),1);
+  await page.setViewportSize({width:390,height:844});await address.getByRole('button',{name:'Eliminar',exact:true}).click();
+  await confirmAddress.getByRole('button',{name:'Conservar dirección'}).click();assert.equal(deletes(),beforeDelete);
+  await address.getByRole('button',{name:'Eliminar',exact:true}).click();await confirmAddress.getByRole('button',{name:'Eliminar dirección',exact:true}).click();
+  await address.waitFor({state:'hidden'});assert.equal(deletes(),beforeDelete+1);assert.equal(addresses.get('empresaa').length,1);assert.equal(addresses.get('empresab').length,0);
+  console.log('QA_UX06_PUBLIC_ADDRESS_CONFIRM=PASS');
   // The same address can be reassigned: stale A scope cannot perform operations
   // for B, and after a fresh resolution A's old browser data is never loaded.
   reassigned=true;

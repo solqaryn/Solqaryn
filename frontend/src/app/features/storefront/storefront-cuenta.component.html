@@ -97,11 +97,20 @@
                     <p>{{ direccion.recibe }} · {{ direccion.telefono }}</p>
                     <p>{{ direccion.direccion }}</p>
                   </div>
-                  <button type="button" (click)="eliminarDireccion(direccion.id)" [disabled]="procesando()">Eliminar</button>
+                  <button type="button" (click)="eliminarDireccion(direccion.id)" [disabled]="procesando() || !!direccionPendiente()">Eliminar</button>
                 </article>
               }
             </div>
           }
+
+          <dialog #confirmarDireccion class="address-confirmation" aria-labelledby="confirmar-direccion-titulo" (cancel)="cancelarEliminarDireccion($event)" (close)="alCerrarConfirmacionDireccion()">
+            <h3 id="confirmar-direccion-titulo">Eliminar dirección guardada</h3>
+            <p>Se quitará esta dirección de tu cuenta. Los pedidos anteriores no cambiarán.</p>
+            <div class="address-confirmation-actions">
+              <button type="button" autofocus (click)="cancelarEliminarDireccion()">Conservar dirección</button>
+              <button type="button" class="primary-button" (click)="confirmarEliminarDireccion()" [disabled]="!direccionPendiente() || procesando()">Eliminar dirección</button>
+            </div>
+          </dialog>
 
           <form class="address-form" [formGroup]="direccionForm" (ngSubmit)="guardarDireccion()">
             <label>Alias <input type="text" formControlName="alias" placeholder="Casa"></label>

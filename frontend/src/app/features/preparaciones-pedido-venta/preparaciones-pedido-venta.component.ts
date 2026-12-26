@@ -13,6 +13,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { EstadoPreparacionPedidoVenta, PreparacionPedidoVenta } from './preparacion-pedido-venta.model';
 import { PreparacionPedidoVentaService } from './preparacion-pedido-venta.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -22,6 +23,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
   standalone: true,
   imports: [MatTooltipModule, RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSnackBarModule],
   template: `
+    @if (!contextoVigente()) { <p role="alert">La empresa activa cambió. Vuelve a abrir la sección.</p> } @else {
     <section class="page">
       <header class="hero">
         <div>
@@ -127,6 +129,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
         </mat-card>
       }
     </section>
+    }
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
@@ -140,6 +143,8 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly snack = inject(MatSnackBar);
   private readonly alerts = inject(AppAlertService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
 
   readonly preparacion = signal<PreparacionPedidoVenta | null>(null);
   readonly pedidoBuscado = signal<number | null>(null);
@@ -173,7 +178,8 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
     });
   }
 
-  puede(accion: string): boolean { return this.permisos.puede('Ventas', accion); }
+  contextoVigente(): boolean { return !this.destroyRef.destroyed && !!this.contextoInicial && this.contextoInicial === this.tenant.contextoVerificado(); }
+  puede(accion: string): boolean { return this.contextoVigente() && this.permisos.puede('Ventas', accion); }
 
   private identificador(raw: string | null): number | null {
     if (raw === null || !/^[1-9][0-9]{0,9}$/.test(raw)) return null;
@@ -223,14 +229,14 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
     if (!this.puede('Ver')) { this.error.set('No tienes permiso para consultar la preparación.'); return; }
     this.loading.set(true);
     const fallo = (mensaje: string, vacio = false) => {
-      if (revision !== this.revision) return;
+      if (revision !== this.revision || !this.contextoVigente()) return;
       this.loading.set(false);
       this.error.set(mensaje);
       this.sinPreparacion.set(vacio);
     };
     this.lectura = this.svc.getByPedidoVentaId(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
-        if (revision !== this.revision) return;
+        if (revision !== this.revision || !this.contextoVigente()) return;
         if (r?.success !== true || !this.valida(r.data, id)) {
           fallo('No se pudo verificar la preparación. Vuelve a consultar.'); return;
         }
@@ -246,13 +252,30 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
     });
   }
 
-  iniciar(): void {
+  async iniciar(): Promise<void> {
     const pedido = this.consultado();
     if (pedido === null || !this.puedeIniciar() || this.saving()) return;
-    this.mutar(() => this.svc.iniciar(pedido), pedido, EstadoPreparacionPedidoVenta.PendientePicking, 'Preparación iniciada.');
+    await this.confirmarAccion('Iniciar preparación', 'Se creará la preparación del pedido consultado.', () => this.consultado() === pedido && this.puedeIniciar() && !this.saving(),
+      () => this.mutar(() => this.svc.iniciar(pedido), pedido, EstadoPreparacionPedidoVenta.PendientePicking, 'Preparación iniciada.'));
   }
 
-  accion(tipo: 'picking' | 'packing' | 'despachar' | 'entregar'): void {
+  private async confirmarAccion(titulo: string, mensaje: string, vigente: () => boolean, ejecutar: () => void): Promise<void> {
+    if (this.saving() || !this.contextoVigente()) return;
+    const revision = this.revision;
+    this.saving.set(true);
+    let aceptada = false;
+    try {
+      aceptada = await this.alerts.confirmar({titulo, mensaje, confirmarTexto: titulo, cancelarTexto: 'Cancelar'});
+    } catch {
+      return;
+    } finally {
+      if (!this.destroyRef.destroyed && revision === this.revision) this.saving.set(false);
+    }
+    if (!aceptada || revision !== this.revision || !this.contextoVigente() || !vigente()) return;
+    ejecutar();
+  }
+
+  async accion(tipo: 'picking' | 'packing' | 'despachar' | 'entregar'): Promise<void> {
     const p = this.preparacion();
     if (!p || !this.puedeActuar(p)) return;
     const e = EstadoPreparacionPedidoVenta;
@@ -264,7 +287,10 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
     };
     const op = opciones[tipo];
     if (!op || p.estado !== op.desde || !this.puede(op.permiso)) return;
-    this.mutar(op.fn, p.pedidoVentaId, op.hasta, 'Estado actualizado correctamente.', p.id);
+    const titulos = {picking:'Completar picking',packing:'Completar packing',despachar:'Despachar pedido',entregar:'Confirmar entrega'};
+    await this.confirmarAccion(titulos[tipo], 'Se registrará la transición de la preparación consultada.',
+      () => this.preparacion() === p && this.puedeActuar(p) && p.estado === op.desde && this.puede(op.permiso),
+      () => this.mutar(op.fn, p.pedidoVentaId, op.hasta, 'Estado actualizado correctamente.', p.id));
   }
 
   private puedeActuar(p: PreparacionPedidoVenta): boolean {
@@ -300,10 +326,11 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
 
   private mutar(solicitud: () => Observable<ApiResponse<PreparacionPedidoVenta>>, pedido: number,
       esperado: EstadoPreparacionPedidoVenta, mensaje: string, id?: number): void {
+    if (!this.contextoVigente()) return;
     const revision = this.revision;
     this.saving.set(true);
     const noVerificado = () => {
-      if (revision !== this.revision || !this.saving()) return;
+      if (revision !== this.revision || !this.saving() || !this.contextoVigente()) return;
       this.saving.set(false);
       this.preparacion.set(null);
       this.sinPreparacion.set(false);
@@ -311,7 +338,7 @@ export class PreparacionesPedidoVentaComponent implements OnInit {
     };
     solicitud().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
-        if (revision !== this.revision || !this.saving()) return;
+        if (revision !== this.revision || !this.saving() || !this.contextoVigente()) return;
         if (r?.success !== true || !this.valida(r.data, pedido, id) || r.data.estado !== esperado) {
           noVerificado(); return;
         }

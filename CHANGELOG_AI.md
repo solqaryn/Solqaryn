@@ -3286,3 +3286,7 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 ## 2026-12-26 — QA UX-06 recuperación histórica G
 - Conciliar la guardia histórica detenida antes de pruebas con el padre QA certificado y el backend protegido equivalente. Fixture de ingreso directo: maestro plataforma separado, identidad empresarial desechable, comprobación de token, permisos y empresa sin selector ni ID solicitado; navegación aislada. Conservar escenarios y aserciones reales de costeo, centros, cargas, cancelación, efecto único y A/B.
 - No cambia aplicación, API, datos, DNS, despliegues ni contratos; única prueba dirigida de recuperación, no barrida repetida.
+
+## 2026-12-26 — QA UX-06 acciones residuales (validación dirigida)
+- Consentimiento explícito antes de iniciar/avanzar preparación, enviar/aceptar/convertir/duplicar cotización y enviar solicitud de compra; revalidar identidad/empresa/permiso/estado, conservar bloqueos de concurrencia, no mutar al cancelar. Cotización usa iconografía institucional con nombre accesible y tooltip.
+- Cuenta pública: confirmación accesible de eliminación de dirección guardada, ligada al perfil y empresa; Esc o cancelar no escribe. Favoritos y consultas conservan interacción comercial definida. Pruebas dirigidas antes de conciliación y única barrida final; no cambio backend, datos, dependencias ni cálculo.

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, concatMap, forkJoin, from, map, switchMap, takeUntil, toArray } from 'rxjs';
@@ -45,6 +45,8 @@ export class StorefrontCuentaComponent implements OnInit {
   readonly error = signal('');
   readonly aviso = signal('');
   readonly direcciones = signal<TiendaDireccionCliente[]>([]);
+  readonly direccionPendiente = signal<{id:number; empresaId:number; perfilId:number} | null>(null);
+  @ViewChild('confirmarDireccion') private confirmarDireccion?: ElementRef<HTMLDialogElement>;
   readonly favoritos = signal<number[]>([]);
   readonly pedidos = signal<TiendaPedidoCuenta[]>([]);
   readonly notificaciones = signal<TiendaNotificacionPedido[]>([]);
@@ -138,6 +140,7 @@ export class StorefrontCuentaComponent implements OnInit {
   cerrarSesion(): void {
     if (!this.cuenta.autenticado()) return;
     this.finSesion$.next();
+    this.cancelarEliminarDireccion();
     this.direcciones.set([]);
     this.favoritos.set([]);
     this.pedidos.set([]);
@@ -169,14 +172,38 @@ export class StorefrontCuentaComponent implements OnInit {
   }
 
   eliminarDireccion(id: number): void {
-    if (!this.cuenta.autenticado() || this.procesando()) return;
+    const perfil=this.cuenta.perfil(), empresaId=this.identidad.config().id;
+    if (!perfil?.id || !empresaId || !this.cuenta.autenticado() || this.procesando() || this.direccionPendiente() ||
+        !this.direcciones().some(d=>d.id===id)) return;
+    this.direccionPendiente.set({id,empresaId,perfilId:perfil.id});
+    try { this.confirmarDireccion?.nativeElement.showModal(); }
+    catch { this.direccionPendiente.set(null); }
+  }
+
+  cancelarEliminarDireccion(evento?: Event): void {
+    evento?.preventDefault();
+    this.direccionPendiente.set(null);
+    const dialogo=this.confirmarDireccion?.nativeElement;
+    if (dialogo?.open) dialogo.close();
+  }
+
+  alCerrarConfirmacionDireccion(): void { if (!this.confirmarDireccion?.nativeElement.open) this.direccionPendiente.set(null); }
+
+  confirmarEliminarDireccion(): void {
+    const pendiente=this.direccionPendiente();
+    if (!pendiente) return;
+    this.cancelarEliminarDireccion();
+    if (this.destroyRef.destroyed || this.procesando() || !this.cuenta.autenticado() ||
+        this.cuenta.perfil()?.id!==pendiente.perfilId || this.identidad.config().id!==pendiente.empresaId ||
+        !this.direcciones().some(d=>d.id===pendiente.id)) return;
     this.procesando.set(true);
-    this.cuenta.eliminarDireccion(id).pipe(takeUntil(this.finSesion$), takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.cuenta.eliminarDireccion(pendiente.id).pipe(takeUntil(this.finSesion$), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        if (this.cuenta.perfil()?.id!==pendiente.perfilId || this.identidad.config().id!==pendiente.empresaId) return;
         this.procesando.set(false);
         this.recargarDirecciones();
       },
-      error: error => this.fallar(error)
+      error: error => { if (this.cuenta.perfil()?.id===pendiente.perfilId && this.identidad.config().id===pendiente.empresaId) this.fallar(error); }
     });
   }
 

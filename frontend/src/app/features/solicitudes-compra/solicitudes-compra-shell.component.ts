@@ -444,8 +444,24 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     });
   }
 
-  enviar(solicitud: SolicitudCompra): void {
+  async enviar(solicitud: SolicitudCompra): Promise<void> {
     if (!this.puedeActuar(solicitud, 'Borrador', 'Confirmar')) return;
+    const secuencia = this.secuenciaDetalle;
+    this.confirmando.set(true);
+    let confirmado = false;
+    try {
+      confirmado = await this.alerts.confirmar({
+        titulo: 'Enviar solicitud de compra',
+        mensaje: `¿Enviar la solicitud ${solicitud.numeroSolicitud} para revisión?`,
+        detalle: 'La solicitud dejará de ser un borrador y pasará a estado solicitada.',
+        confirmarTexto: 'Enviar solicitud', cancelarTexto: 'Cancelar'
+      });
+    } catch {
+      return;
+    } finally {
+      if (!this.destruido) this.confirmando.set(false);
+    }
+    if (!confirmado || secuencia !== this.secuenciaDetalle || !this.puedeActuar(solicitud, 'Borrador', 'Confirmar')) return;
     this.ejecutarAccion(solicitud.id, 'Solicitada', () => this.solicitudService.enviar(solicitud.id), 'No fue posible enviar la solicitud.');
   }
 

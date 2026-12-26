@@ -159,13 +159,13 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it('conserva el detalle visible si se rechaza una acción', () => {
+  it('conserva el detalle visible si se rechaza una acción', async () => {
     permisos.puede.mockReturnValue(true);
     servicio.enviar.mockReturnValue(of(resultado(detalle, false, 'Envío rechazado.')));
     route.queryParamMap.next(convertToParamMap({ detalle: 7 }));
     const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
     fixture.detectChanges();
-    fixture.componentInstance.enviar(detalle);
+    await fixture.componentInstance.enviar(detalle);
     fixture.detectChanges();
     expect(servicio.enviar).toHaveBeenCalledWith(7);
     expect(fixture.componentInstance.detalle()).toEqual(detalle);
@@ -231,7 +231,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(component.solicitudes()).toEqual([borrador, aprobada]);
   });
 
-  it('no sustituye el detalle vigente con una respuesta de acción anterior', () => {
+  it('no sustituye el detalle vigente con una respuesta de acción anterior', async () => {
     permisos.puede.mockReturnValue(true);
     const respuestaAccion = new Subject<ReturnType<typeof resultado>>();
     servicio.enviar.mockReturnValue(respuestaAccion);
@@ -239,7 +239,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    component.enviar(detalle);
+    await component.enviar(detalle);
     component.volverListado();
     expect(router.navigate).not.toHaveBeenCalled();
     servicio.getById.mockReturnValueOnce(of(resultado(aprobada)));
@@ -251,23 +251,31 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(component.accionando()).toBe(false);
   });
 
-  it('exige volver a consultar el detalle tras una acción con identidad equivocada', () => {
+  it('exige volver a consultar el detalle tras una acción con identidad equivocada', async () => {
     permisos.puede.mockReturnValue(true);
     servicio.enviar.mockReturnValue(of(resultado({ ...solicitada, id: 8 })));
     route.queryParamMap.next(convertToParamMap({ detalle: 7 }));
     const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    component.enviar(detalle);
+    await component.enviar(detalle);
     expect(component.detalle()).toBeNull();
     expect(component.detalleError()).toContain('verificar el resultado');
-    component.enviar(detalle);
+    await component.enviar(detalle);
     expect(servicio.enviar).toHaveBeenCalledTimes(1);
     component.recargarDetalle();
     expect(component.detalle()).toEqual(detalle);
   });
 
 
+  it('envío: consentimiento, bloqueo concurrente y empresa vigente',async()=>{
+    permisos.puede.mockReturnValue(true);route.queryParamMap.next(convertToParamMap({detalle:7}));
+    const fixture=TestBed.createComponent(SolicitudesCompraShellComponent);fixture.detectChanges();
+    const vm=fixture.componentInstance;alerts.confirmar.mockResolvedValueOnce(false);await vm.enviar(detalle);expect(servicio.enviar).not.toHaveBeenCalled();
+    let aceptar!:(v:boolean)=>void;alerts.confirmar.mockReturnValueOnce(new Promise<boolean>(r=>aceptar=r));
+    const pendiente=vm.enviar(detalle);await vm.enviar(detalle);expect(servicio.enviar).not.toHaveBeenCalled();contexto={empresaId:2,usuarioId:2,rolId:3};aceptar(true);await pendiente;
+    expect(servicio.enviar).not.toHaveBeenCalled();expect(vm.confirmando()).toBe(false);
+  });
   it('solicitud: rechaza sin actualizar y nunca guarda tras cambiar la empresa',async()=>{
     route.queryParamMap.next(convertToParamMap({modo:'editar',detalle:7}));
     const fixture=TestBed.createComponent(SolicitudesCompraShellComponent);fixture.detectChanges();

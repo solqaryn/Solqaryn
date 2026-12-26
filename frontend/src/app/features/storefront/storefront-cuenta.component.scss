@@ -63,3 +63,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,
   .favorite-actions { width:auto; justify-content:flex-start; }
   .orders-list summary,.order-lines div { align-items:center; }
 }
+
+.address-confirmation{width:min(100% - 2rem,440px);max-width:calc(100vw - 2rem);padding:1.25rem;border:1px solid var(--color-border);border-radius:12px;color:var(--color-text);background:var(--color-surface)}
+.address-confirmation::backdrop{background:color-mix(in srgb,var(--color-text) 45%,transparent)}
+.address-confirmation h3{margin:0 0 .6rem}
+.address-confirmation-actions{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:flex-end}
+.address-confirmation-actions button{min-height:44px}

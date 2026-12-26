@@ -1,0 +1,65 @@
+name: QA - UX06 confirmaciones dirigidas
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  actions:
+    name: Confirmaciones ERP y cuenta pública
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - name: Alcance causal dirigido
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 3d384108552c15e746a5eea6879f7d0188f5cb77
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend scripts render.yaml ops frontend/package.json frontend/package-lock.json
+          node scripts/verify-project-scope.mjs
+      - name: Calidad y unitarias de confirmación
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+          npm run test:unit -- --include=src/app/features/preparaciones-pedido-venta/preparacion-lote59-contrato.spec.ts --include=src/app/features/cotizaciones/cotizacion-detail-acciones.spec.ts --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
+      - name: Ambos candidatos compilados
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-angular-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-angular-build.log"
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+      - name: Chromium de aceptación, rechazo y aislamiento
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          bash ../.github/qa/install-chromium.sh
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node public-qa/test/public-journey-browser.cjs
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-ux06-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
+              npx playwright test e2e/qa-ux06-confirmaciones.spec.ts --retries=0 --fail-on-flaky-tests
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ux06-candidato-publico
+          path: frontend/dist/public-qa-deployment
+          retention-days: 14

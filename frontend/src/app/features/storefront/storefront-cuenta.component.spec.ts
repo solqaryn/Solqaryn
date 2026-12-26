@@ -176,3 +176,25 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
     expect(component.cargando()).toBe(false);
   });
 });
+
+describe('UX-06: eliminación confirmada de dirección guardada',()=>{
+  it('no elimina hasta confirmar y protege sesión, empresa y doble acción',()=>{
+    const perfil=signal<TiendaCuentaPerfil|null>({id:1,nombre:'Cliente QA',correo:'qa@example.invalid'});
+    const dir:TiendaDireccionCliente={id:5,alias:'Casa QA',recibe:'Cliente QA',telefono:'00000000',direccion:'Dirección QA',predeterminada:false};
+    let empresa=11;
+    const cuenta={perfil,autenticado:computed(()=>!!perfil()),eliminarDireccion:vi.fn(()=>of(undefined)),direcciones:vi.fn(()=>of([]))};
+    TestBed.configureTestingModule({providers:[
+      {provide:ActivatedRoute,useValue:{snapshot:{queryParamMap:convertToParamMap({})}}},
+      {provide:StorefrontCuentaService,useValue:cuenta},
+      {provide:StorefrontIdentidadService,useValue:{config:()=>({id:empresa})}},
+      {provide:StorefrontCarritoService,useValue:{}},{provide:StorefrontService,useValue:{}},{provide:Router,useValue:{}}
+    ]});
+    const c=TestBed.runInInjectionContext(()=>new StorefrontCuentaComponent());c.direcciones.set([dir]);
+    c.eliminarDireccion(99);expect(c.direccionPendiente()).toBeNull();
+    c.eliminarDireccion(5);expect(c.direccionPendiente()?.id).toBe(5);expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
+    c.cancelarEliminarDireccion();c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
+    c.eliminarDireccion(5);empresa=22;c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
+    empresa=11;c.eliminarDireccion(5);perfil.set({id:2,nombre:'Otro QA',correo:'otro@example.invalid'});c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).not.toHaveBeenCalled();
+    c.eliminarDireccion(5);c.confirmarEliminarDireccion();c.confirmarEliminarDireccion();expect(cuenta.eliminarDireccion).toHaveBeenCalledTimes(1);expect(cuenta.eliminarDireccion).toHaveBeenCalledWith(5);
+  });
+});
