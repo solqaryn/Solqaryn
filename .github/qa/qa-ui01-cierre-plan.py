@@ -1665,7 +1665,10 @@ ux06_directed_initial = before==ux06_directed_parent and set(changed)==ux06_dire
 ux06_recovery_parent = "4460feeb2906c31c2ce81e148fd0b5b09e7c583c"
 ux06_recovery_files = {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ux06-dirigido.yml","frontend/src/app/features/storefront/storefront-cuenta.component.ts","frontend/src/app/features/storefront/storefront-cuenta.component.spec.ts","CHANGELOG_AI.md"}
 ux06_recovery = before==ux06_recovery_parent and set(changed)==ux06_recovery_files
-ux06_directed = ux06_directed_initial or ux06_recovery
+ux06_platform_parent = "34eec7a106df30b7ab4175298d0e656429a5a1a9"
+ux06_platform_files = {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ux06-dirigido.yml","frontend/src/app/features/plataforma/plataforma.component.ts","frontend/src/app/features/plataforma/plataforma-ux06-confirmaciones.spec.ts","CHANGELOG_AI.md"}
+ux06_platform = before==ux06_platform_parent and set(changed)==ux06_platform_files
+ux06_directed = ux06_directed_initial or ux06_recovery or ux06_platform
 if ux06_directed_initial:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA UX06 parent mismatch")
@@ -1694,6 +1697,19 @@ if ux06_recovery:
     if not all(x in log for x in ["QA_PUBLIC_PACKAGE=PASS","P3_BROWSER_MODE_PASS empresaa","P3_BROWSER_MODE_PASS empresab","waiting for getByRole('dialog', { name: 'Eliminar dirección guardada' }) to be visible"]):
         raise SystemExit("QA UX06 recovery failure not verified")
     print("QA_UX06_RECOVERY_SCOPE=PASS prior=51878662914 job=160392754807")
+if ux06_platform:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("QA UX06 platform parent mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops","frontend/package.json","frontend/package-lock.json","frontend/src/app/features/storefront","frontend/public-qa",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51879211883"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160394499364"],text=True))
+    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","success",1,51879211883,"success"):
+        raise SystemExit("QA UX06 previous causal evidence mismatch")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160394499364/logs"],text=True)
+    if not all(x in log for x in ["QA_PUBLIC_PACKAGE=PASS","QA_UX06_PUBLIC_ADDRESS_CONFIRM=PASS","P3_BROWSER_MODE_PASS empresaa","P3_BROWSER_MODE_PASS empresab","1 passed"]):
+        raise SystemExit("QA UX06 previous directed evidence incomplete")
+    print("QA_UX06_PLATFORM_SCOPE=PASS prior=51879211883 job=160394499364")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("ux06_directed=" + ("true" if ux06_directed else "false") + "\n")
     out.write("ux05_causal=" + ("true" if ux05_causal else "false") + "\n")

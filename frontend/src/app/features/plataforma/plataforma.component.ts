@@ -247,7 +247,7 @@ export class PlataformaComponent implements OnInit {
   }
   async abrirRevision(enlace:EnlaceNavegacion):Promise<void>{
     const gen=this.auth.generacionSesion(),empresa=this.empresaRevisionId,motivo=this.motivoRevision.trim();
-    const actual=()=>this.vigente(gen)&&this.empresaRevisionId===empresa&&this.motivoRevision.trim()===motivo;
+    const actual=()=>this.vigente(gen)&&this.puede('RevisionPlataforma','Crear')&&this.empresaRevisionId===empresa&&this.motivoRevision.trim()===motivo;
     if(this.ocupado()||this.requiereRecarga()||!this.puede('RevisionPlataforma','Crear')||!empresa||!motivo||motivo.length>250)return;
     this.ocupado.set(true);this.error.set('');
     try{
@@ -318,7 +318,12 @@ export class PlataformaComponent implements OnInit {
       ()=>ref.close(true),()=>this.operacionRef===ref&&JSON.stringify(v)===JSON.stringify(this.rolForm));
   }
   cambiarEstadoRolToggle(r:Rol,event:MatSlideToggleChange):void{event.source.checked=r.activo;this.estadoRol(r);}
-  estadoRol(r:Rol):void{if(r.esSistema||r.esAdministrador)return;void this.mutar('RolesPlataforma',r.activo?'Desactivar':'Activar',r.activo?'desactivar':'activar','Rol global','Se modificará la disponibilidad del rol y su autoridad efectiva.',()=>this.rolesSvc.estadoPlataforma(r.id,!r.activo),()=>{});}
+  estadoRol(r:Rol):void{
+    if(r.esSistema||r.esAdministrador||!this.roles.includes(r))return;
+    const id=r.id,estado=r.activo;
+    void this.mutar('RolesPlataforma',estado?'Desactivar':'Activar',estado?'desactivar':'activar','Rol global','Se modificará la disponibilidad del rol y su autoridad efectiva.',
+      ()=>this.rolesSvc.estadoPlataforma(id,!estado),()=>{},()=>this.roles.includes(r)&&r.id===id&&r.activo===estado&&!r.esSistema&&!r.esAdministrador);
+  }
   async cargarMatriz(r:Rol):Promise<void>{
     if(this.ocupado()||this.operacionRef||!this.puede('RolesPlataforma','Ver'))return;
     const gen=this.auth.generacionSesion();this.ocupado.set(true);this.rolMatrizId=r.id;this.matriz=null;
@@ -407,7 +412,12 @@ export class PlataformaComponent implements OnInit {
       ()=>ref?.close(true),()=>this.usuarioModalRef===ref&&this.usuarioFormValido()&&Object.entries(v).every(([k,val])=>this.usuarioForm[k as keyof typeof v]===val));
   }
   cambiarEstadoUsuarioToggle(u:Usuario,event:MatSlideToggleChange):void{event.source.checked=u.activo;this.estadoUsuario(u);}
-  estadoUsuario(u:Usuario):void{if(this.esMaestro(u))return;void this.mutar('UsuariosPlataforma',u.activo?'Desactivar':'Activar',u.activo?'desactivar':'activar','Usuario global','Se actualizará el estado de acceso de la identidad seleccionada.',()=>this.usuariosSvc.estadoPlataforma(u.id,!u.activo),()=>{});}
+  estadoUsuario(u:Usuario):void{
+    if(this.esMaestro(u)||!this.usuarios.includes(u))return;
+    const id=u.id,estado=u.activo,rolId=u.rolId;
+    void this.mutar('UsuariosPlataforma',estado?'Desactivar':'Activar',estado?'desactivar':'activar','Usuario global','Se actualizará el estado de acceso de la identidad seleccionada.',
+      ()=>this.usuariosSvc.estadoPlataforma(id,!estado),()=>{},()=>this.usuarios.includes(u)&&u.id===id&&u.activo===estado&&u.rolId===rolId&&!this.esMaestro(u));
+  }
   async prepararConversion(u:Usuario):Promise<void>{
     if(this.esMaestro(u)||!this.puede('UsuariosPlataforma','AsignarRol')||!this.puede('ConfiguracionPlataforma','Editar')||this.usuarioModalRef||this.ocupado()||this.requiereRecarga())return;
     const gen=this.auth.generacionSesion();this.ocupado.set(true);
@@ -535,8 +545,10 @@ export class PlataformaComponent implements OnInit {
   }
   planActualEnCatalogo():boolean{return this.planes.some(p=>p.id===this.planActualId);}
   asignarPlan():void{
-    const e=this.empresaPlanId,p=this.planAsignarId,ref=this.operacionRef;if(!ref||!e||!p||p===this.planActualId||!this.planes.some(x=>x.id===p&&x.activo))return;
-    void this.mutar('ConfiguracionPlataforma','Editar','guardar','Asignar plan a empresa','Se aplicarán exclusivamente los módulos del plan seleccionado y se conservará el historial anterior. No se realizará un cobro.',()=>this.planesSvc.asignarPlanPlataforma(e,p,this.suscripcionActualId),()=>ref.close(true),()=>this.operacionRef===ref&&e===this.empresaPlanId&&p===this.planAsignarId,['planes']);
+    const e=this.empresaPlanId,p=this.planAsignarId,actual=this.planActualId,suscripcion=this.suscripcionActualId,ref=this.operacionRef;
+    if(!ref||!e||!p||p===actual||!this.planes.some(x=>x.id===p&&x.activo))return;
+    void this.mutar('ConfiguracionPlataforma','Editar','guardar','Asignar plan a empresa','Se aplicarán exclusivamente los módulos del plan seleccionado y se conservará el historial anterior. No se realizará un cobro.',
+      ()=>this.planesSvc.asignarPlanPlataforma(e,p,suscripcion),()=>ref.close(true),()=>this.operacionRef===ref&&e===this.empresaPlanId&&p===this.planAsignarId&&actual===this.planActualId&&suscripcion===this.suscripcionActualId&&this.planes.some(x=>x.id===p&&x.activo),['planes']);
   }
   async abrirAdminEmpresa(e:EmpresaResumen):Promise<void>{
     if(!e.activa||this.operacionRef||this.ocupado()||this.requiereRecarga()||!this.puede('ConfiguracionPlataforma','Editar')||!this.puede('UsuariosPlataforma','Crear')||!this.puede('UsuariosPlataforma','AsignarRol'))return;
