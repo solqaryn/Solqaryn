@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA AUTH-02 candidato pendiente de certificación
+- Política de intentos configurable y normalizada, cuatro propósitos separados, 3/5/10, ventana y bloqueo temporal progresivo, límites globales y autonomía empresarial sólo para clientes. Estado personal compartido entre entradas autorizadas, estado del cliente aislado por empresa/cuenta; locks InnoDB, verificación de identidad vigente, respuestas genéricas, sin exponer contadores, control de versión y auditoría transaccional.
+- Cuatro tablas privadas excluidas del respaldo exportable de empresa; migración aditiva, contrato físico, modelo y restauración aislada por verificar en CI. Tarjetas independientes con guardado, cancelación y restauración, seguridad backend obligatoria. No activa entrega de recuperación ni altera el runtime GEO-11, ninguna migración activa o despliegue.
+
 ## 2026-12-26 HN — QA AUTH-01 cierre técnico
 - AUTH-01 certificado técnicamente, 28/83, candidato 827bb07a628572bf902996aceb9cbf2133e9cc42. Contactos privados, reautenticación, cifrado y aislamiento; 612/612 conciliadas (576+36), 163 pares ruta/resolución, 46 monetarias, 51 comerciales A/B, 3169 backend, 176 navegador, paquete 649.05 kB. Hostinger read-only y EF exactos. CI único preservado; barrido duplicado cancelado antes de ejecutar. Runtime activo GEO-11 intacto, AUTH-10 integra y despliega. Acta QA_AUTH_01_ACTA_CIERRE_2026-12-26.md.
 

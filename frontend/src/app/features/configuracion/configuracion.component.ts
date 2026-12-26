@@ -44,6 +44,7 @@ import { EmpresaConfiguracionPlantillasTenantCardComponent } from './empresa-con
 import { SecuenciaDocumentoCardComponent } from './secuencia-documento-card.component';
 import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component';
 import { RespaldoEmpresaCardComponent } from './respaldo-empresa-card.component';
+import { PoliticaIntentosCardComponent } from './politica-intentos-card.component';
 import { WhatsappBusinessCardComponent } from './whatsapp-business-card.component';
 
 const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","direccionEntrada","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","localizacionEntrada","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
@@ -68,7 +69,7 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
     SecuenciaDocumentoCardComponent,
     SuscripcionSaaSCardComponent,
     WhatsappBusinessCardComponent,
-    RespaldoEmpresaCardComponent
+    RespaldoEmpresaCardComponent, PoliticaIntentosCardComponent
 ],
   templateUrl: './configuracion.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

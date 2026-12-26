@@ -46,7 +46,7 @@ public sealed class EntradasEmpresaPublica(TimeProvider reloj)
     }
 }
 
-public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt, EntradasEmpresaPublica entradas, TiendaDireccionResolver resolver, IConfiguration? cfg=null)
+public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt, EntradasEmpresaPublica entradas, TiendaDireccionResolver resolver, IConfiguration? cfg=null,IIntentosAccesoService? intentos=null)
 {
     public static string Origen(ModalidadDireccionTienda modalidad, string direccion, string raiz="solqarynqa.cloud") => modalidad switch
     {
@@ -79,6 +79,16 @@ public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt
     public async Task<string?> CrearEntradaAsync(Usuario usuario, int empresa, ModalidadDireccionTienda modalidad, string direccion, string clave, CancellationToken ct)
     {
         if ((await resolver.ResolverPrivadaAsync(modalidad,direccion,ct))?.EmpresaId!=empresa) return null;
+        if(intentos is not null)
+        {
+            var r=await intentos.PersonalAsync<string>(usuario.Id,empresa,clave,async (actual,cancel)=>{
+                if((await resolver.ResolverPrivadaAsync(modalidad,direccion,cancel))?.EmpresaId!=empresa)return null;
+                var actualContexto=await UsuarioScopeService.ContextosTenantValidos(db,actual.Id,empresa).SingleOrDefaultAsync(cancel);
+                return actualContexto is null?null:entradas.Emitir(actual.Id,empresa,modalidad,direccion,Origen(modalidad,direccion,RaizPublica()),actual.PasswordHash);
+            },ct);
+            return r.Resultado;
+        }
+        if(db.RequierePoliticaIntentos&&intentos is null)throw new InvalidOperationException("Política de acceso no disponible.");
         if (!VerificarClave(clave, usuario.PasswordHash) || !usuario.Activo || usuario.Bloqueado || usuario.Eliminado) return null;
         var contexto = await UsuarioScopeService.ContextosTenantValidos(db, usuario.Id, empresa).SingleOrDefaultAsync(ct);
         if (contexto is null) return null;

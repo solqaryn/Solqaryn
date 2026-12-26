@@ -9,14 +9,16 @@ public class AuthService : IAuthService
 {
     private readonly IUsuarioRepository _usuarioRepository;
     private readonly IJwtService _jwtService;
+    private readonly IIntentosAccesoService? _intentos;
 
     public AuthService(
         IUsuarioRepository usuarioRepository,
         IRolRepository rolRepository,
-        IJwtService jwtService)
+        IJwtService jwtService,IIntentosAccesoService? intentos=null)
     {
         _usuarioRepository = usuarioRepository;
         _jwtService = jwtService;
+        _intentos=intentos;
         _ = rolRepository; // Compatibilidad de constructor; RolId ya fue backfilleado por N0.4.
     }
 
@@ -24,6 +26,13 @@ public class AuthService : IAuthService
     {
         var nombreUsuario = dto.NombreUsuario?.Trim() ?? string.Empty;
         var usuario = await _usuarioRepository.GetByNombreUsuarioAsync(nombreUsuario);
+        if(_intentos is not null)
+        {
+            if(usuario is null||usuario.Eliminado){_intentos.Simular(dto.Password);return null;}
+            var resultado=await _intentos.PersonalAsync<LoginResponseDto>(usuario.Id,null,dto.Password,
+                (actual,_)=>Task.FromResult<LoginResponseDto?>(actual.RolId>0&&actual.RolEntidad is {Activo:true,Eliminado:false}?CrearRespuesta(actual):null));
+            return resultado.Resultado;
+        }
         if (usuario is null || usuario.Eliminado) return null;
 
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, usuario.PasswordHash))

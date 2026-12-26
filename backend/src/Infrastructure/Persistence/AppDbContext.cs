@@ -291,6 +291,7 @@ public partial class AppDbContext : DbContext
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasContactoRecuperacion();
+        ValidarEscriturasIntentos();
         ValidarEscriturasCatalogoGeografico();
         ValidarDireccionesGeograficas();
         ValidarLocalizacionesRegionales();
@@ -314,6 +315,7 @@ public partial class AppDbContext : DbContext
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasContactoRecuperacion();
+        ValidarEscriturasIntentos();
         ValidarEscriturasCatalogoGeografico();
         ValidarDireccionesGeograficas();
         ValidarLocalizacionesRegionales();
@@ -735,6 +737,7 @@ public partial class AppDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         TelefonoContactoModel.Configure(modelBuilder);
         ConfigurarFiltrosRecuperacion(modelBuilder);
+        ConfigurarFiltrosIntentos(modelBuilder);
         modelBuilder.Entity<AgendaRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         modelBuilder.Entity<TrabajoRespaldoEmpresa>().HasQueryFilter("BackupPrivateTenant",x=>!CommercialRequestRequiresTenant||AuthorizedEmpresaId.HasValue&&x.EmpresaId==AuthorizedEmpresaId);
         var cajaTesoreria=modelBuilder.Entity<global::Solqaryn.Domain.Entities.Cajas.Caja>();

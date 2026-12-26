@@ -100,6 +100,7 @@
   </form>
 
   }
+  <app-politica-intentos-card [plataforma]="esSesionPlataforma()" [globalVer]="capacidadesPlataforma().ver" [globalEditar]="capacidadesPlataforma().editar"></app-politica-intentos-card>
   @if (!esSesionPlataforma()) {
   <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
   <app-tienda-publicacion-card></app-tienda-publicacion-card>

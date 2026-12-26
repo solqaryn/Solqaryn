@@ -141,6 +141,8 @@ builder.Services.AddScoped<ICostoEnvioRepository, CostoEnvioRepository>();
 builder.Services.AddScoped<ICostoEnvioService, CostoEnvioService>();
 builder.Services.AddScoped<ICalculoService, CalculoService>();
 builder.Services.AddScoped<IPerfilService, PerfilService>();
+builder.Services.AddScoped<IIntentosAccesoService,IntentosAccesoService>();
+builder.Services.AddScoped<IPoliticaIntentosService,PoliticaIntentosService>();
 builder.Services.AddScoped<ContactoRecuperacionService>();
 builder.Services.AddScoped<IContactoRecuperacionPersonalService>(sp=>sp.GetRequiredService<ContactoRecuperacionService>());
 builder.Services.AddScoped<IContactoRecuperacionClienteService>(sp=>sp.GetRequiredService<ContactoRecuperacionService>());

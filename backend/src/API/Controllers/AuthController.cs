@@ -41,10 +41,10 @@ public class AuthController : ControllerBase
             await _auditoria.RegistrarAsync(
                 ModuloSistema.Usuarios,
                 AccionPermiso.ConsultarHistorial,
-                $"Intento fallido de inicio de sesion para '{dto.NombreUsuario}'.",
+                "Intento fallido de inicio de sesión.",
                 entidad: "Sesion",
                 resultado: "Rechazado",
-                error: dto.AccesoDirecto && directo.CredencialesValidas ? "Contexto administrativo no resoluble" : "Credenciales invalidas");
+                error: dto.AccesoDirecto && directo.CredencialesValidas ? "Contexto administrativo no resoluble" : "Acceso no confirmado");
 
             if (dto.AccesoDirecto && directo.CredencialesValidas)
                 return StatusCode(403, ApiResponse<object>.Fail("No fue posible resolver un acceso autorizado. Si trabajas en una empresa, ingresa desde su dirección verificada."));

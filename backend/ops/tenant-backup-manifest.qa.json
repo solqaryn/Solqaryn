@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226153000_QaContactosRecuperacion",
-  "expectedTables": 182,
+  "schemaBase": "20261226164500_QaPoliticasIntentos",
+  "expectedTables": 186,
   "frequency": "weekly",
   "rules": {
     "AgendasRespaldoEmpresa": {
@@ -1797,6 +1797,22 @@
         "Proposito",
         "SesionClienteId",
         "Version"
+      ]
+    },
+    "CuentaClienteEstadoIntentos": {
+      "kind": "excluded",
+      "reason": "Política o contador privado de seguridad; no exportar ni restaurar automáticamente.",
+      "physicalColumns": [
+        "BloqueadoHastaUtc",
+        "Ciclos",
+        "CuentaClienteId",
+        "EmpresaId",
+        "Fallos",
+        "InicioVentanaUtc",
+        "Proposito",
+        "Revision",
+        "RevisionEmpresa",
+        "RevisionGlobal"
       ]
     },
     "CuentasBancarias": {
@@ -4506,6 +4522,34 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "PoliticasIntentosEmpresa": {
+      "kind": "excluded",
+      "reason": "Política o contador privado de seguridad; no exportar ni restaurar automáticamente.",
+      "physicalColumns": [
+        "ActualizadaUtc",
+        "BloqueoBaseSegundos",
+        "BloqueoMaximoSegundos",
+        "EmpresaId",
+        "Proposito",
+        "Revision",
+        "RevisionGlobal",
+        "Umbral",
+        "VentanaSegundos"
+      ]
+    },
+    "PoliticasIntentosGlobales": {
+      "kind": "excluded",
+      "reason": "Política o contador privado de seguridad; no exportar ni restaurar automáticamente.",
+      "physicalColumns": [
+        "ActualizadaUtc",
+        "BloqueoBaseSegundos",
+        "BloqueoMaximoSegundos",
+        "Proposito",
+        "Revision",
+        "Umbral",
+        "VentanaSegundos"
+      ]
+    },
     "PrefijosInternacionales": {
       "kind": "excluded",
       "physicalColumns": [
@@ -6375,6 +6419,20 @@
         "UsuarioId"
       ],
       "restore": "Resolver roles empresariales propios e institucionales compartidos por el catálogo autorizado; jamás asignar rol global ni recrear credenciales."
+    },
+    "UsuarioEstadoIntentos": {
+      "kind": "excluded",
+      "reason": "Política o contador privado de seguridad; no exportar ni restaurar automáticamente.",
+      "physicalColumns": [
+        "BloqueadoHastaUtc",
+        "Ciclos",
+        "Fallos",
+        "InicioVentanaUtc",
+        "Proposito",
+        "Revision",
+        "RevisionGlobal",
+        "UsuarioId"
+      ]
     },
     "UsuarioRolesPlataforma": {
       "kind": "excluded",

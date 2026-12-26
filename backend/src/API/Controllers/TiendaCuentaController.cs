@@ -105,7 +105,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
 
     [HttpPost("acceso")]
     [EnableRateLimiting("AuthLogin")]
-    public async Task<IActionResult> Acceso([FromBody] TiendaCuentaLoginDto dto, [FromServices] AccesoEmpresaPublicaService acceso, CancellationToken ct)
+    public async Task<IActionResult> Acceso([FromBody] TiendaCuentaLoginDto dto, [FromServices] AccesoEmpresaPublicaService acceso, CancellationToken ct,[FromServices] IIntentosAccesoService? intentos=null)
     {
         // This endpoint accepts only the canonical publication binding, not the historical fallback.
         if (_db.PublicStoreEmpresaId is not int empresa ||
@@ -116,12 +116,20 @@ public sealed partial class TiendaCuentaController : ControllerBase
         if (identificador is null || identificador.Length > 150 || clave.Length is < 1 or > 128) return AccesoDenegado();
         var personal = await acceso.BuscarPersonalAsync(empresa, identificador, ct);
         var correo = NormalizarCorreo(identificador);
-        var clientes = correo is null ? new List<TiendaCuentaCliente>() : await _db.TiendaCuentasCliente
+        var clientes = correo is null ? new List<TiendaCuentaCliente>() : await _db.TiendaCuentasCliente.AsNoTracking()
             .Where(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo).Take(2).ToListAsync(ct);
         if (personal.Count + clientes.Count != 1) { AccesoEmpresaPublicaService.VerificarClave(clave, HashSimulado.Value); return AccesoDenegado(); }
         if (clientes.Count == 1)
         {
             var cuenta = clientes[0];
+            if(intentos is not null)
+            {
+                var sesion=await intentos.ClienteAsync<TiendaCuentaSesionDto>(empresa,cuenta.Id,clave,async (actual,_)=>await IniciarSesionClienteAsync(actual),ct);
+                return sesion is null?AccesoDenegado():Ok(ApiResponse<object>.Ok(new {tipo="cliente",sesion}));
+            }
+            if(_db.RequierePoliticaIntentos&&intentos is null)throw new InvalidOperationException("Política de acceso no disponible.");
+            // Compatibility for direct offline tests: reload tracked entity.
+            cuenta=await _db.TiendaCuentasCliente.SingleAsync(x=>x.Id==cuenta.Id&&x.EmpresaId==empresa,ct);
             if (!AccesoEmpresaPublicaService.VerificarClave(clave, cuenta.PasswordHash) || !cuenta.Activa || !await _db.Clientes.AnyAsync(c => c.Id == cuenta.ClienteId && c.Activo, ct)) return AccesoDenegado();
             return Ok(ApiResponse<object>.Ok(new { tipo = "cliente", sesion = await IniciarSesionClienteAsync(cuenta) }));
         }
@@ -141,7 +149,7 @@ public sealed partial class TiendaCuentaController : ControllerBase
     // Legacy client-only API remains compatible but cannot bypass collision denial.
     [HttpPost("login")]
     [EnableRateLimiting("AuthLogin")]
-    public async Task<IActionResult> Login([FromBody] TiendaCuentaLoginDto dto)
+    public async Task<IActionResult> Login([FromBody] TiendaCuentaLoginDto dto,[FromServices] IIntentosAccesoService? intentos=null)
     {
         if (_db.PublicStoreEmpresaId is not int empresa) return NoAutorizado();
         var correo = NormalizarCorreo(dto?.Correo);
@@ -149,10 +157,18 @@ public sealed partial class TiendaCuentaController : ControllerBase
         if (correo is null || clave.Length is < 1 or > 128) return AccesoDenegado();
         if (await (from m in _db.UsuarioEmpresas join u in _db.Usuarios on m.UsuarioId equals u.Id
                    where m.EmpresaId == empresa && !u.Eliminado && u.NombreUsuario.ToLower() == correo select u.Id).AnyAsync())
-            return AccesoDenegado();
-        var cuenta = await _db.TiendaCuentasCliente.SingleOrDefaultAsync(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo &&
+        {intentos?.Simular(clave);return AccesoDenegado();}
+        var cuenta = await _db.TiendaCuentasCliente.AsNoTracking().SingleOrDefaultAsync(x => x.EmpresaId == empresa && x.CorreoNormalizado == correo &&
             _db.Clientes.Any(cliente => cliente.Id == x.ClienteId && cliente.Activo));
+        if(intentos is not null)
+        {
+            if(cuenta is null){intentos.Simular(clave);return AccesoDenegado();}
+            var sesion=await intentos.ClienteAsync<TiendaCuentaSesionDto>(empresa,cuenta.Id,clave,async (actual,_)=>await IniciarSesionClienteAsync(actual),HttpContext.RequestAborted);
+            return sesion is null?AccesoDenegado():Ok(ApiResponse<TiendaCuentaSesionDto>.Ok(sesion,"Sesión iniciada."));
+        }
+        if(_db.RequierePoliticaIntentos&&intentos is null)throw new InvalidOperationException("Política de acceso no disponible.");
         if (cuenta is null || !cuenta.Activa || !AccesoEmpresaPublicaService.VerificarClave(clave, cuenta.PasswordHash)) return AccesoDenegado();
+        cuenta=await _db.TiendaCuentasCliente.SingleAsync(x=>x.Id==cuenta.Id&&x.EmpresaId==empresa);
         return Ok(ApiResponse<TiendaCuentaSesionDto>.Ok(await IniciarSesionClienteAsync(cuenta), "Sesión iniciada."));
     }
 
