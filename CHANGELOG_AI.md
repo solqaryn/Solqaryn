@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 recuperación del fixture A/B
+
+- El control de delimitadores aprobó 76 disparadores. Crear tipos de cliente sintéticos propios de cada empresa para cumplir FK compuesta existente; preservar la restricción, el SQL original y toda la evidencia aprobada.
+
 ## 2026-12-26 HN — QA GEO-10 recuperación de separadores EF
 
 - Delimitar CREATE TRIGGER por el cuerpo exacto y soportar la emisión EF sin terminador explícito. Reconstrucción idéntica del SQL original, conservar el SQL generado como evidencia incluso si falla su adaptación; sin cambios en DDL del producto ni base activa.

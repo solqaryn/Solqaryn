@@ -36,9 +36,13 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
             var a=new Empresa("QA legado A");var b=new Empresa("QA legado B");db.AddRange(a,b);await db.SaveChangesAsync(ct);
             db.AddRange(new ConfigEmpresa(a.Id){Moneda="HNL",ZonaHoraria="America/Tegucigalpa"},new ConfigEmpresa(b.Id){Moneda="USD",ZonaHoraria="America/New_York"});await db.SaveChangesAsync(ct);
-            var tipo=await db.TipoClientes.Where(x=>x.EsPredeterminado).Select(x=>x.Id).SingleAsync(ct);
-            var ca=new Cliente{Nombre="QA A",TipoClienteId=tipo,Telefono="5550001",Direccion="Dirección QA A"};
-            var cb=new Cliente{Nombre="QA B",TipoClienteId=tipo,Telefono="5550002",Direccion="Dirección QA B"};
+            var ta=new TipoCliente{Codigo="QA_LEGADO_A",Nombre="QA Legado A",NombreNormalizado="QA LEGADO A",Activo=true};
+            var tb=new TipoCliente{Codigo="QA_LEGADO_B",Nombre="QA Legado B",NombreNormalizado="QA LEGADO B",Activo=true};
+            db.TipoClientes.AddRange(ta,tb);
+            db.Entry(ta).Property("EmpresaId").CurrentValue=a.Id;db.Entry(tb).Property("EmpresaId").CurrentValue=b.Id;
+            await db.SaveChangesAsync(ct);
+            var ca=new Cliente{Nombre="QA A",TipoClienteId=ta.Id,Telefono="5550001",Direccion="Dirección QA A"};
+            var cb=new Cliente{Nombre="QA B",TipoClienteId=tb.Id,Telefono="5550002",Direccion="Dirección QA B"};
             db.AddRange(ca,cb);db.Entry(ca).Property("EmpresaId").CurrentValue=a.Id;db.Entry(cb).Property("EmpresaId").CurrentValue=b.Id;
             var ia=new Impuesto{Nombre="Impuesto legado QA",Codigo="QA_LEGADO",Tipo=TipoImpuesto.Porcentaje,Tasa=15m,Activo=true,IncluidoEnPrecio=true};
             db.Add(ia);db.Entry(ia).Property("EmpresaId").CurrentValue=a.Id;
@@ -51,6 +55,7 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             var columnas=await db.Database.SqlQueryRaw<string>("SELECT CONCAT(TABLE_NAME,':',COLUMN_NAME) AS Value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION").ToListAsync(ct);
             var grupos=columnas.Select(x=>x.Split(':')).GroupBy(x=>x[0]).ToArray();
             Assert.Equal(153,grupos.Length);
+            Assert.Equal(35L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
             string Q(string name)
             {
                 Assert.Matches("^[A-Za-z0-9_]+$",name);
@@ -104,6 +109,7 @@ public sealed class QaGeo10MigracionLocalizacionMySqlTests
             Assert.False(db.Database.HasPendingModelChanges());
             var despues=await Proyeccion();
             Assert.All(antes,p=>Assert.Equal(p.Value,despues[p.Key]));
+            Assert.Equal(111L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").SingleAsync(ct));
             Assert.Equal(178L,await db.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             var final=(await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
             Assert.Equal(prev.Concat(pending).OrderBy(x=>x),final.OrderBy(x=>x));
