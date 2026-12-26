@@ -1,0 +1,185 @@
+{
+  "version": "2026-12-26",
+  "verified_reference_subset": {
+    "HN_GT": {
+      "version": "2026-12-26",
+      "facts": {
+        "HN": {
+          "name": "Honduras",
+          "iso3": "HND",
+          "region": "013",
+          "prefix": "504",
+          "language": "es",
+          "currency": "HNL",
+          "currencyName": "Lempira hondureña",
+          "symbol": "L",
+          "decimals": 2,
+          "zone": "America/Tegucigalpa"
+        },
+        "GT": {
+          "name": "Guatemala",
+          "iso3": "GTM",
+          "region": "013",
+          "prefix": "502",
+          "language": "es",
+          "currency": "GTQ",
+          "currencyName": "Quetzal guatemalteco",
+          "symbol": "Q",
+          "decimals": 2,
+          "zone": "America/Guatemala"
+        }
+      },
+      "sources": {
+        "m49.html": {
+          "sha256": "b9048114f6e7f2abda83bf03d4263c9d7cd1bd7230e3d0461025ee7839a7a1fb",
+          "url": "https://unstats.un.org/unsd/methodology/m49/overview/"
+        },
+        "itu-e164.pdf": {
+          "sha256": "35c53cc2382bfe1f91a116064ee1eaab38ce12d1995e6be6a66a1c4a1230f491",
+          "url": "https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.982-2011-OAS-PDF-E.pdf"
+        },
+        "itu.html": {
+          "sha256": "df11166b8d622a96ecd937d47a28cea55a4c1a45a4b8eb9042c105e6e2a3f35a",
+          "url": "https://www.itu.int/oth/t0202/en"
+        },
+        "cldr-supplemental.xml": {
+          "sha256": "745150ec1408d50e1a272b65654a5dd645f3e60f5cc2898b576f725b28538d1a",
+          "url": "https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/supplemental/supplementalData.xml"
+        },
+        "cldr-es.html": {
+          "sha256": "e73a65380a1467021e94e13f7b51416fbe0a345ec02edd5c67ac4e5779e8d697",
+          "url": "https://www.unicode.org/cldr/charts/49/summary/es.html"
+        },
+        "cldr-license.html": {
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+          "url": "https://www.unicode.org/license.txt"
+        },
+        "iana-zone1970.tab": {
+          "sha256": "5f23781702bf51408ff1581daa109ab3b9257fb433b1554e579d92172892c0cf",
+          "url": "https://data.iana.org/time-zones/tzdb/zone1970.tab"
+        },
+        "iana-version": {
+          "sha256": "9f9a9e6bfd18cd6a0a4d65764931072577edcbb731981a068ef52bba6615b1de",
+          "url": "https://data.iana.org/time-zones/tzdb/version"
+        }
+      },
+      "limit": "Only reviewed factual references. No tax, exchange rate, document checksum, specific telephone ranges, business assignments or real company edits."
+    },
+    "USD_US_SV": {
+      "version": "2026-12-26-USD",
+      "currency": {
+        "code": "USD",
+        "name": "Dólar estadounidense",
+        "symbol": "$",
+        "decimals": 2
+      },
+      "countries": {
+        "US": {
+          "iso3": "USA",
+          "region": "021",
+          "regionName": "América del Norte",
+          "name": "Estados Unidos",
+          "prefix": "1",
+          "languages": [
+            "en",
+            "es"
+          ],
+          "zones": [
+            "America/New_York",
+            "America/Detroit",
+            "America/Kentucky/Louisville",
+            "America/Kentucky/Monticello",
+            "America/Indiana/Indianapolis",
+            "America/Indiana/Vincennes",
+            "America/Indiana/Winamac",
+            "America/Indiana/Marengo",
+            "America/Indiana/Petersburg",
+            "America/Indiana/Vevay",
+            "America/Chicago",
+            "America/Indiana/Tell_City",
+            "America/Indiana/Knox",
+            "America/Menominee",
+            "America/North_Dakota/Center",
+            "America/North_Dakota/New_Salem",
+            "America/North_Dakota/Beulah",
+            "America/Denver",
+            "America/Boise",
+            "America/Phoenix",
+            "America/Los_Angeles",
+            "America/Anchorage",
+            "America/Juneau",
+            "America/Sitka",
+            "America/Metlakatla",
+            "America/Yakutat",
+            "America/Nome",
+            "America/Adak",
+            "Pacific/Honolulu"
+          ]
+        },
+        "SV": {
+          "iso3": "SLV",
+          "region": "013",
+          "regionName": "América central",
+          "name": "El Salvador",
+          "prefix": "503",
+          "languages": [
+            "es"
+          ],
+          "zones": [
+            "America/El_Salvador"
+          ]
+        }
+      },
+      "sources": {
+        "m49.html": {
+          "url": "https://unstats.un.org/unsd/methodology/m49/overview/",
+          "sha256": "b9048114f6e7f2abda83bf03d4263c9d7cd1bd7230e3d0461025ee7839a7a1fb"
+        },
+        "itu-e164.pdf": {
+          "url": "https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.982-2011-OAS-PDF-E.pdf",
+          "sha256": "35c53cc2382bfe1f91a116064ee1eaab38ce12d1995e6be6a66a1c4a1230f491"
+        },
+        "cldr-supplemental.xml": {
+          "url": "https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/supplemental/supplementalData.xml",
+          "sha256": "745150ec1408d50e1a272b65654a5dd645f3e60f5cc2898b576f725b28538d1a"
+        },
+        "cldr-es.html": {
+          "url": "https://www.unicode.org/cldr/charts/49/summary/es.html",
+          "sha256": "e73a65380a1467021e94e13f7b51416fbe0a345ec02edd5c67ac4e5779e8d697"
+        },
+        "cldr-license.html": {
+          "url": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        },
+        "iana-zone1970.tab": {
+          "url": "https://data.iana.org/time-zones/tzdb/zone1970.tab",
+          "sha256": "5f23781702bf51408ff1581daa109ab3b9257fb433b1554e579d92172892c0cf"
+        },
+        "iana-version": {
+          "url": "https://data.iana.org/time-zones/tzdb/version",
+          "sha256": "9f9a9e6bfd18cd6a0a4d65764931072577edcbb731981a068ef52bba6615b1de"
+        }
+      },
+      "note": "USD is a single global reference; the country relationships are verified US and SV. No claim of universal legal tender; no FX values, external charges, real company assignments."
+    }
+  },
+  "territorial_hashes_sha256": {
+    "gt-ine.pdf": "6e84fa3b893a1f96f489ce3b803972024b60dd48db478c90eb352d3d8a0a032b",
+    "hn-ine.pdf": "1b4766671bd1d991dcf4d0a447d68041fa3b7b7bb81723b62bb4519c993a739c"
+  },
+  "verification": {
+    "currency_scope": "HNL, GTQ, USD active; no universal legal-tender claim",
+    "tenant_usd": {
+      "HN_localization": "America/Tegucigalpa",
+      "base": "USD",
+      "base_source_country": "SV",
+      "GTQ_isolated": true,
+      "foreign_read_write_denied": true
+    },
+    "runtime_backend_frontend": "ee71ea4a67fc41d3039135fa1a355204d56f1dac",
+    "temporary_accesses_revoked": true,
+    "public_readonly_run": 51961531509,
+    "schema_readonly_audit_run": 51959066376
+  },
+  "not_activated": "unreviewed legal/fiscal, numbering ranges and actual FX rates"
+}

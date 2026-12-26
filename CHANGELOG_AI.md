@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 cierre técnico
+
+- GEO-11 certificado en QA, 27/83. Migración única restaurada y auditada (178 tablas/146 migraciones/111 triggers), históricos preservados; HNL/GTQ/USD, cuatro países y USD integral 1/1. 240 ERP, 96 tienda pública y 73 regresiones reconciliadas. Control adicional 51965157789 SUCCESS, fixtures revocados; sin cambios al ejecutable, dinero real ni producción. Requisito USD de liquidación multimoneda se incorpora a AUD-06 y FUT-01; AUTH-01 es siguiente.
+
 ## 2026-12-26 HN — QA GEO-11 recuperación final E.164
 
 - La ejecución 51964746063 acreditó 18/19 casos dirigidos. El caso restante recibió teléfono normalizado internacional +504, no el antiguo formato sin signo +. Se actualiza la aserción al valor exacto y se reconoce la evidencia anterior con control de SHA, job y resumen del único fallo. Se repite sólo ese recorrido, sin tocar implementación ni relajar importes, privacidad o autorización.
