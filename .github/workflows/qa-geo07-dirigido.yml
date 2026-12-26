@@ -19,19 +19,20 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 2becc1d686e244e3de63ca2af684c04feab0361d
+          test "$(git rev-parse HEAD^)" = 1f1a5b0e6fc44e4b42e95364c70e920866f12572
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Compilar y ejecutar todas las unitarias backend
+      - name: Compilar y comprobar sólo superficie de autorización GEO07
         working-directory: backend
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo07-backend.trx"
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "FullyQualifiedName~Priority3AuthorizationSurfaceTests" --logger "trx;LogFileName=qa-geo07-backend.trx"
+          echo QA_GEO07_AUTH_CAUSAL=PASS
           echo QA_GEO07_BACKEND=PASS
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -42,7 +43,7 @@ jobs:
           retention-days: 14
   mysql:
     name: GEO07 migración física, versiones, autoridad y respaldo
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '1f1a5b0e6fc44e4b42e95364c70e920866f12572'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -65,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 2becc1d686e244e3de63ca2af684c04feab0361d
+          test "$(git rev-parse HEAD^)" = 1f1a5b0e6fc44e4b42e95364c70e920866f12572
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -93,7 +94,7 @@ jobs:
           retention-days: 14
   commerce:
     name: GEO07 operaciones comerciales e idempotencia
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '1f1a5b0e6fc44e4b42e95364c70e920866f12572'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -116,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 2becc1d686e244e3de63ca2af684c04feab0361d
+          test "$(git rev-parse HEAD^)" = 1f1a5b0e6fc44e4b42e95364c70e920866f12572
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -138,7 +139,7 @@ jobs:
           retention-days: 14
   costeo:
     name: GEO07 costeo y recepción MySQL aislada
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '1f1a5b0e6fc44e4b42e95364c70e920866f12572'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -161,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 2becc1d686e244e3de63ca2af684c04feab0361d
+          test "$(git rev-parse HEAD^)" = 1f1a5b0e6fc44e4b42e95364c70e920866f12572
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -183,7 +184,7 @@ jobs:
           retention-days: 14
   frontend:
     name: GEO07 frontend, seguridad y Chromium 16 anchos
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '1f1a5b0e6fc44e4b42e95364c70e920866f12572'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -195,7 +196,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 2becc1d686e244e3de63ca2af684c04feab0361d
+          test "$(git rev-parse HEAD^)" = 1f1a5b0e6fc44e4b42e95364c70e920866f12572
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

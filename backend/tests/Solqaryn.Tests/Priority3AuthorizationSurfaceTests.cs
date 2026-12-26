@@ -1,3 +1,4 @@
+using Moq;
 using System.Reflection;
 using Solqaryn.API.Filters;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +12,7 @@ public sealed class Priority3AuthorizationSurfaceTests
 {
     private static readonly HashSet<string> AnonymousMethodAllowlist = new(StringComparer.Ordinal)
     {
+        "Solqaryn.API.Controllers.CatalogoDireccionesController.Publica", // GEO-07: GET de referencias mínimas, sólo tienda publicada resuelta, sin domicilios ni sesión ERP.
         "Solqaryn.API.Controllers.CatalogoTelefoniaController.Vigentes", // Solo reglas globales vigentes sin contactos ni PII.
         "Solqaryn.API.Controllers.AuthController.Login",
         // P5: only opaque, expiring, origin-bound tickets; no ERP session until
@@ -47,6 +49,70 @@ public sealed class Priority3AuthorizationSurfaceTests
         Assert.DoesNotContain(method.GetParameters(),p=>p.Name=="empresaId"||p.Name=="telefono");
         Assert.All(controller.GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.DeclaredOnly)
             .Where(m=>m!=method&&IsHttpEndpoint(m)),m=>Assert.False(HasAttribute<AllowAnonymousAttribute>(controller,m)));
+    }
+
+    [Fact]
+    public void GEO07_DireccionesPublicas_ContratoExactoYNoCache()
+    {
+        var controller=typeof(Solqaryn.API.Controllers.CatalogoDireccionesController);
+        var method=controller.GetMethod("Publica")!;
+        Assert.True(HasAttribute<AllowAnonymousAttribute>(controller,method));
+        Assert.Equal("/tienda/geografia/{tipo}",Assert.Single(method.GetCustomAttributes<HttpGetAttribute>()).Template);
+        Assert.True(controller.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
+        Assert.Equal("AuthLogin",method.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+        Assert.DoesNotContain(method.GetParameters(),p=>p.Name is "empresaId" or "cuentaId" or "direccionPrivada");
+        Assert.All(controller.GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.DeclaredOnly)
+            .Where(m=>m!=method&&IsHttpEndpoint(m)),m=>Assert.False(HasAttribute<AllowAnonymousAttribute>(controller,m)));
+        foreach(var tipo in new[]{"paises","divisiones","localidades","resumen"})
+        {
+            Assert.True(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("GET","/tienda/geografia/"+tipo));
+            Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/geografia/"+tipo));
+        }
+        Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("GET","/tienda/geografia/privado"));
+        Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("GET","/geografia/plataforma/direcciones/paises"));
+    }
+
+    [Theory]
+    [InlineData(null,null,false)]
+    [InlineData(7,null,false)]
+    [InlineData(null,7,false)]
+    [InlineData(7,8,false)]
+    [InlineData(0,0,false)]
+    [InlineData(7,7,true)]
+    public async Task GEO07_DireccionesPublicas_RechazaContextoNoResuelto(int? registro,int? actual,bool autenticado)
+    {
+        var catalogo=new Moq.Mock<Solqaryn.Application.Interfaces.IDireccionCatalogoLectura>(Moq.MockBehavior.Strict);
+        var geografia=new Moq.Mock<Solqaryn.Application.Interfaces.IDireccionGeograficaService>(Moq.MockBehavior.Strict);
+        var c=new Solqaryn.API.Controllers.CatalogoDireccionesController(catalogo.Object,geografia.Object);
+        var http=new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        if(registro.HasValue)http.Items[Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey]=registro.Value;
+        if(actual.HasValue)http.Items[Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreTenantItemKey]=actual.Value;
+        if(autenticado)http.User=new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[]{new System.Security.Claims.Claim("sub","qa")},"fixture"));
+        http.Request.Headers["X-Empresa-Id"]="7"; // Una cabecera por sí sola nunca establece los marcadores.
+        c.ControllerContext=new ControllerContext{HttpContext=http};
+        Assert.IsType<NotFoundResult>(await c.Publica("paises",null,null,null,null,null));
+        catalogo.VerifyNoOtherCalls();geografia.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task GEO07_DireccionesPublicas_ContextoResueltoSoloDevuelveReferencias()
+    {
+        var catalogo=new Moq.Mock<Solqaryn.Application.Interfaces.IDireccionCatalogoLectura>(Moq.MockBehavior.Strict);
+        var geografia=new Moq.Mock<Solqaryn.Application.Interfaces.IDireccionGeograficaService>(Moq.MockBehavior.Strict);
+        var refs=new Solqaryn.Application.DTOs.GeoPaginaDto<Solqaryn.Application.Interfaces.PaisDireccionDto>(
+            new[]{new Solqaryn.Application.Interfaces.PaisDireccionDto(3,"XX","País QA")},1,1,25);
+        catalogo.Setup(x=>x.PaisesAsync(null,1,25,Moq.It.IsAny<CancellationToken>())).ReturnsAsync(refs);
+        var c=new Solqaryn.API.Controllers.CatalogoDireccionesController(catalogo.Object,geografia.Object);
+        var http=new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Items[Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreRegistryTenantItemKey]=7;
+        http.Items[Solqaryn.Infrastructure.Persistence.AppDbContext.PublicStoreTenantItemKey]=7;
+        c.ControllerContext=new ControllerContext{HttpContext=http};
+        var ok=Assert.IsType<OkObjectResult>(await c.Publica("paises",null,null,null,null,null));
+        var response=Assert.IsType<Solqaryn.Application.Common.ApiResponse<Solqaryn.Application.DTOs.GeoPaginaDto<Solqaryn.Application.Interfaces.PaisDireccionDto>>>(ok.Value);
+        Assert.Same(refs,response.Data);
+        Assert.IsType<NotFoundResult>(await c.Publica("privado",null,null,null,null,null));
+        catalogo.Verify(x=>x.PaisesAsync(null,1,25,Moq.It.IsAny<CancellationToken>()),Moq.Times.Once);
+        catalogo.VerifyNoOtherCalls();geografia.VerifyNoOtherCalls();
     }
 
     [Fact]

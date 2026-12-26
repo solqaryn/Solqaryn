@@ -2871,7 +2871,12 @@ geo07_files = {
     'frontend/src/app/shared/direcciones/direccion-selector.component.ts',
 }
 
-geo07 = before == "2becc1d686e244e3de63ca2af684c04feab0361d" and set(changed)==geo07_files
+geo07_initial = before == "2becc1d686e244e3de63ca2af684c04feab0361d" and set(changed)==geo07_files
+geo07_recovery1 = before == "1f1a5b0e6fc44e4b42e95364c70e920866f12572" and set(changed)=={
+    ".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo07-dirigido.yml",
+    "backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs"
+}
+geo07 = geo07_initial or geo07_recovery1
 if ".github/workflows/qa-geo07-dirigido.yml" in changed and not geo07:
     raise SystemExit("GEO07 scope differs")
 if geo07:
@@ -2883,6 +2888,25 @@ if geo07:
     subprocess.check_call(["git","diff","--exit-code","27b932f01cce656e1ff50b96731c19a5d04b1018","2becc1d686e244e3de63ca2af684c04feab0361d","--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
+    if geo07_recovery1:
+        anterior=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51916704688"],text=True))
+        if (anterior["head_sha"],anterior["head_branch"],anterior["status"],anterior["conclusion"])!=("1f1a5b0e6fc44e4b42e95364c70e920866f12572","qa","completed","failure"):
+            raise SystemExit("GEO07 recovery predecessor mismatch")
+        def geo07_rec_job(jid,expected,tokens):
+            j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}"],text=True))
+            l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}/logs"],text=True)
+            if j["run_id"]!=51916704688 or j["conclusion"]!=expected or any(token not in l for token in tokens):
+                raise SystemExit(f"GEO07 causal job evidence mismatch: {jid}")
+            return j,l
+        geo07_rec_job(160514194390,"success",["QA_GEO07_SCOPE=PASS","QA_COORDINATED_PLAN=PASS"])
+        geo07_rec_job(160514297066,"success",["Passed:     9","No changes have been made to the model since the last migration.","QA_GEO07_MYSQL=PASS"])
+        geo07_rec_job(160514297105,"success",["Passed:     6","QA_GEO07_COSTEO=PASS"])
+        geo07_rec_job(160514297108,"success",["Passed:    15","QA_GEO07_COMMERCE=PASS"])
+        geo07_rec_job(160514297154,"success",["1559 passed","found 0 vulnerabilities","649.22 kB","3 passed","QA_GEO07_CHROMIUM=PASS"])
+        geo07_rec_job(160514297147,"failure",["Build succeeded.","Passed:  3137","Failed:     1","Unexpected anonymous endpoint outside the reviewed allowlist: Solqaryn.API.Controllers.CatalogoDireccionesController.Publica"])
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+        print("QA_GEO07_PREVIOUS=PASS 3137 backend, 9 MySQL, 15 comercio, 6 costeo, 1559 frontend, 3 Chromium")
+        print("QA_GEO07_AUTH_CAUSAL_ONLY=PASS sin cambio de código ejecutable ni datos")
     print("QA_GEO07_SCOPE=PASS isolated_schema_only predecessor=51914402646")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo07=" + ("true" if geo07 else "false") + "\n")
