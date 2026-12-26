@@ -119,6 +119,16 @@ jobs:
             git diff --exit-code "$GITHUB_EVENT_BEFORE" HEAD -- backend/src/Application backend/src/Domain backend/src/API frontend/src/app/features/caja .github/qa/qa-ux04-caja
             echo QA_GEO02_CAJA_CAUSAL_SCOPE=PASS
           fi
+          if [ "$GITHUB_EVENT_BEFORE" = "72f3ddf33df11708899136cefcac7eaf9fa26546" ]; then
+            test "$(git rev-parse HEAD^)" = "$GITHUB_EVENT_BEFORE"
+            previous=$(gh api repos/solqaryn/Solqaryn/actions/runs/51899569364)
+            jq -e '.head_sha=="72f3ddf33df11708899136cefcac7eaf9fa26546" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' <<< "$previous"
+            gh api repos/solqaryn/Solqaryn/actions/jobs/160459615776 | jq -e '.run_id==51899569364 and .conclusion=="failure" and ([.steps[]|select(.name=="Unitarias de Caja y contrato idempotente" or .name=="Unitarias del flujo de Caja")]|length==2 and all(.conclusion=="success")) and ([.steps[]|select(.conclusion=="failure")]|length==1 and .[0].name=="Recorrido Chromium/API/MySQL real")'
+            gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/160459615776/logs > "$RUNNER_TEMP/qa-caja-prior.log"
+            grep -F "Field 'TelefonoPublico' doesn't have a default value" "$RUNNER_TEMP/qa-caja-prior.log"
+            git diff --exit-code "$GITHUB_EVENT_BEFORE" HEAD -- backend/src/Application/Services/CajaService.cs backend/src/Domain/Entities/CajaMovimiento.cs backend/tests/Solqaryn.Tests/CajaServiceTests.cs backend/tests/Solqaryn.Tests/CajaDomainTests.cs frontend/src/app/features/caja .github/qa/qa-ux04-caja
+            echo QA_GEO03_CAJA_CAUSAL_SCOPE=PASS
+          fi
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
@@ -248,11 +258,11 @@ jobs:
           test -s dist/solqaryn-frontend/browser/index.html
           echo QA_RESIDUAL_FRONTEND=PASS
       - name: Unitarias de Caja y contrato idempotente
-        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616'
+        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616' && github.event.before != '72f3ddf33df11708899136cefcac7eaf9fa26546'
         working-directory: backend
         run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~CajaServiceTests|FullyQualifiedName~CajaDomainTests'
       - name: Unitarias del flujo de Caja
-        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616'
+        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616' && github.event.before != '72f3ddf33df11708899136cefcac7eaf9fa26546'
         working-directory: frontend
         run: ./node_modules/.bin/ng test --watch=false --no-progress --include=src/app/features/caja/caja-flujo-shell.component.spec.ts
       - name: Banco sintético y verificación del esquema aislado

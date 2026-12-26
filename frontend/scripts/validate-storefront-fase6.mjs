@@ -84,7 +84,13 @@ const recuperacionIdentidad = empresaIdentity.split('private cargarLegacy(revisi
 expect(recuperacionIdentidad.includes('whatsApp: undefined')
   && recuperacionIdentidad.includes('facebook: undefined') && recuperacionIdentidad.includes('instagram: undefined'),
   'Si falla el bootstrap, la tienda debe ocultar el contacto y las redes en recuperación.');
-expect(bootstrapIdentidad.includes('WhatsApp = identidadTenant?.WhatsApp,')
+expect(bootstrapIdentidad.includes('WhatsApp = NormalizarContactoPublico(identidadTenant?.WhatsApp),')
+  && bootstrapIdentidad.includes('WhatsApp = config?.WhatsAppE164 ?? NormalizarContactoPublico(identidad?.WhatsApp),')
+  && bootstrapIdentidad.includes('Telefono = empresa.TelefonoPublico ? empresa.TelefonoE164 : null,')
+  && bootstrapIdentidad.includes('empresa?.Id==empresaId&&empresa.Activa&&empresa.TelefonoPublico')
+  && bootstrapIdentidad.includes('Telefono = telefonoPublico,')
+  && bootstrapIdentidad.includes('WhatsAppSharePolicy.NormalizePhone(valor)')
+  && bootstrapIdentidad.includes('normalizado.Length==0?null:normalizado')
   && bootstrapIdentidad.includes('config?.EmpresaId == empresaId')
   && !bootstrapIdentidad.includes('_whatsApp.ObtenerAsync'),
   'El bootstrap solo puede publicar el contacto de la empresa resuelta por el servidor.');

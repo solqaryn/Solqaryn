@@ -53,6 +53,14 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             ra=await svc.CambiarEstadoReglaTelefonicaAsync(ra.Regla.Id,true,ra.Regla.Revision,ct);
             rb=await svc.CambiarEstadoReglaTelefonicaAsync(rb.Regla.Id,true,rb.Regla.Revision,ct);
             Assert.Equal(2,(await telefono.ListarVigentesAsync(null,null,1,25,ct)).Total);
+            var porPais=await telefono.ListarVigentesAsync(a,"US",1,1,ct);
+            Assert.Equal(1,porPais.Total);Assert.Equal(ra.Regla.Id,Assert.Single(porPais.Items).Id);
+            var paginado=await telefono.ListarVigentesAsync(null,"1",2,1,ct);
+            Assert.Equal(2,paginado.Total);Assert.Single(paginado.Items);
+            var admin=await svc.ListarTelefoniaPlataformaAsync(a,true,"US",1,25,ct);
+            Assert.Equal(ra.Regla.Id,Assert.Single(admin.Items).Regla.Id);
+            Assert.Null(await telefono.NormalizarAsync(null,false,ct));
+            await Assert.ThrowsAsync<ConflictException>(()=>telefono.NormalizarAsync(new(ra.Regla.Id,ra.Regla.Revision+1,"2025550100"),true,ct));
             var siguiente=await svc.RegistrarReglaTelefonicaAsync(new(a,p,f,[new("202",10,10,null)]),ct);
             Assert.Equal(2,siguiente.Regla.Version);
             await Assert.ThrowsAsync<ConflictException>(()=>svc.CambiarEstadoReglaTelefonicaAsync(siguiente.Regla.Id,true,siguiente.Regla.Revision,ct));

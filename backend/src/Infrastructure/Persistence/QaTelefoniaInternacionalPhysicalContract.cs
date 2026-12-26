@@ -59,6 +59,12 @@ public static class QaTelefoniaInternacionalPhysicalContract
             "RangosTelefonicosNacionales:Id,ReglaId,PrefijoNacional,LongitudMin,LongitudMax,Troncal"];
         if(!tablas.Select(Normalizar).ToHashSet(StringComparer.Ordinal).SetEquals(esperadas.Select(Normalizar)))
             throw new InvalidOperationException("GEO-03: columnas del catálogo telefónico incorrectas.");
+        var privado=await db.Database.SqlQueryRaw<long>("""
+          SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Empresas' AND COLUMN_NAME='TelefonoPublico'
+            AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='0'
+          """).SingleAsync(ct);
+        if(privado!=1)throw new InvalidOperationException("GEO-03: teléfono de empresa debe ser privado por defecto.");
         var referencias=await db.Database.SqlQueryRaw<string>("""
           SELECT CONCAT(k.TABLE_NAME,':',GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),'->',k.REFERENCED_TABLE_NAME,':',GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ',')) AS Value
           FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME AND r.TABLE_NAME=k.TABLE_NAME

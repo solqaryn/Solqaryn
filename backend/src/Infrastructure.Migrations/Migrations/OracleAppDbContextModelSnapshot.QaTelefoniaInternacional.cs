@@ -69,7 +69,7 @@ partial class OracleAppDbContextModelSnapshot
         Par("ConfigEmpresa","ConfigEmpresas","WhatsApp");
         Par("TiendaDireccionCliente","TiendaDireccionesCliente","Telefono");
         model.Entity("Solqaryn.Domain.Entities.Empresa",b=>{
-            b.Property<bool>("TelefonoPublico").HasColumnType("tinyint(1)");
+            b.Property<bool>("TelefonoPublico").ValueGeneratedOnAdd().HasColumnType("tinyint(1)").HasDefaultValue(false);
             b.ToTable("Empresas",t=>t.HasCheckConstraint("CK_Empresas_Telefono_Publico","TelefonoPublico = 0 OR TelefonoE164 IS NOT NULL"));
         });
         model.Entity("Solqaryn.Domain.Entities.ConfiguracionWhatsAppEmpresa",b=>{

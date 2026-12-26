@@ -11,7 +11,13 @@ namespace Solqaryn.Infrastructure.Services;
 /// <summary>Consulta sólo referencias globales; la autoridad del contacto se verifica en cada consumidor.</summary>
 public sealed class ContactoTelefonicoService(AppDbContext db) : IContactoTelefonicoService
 {
-    internal sealed record Fila(ReglaTelefonicaPais Regla,string Pais,string IsoAlfa2,string Prefijo);
+    internal sealed class Fila
+    {
+        public ReglaTelefonicaPais Regla { get; init; } = null!;
+        public string Pais { get; init; } = "";
+        public string IsoAlfa2 { get; init; } = "";
+        public string Prefijo { get; init; } = "";
+    }
     internal static IQueryable<Fila> Consultar(AppDbContext db,bool soloActivas)
     {
         var q=from r in db.ReglasTelefonicasPais.AsNoTracking()
@@ -19,7 +25,7 @@ public sealed class ContactoTelefonicoService(AppDbContext db) : IContactoTelefo
               join pref in db.PrefijosInternacionales.AsNoTracking() on r.PrefijoId equals pref.Id
               join v in db.PaisPrefijos.AsNoTracking() on new{r.PaisId,r.PrefijoId} equals new{v.PaisId,v.PrefijoId}
               where !soloActivas || r.Sellada&&r.Activa&&p.Activo&&pref.Activo
-              select new Fila(r,p.Nombre,p.IsoAlfa2,pref.Codigo);
+              select new Fila { Regla=r,Pais=p.Nombre,IsoAlfa2=p.IsoAlfa2,Prefijo=pref.Codigo };
         return q;
     }
 

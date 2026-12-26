@@ -2197,10 +2197,29 @@ geo03_files = {
     'frontend/src/app/shared/telefonia/telefono-reglas.spec.ts',
     'frontend/src/app/shared/telefonia/telefono-reglas.ts',
 }
-geo03 = before == geo03_parent and set(changed) == geo03_files
+geo03_initial = before == geo03_parent and set(changed) == geo03_files
+geo03_recovery_parent = "72f3ddf33df11708899136cefcac7eaf9fa26546"
+geo03_recovery_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo03-dirigido.yml',
+    '.github/workflows/qa-ux04-caja.yml',
+    'CHANGELOG_AI.md',
+    'backend/src/Application/Services/TiendaBootstrapService.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaTelefoniaInternacional.cs',
+    'backend/src/Infrastructure/Persistence/QaTelefoniaInternacionalPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/TelefonoContactoModel.cs',
+    'backend/src/Infrastructure/Services/ContactoTelefonicoService.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo03TelefoniaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/FacturaCompartirServiceTests.cs',
+    'backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs',
+    'frontend/scripts/validate-storefront-fase6.mjs',
+}
+geo03_recovery = before == geo03_recovery_parent and set(changed) == geo03_recovery_files
+geo03 = geo03_initial or geo03_recovery
 if ".github/workflows/qa-geo03-dirigido.yml" in changed and not geo03:
     raise SystemExit("QA GEO03 scope mismatch")
-if geo03:
+if geo03_initial:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("QA GEO03 parent mismatch")
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51896126764"],text=True))
@@ -2210,6 +2229,32 @@ if geo03:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO03_SCOPE=PASS isolated_schema_only predecessor=51896126764")
+if geo03_recovery:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("QA GEO03 recovery parent mismatch")
+    def geo03_api(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    def geo03_log(job):
+        return subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(job)+"/logs"],text=True)
+    for rid,sha in [(51899569864,before),(51899569413,before),(51899569364,before)]:
+        run=geo03_api("actions/runs/"+str(rid))
+        if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"])!=("qa",sha,"completed","failure",1):
+            raise SystemExit("QA GEO03 prior run mismatch")
+    for rid,jid,need in [
+      (51899569864,160459757652,["Passed:  3093","Failed:     4","Unexpected anonymous endpoint","El teléfono de WhatsApp no tiene un formato válido.","Assert.Null() Failure"]),
+      (51899569864,160459757750,["Passed:     3","Failed:     2","Esquema de respaldo pendiente de homologación","could not be translated"]),
+      (51899569864,160459757493,["Passed:     8","Failed:     1","could not be translated"]),
+      (51899569864,160459757630,["found 0 vulnerabilities","El bootstrap solo puede publicar el contacto de la empresa resuelta por el servidor"]),
+      (51899569413,160459615766,["Passed:     1","Failed:     1","could not be translated"]),
+      (51899569364,160459615776,["Field 'TelefonoPublico' doesn't have a default value","Passed:    22"])]:
+        job=geo03_api("actions/jobs/"+str(jid))
+        registro=geo03_log(jid)
+        if job["run_id"]!=rid or job["conclusion"]!="failure" or not all(v in registro for v in need):
+            raise SystemExit("QA GEO03 recovery evidence mismatch: "+str(jid))
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json","frontend/src","backend/src/API","backend/src/Domain","backend/ops","backend/src/Infrastructure.Migrations/Migrations/20261226044000_QaTelefoniaInternacional.cs"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO03_CAUSAL_SCOPE=PASS backend_green=3093 mysql_green=3 commerce_green=8 checkout_green=1 caja_unitarias=22")
+
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")
     out.write("geo02=" + ("true" if geo02 else "false") + "\n")

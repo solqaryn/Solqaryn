@@ -106,7 +106,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
                 Telefono = empresa.TelefonoPublico ? empresa.TelefonoE164 : null,
                 LogoUrl = empresa.LogoUrl,
                 Moneda = config?.Moneda ?? "HNL",
-                WhatsApp = config?.WhatsAppE164 ?? WhatsAppSharePolicy.NormalizePhone(identidad?.WhatsApp),
+                WhatsApp = config?.WhatsAppE164 ?? NormalizarContactoPublico(identidad?.WhatsApp),
                 Facebook = identidad?.Facebook,
                 Instagram = identidad?.Instagram,
                 TikTok = identidad?.TikTok,
@@ -165,14 +165,14 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             if(empresa?.Id==empresaId&&empresa.Activa&&empresa.TelefonoPublico)telefonoPublico=empresa.TelefonoE164;
         }
         else if(tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)!=true)
-            telefonoPublico=configuracion.TelefonoE164??WhatsAppSharePolicy.NormalizePhone(configuracion.Telefono);
+            telefonoPublico=configuracion.TelefonoE164??NormalizarContactoPublico(configuracion.Telefono);
         return new TiendaIdentidadPublicaDto
         {
             NombreComercial = configuracion.NombreComercial,
             Eslogan = configuracion.Eslogan,
             Telefono = telefonoPublico,
             Correo = configuracion.Correo,
-            WhatsApp = WhatsAppSharePolicy.NormalizePhone(identidadTenant?.WhatsApp),
+            WhatsApp = NormalizarContactoPublico(identidadTenant?.WhatsApp),
             Facebook = identidadTenant?.Facebook,
             Instagram = identidadTenant?.Instagram,
             TikTok = identidadTenant?.TikTok,
@@ -187,6 +187,12 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             MostrarCopyright = configuracion.MostrarCopyright,
             UsarAnioAutomaticoCopyright = configuracion.UsarAnioAutomaticoCopyright
         };
+    }
+
+    private static string? NormalizarContactoPublico(string? valor)
+    {
+        var normalizado=WhatsAppSharePolicy.NormalizePhone(valor);
+        return normalizado.Length==0?null:normalizado;
     }
 
     private async Task<IdentidadVisualEmpresaDto?> ObtenerIdentidadTenantAsync(string? tenantKey, CancellationToken cancellationToken)

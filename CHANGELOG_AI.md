@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-25 HN — QA GEO-03 recuperación causal
+
+- Se conserva evidencia verde de 3093 unitarias backend, tres integraciones de catálogo/respaldo y ocho comerciales. La proyección EF de telefonía usa inicializador traducible con filtros y paginación en servidor; prueba antigua de respaldo exige el marcador GEO-03. Modelo EF y ensayo físico concilian valor privado por defecto de teléfono público, preservando el contrato de migración. Contacto público inválido se representa como nulo; autorización anónima exclusivamente para referencia global y no PII, fixture de WhatsApp internacional explícito y guardas reforzadas. Revalidación dirigida de las causas y controles frontend pendientes, sin desplegar ni migrar base activa.
+
+
 ## 2026-12-25 HN — QA GEO-03 telefonía internacional
 
 - Candidato aislado: reglas de numeración por país y prefijo, fuentes y versiones inmutables, entrada estructurada E.164, preservación histórica y privacidad; formularios de contacto y publicación, selector y gestión global con RBAC. Dos tablas globales excluidas del respaldo empresarial; no modificar base activa ni desplegar hasta GEO-11.

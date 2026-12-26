@@ -64,7 +64,7 @@ public class FacturaCompartirServiceTests
         await _service.RegistrarIntentoAsync(factura.Id, new RegistrarEnvioDto
         {
             Canal = "WhatsApp",
-            Destinatario = "50499999999",
+            Destinatario = "+50499999999",
             Resultado = WhatsAppSharePolicy.ClientOpenRequested
         });
 

@@ -11,6 +11,7 @@ public sealed class Priority3AuthorizationSurfaceTests
 {
     private static readonly HashSet<string> AnonymousMethodAllowlist = new(StringComparer.Ordinal)
     {
+        "Solqaryn.API.Controllers.CatalogoTelefoniaController.Vigentes", // Solo reglas globales vigentes sin contactos ni PII.
         "Solqaryn.API.Controllers.AuthController.Login",
         // P5: only opaque, expiring, origin-bound tickets; no ERP session until
         // the issuer consumes the ticket and revalidates current membership.
@@ -33,6 +34,20 @@ public sealed class Priority3AuthorizationSurfaceTests
         "Solqaryn.API.Controllers.WhatsAppController.Webhook",
         "Solqaryn.API.Controllers.WhatsAppController.GetPublicoAsync"
     };
+
+    [Fact]
+    public void TelefoniaPublica_SoloConsultaReferenciaVigente()
+    {
+        var controller=typeof(Solqaryn.API.Controllers.CatalogoTelefoniaController);
+        var method=controller.GetMethod("Vigentes")!;
+        Assert.True(HasAttribute<AllowAnonymousAttribute>(controller,method));
+        var rutas=method.GetCustomAttributes<HttpGetAttribute>().Select(x=>x.Template).ToHashSet();
+        Assert.True(rutas.SetEquals(new[]{"vigentes","/tienda/telefonia"}));
+        Assert.Equal("AuthLogin",method.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+        Assert.DoesNotContain(method.GetParameters(),p=>p.Name=="empresaId"||p.Name=="telefono");
+        Assert.All(controller.GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.DeclaredOnly)
+            .Where(m=>m!=method&&IsHttpEndpoint(m)),m=>Assert.False(HasAttribute<AllowAnonymousAttribute>(controller,m)));
+    }
 
     [Fact]
     public void EveryControllerEndpointHasExplicitAuthorizationIntent()

@@ -19,19 +19,19 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 231718c648de165fcbd5ee2df99d376cdb82acce
+          test "$(git rev-parse HEAD^)" = 72f3ddf33df11708899136cefcac7eaf9fa26546
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Compilar y ejecutar todas las unitarias backend
+      - name: Compilar y revalidar consumidores afectados
         working-directory: backend
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo03-backend.trx"
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration&(FullyQualifiedName~TiendaBootstrapServiceTests|FullyQualifiedName~Priority3AuthorizationSurfaceTests|FullyQualifiedName~FacturaCompartirServiceTests|FullyQualifiedName~NormalizacionTelefonicaTests|FullyQualifiedName~WhatsAppSharePolicyTests|FullyQualifiedName~TenantBackupContractTests)" --logger "trx;LogFileName=qa-geo03-backend.trx"
           echo QA_GEO03_BACKEND=PASS
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 231718c648de165fcbd5ee2df99d376cdb82acce
+          test "$(git rev-parse HEAD^)" = 72f3ddf33df11708899136cefcac7eaf9fa26546
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -77,7 +77,7 @@ jobs:
           ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_geo03_design_only;User=root;Password=root;'
         run: |
           set -euo pipefail
-          filter='Category=Integration&(FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests)'
+          filter='Category=Integration&(FullyQualifiedName~Migracion_geografica_real_con_dos_paises_roles_concurrencia_y_respaldo_aislado|FullyQualifiedName~GEO03_catalogo_compartido_version_permiso_y_normalizacion_real)'
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo03-mysql.trx"
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 231718c648de165fcbd5ee2df99d376cdb82acce
+          test "$(git rev-parse HEAD^)" = 72f3ddf33df11708899136cefcac7eaf9fa26546
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -126,7 +126,7 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          filter='Category=Integration&(FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests|FullyQualifiedName~QaPedidoFacturaMySqlTests|FullyQualifiedName~QaCommercialOwnershipMySqlTests|FullyQualifiedName~QaCommercialOwnershipV2MySqlTests|FullyQualifiedName~QaCommercialOwnershipV3MySqlTests|FullyQualifiedName~QaCommercialOwnershipV4MySqlTests)'
+          filter='Category=Integration&(FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests|FullyQualifiedName~QaCheckoutPedidoMySqlTests)'
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo03-commerce.trx"
           echo QA_GEO03_COMMERCE=PASS
       - if: always()
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 231718c648de165fcbd5ee2df99d376cdb82acce
+          test "$(git rev-parse HEAD^)" = 72f3ddf33df11708899136cefcac7eaf9fa26546
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

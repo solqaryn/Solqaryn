@@ -268,7 +268,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 });
                 Assert.Equal(169,TenantBackupContract.Cargar().Tablas);
                 Assert.DoesNotContain(TenantBackupContract.Cargar().Preparar(TenantBackupContract.Cargar().EsquemaEsperado(),
-                    QaJerarquiaTerritorialPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
+                    QaTelefoniaInternacionalPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
             }
         }
         finally { await using var db = new AppDbContext(opts);await db.Database.EnsureDeletedAsync(); }

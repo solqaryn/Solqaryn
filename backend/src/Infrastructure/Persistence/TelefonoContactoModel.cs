@@ -29,6 +29,7 @@ public static class TelefonoContactoModel
         Par(model.Entity<EmpresaConfiguracion>(),"EmpresaConfiguraciones","WhatsApp");
         Par(model.Entity<ConfigEmpresa>(),"ConfigEmpresas","WhatsApp");
         Par(model.Entity<TiendaDireccionCliente>(),"TiendaDireccionesCliente","Telefono");
+        model.Entity<Empresa>().Property(x=>x.TelefonoPublico).HasDefaultValue(false);
         model.Entity<Empresa>().ToTable("Empresas",t=>t.HasCheckConstraint("CK_Empresas_Telefono_Publico","TelefonoPublico = 0 OR TelefonoE164 IS NOT NULL"));
         var wa=model.Entity<ConfiguracionWhatsAppEmpresa>();
         wa.HasIndex(x=>x.TelefonoReglaId).HasDatabaseName("IX_ConfiguracionesWhatsAppEmpresa_TelefonoReglaId");
