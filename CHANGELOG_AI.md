@@ -3282,3 +3282,7 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 
 ## 2026-12-26 — QA UX-05 movimiento reducido instantáneo
 - Cancelación explícita de transición, traslación y escala en preferencia de movimiento reducido, también si cambia durante una pulsación. El recorrido normal ya aprobó la pulsación y cancelación; se revalida el caso residual y el gesto público de movimiento reducido. Sin cambio de JS, backend, datos ni dependencias.
+
+## 2026-12-26 — QA UX-06 recuperación histórica G
+- Conciliar la guardia histórica detenida antes de pruebas con el padre QA certificado y el backend protegido equivalente. Fixture de ingreso directo: maestro plataforma separado, identidad empresarial desechable, comprobación de token, permisos y empresa sin selector ni ID solicitado; navegación aislada. Conservar escenarios y aserciones reales de costeo, centros, cargas, cancelación, efecto único y A/B.
+- No cambia aplicación, API, datos, DNS, despliegues ni contratos; única prueba dirigida de recuperación, no barrida repetida.

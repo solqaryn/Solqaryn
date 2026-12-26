@@ -1,6 +1,7 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Page, Locator } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
+import { ensureSeedAdminTenantMembershipForCi } from './tenant-bootstrap';
 
 const api='http://127.0.0.1:5005',front='http://127.0.0.1:4200';
 if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||
@@ -24,7 +25,7 @@ async function data<T>(r:{ok():boolean;status():number;json():Promise<unknown>},
 async function actor(tenant:number,user:string){
   const login=await apiRequest.newContext({baseURL:api});
   try{
-    const a=await data<{token:string}>(await login.post('/auth/login',{data:{nombreUsuario:user,password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login');
+    const a=await data<{token:string}>(await login.post('/auth/login',{data:{nombreUsuario:user,password:process.env.PHASE7_ADMIN_PASSWORD,accesoDirecto:false},maxRedirects:0}),'login');
     const ctx=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':String(tenant)}});
     try{const actual=await data<{empresaId:number;esAdministrador:boolean}>(await ctx.get('/tenant-context/'+tenant,{maxRedirects:0}),'tenant');
       expect(actual.empresaId).toBe(tenant);expect(actual.esAdministrador).toBe(user==='e2e_admin');return ctx;
@@ -36,18 +37,37 @@ async function post(ctx:APIRequestContext,path:string,body:Record<string,unknown
 }
 
 
-async function start(p:Page,user='e2e_admin'){
- await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);
- await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
- await p.locator('button[type="submit"]').click();
- const selector=p.locator('app-tenant-selector');
- await Promise.race([p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000}),selector.waitFor({state:'visible',timeout:45000})]);
- if(await selector.isVisible()){
-  await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
-  await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+function pending(page:Page,path:string){return page.waitForResponse(r=>r.request().method()==='GET'&&match(new URL(r.url()),path),{timeout:45000});}
+async function login(page:Page,user:string,empresa?:number){
+ await page.goto('/login',{waitUntil:'domcontentloaded'});
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem('solqaryn_empresa_solicitada_id'))).toBeNull();
+ const form=page.locator('app-login form').filter({has:page.locator('input[formcontrolname="nombreUsuario"]')});
+ await expect(form).toBeVisible();
+ await form.locator('input[formcontrolname="nombreUsuario"]').fill(user);
+ await form.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
+ const reply=page.waitForResponse(r=>r.request().method()==='POST'&&match(new URL(r.url()),'/auth/login'),{timeout:45000});
+ const tenantReply=empresa ? pending(page,'/tenant-context/'+empresa) : null;
+ const permissionReply=empresa ? pending(page,'/permisos/mis-permisos/empresa/'+empresa) : null;
+ await form.locator('button[type="submit"]').click();
+ const authenticated=await data<{token:string}>(await reply,'browser login');
+ expect(typeof authenticated.token==='string'&&authenticated.token.length>0).toBe(true);
+ if(empresa && tenantReply && permissionReply){
+   const tenantResponse=await tenantReply;
+   expect((await tenantResponse.request().allHeaders()).authorization?.startsWith('Bearer ')).toBe(true);
+   const tenant=await data<{empresaId:number;usuarioId:number;rolId:number;esAdministrador:boolean}>(tenantResponse,'browser tenant');
+   expect(tenant.empresaId).toBe(empresa);expect(tenant.usuarioId).toBeGreaterThan(0);expect(tenant.rolId).toBeGreaterThan(0);expect(tenant.esAdministrador).toBe(true);
+   const permsResponse=await permissionReply;
+   const headers=await permsResponse.request().allHeaders();expect(headers.authorization?.startsWith('Bearer ')).toBe(true);expect(headers['x-empresa-id']).toBe(String(empresa));
+   const perms=await data<{permisos:string[];esAdministrador:boolean}>(permsResponse,'browser grants');
+   expect(perms.esAdministrador).toBe(true);expect(Array.isArray(perms.permisos)&&perms.permisos.length>0).toBe(true);
+   await page.waitForURL(u=>u.origin===front&&u.pathname==='/dashboard',{timeout:45000,waitUntil:'domcontentloaded'});
+ }else{
+   await page.waitForURL(u=>u.origin===front&&u.pathname==='/plataforma',{timeout:45000,waitUntil:'domcontentloaded'});
  }
- await p.waitForURL(u=>u.pathname==='/dashboard',{timeout:45000});
+ await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+ console.log('QA_UX04G_DIRECT_LOGIN=PASS scope='+ (empresa?'empresa':'plataforma'));
 }
+
 function response(p:Page,path:string,method:string){return p.waitForResponse(r=>match(new URL(r.url()),path)&&r.request().method()===method,{timeout:45000});}
 async function ancho(p:Page,width:number){
  await p.setViewportSize({width,height:900});await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);
@@ -74,10 +94,12 @@ type Centro={id:number;codigo:string;nombre:string;activo:boolean};
 type Carga={id:number;estado:string;filasValidas:number;puedeConfirmarse:boolean};
 test('UX04G confirmar costeo, centro de costo y expediente de carga',async({page})=>{
  test.setTimeout(240000);
+ ensureSeedAdminTenantMembershipForCi('1');ensureSeedAdminTenantMembershipForCi('2');
  const a=await actor(1,'e2e_admin'),b=await actor(2,'e2e_admin'),label='UX04G-'+process.env.GITHUB_RUN_ID;
  const writes:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(['POST','PUT','PATCH','DELETE'].includes(r.method())&&u.port==='5005'&&['/costeo-inventario','/centros-costo','/cargas-masivas'].some(p=>u.pathname.startsWith(p)))writes.push(r.method()+' '+u.pathname);});
  try{
-  await start(page);
+  await page.route('**/*',r=>{const u=new URL(r.request().url());return [front,api,'http://localhost:5005'].includes(u.origin)||['blob:','data:'].includes(u.protocol)?r.continue():r.abort();});
+  await login(page,process.env.PHASE7_BROWSER_ADMIN_USERNAME!,1);
   const pol='/costeo-inventario/politica-vigente';
   const politica=async(c:APIRequestContext)=>{const r=await c.get(pol,{maxRedirects:0});expect(r.ok()).toBe(true);const j=await r.json() as Envelope<Policy|null>;expect(j.success).toBe(true);return j.data;};
   const before=await politica(a),foreign=await politica(b);

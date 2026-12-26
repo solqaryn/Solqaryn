@@ -50,8 +50,9 @@ jobs:
       Jwt__Audience: 'Solqaryn.Frontend'
       Jwt__ExpiraMinutos: '120'
       Security__LoginRateLimitPerMinute: '300'
-      SeedAdmin__Username: 'e2e_admin'
+      SeedAdmin__Username: 'qa_platform_master'
       PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_BROWSER_ADMIN_USERNAME: 'e2e_admin_browser'
       PHASE7_API_URL: 'http://127.0.0.1:5005'
       PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       E2E_TENANT_ID: '1'
@@ -69,6 +70,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Scope y credenciales desechables
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -76,7 +79,17 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - UX-04G costeo centros y cargas'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          git diff --quiet 895f8f1a4b6b3e438068875d9ce6257b8964b5b8 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          test "$(git rev-parse HEAD^)" = 30811723b4e50de330dad6634a2548e0037eef40
+          git diff --exit-code 554cecae72c9a01fe556f78f15d82fe23a28b762 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          printf '%s\n' '.github/qa/qa-ux04-operaciones/qa-ux04-operaciones.qa.ts' '.github/workflows/qa-ux04-operaciones.yml' 'CHANGELOG_AI.md' | sort > "$RUNNER_TEMP/ux06-g-expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/ux06-g-actual"
+          diff -u "$RUNNER_TEMP/ux06-g-expected" "$RUNNER_TEMP/ux06-g-actual"
+          git diff --exit-code HEAD^ HEAD -- frontend backend scripts render.yaml ops
+          run=$(gh api repos/solqaryn/Solqaryn/actions/runs/51864382190)
+          job=$(gh api repos/solqaryn/Solqaryn/actions/jobs/160346583784)
+          jq -e '.head_branch=="qa" and .head_sha=="0f90cb47f4ab9acf98b55609edf8b831621c4516" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' <<< "$run"
+          jq -e '.run_id==51864382190 and .conclusion=="failure" and ([.steps[]|select(.conclusion=="failure")|.name]==["Scope y credenciales desechables"])' <<< "$job"
+          echo QA_UX06_G_CAUSAL_SCOPE=PASS
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
@@ -207,7 +220,9 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               cp ../.github/qa/qa-ux04-operaciones/qa-ux04-operaciones.qa.ts e2e/
-              sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-ux04-operaciones.qa.ts'/" playwright.qa-responsive.config.ts > playwright.qa-ux04-operaciones.config.ts
+              sed -e "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-ux04-operaciones.qa.ts'/" -e '/origins: .*solqaryn_empresa_solicitada_id/c\      origins: []' playwright.qa-responsive.config.ts > playwright.qa-ux04-operaciones.config.ts
+              grep -Fq 'origins: []' playwright.qa-ux04-operaciones.config.ts
+              ! grep -Fq 'solqaryn_empresa_solicitada_id' playwright.qa-ux04-operaciones.config.ts
               PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-ux04-operaciones.xml npx playwright test --config=playwright.qa-ux04-operaciones.config.ts --workers=1 --retries=0 --reporter=list,junit
               python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-ux04-operaciones.xml").iter("testcase")); assert len(c)==1 and c[0].attrib["name"]=="UX04G confirmar costeo, centro de costo y expediente de carga" and all(c[0].find(k) is None for k in ("failure","error","skipped")); print("QA_UX04G_OPERACIONES_VISUAL=PASS cases=1")'
               exit 0
