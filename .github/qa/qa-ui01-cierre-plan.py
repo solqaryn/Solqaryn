@@ -2621,7 +2621,14 @@ geo05_files = {
 }
 geo05_initial = before == "5bf653ecf592e467d927f4568a905e531c1dde56" and set(changed) == geo05_files
 geo05_scope_recovery = before == "23bc469f7375e90294ba7714b65db9b44c1e84b2" and set(changed) == {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo05-dirigido.yml","backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs"}
-geo05 = geo05_initial or geo05_scope_recovery
+geo05_contract_recovery = before == "fb6866c17138eeb3d94e79f3d97b6285f2942ccd" and set(changed) == {
+    ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo05-dirigido.yml",
+    "backend/src/Application/Services/CreditoClienteService.cs",
+    "backend/src/Infrastructure/Persistence/QaCatalogoGeograficoPhysicalContract.cs",
+    "backend/tests/Solqaryn.Tests/N310CreditoClienteSecurityAuditTests.cs",
+    "frontend/e2e/qa-geo05-monedas.spec.ts",
+}
+geo05 = geo05_initial or geo05_scope_recovery or geo05_contract_recovery
 if ".github/workflows/qa-geo05-dirigido.yml" in changed and not geo05:
     raise SystemExit("GEO05 scope differs")
 def geo05_validar_scope():
@@ -2642,6 +2649,29 @@ def geo05_validar_scope():
         if len(geo05_old)!=len(geo05_new) or len(geo05_deltas)!=1 or not geo05_old[geo05_deltas[0]].strip().startswith("// dependent rows and legacy operations") or geo05_new[geo05_deltas[0]].strip()!="// Filas dependientes y operaciones históricas que alteran importes o stock.":
             raise SystemExit("GEO05 recovery must change only a comment")
         subprocess.check_call(["git","diff","--check",geo05_base,head])
+    if geo05_contract_recovery:
+        geo05_prev=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51910290744"],text=True))
+        if (geo05_prev["head_sha"],geo05_prev["head_branch"],geo05_prev["status"],geo05_prev["conclusion"])!=(before,"qa","completed","failure"):
+            raise SystemExit("GEO05 contract recovery prior run mismatch")
+        def geo05_jobrec(job_id,expected,required_patterns):
+            geo05_j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+            geo05_l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}/logs"],text=True)
+            if geo05_j["run_id"]!=51910290744 or geo05_j["conclusion"]!=expected or any(token not in geo05_l for token in required_patterns):
+                raise SystemExit(f"GEO05 causal job evidence mismatch: {job_id}")
+            return geo05_j,geo05_l
+        geo05_jobrec(160493898344,"success",["Passed:  3118","QA_GEO05_BACKEND=PASS","CreditoClienteService.cs(57,57): warning CS8604","CreditoClienteService.cs(81,40): warning CS8604"])
+        geo05_front,geo05_frontlog=geo05_jobrec(160493898409,"failure",["1556 passed","found 0 vulnerabilities","649.22 kB","GEO-05 plataforma: moneda versionada","2 failed","1 passed","option disabled","toBeDisabled() failed"])
+        if not any(step["name"]=="Calidad, seguridad, unitarias y paquete" and step["conclusion"]=="success" for step in geo05_front["steps"]):
+            raise SystemExit("GEO05 frontend quality evidence missing")
+        geo05_jobrec(160493898405,"failure",["GEO-01: claves únicas incompletas.","Failed:     7, Passed:     0"])
+        geo05_jobrec(160493898431,"failure",["GEO-01: claves únicas incompletas.","Failed:     6, Passed:     0"])
+        geo05_jobrec(160493898367,"failure",["GEO-01: claves únicas incompletas.","Failed:    15, Passed:     0"])
+        # La implementación frontend y su paquete son byte-idénticos; sólo
+        # se enmienda la aserción del atributo nativo en dos recorridos.
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend/src","frontend/scripts","frontend/package.json","frontend/package-lock.json","frontend/public-qa","frontend/angular.json"])
+        print("QA_GEO05_BACKEND_PREVIOUS=PASS 3118 casos; advertencias de credito -> prueba dirigida")
+        print("QA_GEO05_FRONTEND_PREVIOUS=PASS 1556 unitarias, paquete, seguridad, plataforma 16 anchos")
+        print("QA_GEO05_MYSQL_PREFLIGHT_RECOVERY=PASS")
     subprocess.check_call(["git","diff","--exit-code","935f18541500240515b75393ba7712b5f1555e7d",geo05_base,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])

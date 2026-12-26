@@ -121,7 +121,9 @@ for(const empresa of [9,10])test(`GEO-05 empresa ${empresa}: catálogo mínimo, 
  await selector.getByRole('button',{name:'Seleccionar moneda del catálogo'}).click();
  await selector.getByRole('combobox',{name:'País de la moneda'}).selectOption('100');
  const monedas=selector.getByRole('combobox',{name:'Moneda vigente'});
- await expect(monedas.getByRole('option',{name:/BHD/})).toBeDisabled();await expect(monedas).toHaveValue('');
+ const noOperativa=monedas.getByRole('option',{name:/BHD/});
+ await expect(noOperativa).toHaveJSProperty('disabled',true);
+ await expect(noOperativa).toHaveAttribute('disabled','');await expect(monedas).toHaveValue('');
  await monedas.selectOption(String(empresa));expect(lecturas).toBeGreaterThan(0);expect(globales).toBe(0);
  await selector.getByRole('button',{name:'Cancelar selección monetaria'}).click();
  await expect(monedas).toHaveCount(0);await expect(selector).toContainText('Actual: '+propia.codigo);

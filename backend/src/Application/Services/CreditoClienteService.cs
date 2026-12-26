@@ -52,9 +52,10 @@ public sealed class CreditoClienteService : ICreditoClienteService
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var cliente = await _clientes.GetByIdAsync(dto.ClienteId) ?? throw new ResourceNotFoundException($"Cliente con Id {dto.ClienteId} no encontrado.");
-            if(_monedaOperacion is not null&&PrecisionMonetaria.CodigoCanonico(dto.Moneda?.Trim().ToUpperInvariant())!=(await _monedaOperacion.ResolverOperacionAsync()).Codigo)
+            var codigo = PrecisionMonetaria.CodigoCanonico(dto.Moneda?.Trim().ToUpperInvariant());
+            if(_monedaOperacion is not null&&codigo!=(await _monedaOperacion.ResolverOperacionAsync()).Codigo)
                 throw new BusinessRuleException("El crédito nuevo debe utilizar la moneda de su empresa.");
-            var credito = CreditoCliente.Crear(cliente, dto.Moneda, dto.LimiteCredito, dto.DiasCredito, dto.UmbralAlertaPorcentaje);
+            var credito = CreditoCliente.Crear(cliente, codigo, dto.LimiteCredito, dto.DiasCredito, dto.UmbralAlertaPorcentaje);
             await _repository.AddAsync(credito);
             await _repository.SaveChangesAsync();
             await _auditoria.RegistrarEstrictoAsync(
@@ -76,9 +77,10 @@ public sealed class CreditoClienteService : ICreditoClienteService
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var credito = await ObtenerParaActualizarAsync(id);
-            if(!string.Equals(credito.Moneda,dto.Moneda?.Trim().ToUpperInvariant(),StringComparison.Ordinal))
+            var codigo = PrecisionMonetaria.CodigoCanonico(dto.Moneda?.Trim().ToUpperInvariant());
+            if(!string.Equals(credito.Moneda,codigo,StringComparison.Ordinal))
                 throw new BusinessRuleException("No se puede cambiar la moneda del crédito existente.");
-            credito.ActualizarPolitica(dto.Moneda, dto.LimiteCredito, dto.DiasCredito, dto.UmbralAlertaPorcentaje);
+            credito.ActualizarPolitica(codigo, dto.LimiteCredito, dto.DiasCredito, dto.UmbralAlertaPorcentaje);
             _repository.Update(credito);
             await _repository.SaveChangesAsync();
             await _auditoria.RegistrarEstrictoAsync(

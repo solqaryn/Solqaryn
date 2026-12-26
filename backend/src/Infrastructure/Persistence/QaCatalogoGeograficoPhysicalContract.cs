@@ -53,7 +53,27 @@ public static class QaCatalogoGeograficoPhysicalContract
             "Idiomas:Id","Idiomas:Codigo","Monedas:Id","Monedas:Codigo","ZonasHorarias:Id","ZonasHorarias:Codigo",
             "Paises:Id","Paises:IsoAlfa2","Paises:IsoAlfa3","PaisPrefijos:PaisId,PrefijoId",
             "PaisIdiomas:PaisId,IdiomaId","PaisMonedas:PaisId,MonedaId","PaisZonasHorarias:PaisId,ZonaHorariaId"];
-        if (!indices.SetEquals(llaves)) throw new InvalidOperationException("GEO-01: claves únicas incompletas.");
+        // GEO-05 agrega exactamente una clave alternativa a Monedas para la FK
+        // compuesta de código. La adopción fresca comprueba GEO-01 antes de
+        // registrar GEO-05; el estado físico (no un marcador prematuro) distingue
+        // ambos contratos. No admitir claves adicionales arbitrarias.
+        var geo05 = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='MonedaEspecificaciones'
+            """).SingleAsync(ct);
+        var llavesEsperadas=llaves.ToHashSet(StringComparer.Ordinal);
+        if(geo05==1)
+        {
+            var clave=await db.Database.SqlQueryRaw<string>("""
+                SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS Value
+                FROM INFORMATION_SCHEMA.STATISTICS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Monedas' AND INDEX_NAME='AK_Moneda_IdCodigo'
+                  AND NON_UNIQUE=0 AND SUB_PART IS NULL GROUP BY INDEX_NAME
+                """).ToListAsync(ct);
+            if(clave.Count!=1||clave[0]!="Id,Codigo")throw new InvalidOperationException("GEO-05: clave alternativa de moneda incompleta.");
+            llavesEsperadas.Add("Monedas:Id,Codigo");
+        }
+        if (!indices.SetEquals(llavesEsperadas)) throw new InvalidOperationException("GEO-01: claves únicas incompletas.");
         var fks = (await db.Database.SqlQueryRaw<string>("""
             SELECT CONCAT(k.TABLE_NAME,'.',k.COLUMN_NAME,'->',k.REFERENCED_TABLE_NAME,'.',k.REFERENCED_COLUMN_NAME) AS Value
             FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r

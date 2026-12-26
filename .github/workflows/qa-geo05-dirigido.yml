@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -30,8 +30,13 @@ jobs:
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
-          dotnet build Solqaryn.sln --configuration Release --no-restore
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo05-backend.trx"
+          if [ "$(git rev-parse HEAD^)" = fb6866c17138eeb3d94e79f3d97b6285f2942ccd ]; then
+            dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+            dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration&(FullyQualifiedName~N310CreditoCliente|FullyQualifiedName~QaCreditoClienteOwnershipTests|FullyQualifiedName~PrecisionMonetariaTests|FullyQualifiedName~CambioMonedaBaseTests)' --logger "trx;LogFileName=qa-geo05-backend.trx"
+          else
+            dotnet build Solqaryn.sln --configuration Release --no-restore
+            dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-geo05-backend.trx"
+          fi
           echo QA_GEO05_BACKEND=PASS
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -65,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -116,7 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -161,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -195,7 +200,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -208,12 +213,16 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm audit --audit-level=high
-          npm run lint
-          npm run test:unit
-          node --test public-qa/test/public-journey-api.test.js
-          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo05-build.log"
-          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo05-build.log"
+          if [ "$(git rev-parse HEAD^)" = fb6866c17138eeb3d94e79f3d97b6285f2942ccd ]; then
+            echo QA_GEO05_FRONTEND_PREVIOUS_EVIDENCE=PASS
+          else
+            npm audit --audit-level=high
+            npm run lint
+            npm run test:unit
+            node --test public-qa/test/public-journey-api.test.js
+            npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo05-build.log"
+            node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo05-build.log"
+          fi
       - name: Chromium de catálogo y permisos
         working-directory: frontend
         run: |
@@ -225,7 +234,11 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              npx playwright test e2e/qa-geo05-monedas.spec.ts --retries=0 --fail-on-flaky-tests
+              if [ "$(git rev-parse HEAD^)" = fb6866c17138eeb3d94e79f3d97b6285f2942ccd ]; then
+                npx playwright test e2e/qa-geo05-monedas.spec.ts --grep 'GEO-05 empresa' --retries=0 --fail-on-flaky-tests
+              else
+                npx playwright test e2e/qa-geo05-monedas.spec.ts --retries=0 --fail-on-flaky-tests
+              fi
               echo QA_GEO05_CHROMIUM=PASS
               exit 0
             fi

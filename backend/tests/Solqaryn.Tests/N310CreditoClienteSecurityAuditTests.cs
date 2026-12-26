@@ -96,6 +96,30 @@ public sealed class N310CreditoClienteSecurityAuditTests
         auditoria.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1XY")]
+    [InlineData("USD")]
+    public async Task GEO05_CreditoNuevoRechazaUnidadInvalidaOAjenaAntesDePersistir(string? codigo)
+    {
+        var currentUser=new Mock<ICurrentUserService>();
+        currentUser.SetupGet(x=>x.UsuarioId).Returns(7);
+        var clientes=new Mock<IClienteRepository>();
+        clientes.Setup(x=>x.GetByIdAsync(1)).ReturnsAsync(new Solqaryn.Domain.Entities.Cliente{Id=1,Nombre="QA"});
+        var repository=new Mock<ICreditoClienteRepository>(MockBehavior.Strict);
+        var audit=new Mock<IAuditoriaService>(MockBehavior.Strict);
+        var moneda=new Mock<IMonedaOperacionService>();
+        moneda.Setup(x=>x.ResolverOperacionAsync(It.IsAny<CancellationToken>()))
+          .ReturnsAsync(new MonedaBaseResumenDto(1,1,"HNL","L",2,false,1));
+        var service=new CreditoClienteService(repository.Object,clientes.Object,audit.Object,currentUser.Object,
+            new CountingUnitOfWork(),moneda.Object);
+        await Assert.ThrowsAsync<BusinessRuleException>(()=>service.CrearAsync(new CreateCreditoClienteDto
+        {
+            ClienteId=1,Moneda=codigo!,LimiteCredito=100m,DiasCredito=30
+        }));
+        repository.VerifyNoOtherCalls();audit.VerifyNoOtherCalls();
+    }
+
     private sealed class CountingUnitOfWork : IUnitOfWork
     {
         public int Calls { get; private set; }
