@@ -1,0 +1,50 @@
+name: QA - AUTH03 único barrido canónico pendiente
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth03-barrido-unico.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth03-barrido-unico
+  cancel-in-progress: false
+jobs:
+  causal:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar CI verde y ausencia de barrido previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 5422f1190c18fa788f1ba1fc90f4f96a5896d747
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          candidate=5422f1190c18fa788f1ba1fc90f4f96a5896d747
+          git diff --exit-code "$candidate" HEAD -- backend frontend scripts .agents AGENTS.md render.yaml ops .github/workflows/qa-responsive-audit.yml
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-auth03-barrido-unico.yml
+          gh api repos/solqaryn/Solqaryn/actions/runs/51988731443 --jq '.head_sha+" "+.conclusion' | grep -Fx 'd42638fff79aa529210c05b22ad458ed071b316d success'
+          gh api repos/solqaryn/Solqaryn/actions/runs/51988731742 --jq '.head_sha+" "+.conclusion' | grep -Fx 'd42638fff79aa529210c05b22ad458ed071b316d failure'
+          gh api repos/solqaryn/Solqaryn/actions/runs/51990452744 --jq '.head_sha+" "+.conclusion' | grep -Fx "$candidate success"
+          gh api repos/solqaryn/Solqaryn/actions/runs/51990452878 --jq '.head_sha+" "+.conclusion' | grep -Fx "$candidate failure"
+          for job in 160741763855 160741764215 160741924662 160741924718 160741924753 160747220265 160747220558 160747377617 160747377662 160747377540 160747377529; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" --jq '.conclusion' | grep -Fx success
+          done
+          for run in 51988731742 51990452878; do
+            gh api --paginate "repos/solqaryn/Solqaryn/actions/runs/$run/jobs?per_page=100" --jq '.jobs[]|select(.name|contains("Rutas y tema -"))|.conclusion' > "$RUNNER_TEMP/auth03-sweeps-$run.txt"
+            if grep -v -x skipped "$RUNNER_TEMP/auth03-sweeps-$run.txt"; then echo 'Ya existe un barrido ejecutado: no duplicar.' >&2; exit 1; fi
+          done
+          echo QA_AUTH03_SWEEP_REQUIRED_ONCE=PASS
+  sweep:
+    needs: causal
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    uses: ./.github/workflows/qa-responsive-audit.yml
