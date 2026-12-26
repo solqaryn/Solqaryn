@@ -2218,7 +2218,10 @@ geo03_recovery_files = {
 geo03_recovery = before == geo03_recovery_parent and set(changed) == geo03_recovery_files
 geo03_browser_recovery = before == "68191b33bb80861cab215efa197eb1db8b86f2e5" and set(changed) == {
     ".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo03-dirigido.yml", "frontend/e2e/qa-geo03-telefonia.spec.ts", "CHANGELOG_AI.md"}
-geo03 = geo03_initial or geo03_recovery or geo03_browser_recovery
+geo03_confirmacion_recovery = before == "c2f82f77553fa33c6cf72586533b125c1fc80293" and set(changed) == {
+    ".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo03-dirigido.yml", "frontend/e2e/qa-geo03-telefonia.spec.ts", "CHANGELOG_AI.md",
+    "frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts", "frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.spec.ts"}
+geo03 = geo03_initial or geo03_recovery or geo03_browser_recovery or geo03_confirmacion_recovery
 if ".github/workflows/qa-geo03-dirigido.yml" in changed and not geo03:
     raise SystemExit("QA GEO03 scope mismatch")
 if geo03_initial:
@@ -2277,6 +2280,23 @@ if geo03_browser_recovery:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend/src","frontend/scripts","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO03_BROWSER_CAUSAL_SCOPE=PASS frontend=1547 backend=58 mysql=2 commerce=2 empresas=2 caja=1")
+if geo03_confirmacion_recovery:
+    def read03(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    run=read03("actions/runs/51901039991")
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","failure"):
+        raise SystemExit("GEO03 confirmación prior run mismatch")
+    plan=read03("actions/jobs/160464340365")
+    browser=read03("actions/jobs/160464482959")
+    if plan["run_id"]!=51901039991 or plan["conclusion"]!="success" or browser["run_id"]!=51901039991 or browser["conclusion"]!="failure":
+        raise SystemExit("GEO03 confirmación causal guard")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160464482959/logs"],text=True)
+    if not all(v in log for v in ["1 failed","locator.click","app-alert__confirm","qa-geo03-telefonia.spec.ts:106:65"]):
+        raise SystemExit("GEO03 confirmación evidence mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend/scripts","frontend/package.json","frontend/package-lock.json","scripts","render.yaml","ops",".agents","AGENTS.md"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO03_CONFIRMACION_CAUSAL_SCOPE=PASS previous_guard=PASS")
+
 
 
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:

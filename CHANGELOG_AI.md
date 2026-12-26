@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-25 HN — QA GEO-03 cierre transitorio de confirmación global
+
+- El caso global completó la selección y geometría y canceló sin escritura; la reentrada inmediata perdió la segunda confirmación mientras la anterior cerraba. El diálogo bloquea sus acciones hasta liberar la confirmación, preserva guardas y prueba explícitamente cancelación/reintento con una escritura única. Sólo se reejecuta el recorrido global y prueba causal; no se tocan controles backend ni empresa.
+
+
 ## 2026-12-25 HN — QA GEO-03 recuperación visual puntual
 
 - Chromium aprobó las dos empresas; el recorrido global encontró una espera en el selector de país. La captura confirma el combobox accesible y su opción; se corrige exclusivamente el locator de prueba por rol/nombre visible, sin alterar interfaz ni aserciones. Reusar backend, MySQL, checkout, Caja y frontend aprobados.

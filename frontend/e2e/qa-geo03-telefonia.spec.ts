@@ -34,8 +34,11 @@ async function sesion(page:Page,global:boolean,empresa=9){
  },{global,empresa});
 }
 async function responder(page:Page,aceptar:boolean){
- const modal=page.getByRole('dialog').last();await expect(modal).toBeVisible();
+ const modal=page.locator('mat-dialog-container').filter({has:page.locator('app-alert-dialog')});
+ await expect(modal).toHaveCount(1,{timeout:10000});await expect(modal).toBeVisible();
+ const id=await modal.getAttribute('id');expect(id).toMatch(/^solqaryn-alerta-\d+$/);
  await modal.locator(aceptar?'button.app-alert__confirm':'button.app-alert__cancel').click();
+ await expect(page.locator('#'+id)).toHaveCount(0,{timeout:10000});
 }
 async function geometria(page:Page,modal:Locator){
  for(const width of [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]){
@@ -75,7 +78,7 @@ async function base(page:Page,global:boolean,empresa=9){
 const regla={id:31,paisId:100,pais:inicial.nombre,isoAlfa2:'US',prefijoId:22,prefijo:'1',version:1,revision:1,rangos:[{prefijoNacional:'202',longitudMin:10,longitudMax:10,troncal:null}]};
 const activa:ReglaTelefonicaGlobal={regla,activa:true,fuenteId:10,fechaRegistroUtc:'2026-12-25T00:00:00Z'};
 test('GEO-03 plataforma: registrar y activar reglas con confirmación, 16 anchos',async({page})=>{
- test.setTimeout(120000);await base(page,true);
+ test.setTimeout(120000);page.setDefaultTimeout(15000);await base(page,true);
  let filas:ReglaTelefonicaGlobal[]=[activa],writes=0;
  await page.route('**/geografia/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
@@ -102,7 +105,7 @@ test('GEO-03 plataforma: registrar y activar reglas con confirmación, 16 anchos
  await modal.getByRole('combobox',{name:'Fuente',exact:true}).selectOption({label:'Fixture QA · 1'});
  await modal.getByLabel('Inicio nacional',{exact:true}).fill('202');
  await modal.getByLabel('Mínimo',{exact:true}).fill('10');await modal.getByLabel('Máximo',{exact:true}).fill('10');
- await geometria(page,modal);await modal.getByRole('button',{name:'Guardar regla'}).click();await responder(page,false);expect(writes).toBe(0);
+ await geometria(page,modal);await modal.getByRole('button',{name:'Guardar regla'}).click();await responder(page,false);expect(writes).toBe(0);await expect(modal.getByRole('button',{name:'Guardar regla'})).toBeEnabled();
  await modal.getByRole('button',{name:'Guardar regla'}).click();await responder(page,true);
  await expect(page.getByRole('dialog').last()).toContainText('Regla actualizada');await responder(page,true);
  await expect(modal).toContainText('v2');expect(writes).toBe(1);

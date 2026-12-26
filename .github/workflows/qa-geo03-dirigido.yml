@@ -7,7 +7,7 @@ permissions:
 jobs:
   backend:
     name: GEO03 backend y regresión de consumidores
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5' && github.event.before != 'c2f82f77553fa33c6cf72586533b125c1fc80293'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5|c2f82f77553fa33c6cf72586533b125c1fc80293) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -42,7 +42,7 @@ jobs:
           retention-days: 14
   mysql:
     name: GEO03 migración física, versiones, autoridad y respaldo
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5' && github.event.before != 'c2f82f77553fa33c6cf72586533b125c1fc80293'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5|c2f82f77553fa33c6cf72586533b125c1fc80293) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -93,7 +93,7 @@ jobs:
           retention-days: 14
   commerce:
     name: GEO03 operaciones comerciales e idempotencia
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5' && github.event.before != 'c2f82f77553fa33c6cf72586533b125c1fc80293'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5|c2f82f77553fa33c6cf72586533b125c1fc80293) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 72f3ddf33df11708899136cefcac7eaf9fa26546|68191b33bb80861cab215efa197eb1db8b86f2e5|c2f82f77553fa33c6cf72586533b125c1fc80293) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -159,11 +159,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Instalar dependencia exacta para el recorrido puntual
-        if: github.event.before == '68191b33bb80861cab215efa197eb1db8b86f2e5'
+        if: github.event.before == '68191b33bb80861cab215efa197eb1db8b86f2e5' || github.event.before == 'c2f82f77553fa33c6cf72586533b125c1fc80293'
         working-directory: frontend
         run: npm ci
       - name: Calidad, seguridad, unitarias y paquete
-        if: github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5'
+        if: github.event.before != '68191b33bb80861cab215efa197eb1db8b86f2e5' && github.event.before != 'c2f82f77553fa33c6cf72586533b125c1fc80293'
         working-directory: frontend
         run: |
           set -euo pipefail
@@ -172,6 +172,15 @@ jobs:
           npm run lint
           npm run test:unit
           node --test public-qa/test/public-journey-api.test.js
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo03-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo03-build.log"
+      - name: Calidad y confirmación puntual del diálogo
+        if: github.event.before == 'c2f82f77553fa33c6cf72586533b125c1fc80293'
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run lint
+          npm run test:unit -- --include=src/app/features/configuracion/catalogo-telefonia-dialog.component.spec.ts
           npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo03-build.log"
           node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo03-build.log"
       - name: Chromium de catálogo y permisos
@@ -185,7 +194,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for intento in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
-              if [ "$(git rev-parse HEAD^)" = 68191b33bb80861cab215efa197eb1db8b86f2e5 ]; then
+              if [ "$(git rev-parse HEAD^)" = 68191b33bb80861cab215efa197eb1db8b86f2e5 ] || [ "$(git rev-parse HEAD^)" = c2f82f77553fa33c6cf72586533b125c1fc80293 ]; then
                 npx playwright test e2e/qa-geo03-telefonia.spec.ts --grep 'GEO-03 plataforma' --retries=0 --fail-on-flaky-tests
               else
                 npx playwright test e2e/qa-geo03-telefonia.spec.ts --retries=0 --fail-on-flaky-tests
