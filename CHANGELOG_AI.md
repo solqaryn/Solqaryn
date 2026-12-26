@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-11 USD
+
+- El catálogo QA incorpora USD junto con HNL y GTQ, con referencias verificadas para SV y US. Validación LIVE: empresa sintética con localización HN y moneda USD independiente, GTQ ajena intacta, accesos cruzados 403. Prueba dirigida en MySQL desechable para checkout, factura, cobros internos, idempotencia y rechazo de moneda incorrecta; sin cobro externo ni cambio de aplicación.
+
 ## 2026-12-26 HN — QA GEO-11 verificación pública dirigida
 
 - Control LIVE exclusivamente de dos publicaciones temporales QA: identidad, moneda/localización, scope público cruzado, geografía no privada, inicio/carrito vacío/checkout bloqueado en 16 anchos, cero escrituras comerciales. Reutiliza la compilación y todos los controles causales ya aprobados; no altera aplicación, datos históricos o DNS.

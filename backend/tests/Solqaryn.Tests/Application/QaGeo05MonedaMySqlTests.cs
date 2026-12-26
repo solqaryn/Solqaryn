@@ -30,6 +30,38 @@ public sealed partial class QaGeo01CatalogoMySqlTests
         return acceso.Object;
     }
 
+    // Catálogo y configuración reales, únicamente dentro de una base de pruebas desechable.
+    internal static async Task PrepararUsdCheckoutAsync(DbContextOptions<AppDbContext> opts,int empresa)
+    {
+        var ct=CancellationToken.None; int pais; MonedaEspecificacionPlataformaDto regla;
+        await using(var global=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(true)))
+        {
+            var s=Servicio(global,true);
+            var fuente=(await s.RegistrarFuenteAsync(new("QA fixture","GEO11 USD","Prueba sintética ISO4217","Prueba interna",new string('d',64)),ct)).Id;
+            var region=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Region,null,new("021","QA región",fuente,null),ct)).Id;
+            var prefijo=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Prefijo,null,new("1",null,fuente,null),ct)).Id;
+            var idioma=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Idioma,null,new("en","QA idioma",fuente,null),ct)).Id;
+            var zona=(await s.GuardarReferenciaAsync(GeoTipoReferencia.ZonaHoraria,null,new("America/New_York",null,fuente,null),ct)).Id;
+            var moneda=(await s.GuardarReferenciaAsync(GeoTipoReferencia.Moneda,null,new("USD","Dólar estadounidense",fuente,null),ct)).Id;
+            pais=(await s.GuardarPaisAsync(null,new("US","USA","Estados Unidos",region,fuente,null,[new(prefijo,fuente)],[new(idioma,fuente)],[new(moneda,fuente)],[new(zona,fuente)]),ct)).Pais.Id;
+            regla=await s.RegistrarEspecificacionAsync(new(moneda,"$",2,fuente),ct);
+            regla=await s.CambiarEstadoEspecificacionAsync(regla.Regla.Id,true,regla.Regla.Revision,ct);
+        }
+        await using var db=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,empresa));
+        var current=new Mock<ICurrentUserService>();current.SetupGet(c=>c.EstaAutenticado).Returns(true);current.SetupGet(c=>c.EmpresaEntradaId).Returns(empresa);
+        var scope=new Mock<IUsuarioScopeService>();scope.Setup(c=>c.ObtenerActualAsync(empresa,It.IsAny<CancellationToken>())).ReturnsAsync(new UsuarioTenantScopeActual(10,empresa,2,"QA",false));
+        var permiso=new Mock<IPermisoService>();permiso.Setup(c=>c.VerificarPermisoAsync(empresa,ModuloSistema.Configuracion,It.IsAny<AccionPermiso>())).Returns(Task.CompletedTask);
+        var svc=new MonedaBaseService(db,current.Object,scope.Object,permiso.Object);
+        await using(var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct))
+        {
+            var cfg=await db.Set<ConfigEmpresa>().SingleAsync(c=>c.EmpresaId==empresa,ct);
+            await svc.AplicarEmpresaAsync(cfg,new(pais,regla.Regla.Id,regla.Regla.Revision),ct);
+            cfg.Version++;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+        }
+        var r=await svc.ResolverEmpresaAsync(empresa,ct);
+        Assert.Equal("USD",r.Codigo);Assert.Equal(2,r.Decimales);Assert.False(r.Legado);
+    }
+
     [Fact,Trait("Category","Integration")]
     public async Task GEO05_migracion_catalogo_moneda_y_seleccion_AB()
     {

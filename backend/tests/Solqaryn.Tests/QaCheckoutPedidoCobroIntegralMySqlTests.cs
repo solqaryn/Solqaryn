@@ -29,7 +29,10 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
     [Fact]
     public Task GEO07_Checkout_Destino_Resuelto_Snapshot_Cuenta_A_B()=>EjecutarAsync(true);
 
-    private async Task EjecutarAsync(bool normalizado)
+    [Fact]
+    public Task GEO11_USD_Checkout_Factura_Cobro_Interno_A_B()=>EjecutarAsync(false,true);
+
+    private async Task EjecutarAsync(bool normalizado,bool usd=false)
     {
         // A unique, disposable DB on the workflow's local MySQL service only.
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -81,6 +84,8 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,b);
                 await tx.CommitAsync();
             }
+            if(usd)await QaGeo01CatalogoMySqlTests.PrepararUsdCheckoutAsync(options,a);
+            var codigo=usd?"USD":"HNL";
             // The service-level integration test supplies the already authorized
             // server-side scope, not a client header. HTTP grants are tested separately.
             HttpContextAccessor Authority(int tenant)
@@ -98,6 +103,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
             var scope=new Mock<IUsuarioScopeService>();
             scope.Setup(x=>x.ObtenerActualAsync()).ReturnsAsync(new UsuarioScopeActual(actor,rol,"Fixture",true));
 
+            IMonedaOperacionService? Unidad(AppDbContext db)=>usd?new MonedaBaseService(db,current.Object,scope.Object,Mock.Of<IPermisoService>()):null;
             (PedidoVentaService Pedidos, VentaService Ventas) Services(AppDbContext db,HttpContextAccessor accessor,bool failAudit=false)
             {
                 var pr=new ProductoRepository(db);
@@ -119,10 +125,10 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                     new VentaService(sales,new ClienteRepository(db),pr,vr,new InventarioConcurrencyService(db,pr,vr),
                         new FacturaRepository(db,scope.Object,accessor),new MovimientoInventarioRepository(db,scope.Object),
                         new MovimientoFinancieroRepository(db,scope.Object),Mock.Of<IEmpresaConfiguracionService>(),
-                        new CalculoService(new DescuentoRepository(db),new ImpuestoRepository(db),new CostoEnvioRepository(db)),
+                        new CalculoService(new DescuentoRepository(db),new ImpuestoRepository(db),new CostoEnvioRepository(db),Unidad(db)),
                         current.Object,uow,audit,Mock.Of<ITipoClientePredeterminadoResolver>(),
                         empresaDocumentoIdentity:new EmpresaDocumentoIdentity(db),pedidos:or,reservasPedido:rr,
-                        existenciasPedido:iv,preparacionesPedido:new PreparacionPedidoVentaRepository(db)));
+                        existenciasPedido:iv,preparacionesPedido:new PreparacionPedidoVentaRepository(db),monedaOperacion:Unidad(db)));
             }
 
             // Isolated MySQL, actual controller and services. Only the already
@@ -183,7 +189,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 return new CheckoutTiendaService(
                     new ProductoService(new ProductoRepository(db),Mock.Of<ICategoriaRepository>(),Mock.Of<IImageStorageService>(),current.Object,audit),
                     new PromocionPublicaService(descuentos),new InventarioPublicoService(new ExistenciaVarianteRepository(db)),
-                    new CostoEnvioService(envio,current.Object,audit,normalizado?new DireccionGeograficaResolver(db):null),new CalculoService(descuentos,new ImpuestoRepository(db),envio));
+                    new CostoEnvioService(envio,current.Object,audit,normalizado?new DireccionGeograficaResolver(db):null),new CalculoService(descuentos,new ImpuestoRepository(db),envio,Unidad(db)),Unidad(db));
             }
             var request=new ValidarCheckoutTiendaDto { Items=new(){new(){ProductoId=product,ProductoVarianteId=variant,Unidades=2}},
                 Envio=new(){Departamento="QA-INT-D",Ciudad="QA-INT-C",DestinoGeografico=destino} };
@@ -215,7 +221,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
             var contacto=await QaGeo01CatalogoMySqlTests.PrepararTelefonoCheckoutAsync(options);
             var dto=new CrearPedidoCheckoutDto {
                 Nombre="Invitado QA integral",Telefono="+7721234567",TelefonoEntrada=contacto,Correo="integral@example.invalid",Notas="QA sintético, sin entrega externa",
-                Checkout=request,SubtotalEsperado=180m,EnvioEsperado=37.25m,MonedaEsperada="HNL",HuellaFiscalEsperada=quote.HuellaFiscal,
+                Checkout=request,SubtotalEsperado=180m,EnvioEsperado=37.25m,MonedaEsperada=codigo,HuellaFiscalEsperada=quote.HuellaFiscal,
                 TotalEsperado=244.25m,LineasEsperadas=new(){new(){ProductoId=product,ProductoVarianteId=variant,Unidades=2,PrecioUnitario=90m}}
             };
             var key=new string('a',64);
@@ -228,12 +234,19 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 var controller=new TiendaCuentaController(db,resolver,new ContactoTelefonicoService(db)){ControllerContext=new ControllerContext{HttpContext=auth.HttpContext!}};
                 return id.HasValue?await controller.PedidoCheckout(id.Value,default):await controller.CrearPedidoCheckout(dto,Checkout(db,auth),default);
             }
+            if(usd)
+            {
+                dto.MonedaEsperada="HNL";
+                Assert.IsType<ConflictObjectResult>(await PublicOrder(a,key));
+                dto.MonedaEsperada=codigo;
+            }
             var first=Assert.IsType<ObjectResult>(await PublicOrder(a,key));
             Assert.Equal(201,first.StatusCode);
             var receipt=Assert.IsType<ApiResponse<TiendaPedidoCuentaDto>>(first.Value).Data!;
             var oid=receipt.Id;
             Assert.Equal("Borrador",receipt.Estado);
             Assert.Equal(244.25m,receipt.Total);
+            if(usd)Assert.Equal("USD",receipt.Moneda);
             var duplicate=Assert.IsType<ApiResponse<TiendaPedidoCuentaDto>>(Assert.IsType<OkObjectResult>(await PublicOrder(a,key)).Value).Data!;
             Assert.Equal(oid,duplicate.Id);
             Assert.IsType<UnauthorizedObjectResult>(await PublicOrder(a,null,oid));
@@ -305,7 +318,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
             FacturaService Payments(AppDbContext db,HttpContextAccessor auth)
                 =>new FacturaService(new FacturaRepository(db,scope.Object,auth),Mock.Of<IEmpresaConfiguracionService>(),
                     new MovimientoFinancieroRepository(db,scope.Object),
-                    auditoria:new AuditoriaService(new AuditoriaRepository(db),current.Object,auth,NullLogger<AuditoriaService>.Instance));
+                    auditoria:new AuditoriaService(new AuditoriaRepository(db),current.Object,auth,NullLogger<AuditoriaService>.Instance),monedaOperacion:Unidad(db));
             async Task<FacturaDto> Apply(int tenant,RegistrarFacturaPagoDto payment)
             {
                 var auth=Authority(tenant);
@@ -337,7 +350,8 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(invoiceId,invoice.Id);
                 Assert.Equal(saleId,invoice.VentaId);
                 Assert.Equal("PED-"+oid,invoice.Referencia);
-                Assert.Equal("HNL",invoice.Moneda);
+                Assert.Equal(codigo,invoice.Moneda);
+                if(usd)Assert.Equal("USD",order.MonedaCheckout);
                 Assert.Equal(244.25m,sale.Total);
                 Assert.Equal(244.25m,invoice.Total);
                 Assert.Equal(20m,invoice.Descuento);

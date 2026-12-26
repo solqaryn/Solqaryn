@@ -1,0 +1,54 @@
+name: QA - GEO11 USD operación integral aislada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-geo11-usd-dirigido.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-geo11-usd-dirigido
+  cancel-in-progress: false
+jobs:
+  usd:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance exacto de QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code ee71ea4a67fc41d3039135fa1a355204d56f1dac HEAD -- backend/src frontend scripts .agents AGENTS.md render.yaml
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Operación completa USD en MySQL desechable
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'Category=Integration&FullyQualifiedName~GEO11_USD_Checkout_Factura_Cobro_Interno_A_B' --logger 'trx;LogFileName=qa-geo11-usd.trx'
+          echo QA_GEO11_USD_INTEGRAL=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo11-usd-trx
+          path: backend/**/TestResults/qa-geo11-usd.trx
+          if-no-files-found: warn
+          retention-days: 14
