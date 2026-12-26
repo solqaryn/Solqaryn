@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226030000_QaCatalogoGeografico",
-  "expectedTables": 164,
+  "schemaBase": "20261226040000_QaJerarquiaTerritorial",
+  "expectedTables": 167,
   "frequency": "weekly",
   "rules": {
     "AjusteInventarioDetalles": {
@@ -6234,6 +6234,55 @@
         "FuenteId"
       ],
       "reason": "Catálogo maestro global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "NivelesDivisionAdministrativa": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "Orden",
+        "Codigo",
+        "NombreSingular",
+        "NombrePlural",
+        "FuenteId",
+        "Activo",
+        "Revision"
+      ],
+      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "DivisionesAdministrativas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "NivelId",
+        "PadreId",
+        "PadreClave",
+        "CodigoOficial",
+        "CodigoNormalizado",
+        "Nombre",
+        "NombreNormalizado",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "LocalidadesGeograficas": {
+      "kind": "excluded",
+      "physicalColumns": [
+        "Id",
+        "PaisId",
+        "DivisionId",
+        "CodigoOficial",
+        "CodigoNormalizado",
+        "Nombre",
+        "NombreNormalizado",
+        "FuenteId",
+        "Activa",
+        "Revision"
+      ],
+      "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
     }
   },
   "notes": [

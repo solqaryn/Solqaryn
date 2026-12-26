@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-25 HN — QA GEO-02 jerarquía territorial internacional
+
+- Candidato aislado: niveles, divisiones y localidades por país; claves compuestas, restricciones y disparadores, códigos oficiales como texto, bajas auditadas con dependencias y gestión global exclusivamente autorizada. Consulta empresarial de registros vigentes, interfaz con búsquedas paginadas y confirmaciones institucionales. Tres nuevas tablas globales excluidas del respaldo de empresa; no migrar la base activa hasta GEO-11.
+
 ## 2026-12-25 HN — QA GEO-01, catálogo maestro internacional
 
 - Recuperación final selectiva de 51890971494: los diez casos históricos SQLite y el recorrido global Chromium aprobaron. El ensayo nuevo omitía la función histórica CHAR_LENGTH del fixture SQLite; se registra igual que en las pruebas existentes y se exige error de restricción relacional. Solo se ejecuta ese ensayo nuevo, sin cambios en código de aplicación ni controles.

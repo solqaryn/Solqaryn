@@ -1,0 +1,156 @@
+name: QA - GEO02 jerarquía territorial internacional
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mysql:
+    name: GEO02 migración, autorización y respaldo aislados
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar SHA y alcance de QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d4e3247fec14814628c0040cfefeb390a5116c1c
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Probar migración física y autoridad real
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          filter='FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests|FullyQualifiedName~TenantBackupContractTests'
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo02-mysql.trx"
+          echo QA_GEO02_MYSQL=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo02-mysql-trx
+          path: backend/**/TestResults/qa-geo02-mysql.trx
+          if-no-files-found: error
+          retention-days: 14
+  browser:
+    name: GEO02 Chromium global y empresa
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar SHA y alcance de QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d4e3247fec14814628c0040cfefeb390a5116c1c
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Chromium aislado y validación de los 16 anchos en el catálogo
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm audit --audit-level=low
+          npm run lint
+          npm run test:unit -- --include=src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts --include=src/app/features/configuracion/configuracion-confirmaciones.spec.ts --include=src/app/features/configuracion/catalogo-territorial-dialog.component.spec.ts
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-geo02-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-geo02-build.log"
+          bash ../.github/qa/install-chromium.sh
+          export CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/qa-geo02-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for intento in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4200/login > /dev/null; then
+              npx playwright test e2e/qa-geo02-territorial.spec.ts --retries=0 --fail-on-flaky-tests
+              echo QA_GEO02_CHROMIUM=PASS
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-geo02-chromium
+          path: frontend/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+  backend-regression:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: GEO02 Backend Release y pruebas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar el candidato exacto antes de la regresión
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d4e3247fec14814628c0040cfefeb390a5116c1c
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Restaurar y auditar dependencias NuGet directas y transitivas
+        run: dotnet restore Solqaryn.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905
+      - name: Verificar inventario NuGet sin vulnerabilidades conocidas
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet list Solqaryn.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
+          jq -e '(.projects | type == "array" and length > 0) and ([.. | objects | .vulnerabilities? // empty | arrays | .[]] | length == 0)' "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-nuget-vulnerabilities
+          path: ${{ runner.temp }}/qa-nuget-vulnerabilities.json
+          if-no-files-found: warn
+          retention-days: 14
+      - run: dotnet build Solqaryn.sln --configuration Release --no-restore
+      - run: |
+          set -euo pipefail
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-tests.trx"
+          echo QA_GEO02_BACKEND_REGRESSION=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-backend-tests
+          path: backend/**/TestResults/*.trx
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,90 @@
+<header class="geo-title">
+  <h2 mat-dialog-title>{{ plataforma ? 'Catálogo territorial de plataforma' : 'Catálogo territorial disponible' }}</h2>
+  <button mat-icon-button type="button" (click)="cerrar()" [disabled]="ocupado()" aria-label="Cerrar catálogo territorial" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+</header>
+<mat-dialog-content>
+  <p class="geo-subtitle">{{ plataforma ? 'Gestiona niveles, divisiones y localidades por país. El código oficial conserva ceros iniciales y el historial.' : 'Consulta únicamente los territorios vigentes. No modifica la configuración de tu empresa.' }}</p>
+  @if (editor; as e) {
+    <section class="geo-box" aria-label="Editor territorial">
+      <header class="geo-heading"><h3>{{e.id===null?'Nuevo registro territorial':'Editar registro territorial'}}</h3>
+        <div class="geo-actions">
+          <button mat-icon-button type="button" (click)="cancelar()" [disabled]="ocupado()" aria-label="Cancelar cambios territoriales" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button>
+          <button mat-icon-button type="button" color="primary" (click)="guardar()" [disabled]="ocupado() || !valido() || !puede(e.id===null?'Crear':'Editar')" aria-label="Guardar registro territorial" matTooltip="Guardar"><mat-icon aria-hidden="true">save</mat-icon></button>
+        </div>
+      </header>
+      <div class="geo-fields">
+        <label>País<output>{{pais?.nombre}}</output></label>
+        <label>Código oficial o de nivel<input [(ngModel)]="e.datos.codigo" [maxlength]="tipo==='Nivel'?40:80" [disabled]="ocupado()||e.id!==null"></label>
+        <label>{{tipo==='Nivel'?'Denominación singular':'Nombre'}}<input [(ngModel)]="e.datos.nombre" [maxlength]="tipo==='Nivel'?100:150" [disabled]="ocupado()"></label>
+        @if(tipo==='Nivel'){
+          <label>Denominación plural<input [(ngModel)]="e.datos.nombrePlural" maxlength="100" [disabled]="ocupado()"></label>
+          <label>Orden jerárquico<input type="number" [(ngModel)]="e.datos.orden" min="1" max="50" [disabled]="ocupado()||e.id!==null"></label>
+        }
+        @if(tipo==='Division'){
+          <label>Nivel seleccionado<output>{{etiqueta('nivel',e.datos.nivelId)}}</output></label>
+          <label>Padre seleccionado<output>{{etiqueta('padre',e.datos.padreId)}}</output></label>
+        }
+        @if(tipo==='Localidad'){<label>División seleccionada<output>{{etiqueta('division',e.datos.divisionId)}}</output></label>}
+        <label>Fuente seleccionada<output>{{etiqueta('fuente',e.datos.fuenteId)}}</output></label>
+      </div>
+      @if(recarga()){<p role="status">Cancela el formulario y consulta el registro vigente antes de volver a guardar.</p>}
+      <nav class="geo-actions" aria-label="Referencias del formulario territorial">
+        <button mat-icon-button type="button" (click)="nuevoLookup('fuente')" [disabled]="ocupado()" aria-label="Buscar fuente territorial" matTooltip="Fuente"><mat-icon aria-hidden="true">description</mat-icon></button>
+        @if(e.id===null&&tipo==='Division'){
+          <button mat-icon-button type="button" (click)="nuevoLookup('nivel')" [disabled]="ocupado()" aria-label="Buscar nivel territorial" matTooltip="Nivel"><mat-icon aria-hidden="true">layers</mat-icon></button>
+          <button mat-icon-button type="button" (click)="nuevoLookup('padre')" [disabled]="ocupado()||!puedeElegirPadre()" aria-label="Buscar división padre" matTooltip="División padre"><mat-icon aria-hidden="true">account_tree</mat-icon></button>
+        }
+        @if(e.id===null&&tipo==='Localidad'){
+          <button mat-icon-button type="button" (click)="nuevoLookup('division')" [disabled]="ocupado()" aria-label="Buscar división de localidad" matTooltip="División"><mat-icon aria-hidden="true">place</mat-icon></button>
+        }
+      </nav>
+    </section>
+  } @else {
+    <div class="geo-filter">
+      <label>País seleccionado<output>{{pais?.nombre??'Selecciona un país'}}</output></label>
+      <label>Catálogo territorial<select [(ngModel)]="tipo" (ngModelChange)="cambiarTipo()" [disabled]="!pais||ocupado()"><option value="Nivel">Niveles</option><option value="Division">Divisiones administrativas</option><option value="Localidad">Localidades</option></select></label>
+      @if(plataforma){<label>Estado<select [(ngModel)]="filtro" (ngModelChange)="filtrar()" [disabled]="!pais||ocupado()"><option value="todos">Todos</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></label>}
+      <label>Buscar territorio<input [(ngModel)]="buscar" maxlength="150" (keyup.enter)="filtrar()" [disabled]="!pais||ocupado()"></label>
+      <button mat-icon-button type="button" (click)="filtrar()" [disabled]="!pais||ocupado()||cargando()" aria-label="Buscar territorios" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
+      @if(plataforma&&puede('Crear')){<button mat-icon-button type="button" (click)="nuevo()" [disabled]="!pais||ocupado()||cargando()" aria-label="Crear registro territorial" matTooltip="Crear"><mat-icon aria-hidden="true">add_circle_outline</mat-icon></button>}
+    </div>
+    @if(cargando()){<p role="status">Consultando territorios…</p>}
+    @else if(error()){<button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar consulta territorial" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>}
+    @else if(pais){
+      <section aria-label="Resultados territoriales">
+        @for (fila of filas(); track fila.id) {
+          <article class="geo-box geo-row"><div><strong>{{fila.nombre}}</strong><p>{{fila.codigo??'Sin código oficial'}} @if(fila.orden){· Nivel {{fila.orden}}} @if(fila.nombrePlural){· {{fila.nombrePlural}}}</p></div>
+            @if(global(fila.id);as g){
+              <span>{{g.activo?'Activo':'Inactivo'}}</span>
+              <div class="geo-actions">
+                @if(puede('Editar')){<button mat-icon-button type="button" (click)="editar(g)" [disabled]="ocupado()" [attr.aria-label]="'Editar '+fila.nombre" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button>}
+                @if(puede(g.activo?'Desactivar':'Activar')){<button mat-icon-button type="button" (click)="estado(g)" [disabled]="ocupado()" [attr.aria-label]="(g.activo?'Desactivar ':'Activar ')+fila.nombre" [matTooltip]="g.activo?'Desactivar':'Activar'"><mat-icon aria-hidden="true">{{g.activo?'toggle_on':'toggle_off'}}</mat-icon></button>}
+              </div>
+            }
+          </article>
+        } @empty {<p role="status">No hay registros territoriales para estos filtros.</p>}
+        <div class="geo-pagination"><span>Página {{pagina}} · {{total()}} registros</span>
+          <button mat-icon-button type="button" (click)="paginar(-1)" [disabled]="pagina<=1||ocupado()" aria-label="Página territorial anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
+          <button mat-icon-button type="button" (click)="paginar(1)" [disabled]="pagina*25>=total()||ocupado()" aria-label="Página territorial siguiente" matTooltip="Siguiente"><mat-icon aria-hidden="true">chevron_right</mat-icon></button>
+        </div>
+      </section>
+    }
+  }
+  <section class="geo-box geo-lookup" aria-label="Seleccionar referencia territorial">
+    <h4>{{lookup==='pais'?'Seleccionar país':lookup==='fuente'?'Seleccionar fuente':lookup==='nivel'?'Seleccionar nivel':lookup==='padre'?'Seleccionar padre':'Seleccionar división'}}</h4>
+    <div class="geo-filter"><label>Buscar referencia<input [(ngModel)]="buscarLookup" maxlength="150" (keyup.enter)="buscarOpciones()" [disabled]="ocupado()"></label>
+      <button mat-icon-button type="button" (click)="buscarOpciones()" [disabled]="ocupado()||cargandoLookup()" aria-label="Buscar referencias territoriales" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
+    </div>
+    @if(cargandoLookup()){<p role="status">Consultando referencias…</p>}
+    @else if(errorLookup()){<p role="status">No se pudo consultar. Reintenta la búsqueda.</p>}
+    @else {
+      @for(opcion of opciones();track opcion.id){
+        <div class="geo-link-row"><span>{{opcion.nombre}}</span><button mat-icon-button type="button" (click)="elegir(opcion)" [disabled]="ocupado()" [attr.aria-label]="'Elegir '+opcion.nombre" matTooltip="Seleccionar"><mat-icon aria-hidden="true">check_circle_outline</mat-icon></button></div>
+      } @empty {<p role="status">No hay referencias vigentes para la búsqueda.</p>}
+      <div class="geo-pagination"><span>Página {{paginaLookup}} · {{totalLookup()}} referencias</span>
+        <button mat-icon-button type="button" (click)="paginarOpciones(-1)" [disabled]="paginaLookup<=1||ocupado()" aria-label="Referencia territorial anterior" matTooltip="Anterior"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
+        <button mat-icon-button type="button" (click)="paginarOpciones(1)" [disabled]="paginaLookup*25>=totalLookup()||ocupado()" aria-label="Referencia territorial siguiente" matTooltip="Siguiente"><mat-icon aria-hidden="true">chevron_right</mat-icon></button>
+      </div>
+    }
+  </section>
+</mat-dialog-content>

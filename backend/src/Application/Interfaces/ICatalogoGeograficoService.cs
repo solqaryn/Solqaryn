@@ -1,7 +1,7 @@
 using Solqaryn.Application.DTOs;
 
 namespace Solqaryn.Application.Interfaces;
-public interface ICatalogoGeograficoService
+public partial interface ICatalogoGeograficoService
 {
     Task<GeoPaginaDto<GeoPaisPlataformaDto>> ListarPlataformaAsync(string? buscar, bool? activo, int pagina, int tamano, CancellationToken ct);
     Task<GeoPaginaDto<GeoPaisLecturaDto>> ListarEmpresaAsync(int empresaId, string? buscar, int pagina, int tamano, CancellationToken ct);

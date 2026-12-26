@@ -24,6 +24,14 @@ export interface GeoFuente { id: number; proveedor: string; version: string; doc
 export type GeoFuenteGuardar = Omit<GeoFuente, 'id' | 'fechaRegistroUtc'>;
 export interface GeoReferenciaGuardar { codigo: string; nombre: string | null; fuenteId: number; revision: number | null; }
 
+export type GeoTipoTerritorial = 'Nivel' | 'Division' | 'Localidad';
+export interface GeoTerritorio {
+  id: number; paisId: number; nivelId: number | null; padreId: number | null; divisionId: number | null;
+  orden: number | null; codigo: string | null; nombre: string; nombrePlural: string | null;
+}
+export interface GeoTerritorioGlobal { registro: GeoTerritorio; activo: boolean; revision: number; fuenteId: number; }
+export type GeoTerritorioGuardar = Omit<GeoTerritorio,'id'> & { fuenteId: number; revision: number | null };
+export interface GeoTerritorioFiltros { nivelId?: number; padreId?: number; divisionId?: number; }
 @Injectable({ providedIn: 'root' })
 export class CatalogoGeograficoService {
   private readonly http = inject(HttpClient);
@@ -59,6 +67,24 @@ export class CatalogoGeograficoService {
   guardarReferencia(tipo: GeoTipo, id: number | null, dto: GeoReferenciaGuardar) {
     const url = `${this.api}/plataforma/referencias/${tipo}`;
     return id === null ? this.http.post<ApiResponse<GeoReferenciaPlataforma>>(url, dto) : this.http.put<ApiResponse<GeoReferenciaPlataforma>>(`${url}/${id}`, dto);
+  }
+  territorioGlobal(tipo: GeoTipoTerritorial,paisId: number,buscar: string,pagina: number,activo?: boolean,filtros: GeoTerritorioFiltros = {}) {
+    return this.http.get<ApiResponse<GeoPagina<GeoTerritorioGlobal>>>(`${this.api}/plataforma/territorial/${tipo}`, {params: this.territorioParams(paisId,buscar,pagina,activo,filtros)});
+  }
+  territorioEmpresa(tipo: GeoTipoTerritorial,paisId: number,buscar: string,pagina: number,filtros: GeoTerritorioFiltros = {}) {
+    return this.http.get<ApiResponse<GeoPagina<GeoTerritorio>>>(`${this.api}/territorial/${tipo}`, {params: this.territorioParams(paisId,buscar,pagina,undefined,filtros)});
+  }
+  private territorioParams(paisId: number,buscar: string,pagina: number,activo: boolean | undefined,filtros: GeoTerritorioFiltros): HttpParams {
+    let p=this.params(buscar,pagina,activo).set('paisId',paisId);
+    for(const [clave,valor] of Object.entries(filtros)) if(valor !== undefined) p=p.set(clave,valor);
+    return p;
+  }
+  guardarTerritorio(tipo: GeoTipoTerritorial,id:number|null,dto: GeoTerritorioGuardar) {
+    const url=`${this.api}/plataforma/territorial/${tipo}`;
+    return id===null ? this.http.post<ApiResponse<GeoTerritorioGlobal>>(url,dto) : this.http.put<ApiResponse<GeoTerritorioGlobal>>(`${url}/${id}`,dto);
+  }
+  estadoTerritorio(tipo: GeoTipoTerritorial,id:number,activo:boolean,revision:number) {
+    return this.http.patch<ApiResponse<GeoTerritorioGlobal>>(`${this.api}/plataforma/territorial/${tipo}/${activo?'activar':'desactivar'}`,{revision});
   }
   estadoReferencia(tipo: GeoTipo, id: number, activo: boolean, revision: number) {
     return this.http.patch<ApiResponse<GeoReferenciaPlataforma>>(`${this.api}/plataforma/referencias/${tipo}/${id}/${activo ? 'activar' : 'desactivar'}`, { revision });

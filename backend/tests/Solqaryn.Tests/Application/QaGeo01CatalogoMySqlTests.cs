@@ -27,7 +27,7 @@ using Xunit;
 
 namespace Solqaryn.Tests;
 
-public sealed class QaGeo01CatalogoMySqlTests
+public sealed partial class QaGeo01CatalogoMySqlTests
 {
     private static DbContextOptions<AppDbContext> Opciones(string dbName) => new DbContextOptionsBuilder<AppDbContext>()
         .UseMySQL($"Server=localhost;Port=3306;Database={dbName};User=root;Password=root;",
@@ -99,6 +99,12 @@ public sealed class QaGeo01CatalogoMySqlTests
             var login=new AccesoAdministrativoDirectoService(seedDb,jwt);
             async Task<LoginResponseDto> LoginAsync(Usuario actor)=>Assert.IsType<LoginResponseDto>(
                 (await login.LoginAsync(new(){NombreUsuario=actor.NombreUsuario,Password=clave,AccesoDirecto=true},ct)).Sesion);
+            var provenance=new FuenteCatalogoGeografico{Proveedor="QA territorial",Version="1",Documento="sintético",Licencia="Interna",Sha256=new string('c',64),FechaRegistroUtc=DateTime.UtcNow};
+            seedDb.Add(provenance);await seedDb.SaveChangesAsync(ct);
+            var regionTerr=new RegionGeografica{Codigo="900",Nombre="QA",FuenteId=provenance.Id};
+            seedDb.Add(regionTerr);await seedDb.SaveChangesAsync(ct);
+            var paisTerr=new Pais{IsoAlfa2="XX",IsoAlfa3="XXX",Nombre="QA territorial",RegionId=regionTerr.Id,FuenteId=provenance.Id};
+            seedDb.Add(paisTerr);await seedDb.SaveChangesAsync(ct);
             var sesionGlobal=await LoginAsync(u);
             var sesionA=await LoginAsync(ua);var sesionB=await LoginAsync(ub);
             Assert.True(sesionGlobal.SesionPlataforma);Assert.Equal(a.Id,sesionA.EmpresaEntradaId);Assert.Equal(b.Id,sesionB.EmpresaEntradaId);
@@ -128,13 +134,20 @@ public sealed class QaGeo01CatalogoMySqlTests
             await Ejecutar(sesionGlobal,true,null,AccionPermiso.Crear,async s=>{
                 var f=await s.RegistrarFuenteAsync(new("Fixture autorización","1","archivo de prueba","Sintético",new string('b',64)),ct);
                 Assert.True(f.Id>0);
+                var n=await s.GuardarTerritorialAsync(GeoTipoTerritorial.Nivel,null,new(paisTerr.Id,null,null,null,1,"DEP","Departamento","Departamentos",provenance.Id,null),ct);
+                Assert.True(n.Registro.Id>0);
             });
             Assert.True(await seedDb.RegistrosAuditoria.AsNoTracking().AnyAsync(r=>r.UsuarioId==u.Id && r.EmpresaId==null && r.AmbitoAutoridad==AmbitoAutorizacion.Plataforma && r.Entidad==nameof(FuenteCatalogoGeografico),ct));
-            await Ejecutar(sesionGlobal,true,null,AccionPermiso.Ver,async s=>Assert.Single((await s.ListarFuentesAsync(null,1,25,ct)).Items));
+            await Ejecutar(sesionGlobal,true,null,AccionPermiso.Ver,async s=>Assert.Equal(2,(await s.ListarFuentesAsync(null,1,25,ct)).Items.Count));
             foreach(var (sesion,empresa) in new[]{(sesionA,a.Id),(sesionB,b.Id)})
             {
                 await Ejecutar(sesion,false,empresa,AccionPermiso.Ver,async s=>{
-                    Assert.Empty((await s.ListarEmpresaAsync(empresa,null,1,25,ct)).Items);
+                    Assert.Single((await s.ListarEmpresaAsync(empresa,null,1,25,ct)).Items);
+                    var territorios=await s.ListarTerritorialEmpresaAsync(empresa,GeoTipoTerritorial.Nivel,paisTerr.Id,null,null,null,null,1,25,ct);
+                    Assert.Single(territorios.Items);
+                    Assert.DoesNotContain("Revision",JsonSerializer.Serialize(territorios));
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(()=>s.ListarTerritorialPlataformaAsync(GeoTipoTerritorial.Nivel,paisTerr.Id,null,null,null,null,null,1,25,ct));
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(()=>s.GuardarTerritorialAsync(GeoTipoTerritorial.Nivel,null,new(paisTerr.Id,null,null,null,2,"MUN","Municipio","Municipios",provenance.Id,null),ct));
                     await Assert.ThrowsAsync<ForbiddenAccessException>(()=>s.ListarFuentesAsync(null,1,25,ct));
                 });
                 await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Ejecutar(sesion,true,null,AccionPermiso.Crear,_=>Task.CompletedTask));
@@ -143,7 +156,7 @@ public sealed class QaGeo01CatalogoMySqlTests
             var grant=await seedDb.RolPermisos.SingleAsync(x=>x.RolId==global.Id && x.PermisoId==crearGlobal.Id,ct);
             seedDb.RolPermisos.Remove(grant);await seedDb.SaveChangesAsync(ct);
             await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Ejecutar(sesionGlobal,true,null,AccionPermiso.Crear,_=>Task.CompletedTask));
-            Assert.Single(await seedDb.FuentesCatalogoGeografico.AsNoTracking().ToListAsync(ct));
+            Assert.Equal(2,await seedDb.FuentesCatalogoGeografico.AsNoTracking().CountAsync(ct));
         }
         finally { await seedDb.Database.EnsureDeletedAsync(); }
     }
@@ -161,10 +174,12 @@ public sealed class QaGeo01CatalogoMySqlTests
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
                 await QaCatalogoGeograficoPhysicalContract.VerificarAsync(db);
                 var a = new Empresa("QA-GEO-A"); var b = new Empresa("QA-GEO-B");
-                db.Set<Empresa>().AddRange(a,b); await db.SaveChangesAsync();
+                db.Empresas.AddRange(a,b); await db.SaveChangesAsync();
                 empresaA=a.Id;empresaB=b.Id;
                 // Only this disposable database: remove the *empty* new tables and history marker, then apply exact migration.
                 // Existing company records simulate the pre-migration schema. No application database is contacted.
+                await db.Database.ExecuteSqlRawAsync("DROP TABLE LocalidadesGeograficas, DivisionesAdministrativas, NivelesDivisionAdministrativa");
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaJerarquiaTerritorialPhysicalContract.MigrationId}");
                 await db.Database.ExecuteSqlRawAsync("DROP TABLE PaisPrefijos, PaisIdiomas, PaisMonedas, PaisZonasHorarias");
                 await db.Database.ExecuteSqlRawAsync("DROP TABLE Paises");
                 await db.Database.ExecuteSqlRawAsync("DROP TABLE RegionesGeograficas, PrefijosInternacionales, Idiomas, Monedas, ZonasHorarias");
@@ -174,7 +189,7 @@ public sealed class QaGeo01CatalogoMySqlTests
                 await db.Database.MigrateAsync();
                 await QaCatalogoGeograficoPhysicalContract.VerificarAsync(db);
                 Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-                Assert.Equal(2, await db.Set<Empresa>().CountAsync(x => x.Id==empresaA || x.Id==empresaB));
+                Assert.Equal(2, await db.Empresas.CountAsync(x => x.Id==empresaA || x.Id==empresaB));
                 Assert.Empty(await db.Paises.ToListAsync());
             }
             // Synthetic provenance is not a real imported catalog; these controlled fixture codes are never persisted in active QA.
@@ -248,9 +263,9 @@ public sealed class QaGeo01CatalogoMySqlTests
                     var pais = await db.Paises.SingleAsync(x=>x.Id==paisA);
                     db.Paises.Remove(pais);await db.SaveChangesAsync();
                 });
-                Assert.Equal(164,TenantBackupContract.Cargar().Tablas);
+                Assert.Equal(167,TenantBackupContract.Cargar().Tablas);
                 Assert.DoesNotContain(TenantBackupContract.Cargar().Preparar(TenantBackupContract.Cargar().EsquemaEsperado(),
-                    QaCatalogoGeograficoPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
+                    QaJerarquiaTerritorialPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
             }
         }
         finally { await using var db = new AppDbContext(opts);await db.Database.EnsureDeletedAsync(); }

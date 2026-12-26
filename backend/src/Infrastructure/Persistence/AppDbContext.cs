@@ -196,6 +196,9 @@ public class AppDbContext : DbContext
     public DbSet<PaisIdioma> PaisIdiomas => Set<PaisIdioma>();
     public DbSet<PaisMoneda> PaisMonedas => Set<PaisMoneda>();
     public DbSet<PaisZonaHoraria> PaisZonasHorarias => Set<PaisZonaHoraria>();
+    public DbSet<NivelDivisionAdministrativa> NivelesDivisionAdministrativa => Set<NivelDivisionAdministrativa>();
+    public DbSet<DivisionAdministrativa> DivisionesAdministrativas => Set<DivisionAdministrativa>();
+    public DbSet<LocalidadGeografica> LocalidadesGeograficas => Set<LocalidadGeografica>();
 
 
     // La galería privada sólo se muta mediante su repositorio transaccional;
@@ -228,7 +231,8 @@ public class AppDbContext : DbContext
         if (!CommercialRequestRequiresTenant) return;
         if (!ChangeTracker.Entries().Any(e =>
             (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
-                or Idioma or Moneda or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria) &&
+                or Idioma or Moneda or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
+                or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
         var context = _http?.HttpContext;
         if (context is null || AuthorizedEmpresaId.HasValue ||
@@ -718,6 +722,15 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint("CK_Paises_Iso2", "length(`IsoAlfa2`) = 2 AND `IsoAlfa2` GLOB '[A-Z][A-Z]'");
                 t.HasCheckConstraint("CK_Paises_Iso3", "length(`IsoAlfa3`) = 3 AND `IsoAlfa3` GLOB '[A-Z][A-Z][A-Z]'");
             });
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            modelBuilder.Entity<DivisionAdministrativa>().Property(x=>x.CodigoNormalizado).UseCollation("BINARY");
+            modelBuilder.Entity<DivisionAdministrativa>().Property(x=>x.NombreNormalizado).UseCollation("BINARY");
+            modelBuilder.Entity<LocalidadGeografica>().Property(x=>x.CodigoNormalizado).UseCollation("BINARY");
+            modelBuilder.Entity<LocalidadGeografica>().Property(x=>x.NombreNormalizado).UseCollation("BINARY");
+            modelBuilder.Entity<DivisionAdministrativa>().ToTable("DivisionesAdministrativas",t =>
+                t.HasCheckConstraint("CK_Division_SinPadrePropio","`PadreId` IS NULL OR `PadreId` <> `Id`"));
+        }
         // La autoridad pública de tienda y el contexto de lectura comercial
         // nunca autorizan fotografías privadas de sucursales.
         modelBuilder.Entity<SucursalGaleria>().HasQueryFilter(g => AuthorizedEmpresaId.HasValue &&

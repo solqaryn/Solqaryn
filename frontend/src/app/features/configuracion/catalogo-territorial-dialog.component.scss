@@ -1,0 +1,29 @@
+:host { display:grid; grid-template-rows:auto minmax(0,1fr); min-width:0; min-height:0; max-height:calc(100dvh - 24px); overflow:hidden; background:var(--color-surface); color:var(--color-text); }
+.geo-title,.geo-heading,.geo-row,.geo-link-row,.geo-pagination,.geo-secciones { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.geo-title { justify-content:space-between; box-sizing:border-box; width:100%; padding-right:.75rem; background:var(--app-dialog-chrome-bg); color:var(--app-dialog-chrome-fg); }
+.geo-title > h2.mat-mdc-dialog-title { flex:1 1 0; margin:0; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding-inline-end:0; }
+.geo-title > button { flex:0 0 auto; color:var(--app-dialog-chrome-fg); }
+mat-dialog-content { min-width:0; min-height:0; max-height:none; overflow:auto; }
+.geo-heading,.geo-row,.geo-link-row { justify-content:space-between; flex-wrap:wrap; }
+.geo-row>div:first-child,.geo-link-row>span { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; }
+.geo-actions,.geo-secciones,.geo-pagination { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; }
+.geo-secciones { margin-bottom:.75rem; }
+.geo-secciones [aria-current=page] { background:var(--color-control-focus); color:var(--color-text); }
+.geo-pagination { justify-content:flex-end; margin-top:.5rem; }
+.geo-pagination span { margin-right:auto; }
+.geo-subtitle { margin:.25rem 0 .75rem; font-size:.9rem; }
+.geo-filter,.geo-fields,.geo-links { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(100%, 14rem),1fr)); align-items:end; margin:.5rem 0; }
+.geo-filter { grid-template-columns:repeat(auto-fit,minmax(min(100%, 10rem),1fr)); }
+.geo-fields label,.geo-filter label { display:flex; flex-direction:column; gap:.25rem; min-width:0; font-weight:600; }
+.geo-fields input,.geo-filter input,.geo-filter select,.geo-fields output { box-sizing:border-box; width:100%; min-width:0; max-width:100%; color:var(--color-text); background:var(--color-surface); border:1px solid var(--color-border); border-radius:.45rem; padding:.6rem; font:inherit; overflow-wrap:anywhere; }
+.geo-fields input:focus-visible,.geo-filter input:focus-visible,.geo-filter select:focus-visible { outline:2px solid var(--color-control-focus); outline-offset:2px; }
+.geo-full { grid-column:1/-1; }
+.geo-box { border:1px solid var(--color-border); border-radius:.6rem; padding:.65rem .85rem; margin:.45rem 0; min-width:0; overflow-wrap:anywhere; }
+.geo-box h4,.geo-box p { margin:.2rem 0; }
+.geo-links { align-items:start; }
+.geo-link-row { border-bottom:1px solid var(--color-border); padding:.15rem 0; }
+.geo-link-row small { display:block; opacity:.9; }
+.geo-lookup { margin-top:.75rem; }
+.geo-hash { overflow-wrap:anywhere; font-family:monospace; }
+.geo-heading h3,.geo-secciones h3 { margin:.25rem 0; }
+@media (max-width:480px) { .geo-title { padding-right:.25rem; } .geo-row { align-items:flex-start; } .geo-actions { justify-content:flex-end; } }

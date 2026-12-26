@@ -194,17 +194,17 @@ export class ConfiguracionComponent implements OnInit {
     const contexto = this.tenantContext.contextoVerificado();
     return !!contexto && !contexto.esRevisionPlataforma && this.injectorGeo.get(PermisosRuntimeService).puede('Configuracion', 'Ver');
   }
-  async abrirCatalogoGeo(): Promise<void> {
+  async abrirCatalogoGeo(territorial = false): Promise<void> {
     if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo()) return;
     const sesion = this.auth.generacionSesion(), plataforma = this.esSesionPlataforma();
     const contexto = this.tenantContext.contextoVerificado();
     this.abriendoCatalogoGeo.set(true);
     try {
-      const { CatalogoGeograficoDialogComponent } = await import('./catalogo-geografico-dialog.component');
+      const componente = territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
       if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
           this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo()) { this.abriendoCatalogoGeo.set(false); return; }
-      const ref = this.injectorGeo.get(MatDialog).open(CatalogoGeograficoDialogComponent,
-        modalInstitucional('xl', { data: { plataforma }, ariaLabel: 'Catálogo geográfico' }));
+      const ref = this.injectorGeo.get(MatDialog).open<unknown>(componente,
+        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
       ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.abriendoCatalogoGeo.set(false));
       return;
     } catch {

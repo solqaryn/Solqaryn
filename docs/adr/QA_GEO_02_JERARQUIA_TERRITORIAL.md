@@ -1,0 +1,7 @@
+# QA GEO-02: división territorial normalizada por país
+Candidato aislado posterior a GEO-01. No se despliega ni migra el entorno activo antes de GEO-11.
+- Niveles configurables por país: orden contiguo, código estable, denominación singular y plural. Divisiones y localidades no se confunden: pueden tener códigos oficiales textuales, incluyendo ceros iniciales, o carecer de código.
+- Integridad de referencias mediante claves compuestas de país y nivel/padre/división. La identidad y orden son inmutables; primer nivel es raíz, siguientes dependen del nivel anterior. MySQL verifica jerarquía en triggers y FKs; no se permite modificar el padre de una división existente. Las bajas lógicas bloquean dependencias activas, sin eliminar historia. Comparación de nombres normalizados sensible a acentos, sin caso.
+- Gestión global con autorización por acción, revisión concurrente y auditoría estricta en la transacción. Consultas empresariales verificadas solo de catálogos vigentes; no proyectan fuente, revisión ni datos privados.
+- Modal institucional independiente, búsquedas paginadas de país/fuente/nivel/padre/división; confirmación al guardar y cambiar estado. Dimensiones responsive, resultados tardíos descartados al cambiar sesión.
+- Tres tablas globales adicionales excluidas del respaldo particular. Migración y contrato físico verificados en bases desechables, no en Hostinger activo. Sin importación de datos oficiales ni reasignación de históricos.

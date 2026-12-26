@@ -12,9 +12,11 @@ using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
 
-public sealed class CatalogoGeograficoService(AppDbContext db, ICurrentUserService current,
+public sealed partial class CatalogoGeograficoService(AppDbContext db, ICurrentUserService current,
     IUsuarioScopeService scope, IPermisoService permisos, IAuditoriaService auditoria) : ICatalogoGeograficoService
 {
+    private AppDbContext DbTerritorial => db;
+    private IAuditoriaService AuditoriaTerritorial => auditoria;
     private const ModuloSistema Global = ModuloSistema.ConfiguracionPlataforma;
     private async Task ExigirGlobalAsync(AccionPermiso accion, CancellationToken ct)
     {
@@ -273,6 +275,8 @@ public sealed class CatalogoGeograficoService(AppDbContext db, ICurrentUserServi
         if (activo)
             await ValidarRelacionesAsync(pais.RegionId, pais.FuenteId, ValidarVinculos(anterior.Prefijos, "prefijos"),
                 ValidarVinculos(anterior.Idiomas, "idiomas"), ValidarVinculos(anterior.Monedas, "monedas"), ValidarVinculos(anterior.ZonasHorarias, "zonas horarias"), ct);
+        if (!activo && await db.NivelesDivisionAdministrativa.AnyAsync(x => x.PaisId == id && x.Activo, ct))
+            throw new BusinessRuleException("Desactiva primero los niveles territoriales vigentes del país.");
         pais.Activo = activo;
         pais.Revision = checked(pais.Revision + 1);
         var accion = activo ? AccionPermiso.Activar : AccionPermiso.Desactivar;
