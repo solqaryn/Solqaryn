@@ -97,9 +97,9 @@ test('GEO-03 plataforma: registrar y activar reglas con confirmación, 16 anchos
  await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:'Reglas telefónicas',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Reglas telefónicas'});await expect(modal).toContainText('País inicial QA');
  await geometria(page,modal);
- await modal.getByRole('button',{name:'Registrar regla'}).click();await modal.getByLabel('País',{exact:true}).selectOption({label:'País inicial QA (US)'});
- await modal.getByLabel('Prefijo',{exact:true}).selectOption({label:'+1'});
- await modal.getByLabel('Fuente',{exact:true}).selectOption({label:'Fixture QA · 1'});
+ await modal.getByRole('button',{name:'Registrar regla'}).click();await modal.getByRole('combobox',{name:'País',exact:true}).selectOption({label:'País inicial QA (US)'});
+ await modal.getByRole('combobox',{name:'Prefijo',exact:true}).selectOption({label:'+1'});
+ await modal.getByRole('combobox',{name:'Fuente',exact:true}).selectOption({label:'Fixture QA · 1'});
  await modal.getByLabel('Inicio nacional',{exact:true}).fill('202');
  await modal.getByLabel('Mínimo',{exact:true}).fill('10');await modal.getByLabel('Máximo',{exact:true}).fill('10');
  await geometria(page,modal);await modal.getByRole('button',{name:'Guardar regla'}).click();await responder(page,false);expect(writes).toBe(0);
