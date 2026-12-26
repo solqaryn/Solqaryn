@@ -3273,7 +3273,13 @@ geo10_recovery1 = before == "5bdd1204939ffd7a324a7f70a8981f972273ba82" and set(c
     "backend/tests/Solqaryn.Tests/Application/QaGeo10MigracionLocalizacionMySqlTests.cs",
     "CHANGELOG_AI.md",
 }
-geo10 = geo10_initial or geo10_recovery1
+geo10_recovery2 = before == "1c6957a1e8db62225095beb4301eb7426bf61cc3" and set(changed)=={
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/qa/qa-geo10-mysql-cli.py",
+    ".github/workflows/qa-geo10-dirigido.yml",
+    "CHANGELOG_AI.md",
+}
+geo10 = geo10_initial or geo10_recovery1 or geo10_recovery2
 if ".github/workflows/qa-geo10-dirigido.yml" in changed and not geo10:
     raise SystemExit("GEO10 scope differs")
 if geo10:
@@ -3289,6 +3295,11 @@ if geo10:
         interrupted=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51930003057"],text=True))
         if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("5bdd1204939ffd7a324a7f70a8981f972273ba82","qa","completed","failure"):
             raise SystemExit("GEO10 recovery predecessor mismatch")
+    if geo10_recovery2:
+        interrupted=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51930212780"],text=True))
+        if (interrupted["head_sha"],interrupted["head_branch"],interrupted["status"],interrupted["conclusion"])!=("1c6957a1e8db62225095beb4301eb7426bf61cc3","qa","completed","failure"):
+            raise SystemExit("GEO10 delimiter recovery predecessor mismatch")
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend"])
     print("QA_GEO10_SCOPE=PASS exact_test_only predecessor=51928352994")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo10=" + ("true" if geo10 else "false") + "\n")

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-10 recuperación de separadores EF
+
+- Delimitar CREATE TRIGGER por el cuerpo exacto y soportar la emisión EF sin terminador explícito. Reconstrucción idéntica del SQL original, conservar el SQL generado como evidencia incluso si falla su adaptación; sin cambios en DDL del producto ni base activa.
+
 ## 2026-12-26 HN — QA GEO-10 corrección del control de identidad
 
 - Sustituir terminología inglesa inadecuada en variables del inventario de pendientes. El control de alcance original queda intacto; la primera ejecución no llegó a compilar ni migrar.
