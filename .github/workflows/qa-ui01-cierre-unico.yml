@@ -82,6 +82,7 @@ jobs:
       p5_flow_backend: ${{ steps.plan.outputs.p5_flow_backend }}
       ci: ${{ steps.plan.outputs.ci }}
       sweep: ${{ steps.plan.outputs.sweep }}
+      geo06: ${{ steps.plan.outputs.geo06 }}
       geo05: ${{ steps.plan.outputs.geo05 }}
       geo04: ${{ steps.plan.outputs.geo04 }}
       geo03: ${{ steps.plan.outputs.geo03 }}
@@ -193,6 +194,10 @@ jobs:
       reuse_lote07_backend: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
       reuse_lote06_frontend: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
+  geo06-directed:
+    needs: plan
+    if: needs.plan.outputs.geo06 == 'true'
+    uses: ./.github/workflows/qa-geo06-dirigido.yml
   geo05-directed:
     needs: plan
     if: needs.plan.outputs.geo05 == 'true'
@@ -1716,12 +1721,14 @@ jobs:
     uses: ./.github/workflows/qa-favicon-dirigido.yml
 
   verify-required-closure:
-    needs: [plan,geo05-directed,geo04-directed,geo03-directed,geo02-directed,geo01-directed,ux06-directed,ux05,favicon,p3-backend,p4-backend,p4-rev-backend,p5-flow-backend,p6-profitability,p6-browser-retry,p6-documents-retry,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
+    needs: [plan,geo06-directed,geo05-directed,geo04-directed,geo03-directed,geo02-directed,geo01-directed,ux06-directed,ux05,favicon,p3-backend,p4-backend,p4-rev-backend,p5-flow-backend,p6-profitability,p6-browser-retry,p6-documents-retry,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live,lote17-local,lote17-live,lote18-cxp,lote18-cxc,lote18-live,lote19-local,lote19-live,lote21-local,lote21-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       PLAN: ${{ needs.plan.result }}
+      GEO06_REQUIRED: ${{ needs.plan.outputs.geo06 }}
+      GEO06_RESULT: ${{ needs.geo06-directed.result }}
       GEO05_REQUIRED: ${{ needs.plan.outputs.geo05 }}
       GEO05_RESULT: ${{ needs.geo05-directed.result }}
       GEO04_REQUIRED: ${{ needs.plan.outputs.geo04 }}
@@ -1868,6 +1875,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$PLAN" = success
+          case "$GEO06_REQUIRED" in
+            true) test "$GEO06_RESULT" = success; echo QA_GEO06_CLOSURE=PASS ;;
+            false) test "$GEO06_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
           case "$GEO05_REQUIRED" in
             true) test "$GEO05_RESULT" = success; echo QA_GEO05_CLOSURE=PASS ;;
             false) test "$GEO05_RESULT" = skipped ;;

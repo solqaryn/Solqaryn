@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 HN — QA GEO-06 tipos de cambio
+
+- Candidato aislado: direcciones monetarias, tasas fechadas con fuente y versión inmutables, publicación única por par, reintento exacto, cálculo decimal preciso y cotizador empresarial sin operaciones financieras. Conserva el contrato de moneda base y las protecciones de tesorería. Migración, respaldo y pruebas aisladas pendientes de certificación; sin base activa ni despliegue.
+
 ## 2026-12-26 HN — QA GEO-05 cierre técnico
 
 - Candidato 27e9891765763f65cbfade7ca096c03913692cc5 certificado en pruebas aisladas; cierre coordinado 51912100889 aprobado. Evidencia causal conciliada sin repetir verdes: 3118 unitarias backend y 38 dirigidas, 1556 frontend, 3 Chromium, 7 MySQL, 15 comercio y 6 costeo. EF sin cambios pendientes; Hostinger solo lectura aprobado. Acta única en docs/evidencias. No se migró base activa ni se desplegó.

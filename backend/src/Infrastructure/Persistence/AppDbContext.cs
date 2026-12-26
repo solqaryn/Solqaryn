@@ -192,6 +192,8 @@ public partial class AppDbContext : DbContext
     public DbSet<Idioma> Idiomas => Set<Idioma>();
     public DbSet<Moneda> Monedas => Set<Moneda>();
     public DbSet<MonedaEspecificacion> MonedaEspecificaciones => Set<MonedaEspecificacion>();
+    public DbSet<ParTipoCambio> ParesTipoCambio => Set<ParTipoCambio>();
+    public DbSet<TipoCambioReferencia> TiposCambioReferencia => Set<TipoCambioReferencia>();
     public DbSet<ZonaHoraria> ZonasHorarias => Set<ZonaHoraria>();
     public DbSet<PaisPrefijo> PaisPrefijos => Set<PaisPrefijo>();
     public DbSet<PaisIdioma> PaisIdiomas => Set<PaisIdioma>();
@@ -236,7 +238,7 @@ public partial class AppDbContext : DbContext
         if (!CommercialRequestRequiresTenant) return;
         if (!ChangeTracker.Entries().Any(e =>
             (e.Entity is FuenteCatalogoGeografico or RegionGeografica or Pais or PrefijoInternacional
-                or Idioma or Moneda or MonedaEspecificacion or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
+                or Idioma or Moneda or MonedaEspecificacion or ParTipoCambio or TipoCambioReferencia or ZonaHoraria or PaisPrefijo or PaisIdioma or PaisMoneda or PaisZonaHoraria
                 or NivelDivisionAdministrativa or DivisionAdministrativa or LocalidadGeografica or ReglaTelefonicaPais or RangoTelefonicoNacional or TipoDocumentoPais or ReglaDocumentoPais) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)) return;
         var context = _http?.HttpContext;

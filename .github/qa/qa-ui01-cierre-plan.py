@@ -2707,7 +2707,62 @@ if geo05:
     if one or recovery or post_v10:
         raise SystemExit("GEO05 cannot select historical application or deployment")
     geo05_validar_scope()
+geo06_files = {
+    '.github/qa/qa-ui01-cierre-plan.py',
+    '.github/workflows/qa-geo06-dirigido.yml',
+    '.github/workflows/qa-ui01-cierre-unico.yml',
+    'CHANGELOG_AI.md',
+    'backend/ops/tenant-backup-manifest.qa.json',
+    'backend/src/API/Controllers/CatalogoTiposCambioController.cs',
+    'backend/src/API/Program.cs',
+    'backend/src/Application/DTOs/TipoCambioDtos.cs',
+    'backend/src/Application/Interfaces/ICatalogoTipoCambioService.cs',
+    'backend/src/Domain/Entities/ParTipoCambio.cs',
+    'backend/src/Domain/Entities/TipoCambioReferencia.cs',
+    'backend/src/Domain/ValueObjects/ConversionMonetaria.cs',
+    'backend/src/Domain/ValueObjects/DecimalIntercambioFx.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/20261226070500_QaTiposCambio.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaTiposCambio.cs',
+    'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs',
+    'backend/src/Infrastructure/Persistence/AppDbContext.cs',
+    'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs',
+    'backend/src/Infrastructure/Persistence/Configurations/TipoCambioReferenciaConfiguration.cs',
+    'backend/src/Infrastructure/Persistence/QaTiposCambioPhysicalContract.cs',
+    'backend/src/Infrastructure/Services/CatalogoGeograficoService.TiposCambio.cs',
+    'backend/src/Infrastructure/Services/CotizadorTipoCambioService.cs',
+    'backend/tests/Solqaryn.Tests/Application/ConversionMonetariaTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo02JerarquiaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo04DocumentosMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo05MonedaMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/QaGeo06TiposCambioMySqlTests.cs',
+    'backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs',
+    'docs/adr/QA_GEO_06_TIPOS_CAMBIO.md',
+    'frontend/e2e/qa-geo06-fx.spec.ts',
+    'frontend/src/app/features/configuracion/catalogo-tipo-cambio-dialog.component.ts',
+    'frontend/src/app/features/configuracion/configuracion.component.html',
+    'frontend/src/app/features/configuracion/configuracion.component.ts',
+    'frontend/src/app/services/decimal-fx.ts',
+    'frontend/src/app/services/tipo-cambio.service.spec.ts',
+    'frontend/src/app/services/tipo-cambio.service.ts',
+}
+geo06 = before == "87423a6b93cf5cf2218de68b9201c604ef0cc1a3" and set(changed) == geo06_files
+if ".github/workflows/qa-geo06-dirigido.yml" in changed and not geo06:
+    raise SystemExit("GEO06 scope differs")
+def geo06_validar_scope():
+    geo06_run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51912100889"],text=True))
+    if (geo06_run["head_sha"],geo06_run["head_branch"],geo06_run["status"],geo06_run["conclusion"])!=("27e9891765763f65cbfade7ca096c03913692cc5","qa","completed","success"):
+        raise SystemExit("GEO06 predecessor not certified")
+    subprocess.check_call(["git","diff","--exit-code","27e9891765763f65cbfade7ca096c03913692cc5","87423a6b93cf5cf2218de68b9201c604ef0cc1a3","--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
+    subprocess.check_call(["git","diff","--check",before,head])
+    print("QA_GEO06_SCOPE=PASS isolated_schema_only predecessor=51912100889")
+if geo06:
+    if one or recovery or post_v10:
+        raise SystemExit("GEO06 cannot select historical application or deployment")
+    geo06_validar_scope()
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("geo06=" + ("true" if geo06 else "false") + "\n")
     out.write("geo05=" + ("true" if geo05 else "false") + "\n")
     out.write("geo04=" + ("true" if geo04 else "false") + "\n")
     out.write("geo03=" + ("true" if geo03 else "false") + "\n")
@@ -2762,7 +2817,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

@@ -211,17 +211,17 @@ export class ConfiguracionComponent implements OnInit {
     const contexto = this.tenantContext.contextoVerificado();
     return !!contexto && !contexto.esRevisionPlataforma && this.injectorGeo.get(PermisosRuntimeService).puede('Configuracion', 'Ver');
   }
-  async abrirCatalogoGeo(territorial: boolean | "telefonia" | "documentos" | "monedas" = false): Promise<void> {
+  async abrirCatalogoGeo(territorial: boolean | "telefonia" | "documentos" | "monedas" | "fx" = false): Promise<void> {
     if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo() || ((territorial==="telefonia"||territorial==="documentos"||territorial==="monedas")&&!this.esSesionPlataforma())) return;
     const sesion = this.auth.generacionSesion(), plataforma = this.esSesionPlataforma();
     const contexto = this.tenantContext.contextoVerificado();
     this.abriendoCatalogoGeo.set(true);
     try {
-      const componente = territorial==="monedas" ? (await import("./catalogo-monedas-dialog.component")).CatalogoMonedasDialogComponent : territorial==="documentos" ? (await import("./catalogo-documentos-dialog.component")).CatalogoDocumentosDialogComponent : territorial==="telefonia" ? (await import("./catalogo-telefonia-dialog.component")).CatalogoTelefoniaDialogComponent : territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
+      const componente = territorial==="fx" ? (await import("./catalogo-tipo-cambio-dialog.component")).CatalogoTipoCambioDialogComponent : territorial==="monedas" ? (await import("./catalogo-monedas-dialog.component")).CatalogoMonedasDialogComponent : territorial==="documentos" ? (await import("./catalogo-documentos-dialog.component")).CatalogoDocumentosDialogComponent : territorial==="telefonia" ? (await import("./catalogo-telefonia-dialog.component")).CatalogoTelefoniaDialogComponent : territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
       if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
           this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo()) { this.abriendoCatalogoGeo.set(false); return; }
       const ref = this.injectorGeo.get(MatDialog).open<unknown>(componente,
-        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial==='monedas'?'Catálogo monetario':territorial==='documentos'?'Catálogo documental':territorial==='telefonia'?'Reglas telefónicas':territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
+        modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial==='fx'?'Tipos de cambio':territorial==='monedas'?'Catálogo monetario':territorial==='documentos'?'Catálogo documental':territorial==='telefonia'?'Reglas telefónicas':territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
       ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.abriendoCatalogoGeo.set(false));
       return;
     } catch {

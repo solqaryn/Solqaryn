@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226061500_QaMonedaBase",
-  "expectedTables": 172,
+  "schemaBase": "20261226070500_QaTiposCambio",
+  "expectedTables": 174,
   "frequency": "weekly",
   "rules": {
     "AjusteInventarioDetalles": {
@@ -6470,6 +6470,34 @@
         "FechaRegistroUtc",
         "Activa",
         "ClaveActiva",
+        "Revision"
+      ]
+    },
+    "ParesTipoCambio": {
+      "kind": "excluded",
+      "reason": "Catálogo global de direcciones monetarias; se preserva por plataforma.",
+      "physicalColumns": [
+        "Id",
+        "OrigenEspecificacionId",
+        "DestinoEspecificacionId",
+        "Revision"
+      ]
+    },
+    "TiposCambioReferencia": {
+      "kind": "excluded",
+      "reason": "Catálogo global versionado de cotizaciones, no contiene operaciones de empresa.",
+      "physicalColumns": [
+        "Id",
+        "ParTipoCambioId",
+        "FuenteId",
+        "Version",
+        "DestinoPorOrigen",
+        "DesdeUtc",
+        "HastaUtc",
+        "FechaRegistroUtc",
+        "PublicadaUtc",
+        "RetiradaUtc",
+        "ClavePublicada",
         "Revision"
       ]
     }

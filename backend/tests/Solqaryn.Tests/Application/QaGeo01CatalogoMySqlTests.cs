@@ -267,13 +267,13 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                     db.Paises.Remove(pais);await db.SaveChangesAsync();
                 });
                 var respaldo=TenantBackupContract.Cargar();
-                Assert.Equal(172,respaldo.Tablas);
-                Assert.Equal(QaMonedaBasePhysicalContract.MigrationId,respaldo.MigracionBase);
+                Assert.Equal(174,respaldo.Tablas);
+                Assert.Equal(QaTiposCambioPhysicalContract.MigrationId,respaldo.MigracionBase);
                 Assert.Contains(respaldo.MigracionBase,await db.Database.GetAppliedMigrationsAsync(ct));
                 Assert.Throws<InvalidOperationException>(()=>respaldo.Preparar(respaldo.EsquemaEsperado(),QaDocumentosPaisPhysicalContract.MigrationId));
                 var consultas=respaldo.Preparar(respaldo.EsquemaEsperado(),respaldo.MigracionBase);
                 Assert.Equal(133,consultas.Count);
-                Assert.DoesNotContain(consultas,q=>q.Tabla=="Paises"||q.Tabla=="FuentesCatalogoGeografico"||q.Tabla=="MonedaEspecificaciones");
+                Assert.DoesNotContain(consultas,q=>q.Tabla=="Paises"||q.Tabla=="FuentesCatalogoGeografico"||q.Tabla=="MonedaEspecificaciones"||q.Tabla=="ParesTipoCambio"||q.Tabla=="TiposCambioReferencia");
             }
         }
         finally { await using var db = new AppDbContext(opts);await db.Database.EnsureDeletedAsync(); }

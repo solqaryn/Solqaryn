@@ -153,7 +153,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 await Assert.ThrowsAsync<ConflictException>(()=>Servicio(global,true).CambiarEstadoEspecificacionAsync(ra.Regla.Id,false,ra.Regla.Revision,ct));
             }
             Assert.Equal(100m,await seed.Productos.AsNoTracking().Where(p=>p.Id==productoA).Select(p=>p.Precio).SingleAsync(ct));
-            Assert.Equal(172,TenantBackupContract.Cargar().Tablas);
+            Assert.Equal(174,TenantBackupContract.Cargar().Tablas);
         }
         finally{await seed.Database.EnsureDeletedAsync(ct);}
     }

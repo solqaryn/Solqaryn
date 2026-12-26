@@ -203,6 +203,8 @@ builder.Services.AddScoped<ICatalogoGeograficoService, CatalogoGeograficoService
 builder.Services.AddScoped<ICatalogoMonedaService, CatalogoGeograficoService>();
 builder.Services.AddScoped<IMonedaBaseService, MonedaBaseService>();
 builder.Services.AddScoped<IMonedaOperacionService, MonedaBaseService>();
+builder.Services.AddScoped<ICatalogoTipoCambioService, CatalogoGeograficoService>();
+builder.Services.AddScoped<ICotizadorTipoCambioService, CotizadorTipoCambioService>();
 builder.Services.AddScoped<IContactoTelefonicoService, ContactoTelefonicoService>();
 builder.Services.AddDocumentosIdentidad();
 builder.Services.AddScoped<IDashboardService, DashboardService>();

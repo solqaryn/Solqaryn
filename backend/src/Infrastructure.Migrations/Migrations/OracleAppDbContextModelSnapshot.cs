@@ -14812,6 +14812,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaTelefoniaInternacional(modelBuilder);
             QaDocumentosPais(modelBuilder);
             QaMonedaBase(modelBuilder);
+            QaTiposCambio(modelBuilder);
 
 #pragma warning restore 612, 618
         }
