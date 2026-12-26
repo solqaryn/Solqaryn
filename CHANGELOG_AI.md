@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-26 13:30 HN — QA AUTH-03 cierre técnico
+- Motor seguro de recuperación certificado técnicamente, 30/83. Candidato d42638fff79aa529210c05b22ad458ed071b316d, corrección exclusivamente de prueba 5422f1190c18fa788f1ba1fc90f4f96a5896d747; 34/34 backend/MySQL dirigidos, 3197/3197 backend final, 73 unitarias y 8 fachada, 176 Chromium, 3/3 MySQL administrativo, 649.05 kB, auditorías sin vulnerabilidades reportadas.
+- Único barrido canónico 51992639631 SUCCESS: 612/612 en 16 resoluciones; todos los grupos 153/153, ninguna recuperación. Auditoría Hostinger sólo lectura aprobada. Evidencia QA_AUTH_03_ACTA_CIERRE_2026-12-26.md. Active runtime GEO-11 intacto; AUTH-10 integra y despliega acumulado. Sin canales reales, cambio de contraseña, migración activa, compras ni producción. Siguiente AUTH-04.
+
 ## 2026-12-26 HN — QA AUTH-02 último caso dirigido (pendiente)
 - Recuperación 51979802732: tres casos históricos aprobados; 18/19 conciliados. El contador personal rechazó la clave durante bloqueo, pero la lectura de prueba reutilizó entidad rastreada (1). Releer sin tracking preservando aserción de 5 y bloqueo, verificar resto de caso y contrato EF sin repetir los 18 aprobados. Sólo cambia el método de prueba.
 
