@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5a5a3cb830d130fdd2aa629c0c4bff7376c0de81
+          test "$(git rev-parse HEAD^)" = 3111e423244079701fada71a9ceb7a9f42d82237
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5a5a3cb830d130fdd2aa629c0c4bff7376c0de81
+          test "$(git rev-parse HEAD^)" = 3111e423244079701fada71a9ceb7a9f42d82237
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -114,7 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 5a5a3cb830d130fdd2aa629c0c4bff7376c0de81
+          test "$(git rev-parse HEAD^)" = 3111e423244079701fada71a9ceb7a9f42d82237
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

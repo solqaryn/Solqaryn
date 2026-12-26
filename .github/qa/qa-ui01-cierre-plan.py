@@ -1967,7 +1967,9 @@ geo02_initial = before == geo02_parent and set(changed) == geo02_files
 geo02_recovery_parent = "5a5a3cb830d130fdd2aa629c0c4bff7376c0de81"
 geo02_recovery_files = {'.github/qa/qa-ui01-cierre-plan.py', 'CHANGELOG_AI.md', 'frontend/e2e/qa-geo02-territorial.spec.ts', 'backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs', '.github/workflows/qa-geo02-dirigido.yml'}
 geo02_recovery = before == geo02_recovery_parent and set(changed) == geo02_recovery_files
-geo02 = geo02_initial or geo02_recovery
+geo02_log_recovery_parent = "3111e423244079701fada71a9ceb7a9f42d82237"
+geo02_log_recovery = before == geo02_log_recovery_parent and set(changed) == {".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo02-dirigido.yml","CHANGELOG_AI.md"}
+geo02 = geo02_initial or geo02_recovery or geo02_log_recovery
 if ".github/workflows/qa-geo02-dirigido.yml" in changed and not geo02:
     raise SystemExit("QA GEO02 scope mismatch")
 if geo02_initial:
@@ -1980,31 +1982,41 @@ if geo02_initial:
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
     print("QA_GEO02_SCOPE=PASS isolated_schema_only predecessor=51891688669")
-if geo02_recovery:
+if geo02_recovery or geo02_log_recovery:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip() != before:
         raise SystemExit("QA GEO02 recovery parent mismatch")
     def geo02_api(path):
         return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    if geo02_log_recovery:
+        prior=geo02_api("actions/runs/51895098969")
+        job=geo02_api("actions/jobs/160445304536")
+        if (prior["head_branch"],prior["head_sha"],prior["status"],prior["conclusion"],prior["run_attempt"],job["run_id"],job["conclusion"]) != ("qa",before,"completed","failure",1,51895098969,"failure"):
+            raise SystemExit("QA GEO02 log recovery prior mismatch")
+        priorlog=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160445304536/logs"],text=True)
+        if "the response contains terminal escape sequences" not in priorlog:
+            raise SystemExit("QA GEO02 log recovery causal mismatch")
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+        print("QA_GEO02_LOG_READ_RECOVERY=PASS")
     run=geo02_api("actions/runs/51893715557")
-    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",before,"completed","failure",1):
+    if (run["head_branch"],run["head_sha"],run["status"],run["conclusion"],run["run_attempt"]) != ("qa",geo02_recovery_parent,"completed","failure",1):
         raise SystemExit("QA GEO02 original run mismatch")
     for jid,conclusion in ((160440887251,"success"),(160441128795,"failure"),(160441128854,"failure"),(160441128873,"failure")):
         job=geo02_api("actions/jobs/"+str(jid))
         if (job["run_id"],job["conclusion"]) != (51893715557,conclusion):
             raise SystemExit("QA GEO02 prior job mismatch")
     for jid in (160441128795,160441128873):
-        log=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"],text=True)
+        log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/"+str(jid)+"/logs"],text=True)
         if "error CS1061" not in log or "QaGeo01CatalogoMySqlTests.cs" not in log or "'AppDbContext' does not contain a definition for 'Empresas'" not in log:
             raise SystemExit("QA GEO02 compile failure evidence mismatch")
-    log=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/160441128854/logs"],text=True)
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/160441128854/logs"],text=True)
     if not all(v in log for v in ("18 passed","2 passed","1 failed","waiting for getByRole('button', { name: 'Abrir catálogo territorial' })")):
         raise SystemExit("QA GEO02 browser evidence mismatch")
     test_path="backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs"
     fixture_path="frontend/e2e/qa-geo02-territorial.spec.ts"
-    original=subprocess.check_output(["git","show",before+":"+test_path],text=True)
+    original=subprocess.check_output(["git","show",geo02_recovery_parent+":"+test_path],text=True)
     if original.count("db.Empresas") != 2 or Path(test_path).read_text()!=original.replace("db.Empresas","db.Set<Empresa>()"):
         raise SystemExit("QA GEO02 C# fixture change differs")
-    original=subprocess.check_output(["git","show",before+":"+fixture_path],text=True)
+    original=subprocess.check_output(["git","show",geo02_recovery_parent+":"+fixture_path],text=True)
     if Path(fixture_path).read_text()!=original.replace("await page.goto('/configuracion');","await page.goto('/plataforma/configuracion');",1):
         raise SystemExit("QA GEO02 browser fixture change differs")
     subprocess.check_call(["git","diff","--check",before,head])
