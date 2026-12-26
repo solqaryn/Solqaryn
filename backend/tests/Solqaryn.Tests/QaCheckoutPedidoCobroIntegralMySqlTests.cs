@@ -24,7 +24,12 @@ namespace Solqaryn.Tests;
 public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
 {
     [Fact]
-    public async Task Checkout_Pedido_Reserva_Factura_Cobro_MismaOperacion_A_B()
+    public Task Checkout_Pedido_Reserva_Factura_Cobro_MismaOperacion_A_B()=>EjecutarAsync(false);
+
+    [Fact]
+    public Task GEO07_Checkout_Destino_Resuelto_Snapshot_Cuenta_A_B()=>EjecutarAsync(true);
+
+    private async Task EjecutarAsync(bool normalizado)
     {
         // A unique, disposable DB on the workflow's local MySQL service only.
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -33,6 +38,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
         try
         {
             int a, b, actor, rol;
+            DireccionGeograficaEntrada? destino=null,otroDestino=null;
             await using (var setup = new AppDbContext(options))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
@@ -51,6 +57,25 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 setup.AddRange(new ConfigEmpresa(a) { Moneda="HNL" }, new ConfigEmpresa(b) { Moneda="HNL" });
                 await setup.SaveChangesAsync();
                 actor=user.Id;
+                if(normalizado)
+                {
+                    var f=new FuenteCatalogoGeografico{Proveedor="QA",Version="GEO07 integral",Documento="Fixture",Licencia="Sintético",Sha256=new string('c',64),FechaRegistroUtc=DateTime.UtcNow};
+                    setup.Add(f);await setup.SaveChangesAsync();
+                    var r=new RegionGeografica{Codigo="901",Nombre="QA cobertura",FuenteId=f.Id};setup.Add(r);await setup.SaveChangesAsync();
+                    async Task<DireccionGeograficaEntrada> Pais(string iso2,string iso3)
+                    {
+                        var pais=new Pais{IsoAlfa2=iso2,IsoAlfa3=iso3,Nombre="País "+iso2,RegionId=r.Id,FuenteId=f.Id};
+                        setup.Add(pais);await setup.SaveChangesAsync();
+                        var nivel=new NivelDivisionAdministrativa{PaisId=pais.Id,Orden=1,Codigo="DEP",NombreSingular="Departamento",NombrePlural="Departamentos",FuenteId=f.Id};
+                        setup.Add(nivel);await setup.SaveChangesAsync();
+                        var division=new DivisionAdministrativa{PaisId=pais.Id,NivelId=nivel.Id,Nombre="Centro",NombreNormalizado="CENTRO",FuenteId=f.Id};
+                        setup.Add(division);await setup.SaveChangesAsync();
+                        var localidad=new LocalidadGeografica{PaisId=pais.Id,DivisionId=division.Id,Nombre="Ciudad",NombreNormalizado="CIUDAD",FuenteId=f.Id};
+                        setup.Add(localidad);await setup.SaveChangesAsync();
+                        return new(pais.Id,division.Id,localidad.Id,"Zona QA","00100","Domicilio de prueba");
+                    }
+                    destino=await Pais("XZ","XZZ");otroDestino=await Pais("YZ","YZZ");
+                }
                 await using var tx=await setup.Database.BeginTransactionAsync();
                 await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,a);
                 await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,b);
@@ -123,9 +148,15 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                     Operaciones={new ImpuestoOperacion { Operacion=OperacionImpuesto.Venta }} };
                 var inc=new Impuesto { Nombre="QA integral incluido",Codigo="QA-INT-INC",Tipo=TipoImpuesto.Porcentaje,Tasa=10m,IncluidoEnPrecio=true,Acumulativo=true,Prioridad=2,
                     Operaciones={new ImpuestoOperacion { Operacion=OperacionImpuesto.Venta }} };
-                db.AddRange(e,tax,inc,new Descuento { Nombre="QA integral promoción",Tipo=TipoDescuento.Porcentaje,Valor=10m,Activo=true },
-                    new CostoEnvio { Nombre="QA integral envío",Departamento="QA-INT-D",Ciudad="QA-INT-C",Monto=37.25m,Activo=true });
+                db.AddRange(e,tax,inc,new Descuento { Nombre="QA integral promoción",Tipo=TipoDescuento.Porcentaje,Valor=10m,Activo=true });
+                if(!normalizado)db.Add(new CostoEnvio { Nombre="QA integral envío",Departamento="QA-INT-D",Ciudad="QA-INT-C",Monto=37.25m,Activo=true });
                 await db.SaveChangesAsync();
+                if(normalizado)
+                {
+                    var audit=new AuditoriaService(new AuditoriaRepository(db),current.Object,Authority(a),NullLogger<AuditoriaService>.Instance);
+                    var tarifas=new CostoEnvioService(new CostoEnvioRepository(db),current.Object,audit,new DireccionGeograficaResolver(db));
+                    await tarifas.CreateAsync(new(){Nombre="QA integral envío",Monto=37.25m,Activo=true,CoberturaEntrada=destino! with{CodigoPostal=null,Complemento=null}});
+                }
                 product=p.Id; variant=v.Id; warehouse=w.Id; taxId=tax.Id; incId=inc.Id;
             }
             await using(var db=new AppDbContext(options,httpContextAccessor:Authority(b)))
@@ -152,10 +183,10 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 return new CheckoutTiendaService(
                     new ProductoService(new ProductoRepository(db),Mock.Of<ICategoriaRepository>(),Mock.Of<IImageStorageService>(),current.Object,audit),
                     new PromocionPublicaService(descuentos),new InventarioPublicoService(new ExistenciaVarianteRepository(db)),
-                    new CostoEnvioService(envio,current.Object,audit),new CalculoService(descuentos,new ImpuestoRepository(db),envio));
+                    new CostoEnvioService(envio,current.Object,audit,normalizado?new DireccionGeograficaResolver(db):null),new CalculoService(descuentos,new ImpuestoRepository(db),envio));
             }
             var request=new ValidarCheckoutTiendaDto { Items=new(){new(){ProductoId=product,ProductoVarianteId=variant,Unidades=2}},
-                Envio=new(){Departamento="QA-INT-D",Ciudad="QA-INT-C"} };
+                Envio=new(){Departamento="QA-INT-D",Ciudad="QA-INT-C",DestinoGeografico=destino} };
             CheckoutTiendaValidadoDto quote;
             var quoteAuth=Public(a,"/tienda/checkout/validar","POST");
             await using(var db=new AppDbContext(options,httpContextAccessor:quoteAuth))
@@ -165,6 +196,17 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(180m,quote.Subtotal);
                 Assert.Equal(37.25m,quote.CostoEnvio);
                 Assert.Equal(244.25m,quote.Total);
+                if(normalizado)
+                {
+                    Assert.Equal(destino!.PaisId,quote.DestinoResuelto!.PaisId);
+                    Assert.Equal("Centro",quote.DestinoResuelto.DivisionNombre);
+                    Assert.Equal("Ciudad",quote.DestinoResuelto.LocalidadNombre);
+                    // Identical labels in another country cannot resolve the priced coverage.
+                    var distinta=await Checkout(db,quoteAuth).ValidarAsync(new(){Items=request.Items,Envio=new(){DestinoGeografico=otroDestino}});
+                    Assert.Null(distinta.Datos!.CostoEnvio);
+                    await Assert.ThrowsAsync<BusinessRuleException>(()=>Checkout(db,quoteAuth).ValidarAsync(new(){Items=request.Items,
+                        Envio=new(){DestinoGeografico=destino! with{LocalidadId=otroDestino!.LocalidadId}}}));
+                }
                 Assert.Equal(20m,quote.Fiscal!.TotalDescuento);
                 Assert.Equal(27m,quote.Fiscal.ImpuestoAdicional);
                 Assert.Equal(18.18m,quote.Fiscal.ImpuestoIncluido);
@@ -209,6 +251,17 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(variant,Assert.Single(order.Detalles).ProductoVarianteId);
                 client=order.ClienteId; snapshot=order.EntregaCheckoutJson;
                 Assert.False(string.IsNullOrWhiteSpace(snapshot));
+                if(normalizado)
+                {
+                    using var json=System.Text.Json.JsonDocument.Parse(snapshot!);
+                    var root=json.RootElement;
+                    Assert.Equal(1,root.GetProperty("VersionGeografica").GetInt32());
+                    Assert.Equal(destino!.PaisId,root.GetProperty("DestinoGeografico").GetProperty("PaisId").GetInt32());
+                    Assert.Equal(destino!.LocalidadId,root.GetProperty("DestinoGeografico").GetProperty("LocalidadId").GetInt32());
+                    Assert.Equal("Centro",root.GetProperty("Cobertura").GetProperty("Departamento").GetString());
+                    Assert.Equal("Ciudad",root.GetProperty("Cobertura").GetProperty("Ciudad").GetString());
+                    Assert.Equal("00100",root.GetProperty("DestinoGeografico").GetProperty("CodigoPostal").GetString());
+                }
                 Assert.Empty(await db.Ventas.ToListAsync());
                 Assert.Empty(await db.Facturas.ToListAsync());
                 Assert.Equal(8,await db.ExistenciasVariante.SumAsync(x=>x.StockFisico));
@@ -290,6 +343,12 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(20m,invoice.Descuento);
                 Assert.Equal(45.18m,invoice.Impuesto);
                 Assert.Equal(37.25m,invoice.CostoEnvio);
+                if(normalizado)
+                {
+                    Assert.Equal("Centro",sale.CostoEnvioDepartamentoSnapshot);
+                    Assert.Equal("Ciudad",sale.CostoEnvioCiudadSnapshot);
+                    Assert.Equal("Zona QA",sale.CostoEnvioZonaSnapshot);
+                }
                 Assert.Equal(invoice.Total,invoice.Detalles.Sum(x=>x.TotalLinea)+invoice.CostoEnvio);
                 Assert.Equal(15m,(await db.VentaImpuestos.SingleAsync(x=>x.ImpuestoId==taxId)).TasaSnapshot);
                 Assert.Equal(10m,(await db.VentaImpuestos.SingleAsync(x=>x.ImpuestoId==incId)).TasaSnapshot);
@@ -341,6 +400,44 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Empty(await db.Ventas.ToListAsync());
                 Assert.Empty(await db.Facturas.ToListAsync());
                 Assert.Empty(await db.FacturaPagos.ToListAsync());
+            }
+            if(normalizado)
+            {
+                async Task<string> RegistrarCuenta(int tenant,string email)
+                {
+                    var auth=Public(tenant,"/tienda/cuenta/registrar","POST");
+                    auth.HttpContext!.Items[AppDbContext.PublicStoreRegistryTenantItemKey]=tenant;
+                    await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                    var resolver=new TipoClientePredeterminadoResolver(new TipoClienteRepository(db),NullLogger<TipoClientePredeterminadoResolver>.Instance);
+                    var c=new TiendaCuentaController(db,resolver,new ContactoTelefonicoService(db),new DireccionGeograficaResolver(db)){ControllerContext=new ControllerContext{HttpContext=auth.HttpContext!}};
+                    var cuenta=Assert.IsType<ApiResponse<TiendaCuentaSesionDto>>(Assert.IsType<OkObjectResult>(
+                        await c.Registrar(new(){Nombre="Cliente de prueba",Correo=email,Clave="fixture-no-real-123!"})).Value).Data!;
+                    Assert.NotEmpty(cuenta.Token);
+                    return cuenta.Token;
+                }
+                async Task<IActionResult> DireccionCuenta(int tenant,string token,DireccionGeograficaEntrada? entrada)
+                {
+                    var auth=Public(tenant,"/tienda/cuenta/direcciones",entrada is null?"GET":"POST");
+                    auth.HttpContext!.Items[AppDbContext.PublicStoreRegistryTenantItemKey]=tenant;
+                    auth.HttpContext!.Request.Headers["X-Storefront-Session"]=token;
+                    await using var db=new AppDbContext(options,httpContextAccessor:auth);
+                    var resolver=new TipoClientePredeterminadoResolver(new TipoClienteRepository(db),NullLogger<TipoClientePredeterminadoResolver>.Instance);
+                    var c=new TiendaCuentaController(db,resolver,new ContactoTelefonicoService(db),new DireccionGeograficaResolver(db)){ControllerContext=new ControllerContext{HttpContext=auth.HttpContext!}};
+                    return entrada is null?await c.Direcciones():await c.GuardarDireccion(new(){Alias="Casa QA",Recibe="Cliente QA",Direccion="Texto privado conservado",TelefonoEntrada=contacto,DireccionEntrada=entrada});
+                }
+                var tokenA=await RegistrarCuenta(a,"direccion-a@example.invalid");
+                var tokenB=await RegistrarCuenta(b,"direccion-b@example.invalid");
+                var guardada=Assert.IsType<ApiResponse<TiendaDireccionDto>>(Assert.IsType<OkObjectResult>(await DireccionCuenta(a,tokenA,destino)).Value).Data!;
+                Assert.Equal(destino!.PaisId,guardada.DireccionGeografica!.PaisId);
+                Assert.Equal("Texto privado conservado",guardada.Direccion);
+                await Assert.ThrowsAsync<BusinessRuleException>(()=>DireccionCuenta(a,tokenA,destino! with{LocalidadId=otroDestino!.LocalidadId}));
+                var propias=Assert.IsType<ApiResponse<List<TiendaDireccionDto>>>(Assert.IsType<OkObjectResult>(await DireccionCuenta(a,tokenA,null)).Value).Data!;
+                Assert.Equal(guardada.Id,Assert.Single(propias).Id);
+                Assert.IsType<UnauthorizedObjectResult>(await DireccionCuenta(b,tokenA,null));
+                Assert.IsType<UnauthorizedObjectResult>(await DireccionCuenta(b,tokenA,destino));
+                var ajenas=Assert.IsType<ApiResponse<List<TiendaDireccionDto>>>(Assert.IsType<OkObjectResult>(await DireccionCuenta(b,tokenB,null)).Value).Data!;
+                Assert.Empty(ajenas);
+                Console.WriteLine("QA_GEO07_CHECKOUT_NORMALIZADO=PASS snapshot, factura, cobro, direccion propia y aislamiento");
             }
             Console.WriteLine("QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_MYSQL=PASS total=244.25 payments=2 balance=0 existencias=6 isolation=PASS");
         }

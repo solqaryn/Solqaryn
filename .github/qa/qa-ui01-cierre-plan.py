@@ -2876,7 +2876,11 @@ geo07_recovery1 = before == "1f1a5b0e6fc44e4b42e95364c70e920866f12572" and set(c
     ".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo07-dirigido.yml",
     "backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs"
 }
-geo07 = geo07_initial or geo07_recovery1
+geo07_extra = before == "da956e77c351d9932d78bde89077413e1a11fdd9" and set(changed)=={
+    ".github/qa/qa-ui01-cierre-plan.py", ".github/workflows/qa-geo07-dirigido.yml",
+    "backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs"
+}
+geo07 = geo07_initial or geo07_recovery1 or geo07_extra
 if ".github/workflows/qa-geo07-dirigido.yml" in changed and not geo07:
     raise SystemExit("GEO07 scope differs")
 if geo07:
@@ -2907,6 +2911,20 @@ if geo07:
         subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
         print("QA_GEO07_PREVIOUS=PASS 3137 backend, 9 MySQL, 15 comercio, 6 costeo, 1559 frontend, 3 Chromium")
         print("QA_GEO07_AUTH_CAUSAL_ONLY=PASS sin cambio de código ejecutable ni datos")
+    if geo07_extra:
+        anterior=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51917993501"],text=True))
+        if (anterior["head_sha"],anterior["head_branch"],anterior["status"],anterior["conclusion"])!=("da956e77c351d9932d78bde89077413e1a11fdd9","qa","completed","success"):
+            raise SystemExit("GEO07 extra evidence predecessor mismatch")
+        def geo07_extra_job(jid,tokens):
+            j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}"],text=True))
+            l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{jid}/logs"],text=True)
+            if j["run_id"]!=51917993501 or j["conclusion"]!="success" or any(token not in l for token in tokens):
+                raise SystemExit(f"GEO07 extra predecessor evidence mismatch: {jid}")
+        geo07_extra_job(160518293285,["QA_GEO07_PREVIOUS=PASS 3137 backend, 9 MySQL, 15 comercio, 6 costeo, 1559 frontend, 3 Chromium","QA_GEO07_AUTH_CAUSAL_ONLY=PASS","QA_GEO07_SCOPE=PASS","QA_COORDINATED_PLAN=PASS"])
+        geo07_extra_job(160518515044,["Build succeeded.","0 Warning(s)","0 Error(s)","Passed:    19","QA_GEO07_AUTH_CAUSAL=PASS"])
+        subprocess.check_call(["git","diff","--exit-code","1f1a5b0e6fc44e4b42e95364c70e920866f12572",head,"--","backend/src","backend/ops","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+        print("QA_GEO07_PREVIOUS_CHAIN=PASS 3137 backend, 19 autorizacion, 9 MySQL, 15 comercio, 6 costeo, 1559 frontend, 3 Chromium")
+        print("QA_GEO07_EXTRA_ONLY=PASS nueva prueba integral normalizada sin cambios ejecutables")
     print("QA_GEO07_SCOPE=PASS isolated_schema_only predecessor=51914402646")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("geo07=" + ("true" if geo07 else "false") + "\n")
