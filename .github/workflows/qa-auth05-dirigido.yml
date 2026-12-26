@@ -34,11 +34,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = a49ee8d29c83b31472218440f1b84466e2da0d1a
+          test "$(git rev-parse HEAD^)" = 64f0715b623a2489288b34a12ff7b69e0f0f2c6f
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
+          git diff --check a49ee8d29c83b31472218440f1b84466e2da0d1a HEAD
           sh -n backend/ops/vps-qa-start.sh
-          git diff --exit-code HEAD^ HEAD -- frontend backend/src/Infrastructure.Migrations backend/ops/tenant-backup-manifest.qa.json
+          git diff --exit-code a49ee8d29c83b31472218440f1b84466e2da0d1a HEAD -- frontend backend/src/Infrastructure.Migrations backend/ops/tenant-backup-manifest.qa.json
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
@@ -80,4 +80,3 @@ jobs:
           path: backend/**/TestResults/qa-auth05.trx
           if-no-files-found: warn
           retention-days: 14
-

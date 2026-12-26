@@ -14,4 +14,4 @@ Fuentes oficiales:
 - [TTL de plantilla](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/time-to-live)
 - [Autenticación y confirmación de número](https://developers.facebook.com/docs/whatsapp/business-management-api/authentication-templates)
 
-Rollback por revert del candidato; perfil deshabilitado inicialmente. Nunca activar entorno real si proveedor exige pago. 
+Rollback por revert del candidato; perfil deshabilitado inicialmente. Nunca activar entorno real si proveedor exige pago.
