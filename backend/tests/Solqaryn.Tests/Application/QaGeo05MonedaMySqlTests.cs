@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -16,6 +17,19 @@ namespace Solqaryn.Tests;
 
 public sealed partial class QaGeo01CatalogoMySqlTests
 {
+    // Cada contexto simula una petición distinta. HttpContextAccessor usa
+    // AsyncLocal estático y reemplazarlo dentro de Seleccionar retiraba también
+    // el contexto de la petición anterior, antes de comprobar el conflicto.
+    private static IHttpContextAccessor ContextoMonetario(bool global,int? empresa=null)
+    {
+        var http=new DefaultHttpContext();
+        if(global)http.Items["SOLQARYN_AUTHORIZED_PLATFORM"]=true;
+        if(empresa.HasValue)http.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=empresa.Value;
+        var acceso=new Mock<IHttpContextAccessor>();
+        acceso.SetupGet(x=>x.HttpContext).Returns(http);
+        return acceso.Object;
+    }
+
     [Fact,Trait("Category","Integration")]
     public async Task GEO05_migracion_catalogo_moneda_y_seleccion_AB()
     {
@@ -32,7 +46,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             var a=new Empresa("QA moneda A");var b=new Empresa("QA moneda B");seed.AddRange(a,b);await seed.SaveChangesAsync(ct);
             seed.AddRange(new ConfigEmpresa(a.Id),new ConfigEmpresa(b.Id));await seed.SaveChangesAsync(ct);
             int paisA,paisB;MonedaEspecificacionPlataformaDto ra,rb;
-            await using(var global=new AppDbContext(opts,httpContextAccessor:Contexto(true)))
+            await using(var global=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(true)))
             {
                 var s=Servicio(global,true);
                 var fuente=(await s.RegistrarFuenteAsync(new("QA fixture","1","geo05","prueba interna",new string('f',64)),ct)).Id;
@@ -60,7 +74,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             }
             async Task Seleccionar(int empresa,int pais,MonedaEspecificacionPlataformaDto r)
             {
-                await using var db=new AppDbContext(opts,httpContextAccessor:Contexto(false,empresa));
+                await using var db=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,empresa));
                 var svc=ServicioEmpresa(db,empresa);
                 await Assert.ThrowsAsync<ForbiddenAccessException>(()=>svc.ValidarSeleccionEmpresaAsync(empresa==a.Id?b.Id:a.Id,new(pais,r.Regla.Id,r.Regla.Revision),ct));
                 await Assert.ThrowsAsync<BusinessRuleException>(()=>svc.ValidarSeleccionEmpresaAsync(empresa,new(pais==paisA?paisB:paisA,r.Regla.Id,r.Regla.Revision),ct));
@@ -74,28 +88,30 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             await Seleccionar(a.Id,paisA,ra);await Seleccionar(b.Id,paisB,rb);
             // A captures an old unit. Another authorized transaction changes it
             // while no amounts exist. A must not write under the obsolete unit.
-            await using(var vieja=new AppDbContext(opts,httpContextAccessor:Contexto(false,a.Id)))
+            await using(var vieja=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id)))
             {
                 Assert.Equal("JPY",(await ServicioEmpresa(vieja,a.Id).ResolverOperacionAsync(ct)).Codigo);
                 await Seleccionar(a.Id,paisB,rb);
+                Assert.Equal(a.Id,vieja.AuthorizedEmpresaId);
+                Assert.Equal(a.Id,vieja.CommercialWriteEmpresaId);
                 vieja.Productos.Add(new Producto{Nombre="Escritura obsoleta",Precio=100,Costo=80});
                 await Assert.ThrowsAsync<ConflictException>(()=>vieja.SaveChangesAsync(ct));
             }
             await Seleccionar(a.Id,paisA,ra);
-            await using(var invalida=new AppDbContext(opts,httpContextAccessor:Contexto(false,a.Id)))
+            await using(var invalida=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id)))
             {
                 await ServicioEmpresa(invalida,a.Id).ResolverOperacionAsync(ct);
                 invalida.Productos.Add(new Producto{Nombre="Fracción inválida",Precio=100.5m,Costo=80});
                 await Assert.ThrowsAsync<BusinessRuleException>(()=>invalida.SaveChangesAsync(ct));
             }
             int productoA;
-            await using(var valida=new AppDbContext(opts,httpContextAccessor:Contexto(false,a.Id)))
+            await using(var valida=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id)))
             {
                 await ServicioEmpresa(valida,a.Id).ResolverOperacionAsync(ct);
                 var p=new Producto{Nombre="Precio unidad entera",Precio=100,Costo=80};
                 valida.Productos.Add(p);await valida.SaveChangesAsync(ct);productoA=p.Id;
             }
-            await using(var ajena=new AppDbContext(opts,httpContextAccessor:Contexto(false,b.Id)))
+            await using(var ajena=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,b.Id)))
             {
                 Assert.Equal("HNL",(await ServicioEmpresa(ajena,b.Id).ResolverOperacionAsync(ct)).Codigo);
                 Assert.False(await ajena.Productos.AnyAsync(p=>p.Id==productoA,ct));
@@ -105,14 +121,14 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             var banco=new Solqaryn.Domain.Entities.Catalogos.Banco{Codigo="GEO05-QA",Nombre="Banco prueba"};
             seed.Add(banco);await seed.SaveChangesAsync(ct);
             int cuentaA;
-            await using(var banca=new AppDbContext(opts,httpContextAccessor:Contexto(false,a.Id)))
+            await using(var banca=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id)))
             {
                 var unidad=await ServicioEmpresa(banca,a.Id).ResolverOperacionAsync(ct);
                 var cuenta=new Solqaryn.Domain.Entities.Bancos.CuentaBancaria(banco.Id,"Cuenta propia","QA-A","JPY",150);
                 cuenta.VincularMoneda(unidad.MonedaId!.Value,unidad.EspecificacionId!.Value);
                 banca.CuentasBancarias.Add(cuenta);await banca.SaveChangesAsync(ct);cuentaA=cuenta.Id;
             }
-            await using(var bancaAjena=new AppDbContext(opts,httpContextAccessor:Contexto(false,b.Id)))
+            await using(var bancaAjena=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,b.Id)))
             {
                 Assert.False(await bancaAjena.CuentasBancarias.AnyAsync(x=>x.Id==cuentaA,ct));
                 await ServicioEmpresa(bancaAjena,b.Id).ResolverOperacionAsync(ct);
@@ -122,7 +138,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 await Assert.ThrowsAsync<BusinessRuleException>(()=>bancaAjena.SaveChangesAsync(ct));
             }
             // Real dependency, application guard and physical trigger both block relabelling.
-            await using(var bloqueo=new AppDbContext(opts,httpContextAccessor:Contexto(false,a.Id)))
+            await using(var bloqueo=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id)))
             {
                 await using var tx=await bloqueo.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
                 var config=await bloqueo.Set<ConfigEmpresa>().SingleAsync(x=>x.EmpresaId==a.Id,ct);
@@ -132,7 +148,7 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             }
             await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(()=>seed.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE ConfigEmpresas SET PaisMonedaBaseId={paisB},MonedaCatalogoId={rb.Regla.MonedaId},MonedaEspecificacionId={rb.Regla.Id},Moneda={rb.Regla.Codigo} WHERE EmpresaId={a.Id}",ct));
-            await using(var global=new AppDbContext(opts,httpContextAccessor:Contexto(true)))
+            await using(var global=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(true)))
             {
                 await Assert.ThrowsAsync<ConflictException>(()=>Servicio(global,true).CambiarEstadoEspecificacionAsync(ra.Regla.Id,false,ra.Regla.Revision,ct));
             }

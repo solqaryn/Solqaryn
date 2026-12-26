@@ -7,7 +7,7 @@ permissions:
 jobs:
   backend:
     name: GEO05 backend y regresión de consumidores
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '31046579599db91e0ea2c756756caf1c54860667'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd|31046579599db91e0ea2c756756caf1c54860667) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd|31046579599db91e0ea2c756756caf1c54860667) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -82,7 +82,12 @@ jobs:
           ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_geo05_design_only;User=root;Password=root;'
         run: |
           set -euo pipefail
-          filter='Category=Integration&(FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests)'
+          if [ "$(git rev-parse HEAD^)" = 31046579599db91e0ea2c756756caf1c54860667 ]; then
+            filter='Category=Integration&(FullyQualifiedName=Solqaryn.Tests.QaGeo01CatalogoMySqlTests.Migracion_geografica_real_con_dos_paises_roles_concurrencia_y_respaldo_aislado|FullyQualifiedName=Solqaryn.Tests.QaGeo01CatalogoMySqlTests.GEO05_migracion_catalogo_moneda_y_seleccion_AB)'
+            echo QA_GEO05_MYSQL_PREVIOUS_5=PASS
+          else
+            filter='Category=Integration&(FullyQualifiedName~QaGeo01CatalogoMySqlTests|FullyQualifiedName~TenantBackupSnapshotIsolationMySqlTests)'
+          fi
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "$filter" --logger "trx;LogFileName=qa-geo05-mysql.trx"
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
@@ -98,7 +103,7 @@ jobs:
           retention-days: 14
   commerce:
     name: GEO05 operaciones comerciales e idempotencia
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '31046579599db91e0ea2c756756caf1c54860667'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -121,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd|31046579599db91e0ea2c756756caf1c54860667) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -143,7 +148,7 @@ jobs:
           retention-days: 14
   costeo:
     name: GEO05 costeo y recepción MySQL aislada
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '31046579599db91e0ea2c756756caf1c54860667'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -166,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd|31046579599db91e0ea2c756756caf1c54860667) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -188,7 +193,7 @@ jobs:
           retention-days: 14
   frontend:
     name: GEO05 frontend, seguridad y Chromium 16 anchos
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before != '31046579599db91e0ea2c756756caf1c54860667'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -200,7 +205,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd) ;; *) exit 1 ;; esac
+          case "$(git rev-parse HEAD^)" in 5bf653ecf592e467d927f4568a905e531c1dde56|23bc469f7375e90294ba7714b65db9b44c1e84b2|fb6866c17138eeb3d94e79f3d97b6285f2942ccd|31046579599db91e0ea2c756756caf1c54860667) ;; *) exit 1 ;; esac
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

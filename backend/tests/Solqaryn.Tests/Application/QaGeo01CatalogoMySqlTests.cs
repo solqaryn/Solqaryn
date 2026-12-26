@@ -266,9 +266,14 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                     var pais = await db.Paises.SingleAsync(x=>x.Id==paisA);
                     db.Paises.Remove(pais);await db.SaveChangesAsync();
                 });
-                Assert.Equal(172,TenantBackupContract.Cargar().Tablas);
-                Assert.DoesNotContain(TenantBackupContract.Cargar().Preparar(TenantBackupContract.Cargar().EsquemaEsperado(),
-                    QaDocumentosPaisPhysicalContract.MigrationId), q => q.Tabla=="Paises" || q.Tabla=="FuentesCatalogoGeografico");
+                var respaldo=TenantBackupContract.Cargar();
+                Assert.Equal(172,respaldo.Tablas);
+                Assert.Equal(QaMonedaBasePhysicalContract.MigrationId,respaldo.MigracionBase);
+                Assert.Contains(respaldo.MigracionBase,await db.Database.GetAppliedMigrationsAsync(ct));
+                Assert.Throws<InvalidOperationException>(()=>respaldo.Preparar(respaldo.EsquemaEsperado(),QaDocumentosPaisPhysicalContract.MigrationId));
+                var consultas=respaldo.Preparar(respaldo.EsquemaEsperado(),respaldo.MigracionBase);
+                Assert.Equal(133,consultas.Count);
+                Assert.DoesNotContain(consultas,q=>q.Tabla=="Paises"||q.Tabla=="FuentesCatalogoGeografico"||q.Tabla=="MonedaEspecificaciones");
             }
         }
         finally { await using var db = new AppDbContext(opts);await db.Database.EnsureDeletedAsync(); }

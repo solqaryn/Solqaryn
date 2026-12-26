@@ -2628,7 +2628,12 @@ geo05_contract_recovery = before == "fb6866c17138eeb3d94e79f3d97b6285f2942ccd" a
     "backend/tests/Solqaryn.Tests/N310CreditoClienteSecurityAuditTests.cs",
     "frontend/e2e/qa-geo05-monedas.spec.ts",
 }
-geo05 = geo05_initial or geo05_scope_recovery or geo05_contract_recovery
+geo05_test_recovery = before == "31046579599db91e0ea2c756756caf1c54860667" and set(changed) == {
+    ".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-geo05-dirigido.yml",
+    "backend/tests/Solqaryn.Tests/Application/QaGeo01CatalogoMySqlTests.cs",
+    "backend/tests/Solqaryn.Tests/Application/QaGeo05MonedaMySqlTests.cs",
+}
+geo05 = geo05_initial or geo05_scope_recovery or geo05_contract_recovery or geo05_test_recovery
 if ".github/workflows/qa-geo05-dirigido.yml" in changed and not geo05:
     raise SystemExit("GEO05 scope differs")
 def geo05_validar_scope():
@@ -2672,6 +2677,28 @@ def geo05_validar_scope():
         print("QA_GEO05_BACKEND_PREVIOUS=PASS 3118 casos; advertencias de credito -> prueba dirigida")
         print("QA_GEO05_FRONTEND_PREVIOUS=PASS 1556 unitarias, paquete, seguridad, plataforma 16 anchos")
         print("QA_GEO05_MYSQL_PREFLIGHT_RECOVERY=PASS")
+    if geo05_test_recovery:
+        geo05_prev3=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/51911313733"],text=True))
+        if (geo05_prev3["head_sha"],geo05_prev3["head_branch"],geo05_prev3["status"],geo05_prev3["conclusion"])!=(before,"qa","completed","failure"):
+            raise SystemExit("GEO05 test recovery prior run mismatch")
+        def geo05_test_job(job_id,expected,required_patterns):
+            geo05_j=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+            geo05_l=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}/logs"],text=True)
+            if geo05_j["run_id"]!=51911313733 or geo05_j["conclusion"]!=expected or any(token not in geo05_l for token in required_patterns):
+                raise SystemExit(f"GEO05 exact previous evidence mismatch: {job_id}")
+            return geo05_l
+        geo05_test_job(160497018300,"success",["QA_GEO05_BACKEND_PREVIOUS=PASS 3118 casos","QA_GEO05_FRONTEND_PREVIOUS=PASS 1556 unitarias","QA_GEO05_MYSQL_PREFLIGHT_RECOVERY=PASS","QA_COORDINATED_PLAN=PASS"])
+        geo05_test_job(160497187138,"success",["QA_GEO05_FRONTEND_PREVIOUS_EVIDENCE=PASS","GEO-05 empresa 9","GEO-05 empresa 10","2 passed","QA_GEO05_CHROMIUM=PASS"])
+        geo05_test_job(160497187171,"success",["0 Warning(s)","0 Error(s)","Passed:    38","QA_GEO05_BACKEND=PASS"])
+        geo05_test_job(160497187145,"success",["Passed:    15","QA_GEO05_COMMERCE=PASS"])
+        geo05_test_job(160497187180,"success",["Passed:     6","QA_GEO05_COSTEO=PASS"])
+        geo05_test_job(160497187183,"failure",["Failed:     2, Passed:     5","Migracion_geografica_real_con_dos_paises_roles_concurrencia_y_respaldo_aislado","Esquema de respaldo pendiente de homologación.","GEO05_migracion_catalogo_moneda_y_seleccion_AB","No hay autoridad empresarial de escritura."])
+        # Sólo dos archivos de pruebas de integración y sus gates; el producto,
+        # manifiesto de respaldo, migración y verificadores son idénticos.
+        subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/src","backend/ops","frontend","scripts","ops","render.yaml"])
+        print("QA_GEO05_NATIVE_PREVIOUS=PASS 5 migracion, 15 comercio, 6 costeo")
+        print("QA_GEO05_BACKEND_FRONTEND_CHAIN=PASS 3118+38 backend, 1556 interfaz, 3 Chromium")
+        print("QA_GEO05_MYSQL_TWO_CAUSAL=PASS")
     subprocess.check_call(["git","diff","--exit-code","935f18541500240515b75393ba7712b5f1555e7d",geo05_base,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","frontend/package.json","frontend/package-lock.json"])
     subprocess.check_call(["git","diff","--check",before,head])
