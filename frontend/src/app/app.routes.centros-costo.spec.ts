@@ -224,7 +224,7 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
     const dependencias = [
       { isAuthenticated: () => false },
       {},
-      { usarPlataforma: vi.fn(), cargar: vi.fn(() => of({})) },
+      { usarPlataforma: vi.fn(), cargar: vi.fn(() => of({})), identidadVigente: vi.fn(() => false) },
       { detener: vi.fn() },
       {},
       { url: '/productos', events, routerState: { snapshot: { root: { firstChild: null } } } },
