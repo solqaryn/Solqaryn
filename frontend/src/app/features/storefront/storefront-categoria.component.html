@@ -153,7 +153,7 @@
                     <small>{{ producto.marca || producto.categoria }}</small>
                     <p>{{ producto.descripcion || 'Información comercial disponible.' }}</p>
                     <div class="category-product-footer">
-                      <a class="button ghost" [href]="rutaProducto(producto)">Ver producto</a>
+                      <a class="button ghost commercial-icon-action" [href]="rutaProducto(producto)" aria-label="Ver producto" [attr.title]="'Ver producto: ' + producto.nombre"><app-store-icon nombre="ver" /></a>
                     </div>
                   </div>
                 </article>

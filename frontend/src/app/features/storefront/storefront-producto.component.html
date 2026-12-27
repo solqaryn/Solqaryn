@@ -254,7 +254,7 @@
                   <h3><a [href]="rutaProducto(relacionado)">{{ relacionado.nombre }}</a></h3>
                   <strong>{{ moneda(precioRelacionado(relacionado)) }}</strong>
                   <span>{{ relacionado.categoria }}</span>
-                  <a class="button ghost" [href]="rutaProducto(relacionado)">Ver producto</a>
+                  <a class="button ghost commercial-icon-action" [href]="rutaProducto(relacionado)" aria-label="Ver producto" [attr.title]="'Ver producto: ' + relacionado.nombre"><app-store-icon nombre="ver" /></a>
                 </div>
               </article>
             }

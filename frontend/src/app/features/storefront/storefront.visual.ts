@@ -15,6 +15,8 @@ export class IconoTiendaComponent {
     cerrar: 'm6 6 12 12M6 18 18 6',
     mas: 'M12 5v14M5 12h14',
     menos: 'M5 12h14',
+    ver: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+    bloqueado: 'M8 10V7a4 4 0 1 1 8 0v3M6 10h12v11H6ZM12 14v3',
     rejilla: 'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
     filtro: 'M4 6h16M7 12h10M10 18h4',
     tarjeta: 'M3 5h18v14H3ZM3 10h18M6 15h3',

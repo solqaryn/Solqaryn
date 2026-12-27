@@ -181,7 +181,10 @@ function createHandler({binding,proxyIp,policyFile,adminRoot,publicRoot,fetchImp
    if(Object.keys(q).includes('ruta'))return write(res,400);
    const html=await fsp.readFile(path.join(publicRoot,'index.html'),'utf8');
    const r=await dispatchPage({...request,query:{ruta:p}},html,options);
-   return write(res,r.status,req.method==='HEAD'||r.status!==200?null:r.html,{'Content-Type':MIME['.html']});
+   // A public document must disclose only its HTTPS origin for the browser's
+   // native employee POST. no-referrer converts that navigation's Origin to null.
+   // API, static assets, admin pages and the one-use bridge remain no-referrer.
+   return write(res,r.status,req.method==='HEAD'||r.status!==200?null:r.html,{'Content-Type':MIME['.html'],...(r.status===200?{'Referrer-Policy':'strict-origin'}:{})});
   }catch{return write(res,503,{success:false,message:'Servicio no disponible.'});}
  };
 }

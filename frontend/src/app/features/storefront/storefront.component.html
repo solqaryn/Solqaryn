@@ -55,7 +55,7 @@
           <p class="eyebrow">Producto destacado</p>
           <h1 id="hero-title"><button class="hero-title-link" type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)">{{ destacado.nombre }}</button></h1>
           <p class="hero-price">{{ moneda(precioDestacado(destacado)) }}</p>
-          <button type="button" class="button primary" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)">Ver producto <app-store-icon nombre="flecha" /></button>
+          <button type="button" class="button primary commercial-icon-action" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)" aria-label="Ver producto" [attr.title]="'Ver producto: ' + destacado.nombre"><app-store-icon nombre="ver" /></button>
         </div>
       </section>
     } @else {

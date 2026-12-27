@@ -19,13 +19,14 @@ import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { telefonoWhatsapp } from './storefront.catalog';
 import { StorefrontNavigationPaths } from './storefront.paths';
 import { IconoTiendaComponent } from './storefront.visual';
+import { StorefrontCommercialStylesComponent } from './storefront-commercial-styles.component';
 import { crearFaviconCircular } from '../../core/ui/identity-favicon';
 import { publicGalleryImages } from './storefront-gallery-state.directive';
 
 @Component({
   selector: 'app-storefront-header',
   standalone: true,
-  imports: [RouterLink, IconoTiendaComponent],
+  imports: [RouterLink, IconoTiendaComponent, StorefrontCommercialStylesComponent],
   templateUrl: './storefront-header.component.html',
   styleUrl: './storefront-header.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

@@ -89,8 +89,8 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
 .price-copy span, .price-copy strong { display: block; }
 .price-copy span { color: var(--color-text-muted); font-size: .59rem; line-height: 1.4; }
 .price-copy strong { margin-top: 3px; color: var(--color-heading); font-size: clamp(1rem, 1.6vw, 1.16rem); line-height: 1.2; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.product-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.product-actions .button { overflow-wrap: anywhere; width: 100%; min-width: 0; min-height: 46px; padding-inline: 10px; text-align: center; line-height: 1.25; white-space: normal; }
+.product-actions { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 68px), 1fr)); gap: 7px; }
+.product-actions .button { overflow-wrap: normal; word-break: normal; hyphens: none; width: 100%; min-width: 0; min-height: 46px; padding-inline: 10px; text-align: center; line-height: 1.25; white-space: normal; }
 .product-actions > :only-child { grid-column: 1 / -1; }
 .add-button { min-width: 0; }
 
@@ -110,7 +110,7 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
   .availability, .discount-badge { position: static; justify-self: start; min-width: 0; max-width: 100%; padding: 3px 5px; white-space: normal; overflow-wrap: anywhere; }
   .product-media { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: space-between; }
   .product-media img, .product-media app-store-art { order: -1; flex: 0 0 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; }
-  .product-actions .button { padding-inline: 6px; overflow-wrap: anywhere; }
+  .product-actions .button { padding-inline: 5px; overflow-wrap: normal; word-break: normal; hyphens: none; }
   .model-field select { padding-inline: 5px; }
   .product-bottom { padding-top: 9px; }
 }
@@ -183,3 +183,7 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) { .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); } }
 @media (pointer: coarse) { .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(135px, calc((100% - 10px) / 2))), 1fr)); } }
 @media (min-width: 601px) and (pointer: coarse) { .product-grid { grid-template-columns: repeat(2, minmax(0, 350px)); } }
+
+/* Las acciones comparten espacio sin partir palabras ni reducir su objetivo táctil. */
+.product-actions .button { padding-inline: 5px; gap: 3px; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.product-actions .add-button app-store-icon { flex: 0 0 auto; }

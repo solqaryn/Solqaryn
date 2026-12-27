@@ -1,3 +1,7 @@
+## QA — frontera de entrada de empresa y estilos comerciales diferidos (2026-12-27)
+
+El gateway entrega documentos públicos/entrada privada con referencia estricta al origen HTTPS sin ruta/consulta; las demás respuestas mantienen no-referrer. El código efímero debe originarse en empresa acreditada, canjearse únicamente en ámbito administrativo y validar membresía. Los estilos comerciales se montan con su encabezado y no aumentan el paquete administrativo inicial; botones usan iconos y stock por variante.
+
 ## QA — identidad pública y acceso empresarial (2026-12-27)
 
 La configuración del pie persiste en la identidad JSON existente de cada empresa, sin DDL. El gateway conserva identidad sólo dentro de la misma empresa; catálogo y detalle comparten estilos responsivos. El código de acceso empresarial de un solo uso se transmite por POST únicamente al destino administrativo autorizado. Verificación viva pendiente; no producción.

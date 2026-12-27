@@ -76,7 +76,7 @@ async function handle(req,{customHosts=[],fetchImpl=fetch,binding=QA}={}){
   const ruta=req.query?.ruta;
   if(Object.keys(req.query||{}).some(k=>k!=='ruta'))return deny(404);
   const scope=address(host,ruta,customHosts,binding);if(!scope)return deny(404);
-  const pageHeaders={...headers,'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-"+RECOVERY_HASH+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
+  const pageHeaders={...headers,'Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-"+RECOVERY_HASH+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
   try{
     if(req.method==='GET'||req.method==='HEAD'){
       const url=new URL('/tiendas-publicadas/entrada-privada',UPSTREAM);url.searchParams.set('modalidad',scope.modalidad);url.searchParams.set('direccion',scope.direccion);
@@ -113,7 +113,7 @@ async function handle(req,{customHosts=[],fetchImpl=fetch,binding=QA}={}){
     if(!res.ok)return deny(res.status===429?429:503);
     const data=(await res.json())?.data;
     if(!data||typeof data.codigo!=='string'||!CODE.test(data.codigo))return deny(503);
-    return {status:200,headers:{...headers,'Content-Security-Policy':"default-src 'none'; script-src 'sha256-"+HASH+"'; form-action "+ADMIN+"; frame-ancestors 'none'; base-uri 'none'"},
+    return {status:200,headers:{...headers,'Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; script-src 'sha256-"+HASH+"'; form-action "+ADMIN+"; frame-ancestors 'none'; base-uri 'none'"},
       html:'<!doctype html><html lang="es"><meta charset="utf-8"><title>Acceso seguro</title><form id="entrada" method="post" action="'+ADMIN+'/entrada-empresa"><input type="hidden" name="codigo" value="'+data.codigo+'"><button type="submit">Continuar al administrativo</button></form><script>'+SCRIPT+'</script></html>'};
   }catch{return deny(503);}
 }

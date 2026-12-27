@@ -71,7 +71,7 @@ expect(seoService.includes("path === STOREFRONT_PATHS.ofertas"), 'Ofertas debe t
 expect(seoService.includes("path === STOREFRONT_PATHS.categorias"), 'Categorías debe tener metadata propia.');
 expect(appComponent.includes('this.aplicarContextoRuta(event.urlAfterRedirects)'), 'El router debe aplicar identidad, tema y SEO según el contexto de cada navegación.');
 expect(appComponent.includes('StorefrontIdentidadService'), 'El storefront debe usar una identidad distinta del shell SOLQARYN.');
-expect(appComponent.includes("this.seo.aplicarNoIndex('SOLQARYN')"), 'Las rutas de plataforma no deben heredar SEO/branding de un cliente.');
+expect(appComponent.includes('this.seo.aplicarNoIndex(this.marcaAdministrativa(url))') && appComponent.includes('if (this.auth.sesionPlataforma?.()) return null;') && appComponent.includes('this.identidad.identidadVigente(ambito)') && appComponent.includes('this.identidad.identidadVigente(null)'), 'El SEO administrativo debe usar únicamente la identidad confirmada de plataforma/empresa, sin heredar una marca de otro ámbito.');
 for (const [name, html] of [
   ['header público', headerHtml],
   ['home público', homeHtml],

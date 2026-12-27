@@ -203,10 +203,10 @@
                   <div class="product-bottom">
                     <div class="product-actions">
                       @if (producto.slug) {
-                        <a class="button ghost" [href]="paths.producto(producto.slug)" (click)="abrirProducto($event, producto)">Ver producto</a>
+                        <a class="button ghost commercial-icon-action" [href]="paths.producto(producto.slug)" (click)="abrirProducto($event, producto)" aria-label="Ver producto" [attr.title]="'Ver producto: ' + producto.nombre"><app-store-icon nombre="ver" /></a>
                       }
-                      <button type="button" class="button primary add-button" [disabled]="!disponibleParaAgregar(producto)" (click)="agregar(producto)" [attr.aria-label]="'Agregar ' + producto.nombre">
-                        <app-store-icon nombre="mas" /> {{ disponibleParaAgregar(producto) ? 'Agregar' : 'Sin unidades' }}
+                      <button type="button" class="button primary add-button commercial-icon-action" [disabled]="!disponibleParaAgregar(producto)" (click)="agregar(producto)" [attr.aria-label]="'Agregar ' + producto.nombre" [attr.aria-description]="disponibleParaAgregar(producto) ? 'Agrega una unidad' : 'Sin unidades disponibles para agregar'" [attr.title]="disponibleParaAgregar(producto) ? 'Agregar una unidad' : 'Sin unidades disponibles para agregar'">
+                        <app-store-icon [nombre]="disponibleParaAgregar(producto) ? 'mas' : 'bloqueado'" />
                       </button>
                     </div>
                   </div>

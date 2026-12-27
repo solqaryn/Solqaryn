@@ -1,3 +1,12 @@
+## 2026-12-27 — QA: acciones comerciales, rendimiento y acceso empresarial
+
+**Pre-despliegue, no certificación viva.** Iconos accesibles Ver/Agregar/Bloqueado; stock por variante y geométría compartida. Los estilos de comercio se cargan únicamente en sus vistas, no en el paquete administrativo inicial (649.29 kB / 650 kB). Control de marca mantiene identidad confirmada, no constante de plataforma.
+
+El gateway emite `Referrer-Policy: strict-origin` solo en documentos públicos y en los formularios privados que requieren origen HTTPS, sin enviar ruta o consulta; API, estáticos y puente administrativo conservan no-referrer. Se mantiene el rechazo de orígenes nulos y no autorizados y el código de un uso. El acceso público y privado en slug, subdominio y dominio independiente pasó en Chromium con backend sintético, POST real, canje de código y verificación de empresa hasta /dashboard. No se confunde con el 403 del navegador compartido al abrir QA directamente.
+
+Evidencia: 52188809928/job161383400604 lint, 30 pruebas Angular, 6 gateway, ambas compilaciones y presupuesto; 52189210123/job161384679090 stock 1–5 y bloqueo, zoom nativo 70/75/80/90/100, fuente exacta; recuperación [52189452747](https://github.com/solqaryn/Solqaryn/actions/runs/52189452747) job161385475560 seis casos de acceso PASS. Artefacto 18006943632 SHA256 c796937045ce57b2d3fcdfc73d0df7c1bf65f2fbd73d248a50d44698da75cfdd, marcador 1c0f0ea715071a74b75759ba93088ab473b44599; equivalencia de aplicación con overlay final 3e4c83258a5f32cd744c6f97ed6d763a4f1880d8, solo cambió selector del ensayo. Flujo histórico de tarifas no aplicable a este lote. Pendiente despliegue QA y comprobación real, producción intacta.
+
+
 ## 2026-12-27 — QA AUTH-09: publicación exacta de ajustes públicos y carga
 
 Publicación exacta de fuentes probadas, no certificación viva. Catálogo compacto y uniforme, ficha accesible, navegación/carga sin perder identidad de la misma empresa, pie configurable por empresa en todas las rutas, acceso empresarial POST de un solo uso al administrativo QA. El contacto público permanece separado. No se altera esquema de datos ni producción.

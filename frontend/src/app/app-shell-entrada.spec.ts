@@ -97,9 +97,14 @@ describe('favicon administrativo en el ámbito confirmado', () => {
     expect(favicon('/dashboard')).toBeNull();
     confirmado = 12; logo = 'https://img.example.com/empresa-12.png';
     expect(favicon('/dashboard')).toBe(logo);
-    cambio = true; plataforma = true; confirmado = null;
+    cambio = true; plataforma = true;
+    expect(marca('/plataforma')).toBe('Acceso');
     expect(favicon('/plataforma')).toBeNull();
-    cambio = false; logo = 'https://img.example.com/plataforma-nuevo.png';
+    cambio = false;
+    expect(marca('/plataforma')).toBe('Acceso');
+    expect(favicon('/plataforma')).toBeNull();
+    confirmado = null; logo = 'https://img.example.com/plataforma-nuevo.png';
+    expect(marca('/plataforma')).toBe('Plataforma QA');
     expect(favicon('/plataforma')).toBe(logo);
   });
 });
