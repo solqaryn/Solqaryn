@@ -11,8 +11,8 @@ describe('Clasificación de hosts del VPS QA', () => {
   });
 
   it('conserva la tienda por subdominio y dominio propio sin adoptar hosts de plataforma', () => {
-    expect(hostTiendaDedicado('varistorehn.solqarynqa.cloud')).toBe(true);
-    expect(hostTiendaDedicado('varistorehn.com')).toBe(true);
-    expect(hostSlugTienda('varistorehn.com')).toBe(false);
+    expect(hostTiendaDedicado('empresa-prueba.solqarynqa.cloud')).toBe(true);
+    expect(hostTiendaDedicado('empresa-prueba.example')).toBe(true);
+    expect(hostSlugTienda('empresa-prueba.example')).toBe(false);
   });
 });
