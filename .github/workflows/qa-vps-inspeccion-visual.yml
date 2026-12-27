@@ -1,0 +1,158 @@
+name: QA - Inspección real de interfaces VPS con Chromium
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-inspeccion-visual.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-vps-inspeccion-visual
+  cancel-in-progress: false
+jobs:
+  inspect:
+    name: Capturas QA reales y diagnóstico visual
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    environment: QA
+    env:
+      ADMIN: https://admin.solqarynqa.cloud
+      ROOT: https://solqarynqa.cloud
+      EXPECTED_BACKEND: b2fab02f69e4bdd34b2a622537cf8341e45d3376
+      EXPECTED_FRONTEND: 044fedb6904390e367a00feb6aec39ed782f7fe7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar QA, alcance e identidad servida
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 286c20cb24435bac05af4e2917d03cb8c4138957
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-inspeccion-visual.yml
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          curl -fsS -D /tmp/qa-vis-headers -o /tmp/qa-vis-ready "$ADMIN/api/health/ready?probe=$GITHUB_RUN_ID"
+          grep -Eiq "^x-solqaryn-qa-origin-revision: $EXPECTED_BACKEND" /tmp/qa-vis-headers
+          grep -Eiq "^x-solqaryn-qa-frontend-revision: $EXPECTED_FRONTEND" /tmp/qa-vis-headers
+          jq -e '.status=="ready" and .database=="connected"' /tmp/qa-vis-ready >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Capturas públicas y autenticadas sin escrituras de negocio
+        working-directory: frontend
+        env:
+          QA_EMPRESA_USER: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_USERNAME }}
+          QA_EMPRESA_PASS: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_PASSWORD }}
+          QA_PLATAFORMA_USER: ${{ secrets.SOLQARYN_QA_PLATFORM_TEST_USERNAME }}
+          QA_PLATAFORMA_PASS: ${{ secrets.SOLQARYN_QA_PLATFORM_TEST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qa-visual"
+          xvfb-run -a node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import {mkdir,writeFile} from 'node:fs/promises';
+          import {join} from 'node:path';
+          import assert from 'node:assert/strict';
+          const {ADMIN,ROOT,RUNNER_TEMP,QA_EMPRESA_USER,QA_EMPRESA_PASS,QA_PLATAFORMA_USER,QA_PLATAFORMA_PASS}=process.env;
+          const out=join(RUNNER_TEMP,'qa-visual'), report={mode:'diagnostic-not-certification',public:[],authenticated:[],blockedWrites:0};
+          const permitted=new Set([ADMIN,ROOT]);
+          const d=await fetch(ROOT+'/servicio-publico/directorio?q=&pagina=1');
+          assert.equal(d.status,200);
+          const data=await d.json(), slug=data.empresas?.[0]?.slug;
+          assert.match(slug,/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/);
+          const sub='https://'+slug+'.solqarynqa.cloud';
+          permitted.add(sub);
+          const principal=new URL(data.empresas[0].principal,ROOT);
+          if(principal.protocol==='https:'&&principal.username===''&&principal.password===''&&principal.port===''&&principal.origin!==ADMIN) permitted.add(principal.origin);
+          const allowed=async route=>{
+            const req=route.request(), url=new URL(req.url()), method=req.method();
+            if(!permitted.has(url.origin))return route.abort();
+            if(['GET','HEAD','OPTIONS'].includes(method)||(url.origin===ADMIN&&method==='POST'&&['/api/auth/login','/api/auth/renovar'].includes(url.pathname)))return route.continue();
+            report.blockedWrites++;return route.abort();
+          };
+          async function visual(page){
+            return page.evaluate(()=>{
+              const root=document.documentElement, candidates=[...document.querySelectorAll('main, .container, .catalog-layout, .identity-settings-grid, .form-fields')];
+              return {title:document.title,viewport:innerWidth,screen:screen.width,dpr:devicePixelRatio,overflow:Math.max(0,root.scrollWidth-root.clientWidth),logos:[...document.querySelectorAll('img.brand-logo,.brand-frame img,.marca img,.avatar-grande img')].map(n=>({complete:n.complete,loaded:n.naturalWidth>0,box:Math.round(n.getBoundingClientRect().width)})),favicon:[...document.querySelectorAll('link[rel~="icon"]')].some(x=>x.getAttribute('href')?.startsWith('data:image/png')),contentWidth:Math.max(0,...candidates.map(x=>Math.round(x.getBoundingClientRect().width)))};
+            });
+          }
+          async function open(page,url){const r=await page.goto(url,{waitUntil:'domcontentloaded',timeout:35000});await page.locator('body').waitFor();await page.waitForTimeout(1000);return r?.status()||0;}
+          const ext=join(RUNNER_TEMP,'qa-zoom-extension');
+          await mkdir(ext,{recursive:true});
+          await writeFile(join(ext,'manifest.json'),JSON.stringify({manifest_version:3,name:'QA zoom test',version:'1.0',permissions:['tabs'],background:{service_worker:'worker.js'}}));
+          await writeFile(join(ext,'worker.js'),'chrome.runtime.onInstalled.addListener(()=>{});');
+          let publicCtx;
+          try{
+            publicCtx=await chromium.launchPersistentContext(join(RUNNER_TEMP,'qa-public-browser'),{channel:'chromium',headless:false,viewport:null,args:['--window-size=1440,900','--disable-extensions-except='+ext,'--load-extension='+ext]});
+            await publicCtx.route('**/*',allowed);const page=publicCtx.pages()[0]||await publicCtx.newPage();
+            const worker=publicCtx.serviceWorkers()[0]||await publicCtx.waitForEvent('serviceworker',{timeout:15000});
+            const targets=[['directorio',ROOT+'/'],['slug',ROOT+'/'+slug],['catalogo-slug',ROOT+'/'+slug+'/productos'],['subdominio',sub+'/'],['catalogo-subdominio',sub+'/productos']];
+            if(principal.origin!==ROOT&&principal.origin!==sub)targets.push(['dominio',principal.href]);
+            for(const [name,url] of targets){
+              try{
+                const status=await open(page,url);const normal=await visual(page);
+                await page.screenshot({path:join(out,name+'-100.png')});
+                const zoom=await worker.evaluate(async u=>{const tabs=await chrome.tabs.query({});const t=tabs.find(t=>t.url===u);if(!t?.id)throw Error('tab');await chrome.tabs.setZoom(t.id,.75);return chrome.tabs.getZoom(t.id);},page.url());
+                await page.waitForTimeout(300);const reduced=await visual(page);
+                await page.screenshot({path:join(out,name+'-75.png')});
+                await worker.evaluate(async u=>{const t=(await chrome.tabs.query({})).find(t=>t.url===u);if(t?.id)await chrome.tabs.setZoom(t.id,1);},page.url());
+                report.public.push({name,status,normal,reduced,nativeZoom:zoom});
+                console.log('QA_PUBLIC_SCREEN='+name+' HTTP='+status+' NATIVE_ZOOM='+zoom+' OVERFLOW='+reduced.overflow);
+              }catch(e){report.public.push({name,error:e.name});console.log('QA_PUBLIC_DIAGNOSTIC='+name+' '+e.name);}
+            }
+          }catch(e){report.public.push({stage:'public-browser',error:e.name});console.log('QA_PUBLIC_BROWSER='+e.name);}
+          finally{await publicCtx?.close();}
+          const browser=await chromium.launch({headless:true});
+          for(const [scope,user,password] of [['empresa',QA_EMPRESA_USER,QA_EMPRESA_PASS],['plataforma',QA_PLATAFORMA_USER,QA_PLATAFORMA_PASS]]){
+            if(!user||!password){report.authenticated.push({scope,status:'NOT_CONFIGURED'});console.log('QA_AUTH_'+scope.toUpperCase()+'=NOT_CONFIGURED');continue;}
+            const ctx=await browser.newContext({viewport:{width:1280,height:900}});await ctx.route('**/*',allowed);
+            const page=await ctx.newPage();let stage='login';
+            try{
+              await open(page,ADMIN+'/login');
+              const form=page.locator('app-login form[aria-labelledby="login-title"]');
+              await form.locator('input[autocomplete=username]').fill(user);await form.locator('input[autocomplete=current-password]').fill(password);
+              const pending=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/auth/login',{timeout:35000});
+              await form.locator('button[type=submit]').click();const reply=await pending;
+              const login=await reply.json();const actualPlatform=login.data?.sesionPlataforma===true;
+              assert(reply.status()===200&&login.success===true&&typeof login.data?.token==='string'&&login.data?.nombreUsuario?.toLowerCase()===user.trim().toLowerCase(),'identity not confirmed');
+              assert.equal(actualPlatform,scope==='plataforma');
+              if(!actualPlatform)assert(user.startsWith('qa_auth09_'),'designated QA identity');
+              await page.waitForURL(u=>u.origin===ADMIN&&u.pathname!=='/login',{timeout:35000});
+              console.log('QA_AUTH_'+scope.toUpperCase()+'=CONFIRMED');
+              const routes=scope==='empresa'?['dashboard','usuarios','roles','configuracion','perfil']:['plataforma','plataforma/configuracion','perfil'];
+              for(const path of routes){
+                stage=path;
+                try{
+                  const errors=[];const onResponse=r=>{if(new URL(r.url()).origin===ADMIN&&new URL(r.url()).pathname.startsWith('/api/')&&r.status()>=400)errors.push({status:r.status(),path:new URL(r.url()).pathname.replace(/\d+/g,':id')});};
+                  page.on('response',onResponse);const status=await open(page,ADMIN+'/'+path);
+                  await page.waitForTimeout(1200);page.off('response',onResponse);
+                  const observed=await visual(page),route= new URL(page.url()).pathname;
+                  // Mask record cells, personal identity and field values; show only UI geometry.
+                  const mask=[page.locator('input,textarea,tbody,.user-copy,.user-avatar,.avatar-grande img,.mat-mdc-select-value,.identity-summary,.perfil-identidad,.identidad-resumen, a[href^="mailto:"]')];
+                  await page.screenshot({path:join(out,scope+'-'+path.replaceAll('/','-')+'.png'),fullPage:true,mask});
+                  report.authenticated.push({scope,path,status,route,observed,errors:errors.slice(0,20)});
+                  console.log('QA_AUTH_SCREEN='+scope+'/'+path+' HTTP='+status+' API_ERRORS='+errors.length+' OVERFLOW='+observed.overflow);
+                }catch(e){report.authenticated.push({scope,path,error:e.name});console.log('QA_AUTH_SCREEN_DIAGNOSTIC='+scope+'/'+path+' '+e.name);}
+              }
+            }catch(e){report.authenticated.push({scope,stage,error:e.name});console.log('QA_AUTH_DIAGNOSTIC='+scope+' '+stage+' '+e.name);}
+            finally{await ctx.close();}
+          }
+          await browser.close();
+          await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
+          console.log('QA_VISUAL_CAPTURE_DIAGNOSTIC=COMPLETE; not a certification');
+          JS
+      - name: Guardar capturas y reporte
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-interfaces-reales-capturas
+          path: ${{ runner.temp }}/qa-visual
+          if-no-files-found: warn
+          retention-days: 7
