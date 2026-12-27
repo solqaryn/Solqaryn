@@ -18,6 +18,42 @@ if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() != head
 changed = subprocess.check_output(["git","diff","--name-only",before,head],text=True).splitlines()
 if not changed:
     raise SystemExit("Empty QA batch")
+# AUTH-09: normalización de un espacio de prueba y smoke del runtime publicado.
+if before == "091db436b42e572e519f5077e3db88c90e7dc9ce" and set(changed) == {".github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs", ".github/qa/qa-ui01-cierre-plan.py"}:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("AUTH09 whitespace predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    test_path=".github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs"
+    previous=subprocess.check_output(["git","show",before+":"+test_path],text=True)
+    current=Path(test_path).read_text()
+    normal="\n".join(line.rstrip(" \t") for line in previous.split("\n"))
+    if current!=normal or sum(a!=b for a,b in zip(previous.split("\n"),current.split("\n")))!=1:
+        raise SystemExit("AUTH09 non-whitespace test delta")
+    subprocess.check_call(["git","diff","--exit-code","6761f805f11c4fb95fa6a9c0be5e504d8544335a",head,"--","frontend/src","frontend/server","frontend/api","frontend/angular.json","frontend/package.json","frontend/package-lock.json"])
+    subprocess.check_call(["git","diff","--exit-code","c380ed779b7c5372e959ebd810640a4b889635af",head,"--","backend/src","backend/ops"])
+    overlay=".github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json"
+    if subprocess.check_output(["git","hash-object",overlay],text=True).strip()!="3e4c83258a5f32cd744c6f97ed6d763a4f1880d8":
+        raise SystemExit("AUTH09 approved overlay mismatch")
+    approved=json.loads(Path(overlay).read_bytes())["files"]
+    for name,contents in approved.items():
+        expected=contents
+        if name==test_path:
+            expected="\n".join(line.rstrip(" \t") for line in contents.split("\n"))
+        if Path(name).read_bytes()!=expected.encode("utf-8"):
+            raise SystemExit("AUTH09 approved source mismatch: "+name)
+    def fetch_actions(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/"+path],text=True))
+    run=fetch_actions("runs/52189452747")
+    job=fetch_actions("jobs/161385475560")
+    artifact=fetch_actions("artifacts/18006943632")
+    if (run["head_sha"],run["head_branch"],run["conclusion"])!=("6a9160c65bf598b2a391cebd0172febabbac9e9b","qa","success") or job["run_id"]!=52189452747 or job["conclusion"]!="success":
+        raise SystemExit("AUTH09 approved browser evidence mismatch")
+    if artifact["digest"]!="sha256:c796937045ce57b2d3fcdfc73d0df7c1bf65f2fbd73d248a50d44698da75cfdd" or artifact["size_in_bytes"]!=1969897 or artifact["expired"]:
+        raise SystemExit("AUTH09 exact artifact mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=true\none_shot=false\npost_v10=false\n")
+    print("QA_AUTH09_ACTIONS_WHITESPACE_EQUIVALENCE=PASS; SMOKE_VIVO=REQUIRED")
+    raise SystemExit(0)
 # AUTH-09: publicación por equivalencia de acciones y acceso empresarial.
 if before == "2bf96bd0a3b7a6ac39aa5f82f8cf533c3eebdc72" and set(changed) == set(["frontend/src/app/features/storefront/storefront-productos.component.html","frontend/src/app/features/storefront/storefront-productos.component.scss",".github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs","frontend/src/styles.scss","frontend/src/app/features/storefront/storefront.visual.ts","frontend/src/app/features/storefront/storefront-categoria.component.html","frontend/src/app/features/storefront/storefront-producto.component.html","frontend/src/app/features/storefront/storefront.component.html","frontend/src/app/features/storefront/storefront-commercial-shared.scss","frontend/src/app/features/storefront/storefront-commercial-styles.component.ts","frontend/src/app/features/storefront/storefront-header.component.ts","frontend/src/app/features/storefront/storefront-header.component.html","frontend/scripts/validate-storefront-fase11.mjs","frontend/src/app/app-shell-entrada.spec.ts","frontend/server/vps-gateway.js","frontend/server/private-entry.js",".github/qa/qa-auth09/ux-followup/handoff-real.cjs",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md","ARCHITECTURE.md","docs/QA_AUTH09_ACTIONS_HANDOFF.md"]):
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:

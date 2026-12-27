@@ -92,7 +92,7 @@ async function attach(page){
     assert.equal(await unavailable.locator('svg').count(),1);
     assert.equal((await unavailable.innerText()).trim(),'');
     for(const action of await page.locator('.product-card .commercial-icon-action').all()){
-      const g=await action.evaluate(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth,label:el.getAttribute('aria-label'),title:el.getAttribute('title'),icons:el.querySelectorAll('svg').length})); 
+      const g=await action.evaluate(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth,label:el.getAttribute('aria-label'),title:el.getAttribute('title'),icons:el.querySelectorAll('svg').length}));
       assert.ok(g.w>=43&&g.h>=43&&g.overflow<=1&&g.label&&g.title&&g.icons===1,JSON.stringify({label,factor,g}));
     }
     assert.equal(await page.locator('footer[app-storefront-catalog-footer]').count(),1);assert.ok((await page.locator('footer').innerText()).includes(e.brand));
