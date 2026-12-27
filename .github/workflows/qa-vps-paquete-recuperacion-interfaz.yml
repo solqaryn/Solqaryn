@@ -1,0 +1,128 @@
+name: QA - VPS recuperación dirigida de acceso y R2
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-paquete-recuperacion-interfaz.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-vps-paquete-recuperacion-interfaz
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.13'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_vps_design_only;User=root;Password=root;'
+      Database__ApplyMigrationsOnStartup: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y equivalencia del candidato
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml
+          test "$(git diff --name-only 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093 | sort)" = "$(printf '%s\n' frontend/src/app/features/storefront/storefront-publicacion-route.ts backend/src/API/Controllers/TiendaDireccionController.cs backend/src/API/Filters/R2VisualResultFilter.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualCapabilityTests.cs frontend/src/app/features/storefront/storefront-publicacion-route.spec.ts CHANGELOG_AI.md | sort)"
+          git diff --check 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git checkout --detach 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git rev-parse HEAD)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar backend y generar migraciones exactas sin aplicar
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qa-vps-backend"
+          mkdir -p "$out/app" "$out/migrations"
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~R2VisualCapabilityTests|R2VisualOwnershipTests|TiendaDireccionResolverTests|TiendaDireccionLecturaTests|PublicStoreAddressBindingTests|Priority3AuthorizationSurfaceTests|TiendaBootstrapServiceTests'
+          dotnet publish src/API/Solqaryn.API.csproj --configuration Release --no-restore -warnaserror --output "$out/app"
+          dotnet tool restore
+          args=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release)
+          dotnet ef migrations has-pending-model-changes "${args[@]}"
+          dotnet ef migrations script 20261226085500_QaPerfilesFiscalesRegionales 20261226153000_QaContactosRecuperacion "${args[@]}" --output "$out/migrations/01.sql"
+          dotnet ef migrations script 20261226153000_QaContactosRecuperacion 20261226164500_QaPoliticasIntentos "${args[@]}" --output "$out/migrations/02.sql"
+          dotnet ef migrations script 20261226164500_QaPoliticasIntentos 20261226180500_QaMotorRecuperacion "${args[@]}" --output "$out/migrations/03.sql"
+          for f in "$out"/migrations/*; do test -s "$f"; done
+          cp ops/vps-qa-start.sh "$out/vps-qa-start.sh"
+          chmod 0755 "$out/vps-qa-start.sh"
+          # Bind only source revision and files; no live database secrets.
+          printf '%s\n' "$(git rev-parse HEAD)" > "$out/commit.txt"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-vps-backend.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-vps-backend.tar.gz > qa-vps-backend.tar.gz.sha256)
+          echo QA_VPS_BACKEND_PACKAGE=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-vps-backend-exact
+          path: |
+            ${{ runner.temp }}/qa-vps-backend.tar.gz
+            ${{ runner.temp }}/qa-vps-backend.tar.gz.sha256
+          retention-days: 7
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml
+          test "$(git diff --name-only 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093 | sort)" = "$(printf '%s\n' frontend/src/app/features/storefront/storefront-publicacion-route.ts backend/src/API/Controllers/TiendaDireccionController.cs backend/src/API/Filters/R2VisualResultFilter.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualCapabilityTests.cs frontend/src/app/features/storefront/storefront-publicacion-route.spec.ts CHANGELOG_AI.md | sort)"
+          git diff --check 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git checkout --detach 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git rev-parse HEAD)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Compilar administrativo y tienda pública aislada
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          test "$(npm --version)" = 11.19.0
+          npm ci --no-audit --no-fund
+          npm run test:unit -- --include='src/app/features/storefront/storefront-publicacion-route.spec.ts'
+          node scripts/validate-cloudinary-responsive.mjs
+          node --test scripts/storefront-address.test.cjs scripts/storefront-publication.test.cjs
+          npm run build:prod
+          npm exec -- ng build --configuration publicQa --output-hashing=all --stats-json
+          node public-qa/package-build.mjs
+          out="$RUNNER_TEMP/qa-vps-frontend"
+          mkdir -p "$out/admin" "$out/public" "$out/server" "$out/api"
+          cp -a dist/solqaryn-frontend/browser/. "$out/admin/"
+          cp -a dist/public-qa-deployment/public/. "$out/public/"
+          cp -a server/. "$out/server/"
+          cp api/entrada-empresa.js "$out/api/"
+          node --check "$out/server/vps-gateway.js"
+          test -s "$out/admin/index.html" && test -s "$out/public/index.html"
+          printf '%s\n' "$(git rev-parse HEAD)" > "$out/commit.txt"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-vps-frontend.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-vps-frontend.tar.gz > qa-vps-frontend.tar.gz.sha256)
+          echo QA_VPS_FRONTEND_PACKAGE=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-vps-frontend-exact
+          path: |
+            ${{ runner.temp }}/qa-vps-frontend.tar.gz
+            ${{ runner.temp }}/qa-vps-frontend.tar.gz.sha256
+          retention-days: 7
