@@ -83,6 +83,7 @@ async function attach(page){
     await setZoom(factor);await page.waitForTimeout(200);
     const g=await page.locator('.products-page.container').first().evaluate(el=>({width:el.getBoundingClientRect().width,viewport:innerWidth,overflow:document.documentElement.scrollWidth-innerWidth}));
     assert.ok(g.width/g.viewport>=.90,JSON.stringify({label,factor,...g}));assert.ok(g.overflow<=2);
+    await page.screenshot({path:out+'/'+e.slug+'-'+label+'-'+Math.round(factor*100)+'.png'});
     const card=await page.locator('.product-card').first().boundingBox();assert.ok(card&&card.width<=285&&card.height<=580,JSON.stringify({label,factor,card}));
     assert.equal(await page.locator('footer[app-storefront-catalog-footer]').count(),1);assert.ok((await page.locator('footer').innerText()).includes(e.brand));
     await page.screenshot({path:out+'/'+e.slug+'-'+label+'-'+Math.round(factor*100)+'.png'});
