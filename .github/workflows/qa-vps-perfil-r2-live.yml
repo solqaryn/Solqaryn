@@ -1,0 +1,112 @@
+name: QA - Perfil autenticado y entrega R2 en VPS
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-perfil-r2-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-vps-perfil-r2-live
+  cancel-in-progress: false
+jobs:
+  profile:
+    name: Perfil QA con autoridad y fotografia
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: QA
+    env:
+      ADMIN: https://admin.solqarynqa.cloud
+      ROOT: https://solqarynqa.cloud
+      BACKEND_SHA: 243bb4734e04879f49cc2664d4fdd9ee378cd802
+      FRONTEND_SHA: 044fedb6904390e367a00feb6aec39ed782f7fe7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA y cierre público comprobado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-perfil-r2-live.yml
+          git diff --check HEAD^ HEAD
+          git diff --exit-code "$FRONTEND_SHA" HEAD -- backend frontend ops scripts
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161290930257" | jq -e '.run_id==52160147920 and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161291347570" | jq -e '.run_id==52160147920 and .conclusion=="success"' >/dev/null
+          curl -fsS -D /tmp/qa-headers -o /tmp/qa-health "$ADMIN/api/health/ready?probe=$GITHUB_RUN_ID"
+          grep -Eiq "^x-solqaryn-qa-origin-revision: $BACKEND_SHA" /tmp/qa-headers
+          grep -Eiq "^x-solqaryn-qa-frontend-revision: $FRONTEND_SHA" /tmp/qa-headers
+          jq -e '.status=="ready" and .database=="connected"' /tmp/qa-health >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Preparar Chromium sin recompilar aplicaciones
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Lectura autenticada de perfil designado y fotografía si existe
+        working-directory: frontend
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const {ADMIN,ROOT,QA_LIVE_USERNAME:user,QA_LIVE_PASSWORD:password}=process.env;
+          const browser=await chromium.launch({headless:true});
+          let stage='anonymous', blockedWrites=0;
+          try {
+            const ctx=await browser.newContext({viewport:{width:390,height:844}});
+            await ctx.route('**/*', async r=>{
+              const req=r.request(), u=new URL(req.url()), m=req.method();
+              if(u.origin!==ADMIN && u.origin!==ROOT) return r.abort();
+              if(['GET','HEAD','OPTIONS'].includes(m)||(u.origin===ADMIN&&m==='POST'&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))) return r.continue();
+              blockedWrites++; return r.abort();
+            });
+            const page=await ctx.newPage();
+            await page.goto(ADMIN+'/perfil',{waitUntil:'domcontentloaded',timeout:45000});
+            await page.waitForURL(u=>u.origin===ADMIN&&u.pathname==='/login',{timeout:30000});
+            console.log('QA_ANONYMOUS_PROFILE_REDIRECT=PASS');
+            stage='login';
+            const form=page.locator('app-login form[aria-labelledby="login-title"]');
+            await form.locator('input[autocomplete=username]').fill(user);
+            await form.locator('input[autocomplete=current-password]').fill(password);
+            const reply=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/auth/login',{timeout:45000});
+            await form.locator('button[type=submit]').click();
+            const auth=await reply;
+            assert.equal(auth.status(),200);
+            const body=await auth.json();
+            assert(body.success===true&&typeof body.data?.token==='string'&&body.data?.nombreUsuario?.toLowerCase()===user.trim().toLowerCase(),'QA designated identity');
+            await page.waitForURL(u=>u.origin===ADMIN&&u.pathname!=='/login',{timeout:45000});
+            console.log('QA_DESIGNATED_ACCOUNT_LOGIN=PASS');
+            stage='profile';
+            const read=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).origin===ADMIN&&new URL(r.url()).pathname==='/api/perfil',{timeout:45000});
+            await page.goto(ADMIN+'/perfil',{waitUntil:'domcontentloaded',timeout:45000});
+            const resp=await read;
+            assert.equal(resp.status(),200);
+            const data=await resp.json();
+            assert(data.success===true&&data.data?.nombreUsuario?.toLowerCase()===user.trim().toLowerCase(),'profile identity');
+            await page.locator('app-perfil .perfil-layout').waitFor({state:'visible',timeout:30000});
+            const foto=data.data?.fotoPerfilUrl;
+            if(foto){
+              const url=new URL(foto,ADMIN);
+              assert.equal(url.origin,ADMIN);
+              assert(url.pathname.startsWith('/api/media-r2/visual/'),'protected R2 photo');
+              await page.waitForFunction(()=>{const x=document.querySelector('app-perfil .avatar-grande img');return x?.complete&&x.naturalWidth>0},undefined,{timeout:30000});
+              console.log('QA_PROFILE_R2_PHOTO=PASS');
+            } else console.log('QA_PROFILE_R2_PHOTO=NO_EXISTING_TEST_PHOTO');
+            assert.equal(blockedWrites,0,'no writes attempted');
+            console.log('QA_AUTHENTICATED_PROFILE_READ=PASS');
+          } catch(e) { console.error('QA_PROFILE_FAILURE_STAGE='+stage+' TYPE='+e.name); process.exitCode=1; }
+          finally { await browser.close(); }
+          JS
