@@ -2,8 +2,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { resolvePublication } = require('../server/storefront-publication');
-const binding = { publicOrigin: 'https://plataforma.example', apiUpstream: 'https://api.plataforma.example' };
+const binding = { environment: 'QA', provider: 'hostinger-vps', publicOrigin: 'https://plataforma.example', apiUpstream: 'https://api.plataforma.example' };
 const subdomainRoot = 'tiendas.example';
+const ambito = 'a'.repeat(64);
+const principal = 'https://plataforma.example/empresa-a';
 const portada = { identidad: { nombreComercial: 'Empresa A' }, tema: {}, categorias: [], destacados: [] };
 const lookup = (headers, path, fetchImpl) => resolvePublication({ headers }, path, { binding, subdomainRoot, fetchImpl });
 
@@ -19,9 +21,9 @@ test('three verified forms keep the same store, including slug prefix', async ()
       assert.equal(url.searchParams.get('direccion'), key);
       assert.equal(opts.redirect, 'error');
       assert.equal(opts.cache, 'no-store');
-      return Response.json({ data: { modalidad: mode, slug: 'empresa-a', portada } });
+      return Response.json({ data: { modalidad: mode, slug: 'empresa-a', ambito, principal: 'slug', portada } });
     });
-    assert.deepEqual(result, { status: 200, slug: 'empresa-a', basePath: prefix, portada });
+    assert.deepEqual(result, { status: 200, slug: 'empresa-a', ambito, basePath: prefix, portada, principal });
   }
 });
 test('ignored forwarding headers never change the company', async () => {
@@ -30,9 +32,12 @@ test('ignored forwarding headers never change the company', async () => {
     origin: 'https://empresa-b.tiendas.example', 'x-empresa-id': '2'
   }, '/empresa-a', async url => {
     assert.equal(url.searchParams.get('direccion'), 'empresa-a');
-    return Response.json({ data: { modalidad: 'slug', slug: 'empresa-a', portada } });
+    return Response.json({ data: { modalidad: 'slug', slug: 'empresa-a', ambito, principal: 'slug', portada } });
   });
+  assert.equal(result.status, 200);
   assert.equal(result.slug, 'empresa-a');
+  assert.equal(result.ambito, ambito);
+  assert.equal(result.principal, principal);
 });
 test('unknown or disabled publication returns no store data', async () => {
   assert.deepEqual(await lookup({host:'desconocido.example'}, '/', async () =>
