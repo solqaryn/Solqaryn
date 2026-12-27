@@ -1,0 +1,43 @@
+name: QA - AUTH09 medición real identidad sintética dedicada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-rendimiento-sintetico.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth09-baseline
+  cancel-in-progress: false
+jobs:
+  baseline:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fijar alcance y contrato medible
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = a649ebf3e8ce8468c4b804053fdd770f3a786428
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+      - name: Prevalidación y tres accesos autenticados concurrentes
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_PASSWORD }}
+          QA_LIVE_EXPECTED_COMPANY: ${{ vars.SOLQARYN_QA_AUTH09_TEST_COMPANY }}
+        run: python3 .github/qa/qa-auth09/medir-login-sintetico-qa.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-auth09-medicion-real-sin-pii
+          path: ${{ runner.temp }}/auth09-live.json
+          if-no-files-found: warn
+          retention-days: 14
