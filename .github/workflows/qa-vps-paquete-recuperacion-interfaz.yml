@@ -27,14 +27,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git rev-parse HEAD^)" = 243bb4734e04879f49cc2664d4fdd9ee378cd802
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml
-          test "$(git diff --name-only 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093 | sort)" = "$(printf '%s\n' frontend/src/app/features/storefront/storefront-publicacion-route.ts backend/src/API/Controllers/TiendaDireccionController.cs backend/src/API/Filters/R2VisualResultFilter.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualCapabilityTests.cs frontend/src/app/features/storefront/storefront-publicacion-route.spec.ts CHANGELOG_AI.md | sort)"
-          git diff --check 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git diff --name-only 6e0a819bc43b2b189c13bd0560ea64d227f54267 243bb4734e04879f49cc2664d4fdd9ee378cd802 | sort)" = "$(printf '%s\n' frontend/src/app/features/storefront/storefront-publicacion-route.ts backend/src/API/Controllers/TiendaDireccionController.cs backend/src/API/Filters/R2VisualResultFilter.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualCapabilityTests.cs frontend/src/app/features/storefront/storefront-publicacion-route.spec.ts CHANGELOG_AI.md .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml | sort)"
+          git diff --check 6e0a819bc43b2b189c13bd0560ea64d227f54267 243bb4734e04879f49cc2664d4fdd9ee378cd802
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          git checkout --detach 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
-          test "$(git rev-parse HEAD)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          git checkout --detach 243bb4734e04879f49cc2664d4fdd9ee378cd802
+          test "$(git rev-parse HEAD)" = 243bb4734e04879f49cc2664d4fdd9ee378cd802
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
@@ -82,14 +82,14 @@ jobs:
       - name: Alcance exacto
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git rev-parse HEAD^)" = 243bb4734e04879f49cc2664d4fdd9ee378cd802
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml
-          test "$(git diff --name-only 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093 | sort)" = "$(printf '%s\n' frontend/src/app/features/storefront/storefront-publicacion-route.ts backend/src/API/Controllers/TiendaDireccionController.cs backend/src/API/Filters/R2VisualResultFilter.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualCapabilityTests.cs frontend/src/app/features/storefront/storefront-publicacion-route.spec.ts CHANGELOG_AI.md | sort)"
-          git diff --check 6e0a819bc43b2b189c13bd0560ea64d227f54267 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          test "$(git diff --name-only 6e0a819bc43b2b189c13bd0560ea64d227f54267 243bb4734e04879f49cc2664d4fdd9ee378cd802 | sort)" = "$(printf '%s\n' frontend/src/app/features/storefront/storefront-publicacion-route.ts backend/src/API/Controllers/TiendaDireccionController.cs backend/src/API/Filters/R2VisualResultFilter.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualCapabilityTests.cs frontend/src/app/features/storefront/storefront-publicacion-route.spec.ts CHANGELOG_AI.md .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml | sort)"
+          git diff --check 6e0a819bc43b2b189c13bd0560ea64d227f54267 243bb4734e04879f49cc2664d4fdd9ee378cd802
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          git checkout --detach 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
-          test "$(git rev-parse HEAD)" = 92bf0af9fb6354a05fb1eb8e6cfcb7d011abf093
+          git checkout --detach 243bb4734e04879f49cc2664d4fdd9ee378cd802
+          test "$(git rev-parse HEAD)" = 243bb4734e04879f49cc2664d4fdd9ee378cd802
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
