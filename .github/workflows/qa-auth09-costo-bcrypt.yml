@@ -1,0 +1,86 @@
+name: QA - AUTH09 diagnostico cuota CPU y BCrypt
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-costo-bcrypt.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preservar alcance y algoritmo exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 536a79778d9a31dd838dc8d282c2fa66937d95b8
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-auth09-costo-bcrypt.yml
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          grep -F 'BCrypt.Net-Next" Version="4.2.0"' backend/src/Application/Solqaryn.Application.csproj
+          test "$(git ls-tree -r HEAD backend | grep 'ValidacionIdentidadUsuario.cs' | awk '{print $3}')" = c0ce1d2e384a643a0d1e1da06fa2cc2ea1d5b307
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar instrumento desechable con dependencia exacta
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/auth09-cpu"
+          cd "$RUNNER_TEMP/auth09-cpu"
+          cat > Bench.csproj <<'XML'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+            <ItemGroup><PackageReference Include="BCrypt.Net-Next" Version="4.2.0" /></ItemGroup>
+          </Project>
+          XML
+          cat > Program.cs <<'CS'
+          using System.Diagnostics;
+          using System.Security.Cryptography;
+          using System.Text.Json;
+          string password=Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+          string hash=BCrypt.Net.BCrypt.HashPassword(password,workFactor:12);
+          if (!BCrypt.Net.BCrypt.Verify(password,hash)) throw new InvalidOperationException("verification");
+          var single=Stopwatch.StartNew();
+          if (!BCrypt.Net.BCrypt.Verify(password,hash)) throw new InvalidOperationException("verification");
+          single.Stop();
+          var times=new double[3];var success=new bool[3];
+          using var start=new ManualResetEventSlim(false);
+          using var ready=new CountdownEvent(3);
+          Thread[] workers=Enumerable.Range(0,3).Select(i=>new Thread(()=>{
+            ready.Signal();start.Wait();var w=Stopwatch.StartNew();
+            success[i]=BCrypt.Net.BCrypt.Verify(password,hash);
+            times[i]=w.Elapsed.TotalMilliseconds;
+          })).ToArray();
+          foreach(var t in workers)t.Start();
+          ready.Wait();var all=Stopwatch.StartNew();start.Set();
+          foreach(var t in workers)t.Join();all.Stop();
+          if(!success.All(x=>x))throw new InvalidOperationException("concurrent verification");
+          var info=new {quota=File.ReadAllText("/sys/fs/cgroup/cpu.max").Trim(),cores=Environment.ProcessorCount,
+            factor=12, single_ms=Math.Round(single.Elapsed.TotalMilliseconds), concurrent_ms=times.Select(x=>Math.Round(x)).ToArray(),
+            total_ms=Math.Round(all.Elapsed.TotalMilliseconds), passed=true};
+          Console.WriteLine("QA_AUTH09_BCRYPT="+JsonSerializer.Serialize(info));
+          CS
+          dotnet publish Bench.csproj -c Release -o out
+      - name: Medición comparativa sin red ni base activa
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull mcr.microsoft.com/dotnet/aspnet:10.0.16
+          mkdir -p "$RUNNER_TEMP/auth09-evidence"
+          for quota in 2.0 0.15; do
+            docker run --rm --network none --cpus "$quota" --memory 512m --mount "type=bind,src=$RUNNER_TEMP/auth09-cpu/out,dst=/app,readonly" mcr.microsoft.com/dotnet/aspnet:10.0.16 dotnet /app/Bench.dll | tee "$RUNNER_TEMP/auth09-evidence/cpu-$quota.log"
+            grep -F '"passed":true' "$RUNNER_TEMP/auth09-evidence/cpu-$quota.log"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-auth09-cuota-bcrypt
+          path: ${{ runner.temp }}/auth09-evidence
+          if-no-files-found: warn
+          retention-days: 14
