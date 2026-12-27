@@ -1,0 +1,45 @@
+name: QA - AUTH09 lectura causal de medición
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-diagnostico-evidencia.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Causalidad de ambos informes sin repetir logins
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 6b6576208ebb58bf46f5c774260f340169b60b0b
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/qa-auth09-diagnostico-evidencia.yml"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52059378694 --jq '.head_sha+" "+.conclusion' | grep -Fx '6b6576208ebb58bf46f5c774260f340169b60b0b failure'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52059378713 --jq '.head_sha+" "+.conclusion' | grep -Fx '6b6576208ebb58bf46f5c774260f340169b60b0b failure'
+          mkdir -p "$RUNNER_TEMP/live" "$RUNNER_TEMP/local"
+          gh run download 52059378694 -R "$GITHUB_REPOSITORY" -n qa-auth09-baseline-sin-pii -D "$RUNNER_TEMP/live"
+          gh run download 52059378713 -R "$GITHUB_REPOSITORY" -n qa-auth09-candidato-52059378713 -D "$RUNNER_TEMP/local"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import json,sys,pathlib
+          root=pathlib.Path(sys.argv[1])
+          live=json.loads(next((root/'live').rglob('auth09-live.json')).read_text())
+          local=json.loads(next((root/'local').rglob('qa-auth09-candidato.json')).read_text())
+          def sanitize(x,keys): return {k:x[k] for k in keys if k in x}
+          l=sanitize(live,['runtime_expected','sample','budget','rate_limit','cold','readiness','cold_readiness_total_ms','login_p95_ms','journey_max_ms','count_429','count_5xx','post_binding','result'])
+          l['journeys']=[sanitize(x,['login_status','login_ms','context_status','context_ms','verified']) for x in live.get('journeys',[])]
+          c=sanitize(local,['budget','rateLimitPerMinute'])
+          c['result']=[{**sanitize(x,['scenario','p95','max','passed']),'samples':[sanitize(y,['loginStatus','loginMs','contextStatus','contextMs','verified']) for y in x['samples']]} for x in local['result']]
+          print('QA_AUTH09_LIVE_READBACK='+json.dumps(l,separators=(',',':')))
+          print('QA_AUTH09_LOCAL_READBACK='+json.dumps(c,separators=(',',':')))
+          PY
