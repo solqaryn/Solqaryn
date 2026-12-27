@@ -1,0 +1,110 @@
+name: QA - Recuperación de smoke público y cierre requerido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-smoke-cierre-historico.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-vps-smoke-cierre-historico
+  cancel-in-progress: false
+jobs:
+  smoke:
+    name: QA disponibilidad, aislamiento y smoke
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ROOT: https://solqarynqa.cloud
+      ADMIN: https://admin.solqarynqa.cloud
+      BACKEND_SHA: f5db538eaae64e2613a8074d601996b5350d3ca3
+      FRONTEND_SHA: 07a0703eac52fb0634f7e60bd1b5977cf200ea2a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y alcance del control histórico
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-smoke-cierre-historico.yml
+          git diff --check HEAD^ HEAD
+          git merge-base --is-ancestor "$FRONTEND_SHA" "$BACKEND_SHA"
+          git merge-base --is-ancestor "$BACKEND_SHA" "$GITHUB_SHA"
+          git diff --exit-code "$FRONTEND_SHA" "$BACKEND_SHA" -- frontend backend/src/API/Program.cs backend/Dockerfile ops/vps-qa-start.sh
+          test "$(git diff --name-only "$FRONTEND_SHA" "$BACKEND_SHA" -- backend/src)" = backend/src/Infrastructure/Services/Media/R2VisualAuthority.cs
+      - name: Disponibilidad real, identidad de origen y aislamiento por HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          fetch_code() {
+            curl --silent --show-error --connect-timeout 10 --max-time 30 -H 'Cache-Control: no-cache' -D "$dir/headers" -o "$dir/body" -w '%{http_code}' "$1"
+          }
+          expect_code() {
+            local url="$1" expected="$2" label="$3" actual
+            actual="$(fetch_code "$url")"
+            test "$actual" = "$expected" || { echo "$label: expected $expected, got $actual"; exit 1; }
+            printf '%s=PASS (%s)\n' "$label" "$actual"
+          }
+          hdr() { awk -v n="$1" '{sub(/\r$/,""); i=index($0,":"); if(i&&tolower(substr($0,1,i-1))==n){v=substr($0,i+1);gsub(/^[ \t]+|[ \t]+$/,"",v);print v}}' "$dir/headers"; }
+          for endpoint in health health/ready; do
+            expect_code "$ADMIN/api/$endpoint?qa-smoke=$GITHUB_RUN_ID" 200 QA_BACKEND
+            test "$(hdr x-solqaryn-qa-origin-revision)" = "$BACKEND_SHA"
+            test "$(hdr x-solqaryn-qa-frontend-revision)" = "$FRONTEND_SHA"
+            test -n "$(hdr cf-ray)"
+            grep -Eqi '^cache-control:.*no-store' "$dir/headers"
+            grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+            ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' "$dir/headers"
+            if [ "$endpoint" = health ]; then
+              jq -e '.status=="ok" and .service=="Solqaryn API"' "$dir/body" >/dev/null
+            else
+              jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null
+            fi
+          done
+          echo QA_HOSTINGER_RUNTIME_BINDING=PASS
+          expect_code "$ADMIN/login" 200 QA_ADMIN_HTTP
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ROOT/" 200 QA_PORTAL_HTTP
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ROOT/robots.txt" 200 QA_ROBOTS
+          grep -Eqi 'Disallow:[[:space:]]*/' "$dir/body"
+          expect_code "$ADMIN/api/tienda/bootstrap" 404 QA_GLOBAL_BOOTSTRAP_DENIED
+          expect_code "$ROOT/api/health/ready" 404 QA_PUBLIC_API_DENIED
+          expect_code "$ROOT/servicio-publicacion-direccion?ruta=/qa-smoke-direccion-inexistente" 404 QA_UNKNOWN_ADDRESS_DENIED
+          expect_code "$ROOT/servicio-publico/directorio?q=&pagina=1" 200 QA_DIRECTORY
+          slug="$(jq -er '.empresas[0].slug | select(test("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))' "$dir/body")"
+          expect_code "$ROOT/$slug" 200 QA_REGISTERED_SLUG
+          expect_code "https://$slug.solqarynqa.cloud/" 200 QA_REGISTERED_SUBDOMAIN
+          expect_code "https://$slug.solqarynqa.cloud/api/health" 404 QA_TENANT_API_DENIED
+          echo QA_AVAILABILITY_AND_HOSTINGER_BINDING=PASS
+          echo QA_AUTHENTICATED_AND_VISUAL_FLOWS=NOT_CERTIFIED_IN_THIS_RECOVERY
+  verify-required-closure:
+    name: Verificación requerida de cierre
+    needs: [smoke]
+    if: always() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SMOKE_RESULT: ${{ needs.smoke.result }}
+    steps:
+      - name: Exigir smoke real y evidencia causal CI y cuatro grupos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SMOKE_RESULT" = success
+          run=52139950309
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="07a0703eac52fb0634f7e60bd1b5977cf200ea2a" and .head_branch=="qa" and .status=="completed"' >/dev/null
+          for job in 161227011273 161227183130 161227183181 161227183203 161227183223 161230790719 161230790720 161230790834 161230790996; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" | jq -e --argjson run "$run" '.run_id==$run and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52142939178" | jq -e '.head_sha=="f5db538eaae64e2613a8074d601996b5350d3ca3" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161235880030" | jq -e '.run_id==52142939178 and .conclusion=="success"' >/dev/null
+          echo QA_ORIGINAL_CI_AND_FOUR_SWEEPS=PASS
+          echo QA_AUTHORITY_CORRECTION_DIRECTED=PASS
+          echo QA_REQUIRED_HISTORICAL_CLOSURE=PASS
+          echo QA_NEW_UI_CANDIDATE_DEPLOYMENT_AND_FINAL_FUNCTIONAL_CLOSURE=PENDING
