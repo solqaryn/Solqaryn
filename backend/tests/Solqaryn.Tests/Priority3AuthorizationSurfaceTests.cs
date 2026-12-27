@@ -12,6 +12,7 @@ public sealed class Priority3AuthorizationSurfaceTests
 {
     private static readonly HashSet<string> AnonymousMethodAllowlist = new(StringComparer.Ordinal)
     {
+        "Solqaryn.API.Controllers.MediaR2Controller.Visual", // Capacidad cifrada efímera, referencia vigente, QA explícito; jamás otorga una sesión.
         "Solqaryn.API.Controllers.CatalogoDireccionesController.Publica", // GEO-07: GET de referencias mínimas, sólo tienda publicada resuelta, sin domicilios ni sesión ERP.
         "Solqaryn.API.Controllers.CatalogoTelefoniaController.Vigentes", // Solo reglas globales vigentes sin contactos ni PII.
         "Solqaryn.API.Controllers.AuthController.Login",

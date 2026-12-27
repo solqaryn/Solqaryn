@@ -18,6 +18,7 @@ using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Repositories;
 using Solqaryn.Infrastructure.Services;
+using Solqaryn.Infrastructure.Services.Media;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -48,6 +49,9 @@ var port = Environment.GetEnvironmentVariable("PORT");
 var isRender = string.Equals(Environment.GetEnvironmentVariable("RENDER"), "true", StringComparison.OrdinalIgnoreCase);
 var isVps = builder.Configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps";
 if(isVps&&(isRender||!builder.Environment.IsStaging()||Environment.GetEnvironmentVariable("SOLQARYN_ENV")!="QA"))throw new InvalidOperationException("Hostinger sólo autorizado para candidato QA configurado.");
+var useR2 = builder.Configuration["MediaStorage:Provider"]=="r2";
+if(useR2 && (!isVps || builder.Configuration["MediaStorage:Environment"]!="qa"))
+    throw new InvalidOperationException("R2 sólo autorizado en QA Hostinger.");
 RenderEnvironmentContractSnapshot? renderEnvironmentContract = null;
 if (isRender) renderEnvironmentContract = RenderEnvironmentContractGuard.ValidateProcessEnvironment(builder.Environment.EnvironmentName);
 if (!string.IsNullOrWhiteSpace(port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
@@ -55,6 +59,7 @@ builder.Services.AddControllers(options =>
 {
     options.Filters.Add<Solqaryn.API.Filters.MedirRendimientoBusquedaFilter>();
     options.Filters.Add<Solqaryn.API.Filters.FluentValidationActionFilter>();
+    if(useR2)options.Filters.Add<Solqaryn.API.Filters.R2VisualResultFilter>();
 });
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 30 * 1024 * 1024);
 builder.Services.AddValidatorsFromAssemblyContaining<CreateProductoValidator>();
@@ -240,6 +245,12 @@ builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
 builder.Services.AddScoped<ICompraDocumentoStorageService, CloudinaryCompraDocumentoStorageService>();
+if(useR2)
+{
+    builder.Services.AddR2QaMedia(builder.Configuration);
+    builder.Services.AddScoped<R2VisualAuthority>();
+    builder.Services.AddSingleton<R2VisualCapability>();
+}
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IContabilidadTransaccional, ContabilidadTransaccional>();
 builder.Services.AddScoped<ICompraRepository, CompraRepository>();
@@ -454,7 +465,7 @@ builder.Services.AddAuthentication(options => { options.DefaultAuthenticateSchem
 });
 builder.Services.AddAuthorization();
 var loginRateLimitPerMinute = Math.Clamp(builder.Configuration.GetValue<int?>("Security:LoginRateLimitPerMinute") ?? 60, 5, 300);
-builder.Services.AddRateLimiter(options => { options.RejectionStatusCode = StatusCodes.Status429TooManyRequests; options.OnRejected = async (context, cancellationToken) => { context.HttpContext.Response.ContentType = "application/json"; await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("Demasiados intentos de acceso. Espera un minuto e intenta nuevamente."), cancellationToken); }; options.AddPolicy("AuthLogin", httpContext => RateLimitPartition.GetFixedWindowLimiter(partitionKey: TrustedClientIpResolver.Resolve(httpContext, isRender), factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = loginRateLimitPerMinute, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) })); options.AddPolicy("AuthRecuperacion", httpContext => RateLimitPartition.GetFixedWindowLimiter(partitionKey: TrustedClientIpResolver.Resolve(httpContext, isRender), factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = loginRateLimitPerMinute, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) })); });
+builder.Services.AddRateLimiter(options => { options.RejectionStatusCode = StatusCodes.Status429TooManyRequests; options.OnRejected = async (context, cancellationToken) => { context.HttpContext.Response.ContentType = "application/json"; await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("Demasiados intentos de acceso. Espera un minuto e intenta nuevamente."), cancellationToken); }; options.AddPolicy("AuthLogin", httpContext => RateLimitPartition.GetFixedWindowLimiter(partitionKey: TrustedClientIpResolver.Resolve(httpContext, isRender), factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = loginRateLimitPerMinute, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) })); options.AddPolicy("R2Visual", httpContext => RateLimitPartition.GetFixedWindowLimiter(partitionKey: TrustedClientIpResolver.Resolve(httpContext, isRender), factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = 240, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) })); options.AddPolicy("AuthRecuperacion", httpContext => RateLimitPartition.GetFixedWindowLimiter(partitionKey: TrustedClientIpResolver.Resolve(httpContext, isRender), factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = loginRateLimitPerMinute, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) })); });
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 if (corsOrigins.Length == 0 || corsOrigins.Any(string.IsNullOrWhiteSpace)) throw new InvalidOperationException("Cors:AllowedOrigins debe contener al menos un origen válido.");
 builder.Services.AddCors(options => options.AddPolicy("FrontendPolicy", policy => policy.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));

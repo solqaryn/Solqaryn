@@ -49,4 +49,19 @@ public class R2TenantMediaKeyTests
         Assert.Throws<ForbiddenAccessException>(() => R2TenantMediaKey.Sucursal(Tenant(7), 0, Photo));
         Assert.Throws<ForbiddenAccessException>(() => R2TenantMediaKey.Registro(Tenant(7), new((TipoRegistroGaleria)99, 1), Photo));
     }
+
+    [Fact]
+    public void Visual_profile_and_document_keys_are_disjoint()
+    {
+        var a=R2TenantMediaKey.Visual(Tenant(7),false,Photo);
+        var b=R2TenantMediaKey.Visual(Tenant(8),false,Photo);
+        var profile=R2TenantMediaKey.Profile(7,Photo);
+        var document=R2TenantMediaKey.Document(Tenant(7),Photo,"pdf");
+        Assert.NotEqual(a.Value,b.Value);
+        Assert.Throws<ForbiddenAccessException>(()=>a.ExigirEmpresa(Tenant(8)));
+        Assert.Equal(7,R2TenantMediaKey.FromVisualReference("r2:v1:"+a.Value).TenantId);
+        Assert.Equal(7,R2TenantMediaKey.FromVisualReference("r2:v1:"+profile.Value).UserId);
+        Assert.Throws<ForbiddenAccessException>(()=>R2TenantMediaKey.FromVisualReference("r2:v1:"+document.Value));
+        Assert.Throws<ForbiddenAccessException>(()=>R2TenantMediaKey.FromVisualReference("r2:v1:"+R2TenantMediaKey.Sucursal(Tenant(7),1,Photo).Value));
+    }
 }

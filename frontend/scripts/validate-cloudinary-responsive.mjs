@@ -23,7 +23,8 @@ for (const width of [320, 480, 640, 800]) {
   expect(helper.includes(String(width)), `helper debe conservar el ancho responsive ${width}`);
 }
 expect(helper.includes('f_auto,q_auto,c_limit,w_'), 'helper debe aplicar f_auto,q_auto,c_limit,w_* a Cloudinary');
-expect(helper.includes("parsed.hostname === 'res.cloudinary.com'"), 'URLs no Cloudinary no deben reescribirse');
+expect(helper.includes("parsed.hostname === 'res.cloudinary.com'"), 'URLs Cloudinary deben conservar su contrato');
+expect(helper.includes("parsed.origin === 'https://admin.solqarynqa.cloud'") && helper.includes('media-r2') && helper.includes('searchParams.set'), 'R2 debe limitar origen y tamaños');
 expect(shared.includes('[attr.srcset]="responsiveSrcset"'), 'componente compartido debe emitir srcset');
 expect(shared.includes('[attr.sizes]="responsiveSizes"'), 'componente compartido debe emitir sizes');
 expect(shared.includes(`[attr.fetchpriority]="priority ? 'high' : null"`), 'fetchpriority high debe depender de prioridad explícita');

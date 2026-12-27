@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## QA R2 integración candidata (2026-12-27 HN)
+- Cinco adaptadores R2 bajo selección explícita QA Hostinger, entrega visual API mediante capacidad cifrada, plazo y referencia vigente; catálogo, logos, perfiles, comprobantes y galerías conservan ámbitos de propiedad. Variantes WebP acotadas en backend; bucket privado, sin transformación facturable de Cloudflare. Se han copiado y conciliado 10 objetos vigentes; dos referencias sin dueño acreditado excluidas por el propietario, un comprobante retirado históricamente no se copia. Sin instrucciones de borrado de objetos originales. NI ACTIVADA NI CERTIFICADA: CI, proveedor .NET real, reconciliación de última base, casos A/B, visual y corte aún pendientes. Ver [ADR](docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md).
+
+MAPA_ARQUITECTURA: ACTUALIZADO (candidato, sin cambio operativo). Matriz 33/83.
+
 ## QA R2 multimedia privado — 2026-12-27 HN (candidato inactivo)
 - Transporte dedicado y keys tenant-scoped para galerías privadas, preservan sanitización, SHA-256, no sobrescritura, TLS IPv4, límites y retiro confirmado. SDK S3 fijado; CI dirigida sin secretos ni despliegue. Censo agregado de los activos QA y prueba real S3 aislada, no prueba causal .NET. No se activa ni sustituye Cloudinary; falta migración por propietario, perfiles/documentos/catálogo y regresiones. [ADR](docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md). MAPA_ARQUITECTURA: SIN_CAMBIO operativo. Matriz 33/83.
 

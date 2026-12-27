@@ -66,7 +66,9 @@ public sealed class SucursalGaleriaController(
     // comprobación de privacidad real. Ausente o false: ninguna resolución
     // de adaptadores, consulta a la nueva tabla ni contacto con Cloudinary.
     private bool Habilitada => configuration.GetValue<bool>("SucursalGaleria:Enabled") &&
-        configuration["Cloudinary:EnvironmentPrefix"] == "solqaryn_qa";
+        (configuration["Cloudinary:EnvironmentPrefix"] == "solqaryn_qa" ||
+         (configuration["MediaStorage:Provider"]=="r2" && configuration["MediaStorage:Environment"]=="qa" &&
+          configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps"));
     private ISucursalGaleriaService Galerias => services.GetRequiredService<ISucursalGaleriaService>();
 
     private async Task<StorageTenantContext> ResolverTenantAsync(int empresaId, CancellationToken ct)

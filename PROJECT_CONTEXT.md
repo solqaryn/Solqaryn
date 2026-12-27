@@ -343,3 +343,6 @@ La API conserva sus rutas y el modelo físico instalado. Para altas manuales y r
 ## QA — Estado físico V12
 
 V12 `20261213140000_QaCargaMasivaOwnershipV12` aplicada exclusivamente a `solqaryn_qa` en 49132208414. 142 tablas/121 migraciones, datos históricos e IAM preservados. Respaldo cifrado recuperable 16683752447. Se integran los diez blobs aprobados de d1fdf048; CI causal, despliegue y LIVE pendientes. No repetir V12. QA permanece en mantenimiento hasta reapertura coordinada del nuevo runtime.
+
+## QA R2 integración candidata (2026-12-27 HN)
+- Cinco adaptadores R2 bajo selección explícita QA Hostinger, entrega visual API mediante capacidad cifrada, plazo y referencia vigente; catálogo, logos, perfiles, comprobantes y galerías conservan ámbitos de propiedad. Variantes WebP acotadas en backend; bucket privado, sin transformación facturable de Cloudflare. Se han copiado y conciliado 10 objetos vigentes; dos referencias sin dueño acreditado excluidas por el propietario, un comprobante retirado históricamente no se copia. Sin instrucciones de borrado de objetos originales. NI ACTIVADA NI CERTIFICADA: CI, proveedor .NET real, reconciliación de última base, casos A/B, visual y corte aún pendientes. Ver [ADR](docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md).

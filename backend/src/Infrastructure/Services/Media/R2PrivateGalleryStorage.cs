@@ -16,7 +16,6 @@ namespace Solqaryn.Infrastructure.Services.Media;
 internal sealed class R2PrivateGalleryStorage : IDisposable
 {
     private const string Bucket = "solqaryn-qa-media";
-    private const int MaxBytes = 4 * 1024 * 1024;
     private readonly IAmazonS3 _client;
     private readonly bool _ownsClient;
 
@@ -63,7 +62,7 @@ internal sealed class R2PrivateGalleryStorage : IDisposable
 
     internal async Task PutVerifiedAsync(R2TenantMediaKey key, MemoryStream bytes, string contentType, CancellationToken ct)
     {
-        if (!ValidMime(contentType) || bytes.Length is <= 0 or > MaxBytes)
+        if (!key.PermiteMime(contentType) || bytes.Length <= 0 || bytes.Length > key.MaxBytes)
             throw Error();
         var data = bytes.ToArray();
         var hash = SHA256.HashData(data);
@@ -103,13 +102,21 @@ internal sealed class R2PrivateGalleryStorage : IDisposable
 
     internal async Task<MemoryStream?> GetVerifiedAsync(R2TenantMediaKey key, string contentType, CancellationToken ct)
     {
-        if (!ValidMime(contentType)) throw Error();
+        if (!key.PermiteMime(contentType)) throw Error();
+        var result = await GetMediaAsync(key,ct,contentType);
+        return result is null ? null : (MemoryStream)result.Value.Contenido;
+    }
+
+    internal async Task<(Stream Contenido,string ContentType)?> GetMediaAsync(R2TenantMediaKey key, CancellationToken ct, string? expectedMime = null)
+    {
         try
         {
             using var response = await _client.GetObjectAsync(Bucket, key.Value, ct);
+            var actualMime = response.Headers.ContentType ?? string.Empty;
             if (response.HttpStatusCode != HttpStatusCode.OK ||
-                response.Headers.ContentType != contentType ||
-                response.ContentLength is <= 0 or > MaxBytes)
+                !key.PermiteMime(actualMime) ||
+                (expectedMime is not null && actualMime != expectedMime) ||
+                (response.ContentLength <= 0 || response.ContentLength > key.MaxBytes))
                 throw Error();
             var result = new MemoryStream((int)response.ContentLength);
             try
@@ -118,7 +125,7 @@ internal sealed class R2PrivateGalleryStorage : IDisposable
                 int count;
                 while ((count = await response.ResponseStream.ReadAsync(buffer.AsMemory(), ct)) != 0)
                 {
-                    if (result.Length + count > MaxBytes) throw Error();
+                    if (result.Length + count > key.MaxBytes) throw Error();
                     await result.WriteAsync(buffer.AsMemory(0, count), ct);
                 }
                 if (result.Length != response.ContentLength) throw Error();
@@ -127,7 +134,7 @@ internal sealed class R2PrivateGalleryStorage : IDisposable
                     !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(expected), SHA256.HashData(result.ToArray())))
                     throw Error();
                 result.Position = 0;
-                return result;
+                return (result,actualMime);
             }
             catch { result.Dispose(); throw; }
         }
@@ -152,7 +159,6 @@ internal sealed class R2PrivateGalleryStorage : IDisposable
         catch { throw Error(); }
     }
 
-    private static bool ValidMime(string value) => value is "image/jpeg" or "image/png" or "image/webp";
     private static BusinessRuleException Error() => new("R2 no confirmó la operación privada de galería.");
     public void Dispose() { if (_ownsClient) _client.Dispose(); }
 
