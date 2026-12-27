@@ -21,7 +21,7 @@ jobs:
       - name: Alcance exacto
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 7152dcff87543d9d592595ca1b14c42aecc33f5e
+          test "$(git rev-parse HEAD^)" = b910a5eaa95cfe285bef95c6c75d259c7e17164f
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-paquete-candidato.yml
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
@@ -38,7 +38,8 @@ jobs:
           test "$(npm --version)" = 11.19.0
           npm ci --no-audit --no-fund
           npm run build:prod
-          npm exec -- ng build --configuration publicQa --stats-json
+          npm exec -- ng build --configuration publicQa --output-hashing=all --stats-json
+          find dist/solqaryn-public-qa/browser -maxdepth 1 -mindepth 1 -printf "%f\n" | sort
           node public-qa/package-build.mjs
           out="$RUNNER_TEMP/qa-vps-frontend"
           mkdir -p "$out/admin" "$out/public" "$out/server" "$out/api"
