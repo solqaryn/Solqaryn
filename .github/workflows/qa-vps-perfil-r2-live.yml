@@ -53,8 +53,8 @@ jobs:
       - name: Lectura autenticada de perfil designado y fotografía si existe
         working-directory: frontend
         env:
-          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
-          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$QA_LIVE_USERNAME"
@@ -84,8 +84,10 @@ jobs:
             const reply=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/auth/login',{timeout:45000});
             await form.locator('button[type=submit]').click();
             const auth=await reply;
+            console.log('QA_TEST_LOGIN_HTTP='+auth.status());
             assert.equal(auth.status(),200);
             const body=await auth.json();
+            console.log('QA_LOGIN_CONTRACT='+String(body.success===true&&typeof body.data?.token==='string'&&body.data?.nombreUsuario?.toLowerCase()===user.trim().toLowerCase()));
             assert(body.success===true&&typeof body.data?.token==='string'&&body.data?.nombreUsuario?.toLowerCase()===user.trim().toLowerCase(),'QA designated identity');
             await page.waitForURL(u=>u.origin===ADMIN&&u.pathname!=='/login',{timeout:45000});
             console.log('QA_DESIGNATED_ACCOUNT_LOGIN=PASS');
@@ -93,6 +95,7 @@ jobs:
             const read=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).origin===ADMIN&&new URL(r.url()).pathname==='/api/perfil',{timeout:45000});
             await page.goto(ADMIN+'/perfil',{waitUntil:'domcontentloaded',timeout:45000});
             const resp=await read;
+            console.log('QA_PROFILE_HTTP='+resp.status());
             assert.equal(resp.status(),200);
             const data=await resp.json();
             assert(data.success===true&&data.data?.nombreUsuario?.toLowerCase()===user.trim().toLowerCase(),'profile identity');
