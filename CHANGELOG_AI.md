@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## QA R2 multimedia privado — 2026-12-27 HN (candidato inactivo)
+- Transporte dedicado y keys tenant-scoped para galerías privadas, preservan sanitización, SHA-256, no sobrescritura, TLS IPv4, límites y retiro confirmado. SDK S3 fijado; CI dirigida sin secretos ni despliegue. Censo agregado de los activos QA y prueba real S3 aislada, no prueba causal .NET. No se activa ni sustituye Cloudinary; falta migración por propietario, perfiles/documentos/catálogo y regresiones. [ADR](docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md). MAPA_ARQUITECTURA: SIN_CAMBIO operativo. Matriz 33/83.
+
 ## QA AUTH-08 — 2026-12-26 HN (candidato)
 - Desbloqueo temporal auditado (plataforma, personal empresarial exclusivo y cuenta cliente propia) separado de estado administrativo y revocación AUTH07. Autoridad vigente, transacción y contadores específicos, pruebas sintéticas previas/nuevas. [ADR](docs/adr/QA_AUTH_08_ADMINISTRACION_REVOCACION.md). Sin DDL ni despliegue.
 
