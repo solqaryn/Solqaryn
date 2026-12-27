@@ -1,0 +1,142 @@
+name: QA - AUTH07 recuperación causal de autorización y barrido único
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth07-cierre-causal.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth07-cierre-causal
+  cancel-in-progress: false
+jobs:
+  causal:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FRONTEND: https://solqarynqa-nu.vercel.app
+      BACKEND: https://solqaryn.onrender.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar equivalencia causal, sin repetir ejecuciones verdes
+        run: |
+          set -euo pipefail
+          original=cc87a38a9943f2dc65deb24256f0e657df57f792
+          previo=8c4dc72fecf2f89e88990f8ae1c7774102e5711b
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$previo"
+          node scripts/verify-project-scope.mjs
+          git diff --check 7c36ed3e44c68d5f5d99f3a17291d9fab1dc20bc HEAD
+          python3 - <<'PYTHON'
+          import subprocess
+          paths=['backend/src/API/Controllers/AuthRecuperacionController.cs','backend/src/Application/Interfaces/IMotorRecuperacion.cs','frontend/src/app/features/login/login.component.ts','frontend/src/app/features/storefront/storefront-cuenta.service.ts']
+          original='cc87a38a9943f2dc65deb24256f0e657df57f792'
+          actual=set(subprocess.check_output(['git','diff','--name-only',original,'HEAD'],text=True).splitlines())
+          assert actual==set(paths+['.github/workflows/qa-auth07-recuperacion-dirigida.yml','.github/workflows/qa-auth07-cierre-causal.yml','backend/tests/Solqaryn.Tests/Priority3AuthorizationSurfaceTests.cs','frontend/e2e-auth07/recuperacion-teclado.spec.ts','frontend/e2e-auth07/recuperacion-angular.spec.ts'])
+          for path in paths:
+              previous=subprocess.check_output(['git','show',original+':'+path]); now=open(path,'rb').read()
+              assert now==previous.rstrip(b'\r\n')+b'\n'
+          print('QA_AUTH07_EQUIVALENCIA_APLICACION=PASS')
+          PYTHON
+          gh api repos/solqaryn/Solqaryn/actions/runs/52044767540 --jq '.head_sha+" "+.conclusion' | grep -Fx "$previo success"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52044357197 --jq '.head_sha+" "+.conclusion' | grep -Fx "$original failure"
+          for pair in 160921634693:52044767540 160920327921:52044356400 160920327699:52044356368 160920456112:52044357197 160920456006:52044357197 160920456018:52044357197; do
+            job="${pair%%:*}"; run="${pair#*:}"
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" --jq '(.run_id|tostring)+" "+.conclusion' | grep -Fx "$run success"
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160920456012 --jq '(.run_id|tostring)+" "+.conclusion' | grep -Fx '52044357197 failure'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52044767841 --jq '.head_sha+" "+.conclusion' | grep -Fx "$previo cancelled"
+          # El primer coordinador no ejecutó el barrido por el fallo de autorización.
+          gh api --paginate 'repos/solqaryn/Solqaryn/actions/runs/52044357197/jobs?per_page=100' --jq '.jobs[]|select(.name|contains("Rutas y tema -"))|.conclusion' > "$RUNNER_TEMP/auth07-prev-sweep.txt"
+          if grep -vE '^skipped$|^null$' "$RUNNER_TEMP/auth07-prev-sweep.txt"; then exit 1; fi
+          mkdir "$RUNNER_TEMP/auth07-trx"
+          gh run download 52044357197 -R "$GITHUB_REPOSITORY" -n qa-backend-tests -D "$RUNNER_TEMP/auth07-trx"
+          python3 - "$RUNNER_TEMP/auth07-trx" <<'PYTHON'
+          import sys,pathlib,xml.etree.ElementTree as E
+          files=list(pathlib.Path(sys.argv[1]).rglob('qa-tests.trx'));assert len(files)==1
+          root=E.parse(files[0]);ns={'x':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          counters=root.find('.//x:Counters',ns);assert counters is not None
+          assert (counters.get('total'),counters.get('passed'),counters.get('failed'))==('3292','3291','1')
+          failures=[r for r in root.findall('.//x:UnitTestResult',ns) if r.get('outcome')=='Failed']
+          assert len(failures)==1 and failures[0].get('testName','').endswith('Priority3AuthorizationSurfaceTests.EveryControllerEndpointHasExplicitAuthorizationIntent')
+          print('QA_AUTH07_EVIDENCIA_BACKEND_3291_1=PASS')
+          PYTHON
+      - name: Confirmar servicio anterior sin activar candidato
+        run: |
+          set -euo pipefail
+          live=ee71ea4a67fc41d3039135fa1a355204d56f1dac
+          previo=7c36ed3e44c68d5f5d99f3a17291d9fab1dc20bc
+          git merge-base --is-ancestor "$live" "$previo"
+          git merge-base --is-ancestor "$previo" HEAD
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160869373587 --jq '.conclusion' | grep -Fx success
+          git diff --exit-code "$previo" HEAD -- backend/src/API/Program.cs backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Configuration/EnvironmentDatabaseGuard.cs backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml .github/workflows/qa-live-certification.yml
+          test "$(git rev-parse "HEAD:backend/src/API/Program.cs")" = 2265348ae2c1d3d0c00b7d20b8fce0ed3cb72540
+          for pair in "direct:$BACKEND/health" "proxy:$FRONTEND/api/health"; do
+            name="${pair%%:*}"; url="${pair#*:}"
+            curl -fsS --retry 2 --retry-delay 30 --connect-timeout 15 --max-time 45 -D "$RUNNER_TEMP/$name.headers" "$url" -o "$RUNNER_TEMP/$name.json"
+            jq -e '.status=="ok" and .service=="Solqaryn API"' "$RUNNER_TEMP/$name.json" >/dev/null
+            grep -i "^x-solqaryn-backend-commit: $live" "$RUNNER_TEMP/$name.headers"
+          done
+          grep -i '^x-solqaryn-environment: QA' "$RUNNER_TEMP/proxy.headers"
+          curl -fsS --retry 2 --retry-delay 15 --connect-timeout 15 --max-time 45 "$BACKEND/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          echo QA_AUTH07_PREVIOUS_RUNTIME_BINDING=PASS
+          echo QA_AUTH07_CANDIDATE_RUNTIME_BINDING_PENDING_AUTH10=YES
+  authorization:
+    needs: causal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Recuperar exclusivamente contrato de autorización y nuevas negativas
+        working-directory: backend
+        run: |
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~Priority3AuthorizationSurfaceTests' --logger 'trx;LogFileName=qa-auth07-autorizacion.trx'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth07-autorizacion
+          path: backend/**/TestResults/qa-auth07-autorizacion.trx
+          if-no-files-found: warn
+          retention-days: 14
+  ui:
+    needs: causal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Componente compartido, teclado y recorridos de Angular compilado
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci
+          npm run test:unit -- --include=src/app/shared/recuperacion/recuperar-password.component.spec.ts --include=src/app/features/storefront/storefront-transport-motor.spec.ts
+          npm run build:prod
+          npx ng build --configuration publicQa
+          npx playwright install --with-deps chromium
+          npx playwright test --config=playwright.auth07.config.ts recuperacion-angular.spec.ts recuperacion-teclado.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth07-ui-dirigido
+          path: frontend/test-results/auth07-browser.xml
+          if-no-files-found: warn
+          retention-days: 14
+  sweep:
+    needs: [causal, authorization, ui]
+    uses: ./.github/workflows/qa-responsive-audit.yml

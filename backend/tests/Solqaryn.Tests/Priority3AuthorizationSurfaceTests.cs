@@ -15,12 +15,16 @@ public sealed class Priority3AuthorizationSurfaceTests
         "Solqaryn.API.Controllers.CatalogoDireccionesController.Publica", // GEO-07: GET de referencias mínimas, sólo tienda publicada resuelta, sin domicilios ni sesión ERP.
         "Solqaryn.API.Controllers.CatalogoTelefoniaController.Vigentes", // Solo reglas globales vigentes sin contactos ni PII.
         "Solqaryn.API.Controllers.AuthController.Login",
-        // AUTH03: recuperación anónima, respuesta neutra/credencial restringida.
-        // Sólo estos cuatro POST exactos; no autoriza sesión ERP ni reset de clave.
+        // AUTH07: disponibilidad por ruta, respuesta neutra, capacidad restringida y consumo atómico.
+        // Sólo estos ocho POST exactos; no conceden sesión ERP ni autoridad administrativa.
         "Solqaryn.API.Controllers.AuthRecuperacionController.Solicitar",
         "Solqaryn.API.Controllers.AuthRecuperacionController.Confirmar",
         "Solqaryn.API.Controllers.AuthRecuperacionController.SolicitarPrivada",
         "Solqaryn.API.Controllers.AuthRecuperacionController.ConfirmarPrivada",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.Canales",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.CanalesPrivados",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.Restablecer",
+        "Solqaryn.API.Controllers.AuthRecuperacionController.RestablecerPrivada",
         // P5: only opaque, expiring, origin-bound tickets; no ERP session until
         // the issuer consumes the ticket and revalidates current membership.
         // Private entry resolves an authorized route and verifies credentials and current
@@ -164,7 +168,7 @@ public sealed class Priority3AuthorizationSurfaceTests
         }
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
 
-        // AUTH03: revisar el alcance exacto del nuevo motor, incluidos los
+        // AUTH07: revisar el alcance exacto del nuevo motor, incluidos los
         // puntos del controlador público ya cubierto por el contrato storefront.
         // Cualquier nuevo verbo, ruta, método o ausencia de límites falla.
         var motor=typeof(Solqaryn.API.Controllers.AuthRecuperacionController);
@@ -173,7 +177,9 @@ public sealed class Priority3AuthorizationSurfaceTests
         Assert.Equal("AuthRecuperacion",motor.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
         var esperados=new Dictionary<string,string>{
             ["Solicitar"]="recuperacion/solicitar",["Confirmar"]="recuperacion/confirmar",
-            ["SolicitarPrivada"]="entrada-privada/recuperacion/solicitar",["ConfirmarPrivada"]="entrada-privada/recuperacion/confirmar"};
+            ["SolicitarPrivada"]="entrada-privada/recuperacion/solicitar",["ConfirmarPrivada"]="entrada-privada/recuperacion/confirmar",
+            ["Canales"]="recuperacion/canales",["CanalesPrivados"]="entrada-privada/recuperacion/canales",
+            ["Restablecer"]="recuperacion/restablecer",["RestablecerPrivada"]="entrada-privada/recuperacion/restablecer"};
         var metodos=motor.GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.DeclaredOnly).Where(IsHttpEndpoint).ToArray();
         Assert.Equal(esperados.Count,metodos.Length);
         foreach(var m in metodos)
@@ -187,7 +193,7 @@ public sealed class Priority3AuthorizationSurfaceTests
         }
         var publica=typeof(Solqaryn.API.Controllers.TiendaCuentaController);
         Assert.True(publica.GetCustomAttribute<ResponseCacheAttribute>()!.NoStore);
-        foreach(var (nombre,ruta) in new[]{("SolicitarRecuperacion","recuperacion/solicitar"),("ConfirmarRecuperacion","recuperacion/confirmar")})
+        foreach(var (nombre,ruta) in new[]{("SolicitarRecuperacion","recuperacion/solicitar"),("ConfirmarRecuperacion","recuperacion/confirmar"),("CanalesRecuperacion","recuperacion/canales"),("RestablecerRecuperacion","recuperacion/restablecer")})
         {
             var m=publica.GetMethod(nombre)!;
             Assert.Equal(ruta,Assert.Single(m.GetCustomAttributes<HttpPostAttribute>()).Template);
@@ -199,7 +205,24 @@ public sealed class Priority3AuthorizationSurfaceTests
             Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("DELETE","/tienda/cuenta/"+ruta));
             Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/cuenta/"+ruta+"/1"));
         }
-        Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/cuenta/recuperacion/restablecer"));
+        Assert.False(Solqaryn.API.Middleware.PublicStoreAddressBinding.Allowed("POST","/tienda/cuenta/recuperacion/admin"));
+    }
+
+    [Theory]
+    [InlineData("Authorization")]
+    [InlineData("X-Empresa-Id")]
+    [InlineData("X-Storefront-Session")]
+    public async Task AUTH07_Recuperacion_NoAdmite_Autoridad_De_Sesion_O_Empresa(string header)
+    {
+        var motor=new Mock<Solqaryn.Application.Interfaces.IMotorRecuperacion>(MockBehavior.Strict);
+        var h=new Microsoft.AspNetCore.Http.DefaultHttpContext();h.Request.Headers[header]="fixture";
+        var controller=new Solqaryn.API.Controllers.AuthRecuperacionController(motor.Object){ControllerContext=new ControllerContext{HttpContext=h}};
+        var reset=new Solqaryn.Application.DTOs.RestablecerRecuperacionDto(new string('a',97),"Sintetica1!");
+        Assert.IsType<UnauthorizedObjectResult>(await controller.Restablecer(reset,CancellationToken.None));
+        Assert.IsType<UnauthorizedObjectResult>(await controller.RestablecerPrivada(new("slug","empresa-qa",reset),CancellationToken.None));
+        Assert.IsType<OkObjectResult>(controller.Canales());
+        Assert.IsType<OkObjectResult>(await controller.CanalesPrivados(new("slug","empresa-qa"),CancellationToken.None));
+        motor.VerifyNoOtherCalls();
     }
 
     [Fact]
