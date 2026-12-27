@@ -92,7 +92,8 @@ def prove(cfg, domain, target):
     views=("https://cloudflare-dns.com/dns-query","https://dns.google/resolve")
     all_edge=set()
     for view in views:
-        require('"'+challenge+'"' in doh(view,"_solqaryn-verificacion."+domain,16), "ownership TXT")
+        txt = doh(view,"_solqaryn-verificacion."+domain,16)
+        require(challenge in txt or '"'+challenge+'"' in txt, "ownership TXT")
         edge4={ipaddress.ip_address(x) for x in doh(view,domain,1)}
         edge6={ipaddress.ip_address(x) for x in doh(view,domain,28)}
         edge=edge4|edge6
@@ -146,3 +147,4 @@ if __name__=="__main__":
     except Exception as error:
         print("QA_MANAGED_DOMAIN_CONFIGURATION=FAIL "+type(error).__name__,file=sys.stderr)
         sys.exit(1)
+

@@ -1,3 +1,7 @@
+## 2026-12-27 — QA: evidencia DNS propia
+
+- El comprobador de titularidad de VPS acepta el desafío TXT completo exacto, ya sea serializado entre comillas (Cloudflare) o sin comillas (Google), conservando las comprobaciones de ambos resolutores, destino de origen, TLS público y privado. Verificador instalado con huella verificada; sin relajar aislamiento ni permisos.
+
 ## 2026-12-27 — QA: recuperación del smoke del coordinador original en VPS\n\n- Disponibilidad y aislamiento validados exclusivamente sobre los dominios QA del VPS, con identidad real de ambas revisiones, Cloudflare, MySQL conectado y acceso público no atribuido rechazado; se elimina el binding de hosting anterior del control. La recuperación documental y de CI se limita a los tres archivos exactos: smoke y verificación requerida del cierre, sin repetir barridos aprobados. No certifica flujos autenticados ni modifica datos.\n\n# CHANGELOG_AI
 
 ## QA VPS — acreditación de dominios propios mediante proxy DNS (2026-12-27 HN; candidato)
