@@ -1,0 +1,145 @@
+name: QA - VPS transferencia exacta dominio propio
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-transferencia-dominio-propio.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: qa-vps-transferencia-dominio-propio
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    environment: QA
+    timeout-minutes: 20
+    env:
+      BACKEND_SHA: b2fab02f69e4bdd34b2a622537cf8341e45d3376
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y origen inmutables
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1874c8d93dfe37d1bb99e0e83165784af3a54241
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-transferencia-dominio-propio.yml
+          git merge-base --is-ancestor "$BACKEND_SHA" HEAD
+          git diff --exit-code "$BACKEND_SHA" HEAD -- backend frontend ops scripts
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - name: Verificar únicamente el backend aprobado
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir -p qa-vps-stage
+          run=52161827253
+          artifact=17996716635
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="1874c8d93dfe37d1bb99e0e83165784af3a54241" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161296304886" | jq -e '.run_id==52161827253 and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e '.name=="qa-vps-domain-backend-exact" and .digest=="sha256:26250454ba37debcc5a82d86ca73d325829f0745c1de93e4048ac217dbff0ea3" and .expired==false and .workflow_run.id==52161827253' >/dev/null
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n qa-vps-domain-backend-exact -D qa-vps-stage
+          cd qa-vps-stage
+          test "$(find . -maxdepth 1 -type f | wc -l)" = 1
+          printf '%s  %s\n' 241ddd42b2203f5a510c14a6245064c2dfe5ca5ac4f099a91b57fc9715dd9c9c qa-vps-domain-backend.tar.gz | sha256sum -c
+          mkdir inspect
+          python3 - qa-vps-domain-backend.tar.gz <<'PY'
+          import sys,tarfile,pathlib
+          with tarfile.open(sys.argv[1],"r:gz") as archive:
+              for m in archive.getmembers():
+                  p=pathlib.PurePosixPath(m.name)
+                  if p.is_absolute() or ".." in p.parts or not (m.isfile() or m.isdir()):
+                      raise SystemExit("unexpected archive member")
+              archive.extractall("inspect",filter="data")
+          PY
+          cd inspect
+          test "$(cat commit.txt)" = "$BACKEND_SHA"
+          test -s SHA256SUMS
+          sha256sum --strict -c SHA256SUMS >/dev/null
+          echo QA_PACKAGE_VERIFIED=backend
+      - name: Confirmar identidad y transmitir exclusivamente el paquetes QA
+        env:
+          KEY_B64: ${{ secrets.SOLQARYN_QA_OWN_DOMAIN_STAGE_SSH_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          test -n "$KEY_B64" || { echo QA_KEY_MISSING; exit 81; }
+          printf '%s' "$KEY_B64" | base64 -d > "$dir/key.der" 2>/dev/null || { echo QA_KEY_BASE64_INVALID; exit 82; }
+          if openssl pkey -inform DER -in "$dir/key.der" -out "$dir/key.pkcs8" 2>/dev/null; then
+            echo QA_KEY_FORMAT=DER
+          elif openssl pkey -in "$dir/key.der" -out "$dir/key.pkcs8" 2>/dev/null; then
+            echo QA_KEY_FORMAT=PEM
+          else
+            echo QA_KEY_FORMAT_INVALID
+            exit 83
+          fi
+          python3 - "$dir/key.pkcs8" "$dir/key" <<'PY'
+          import os,sys
+          from pathlib import Path
+          try:
+              from cryptography.hazmat.primitives import serialization
+              from cryptography.hazmat.primitives.asymmetric import ec
+              key=serialization.load_pem_private_key(Path(sys.argv[1]).read_bytes(),password=None)
+              if not isinstance(key,ec.EllipticCurvePrivateKey) or key.curve.name!="secp256r1":
+                  raise ValueError("unexpected key")
+              data=key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.OpenSSH,serialization.NoEncryption())
+              fd=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+              with os.fdopen(fd,"wb") as output:
+                  output.write(data)
+              print("QA_KEY_CONVERSION=OPENSSH_NATIVE")
+          except Exception:
+              print("QA_KEY_CONVERSION_FAILED")
+              sys.exit(84)
+          PY
+          chmod 0600 "$dir/key"
+          python3 - "$dir/key" <<'PY'
+          import sys
+          from pathlib import Path
+          from cryptography.hazmat.primitives import serialization
+          key=serialization.load_ssh_private_key(Path(sys.argv[1]).read_bytes(),password=None)
+          expected=b'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBC4JOzjMQDqtZ7jmPyABKPoAD8YxTvlknE6A+MnO0WgdGwN7Em7uOiv7ZBpQ/VbfO2UpvSeIkdvqKMuB5QKTH8='
+          if key.public_key().public_bytes(serialization.Encoding.OpenSSH,serialization.PublicFormat.OpenSSH)!=expected:
+              print("QA_KEY_PUBLIC_MISMATCH")
+              sys.exit(86)
+          print("QA_KEY_PUBLIC_ROUNDTRIP=PASS")
+          PY
+          if ! command -v ssh-keygen >/dev/null; then echo QA_SSH_KEYGEN_MISSING; exit 87; fi
+          if ssh-keygen -y -f "$dir/key" > "$dir/key.pub" 2>"$dir/ssh.error"; then
+            test "$(awk '{print $1" "$2}' "$dir/key.pub")" = 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBC4JOzjMQDqtZ7jmPyABKPoAD8YxTvlknE6A+MnO0WgdGwN7Em7uOiv7ZBpQ/VbfO2UpvSeIkdvqKMuB5QKTH8='
+            echo QA_KEY_OPENSSH=PASS
+          else
+            if grep -qi 'bad permissions\|unprotected private key' "$dir/ssh.error"; then echo QA_KEY_ERROR=PERMISSIONS
+            elif grep -qi 'invalid format\|error in libcrypto' "$dir/ssh.error"; then echo QA_KEY_ERROR=FORMAT
+            elif grep -qi 'incorrect passphrase\|passphrase' "$dir/ssh.error"; then echo QA_KEY_ERROR=PASSPHRASE
+            elif grep -qi 'permission denied' "$dir/ssh.error"; then echo QA_KEY_ERROR=FILE_ACCESS
+            elif grep -qi 'not found\|no such file' "$dir/ssh.error"; then echo QA_KEY_ERROR=NOT_FOUND
+            else echo QA_KEY_ERROR=OTHER; fi
+            exit 85
+          fi
+          printf '%s\n' 'srv2124141.hstgr.cloud ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH1rdd2z81LRa7GZMXGEs3fUkJZe5EM2mqi2Rp8ap4A1' > "$dir/known_hosts"
+          test "$(ssh-keygen -lf "$dir/known_hosts" | awk '{print $2}')" = 'SHA256:cFpw5I8Hvqz8uxxJHUnwQQ/tGwxOITcWGf7LRZdDbsM'
+          set +e
+          timeout 20 ssh -4 -v -F /dev/null -T -i "$dir/key" -o BatchMode=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o UserKnownHostsFile="$dir/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=10 -o HostKeyAlgorithms=ssh-ed25519 solqaryn-qa-stage@srv2124141.hstgr.cloud qa-stage-auth-check </dev/null > "$dir/probe.out" 2>"$dir/probe.log"
+          rc=$?
+          set -e
+          echo "QA_SSH_NEGATIVE_PROBE_EXIT=$rc"
+          if [[ "$rc" != 91 ]] || [[ -s "$dir/probe.out" ]] || ! grep -Fq 'Authenticated to ' "$dir/probe.log"; then
+            echo QA_SSH_RESTRICTION_CHECK=FAIL
+            exit 87
+          fi
+          echo QA_SSH_RESTRICTION_CHECK=PASS
+          file="$RUNNER_TEMP/qa-vps-stage/qa-vps-domain-backend.tar.gz"
+          bytes=$(stat -c %s "$file")
+          digest=$(sha256sum "$file" | cut -d' ' -f1)
+          test "$digest" = 241ddd42b2203f5a510c14a6245064c2dfe5ca5ac4f099a91b57fc9715dd9c9c
+          reply=$(ssh -4 -F /dev/null -T -i "$dir/key" -o BatchMode=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o UserKnownHostsFile="$dir/known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=10 -o HostKeyAlgorithms=ssh-ed25519 solqaryn-qa-stage@srv2124141.hstgr.cloud "receive $BACKEND_SHA backend $bytes $digest" < "$file")
+          test "$reply" = "QA_STAGE_RECEIVED=backend SIZE=$bytes SHA256=$digest"
+          printf '%s\n' "$reply"
+          echo QA_VPS_TRANSFER=PASS
