@@ -26,7 +26,7 @@ jobs:
       - name: Alcance y origen inmutables
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = b1718f35d670c32dfe3fd57d852a630c39c09020
+          test "$(git rev-parse HEAD^)" = 0dabc84311d70fabc744e7a4315e6c55f90d1b70
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-transferencia-exacta.yml
           test "$(git diff --name-only "$SOURCE_SHA" HEAD | sort)" = "$(printf '%s\n' .github/workflows/qa-vps-paquete-candidato.yml .github/workflows/qa-vps-transferencia-exacta.yml)"
           node scripts/verify-project-scope.mjs
@@ -87,7 +87,24 @@ jobs:
             echo QA_KEY_FORMAT_INVALID
             exit 83
           fi
-          openssl ec -in "$dir/key.pkcs8" -out "$dir/key" 2>/dev/null || { echo QA_KEY_CONVERSION_FAILED; exit 84; }
+          python3 - "$dir/key.pkcs8" "$dir/key" <<'PY'
+          import os,sys
+          from pathlib import Path
+          try:
+              from cryptography.hazmat.primitives import serialization
+              from cryptography.hazmat.primitives.asymmetric import ec
+              key=serialization.load_pem_private_key(Path(sys.argv[1]).read_bytes(),password=None)
+              if not isinstance(key,ec.EllipticCurvePrivateKey) or key.curve.name!="secp256r1":
+                  raise ValueError("unexpected key")
+              data=key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.OpenSSH,serialization.NoEncryption())
+              fd=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+              with os.fdopen(fd,"wb") as output:
+                  output.write(data)
+              print("QA_KEY_CONVERSION=OPENSSH_NATIVE")
+          except Exception:
+              print("QA_KEY_CONVERSION_FAILED")
+              sys.exit(84)
+          PY
           chmod 0600 "$dir/key"
           actual=$(ssh-keygen -y -f "$dir/key" 2>/dev/null | awk '{print $1" "$2"}') || { echo QA_KEY_SSH_FORMAT_INVALID; exit 85; }
           test "$actual" = 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBDvTsnOxXIeRErZzy+eNk8yAcr9a9FRp1v7W68BegRe0GxcJE91uZ4dB2MEFO+MZbMTaqzNSHV3EglXRfmpGIj4=' || { echo QA_KEY_PUBLIC_MISMATCH; exit 86; }
