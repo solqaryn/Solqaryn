@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.Services;
 using Solqaryn.Application.DTOs;
@@ -44,8 +45,11 @@ public sealed class TiendaDireccionController(TiendaDireccionResolver resolver, 
         try
         {
             var portada = await bootstrap.ObtenerPublicacionAsync(tienda.EmpresaId, ct);
-            return portada is null ? NotFound() :
-                Ok(ApiResponse<TiendaDireccionPublica>.Ok(new(tienda.Slug, modalidad!, tienda.Ambito, portada, tienda.Principal, tienda.DominioPrincipal)));
+            if (portada is null) return NotFound();
+            // El filtro visual se ejecuta después de retirar el permiso de lectura.
+            // Preservar exclusivamente el resultado público ya resuelto, no permisos ERP.
+            HttpContext.Items[typeof(R2PublicVisualContext)] = new R2PublicVisualContext(tienda.EmpresaId, tipo.Value, direccion!);
+            return Ok(ApiResponse<TiendaDireccionPublica>.Ok(new(tienda.Slug, modalidad!, tienda.Ambito, portada, tienda.Principal, tienda.DominioPrincipal)));
         }
         finally
         {

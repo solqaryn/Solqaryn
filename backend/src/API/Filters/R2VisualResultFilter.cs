@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Options;
@@ -14,6 +15,19 @@ using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services.Media;
 
 namespace Solqaryn.API.Filters;
+
+// Sólo el controlador público que ya resolvió el registro puede establecer este marcador.
+// No concede contexto EF de escritura ni acepta encabezados de un cliente.
+public sealed record R2PublicVisualContext(int EmpresaId, ModalidadDireccionTienda Modalidad, string Direccion)
+{
+    public static R2PublicVisualContext? Resolve(HttpContext context, int tenant) =>
+        HttpMethods.IsGet(context.Request.Method) &&
+        context.Request.Path == "/tiendas-publicadas/resolver" &&
+        context.User.Identity?.IsAuthenticated != true &&
+        context.Items.TryGetValue(typeof(R2PublicVisualContext), out var value) &&
+        value is R2PublicVisualContext publication && publication.EmpresaId == tenant
+            ? publication : null;
+}
 
 public sealed class R2VisualResultFilter(AppDbContext db, IR2VisualDelivery delivery,
     R2VisualAuthority authority,R2VisualCapability capabilities,TimeProvider clock,
@@ -97,7 +111,13 @@ public sealed class R2VisualResultFilter(AppDbContext db, IR2VisualDelivery deli
             int? effectiveActor=actor,effectiveVersion=version;
             if(resource.TenantId is int tenant)
             {
-                if(db.PublicStoreEmpresaId==tenant)
+                if(R2PublicVisualContext.Resolve(context.HttpContext,tenant) is { } publication)
+                {
+                    mode=publication.Modalidad;
+                    address=publication.Direccion;
+                    effectiveActor=null;effectiveVersion=null;
+                }
+                else if(db.PublicStoreEmpresaId==tenant)
                 {
                     var req=context.HttpContext.Request;
                     mode=req.Headers[PublicStoreAddressBinding.ModeHeader].SingleOrDefault() switch

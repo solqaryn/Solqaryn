@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Solqaryn.API.Controllers;
+using Solqaryn.API.Filters;
+using Solqaryn.Application.Services;
 using Solqaryn.API.Services;
 using Solqaryn.Infrastructure.Services.Media;
 using Xunit;
@@ -35,6 +37,26 @@ public sealed class R2VisualCapabilityTests
         clock.Now=clock.Now.AddMinutes(2);
         Assert.Null(protector.Open(token));
     }
+    [Fact]
+    public void Public_resolver_visual_scope_requires_server_marker_exact_tenant_and_route()
+    {
+        var ctx=new DefaultHttpContext();
+        ctx.Request.Method="GET";
+        ctx.Request.Path="/tiendas-publicadas/resolver";
+        ctx.Request.Headers["X-Solqaryn-Public-Mode"]="slug";
+        ctx.Request.Headers["X-Solqaryn-Public-Address"]="empresa-uno";
+        Assert.Null(R2PublicVisualContext.Resolve(ctx,7));
+        var marker=new R2PublicVisualContext(7,ModalidadDireccionTienda.Slug,"empresa-uno");
+        ctx.Items[typeof(R2PublicVisualContext)]=marker;
+        Assert.Equal(marker,R2PublicVisualContext.Resolve(ctx,7));
+        Assert.Null(R2PublicVisualContext.Resolve(ctx,8));
+        ctx.Request.Method="POST";
+        Assert.Null(R2PublicVisualContext.Resolve(ctx,7));
+        ctx.Request.Method="GET";
+        ctx.Request.Path="/tienda/bootstrap";
+        Assert.Null(R2PublicVisualContext.Resolve(ctx,7));
+    }
+
     [Fact]
     public async Task Disabled_provider_rejects_all_delivery_without_resolving_storage()
     {

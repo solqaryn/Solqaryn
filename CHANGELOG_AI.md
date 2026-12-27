@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## QA VPS — recuperación de la entrada administrativa y portada R2 (2026-12-27 HN)
+- Defecto visto tras el corte real: dominio administrativo interpretado como tienda dedicada; resolver público retiraba su contexto de lectura antes del filtro R2, devolviendo el logo nulo. Se distingue raíz/administrativo de los hosts empresariales y se transfiere al filtro exclusivamente la resolución pública previamente acreditada, con validación de tenant y ruta y revalidación de publicación/propiedad. No se confiere autoridad EF de escritura ni se modifican categorías, datos o permisos. Validación dirigida y empaquetado pendientes; no certifica la migración ni AUTH-09. MAPA_ARQUITECTURA: SIN_CAMBIO. Matriz 33/83.
+
 ## QA R2 — autoridad histórica de galería (2026-12-27 HN)
 - El ensayo reversible detectó cinco archivos en galería con categoría padre sin dueño acreditado. Sin persistir escrituras. Quedan excluidos de activación y privados, sin reasignar ni borrar originales. Refuerzo causal de consulta de categoría/variante: exige dueño del padre, FK verificada y pertenencia de variante. Prueba SQLite de seis estados de propiedad y visibilidad. MAPA_ARQUITECTURA: SIN_CAMBIO; se restaura guard de propiedad canónico al leer por capacidad. Matriz 33/83.
 
