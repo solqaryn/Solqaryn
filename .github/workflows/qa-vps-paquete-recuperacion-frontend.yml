@@ -1,0 +1,68 @@
+name: QA - VPS recuperación exclusiva frontend
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-paquete-recuperacion-frontend.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-vps-paquete-recuperacion-frontend
+  cancel-in-progress: false
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 044fedb6904390e367a00feb6aec39ed782f7fe7
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-paquete-recuperacion-frontend.yml
+          git diff --exit-code 243bb4734e04879f49cc2664d4fdd9ee378cd802 044fedb6904390e367a00feb6aec39ed782f7fe7 -- backend/src backend/tests frontend/src frontend/server frontend/public-qa
+          test "$(git diff --name-only 243bb4734e04879f49cc2664d4fdd9ee378cd802 044fedb6904390e367a00feb6aec39ed782f7fe7 | sort)" = "$(printf '%s\n' .github/workflows/qa-vps-paquete-recuperacion-interfaz.yml frontend/scripts/storefront-publication.test.cjs | sort)"
+          git diff --check 243bb4734e04879f49cc2664d4fdd9ee378cd802 044fedb6904390e367a00feb6aec39ed782f7fe7
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git checkout --detach 044fedb6904390e367a00feb6aec39ed782f7fe7
+          test "$(git rev-parse HEAD)" = 044fedb6904390e367a00feb6aec39ed782f7fe7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Compilar administrativo y tienda pública aislada
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          test "$(npm --version)" = 11.19.0
+          npm ci --no-audit --no-fund
+          npm run test:unit -- --include='src/app/features/storefront/storefront-publicacion-route.spec.ts'
+          node scripts/validate-cloudinary-responsive.mjs
+          node --test scripts/storefront-address.test.cjs scripts/storefront-publication.test.cjs
+          npm run build:prod
+          npm exec -- ng build --configuration publicQa --output-hashing=all --stats-json
+          node public-qa/package-build.mjs
+          out="$RUNNER_TEMP/qa-vps-frontend"
+          mkdir -p "$out/admin" "$out/public" "$out/server" "$out/api"
+          cp -a dist/solqaryn-frontend/browser/. "$out/admin/"
+          cp -a dist/public-qa-deployment/public/. "$out/public/"
+          cp -a server/. "$out/server/"
+          cp api/entrada-empresa.js "$out/api/"
+          node --check "$out/server/vps-gateway.js"
+          test -s "$out/admin/index.html" && test -s "$out/public/index.html"
+          printf '%s\n' "$(git rev-parse HEAD)" > "$out/commit.txt"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-vps-frontend.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-vps-frontend.tar.gz > qa-vps-frontend.tar.gz.sha256)
+          echo QA_VPS_FRONTEND_PACKAGE=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-vps-frontend-exact
+          path: |
+            ${{ runner.temp }}/qa-vps-frontend.tar.gz
+            ${{ runner.temp }}/qa-vps-frontend.tar.gz.sha256
+          retention-days: 7
