@@ -1,0 +1,4 @@
+{
+  "before": "{ usarPlataforma: vi.fn(), cargar: vi.fn(() => of({})) },",
+  "after": "{ usarPlataforma: vi.fn(), cargar: vi.fn(() => of({})), identidadVigente: vi.fn(() => false) },"
+}
