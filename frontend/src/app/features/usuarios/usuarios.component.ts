@@ -752,6 +752,25 @@ export class UsuariosComponent implements OnInit {
       u => u.id === usuario.id && u.bloqueado === false && u.activo === usuario.activo);
   }
 
+  puedeDesbloquearIntentos(usuario:Usuario):boolean {
+    return this.filaVigente(usuario)&&usuario.activo&&!usuario.bloqueado&&!this.esUsuarioActual(usuario)&&
+      this.permisosRuntime.puede('Usuarios','RestablecerContrasena');
+  }
+
+  async desbloquearIntentos(usuario:Usuario):Promise<void> {
+    const operacion=this.prepararMutacionFila(()=>this.puedeDesbloquearIntentos(usuario));
+    if(!operacion)return;
+    const confirmado=await this.acciones.confirmar('RestablecerContrasena',{
+      titulo:'Desbloquear intentos de acceso',mensaje:'Se limpiará únicamente un bloqueo temporal vigente. No se activará la cuenta ni se cambiará su contraseña.',
+      confirmarTexto:'Desbloquear intentos'
+    });
+    if(!confirmado||!operacion.autorizado()){operacion.cancelar();return;}
+    this.reconciliarFila(this.usuarioService.desbloquearIntentos(usuario.id),operacion,cambio=>{
+      if(typeof cambio!=='boolean')return false;
+      this.snackBar.open(cambio?'Bloqueo temporal retirado.':'No había un bloqueo temporal vigente.','Cerrar',{duration:3500});return true;
+    });
+  }
+
   async eliminar(usuario: Usuario): Promise<void> {
     const operacion = this.prepararMutacionFila(() => this.filaVigente(usuario) &&
       this.puedeEliminar() && !this.esUsuarioActual(usuario));

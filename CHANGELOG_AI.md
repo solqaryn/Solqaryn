@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## QA AUTH-08 — 2026-12-26 HN (candidato)
+- Desbloqueo temporal auditado (plataforma, personal empresarial exclusivo y cuenta cliente propia) separado de estado administrativo y revocación AUTH07. Autoridad vigente, transacción y contadores específicos, pruebas sintéticas previas/nuevas. [ADR](docs/adr/QA_AUTH_08_ADMINISTRACION_REVOCACION.md). Sin DDL ni despliegue.
+
 ## QA AUTH-07 — 2026-12-26 HN (candidato)
 - Recuperación anónima accesible desde ERP, cuenta pública y entrada privada; consumo restringido de sesión, cambio de contraseña y revocación atómicos, canales por ruta y pruebas A/B. Sin DDL ni despliegue. [ADR](docs/adr/QA_AUTH_07_INTERFACES_RECUPERACION.md). MAPA_ARQUITECTURA: ACTUALIZADO.
 

@@ -192,12 +192,26 @@ public sealed class QaAuth03MotorRecuperacionMySqlTests
                 Publica(emp,modo,direccion,true,(ctl,m)=>ctl.RestablecerRecuperacion(m,new(token,Nueva),ct),operacion:"restablecer");
             Assert.IsType<UnauthorizedObjectResult>(await Reset(b.Id,"auth03-b",ganador.TokenRecuperacion));
             Assert.IsType<UnauthorizedObjectResult>(await Reset(a.Id,"auth03-a",ganador.TokenRecuperacion,ModalidadDireccionTienda.Subdominio));
-            await using(var read=new AppDbContext(opts))
+            async Task<string> LoginClienteReal(int empresa,string clave)
             {
-                read.TiendaSesionesCliente.Add(new TiendaSesionCliente{CuentaClienteId=ca.Id,TokenHash=new string('a',64),ExpiraUtc=reloj.Ahora.UtcDateTime.AddHours(1)});
-                read.TiendaSesionesCliente.Add(new TiendaSesionCliente{CuentaClienteId=cb.Id,TokenHash=new string('b',64),ExpiraUtc=reloj.Ahora.UtcDateTime.AddHours(1)});
-                await read.SaveChangesAsync(ct);
+                var http=new DefaultHttpContext();http.Request.Method="POST";http.Request.Path="/tienda/cuenta/login";
+                http.Items[AppDbContext.PublicStoreTenantItemKey]=empresa;http.Items[AppDbContext.PublicStoreRegistryTenantItemKey]=empresa;
+                await using var db=new AppDbContext(opts,httpContextAccessor:new HttpContextAccessor{HttpContext=http});
+                var ctl=new TiendaCuentaController(db,Mock.Of<ITipoClientePredeterminadoResolver>()){ControllerContext=new(){HttpContext=http}};
+                var respuesta=Assert.IsType<OkObjectResult>(await ctl.Login(new TiendaCuentaLoginDto{Correo=Email,Clave=clave},new IntentosAccesoService(db,reloj)));
+                return Assert.IsType<ApiResponse<TiendaCuentaSesionDto>>(respuesta.Value).Data!.Token;
             }
+            async Task<IActionResult> PerfilReal(int empresa,string token)
+            {
+                var http=new DefaultHttpContext();http.Request.Method="GET";http.Request.Path="/tienda/cuenta";
+                http.Items[AppDbContext.PublicStoreTenantItemKey]=empresa;http.Items[AppDbContext.PublicStoreRegistryTenantItemKey]=empresa;
+                http.Request.Headers["X-Storefront-Session"]=token;
+                await using var db=new AppDbContext(opts,httpContextAccessor:new HttpContextAccessor{HttpContext=http});
+                return await new TiendaCuentaController(db,Mock.Of<ITipoClientePredeterminadoResolver>()){ControllerContext=new(){HttpContext=http}}.Perfil();
+            }
+            var anteriorA=await LoginClienteReal(a.Id,Password);var anteriorB=await LoginClienteReal(b.Id,Password);
+            Assert.IsType<OkObjectResult>(await PerfilReal(a.Id,anteriorA));Assert.IsType<OkObjectResult>(await PerfilReal(b.Id,anteriorB));
+            Assert.IsType<UnauthorizedObjectResult>(await PerfilReal(b.Id,anteriorA));
             // Una excepción MySQL en la sesión restringida no debe cambiar la clave ni revocar sesiones.
             await setup.Database.ExecuteSqlRawAsync("CREATE TRIGGER QA_AUTH07_FAIL_RESET BEFORE UPDATE ON CuentaClienteRecuperacionSesiones FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='QA rollback'",ct);
             try{Assert.IsType<UnauthorizedObjectResult>(await Reset(a.Id,"auth03-a",ganador.TokenRecuperacion));}
@@ -220,6 +234,10 @@ public sealed class QaAuth03MotorRecuperacionMySqlTests
                 Assert.Null((await read.TiendaSesionesCliente.SingleAsync(x=>x.CuentaClienteId==cb.Id,ct)).RevocadaUtc);
                 var gastada=await read.Set<CuentaClienteRecuperacionSesion>().SingleAsync(ct);Assert.Equal(EstadoSesionRecuperacion.Consumida,gastada.Estado);Assert.Null(gastada.TokenHmac);Assert.Null(gastada.ClaveVersion);
             }
+            // AUTH08: evidencia de uso real del token anterior, no sólo su fecha de revocación.
+            Assert.IsType<UnauthorizedObjectResult>(await PerfilReal(a.Id,anteriorA));
+            Assert.IsType<OkObjectResult>(await PerfilReal(b.Id,anteriorB));
+            Assert.IsType<OkObjectResult>(await PerfilReal(a.Id,await LoginClienteReal(a.Id,Nueva)));
             // Preservar las aserciones históricas sobre ausencia de sesiones de cliente.
             reloj.Ahora=reloj.Ahora.AddMinutes(11);
             Assert.IsType<UnauthorizedObjectResult>(await C(b.Id,"auth03-b",idB,await Prueba(idB)));
@@ -233,13 +251,38 @@ public sealed class QaAuth03MotorRecuperacionMySqlTests
                 Assert.Equal(3,(await read.Set<CuentaClienteEstadoIntentos>().SingleAsync(x=>x.CuentaClienteId==ca.Id&&x.Proposito==PropositoIntento.ComprobanteRecuperacion,ct)).Fallos);
             }
             var dto=new SolicitarRecuperacionDto(Personal,CanalContactoRecuperacion.Correo,Guid.NewGuid());
+            var secretoJwt=Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+            var jwt=new JwtService(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                ["Jwt:Secret"]=secretoJwt,["Jwt:Issuer"]="qa-auth08",["Jwt:Audience"]="qa-auth08"
+            }).Build());
+            string TokenGlobal(Usuario u)=>jwt.GenerarTokenPlataforma(u,new UsuarioScopeActual(u.Id,rg.Id,rg.Nombre,false)).Token;
+            async Task<bool> VincularJwtReal(string token)
+            {
+                var handler=new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+                var principal=handler.ValidateToken(token,new Microsoft.IdentityModel.Tokens.TokenValidationParameters{
+                    ValidateIssuerSigningKey=true,IssuerSigningKey=new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secretoJwt)),
+                    ValidateIssuer=true,ValidIssuer="qa-auth08",ValidateAudience=true,ValidAudience="qa-auth08",ValidateLifetime=true
+                },out _);
+                var http=new DefaultHttpContext{User=principal};
+                http.SetEndpoint(new Endpoint(_=>Task.CompletedTask,new EndpointMetadataCollection(new PermiteSesionPlataformaAttribute()),"qa-auth08"));
+                var h=new HttpContextAccessor{HttpContext=http};await using var db=new AppDbContext(opts,httpContextAccessor:h);
+                return await EntradaEmpresaBinding.AplicarAsync(http,new UsuarioScopeService(db,new CurrentUserService(h)));
+            }
+            var jwtAntes=TokenGlobal(staff);
+            Assert.True(await VincularJwtReal(jwtAntes));
             var idGlobal=Solicitud(await Auth(false,true,c=>c.Solicitar(dto,ct))).Referencia;
             var globalPrueba=await Prueba(idGlobal,true);
             Assert.IsType<UnauthorizedObjectResult>(await Auth(true,false,c=>c.ConfirmarPrivada(new("slug","auth03-a",new(idGlobal,globalPrueba)),ct)));
             var sg=Comprobante(await Auth(true,true,c=>c.Confirmar(new(idGlobal,globalPrueba),ct)));
             Assert.IsType<UnauthorizedObjectResult>(await Auth(true,false,c=>c.RestablecerPrivada(new("slug","auth03-a",new(sg.TokenRecuperacion,Nueva)),ct),"restablecer"));
             Assert.IsType<OkObjectResult>(await Auth(true,true,c=>c.Restablecer(new(sg.TokenRecuperacion,Nueva),ct),"restablecer"));
-            await using(var read=new AppDbContext(opts))Assert.Equal(2,(await read.Usuarios.SingleAsync(x=>x.Id==staff.Id,ct)).VersionSesion);
+            Assert.False(await VincularJwtReal(jwtAntes));
+            await using(var read=new AppDbContext(opts))
+            {
+                var identidad=await read.Usuarios.SingleAsync(x=>x.Id==staff.Id,ct);
+                Assert.Equal(2,identidad.VersionSesion);
+                Assert.True(await VincularJwtReal(TokenGlobal(identidad)));
+            }
             reloj.Ahora=reloj.Ahora.AddMinutes(11);
             var idPriv=Solicitud(await Auth(false,false,c=>c.SolicitarPrivada(new("dominio","auth03-a.example.com",dto with{Nonce=Guid.NewGuid()}),ct))).Referencia;
             var privPrueba=await Prueba(idPriv,true);

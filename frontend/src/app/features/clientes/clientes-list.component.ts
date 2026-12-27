@@ -302,6 +302,27 @@ export class ClientesListComponent implements OnInit, OnDestroy {
     });
   }
 
+  puedeDesbloquearIntentos(c:Cliente):boolean {
+    return this.contextoActivo()&&c.activo&&this.puedeEditar()&&this.permisosRuntime.puede('Usuarios','RestablecerContrasena')&&
+      this.clientes().some(x=>x.id===c.id&&x.activo);
+  }
+  async desbloquearIntentos(c:Cliente):Promise<void> {
+    if(this.loading()||this.errorMessage()||this.cambiandoEstado()||!this.puedeDesbloquearIntentos(c))return;
+    this.cambiandoEstado.set(true);
+    try{
+      const confirmado=await this.acciones.confirmar('Editar',{titulo:'Desbloquear intentos de acceso',
+        mensaje:'Se limpiará únicamente un bloqueo temporal vigente de la cuenta web del cliente. No cambia su contraseña ni estado.',
+        confirmarTexto:'Desbloquear intentos'});
+      if(!confirmado||!this.puedeDesbloquearIntentos(c))return;
+      const res=await firstValueFrom(this.clienteService.desbloquearIntentos(c.id));
+      if(!this.puedeDesbloquearIntentos(c))return;
+      if(res?.success!==true||typeof res.data!=='boolean')throw new Error('Resultado no confirmado');
+      this.snackBar.open(res.data?'Bloqueo temporal retirado.':'No había un bloqueo temporal vigente.','Cerrar',{duration:3500});
+      this.cargar();
+    }catch{
+      if(this.contextoActivo())this.snackBar.open('No se pudo confirmar el desbloqueo. No se reintentará automáticamente.','Cerrar',{duration:5000});
+    }finally{this.cambiandoEstado.set(false);}
+  }
   async eliminar(c: Cliente): Promise<void> {
     if (this.loading() || this.errorMessage() || this.cambiandoEstado()) return;
     await ejecutarMutacionListado({

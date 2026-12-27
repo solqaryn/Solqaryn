@@ -1,0 +1,90 @@
+name: QA - AUTH08 administración y revocación dirigida
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth08-administracion-dirigida.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth08-administracion-dirigida
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth08_design_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, alcance y proceso QA sin HTTP
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = e972b73eec2221275f13af2c160298235af2bcff
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend/src/Infrastructure.Migrations backend/ops/tenant-backup-manifest.qa.json ops/hostinger-vps-qa
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y probar motor, restablecimiento, transportes y privilegios MySQL
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~PoliticaIntentosTests|FullyQualifiedName~QaAuth02IntentosMySqlTests|FullyQualifiedName~QaAuth03MotorRecuperacionMySqlTests|FullyQualifiedName~Priority3AuthorizationSurfaceTests' --logger 'trx;LogFileName=qa-auth08.trx'
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          echo QA_AUTH08_BACKEND_MYSQL=PASS
+      - name: Guardar contratos de despliegue sin ejecutar servicios
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import yaml
+          cfg=yaml.safe_load(open("ops/hostinger-vps-qa/compose.yaml"))
+          w=cfg["services"]["recovery-mail"]
+          assert w["profiles"]==["qa-recovery-mail"] and "ports" not in w
+          assert w["read_only"] and w["cap_drop"]==["ALL"]
+          assert w["secrets"]==["recovery_mail_db"] and w["environment"]["Database__ApplyMigrationsOnStartup"]=="false"
+          assert w["environment"]["RecuperacionCorreo__TrabajadorHabilitado"].endswith(":-false}")
+          a=cfg["services"]["recovery-whatsapp"]
+          assert a["profiles"]==["qa-recovery-whatsapp"] and "ports" not in a
+          assert a["read_only"] and a["cap_drop"]==["ALL"] and a["secrets"]==["recovery_whatsapp_db"]
+          assert a["environment"]["Database__ApplyMigrationsOnStartup"]=="false"
+          assert a["environment"]["RecuperacionWhatsApp__Modo"]=="SandboxQa"
+          assert a["environment"]["RecuperacionWhatsApp__TrabajadorHabilitado"].endswith(":-false}")
+          assert a["environment"]["RecuperacionCorreo__TrabajadorHabilitado"]=="false"
+          assert a["networks"]["private"]["ipv4_address"]=="172.29.20.12"
+          m=cfg["services"]["recovery-sms"]
+          assert m["profiles"]==["qa-recovery-sms"] and "ports" not in m
+          assert m["read_only"] and m["cap_drop"]==["ALL"] and m["secrets"]==["recovery_sms_db"]
+          assert m["environment"]["Database__ApplyMigrationsOnStartup"]=="false"
+          assert m["environment"]["RecuperacionSms__Modo"]=="SandboxQa"
+          assert m["environment"]["RecuperacionSms__TrabajadorHabilitado"].endswith(":-false}")
+          assert m["environment"]["RecuperacionCorreo__TrabajadorHabilitado"]=="false"
+          assert m["environment"]["RecuperacionWhatsApp__TrabajadorHabilitado"]=="false"
+          assert m["networks"]["private"]["ipv4_address"]=="172.29.20.13"
+          PYTHON
+          echo QA_AUTH08_COMPOSE_STATIC=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth08-resultados
+          path: backend/**/TestResults/qa-auth08.trx
+          if-no-files-found: warn
+          retention-days: 14

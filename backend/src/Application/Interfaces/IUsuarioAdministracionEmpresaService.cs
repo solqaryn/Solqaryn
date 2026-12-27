@@ -14,6 +14,8 @@ public interface IUsuarioAdministracionEmpresaService
     Task<UsuarioDto> UpdateEstadoAsync(int empresaId, int id, bool activo, CancellationToken ct = default);
     Task<UsuarioDto> BloquearAsync(int empresaId, int id, string motivo, CancellationToken ct = default);
     Task<UsuarioDto> DesbloquearAsync(int empresaId, int id, CancellationToken ct = default);
+    Task<bool> DesbloquearIntentosClienteAsync(int empresaId, int clienteId, CancellationToken ct = default);
+    Task<bool> DesbloquearIntentosAsync(int empresaId, int id, CancellationToken ct = default);
     Task EliminarAsync(int empresaId, int id, CancellationToken ct = default);
     Task<List<UsuarioEmpresaDto>> GetEmpresasAsync(int empresaId, int id, CancellationToken ct = default);
     Task<UsuarioEmpresaDto> AsignarEmpresaAsync(int empresaId, int id, int rolId, CancellationToken ct = default);

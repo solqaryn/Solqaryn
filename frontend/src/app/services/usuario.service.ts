@@ -58,6 +58,10 @@ export class UsuarioService {
     return this.http.put<ApiResponse<Usuario>>(`${this.apiUrl}/${id}/desbloquear`, {});
   }
 
+  desbloquearIntentos(id:number,plataforma=false):Observable<ApiResponse<boolean>> {
+    return this.http.post<ApiResponse<boolean>>(`${environment.apiUrl}/seguridad/desbloqueo/${plataforma?'plataforma':'empresa'}/${id}`, {});
+  }
+
   eliminar(id: number): Observable<ApiResponse<object>> {
     return this.http.delete<ApiResponse<object>>(`${this.apiUrl}/${id}`);
   }

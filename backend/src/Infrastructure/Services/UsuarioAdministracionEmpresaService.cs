@@ -290,6 +290,60 @@ public sealed class UsuarioAdministracionEmpresaService : IUsuarioAdministracion
                 u.FechaBloqueo = null; u.BloqueadoPorUsuarioId = null;
             }, ct);
 
+    public async Task<bool> DesbloquearIntentosClienteAsync(int empresaId,int clienteId,CancellationToken ct=default)
+    {
+        if(_actual.RevisionPlataformaId is not null||_actual.EsSesionPlataforma||clienteId<=0)
+            throw new ForbiddenAccessException("Autoridad empresarial de seguridad no acreditada.");
+        async Task<int> Autorizar()
+        {
+            var actor=await ExigirAsync(empresaId,AccionPermiso.RestablecerContrasena,ct);
+            await _permisos.VerificarPermisoAsync(empresaId,ModuloSistema.Clientes,AccionPermiso.Ver);
+            await _permisos.VerificarPermisoAsync(empresaId,ModuloSistema.Clientes,AccionPermiso.Editar);
+            return actor;
+        }
+        await Autorizar();
+        var cuentas=await _db.TiendaCuentasCliente.AsNoTracking()
+            .Where(c=>c.EmpresaId==empresaId&&c.ClienteId==clienteId&&c.Activa)
+            .Select(c=>c.Id).Take(2).ToListAsync(ct);
+        if(cuentas.Count!=1)throw new ForbiddenAccessException("Cuenta cliente no disponible.");
+        var cuenta=cuentas[0];
+        await using var tx=await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        await DesbloqueoTemporal.BloquearClienteAsync(_db,empresaId,cuenta,ct);
+        var actor=await Autorizar();
+        if(!await _db.TiendaCuentasCliente.AsNoTracking().AnyAsync(c=>c.Id==cuenta&&c.EmpresaId==empresaId&&c.ClienteId==clienteId&&c.Activa&&
+            _db.Clientes.Any(cl=>cl.Id==clienteId&&EF.Property<int?>(cl,"EmpresaId")==empresaId&&cl.Activo),ct))
+            throw new ForbiddenAccessException("Cuenta cliente no disponible.");
+        var cambio=await DesbloqueoTemporal.ClienteAsync(_db,empresaId,clienteId,cuenta,ct);
+        if(cambio)
+        {
+            Audit(empresaId,actor,cuenta,AccionPermiso.RestablecerContrasena,nameof(Solqaryn.Domain.Security.CuentaClienteEstadoIntentos),
+                "Desbloqueo temporal de intentos de acceso de cliente.",new { Proposito="Login", BloqueoTemporalEliminado=true });
+            await _db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);return cambio;
+    }
+
+    public async Task<bool> DesbloquearIntentosAsync(int empresaId,int id,CancellationToken ct=default)
+    {
+        if(_actual.RevisionPlataformaId is not null||_actual.EsSesionPlataforma||id<=0||id==_actual.UsuarioId)
+            throw new ForbiddenAccessException("Autoridad empresarial de seguridad no acreditada.");
+        await ExigirAsync(empresaId,AccionPermiso.RestablecerContrasena,ct);
+        await using var tx=await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        await DesbloqueoTemporal.BloquearUsuarioAsync(_db,id,ct);
+        var actor=await ExigirAsync(empresaId,AccionPermiso.RestablecerContrasena,ct);
+        var (u,m)=await ExigirIdentidadExclusivaAsync(empresaId,id,ct);
+        if(!u.Activo||u.Bloqueado||!m.Activa)
+            throw new ForbiddenAccessException("La identidad no se encuentra habilitada administrativamente.");
+        var cambio=await DesbloqueoTemporal.PersonalAsync(_db,empresaId,id,ct);
+        if(cambio)
+        {
+            Audit(empresaId,actor,id,AccionPermiso.RestablecerContrasena,nameof(Solqaryn.Domain.Security.UsuarioEstadoIntentos),
+                "Desbloqueo temporal de intentos de acceso.",new { Proposito="Login", BloqueoTemporalEliminado=true });
+            await _db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);return cambio;
+    }
+
     public async Task EliminarAsync(int empresaId, int id, CancellationToken ct = default)
     {
         await MutarIdentidadAsync(empresaId, id, AccionPermiso.EliminarLogico,

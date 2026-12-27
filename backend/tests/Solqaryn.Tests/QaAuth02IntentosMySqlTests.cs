@@ -197,6 +197,79 @@ public sealed class QaAuth02IntentosMySqlTests
                 Assert.Single(await lectura.Set<PoliticaIntentosEmpresa>().ToListAsync()); // login A remains untouched.
                 Assert.Equal(3,await lectura.RegistrosAuditoria.CountAsync(x=>x.Entidad=="PoliticaIntentosGlobal"||x.Entidad=="PoliticaIntentosEmpresa"));
             }
+            // AUTH08: una habilitación temporal no es una reactivación de identidad.
+            foreach(var (modulo,ambito,rol,accion) in new[]{
+                (ModuloSistema.Usuarios,AmbitoAutorizacion.Empresa,roleA.Id,AccionPermiso.RestablecerContrasena),
+                (ModuloSistema.Clientes,AmbitoAutorizacion.Empresa,roleA.Id,AccionPermiso.Ver),
+                (ModuloSistema.Clientes,AmbitoAutorizacion.Empresa,roleA.Id,AccionPermiso.Editar),
+                (ModuloSistema.UsuariosPlataforma,AmbitoAutorizacion.Plataforma,globalRole.Id,AccionPermiso.RestablecerContrasena)})
+            {
+                var permiso=await setup.Permisos.SingleOrDefaultAsync(p=>p.Modulo==modulo&&p.Accion==accion&&p.Ambito==ambito);
+                if(permiso is null){permiso=new Permiso{Codigo=modulo.ToString().ToUpperInvariant()+"."+accion.ToString().ToUpperInvariant(),Modulo=modulo,Accion=accion,Ambito=ambito};setup.Add(permiso);await setup.SaveChangesAsync();}
+                setup.Add(new RolPermiso{RolId=rol,PermisoId=permiso.Id});
+                if(ambito==AmbitoAutorizacion.Empresa)
+                {
+                    var clave=permiso.Codigo.Split('.')[0];
+                    if(!await setup.Set<PlanModulo>().AnyAsync(x=>x.PlanId==plan.Id&&x.ModuloClave==clave))setup.Add(new PlanModulo(plan.Id,plan.Codigo,clave));
+                }
+                await setup.SaveChangesAsync();
+            }
+            var rolExclusivo=new Rol{Nombre="QA AUTH08 exclusivo",NombreNormalizado="QA AUTH08 EXCLUSIVO",EmpresaId=a.Id,Ambito=AmbitoAutorizacion.Empresa,Activo=true};
+            var rolGlobal=new Rol{Nombre="QA AUTH08 global",NombreNormalizado="QA AUTH08 GLOBAL",Ambito=AmbitoAutorizacion.Plataforma,Activo=true};
+            setup.AddRange(rolExclusivo,rolGlobal);await setup.SaveChangesAsync();
+            var exclusivo=new Usuario{NombreUsuario="qa-auth08-exclusivo",NombreCompleto="QA exclusivo",PasswordHash=hash,RolId=rolExclusivo.Id,Activo=true};
+            var globalExclusivo=new Usuario{NombreUsuario="qa-auth08-global",NombreCompleto="QA global",PasswordHash=hash,RolId=rolGlobal.Id,Activo=true};
+            var operador=new Usuario{NombreUsuario="qa-auth08-operador",NombreCompleto="QA operador",PasswordHash=hash,RolId=roleA.Id,Activo=true};
+            setup.AddRange(exclusivo,globalExclusivo,operador);await setup.SaveChangesAsync();
+            setup.AddRange(new UsuarioEmpresa(exclusivo.Id,a.Id,rolExclusivo.Id),new UsuarioRolPlataforma(globalExclusivo.Id,rolGlobal.Id),new UsuarioEmpresa(operador.Id,a.Id,roleA.Id));await setup.SaveChangesAsync();
+            var ahora=DateTime.UtcNow;
+            foreach(var u in new[]{exclusivo,globalExclusivo})
+            {
+                var estado=new UsuarioEstadoIntentos(u.Id,PropositoIntento.Login,global.Revision);
+                estado.Aplicar(new(new(5,ahora,ahora.AddMinutes(10),1,global.Revision),false,true),global.Revision,estado.Revision);
+                setup.Add(estado);
+            }
+            await setup.SaveChangesAsync();
+            var cliA=await setup.TiendaCuentasCliente.AsNoTracking().Where(c=>c.Id==ca).Select(c=>c.ClienteId).SingleAsync();
+            for(int i=0;i<3;i++)await Cliente(a.Id,ca,"incorrecta");
+            async Task<bool> Desbloquear(int? empresa,int id,bool cliente=false,bool revision=false)
+            {
+                var http=new DefaultHttpContext();http.Request.Method="POST";
+                http.Request.Path=empresa.HasValue?$"/seguridad/desbloqueo/{(cliente?"cliente":"empresa")}/{id}":$"/seguridad/desbloqueo/plataforma/{id}";
+                var claims=new List<Claim>{new("id",(empresa.HasValue?operador.Id:admin.Id).ToString()),new("nombreUsuario","qa-auth08")};
+                if(empresa.HasValue){claims.Add(new("empresaEntrada",empresa.Value.ToString()));http.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=empresa.Value;}
+                else{claims.Add(new("sesionPlataforma","true"));http.Items["SOLQARYN_AUTHORIZED_PLATFORM"]=true;}
+                if(revision)claims.Add(new("revisionPlataforma",Guid.NewGuid().ToString("N")));
+                http.User=new ClaimsPrincipal(new ClaimsIdentity(claims,"qa"));
+                var h=new HttpContextAccessor{HttpContext=http};await using var db=new AppDbContext(opts,httpContextAccessor:h);
+                var cur=new CurrentUserService(h);var scope=new UsuarioScopeService(db,cur);
+                var audit=new AuditoriaService(new AuditoriaRepository(db),cur,h,NullLogger<AuditoriaService>.Instance);
+                var perms=new PermisoService(new RolPermisoRepository(db),new RolRepository(db),new PermisoRepository(db),audit,cur,scope);
+                var servicio=new UsuarioAdministracionEmpresaService(db,scope,perms,cur);
+                if(!empresa.HasValue)return await new AdministracionPlataformaService(db,cur,scope).DesbloquearIntentosAsync(id);
+                return cliente?await servicio.DesbloquearIntentosClienteAsync(empresa.Value,id):await servicio.DesbloquearIntentosAsync(empresa.Value,id);
+            }
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Desbloquear(a.Id,staff.Id)); // compartido, aunque tenga membresía A.
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Desbloquear(b.Id,exclusivo.Id));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Desbloquear(a.Id,exclusivo.Id,revision:true));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Desbloquear(null,exclusivo.Id));
+            Assert.True(await Desbloquear(a.Id,exclusivo.Id));
+            Assert.False(await Desbloquear(a.Id,exclusivo.Id)); // no se escribe de nuevo.
+            Assert.True(await Desbloquear(null,globalExclusivo.Id));
+            Assert.True(await Desbloquear(a.Id,cliA,cliente:true));
+            Assert.Equal("OK",await Cliente(a.Id,ca,Password));Assert.Equal("OK",await Cliente(b.Id,cb,Password));
+            await using(var lectura=new AppDbContext(opts))
+            {
+                foreach(var u in new[]{exclusivo,globalExclusivo})
+                {
+                    var identidad=await lectura.Usuarios.SingleAsync(x=>x.Id==u.Id);
+                    Assert.True(identidad.Activo);Assert.False(identidad.Bloqueado);Assert.Equal(hash,identidad.PasswordHash);
+                    Assert.Equal(u.VersionSesion,identidad.VersionSesion);
+                    Assert.Null((await lectura.Set<UsuarioEstadoIntentos>().SingleAsync(x=>x.UsuarioId==u.Id)).BloqueadoHastaUtc);
+                }
+                Assert.NotNull((await lectura.Set<UsuarioEstadoIntentos>().SingleAsync(x=>x.UsuarioId==staff.Id)).BloqueadoHastaUtc);
+                Assert.Equal(3,await lectura.RegistrosAuditoria.CountAsync(x=>x.Entidad==nameof(UsuarioEstadoIntentos)||x.Entidad==nameof(CuentaClienteEstadoIntentos)));
+            }
             // DB write guard: anonymous unbound request cannot mutate counters or policy.
             var no=new HttpContextAccessor{HttpContext=new DefaultHttpContext()};
             await using(var denegado=new AppDbContext(opts,httpContextAccessor:no))

@@ -36,6 +36,10 @@ export class ClienteService {
     return this.http.put<ApiResponse<Cliente>>(`${this.apiUrl}/${id}`, value);
   }
 
+  desbloquearIntentos(id:number):Observable<ApiResponse<boolean>> {
+    return this.http.post<ApiResponse<boolean>>(`${environment.apiUrl}/seguridad/desbloqueo/cliente/${id}`, {});
+  }
+
   activar(id: number): Observable<ApiResponse<Cliente>> {
     return this.http.patch<ApiResponse<Cliente>>(`${this.apiUrl}/${id}/activar`, {});
   }

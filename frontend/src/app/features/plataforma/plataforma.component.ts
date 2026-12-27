@@ -418,6 +418,16 @@ export class PlataformaComponent implements OnInit {
     void this.mutar('UsuariosPlataforma',estado?'Desactivar':'Activar',estado?'desactivar':'activar','Usuario global','Se actualizará el estado de acceso de la identidad seleccionada.',
       ()=>this.usuariosSvc.estadoPlataforma(id,!estado),()=>{},()=>this.usuarios.includes(u)&&u.id===id&&u.activo===estado&&u.rolId===rolId&&!this.esMaestro(u));
   }
+  puedeDesbloquearIntentos(u:Usuario):boolean {
+    return this.usuarios.includes(u)&&u.activo&&!u.bloqueado&&!this.esMaestro(u)&&u.nombreUsuario!==this.auth.nombreUsuario()&&
+      this.puede('UsuariosPlataforma','RestablecerContrasena');
+  }
+  desbloquearIntentos(u:Usuario):void {
+    if(!this.puedeDesbloquearIntentos(u))return;
+    void this.mutar('UsuariosPlataforma','RestablecerContrasena','guardar','Desbloquear intentos de acceso',
+      'Se limpiará únicamente un bloqueo temporal vigente, sin activar la cuenta ni cambiar su contraseña.',
+      ()=>this.usuariosSvc.desbloquearIntentos(u.id,true),()=>{},()=>this.puedeDesbloquearIntentos(u));
+  }
   async prepararConversion(u:Usuario):Promise<void>{
     if(this.esMaestro(u)||!this.puede('UsuariosPlataforma','AsignarRol')||!this.puede('ConfiguracionPlataforma','Editar')||this.usuarioModalRef||this.ocupado()||this.requiereRecarga())return;
     const gen=this.auth.generacionSesion();this.ocupado.set(true);

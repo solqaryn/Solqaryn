@@ -257,6 +257,29 @@ public sealed class AdministracionPlataformaService(AppDbContext db, ICurrentUse
         Auditar(actor,ModuloSistema.UsuariosPlataforma,AccionPermiso.Editar,"Usuario",id,"Edición de usuario de plataforma.",new{u.NombreUsuario,u.RolId,PasswordRestablecida=hash is not null});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Resumen(u,rol.Id,rol.Nombre);
     }
+    public async Task<bool> DesbloquearIntentosAsync(int id,CancellationToken ct=default)
+    {
+        var permiso=AccionPermiso.RestablecerContrasena;
+        var modulo=ModuloSistema.UsuariosPlataforma;
+        var actor=await ExigirAsync(modulo,permiso,ct);
+        if(id<=0||id==actor)throw new ForbiddenAccessException("Identidad de seguridad no disponible.");
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        await DesbloqueoTemporal.BloquearUsuarioAsync(db,id,ct);
+        actor=await ExigirAsync(modulo,permiso,ct);
+        var u=await UsuarioGlobalExclusivoAsync(id,actor,ct);
+        var rol=await ObtenerRolAsync(u.RolId,ct);
+        if(!u.Activo||u.Bloqueado||!rol.Activo||
+            !await db.UsuarioRolesPlataforma.AnyAsync(g=>g.UsuarioId==id&&g.Activa,ct))
+            throw new ForbiddenAccessException("La identidad no se encuentra habilitada administrativamente.");
+        var cambio=await DesbloqueoTemporal.PersonalAsync(db,null,id,ct);
+        if(cambio)
+        {
+            Auditar(actor,modulo,permiso,nameof(Solqaryn.Domain.Security.UsuarioEstadoIntentos),id,
+                "Desbloqueo temporal de intentos de acceso.",new{Proposito="Login",BloqueoTemporalEliminado=true});
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);return cambio;
+    }
     public async Task<UsuarioDto> EstadoUsuarioAsync(int id,bool activo,CancellationToken ct=default)
     {
         var accion=activo?AccionPermiso.Activar:AccionPermiso.Desactivar;

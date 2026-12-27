@@ -112,6 +112,9 @@
                   <mat-icon>business</mat-icon>
                 </button>
               }
+              @if (puedeDesbloquearIntentos(u)) {
+                <button mat-icon-button type="button" title="Desbloquear intentos de acceso" aria-label="Desbloquear intentos de acceso" [disabled]="cambiandoEstado()" (click)="desbloquearIntentos(u)"><mat-icon aria-hidden="true">lock_reset</mat-icon></button>
+              }
               @if (puedeBloquearUsuario(u)) {
                 @if (u.bloqueado) {
                   <button mat-icon-button title="Desbloquear" [disabled]="cambiandoEstado()" (click)="desbloquear(u)"><mat-icon>lock_open</mat-icon></button>

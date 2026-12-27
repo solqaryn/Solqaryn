@@ -14,6 +14,16 @@ public sealed record DecisionIntento(EstadoIntentos Estado,bool AutorizarCredenc
 
 public static class EvaluadorIntentos
 {
+    // Desbloqueo administrativo explícito: nunca autoriza una credencial,
+    // nunca modifica un estado que no tenga bloqueo temporal vigente.
+    public static DecisionIntento DesbloquearTemporal(PoliticaIntentos p,EstadoIntentos e,DateTime ahoraUtc)
+    {
+        p.Validar();
+        if(ahoraUtc.Kind!=DateTimeKind.Utc||e.Fallos<0||e.Ciclos<0)throw new ArgumentException("Estado o reloj inválido.");
+        if(e.BloqueadoHastaUtc is not DateTime hasta||hasta<=ahoraUtc)return new(e,false,false);
+        return new(new(0,null,null,0,p.Version),false,true);
+    }
+
     // Invariantes puras: llamada bajo lock del propietario, una vez por solicitud.
     // "Correcto" significa credencial y autoridad válidas; NUNCA solo contraseña.
     public static DecisionIntento Aplicar(PoliticaIntentos p,EstadoIntentos e,DateTime ahoraUtc,bool correcto)

@@ -6,6 +6,18 @@ public class PoliticaIntentosTests
     private static readonly DateTime Ahora=new(2026,12,26,15,0,0,DateTimeKind.Utc);
     private static PoliticaIntentos P(int n=5,long ver=1)=>new(n,TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(2),TimeSpan.FromHours(1),ver);
     private static EstadoIntentos E()=>new(0,null,null,0,1);
+    [Fact] public void DesbloqueoTemporal_NoAutorizaCredencial_NoReiniciaEstadoNoBloqueado()
+    {
+        var bloqueado=new EstadoIntentos(5,Ahora,Ahora.AddMinutes(2),1,1);
+        var resultado=EvaluadorIntentos.DesbloquearTemporal(P(3,2),bloqueado,Ahora);
+        Assert.True(resultado.Mutado);Assert.False(resultado.AutorizarCredenciales);
+        Assert.Equal(new EstadoIntentos(0,null,null,0,2),resultado.Estado);
+        var vencido=EvaluadorIntentos.DesbloquearTemporal(P(),bloqueado,Ahora.AddMinutes(2));
+        Assert.False(vencido.Mutado);Assert.False(vencido.AutorizarCredenciales);Assert.Equal(bloqueado,vencido.Estado);
+        var parcial=new EstadoIntentos(2,Ahora,null,0,1);
+        Assert.Equal(new DecisionIntento(parcial,false,false),EvaluadorIntentos.DesbloquearTemporal(P(),parcial,Ahora));
+    }
+
     [Theory,InlineData(3),InlineData(5),InlineData(10)]
     public void UmbralExacto_NoExtiendeBloqueo_Expira(int n)
     {

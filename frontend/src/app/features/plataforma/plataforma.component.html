@@ -72,6 +72,7 @@
             @if(!esMaestro(u)){
               @if(puede('UsuariosPlataforma','Editar')){<button mat-icon-button type="button" title="Editar usuario" [attr.aria-label]="'Editar '+u.nombreCompleto" [disabled]="ocupado()||requiereRecarga()" (click)="editarUsuario(u)" matTooltip="Editar usuario"><mat-icon aria-hidden="true">edit</mat-icon></button>}
 
+              @if(puedeDesbloquearIntentos(u)){<button mat-icon-button type="button" title="Desbloquear intentos de acceso" aria-label="Desbloquear intentos de acceso" matTooltip="Desbloquear intentos de acceso" [disabled]="ocupado()||requiereRecarga()" (click)="desbloquearIntentos(u)"><mat-icon aria-hidden="true">lock_reset</mat-icon></button>}
               @if(u.activo&&puede('UsuariosPlataforma','AsignarRol')&&puede('ConfiguracionPlataforma','Editar')){<button mat-icon-button type="button" title="Convertir a empresa" [attr.aria-label]="'Convertir a empresa '+u.nombreCompleto" [disabled]="ocupado()||requiereRecarga()" (click)="prepararConversion(u)" matTooltip="Convertir a empresa"><mat-icon aria-hidden="true">business</mat-icon></button>}
             }@else if(u.nombreUsuario===auth.nombreUsuario()){<a mat-icon-button routerLink="/perfil" title="Editar mi perfil" aria-label="Editar mi perfil" matTooltip="Editar mi perfil"><mat-icon>person</mat-icon></a>}
           </td></tr>
