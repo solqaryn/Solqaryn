@@ -11,7 +11,7 @@
 
 * { box-sizing: border-box; }
 .storefront { min-height: 100vh; background: var(--color-bg); }
-.container { width: min(1320px, calc(100% - 64px)); margin-inline: auto; }
+.container { width: calc(100% - 64px); margin-inline: auto; }
 a { color: inherit; text-decoration: none; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }

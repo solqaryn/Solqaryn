@@ -91,6 +91,9 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
             </span>
             <div class="user">
               <div class="user-copy">
+                @if (identidadShellVigente() && !auth.sesionPlataforma?.()) {
+                  <span class="user-company">{{ identidad.nombreSistema() }}</span>
+                }
                 <span class="user-name">{{ auth.nombreCompleto() }}</span>
                 <span class="user-role">{{ auth.rol() }}</span>
               </div>
@@ -164,6 +167,7 @@ export class AppComponent implements OnDestroy {
       const ruta = this.rutaFavicon();
       if (ruta === null || this.esPortadaTiendaPublicada() || this.esRutaTienda(ruta)) return;
       actualizarFaviconIdentidad(this.document, this.logoFaviconAdministrativo(ruta));
+      this.seo.aplicarNoIndex(this.marcaAdministrativa(ruta));
     }, { injector: this.injector });
     // Before the initial route resolves, the neutral URL may still be '/'.
     // Do not fetch platform identity for a public storefront in this transient state.
@@ -287,6 +291,15 @@ export class AppComponent implements OnDestroy {
     this.identidad.cargar(true, ambito).subscribe();
   }
 
+  private marcaAdministrativa(ruta: string): string {
+    const ambito = this.ambitoIdentidadShell();
+    if (ambito !== undefined && this.identidad.identidadVigente(ambito))
+      return this.identidad.nombreSistema();
+    const ingresoEmpresa = new URLSearchParams(ruta.split('?')[1] || '').get('acceso') === 'empresa';
+    return !this.auth.isAuthenticated() && !ingresoEmpresa && this.identidad.identidadVigente(null)
+      ? this.identidad.nombreSistema() : 'Acceso';
+  }
+
   private logoFaviconAdministrativo(ruta: string): string | null {
     if (this.auth.cambioAmbitoEnCurso?.()) return null;
     const ambito = this.ambitoIdentidadShell();
@@ -328,7 +341,7 @@ export class AppComponent implements OnDestroy {
       }
     }
 
-    this.seo.aplicarNoIndex('SOLQARYN');
+    this.seo.aplicarNoIndex(this.marcaAdministrativa(url));
   }
 
   /** La identidad de comercio no forma parte de la carga inicial administrativa.

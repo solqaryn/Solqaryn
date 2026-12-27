@@ -18,6 +18,35 @@ if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() != head
 changed = subprocess.check_output(["git","diff","--name-only",before,head],text=True).splitlines()
 if not changed:
     raise SystemExit("Empty QA batch")
+# AUTH-09: publicación exacta de candidato visual aprobado, todavía NO desplegado.
+auth09_visual_publication_files = set(["frontend/src/app/app.component.ts","frontend/src/app/app.component.scss","frontend/src/app/features/storefront/storefront-header.component.scss","frontend/src/app/features/storefront/storefront.component.scss","frontend/src/app/features/storefront/storefront.responsive.scss","frontend/src/app/features/storefront/storefront-productos.component.scss","frontend/src/app/features/storefront/storefront-categorias.component.scss","frontend/src/app/features/storefront/storefront-categoria.component.scss","frontend/src/app/features/storefront/storefront-producto.component.scss","frontend/src/app/features/storefront/storefront-carrito.component.scss","frontend/src/app/features/perfil/perfil.component.scss","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/shared/telefonia/telefono-regla-selector.component.ts","frontend/server/vps-gateway.js","frontend/server/public-branding.js","frontend/src/app/features/storefront/storefront-directorio.public-qa.component.ts","frontend/src/app/app-shell-entrada.spec.ts","frontend/public-qa/test/vps-gateway.test.js","frontend/src/app/shared/telefonia/telefono-regla-selector.component.spec.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-vps-auth09-visual-package.yml","CHANGELOG_AI.md","ARCHITECTURE.md","docs/QA_AUTH09_VPS_VISUAL_CANDIDATO.md"])
+if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth09_visual_publication_files:
+    import hashlib
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("AUTH09 visual predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts",".agents","AGENTS.md"])
+    data=Path(".github/qa/qa-vps-auth09-visual-candidate.json").read_bytes()
+    if hashlib.sha256(data).hexdigest()!="aa759057ca7007368e2c68ace9fd60f8e88d7ab075d4dd6fe47e888ff48bc8a6":
+        raise SystemExit("AUTH09 candidate digest mismatch")
+    candidate=json.loads(data)
+    if set(candidate["files"])!=set(["frontend/src/app/app.component.ts","frontend/src/app/app.component.scss","frontend/src/app/features/storefront/storefront-header.component.scss","frontend/src/app/features/storefront/storefront.component.scss","frontend/src/app/features/storefront/storefront.responsive.scss","frontend/src/app/features/storefront/storefront-productos.component.scss","frontend/src/app/features/storefront/storefront-categorias.component.scss","frontend/src/app/features/storefront/storefront-categoria.component.scss","frontend/src/app/features/storefront/storefront-producto.component.scss","frontend/src/app/features/storefront/storefront-carrito.component.scss","frontend/src/app/features/perfil/perfil.component.scss","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/shared/telefonia/telefono-regla-selector.component.ts","frontend/server/vps-gateway.js","frontend/server/public-branding.js","frontend/src/app/features/storefront/storefront-directorio.public-qa.component.ts","frontend/src/app/app-shell-entrada.spec.ts","frontend/public-qa/test/vps-gateway.test.js","frontend/src/app/shared/telefonia/telefono-regla-selector.component.spec.ts"]):
+        raise SystemExit("AUTH09 visual scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("AUTH09 approved source mismatch: "+name)
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/52175296841"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161339756484"],text=True))
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","success") or job["run_id"]!=52175296841 or job["conclusion"]!="success":
+        raise SystemExit("AUTH09 visual approved run mismatch")
+    steps={step["name"]:step["conclusion"] for step in job["steps"]}
+    if any(steps.get(s)!="success" for s in ("Acreditar alcance exacto y aplicar candidato aislado","Pruebas dirigidas de marca, perfil, configuración y teléfono","Compilar ambos frontends y conservar evidencia del candidato")):
+        raise SystemExit("AUTH09 required predeployment evidence missing")
+    # No se certifica el runtime anterior ni se declara el cierre.
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
+    raise SystemExit(0)
 # Recuperación puntual del smoke: no cambia aplicación, pruebas ni barridos.
 identity_hostinger_base = "745ce28987cf71557d7ad7d1328fba564b36f0ac"
 identity_hostinger_files = {

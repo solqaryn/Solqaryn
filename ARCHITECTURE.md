@@ -1,5 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
+## QA VPS — autoridad de marca pública y fachada mismo-origen (candidato AUTH-09)
+- El gateway Node obtiene el nombre y logo global exclusivamente en la raíz y resuelve la marca de empresa por publicación autorizada y host/ruta. Las fachadas binarias consumen la capacidad R2 asignada por el resolver, nunca un identificador arbitrario del navegador; origen exacto, WebP acotado, no-cache y sin propagar credenciales/tenant. La frontera de autorización privada, MySQL y R2 permanecen intactas. [Contrato y evidencia](docs/QA_AUTH09_VPS_VISUAL_CANDIDATO.md). Publicación del código no equivale a despliegue ni certificación.
+
 ## QA VPS — acreditación de dominios propios mediante proxy DNS (2026-12-27 HN; candidato)
 - Se incorpora prueba de corta duración generada por operador aislado, sólo para dominios gestionados explícitamente: titularidad TXT, destino real y TLS público/origen. La API y el reconciliador conservan la validación directa para los demás dominios y no reciben tokens ni permisos DNS. Se verifica identidad, desafío, IP, frescura y origen; el gateway excluye pruebas obsoletas. Sin cambios de esquema, de datos ni DNS. [Contrato](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). MAPA_ARQUITECTURA: ACTUALIZADO. Matriz 33/83; certificación en QA pendiente.
 

@@ -6,7 +6,7 @@
   --store-soft: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
   --store-soft-2: color-mix(in srgb, var(--color-primary) 13%, var(--color-surface));
   --store-line: var(--color-border);
-  --store-container-width: min(100% - 22px, 1320px);
+  --store-container-width: calc(100% - 22px);
 }
 
 * { box-sizing: border-box; }
@@ -144,7 +144,7 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
 }
 
 @media (min-width: 601px) {
-  :host { --store-container-width: min(100% - 30px, 1320px); }
+  :host { --store-container-width: calc(100% - 30px); }
   .catalog-toolbar { gap: 14px; }
   .sort-field { width: auto; justify-content: flex-start; margin-left: auto; }
   .sort-field select { flex: 0 1 auto; }
@@ -156,7 +156,7 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
 }
 
 @media (min-width: 761px) {
-  :host { --store-container-width: min(100% - 40px, 1320px); }
+  :host { --store-container-width: calc(100% - 40px); }
   .products-page { padding: 44px 0 72px; scroll-margin-top: 150px; }
   .product-media { min-height: 0; padding: 12px; }
   .product-media app-store-art { max-width: 185px; }
@@ -168,7 +168,7 @@ fieldset > button small { color: var(--color-text-muted); font-size: .62rem; }
 }
 
 @media (min-width: 1367px), (min-width: 1181px) and (hover: hover) and (pointer: fine) {
-  :host { --store-container-width: min(1320px, calc(100% - 64px)); }
+  :host { --store-container-width: calc(100% - 64px); }
   .page-heading { align-items: end; flex-direction: row; gap: 28px; }
   .catalog-layout { display: grid; grid-template-columns: minmax(210px, 245px) minmax(0, 1fr); gap: 26px; align-items: start; }
   .filters { position: sticky; top: 150px; display: block; margin-bottom: 0; }

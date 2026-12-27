@@ -3,7 +3,7 @@
   display:block;color:var(--color-text);font-family:var(--font-sans,inherit);
   --store-soft:color-mix(in srgb,var(--color-primary) 7%,var(--color-surface));
   --store-line:var(--color-border);
-  --store-container-width:min(100% - 20px,1240px);
+  --store-container-width:calc(100% - 20px);
   --gallery-extent:330px;
 }
 *{box-sizing:border-box}.storefront{min-height:100vh;overflow-x:clip;background:var(--color-bg)}
@@ -46,7 +46,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3{color:var(--color-heading)}
 
 /* Responsive canonico mobile-first: telefono es el baseline y cada breakpoint solo expande. */
 @media (min-width: 481px) {
-  :host{--store-container-width:min(100% - 26px,1240px);--gallery-extent:min(108vw,390px)}
+  :host{--store-container-width:calc(100% - 26px);--gallery-extent:min(108vw,390px)}
   .gallery-stage{height:var(--gallery-extent)}
   .product-details article{padding:clamp(22px,4vw,34px)}
   .related-grid{grid-template-columns:repeat(2,minmax(0,310px))}
@@ -60,7 +60,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3{color:var(--color-heading)}
 }
 
 @media (min-width: 761px) {
-  :host{--store-container-width:min(100% - 40px,1240px);--gallery-extent:420px}
+  :host{--store-container-width:calc(100% - 40px);--gallery-extent:420px}
   .product-page{padding:26px 0 80px}
   .detail-trail{margin-bottom:19px}
   .main-image-button{padding:24px}
@@ -93,7 +93,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3{color:var(--color-heading)}
 }
 
 @media (min-width: 1081px) {
-  :host{--store-container-width:min(1240px,calc(100% - 64px));--gallery-extent:510px}
+  :host{--store-container-width:calc(100% - 64px);--gallery-extent:510px}
   .product-layout,.loading-layout,.product-details{gap:clamp(24px,2.5vw,34px)}
   .gallery.has-thumbnails{grid-template-columns:90px minmax(0,1fr)}
   .thumbnails{max-height:510px}

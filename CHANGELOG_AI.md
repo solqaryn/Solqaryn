@@ -1,3 +1,7 @@
+## 2026-12-27 — QA AUTH-09: candidato visual y fachada de marca pública
+
+- Se recupera la identidad visual dinámica por ámbito, logos y favicon mediante resolución pública mismo-origen, geometría de catálogo/perfil/configuración y búsqueda de telefonía automática. Sin modificar backend, DB, DNS, permisos ni datos. Candidato exacto acreditado por CI 52175296841 (58/58 Angular, 16/16 Node, dos builds); despliegue y certificación visual/funcional reales pendientes. MAPA_ARQUITECTURA: ACTUALIZADO. [Contrato](docs/QA_AUTH09_VPS_VISUAL_CANDIDATO.md).
+
 ## 2026-12-27 — QA: evidencia DNS propia
 
 - El comprobador de titularidad de VPS acepta el desafío TXT completo exacto, ya sea serializado entre comillas (Cloudflare) o sin comillas (Google), conservando las comprobaciones de ambos resolutores, destino de origen, TLS público y privado. Verificador instalado con huella verificada; sin relajar aislamiento ni permisos.

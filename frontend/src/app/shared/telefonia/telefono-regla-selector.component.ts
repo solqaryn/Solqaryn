@@ -12,11 +12,10 @@ import { ReglaTelefonica, TelefonoEdicion, resolverEdicionTelefono } from './tel
   <fieldset class="regla">
     <legend>País y prefijo del teléfono</legend>
     <label>Buscar país o prefijo
-      <input type="search" #busqueda (input)="buscar.set(busqueda.value)" (keyup.enter)="cargar(1)" autocomplete="off">
+      <input type="search" #busqueda (input)="actualizarBusqueda(busqueda.value)" (keyup.enter)="buscarAhora()" autocomplete="off">
     </label>
-    <button type="button" class="icono" aria-label="Buscar reglas telefónicas" title="Buscar reglas telefónicas" (click)="cargar(1)">⌕</button>
     <label>Regla vigente
-      <select [value]="seleccion()?.id??''" (change)="elegir($event)">
+      <select [value]="seleccion()?.id??''" [disabled]="cargando()" (change)="elegir($event)">
         <option value="">Seleccionar país y prefijo</option>
         @for(r of reglas();track r.id){<option [value]="r.id">{{r.pais}} ({{r.isoAlfa2}}) +{{r.prefijo}}</option>}
       </select>
@@ -31,7 +30,7 @@ import { ReglaTelefonica, TelefonoEdicion, resolverEdicionTelefono } from './tel
     @if(resultado().e164){<small>Formato internacional: {{resultado().e164}}</small>}
     @else if(!resultado().valido){<small>Selecciona una regla y revisa el número. No se infiere el país.</small>}
   </fieldset>`,
-  styles:[`.regla{min-width:0;display:flex;align-items:end;gap:.45rem;flex-wrap:wrap;border:1px solid var(--color-borde,#9ca3af);border-radius:.5rem;padding:.5rem;margin:0 0 .5rem;color:inherit}legend{font-size:.85rem}label{font-size:.8rem;display:flex;flex-direction:column;gap:.2rem;flex:1 1 8rem;min-width:0}input,select{min-width:0;width:100%;font:inherit;color:inherit;background:var(--color-fondo-tarjeta,transparent);border:1px solid currentColor;border-radius:.25rem;padding:.35rem;box-sizing:border-box}button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:.25rem;width:44px;height:44px;min-width:44px;min-height:44px;flex:0 0 auto;cursor:pointer}button:disabled{opacity:.45;cursor:default}small{flex-basis:100%;font-size:.8rem}select option{color:CanvasText;background:Canvas}`]
+  styles:[`.regla{min-width:0;display:flex;align-items:start;gap:.45rem;flex-wrap:wrap;border:1px solid var(--color-borde,#9ca3af);border-radius:.5rem;padding:.5rem;margin:0 0 .5rem;color:inherit}legend{font-size:.85rem}label{font-size:.8rem;display:flex;flex-direction:column;gap:.2rem;flex:1 1 8rem;min-width:0}input,select{min-width:0;width:100%;font:inherit;color:inherit;background:var(--color-fondo-tarjeta,transparent);border:1px solid currentColor;border-radius:.25rem;padding:.35rem;min-height:44px;box-sizing:border-box}button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:.25rem;width:44px;height:44px;min-width:44px;min-height:44px;flex:0 0 auto;cursor:pointer}button:disabled{opacity:.45;cursor:default}small{flex-basis:100%;font-size:.8rem}select option{color:CanvasText;background:Canvas}`]
 })
 export class TelefonoReglaSelectorComponent implements OnInit{
   readonly valor=input<string|null|undefined>('');
@@ -48,8 +47,26 @@ export class TelefonoReglaSelectorComponent implements OnInit{
   private readonly http=inject(HttpClient);
   private readonly destroy=inject(DestroyRef);
   private solicitud=0;
-  ngOnInit():void{this.cargar(1);}
+  private espera?:ReturnType<typeof setTimeout>;
+  ngOnInit():void{
+    this.destroy.onDestroy(()=>this.cancelarEspera());
+    this.cargar(1);
+  }
+  private cancelarEspera():void{
+    if(this.espera!==undefined)clearTimeout(this.espera);
+    this.espera=undefined;
+  }
+  actualizarBusqueda(valor:string):void{
+    this.buscar.set(valor);
+    this.cancelarEspera();
+    ++this.solicitud; // descarta la consulta previa durante la espera
+    this.cargando.set(true);
+    this.error.set('');
+    this.espera=setTimeout(()=>{this.espera=undefined;this.cargar(1);},300);
+  }
+  buscarAhora():void{if(this.espera!==undefined){this.cancelarEspera();this.cargar(1);}}
   cargar(pagina:number):void{
+    this.cancelarEspera();
     const sec=++this.solicitud;
     this.cargando.set(true);this.error.set('');
     let params=new HttpParams().set('pagina',pagina).set('tamano',50);

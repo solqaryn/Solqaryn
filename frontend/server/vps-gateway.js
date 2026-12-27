@@ -4,6 +4,7 @@ const crypto=require('node:crypto');
 const {resolveVpsBinding}=require('./hosting-publication-binding');
 const {dispatch}=require('./public-edge'),{dispatchDirectory}=require('./public-directory'),{dispatchJourneyApi}=require('./public-journey-api'),{dispatchLegacy}=require('./public-legacy'),{dispatchPage}=require('./public-page'),{handle:privateEntry,address:privateAddress}=require('./private-entry');
 const adminEntry=require('../api/entrada-empresa').handle;
+const {approvedLogo,platformIdentity,logoResponse}=require('./public-branding');
 const DNS=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX=32*1024*1024;
 const MIME={'.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'};
@@ -137,7 +138,33 @@ function createHandler({binding,proxyIp,policyFile,adminRoot,publicRoot,fetchImp
    if(p==='/robots.txt')return write(res,200,'User-agent: *\nDisallow: /\n',{'Content-Type':'text/plain'});
    if(p==='/sitemap.xml')return write(res,200,'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>',{'Content-Type':'application/xml'});
    const request={method:req.method,headers:req.headers,path:p,query:q};
-   if(p==='/servicio-publicacion-direccion'){const r=await dispatch(request,options);return write(res,r.status,r.status===200?{slug:r.slug,ambito:r.ambito,basePath:r.basePath,portada:r.portada,principal:r.principal}:null);}
+   if(p==='/servicio-publicacion-direccion'){
+    const r=await dispatch(request,options);
+    if(r.status!==200)return write(res,r.status);
+    const identity=r.portada.identidad;
+    // Replace only the verified public brand URL with a same-origin facade.
+    // The facade resolves the tenant again; it never accepts a private token.
+    const logo=approvedLogo(identity.logoUrl,binding);
+    const portada=logo?{...r.portada,identidad:{...identity,logoUrl:'/servicio-publico/logo-empresa?ruta='+encodeURIComponent(q.ruta)}}:r.portada;
+    return write(res,200,{slug:r.slug,ambito:r.ambito,basePath:r.basePath,portada,principal:r.principal});
+   }
+   if(p==='/servicio-publico/identidad-plataforma'||p==='/servicio-publico/logo-plataforma'){
+    if(host!==root)return write(res,404);
+    if(req.method!=='GET')return write(res,405);
+    if(Object.keys(q).length)return write(res,400);
+    const brand=await platformIdentity(options);if(!brand)return write(res,503);
+    if(p.endsWith('/identidad-plataforma'))return write(res,200,{nombre:brand.nombre,logoUrl:brand.logo?'/servicio-publico/logo-plataforma':null});
+    const logo=await logoResponse(brand.logo,options);
+    return write(res,logo.status,logo.body,logo.status===200?{'Content-Type':'image/webp'}:{});
+   }
+   if(p==='/servicio-publico/logo-empresa'){
+    if(req.method!=='GET')return write(res,405);
+    if(Object.keys(q).length!==1||typeof q.ruta!=='string')return write(res,400);
+    const r=await dispatch({...request,path:'/servicio-publicacion-direccion'},options);
+    if(r.status!==200)return write(res,r.status);
+    const logo=await logoResponse(approvedLogo(r.portada.identidad.logoUrl,binding),options);
+    return write(res,logo.status,logo.body,logo.status===200?{'Content-Type':'image/webp'}:{});
+   }
    if(p==='/servicio-publico/directorio'){const r=await dispatchDirectory(request,options);return write(res,r.status,r.body);}
    if(p.startsWith('/servicio-publico/')){
     if(Object.hasOwn(q,'operacion'))return write(res,400);

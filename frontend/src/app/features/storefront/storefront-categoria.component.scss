@@ -10,7 +10,7 @@
 }
 
 .container {
-  width: min(100% - 22px, 1180px);
+  width: calc(100% - 22px);
   margin-inline: auto;
 }
 
@@ -296,7 +296,7 @@ h2 {
 
 /* Responsive canonico mobile-first. */
 @media (min-width: 561px) {
-  .container { width: min(1180px, calc(100% - 32px)); }
+  .container { width: calc(100% - 32px); }
   .category-page { padding-block: 28px 64px; }
   .category-hero { padding: clamp(24px, 5vw, 54px); }
   .continuity-card { padding: 24px; }

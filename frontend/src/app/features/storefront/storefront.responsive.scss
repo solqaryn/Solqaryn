@@ -78,7 +78,7 @@
 }
 
 @media (min-width: 1121px) {
-  .container { width: min(1320px, calc(100% - 64px)); }
+  .container { width: calc(100% - 64px); }
   .category-grid { grid-template-columns: repeat(2, minmax(0, 200px)); }
 }
 

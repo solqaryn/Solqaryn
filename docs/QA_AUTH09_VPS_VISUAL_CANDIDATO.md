@@ -1,0 +1,8 @@
+# QA AUTH-09 — corrección de regresiones visuales (candidato, sin certificar)
+Fecha 27-12-2026 HN. Alcance exclusivamente QA en VPS.
+- Identidad administrativa efectiva por ámbito confirmado; título, favicon, nombre del menú y compañía superior derecha coherentes, estado neutro durante transición.
+- La fachada de publicación devuelve únicamente el logo público acreditado mediante ruta del mismo origen. /servicio-publico/logo-empresa? ruta se resuelve de nuevo por host y ruta autorizados; el cliente nunca aporta el token R2 ni un upstream. /servicio-publico/identidad-plataforma y /servicio-publico/logo-plataforma son exclusivos de la raíz de QA. Sólo se retorna nombre y logo; sin cookies, encabezados de autorización/empresa ni contenido privado. WebP máximo 4 MiB, sin cache.
+- La tienda pública conserva la proporción de logos, amplía el contenido de escritorio y mantiene la geometría responsive. Perfil y configuración compactan filas y dejan el selector compuesto a ancho completo. Búsqueda telefónica automática con 300 ms y descarte de respuestas anteriores; validación explícita conservada.
+- Evidencia causal: run 52175296841, job 161339756484, 58/58 Angular (8 suites), 16/16 Node, dos compilaciones, artefacto 18002266360. SHA256 candidato aa759057ca7007368e2c68ace9fd60f8e88d7ab075d4dd6fe47e888ff48bc8a6.
+- Publicación exacta y empaquetado no equivalen a despliegue. Pendiente transferir, activar con reversión, comprobar identidad real, imágenes, geometría y flujos autenticados, dominio propio, rendimiento/concurrencia y cierre. Matriz 33/83.
+- Reversión: conservar imagen y contenedor anteriores, sin modificar MySQL, DNS ni políticas de producción.

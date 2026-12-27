@@ -79,9 +79,11 @@ describe('favicon administrativo en el ámbito confirmado', () => {
     Object.assign(shell, {
       auth: { isAuthenticated: () => autenticado, sesionPlataforma: () => plataforma, cambioAmbitoEnCurso: () => cambio },
       tenantContext: { empresaIdVerificada: () => empresa },
-      identidad: { identidadVigente: (id: number | null) => id === confirmado, logoUrl: () => logo }
+      identidad: { identidadVigente: (id: number | null) => id === confirmado, logoUrl: () => logo, nombreSistema: () => confirmado===null?'Plataforma QA':`Empresa ${confirmado}` }
     });
     const favicon = (ruta:string) => (shell as unknown as {logoFaviconAdministrativo(ruta:string):string|null}).logoFaviconAdministrativo(ruta);
+    const marca = (ruta:string) => (shell as unknown as {marcaAdministrativa(ruta:string):string}).marcaAdministrativa(ruta);
+    expect(marca('/login')).toBe('Plataforma QA');
     expect(favicon('/login')).toBe(logo);
     expect(favicon('/login?acceso=empresa')).toBeNull();
     autenticado = true;
@@ -89,7 +91,9 @@ describe('favicon administrativo en el ámbito confirmado', () => {
     expect(favicon('/dashboard')).toBeNull();
     confirmado = 9; logo = 'https://img.example.com/empresa-9.png';
     expect(favicon('/dashboard')).toBe(logo);
+    expect(marca('/dashboard')).toBe('Empresa 9');
     empresa = 12;
+    expect(marca('/dashboard')).toBe('Acceso');
     expect(favicon('/dashboard')).toBeNull();
     confirmado = 12; logo = 'https://img.example.com/empresa-12.png';
     expect(favicon('/dashboard')).toBe(logo);

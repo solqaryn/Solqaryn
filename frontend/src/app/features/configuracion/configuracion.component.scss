@@ -9,7 +9,7 @@
 }
 
 .form-card { width: 100%; min-width: 0; box-sizing: border-box; }
-.identity-settings-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,420px),1fr)); gap: 16px; align-items: start; }
+.identity-settings-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,520px),1fr)); gap: 16px; align-items: start; }
 .settings-footer { grid-column: 1 / -1; min-width: 0; }
 .section-description { margin: -4px 0 16px; font-size: 13px; color: var(--color-text-muted); line-height: 1.45; }
 
@@ -36,7 +36,8 @@
 .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .fields-grid {
-  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 4px 12px;
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 4px 12px; align-items: start;
+  > app-telefono-regla-selector, > app-documento-selector, > app-direccion-selector, > app-moneda-selector, > app-localizacion-selector { grid-column: 1 / -1; min-width: 0; }
   .full-width { grid-column: 1 / -1; }
   mat-form-field { width: 100%; min-width: 0; }
 }
