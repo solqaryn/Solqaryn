@@ -1,0 +1,171 @@
+name: QA - VPS smoke público y cierre de interfaz
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-smoke-cierre-interfaz.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-vps-smoke-cierre-interfaz
+  cancel-in-progress: false
+jobs:
+  smoke:
+    name: QA disponibilidad, aislamiento y smoke
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ROOT: https://solqarynqa.cloud
+      ADMIN: https://admin.solqarynqa.cloud
+      BACKEND_SHA: 243bb4734e04879f49cc2664d4fdd9ee378cd802
+      FRONTEND_SHA: 044fedb6904390e367a00feb6aec39ed782f7fe7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y alcance exacto del despliegue
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-smoke-cierre-interfaz.yml
+          git diff --check HEAD^ HEAD
+          git merge-base --is-ancestor "$BACKEND_SHA" "$FRONTEND_SHA"
+          git merge-base --is-ancestor "$FRONTEND_SHA" "$GITHUB_SHA"
+          git diff --exit-code "$BACKEND_SHA" "$FRONTEND_SHA" -- backend/src backend/tests frontend/src frontend/server frontend/public-qa
+          git diff --exit-code "$FRONTEND_SHA" "$GITHUB_SHA" -- backend frontend ops scripts
+
+      - name: Disponibilidad real, identidad de origen y aislamiento por HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          fetch_code() {
+            curl --silent --show-error --connect-timeout 10 --max-time 30 -H 'Cache-Control: no-cache' -D "$dir/headers" -o "$dir/body" -w '%{http_code}' "$1"
+          }
+          expect_code() {
+            local url="$1" expected="$2" label="$3" actual
+            actual="$(fetch_code "$url")"
+            test "$actual" = "$expected" || { echo "$label: expected $expected, got $actual"; exit 1; }
+            printf '%s=PASS (%s)\n' "$label" "$actual"
+          }
+          hdr() { awk -v n="$1" '{sub(/\r$/,""); i=index($0,":"); if(i&&tolower(substr($0,1,i-1))==n){v=substr($0,i+1);gsub(/^[ \t]+|[ \t]+$/,"",v);print v}}' "$dir/headers"; }
+          for endpoint in health health/ready; do
+            expect_code "$ADMIN/api/$endpoint?qa-smoke=$GITHUB_RUN_ID" 200 QA_BACKEND
+            test "$(hdr x-solqaryn-qa-origin-revision)" = "$BACKEND_SHA"
+            test "$(hdr x-solqaryn-qa-frontend-revision)" = "$FRONTEND_SHA"
+            test -n "$(hdr cf-ray)"
+            grep -Eqi '^cache-control:.*no-store' "$dir/headers"
+            grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+            ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' "$dir/headers"
+            if [ "$endpoint" = health ]; then
+              jq -e '.status=="ok" and .service=="Solqaryn API"' "$dir/body" >/dev/null
+            else
+              jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null
+            fi
+          done
+          echo QA_HOSTINGER_RUNTIME_BINDING=PASS
+          expect_code "$ADMIN/login" 200 QA_ADMIN_HTTP
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ROOT/" 200 QA_PORTAL_HTTP
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ROOT/robots.txt" 200 QA_ROBOTS
+          grep -Eqi 'Disallow:[[:space:]]*/' "$dir/body"
+          expect_code "$ADMIN/api/tienda/bootstrap" 404 QA_GLOBAL_BOOTSTRAP_DENIED
+          expect_code "$ROOT/api/health/ready" 404 QA_PUBLIC_API_DENIED
+          expect_code "$ROOT/servicio-publicacion-direccion?ruta=/qa-smoke-direccion-inexistente" 404 QA_UNKNOWN_ADDRESS_DENIED
+          expect_code "$ROOT/servicio-publico/directorio?q=&pagina=1" 200 QA_DIRECTORY
+          slug="$(jq -er '.empresas[0].slug | select(test("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))' "$dir/body")"
+          expect_code "$ROOT/$slug" 200 QA_REGISTERED_SLUG
+          expect_code "https://$slug.solqarynqa.cloud/" 200 QA_REGISTERED_SUBDOMAIN
+          expect_code "https://$slug.solqarynqa.cloud/api/health" 404 QA_TENANT_API_DENIED
+          echo QA_AVAILABILITY_AND_HOSTINGER_BINDING=PASS
+          for route in "$ROOT/servicio-publicacion-direccion?ruta=/$slug" "https://$slug.solqarynqa.cloud/servicio-publicacion-direccion?ruta=/"; do
+            expect_code "$route" 200 QA_PUBLIC_RESOLVER
+            logo="$(jq -er '.portada.identidad.logoUrl | select(type=="string")' "$dir/body")"
+            [[ "$logo" == "$ADMIN/api/media-r2/visual/"* ]]
+            expect_code "$logo" 200 QA_PUBLIC_R2_LOGO
+            grep -Eqi '^content-type: image/webp' "$dir/headers"
+            grep -Eqi '^cache-control:.*no-store' "$dir/headers"
+          done
+          printf 'QA_PUBLIC_SLUG=%s\n' "$slug" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Preparar Chromium sin recompilar aplicaciones
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Validar interfaz y logos en el navegador público
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const {ADMIN,ROOT,QA_PUBLIC_SLUG:slug}=process.env;
+          assert.match(slug,/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/);
+          const browser=await chromium.launch({headless:true});
+          try {
+            const page=await browser.newPage({viewport:{width:390,height:844}});
+            async function open(url){
+              const r=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+              assert.equal(r?.status(),200,'Navigation HTTP status');
+            }
+            async function protectedLogo(selector){
+              await page.waitForFunction(sel=>{
+                const el=document.querySelector(sel);
+                if(!el || !el.complete || el.naturalWidth<=0) return false;
+                const u=new URL(el.currentSrc||el.src,location.href);
+                return u.origin==='https://admin.solqarynqa.cloud' && u.pathname.startsWith('/api/media-r2/visual/');
+              },selector,{timeout:30000});
+            }
+            await open(ADMIN+'/login');
+            await page.locator('input[autocomplete=username]').waitFor({state:'visible',timeout:30000});
+            await page.locator('input[autocomplete=current-password]').waitFor({state:'visible',timeout:30000});
+            assert.equal(new URL(page.url()).hostname,new URL(ADMIN).hostname);
+            await protectedLogo('img.brand-logo');
+            console.log('QA_ADMIN_LOGIN_AND_PLATFORM_LOGO=PASS');
+            for (const url of [ROOT+'/'+slug,'https://'+slug+'.solqarynqa.cloud/']){
+              await open(url);
+              await protectedLogo('.brand-frame img');
+              console.log('QA_TENANT_LOGO_AND_ROUTE=PASS');
+            }
+          } finally { await browser.close(); }
+          JS
+          echo QA_PUBLIC_INTERFACE_AND_IMAGE_DELIVERY=PASS
+  verify-required-closure:
+    name: Verificación requerida de cierre
+    needs: [smoke]
+    if: always() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SMOKE_RESULT: ${{ needs.smoke.result }}
+    steps:
+      - name: Exigir smoke real y evidencia causal CI y cuatro grupos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SMOKE_RESULT" = success
+          run=52139950309
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="07a0703eac52fb0634f7e60bd1b5977cf200ea2a" and .head_branch=="qa" and .status=="completed"' >/dev/null
+          for job in 161227011273 161227183130 161227183181 161227183203 161227183223 161230790719 161230790720 161230790834 161230790996; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" | jq -e --argjson run "$run" '.run_id==$run and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52142939178" | jq -e '.head_sha=="f5db538eaae64e2613a8074d601996b5350d3ca3" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161235880030" | jq -e '.run_id==52142939178 and .conclusion=="success"' >/dev/null
+          echo QA_ORIGINAL_CI_AND_FOUR_SWEEPS=PASS
+          echo QA_AUTHORITY_CORRECTION_DIRECTED=PASS
+          for pair in 52157287924:161281791222 52157287924:161281920031 52155415336:161275841444 52156055451:161277892973 52157878987:161283659930; do
+            crun="${pair%:*}"; cjob="${pair#*:}"
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$cjob" | jq -e --argjson run "$crun" '.run_id==$run and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          echo QA_CORRECTED_BUILD_TRANSFER_AND_HISTORICAL_EVIDENCE=PASS
+          echo QA_REQUIRED_INTERFACE_CLOSURE=PASS
+          echo QA_AUTHENTICATED_PROFILE_AND_CUSTOM_DOMAIN_REMAIN_PENDING
