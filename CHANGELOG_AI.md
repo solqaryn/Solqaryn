@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## QA R2 — autoridad histórica de galería (2026-12-27 HN)
+- El ensayo reversible detectó cinco archivos en galería con categoría padre sin dueño acreditado. Sin persistir escrituras. Quedan excluidos de activación y privados, sin reasignar ni borrar originales. Refuerzo causal de consulta de categoría/variante: exige dueño del padre, FK verificada y pertenencia de variante. Prueba SQLite de seis estados de propiedad y visibilidad. MAPA_ARQUITECTURA: SIN_CAMBIO; se restaura guard de propiedad canónico al leer por capacidad. Matriz 33/83.
+
 ## QA R2 integración candidata (2026-12-27 HN)
 - Cinco adaptadores R2 bajo selección explícita QA Hostinger, entrega visual API mediante capacidad cifrada, plazo y referencia vigente; catálogo, logos, perfiles, comprobantes y galerías conservan ámbitos de propiedad. Variantes WebP acotadas en backend; bucket privado, sin transformación facturable de Cloudflare. Se han copiado y conciliado 10 objetos vigentes; dos referencias sin dueño acreditado excluidas por el propietario, un comprobante retirado históricamente no se copia. Sin instrucciones de borrado de objetos originales. NI ACTIVADA NI CERTIFICADA: CI, proveedor .NET real, reconciliación de última base, casos A/B, visual y corte aún pendientes. Ver [ADR](docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md).
 

@@ -55,10 +55,7 @@ public sealed class R2VisualAuthority(AppDbContext db, TiendaDireccionResolver r
         if(await db.Set<Empresa>().AsNoTracking().AnyAsync(e=>e.Id==tenant && e.LogoPublicId==resource.Key && e.LogoUrl==url,ct))return true;
         if(resource.Key.Contains("/publicable/categorias/",StringComparison.Ordinal))
         {
-            var galleries=await (from g in db.CategoriasGalerias.IgnoreQueryFilters().AsNoTracking()
-                join c in db.Set<Categoria>().IgnoreQueryFilters().AsNoTracking() on g.CategoriaId equals c.Id
-                where g.EmpresaId==tenant && !c.Eliminada && (!publicAccess || c.Activa)
-                select g.ImagenesJson).ToListAsync(ct);
+            var galleries=await CategoriasAcreditadas(db,tenant,publicAccess).ToListAsync(ct);
             foreach(var gallery in galleries)
             {
                 using var json=JsonDocument.Parse(gallery);
@@ -73,7 +70,16 @@ public sealed class R2VisualAuthority(AppDbContext db, TiendaDireccionResolver r
             .AnyAsync(i=>EF.Property<int?>(i,"EmpresaId")==tenant && i.PublicId==resource.Key && i.Url==url &&
                 i.Producto!=null && EF.Property<int?>(i.Producto,"EmpresaId")==tenant && !i.Producto.Eliminado &&
                 (!publicAccess || i.Producto.Activo) &&
-                (i.ProductoVarianteId==null || (i.ProductoVariante!=null && !i.ProductoVariante.Eliminado &&
+                (i.ProductoVarianteId==null || (i.ProductoVariante!=null && i.ProductoVariante.ProductoId==i.ProductoId &&
+                 EF.Property<int?>(i.ProductoVariante,"EmpresaId")==tenant && !i.ProductoVariante.Eliminado &&
                  (!publicAccess || i.ProductoVariante.Activo))),ct);
     }
+    // The media route lacks the normal commercial request marker; preserve
+    // every ownership component of the original query filter explicitly.
+    internal static IQueryable<string> CategoriasAcreditadas(AppDbContext db,int tenant,bool publicAccess) =>
+        from g in db.CategoriasGalerias.IgnoreQueryFilters().AsNoTracking()
+        join c in db.Set<Categoria>().IgnoreQueryFilters().AsNoTracking() on g.CategoriaId equals c.Id
+        where g.EmpresaId==tenant && EF.Property<int?>(g,QaCommercialOwnershipV3.GalleryColumn)==g.CategoriaId &&
+            EF.Property<int?>(c,"EmpresaId")==tenant && !c.Eliminada && (!publicAccess || c.Activa)
+        select g.ImagenesJson;
 }

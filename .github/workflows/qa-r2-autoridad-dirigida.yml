@@ -1,0 +1,47 @@
+name: QA - R2 autoridad histórica dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-r2-autoridad-dirigida.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-r2-autoridad-dirigida
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 469cbb7716e46974d4ba99af6ecc4dd0e5efc7ef
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = "$(printf '%s\n' .github/workflows/qa-r2-autoridad-dirigida.yml CHANGELOG_AI.md backend/src/Infrastructure/Services/Media/R2VisualAuthority.cs backend/tests/Solqaryn.Tests/Application/Storage/R2VisualOwnershipTests.cs docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md | sort)"
+          git diff --exit-code HEAD^ HEAD -- backend/src/Infrastructure.Migrations ops/hostinger-vps-qa
+          cd frontend && node scripts/validate-cloudinary-responsive.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y probar candidato aislado sin credenciales
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~R2VisualOwnershipTests|R2VisualCapabilityTests|Priority3AuthorizationSurfaceTests|R2TenantMediaKeyTests|FullyQualifiedName~R2PrivateGalleryStorageTests|FullyQualifiedName~SucursalGaleriaStorageTests|FullyQualifiedName~RegistroGaleriaStorageTests|FullyQualifiedName~StorageTenantContextTests' --logger 'trx;LogFileName=qa-r2-privado.trx'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-r2-privado-resultados
+          path: backend/**/TestResults/qa-r2-privado.trx
+          if-no-files-found: warn
+          retention-days: 14
