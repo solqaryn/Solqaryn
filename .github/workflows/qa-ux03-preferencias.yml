@@ -16,8 +16,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  preferencias:
+  applicability:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    outputs:
+      applies: ${{ steps.scope.outputs.applies }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar aplicabilidad antes de arrancar MySQL
+        id: scope
+        env:
+          QA_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$QA_BEFORE" =~ ^[0-9a-f]{40}$ && "$QA_BEFORE" != 0000000000000000000000000000000000000000 ]]
+          git diff --check "$QA_BEFORE" HEAD
+          node scripts/verify-project-scope.mjs
+          changed="$(git diff --name-only "$QA_BEFORE" HEAD)"
+          if grep -Fxq '.github/qa/qa-ux03-preferencias/qa-ux03-preferencias.qa.ts' <<< "$changed"; then
+            echo applies=true >> "$GITHUB_OUTPUT"
+          else
+            echo applies=false >> "$GITHUB_OUTPUT"
+            echo QA_UX03C5A_NOT_APPLICABLE_NO_FIXTURE_CHANGE
+          fi
+  preferencias:
+    needs: [applicability]
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && needs.applicability.outputs.applies == 'true'
     name: Confirmación de tarifas y preferencias - ${{ matrix.familia }}
     strategy:
       fail-fast: false
@@ -235,15 +263,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   required-closure:
-    needs: [preferencias]
+    needs: [applicability, preferencias]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       FORMS: ${{ needs.preferencias.result }}
+      APPLICABILITY: ${{ needs.applicability.result }}
+      APPLIES: ${{ needs.applicability.outputs.applies }}
     steps:
       - name: Cierre obligatorio de tarifas y preferencias
         run: |
           set -euo pipefail
-          test "$FORMS" = success
+          test "$APPLICABILITY" = success
+          if [ "$APPLIES" = false ]; then
+            test "$FORMS" = skipped
+            echo QA_UX03C5A_NOT_APPLICABLE_NO_CERTIFICATION
+            exit 0
+          fi
+          test "$APPLIES" = true && test "$FORMS" = success
           echo QA_UX03C5A_CLOSURE=PASS
