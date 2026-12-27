@@ -36,11 +36,20 @@ public sealed class HostingerIngressReconciler(IServiceScopeFactory scopes,IConf
         if(verifier.Proveedor!="hostinger-vps")throw new InvalidOperationException("Proveedor incorrecto.");
         var now=clock.GetUtcNow().UtcDateTime;
         var rows=await Activas(db).ToListAsync(ct);
-        var hosts=HostingerIngressPolicy.Hosts(root,admin,rows,now);
+        var gestionado=verifier as HostingerVpsDominioVerifier;
+        IReadOnlyList<string> HostsVigentes(IReadOnlyList<TiendaPublicacion> registros,DateTime utc)
+        {
+            var permitidos=HostingerIngressPolicy.Hosts(root,admin,registros,utc);
+            if(gestionado is null)return permitidos;
+            return permitidos.Where(h=>!gestionado.DominioGestionado(h)||
+                registros.Any(r=>r.DominioPropio==h&&r.DesafioDns is string proof&&
+                    gestionado.PruebaGestionadaVigente(h,proof,new DateTimeOffset(utc)) is not null)).ToArray();
+        }
+        var hosts=HostsVigentes(rows,now);
         await PublicarAsync(hosts,now,ct); // Primero habilitar enrutamiento ACME de nombres acreditados.
         var candidatos=rows.Where(r=>r.DominioPropioAutorizado&&r.DominioProveedorPreparado=="hostinger-vps"&&r.DominioPropio is not null&&r.DesafioDns is not null&&
-            (!ultimos.TryGetValue(r.DominioPropio,out var t)||t<now.AddMinutes(-4))&&
-            (r.DominioDnsAcreditadoHastaUtc<=now.AddHours(12)||r.DominioValidoHastaUtc is null||r.DominioValidoHastaUtc<=now.AddHours(12)))
+            (!ultimos.TryGetValue(r.DominioPropio,out var t)||t<now.AddMinutes(gestionado?.DominioGestionado(r.DominioPropio)==true?-1:-4))&&
+            (gestionado?.DominioGestionado(r.DominioPropio)==true||r.DominioDnsAcreditadoHastaUtc<=now.AddHours(12)||r.DominioValidoHastaUtc is null||r.DominioValidoHastaUtc<=now.AddHours(12)))
             .OrderBy(r=>ultimos.GetValueOrDefault(r.DominioPropio!,DateTime.MinValue)).Take(12).ToArray();
         foreach(var r in candidatos)
         {
@@ -52,6 +61,13 @@ public sealed class HostingerIngressReconciler(IServiceScopeFactory scopes,IConf
             bool tls=estado.DnsAcreditado&&await verifier.VerificarAsync(d,desafio,ct);
             DateTime? dnsHasta=estado.DnsAcreditado?utc.AddHours(24):null;
             DateTime? tlsHasta=tls?utc.AddHours(24):null;
+            if(gestionado?.DominioGestionado(d)==true)
+            {
+                var vence=gestionado.PruebaGestionadaVigente(d,desafio,new DateTimeOffset(utc))?.UtcDateTime;
+                dnsHasta=estado.DnsAcreditado?vence:null;
+                tlsHasta=tls?vence:null;
+                tls=tlsHasta is not null;
+            }
             // Evitar cambiar versión por una comprobación de TLS aún pendiente
             // si la prueba DNS tiene vigencia suficiente.
             if(estado.DnsAcreditado&&!tls&&r.DominioProveedorVerificado is null&&r.DominioDnsAcreditadoHastaUtc>utc.AddHours(12))continue;
@@ -68,7 +84,7 @@ public sealed class HostingerIngressReconciler(IServiceScopeFactory scopes,IConf
         }
         now=clock.GetUtcNow().UtcDateTime;
         var actuales=await Activas(db).ToListAsync(ct);
-        await PublicarAsync(HostingerIngressPolicy.Hosts(root,admin,actuales,now),now,ct);
+        await PublicarAsync(HostsVigentes(actuales,now),now,ct);
         foreach(var d in ultimos.Keys.Where(x=>!actuales.Any(r=>r.DominioPropio==x&&r.DominioPropioAutorizado)).ToArray())ultimos.Remove(d);
     }
     private Task PublicarAsync(IReadOnlyList<string> hosts,DateTime now,CancellationToken ct)

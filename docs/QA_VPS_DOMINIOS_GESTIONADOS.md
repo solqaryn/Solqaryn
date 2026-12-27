@@ -1,0 +1,8 @@
+# Acreditación de dominio propio mediante proxy DNS (QA)
+
+- El dominio propio sigue siendo independiente del dominio público de la plataforma. La modalidad directa conserva la validación existente con dos resolutores independientes e IP de ingreso exacta.
+- Sólo el operador del VPS puede configurar dominios gestionados (`TiendaPublicacion:VpsManagedDomains`) y un volumen de pruebas absoluto de sólo lectura (`TiendaPublicacion:VpsManagedProofDirectory`). Nunca se admiten rutas, IP ni credenciales elegidas por un tenant.
+- El productor de pruebas del VPS debe verificar titularidad TXT en dos resolutores independientes, registro web proxied en la zona administrada por el proveedor igual al ingreso del VPS autorizado, TLS público del dominio y TLS estricto del origen para ese mismo nombre. Una lectura de DNS pública de IP del proxy no equivale por sí sola al origen. Si la prueba no se puede completar, no publicar ni renovar el archivo.
+- Archivo atómico `<dominio>.json`, sólo escribible por el operador, con domain, challenge, ingressIps, dnsVerified, httpsVerified, verifiedAtUtc y validUntilUtc (UTC; hasta cinco minutos). Sin claves ni credenciales en ese archivo.
+- El runtime y el reconciliador sólo leen pruebas válidas, con dominio, desafío e IP coincidentes, sin fallback de red para los dominios gestionados. El reconciliador vuelve a verificar el dominio gestionado en cada ciclo y excluye el host si falta una prueba vigente; la autoridad real continúa en el registro de publicación y su auditoría. No se modifica la base activa ni se acredita un dominio sin verificación.
+- No autoriza cambios a producción ni a otros dominios. Rollback: revertir la revisión QA, retirar el montaje de pruebas y revertir únicamente el DNS del dominio autorizado.

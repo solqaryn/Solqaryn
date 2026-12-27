@@ -1,0 +1,59 @@
+name: QA - Dominio propio gestionado, pruebas y paquete backend
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-dominio-propio-dirigido.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-vps-dominio-propio-dirigido
+  cancel-in-progress: false
+jobs:
+  backend:
+    name: QA dominio propio, compilación y pruebas dirigidas
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y cambios exactos
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = f9fda8eba464ea235af03bf288c99272a02472df
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = "$(printf '%s\n' .github/workflows/qa-vps-dominio-propio-dirigido.yml ARCHITECTURE.md ARCHITECTURE_CHANGELOG.md CHANGELOG_AI.md PROJECT_CONTEXT.md PROJECT_INDEX.md backend/src/API/Services/HostingerIngressReconciler.cs backend/src/API/Services/HostingerVpsDominioVerifier.cs backend/src/API/Services/HostingerVpsManagedDomainProof.cs backend/tests/Solqaryn.Tests/Application/HostingerVpsDominioVerifierTests.cs docs/QA_VPS_DOMINIOS_GESTIONADOS.md ops/qa-vps-managed-domain-proof.py | sort)"
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- frontend backend/src/Infrastructure/Persistence backend/src/Domain
+          python3 -m py_compile ops/qa-vps-managed-domain-proof.py
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar, validar dominio directo y proxy gestionado
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~HostingerVpsDominioVerifierTests|FullyQualifiedName~HostingerIngressPolicyTests|FullyQualifiedName~PublicStoreAddressBindingTests|FullyQualifiedName~TiendaDireccionResolverTests|FullyQualifiedName~R2VisualCapabilityTests'
+      - name: Empaquetar sólo backend, sin migraciones ni frontend
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qa-vps-domain-backend"
+          mkdir -p "$out"
+          dotnet publish src/API/Solqaryn.API.csproj --configuration Release --no-restore -warnaserror --output "$out/app"
+          cp ../ops/vps-qa-start.sh "$out/vps-qa-start.sh"
+          cp ../ops/qa-vps-managed-domain-proof.py "$out/managed-domain-proof.py"
+          printf '%s\n' "$(git rev-parse HEAD)" > "$out/commit.txt"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-vps-domain-backend.tar.gz" .
+          sha256sum "$RUNNER_TEMP/qa-vps-domain-backend.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-vps-domain-backend-exact
+          path: ${{ runner.temp }}/qa-vps-domain-backend.tar.gz
+          if-no-files-found: error
+          retention-days: 5

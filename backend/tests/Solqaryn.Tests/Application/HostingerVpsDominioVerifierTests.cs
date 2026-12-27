@@ -85,4 +85,49 @@ public sealed class HostingerVpsDominioVerifierTests
         Assert.Equal("no-configurado",(await v.VincularAsync(Domain,Proof,default)).Estado);
         Assert.Equal(0,dns.Calls);
     }
+    [Theory]
+    [InlineData("valid",true)]
+    [InlineData("wrong-domain",false)]
+    [InlineData("wrong-challenge",false)]
+    [InlineData("wrong-origin",false)]
+    [InlineData("expired",false)]
+    [InlineData("future",false)]
+    [InlineData("long-lease",false)]
+    [InlineData("unverified-https",false)]
+    [InlineData("missing",false)]
+    [InlineData("malformed",false)]
+    public async Task DominioGestionadoExigePruebaLocalExactaVigenteSinRed(string escenario,bool esperado)
+    {
+        var d=Directory.CreateTempSubdirectory("qa-domain-proof-");
+        try
+        {
+            var dns=new FakeDns();
+            var cfg=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                ["TiendaPublicacion:ProveedorHosting"]="hostinger-vps",
+                ["TiendaPublicacion:VpsIngressIps"]=Ip,
+                ["TiendaPublicacion:VpsManagedDomains"]=Domain,
+                ["TiendaPublicacion:VpsManagedProofDirectory"]=d.FullName
+            }).Build();
+            var v=new HostingerVpsDominioVerifier(new HttpClient(dns),cfg,NullLogger<HostingerVpsDominioVerifier>.Instance);
+            var now=DateTimeOffset.UtcNow;
+            if(escenario!="missing")
+            {
+                var path=Path.Combine(d.FullName,Domain+".json");
+                var json=JsonSerializer.Serialize(new {
+                    domain=escenario=="wrong-domain"?"otro.example.test":Domain,
+                    challenge=escenario=="wrong-challenge"?"solqaryn-abcdef0123456789":Proof,
+                    ingressIps=new[]{escenario=="wrong-origin"?"8.8.8.8":Ip},
+                    verifiedAtUtc=escenario=="expired"?now.AddMinutes(-6):escenario=="future"?now.AddMinutes(1):now.AddSeconds(-2),
+                    validUntilUtc=escenario=="expired"?now.AddMinutes(-1):escenario=="long-lease"?now.AddHours(1):now.AddMinutes(3),
+                    dnsVerified=true,httpsVerified=escenario!="unverified-https"
+                });
+                await File.WriteAllTextAsync(path,escenario=="malformed"?"{":json);
+            }
+            var estado=await v.VincularAsync(Domain,Proof,default);
+            Assert.Equal(esperado,estado.DnsAcreditado);
+            Assert.Equal(esperado,await v.VerificarAsync(Domain,Proof,default));
+            Assert.Equal(0,dns.Calls);
+        }
+        finally { d.Delete(true); }
+    }
 }

@@ -1,3 +1,6 @@
+## QA VPS — dominio propio gestionado (2026-12-27 HN; candidato)
+- [Prueba DNS/TLS independiente y política de expiración](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). Operador aislado; ninguna credencial DNS en API; el origen y el dominio deben coincidir. Sin cambios de esquema ni DNS, validación dirigida pendiente.
+
 ## QA AUTH-07 — 2026-12-26 Honduras
 - Entrada pública y privada de recuperación reutilizan motor, nuevo consumo transaccional de sesión y credencial versionada; sin cambio físico de esquema ni activación de proveedores. [ADR](docs/adr/QA_AUTH_07_INTERFACES_RECUPERACION.md).
 

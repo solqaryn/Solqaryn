@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## QA VPS — acreditación de dominios propios mediante proxy DNS (2026-12-27 HN; candidato)
+- Se incorpora prueba de corta duración generada por operador aislado, sólo para dominios gestionados explícitamente: titularidad TXT, destino real y TLS público/origen. La API y el reconciliador conservan la validación directa para los demás dominios y no reciben tokens ni permisos DNS. Se verifica identidad, desafío, IP, frescura y origen; el gateway excluye pruebas obsoletas. Sin cambios de esquema, de datos ni DNS. [Contrato](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). MAPA_ARQUITECTURA: ACTUALIZADO. Matriz 33/83; certificación en QA pendiente.
+
 ## QA VPS — recuperación de la entrada administrativa y portada R2 (2026-12-27 HN)
 - Defecto visto tras el corte real: dominio administrativo interpretado como tienda dedicada; resolver público retiraba su contexto de lectura antes del filtro R2, devolviendo el logo nulo. Se distingue raíz/administrativo de los hosts empresariales y se transfiere al filtro exclusivamente la resolución pública previamente acreditada, con validación de tenant y ruta y revalidación de publicación/propiedad. No se confiere autoridad EF de escritura ni se modifican categorías, datos o permisos. Validación dirigida y empaquetado pendientes; no certifica la migración ni AUTH-09. MAPA_ARQUITECTURA: SIN_CAMBIO. Matriz 33/83.
 

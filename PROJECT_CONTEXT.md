@@ -1,5 +1,9 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA VPS — dominio propio gestionado (2026-12-27 HN; candidato)
+- [Prueba DNS/TLS independiente y política de expiración](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). Operador aislado; ninguna credencial DNS en API; el origen y el dominio deben coincidir. Sin cambios de esquema ni DNS, validación dirigida pendiente.
+
+
 ## QA GEO-04 (candidato aislado)
 
 Catálogo documentado en [ADR GEO-04](docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md). El dato protegido es del propietario y no del catálogo; no publicar datos ni aplicar DDL hasta GEO-11.

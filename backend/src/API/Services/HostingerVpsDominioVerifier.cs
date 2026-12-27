@@ -44,6 +44,10 @@ public sealed class HostingerVpsDominioVerifier(HttpClient client,IConfiguration
         return ip.AddressFamily==AddressFamily.InterNetworkV6 && (b[0]&0xe0)==0x20 &&
             !(b[0]==0x20&&b[1]==0x01&&b[2]==0x0d&&b[3]==0xb8);
     }
+    internal bool DominioGestionado(string dominio)=>HostingerVpsManagedDomainProof.IsManaged(cfg,dominio);
+    internal DateTimeOffset? PruebaGestionadaVigente(string dominio,string desafio,DateTimeOffset ahora)
+        =>Valido(dominio,desafio)&&!DominioReservado(dominio)
+            ?HostingerVpsManagedDomainProof.VerifiedUntil(cfg,dominio,desafio,Ingreso(),ahora):null;
     private static bool Valido(string dominio,string desafio)=>Host.IsMatch(dominio)&&desafio.Length is >=16 and <=256&&
         dominio==dominio.ToLowerInvariant();
     public async Task<EstadoVinculacionDominio> VincularAsync(string dominio,string desafio,CancellationToken ct)
@@ -53,6 +57,12 @@ public sealed class HostingerVpsDominioVerifier(HttpClient client,IConfiguration
         if(!Valido(dominio,desafio)||DominioReservado(dominio))return new("dominio-invalido",[]);
         var registros=new List<DesafioProveedorDominio>{new("TXT","_solqaryn-verificacion."+dominio,desafio)};
         registros.AddRange(ips.Select(ip=>new DesafioProveedorDominio(ip.AddressFamily==AddressFamily.InterNetwork?"A":"AAAA",dominio,ip.ToString())));
+        if(DominioGestionado(dominio))
+        {
+            ct.ThrowIfCancellationRequested();
+            var acreditado=PruebaGestionadaVigente(dominio,desafio,DateTimeOffset.UtcNow) is not null;
+            return new(acreditado?"dns-acreditado":"dns-pendiente",registros,acreditado);
+        }
         using var budget=CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(10));
         try
@@ -67,6 +77,11 @@ public sealed class HostingerVpsDominioVerifier(HttpClient client,IConfiguration
     {
         var ips=Ingreso();
         if(ips.Length==0||!Valido(dominio,desafio)||DominioReservado(dominio))return false;
+        if(DominioGestionado(dominio))
+        {
+            ct.ThrowIfCancellationRequested();
+            return PruebaGestionadaVigente(dominio,desafio,DateTimeOffset.UtcNow) is not null;
+        }
         using var budget=CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(12));
         try

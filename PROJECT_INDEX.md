@@ -1,5 +1,8 @@
 # PROJECT_INDEX — Solqaryn
 
+## QA VPS — acreditación de dominios propios mediante proxy DNS (2026-12-27 HN; candidato)
+- Se incorpora prueba de corta duración generada por operador aislado, sólo para dominios gestionados explícitamente: titularidad TXT, destino real y TLS público/origen. La API y el reconciliador conservan la validación directa para los demás dominios y no reciben tokens ni permisos DNS. Se verifica identidad, desafío, IP, frescura y origen; el gateway excluye pruebas obsoletas. Sin cambios de esquema, de datos ni DNS. [Contrato](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). MAPA_ARQUITECTURA: ACTUALIZADO. Matriz 33/83; certificación en QA pendiente.
+
 ## QA GEO-04
 
 - [Contrato de documentos por país](docs/adr/QA_GEO_04_DOCUMENTOS_IDENTIDAD.md): normalización, catálogo, privacidad, consumidor fiscal y respaldo.
