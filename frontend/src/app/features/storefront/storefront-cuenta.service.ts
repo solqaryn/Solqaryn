@@ -295,4 +295,3 @@ export class StorefrontCuentaService {
     return token ? new HttpHeaders({ 'X-Storefront-Session': token }) : new HttpHeaders();
   }
 }
-

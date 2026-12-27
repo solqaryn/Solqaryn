@@ -23,4 +23,3 @@ public interface ICanalMotorRecuperacion
 {
     bool Habilitado(CanalContactoRecuperacion canal,int empresaEntrada,bool personal);
 }
-

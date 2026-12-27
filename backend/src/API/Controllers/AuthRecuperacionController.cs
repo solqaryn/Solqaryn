@@ -55,4 +55,3 @@ public sealed class AuthRecuperacionController(IMotorRecuperacion motor):Control
         =>Resultado(Anonimo()&&Modo(dto.Modalidad) is { } modo&&dto.Direccion is {Length:>0 and <=253}&&dto.Confirmacion is not null
             ?await motor.ConfirmarPrivadaAsync(modo,dto.Direccion,dto.Confirmacion,ct):null);
 }
-
