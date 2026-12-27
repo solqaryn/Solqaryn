@@ -1,0 +1,90 @@
+name: QA AUTH-09 - Validación dirigida del candidato visual
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vps-auth09-visual-candidate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-vps-auth09-visual-candidate
+  cancel-in-progress: false
+jobs:
+  validate:
+    name: Frontend visual aislado - pruebas y compilaciones
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar alcance exacto y aplicar candidato aislado
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 1d2b87d0300b98243f3791d9a4091ef9be84ddcb
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-auth09-visual-candidate.yml
+          test "$(git diff --name-only cddc7d336a8ed53bde81292884deeb30965f104f HEAD | sort)" = "$(printf '%s\n' .github/qa/qa-vps-auth09-visual-candidate.json .github/workflows/qa-vps-auth09-visual-candidate.yml | sort)"
+          git diff --check cddc7d336a8ed53bde81292884deeb30965f104f HEAD
+          python3 - <<'PY'
+          import json, pathlib, subprocess, hashlib
+          candidate=pathlib.Path('.github/qa/qa-vps-auth09-visual-candidate.json')
+          raw=candidate.read_bytes()
+          obj=json.loads(raw)
+          assert obj['base']=='cddc7d336a8ed53bde81292884deeb30965f104f'
+          expected=set(["frontend/src/app/app.component.ts","frontend/src/app/app.component.scss","frontend/src/app/features/storefront/storefront-header.component.scss","frontend/src/app/features/storefront/storefront.component.scss","frontend/src/app/features/storefront/storefront.responsive.scss","frontend/src/app/features/storefront/storefront-productos.component.scss","frontend/src/app/features/storefront/storefront-categorias.component.scss","frontend/src/app/features/storefront/storefront-categoria.component.scss","frontend/src/app/features/storefront/storefront-producto.component.scss","frontend/src/app/features/storefront/storefront-carrito.component.scss","frontend/src/app/features/perfil/perfil.component.scss","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/shared/telefonia/telefono-regla-selector.component.ts","frontend/server/vps-gateway.js","frontend/server/public-branding.js","frontend/src/app/features/storefront/storefront-directorio.public-qa.component.ts","frontend/src/app/app-shell-entrada.spec.ts","frontend/public-qa/test/vps-gateway.test.js","frontend/src/app/shared/telefonia/telefono-regla-selector.component.spec.ts"])
+          assert set(obj['files'])==expected and len(expected)==20
+          for name,data in obj['files'].items():
+              p=pathlib.Path(name)
+              assert not p.is_absolute() and '..' not in p.parts and p.parts[0]=='frontend'
+              assert p.parent.is_dir() and not p.is_symlink() and isinstance(data,str)
+              p.write_text(data,encoding='utf-8')
+          changed=set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          changed.update(subprocess.check_output(['git','ls-files','--others','--exclude-standard'],text=True).splitlines())
+          assert changed==expected, changed^expected
+          print('QA_AUTH09_VISUAL_CANDIDATE_SHA256='+hashlib.sha256(raw).hexdigest())
+          PY
+          git diff --check
+          git diff --exit-code -- backend scripts .agents AGENTS.md
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Pruebas dirigidas de marca, perfil, configuración y teléfono
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          test "$(npm --version)" = 11.19.0
+          npm ci --no-audit --no-fund
+          npm run test:unit -- --include='src/app/app-shell-entrada.spec.ts' --include='src/app/core/ui/identity-favicon.spec.ts' --include='src/app/shared/telefonia/telefono-regla-selector.component.spec.ts' --include='src/app/shared/telefonia/telefono-reglas.spec.ts' --include='src/app/features/configuracion/configuracion-confirmaciones.spec.ts' --include='src/app/features/configuracion/configuracion-tenant-contexto.spec.ts' --include='src/app/features/perfil/perfil.component.spec.ts' --include='src/app/features/storefront/storefront-publicacion-route.spec.ts'
+          node --test public-qa/test/vps-gateway.test.js scripts/storefront-address.test.cjs scripts/storefront-publication.test.cjs
+          node scripts/validate-cloudinary-responsive.mjs
+      - name: Compilar ambos frontends y conservar evidencia del candidato
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run build:prod
+          npm exec -- ng build --configuration publicQa --output-hashing=all --stats-json
+          node public-qa/package-build.mjs
+          out="$RUNNER_TEMP/qa-auth09-visual-candidate"
+          mkdir -p "$out/admin" "$out/public" "$out/server" "$out/api"
+          cp -a dist/solqaryn-frontend/browser/. "$out/admin/"
+          cp -a dist/public-qa-deployment/public/. "$out/public/"
+          cp -a server/. "$out/server/"
+          cp api/entrada-empresa.js "$out/api/"
+          node --check "$out/server/vps-gateway.js"
+          test -s "$out/admin/index.html" && test -s "$out/public/index.html"
+          sha256sum ../.github/qa/qa-vps-auth09-visual-candidate.json | awk '{print $1}' > "$out/candidate.sha256"
+          printf '%s\n' CANDIDATO_NO_DESPLEGABLE_HASTA_PUBLICAR_FUENTES_EXACTAS > "$out/estado.txt"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-visual-candidate.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-auth09-visual-candidate.tar.gz > qa-auth09-visual-candidate.tar.gz.sha256)
+          echo QA_AUTH09_VISUAL_BUILD=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth09-visual-candidate-no-deploy
+          path: |
+            ${{ runner.temp }}/qa-auth09-visual-candidate.tar.gz
+            ${{ runner.temp }}/qa-auth09-visual-candidate.tar.gz.sha256
+          retention-days: 7
