@@ -7,7 +7,7 @@ import { StorefrontIdentidadService } from './storefront-identidad.service';
 
 describe('Componentes compartidos de catálogo y detalle', () => {
   it('conserva identidad, enlaces y visibilidad del copyright y WhatsApp', () => {
-    const config = signal({ nombreComercial: 'Empresa QA', piePaginaTexto: 'Identidad de la empresa', eslogan: 'Compras seguras' });
+    const config = signal({ nombreComercial: 'Empresa QA', piePaginaTexto: 'Identidad de la empresa', eslogan: 'Compras seguras', whatsApp: '+50400000000' });
     const mostrarCopyright = signal(true);
     TestBed.configureTestingModule({
       imports: [StorefrontCatalogFooterComponent],
@@ -32,7 +32,7 @@ describe('Componentes compartidos de catálogo y detalle', () => {
     expect(host.textContent).toContain('Pedidos por WhatsApp');
     fixture.componentRef.setInput('permiteWhatsapp', false);
     mostrarCopyright.set(false);
-    config.set({ nombreComercial: 'Otra empresa QA', piePaginaTexto: '', eslogan: 'Compras seguras' });
+    config.set({ nombreComercial: 'Otra empresa QA', piePaginaTexto: '', eslogan: 'Compras seguras', whatsApp: '+50400000000' });
     fixture.detectChanges();
     expect(host.textContent).toContain('Otra empresa QA');
     expect(host.textContent).toContain('Compras seguras');

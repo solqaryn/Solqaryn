@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, Injector, Optional, effect, signal } from '@angular/core';
-import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
+import { RouterOutlet, RouterLink, Router, NavigationStart, NavigationEnd, NavigationCancel, NavigationError, NavigationSkipped } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
 import { ThemeApplierService } from './services/theme-applier.service';
@@ -44,7 +44,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               <span class="brand-logo brand-placeholder" aria-hidden="true">
                 <svg class="shell-icon" viewBox="0 0 24 24" focusable="false"><path d="M4 21V3h12v18M16 9h4v12M2 21h20M8 7h4M8 11h4M8 15h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               </span>
-              <span class="brand-status" role="status">{{ identidad.estadoCargaIdentidad() === 'error' ? 'Identidad no disponible' : 'Cargando identidad…' }}</span>
+              @if (identidad.estadoCargaIdentidad() === 'error') { <span class="brand-status" role="status">Identidad no disponible</span> } @else { <div class="solqaryn-loading solqaryn-loading--inline" role="status" aria-live="polite" aria-busy="true"><span class="solqaryn-loading__copy">Cargando identidad…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span></div> }
               @if (identidad.estadoCargaIdentidad() === 'error') {
                 <button type="button" class="brand-retry shell-icon-button" (click)="reintentarIdentidadShell()" aria-label="Reintentar identidad" title="Reintentar identidad">
                   <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -65,7 +65,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               @defer (on immediate) {
                 <app-navigation-menu (enlaceActualSeleccionado)="cerrarSidebar(true)" />
               } @placeholder {
-                <span role="status">Cargando menú...</span>
+                <div class="solqaryn-loading solqaryn-loading--inline" role="status" aria-live="polite" aria-busy="true"><span class="solqaryn-loading__copy">Cargando menú…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span></div>
               }
             }
           </nav>
@@ -111,6 +111,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               </button>
             </div>
           </header>
+          @if (navegacionEnCurso()) { <div class="solqaryn-loading solqaryn-loading--inline" role="status" aria-live="polite"><span class="solqaryn-loading__copy">Cargando pantalla…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span></div> }
           <main id="main-content" class="content" tabindex="-1">
             @if(auth.esRevisionPlataforma?.()) {
               <section class="review-banner" aria-label="Revisión temporal de plataforma">
@@ -146,6 +147,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
 export class AppComponent implements OnDestroy {
   sidebarAbierto = false;
   routeAnnouncement = '';
+  readonly navegacionEnCurso = signal(false);
   logoNoDisponible = '';
   private readonly rutaFavicon = signal<string | null>(null);
 
@@ -179,6 +181,8 @@ export class AppComponent implements OnDestroy {
     }
     let rutaAnterior = rutaSinParametros(this.router.url);
     this.router.events.subscribe((event) => {
+      if (event instanceof NavigationStart) this.navegacionEnCurso.set(true);
+      if (event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError || event instanceof NavigationSkipped) this.navegacionEnCurso.set(false);
       if (event instanceof NavigationEnd) {
         const ruta = rutaSinParametros(event.urlAfterRedirects);
         const cambiaPantalla = rutaAnterior !== ruta;

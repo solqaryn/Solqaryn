@@ -1,3 +1,4 @@
+import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { monedaPublica } from './moneda-publica';
 
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
@@ -20,7 +21,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
 @Component({
   selector: 'app-storefront-carrito',
   standalone: true,
-  imports: [StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontCatalogFooterComponent, StorefrontHeaderComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront-carrito.component.html',
   styleUrl: './storefront-carrito.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

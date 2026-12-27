@@ -1,6 +1,7 @@
 import {Component,DestroyRef,inject,signal,ChangeDetectionStrategy} from '@angular/core';
 import {HttpBackend,HttpClient,HttpErrorResponse} from '@angular/common/http';
 import {DOCUMENT} from '@angular/common';
+import {limpiarMarcaPublica} from './storefront-journey.public-qa.component';
 import {actualizarFaviconIdentidad} from '../../core/ui/identity-favicon';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 interface Empresa {slug:string;nombreComercial:string;principal:string;}
@@ -10,7 +11,7 @@ interface Pagina {empresas:Empresa[];hayMas:boolean;}
   <header class="intro"><div class="marca">@if(logo()){<img [src]="logo()" alt="" width="64" height="64" (error)="logo.set(null)">}<span>{{nombre()}}</span></div><h1 id="directorio-titulo">Directorio de empresas</h1><p>Encuentra una empresa publicada y accede a su dirección principal.</p></header>
   <form class="search" (submit)="buscar($event)"><label for="busqueda-directorio">Buscar por nombre o identificador</label><div><input id="busqueda-directorio" type="search" maxlength="80" [value]="consulta()" (input)="consulta.set($any($event.target).value)" placeholder="Nombre de la empresa"><button type="submit">Buscar</button></div></form>
   <section aria-live="polite" [attr.aria-busy]="cargando()">
-  @if(cargando()){<p>Cargando empresas…</p>}
+  @if(cargando()){<div class="solqaryn-loading" role="status" aria-live="polite" aria-busy="true"><span class="solqaryn-loading__copy">Cargando empresas…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span><span class="solqaryn-loading__row" aria-hidden="true"></span><span class="solqaryn-loading__row" aria-hidden="true"></span></div>}
   @else if(error()){<p role="alert">No pudimos cargar el directorio.</p><button type="button" (click)="cargar(pagina())">Reintentar</button>}
   @else if(empresas().length===0){<p>No hay empresas publicadas que coincidan con la búsqueda.</p>}
   @else {<ul class="results">@for(e of empresas();track e.slug){<li><a [href]="e.principal"><strong>{{e.nombreComercial}}</strong><span>{{e.principal}}</span></a><button type="button" (click)="copiar(e.principal)" [attr.aria-label]="'Copiar enlace de '+e.nombreComercial">Copiar enlace</button></li>}</ul>
@@ -24,7 +25,7 @@ export class StorefrontDirectorioPublicoComponent {
  private readonly doc=inject(DOCUMENT);
  constructor(){
   this.doc.title='Directorio de empresas';
-  actualizarFaviconIdentidad(this.doc);
+  limpiarMarcaPublica(this.doc);
   this.destroy.onDestroy(()=>actualizarFaviconIdentidad(this.doc));
   this.http.get<{nombre:string;logoUrl:string|null}>('/servicio-publico/identidad-plataforma').pipe(takeUntilDestroyed(this.destroy)).subscribe({
    next:r=>{if(!r?.nombre?.trim())return;this.nombre.set(r.nombre);this.doc.title='Directorio de empresas | '+r.nombre;const logo=r.logoUrl==='/servicio-publico/logo-plataforma'?r.logoUrl:null;this.logo.set(logo);actualizarFaviconIdentidad(this.doc,logo);},error:()=>{}

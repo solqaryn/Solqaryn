@@ -145,7 +145,7 @@ function createHandler({binding,proxyIp,policyFile,adminRoot,publicRoot,fetchImp
     // Replace only the verified public brand URL with a same-origin facade.
     // The facade resolves the tenant again; it never accepts a private token.
     const logo=approvedLogo(identity.logoUrl,binding);
-    const portada=logo?{...r.portada,identidad:{...identity,logoUrl:'/servicio-publico/logo-empresa?ruta='+encodeURIComponent(q.ruta)}}:r.portada;
+    const portada=logo?{...r.portada,identidad:{...identity,logoUrl:'/servicio-publico/logo-empresa?ruta='+encodeURIComponent(r.basePath||'/')}}:r.portada;
     return write(res,200,{slug:r.slug,ambito:r.ambito,basePath:r.basePath,portada,principal:r.principal});
    }
    if(p==='/servicio-publico/identidad-plataforma'||p==='/servicio-publico/logo-plataforma'){

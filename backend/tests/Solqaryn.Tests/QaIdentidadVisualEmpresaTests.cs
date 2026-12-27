@@ -85,6 +85,27 @@ public sealed class QaIdentidadVisualEmpresaTests
     }
 
     [Fact]
+    public void Pie_publico_aislado_y_validado_sin_alterar_las_redes()
+    {
+        var a = new ConfigEmpresa(1); var b = new ConfigEmpresa(2);
+        IdentidadVisualEmpresaCodec.AplicarConfig(a, IdentidadVisualEmpresaCodec.Guardar(new() {
+            PiePaginaActivo=true, PiePaginaTexto="Empresa A QA", MostrarCopyright=false,
+            Copyright="© A", UsarAnioAutomaticoCopyright=true, Facebook="https://www.facebook.com/qa-a",
+            Tema=new TemaVisualDto{ColorPrimario="#123456"}
+        }));
+        IdentidadVisualEmpresaCodec.AplicarConfig(b, IdentidadVisualEmpresaCodec.Guardar(new() {
+            PiePaginaActivo=false, PiePaginaTexto="Empresa B QA", MostrarCopyright=true
+        }));
+        var va=IdentidadVisualEmpresaCodec.LeerConfig(a)!; var vb=IdentidadVisualEmpresaCodec.LeerConfig(b)!;
+        Assert.True(va.PiePaginaActivo); Assert.False(vb.PiePaginaActivo);
+        Assert.Equal("Empresa A QA",va.PiePaginaTexto); Assert.Equal("Empresa B QA",vb.PiePaginaTexto);
+        Assert.False(va.MostrarCopyright); Assert.True(vb.MostrarCopyright);
+        Assert.Equal("#123456", va.Tema!.ColorPrimario); Assert.Null(vb.Tema);
+        Assert.Equal("https://www.facebook.com/qa-a",va.Facebook); Assert.Null(vb.Facebook);
+        Assert.Throws<BusinessRuleException>(()=>IdentidadVisualEmpresaCodec.Guardar(new(){PiePaginaTexto=new string('x',501)}));
+    }
+
+    [Fact]
     public async Task Guardar_tarjeta_global_no_escribe_campos_ajenos_y_rechaza_revision_vencida()
     {
         var registro = new EmpresaConfiguracion

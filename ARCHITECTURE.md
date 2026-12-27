@@ -1,3 +1,7 @@
+## QA — identidad pública y acceso empresarial (2026-12-27)
+
+La configuración del pie persiste en la identidad JSON existente de cada empresa, sin DDL. El gateway conserva identidad sólo dentro de la misma empresa; catálogo y detalle comparten estilos responsivos. El código de acceso empresarial de un solo uso se transmite por POST únicamente al destino administrativo autorizado. Verificación viva pendiente; no producción.
+
 # ARCHITECTURE — Solqaryn
 
 ## QA VPS — autoridad de marca pública y fachada mismo-origen (candidato AUTH-09)

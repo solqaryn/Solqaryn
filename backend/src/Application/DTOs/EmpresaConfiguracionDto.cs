@@ -174,6 +174,11 @@ public sealed class UpdatePlantillaCorreoEmpresaDto
 
 public sealed class IdentidadVisualEmpresaDto
 {
+    public bool? PiePaginaActivo { get; set; }
+    public string? PiePaginaTexto { get; set; }
+    public bool? MostrarCopyright { get; set; }
+    public string? Copyright { get; set; }
+    public bool? UsarAnioAutomaticoCopyright { get; set; }
     public string? SitioWeb { get; set; }
     public string? Facebook { get; set; }
     public string? Instagram { get; set; }

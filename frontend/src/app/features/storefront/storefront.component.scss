@@ -162,3 +162,9 @@ h1, h2, h3 { color: var(--color-heading); }
 .hero-gallery,.category-gallery{min-width:0;width:100%;}
 .category-gallery { border-radius: var(--radius); }
 .category-gallery>.category-card{width:100%;}
+
+.hero-visual { border:0; color:inherit; font:inherit; cursor:pointer; }
+.hero-visual:disabled,.hero-title-link:disabled { cursor:default; }
+.hero-title-link { all:unset; cursor:pointer; overflow-wrap:anywhere; }
+.hero-title-link:focus-visible,.hero-visual:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
+.hero-title-link:hover:not(:disabled) { text-decoration:underline; }

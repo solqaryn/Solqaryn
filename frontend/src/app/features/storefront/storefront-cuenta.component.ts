@@ -1,3 +1,4 @@
+import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { RecuperarPasswordComponent } from '../../shared/recuperacion/recuperar-password.component';
 import { tomarFragmentoRecuperacion } from '../../shared/recuperacion/recuperacion-fragmento';
 import { ContactosRecuperacionComponent } from '../../shared/recuperacion/contactos-recuperacion.component';
@@ -26,7 +27,7 @@ import { StorefrontVerifiedScope } from './storefront-verified-scope';
 @Component({
   selector: 'app-storefront-cuenta',
   standalone: true,
-  imports: [RecuperarPasswordComponent, ContactosRecuperacionComponent, FechaRegionalPipe, DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
+  imports: [StorefrontCatalogFooterComponent, RecuperarPasswordComponent, ContactosRecuperacionComponent, FechaRegionalPipe, DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
   templateUrl: './storefront-cuenta.component.html',
   styleUrl: './storefront-cuenta.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

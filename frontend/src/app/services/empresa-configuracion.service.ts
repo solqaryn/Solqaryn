@@ -49,6 +49,11 @@ export interface PlantillaCorreoEmpresa {
 }
 
 export interface IdentidadVisualEmpresa {
+  piePaginaActivo?: boolean | null;
+  piePaginaTexto?: string | null;
+  mostrarCopyright?: boolean | null;
+  copyright?: string | null;
+  usarAnioAutomaticoCopyright?: boolean | null;
   sitioWeb?: string | null;
   facebook?: string | null;
   instagram?: string | null;

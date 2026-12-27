@@ -25,6 +25,12 @@ import {StorefrontSeoService} from './storefront-seo.service';
 import {TiendaBootstrapPublico} from './storefront.models';
 import {actualizarFaviconIdentidad} from '../../core/ui/identity-favicon';
 
+type MarcaPublicaVerificada = {host:string;basePath:string};
+const marcasVerificadas = new WeakMap<Document,MarcaPublicaVerificada>();
+export function coincideMarcaPublica(marca:MarcaPublicaVerificada|undefined,host:string,ruta:string):boolean {
+ return !!marca && marca.host===host && (marca.basePath==='' || ruta===marca.basePath || ruta.startsWith(marca.basePath+'/'));
+}
+export function limpiarMarcaPublica(doc:Document):void { marcasVerificadas.delete(doc); actualizarFaviconIdentidad(doc); }
 interface Publication {slug:string;ambito:string;basePath:string;principal:string;portada:TiendaBootstrapPublico;}
 @Component({
  selector:'app-storefront-journey',standalone:true,
@@ -50,7 +56,7 @@ interface Publication {slug:string;ambito:string;basePath:string;principal:strin
  } @else {
   <main id="contenido-principal" class="publication-state" tabindex="-1" #estadoPagina [attr.aria-busy]="estado()==='cargando'">
     @switch (estado()) {
-      @case ('cargando') { <div role="status"><h1>Cargando…</h1></div> }
+      @case ('cargando') { <div class="solqaryn-loading" role="status" aria-live="polite" aria-busy="true"><span class="solqaryn-loading__copy">Cargando catálogo…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span><span class="solqaryn-loading__row" aria-hidden="true"></span><span class="solqaryn-loading__row" aria-hidden="true"></span></div> }
       @case ('no-encontrada') { <h1>Dirección no disponible</h1> }
       @case ('error') { <div role="alert"><h1>No pudimos cargar esta dirección</h1></div><button type="button" (click)="estadoPagina.focus(); resolver(true)">Reintentar</button> }
     }
@@ -76,22 +82,22 @@ export class StorefrontJourneyComponent {
  readonly estado=signal<'cargando'|'lista'|'no-encontrada'|'error'>('cargando');
  constructor(){
    this.scope.clear();
-   this.theme.aplicarTemaPlataforma();
-   this.doc.title='Cargando…';
    this.seo.limpiarEntradaPublica();
-   actualizarFaviconIdentidad(this.doc);
-   this.destroy.onDestroy(()=>{this.scope.clear();actualizarFaviconIdentidad(this.doc);this.seo.limpiarEntradaPublica();this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';});
+   this.destroy.onDestroy(()=>{this.scope.clear();this.seo.limpiarEntradaPublica();});
    this.resolver();
  }
  resolver(reintento=false): void {
    if(this.estado()==='lista')return;
    this.scope.clear();
-   actualizarFaviconIdentidad(this.doc);
-   this.estado.set('cargando');
-   this.doc.title='Cargando…';
    const ruta=this.doc.location.pathname;
+   if(!coincideMarcaPublica(marcasVerificadas.get(this.doc),this.doc.location.hostname,ruta)) {
+     limpiarMarcaPublica(this.doc);
+     this.doc.title='Catálogo en línea';
+     this.theme.aplicarTemaPlataforma();
+   }
+   this.estado.set('cargando');
    this.http.get<Publication>('/servicio-publicacion-direccion',{params:{ruta}}).pipe(
-     catchError((err:HttpErrorResponse)=>{this.estado.set(err.status===404?'no-encontrada':'error');this.doc.title='Dirección no disponible';return of(null);}),
+     catchError((err:HttpErrorResponse)=>{limpiarMarcaPublica(this.doc);this.theme.aplicarTemaPlataforma();this.estado.set(err.status===404?'no-encontrada':'error');this.doc.title='Dirección no disponible';return of(null);}),
      takeUntilDestroyed(this.destroy)
    ).subscribe(publicacion=>{
       if(!publicacion)return;
@@ -99,6 +105,7 @@ export class StorefrontJourneyComponent {
         if(typeof publicacion.principal!=='string')throw new Error('Principal ausente');
         this.scope.bind(publicacion.slug,publicacion.ambito,publicacion.basePath,ruta,publicacion.principal);
         this.identity.usarPublicacion(publicacion.portada);
+        marcasVerificadas.set(this.doc,{host:this.doc.location.hostname,basePath:publicacion.basePath});
         this.theme.aplicar(publicacion.portada.tema);
         this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';
         this.seo.aplicarEntradaPublica(ruta);
@@ -110,7 +117,7 @@ export class StorefrontJourneyComponent {
               this.doc.querySelector<HTMLElement>('.skip-link'))?.focus();
           }
         }, {injector:this.injector});
-      }catch{this.scope.clear();actualizarFaviconIdentidad(this.doc);this.doc.title='Dirección no disponible';this.estado.set('error');}
+      }catch{this.scope.clear();limpiarMarcaPublica(this.doc);this.theme.aplicarTemaPlataforma();this.doc.title='Dirección no disponible';this.estado.set('error');}
    });
  }
 }

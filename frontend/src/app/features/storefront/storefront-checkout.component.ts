@@ -1,3 +1,4 @@
+import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { FormControl as DireccionFormControl } from "@angular/forms";
 import { DireccionSelectorComponent, DireccionGeograficaEntrada } from "../../shared/direcciones/direccion-selector.component";
 import { monedaPublica } from './moneda-publica';
@@ -31,7 +32,7 @@ type IdentidadAgrupacion = { modeloNombre: string | null; marcaNombre: string | 
 @Component({
   selector: 'app-storefront-checkout',
   standalone: true,
-  imports: [DireccionSelectorComponent, TelefonoReglaSelectorComponent, ReactiveFormsModule, StorefrontHeaderComponent, IconoTiendaComponent],
+  imports: [StorefrontCatalogFooterComponent, DireccionSelectorComponent, TelefonoReglaSelectorComponent, ReactiveFormsModule, StorefrontHeaderComponent, IconoTiendaComponent],
   templateUrl: './storefront-checkout.component.html',
   styleUrl: './storefront-checkout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

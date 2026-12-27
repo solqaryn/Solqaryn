@@ -218,5 +218,9 @@
     }
   </main>
 
+  @if (identidad.config().piePaginaActivo) {
+    <footer app-storefront-catalog-footer class="store-footer" [permiteWhatsapp]="permiteWhatsapp()"></footer>
+  }
+
   <div class="sr-only" role="status" aria-live="polite">{{ aviso() }}</div>
 </div>

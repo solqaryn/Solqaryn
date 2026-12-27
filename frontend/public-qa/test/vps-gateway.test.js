@@ -87,6 +87,9 @@ test('actual HTTP facade resolves public brand by host and authoritative path fo
    assert.ok(!String(pub.body).includes(tokens[company]));
    const logo=JSON.parse(pub.body).portada.identidad.logoUrl;
    assert.equal(logo,'/servicio-publico/logo-empresa'+q);
+   const deeper=await req(host,'/servicio-publicacion-direccion?ruta='+encodeURIComponent((route==='/'?'':route)+'/productos'));
+   assert.equal(deeper.status,200);
+   assert.equal(JSON.parse(deeper.body).portada.identidad.logoUrl,logo,'stable verified logo across routes');
    r=await req(host,logo,'GET',{'authorization':'Bearer ignored','x-empresa-id':'999'});
    assert.equal(r.status,200,host);assert.deepEqual([...r.body],image[company]);assert.match(r.headers['cache-control'],/no-store/);
   }

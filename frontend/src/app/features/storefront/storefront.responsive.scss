@@ -99,3 +99,9 @@
 @media (min-width: 601px) and (hover: hover) and (pointer: fine) { .category-grid { grid-template-columns: repeat(3, minmax(0, 200px)); } }
 @media (min-width: 821px) and (hover: hover) and (pointer: fine) { .category-grid { grid-template-columns: repeat(4, minmax(0, 200px)); } }
 @media (min-width: 1121px) and (hover: hover) and (pointer: fine) { .category-grid { grid-template-columns: repeat(6, minmax(0, 200px)); } }
+
+/* Same visual density for the commercial home; featured remains a featured item. */
+.hero { gap:14px; }
+.hero-visual { min-height:0; }
+.hero-visual img { max-height:230px; object-fit:contain; }
+.hero-copy h1 { font-size:clamp(1.35rem,3vw,2.2rem); }

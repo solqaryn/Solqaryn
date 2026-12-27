@@ -34,7 +34,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
 
-const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","direccionEntrada","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"localizacion":["moneda","zonaHoraria","localizacionEntrada"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
+const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","direccionEntrada","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"textos":["piePaginaActivo","piePaginaTexto","mostrarCopyright","copyright","usarAnioAutomaticoCopyright"],"localizacion":["moneda","zonaHoraria","localizacionEntrada"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
 type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 
 @Component({
@@ -118,6 +118,14 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           </div>
 
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('tema')" [disabled]="!seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de tema" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('tema')" [disabled]="!seccionValida('tema') || !seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Guardar tema" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section"><h3>Pie de página público</h3>
+          <p class="hint">Visibilidad y textos del catálogo público de esta empresa.</p>
+          <label><input type="checkbox" formControlName="piePaginaActivo"> Mostrar pie de página</label>
+          <label><input type="checkbox" formControlName="mostrarCopyright"> Mostrar copyright</label>
+          <label><input type="checkbox" formControlName="usarAnioAutomaticoCopyright"> Usar año automático</label>
+          <mat-form-field appearance="outline"><mat-label>Texto del pie de página</mat-label><textarea matInput rows="2" maxlength="500" formControlName="piePaginaTexto"></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Copyright personalizado</mat-label><textarea matInput rows="2" maxlength="500" formControlName="copyright"></textarea><mat-hint>Vacío: se muestra el nombre de la empresa y el año.</mat-hint></mat-form-field>
+          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('textos')" [disabled]="!seccionModificada('textos') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios del pie" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('textos')" [disabled]="!seccionValida('textos') || !seccionModificada('textos') || saving() || confirmando() || conflict()" aria-label="Guardar pie de página" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
           </section><section class="tenant-settings-section"><h3>Localización y moneda</h3>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Moneda actual</mat-label><input matInput formControlName="moneda" readonly></mat-form-field><app-moneda-selector #selectorMoneda [actual]="monedaResumen" [deshabilitado]="saving()||confirmando()||!puedeEditar()"></app-moneda-selector>
@@ -244,6 +252,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     whatsApp: ['', Validators.maxLength(25)],
     tikTok: ['', Validators.maxLength(500)],
     sitioWeb: ['', Validators.maxLength(500)],
+    piePaginaActivo:[true], piePaginaTexto:['', Validators.maxLength(500)], mostrarCopyright:[true], copyright:['', Validators.maxLength(500)], usarAnioAutomaticoCopyright:[true],
     tema: this.fb.nonNullable.group({
       colorPrimario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
       colorSecundario: ['', Validators.pattern(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)],
@@ -389,6 +398,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       whatsApp: config.identidadVisual?.whatsApp ?? '',
       tikTok: config.identidadVisual?.tikTok ?? '',
       sitioWeb: config.identidadVisual?.sitioWeb ?? '',
+      piePaginaActivo:config.identidadVisual?.piePaginaActivo ?? true,
+      piePaginaTexto:config.identidadVisual?.piePaginaTexto ?? '',
+      mostrarCopyright:config.identidadVisual?.mostrarCopyright ?? true,
+      copyright:config.identidadVisual?.copyright ?? '',
+      usarAnioAutomaticoCopyright:config.identidadVisual?.usarAnioAutomaticoCopyright ?? true,
       tema: config.identidadVisual?.tema ?? {}
     });
     this.baseFormulario = this.form.getRawValue();
@@ -507,7 +521,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     const mon=seccion==='localizacion'?this.selectorMoneda?.resultado():undefined;
     if(mon&&!mon.valido){void this.alerts.notificar({titulo:'Moneda no válida',mensaje:mon.motivo,tipo:'error'});return;}
     if(doc&&!doc.valido){void this.alerts.notificar({titulo:'Documento no válido',mensaje:doc.motivo,tipo:'error'});return;}
-    const visualModificado = seccion === 'redes' || seccion === 'tema';
+    const visualModificado = seccion === 'redes' || seccion === 'tema' || seccion === 'textos';
     const version = this.version;
     return this.confirmarMutacion(contexto, 'guardar', 'Los cambios se guardarán únicamente para la empresa activa.', () => this.empresaService.updateTenant(contexto.empresaId, {
       seccion, ...(mon?.entrada?{monedaBaseEntrada:mon.entrada}:{}),
@@ -518,7 +532,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
         whatsApp: value.whatsApp?.trim() || null,
         tikTok: value.tikTok?.trim() || null,
         sitioWeb: value.sitioWeb?.trim() || null,
-        tema: value.tema
+        tema: value.tema,
+        ...(seccion==='textos'?{piePaginaActivo:!!value.piePaginaActivo,piePaginaTexto:value.piePaginaTexto??'',mostrarCopyright:!!value.mostrarCopyright,copyright:value.copyright??'',usarAnioAutomaticoCopyright:!!value.usarAnioAutomaticoCopyright}:{})
       } } : {}),
       nombre,
       razonSocial: value.razonSocial?.trim() || '',

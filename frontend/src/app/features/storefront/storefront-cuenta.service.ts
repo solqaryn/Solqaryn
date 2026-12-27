@@ -17,6 +17,7 @@ import {
 } from './storefront.models';
 
 import { StorefrontVerifiedScope } from './storefront-verified-scope';
+import { STOREFRONT_ADMIN_ENTRY, entradaAdministrativaQaSegura } from './storefront.config';
 
 const SESSION_KEY = 'storefront:cuenta:session:v1';
 
@@ -25,6 +26,7 @@ export class StorefrontCuentaService {
   private readonly scope = inject(StorefrontVerifiedScope,{optional:true});
   private sessionKey() { return this.scope ? this.scope.storageKey(SESSION_KEY) : SESSION_KEY; }
   private readonly http = inject(HttpClient);
+  private readonly adminEntry = inject(STOREFRONT_ADMIN_ENTRY);
   private readonly document = inject(DOCUMENT);
   private readonly baseUrl = `${environment.apiUrl}/tienda/cuenta`;
 
@@ -80,8 +82,10 @@ export class StorefrontCuentaService {
           if (res.data.tipo !== 'personal' || !/^[0-9a-f]{64}$/.test(res.data.codigo ?? '')) throw new Error('No fue posible validar el acceso.');
           // No ERP token, password or company ID goes into URLs or public storage.
           // The browser supplies the real Origin on this cross-origin form POST.
+          const destino = entradaAdministrativaQaSegura(this.adminEntry);
+          if (!destino) throw new Error('No fue posible validar el acceso.');
           const form=this.document.createElement('form');
-          form.method='POST'; form.action='https://solqarynqa-nu.vercel.app/entrada-empresa';
+          form.method='POST'; form.action=destino;
           const campo=this.document.createElement('input'); campo.type='hidden'; campo.name='codigo'; campo.value=res.data.codigo!;
           form.appendChild(campo); this.document.body.appendChild(form);
           try { form.submit(); } finally { form.remove(); }

@@ -1,3 +1,4 @@
+import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import {monedaRegional} from "../../shared/localizacion/formato-regional";
 
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
@@ -23,7 +24,7 @@ type ReciboPedidoVista = ReciboPedidoPublico | {
 @Component({
   selector: 'app-storefront-pedido',
   standalone: true,
-  imports: [StorefrontHeaderComponent, IconoTiendaComponent],
+  imports: [StorefrontCatalogFooterComponent, StorefrontHeaderComponent, IconoTiendaComponent],
   templateUrl: './storefront-pedido.component.html',
   styleUrl: './storefront-pedido.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

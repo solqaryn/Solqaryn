@@ -148,7 +148,7 @@
                     </span>
                   </a><app-storefront-gallery-controls [label]="producto.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
                   <div class="category-product-body">
-                    <h3>{{ producto.nombre }}</h3>
+                    <h3><a [href]="rutaProducto(producto)">{{ producto.nombre }}</a></h3>
                     <strong class="category-product-price">{{ moneda(precioProducto(producto)) }}</strong>
                     <small>{{ producto.marca || producto.categoria }}</small>
                     <p>{{ producto.descripcion || 'Información comercial disponible.' }}</p>
@@ -175,14 +175,7 @@
   </main>
 
   @if (identidad.config().piePaginaActivo) {
-    <footer class="store-footer">
-      <div class="container footer-grid">
-        <div><strong>{{ (identidad.config().nombreComercial || 'Empresa') }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
-        <div><b>Catálogo</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a [href]="enlaces.contacto">Contacto</a></div>
-        <div><b>Compra</b><span>Explora la categoría y continúa al catálogo público para agregar productos.</span></div>
-      </div>
-      <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>
-    </footer>
+    <footer app-storefront-catalog-footer class="store-footer" [permiteWhatsapp]="permiteWhatsapp"></footer>
   }
 
   <div class="sr-only" role="status" aria-live="polite">{{ aviso() }}</div>

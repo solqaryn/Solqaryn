@@ -44,16 +44,16 @@
 
     @if (destacadoPrincipal(); as destacado) {
       <section id="catalogo" class="container hero" data-commercial-card aria-labelledby="hero-title">
-        <div class="hero-gallery" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="fotos(destacado)" [galleryIdentity]="'destacado:' + destacado.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)"><div class="hero-visual">
+        <div class="hero-gallery" appStorefrontGallery #gallery="storefrontGallery" [galleryImages]="fotos(destacado)" [galleryIdentity]="'destacado:' + destacado.id" appStorefrontImageRotation [rotationCount]="gallery.valid().length" [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()" (rotationAdvance)="gallery.move(1)"><button class="hero-visual" type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)" [attr.aria-label]="'Ver ' + destacado.nombre">
           @if (gallery.current(); as foto) {
             @for (frame of [foto]; track frame) { <img class="gallery-frame" [src]="imagenCloudinary(frame, 640)" [attr.srcset]="srcsetCloudinary(frame)" sizes="(max-width: 600px) 46vw, 300px" [alt]="destacado.nombre" width="640" height="480" decoding="async" fetchpriority="high" (error)="gallery.reject(frame)"> }
           } @else {
             <span class="hero-image-unavailable" role="img" [attr.aria-label]="'Imagen no disponible: ' + destacado.nombre">Sin imagen disponible</span>
           }
-        </div><app-storefront-gallery-controls [label]="destacado.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" /></div>
+        </button><app-storefront-gallery-controls [label]="destacado.nombre" [count]="gallery.valid().length" [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" /></div>
         <div class="hero-copy">
           <p class="eyebrow">Producto destacado</p>
-          <h1 id="hero-title">{{ destacado.nombre }}</h1>
+          <h1 id="hero-title"><button class="hero-title-link" type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)">{{ destacado.nombre }}</button></h1>
           <p class="hero-price">{{ moneda(precioDestacado(destacado)) }}</p>
           <button type="button" class="button primary" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(destacado)">Ver producto <app-store-icon nombre="flecha" /></button>
         </div>
@@ -100,7 +100,7 @@
     @if (!destacadoPrincipal()) {
       <section id="catalogo" class="container featured-status" aria-label="Producto destacado" [attr.aria-busy]="estadoDestacados() === 'loading'">
         @switch (estadoDestacados()) {
-          @case ('loading') { <p class="featured-loading" role="status">Cargando destacado…</p> }
+          @case ('loading') { <div class="solqaryn-loading solqaryn-loading--inline" role="status" aria-live="polite" aria-busy="true"><span class="solqaryn-loading__copy">Cargando destacado…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span></div> }
           @case ('error') {
             <div class="empty" role="alert"><h3>No pudimos cargar el destacado</h3><p>{{ errorDestacados() }}</p><button type="button" class="button primary" [disabled]="!!portadaPublicada()" (click)="tituloCategorias.focus(); cargarDestacados()">Reintentar</button></div>
           }
@@ -129,19 +129,7 @@
   </main>
 
   @if (identidad.config().piePaginaActivo) {
-    <footer class="store-footer">
-      <div class="container footer-grid">
-        <div><strong>{{ (identidad.config().nombreComercial || 'Empresa') }}</strong><p>{{ identidad.config().piePaginaTexto || identidad.config().eslogan }}</p></div>
-        <div><b>Catálogo</b><a [href]="enlaces.productos">Productos</a><a [href]="enlaces.categorias">Categorías</a><a [href]="enlaces.contacto">Contacto</a>
-          @if (identidad.config().facebook; as facebook) { <a [href]="facebook" target="_blank" rel="noopener noreferrer">Facebook</a> }
-          @if (identidad.config().instagram; as instagram) { <a [href]="instagram" target="_blank" rel="noopener noreferrer">Instagram</a> }
-          @if (identidad.config().tikTok; as tikTok) { <a [href]="tikTok" target="_blank" rel="noopener noreferrer">TikTok</a> }
-          @if (identidad.config().sitioWeb; as web) { <a [href]="web" target="_blank" rel="noopener noreferrer">Sitio web</a> }
-        </div>
-        <div><b>Compra</b>@if (!portadaPublicada()) { <a [href]="enlaces.carrito">Carrito</a> }@if (permiteWhatsapp()) { <span>WhatsApp habilitado como canal de contacto</span> } @if (permiteTarjeta()) { <span>Tarjeta sujeta a configuración segura</span> }</div>
-      </div>
-      <div class="container footer-bottom">@if (identidad.mostrarCopyright()) { <small>{{ identidad.copyright() }}</small> }</div>
-    </footer>
+    <footer app-storefront-catalog-footer class="store-footer" [permiteWhatsapp]="permiteWhatsapp()"></footer>
   }
 
   <div app-storefront-feedback [mensaje]="aviso()"></div>

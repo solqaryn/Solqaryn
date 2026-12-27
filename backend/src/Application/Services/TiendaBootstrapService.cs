@@ -200,11 +200,11 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             DecimalesMoneda = moneda is {Legado:false} ? moneda.Decimales : null,
             EncabezadoActivo = configuracion.EncabezadoActivo,
             EncabezadoTexto = configuracion.EncabezadoTexto,
-            PiePaginaActivo = configuracion.PiePaginaActivo,
-            PiePaginaTexto = configuracion.PiePaginaTexto,
-            Copyright = configuracion.Copyright,
-            MostrarCopyright = configuracion.MostrarCopyright,
-            UsarAnioAutomaticoCopyright = configuracion.UsarAnioAutomaticoCopyright
+            PiePaginaActivo = esTenant ? identidadTenant?.PiePaginaActivo ?? true : configuracion.PiePaginaActivo,
+            PiePaginaTexto = esTenant ? identidadTenant?.PiePaginaTexto : configuracion.PiePaginaTexto,
+            Copyright = esTenant ? (string.IsNullOrWhiteSpace(identidadTenant?.Copyright) ? $"© {DateTime.UtcNow.Year} {configuracion.NombreComercial}" : identidadTenant!.Copyright!) : configuracion.Copyright,
+            MostrarCopyright = esTenant ? identidadTenant?.MostrarCopyright ?? true : configuracion.MostrarCopyright,
+            UsarAnioAutomaticoCopyright = esTenant ? identidadTenant?.UsarAnioAutomaticoCopyright ?? true : configuracion.UsarAnioAutomaticoCopyright
         };
     }
 

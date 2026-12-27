@@ -350,7 +350,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     {
         var (empresaRepository, scopeService) = TenantDependencies();
         await EnsureTenantAccessAsync(scopeService, empresaId, cancellationToken);
-        if (dto.Seccion is not null && dto.Seccion is not ("datos" or "redes" or "tema" or "localizacion" or "impuestos" or "correo"))
+        if (dto.Seccion is not null && dto.Seccion is not ("datos" or "redes" or "tema" or "textos" or "localizacion" or "impuestos" or "correo"))
             throw new BusinessRuleException("Sección de configuración no válida.");
         ValidarTenant(dto);
 
@@ -396,15 +396,24 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
             config.CorreoRemitente = Limpiar(dto.CorreoRemitente);
             config.CorreoNombreRemitente = Limpiar(dto.CorreoNombreRemitente);
         }
-        if (dto.IdentidadVisual is { } visual && (dto.Seccion is null or "redes" or "tema"))
+        if (dto.IdentidadVisual is { } visual && (dto.Seccion is null or "redes" or "tema" or "textos"))
         {
             var actual = IdentidadVisualEmpresaCodec.LeerConfig(config) ?? new IdentidadVisualEmpresaDto();
-            if (dto.Seccion == "tema")
+            if (dto.Seccion is "tema" or "textos")
             {
                 visual.Facebook = actual.Facebook; visual.Instagram = actual.Instagram;
                 visual.TikTok = actual.TikTok; visual.WhatsApp = actual.WhatsApp; visual.SitioWeb = actual.SitioWeb;
             }
-            if (dto.Seccion == "redes") visual.Tema = actual.Tema;
+            if (dto.Seccion is "redes" or "textos") visual.Tema = actual.Tema;
+            if (dto.Seccion is "redes" or "tema") {
+                visual.PiePaginaActivo=actual.PiePaginaActivo; visual.PiePaginaTexto=actual.PiePaginaTexto;
+                visual.MostrarCopyright=actual.MostrarCopyright; visual.Copyright=actual.Copyright;
+                visual.UsarAnioAutomaticoCopyright=actual.UsarAnioAutomaticoCopyright;
+            } else {
+                visual.PiePaginaActivo ??= actual.PiePaginaActivo; visual.PiePaginaTexto ??= actual.PiePaginaTexto;
+                visual.MostrarCopyright ??= actual.MostrarCopyright; visual.Copyright ??= actual.Copyright;
+                visual.UsarAnioAutomaticoCopyright ??= actual.UsarAnioAutomaticoCopyright;
+            }
             if(dto.Seccion is null or "redes")
             {
                 var whatsapp=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.WhatsAppEntrada,visual.WhatsApp,config.WhatsApp,config.WhatsAppE164,config.WhatsAppReglaId,cancellationToken);

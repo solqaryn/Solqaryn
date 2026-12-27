@@ -19,6 +19,11 @@ public static class IdentidadVisualEmpresaCodec
             throw new BusinessRuleException("WhatsApp debe ser un número internacional válido, con código de país.");
         return JsonSerializer.Serialize(new IdentidadVisualEmpresaDto
         {
+            PiePaginaActivo = dto.PiePaginaActivo,
+            PiePaginaTexto = TextoPublico(dto.PiePaginaTexto),
+            MostrarCopyright = dto.MostrarCopyright,
+            Copyright = TextoPublico(dto.Copyright),
+            UsarAnioAutomaticoCopyright = dto.UsarAnioAutomaticoCopyright,
             Facebook = Red(dto.Facebook, "facebook.com"),
             Instagram = Red(dto.Instagram, "instagram.com"),
             TikTok = TikTokSeguro(dto.TikTok),
@@ -65,6 +70,15 @@ public static class IdentidadVisualEmpresaCodec
         FechaActualizacion = plataforma.FechaActualizacion
     };
 
+    private static string? TextoPublico(string? input)
+    {
+        if (input is null) return null;
+        var value = input.Trim();
+        if (value.Length > 500 || value.Any(c => char.IsControl(c) && c != '\n' && c != '\r' && c != '\t'))
+            throw new BusinessRuleException("El texto público debe tener hasta 500 caracteres válidos.");
+        return value;
+    }
+
     private static string Color(string? input)
     {
         var value = input?.Trim() ?? string.Empty;
@@ -79,10 +93,14 @@ public static class IdentidadVisualEmpresaCodec
     public static IdentidadVisualEmpresaDto? LeerConfig(ConfigEmpresa? config)
     {
         if (config is null) return null;
+        var visual = Leer(config.IdentidadVisualJson);
         return new IdentidadVisualEmpresaDto {
+            PiePaginaActivo = visual?.PiePaginaActivo, PiePaginaTexto = visual?.PiePaginaTexto,
+            MostrarCopyright = visual?.MostrarCopyright, Copyright = visual?.Copyright,
+            UsarAnioAutomaticoCopyright = visual?.UsarAnioAutomaticoCopyright,
             Facebook = config.Facebook, Instagram = config.Instagram,
             WhatsApp = config.WhatsApp, TikTok = config.TikTok, SitioWeb = config.SitioWeb,
-            Tema = Leer(config.IdentidadVisualJson)?.Tema
+            Tema = visual?.Tema
         };
     }
 
@@ -91,8 +109,8 @@ public static class IdentidadVisualEmpresaCodec
         var dto = Leer(identidadValidada) ?? throw new BusinessRuleException("Identidad visual inválida.");
         config.Facebook = dto.Facebook; config.Instagram = dto.Instagram;
         config.WhatsApp = dto.WhatsApp; config.TikTok = dto.TikTok; config.SitioWeb = dto.SitioWeb;
-        config.IdentidadVisualJson = dto.Tema is null ? null :
-            JsonSerializer.Serialize(new IdentidadVisualEmpresaDto { Tema = dto.Tema },
+        config.IdentidadVisualJson = dto.Tema is null && dto.PiePaginaActivo is null && dto.PiePaginaTexto is null && dto.MostrarCopyright is null && dto.Copyright is null && dto.UsarAnioAutomaticoCopyright is null ? null :
+            JsonSerializer.Serialize(new IdentidadVisualEmpresaDto { Tema = dto.Tema, PiePaginaActivo = dto.PiePaginaActivo, PiePaginaTexto = dto.PiePaginaTexto, MostrarCopyright = dto.MostrarCopyright, Copyright = dto.Copyright, UsarAnioAutomaticoCopyright = dto.UsarAnioAutomaticoCopyright },
                 new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
     }
 

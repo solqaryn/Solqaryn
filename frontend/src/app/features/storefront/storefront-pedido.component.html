@@ -90,4 +90,8 @@
       </section>
     }
   </main>
+
+  @if (identidad.config().piePaginaActivo) {
+    <footer app-storefront-catalog-footer class="store-footer" [permiteWhatsapp]="false"></footer>
+  }
 </div>

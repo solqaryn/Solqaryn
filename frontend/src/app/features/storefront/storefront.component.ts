@@ -1,3 +1,4 @@
+import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { monedaPublica } from './moneda-publica';
 import { StorefrontCommercialPressDirective } from './storefront-commercial-press.directive';
 import { StorefrontGalleryStateDirective } from './storefront-gallery-state.directive';
@@ -34,7 +35,7 @@ import { IconoTiendaComponent, IlustracionTiendaComponent } from './storefront.v
 @Component({
   selector: 'app-storefront',
   standalone: true,
-  imports: [StorefrontCommercialPressDirective, StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, IconoTiendaComponent, IlustracionTiendaComponent],
+  imports: [StorefrontCatalogFooterComponent, StorefrontCommercialPressDirective, StorefrontGalleryStateDirective, StorefrontImageRotationDirective, StorefrontGalleryControlsComponent, StorefrontHeaderComponent, StorefrontFeedbackComponent, IconoTiendaComponent, IlustracionTiendaComponent],
   templateUrl: './storefront.component.html',
   styleUrls: ['./storefront.component.scss', './storefront.responsive.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

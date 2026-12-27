@@ -28,7 +28,7 @@ interface PortadaPublicada {
     } @else {
       <main id="contenido-principal" aria-live="polite">
         @switch (estado()) {
-          @case ('cargando') { <h1>Cargando…</h1> }
+          @case ('cargando') { <div class="solqaryn-loading" role="status" aria-live="polite" aria-busy="true"><span class="solqaryn-loading__copy">Cargando catálogo…</span><span class="solqaryn-loading__bar" aria-hidden="true"></span><span class="solqaryn-loading__row" aria-hidden="true"></span><span class="solqaryn-loading__row" aria-hidden="true"></span></div> }
           @case ('no-encontrada') { <h1>Dirección no disponible</h1> }
           @case ('error') { <h1>No pudimos cargar esta dirección</h1> }
         }
@@ -54,7 +54,7 @@ export class StorefrontPublicacionComponent {
       tap(() => {
         this.publicacion.set(null);
         this.estado.set('cargando');
-        this.document.title = 'Cargando…';
+        // Preserve the verified server title while publication is resolved.
       }),
       switchMap(ruta => this.http.get<PortadaPublicada>('/servicio-publicacion-direccion', { params: { ruta } }).pipe(
         catchError((err: HttpErrorResponse) => {
