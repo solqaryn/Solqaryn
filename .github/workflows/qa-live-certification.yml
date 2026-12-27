@@ -9,164 +9,87 @@ permissions:
 
 concurrency:
   group: qa-live-certification
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   live:
     name: QA disponibilidad, aislamiento y smoke
-    if: github.ref == 'refs/heads/qa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     environment: QA
     env:
-      FRONTEND: https://solqarynqa-nu.vercel.app
-      BACKEND: https://solqaryn.onrender.com
+      ROOT: https://solqarynqa.cloud
+      ADMIN: https://admin.solqarynqa.cloud
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-
       - name: Contrato QA obligatorio
         shell: bash
         run: |
           set -euo pipefail
-          test "${GITHUB_REF_NAME}" = "qa"
-          test -n "$FRONTEND"
-          test -n "$BACKEND"
-          case "$FRONTEND" in
-            https://solqarynqa-nu.vercel.app) ;;
-            *) echo "FRONTEND QA no canónico: $FRONTEND" >&2; exit 1 ;;
-          esac
-          case "$BACKEND" in
-            https://solqaryn.onrender.com) ;;
-            *) echo "BACKEND QA no canónico: $BACKEND" >&2; exit 1 ;;
-          esac
+          node scripts/verify-project-scope.mjs
+          test "$GITHUB_REF_NAME" = qa
+          test "$ROOT" = https://solqarynqa.cloud
+          test "$ADMIN" = https://admin.solqarynqa.cloud
 
-      - name: Esperar backend QA
+      - name: Disponibilidad aislada, identidad exacta y noindex
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 30); do
-            code="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -o /tmp/qa-ready.json -w '%{http_code}' "$BACKEND/health/ready" || true)"
-            if [ "$code" = "200" ] && jq -e '.status == "ready" and .database == "connected"' /tmp/qa-ready.json >/dev/null 2>&1; then
-              cat /tmp/qa-ready.json
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Backend QA no quedó ready." >&2
-          cat /tmp/qa-ready.json 2>/dev/null || true
-          exit 1
-
-      - name: Esperar frontend QA
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 30); do
-            login="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -o /tmp/qa-login.html -w '%{http_code}' "$FRONTEND/login" || true)"
-            store="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -o /tmp/qa-store.html -w '%{http_code}' "$FRONTEND/tienda" || true)"
-            if [ "$login" = "200" ] && [ "$store" = "200" ]; then
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Frontend QA no quedó disponible." >&2
-          exit 1
-
-      - name: Certificar proxy QA y noindex
-        shell: bash
-        run: |
-          set -euo pipefail
-          proxy_ready=false
-          for attempt in $(seq 1 30); do
-            code="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -D /tmp/qa-proxy.headers -o /tmp/qa-proxy.json -w '%{http_code}' "$FRONTEND/api/health/ready" || true)"
-            tr -d '\r' < /tmp/qa-proxy.headers > /tmp/qa-proxy.normalized
-            if [ "$code" = "200" ] &&
-              grep -Eqi '^x-solqaryn-environment:[[:space:]]*QA$' /tmp/qa-proxy.normalized &&
-              jq -e '.status == "ready" and .database == "connected"' /tmp/qa-proxy.json >/dev/null 2>&1; then
-              proxy_ready=true
-              break
-            fi
-            echo "QA proxy todavía no devuelve readiness JSON válido (intento $attempt)."
-            sleep 10
-          done
-          test "$proxy_ready" = true || { echo "QA proxy no quedó ready; no se certifica aislamiento." >&2; exit 1; }
-
-          curl --connect-timeout 10 --max-time 30 --fail --silent --show-error "$FRONTEND/robots.txt" -o /tmp/qa-robots.txt
-          grep -Eqi 'Disallow:[[:space:]]*/' /tmp/qa-robots.txt
-
-      - name: Certificar storefront QA
-        shell: bash
-        run: |
-          set -euo pipefail
-          # P2/P3 separated the public project from the protected administrative one.
-          # A global historical bootstrap must fail closed; live positive tests of
-          # registered companies are performed separately with temporary publication.
-          status=$(curl --connect-timeout 10 --max-time 30 --silent --show-error -o /tmp/qa-bootstrap.json -w '%{http_code}' "$FRONTEND/api/tienda/bootstrap")
-          test "$status" = 404
-          status=$(curl --connect-timeout 10 --max-time 30 --silent --show-error -o /tmp/qa-public-unknown.json -w '%{http_code}' 'https://solqarynqa.cloud/servicio-publicacion-direccion?ruta=/qa-smoke-direccion-inexistente')
-          test "$status" = 404
-          echo QA_PUBLIC_UNATTRIBUTED_ADDRESS_REJECTED=PASS
-
-      - name: Certificar binding Hostinger por el backend autorizado
-        shell: bash
-        run: |
-          set -euo pipefail
-          export LC_ALL=C
-          probe_dir="$(mktemp -d)"
-          trap 'rm -rf "$probe_dir"' EXIT
-          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
-            -D "$probe_dir/direct.headers" "$BACKEND/health" -o "$probe_dir/direct.json"
-          curl --fail --silent --show-error --connect-timeout 10 --max-time 40 \
-            -D "$probe_dir/proxy.headers" "$FRONTEND/api/health" -o "$probe_dir/proxy.json"
-          get_header() {
-            awk -v name="$1" '
-              { sub(/\r$/, ""); i=index($0,":"); if(i && tolower(substr($0,1,i-1))==name) {
-                 v=substr($0,i+1); gsub(/^[ \t]+|[ \t]+$/, "", v); print v
-              }}' "$2"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          fetch_code() {
+            curl --silent --show-error --connect-timeout 10 --max-time 30 -H 'Cache-Control: no-cache' -D "$dir/headers" -o "$dir/body" -w '%{http_code}' "$1"
           }
-          live="$(get_header x-solqaryn-backend-commit "$probe_dir/direct.headers")"
-          via_proxy="$(get_header x-solqaryn-backend-commit "$probe_dir/proxy.headers")"
-          [[ "$live" =~ ^[0-9a-f]{40}$ && "$live" == "$via_proxy" ]]
-          test "$(get_header x-solqaryn-environment "$probe_dir/proxy.headers")" = QA
-          for body in direct proxy; do
-            jq -e '.status == "ok" and .service == "Solqaryn API"' "$probe_dir/$body.json" >/dev/null
+          expect_code() {
+            local url="$1" expected="$2" label="$3" actual
+            actual="$(fetch_code "$url")"
+            test "$actual" = "$expected" || { echo "$label: expected $expected, got $actual"; exit 1; }
+            printf '%s=PASS (%s)\n' "$label" "$actual"
+          }
+          hdr() { awk -v n="$1" '{sub(/\r$/,""); i=index($0,":"); if(i&&tolower(substr($0,1,i-1))==n){v=substr($0,i+1);gsub(/^[ \t]+|[ \t]+$/,"",v);print v}}' "$dir/headers"; }
+          for attempt in $(seq 1 6); do
+            code="$(fetch_code "$ADMIN/api/health/ready?qa-smoke=$GITHUB_RUN_ID" || true)"
+            if [ "$code" = 200 ] && jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null; then break; fi
+            sleep 5
           done
-
-          # La aplicación solo inicia en Render QA con túnel fijado, base
-          # solqaryn_qa, usuario exclusivo y TLS obligatorio. Verificar la
-          # revisión servida y el código que hace cumplir ese contrato.
+          test "$code" = 200
+          jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null
+          live="$(hdr x-solqaryn-qa-origin-revision)"
+          frontend="$(hdr x-solqaryn-qa-frontend-revision)"
+          [[ "$live" =~ ^[0-9a-f]{40}$ && "$frontend" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$live" "$GITHUB_SHA"
-          # El runtime anterior sigue autorizado hasta el despliegue del nuevo candidato.
-          # Solo esta transición exacta admite que Program.cs incorpore el proveedor VPS,
-          # manteniendo intactos Dockerfile, túnel y guardas del Render QA vigente.
-          if [ "$live" = "14e35a6ab72a1d12c30d4fa86812033aa4998556" ] &&
-             git merge-base --is-ancestor fa3e5612e504ee70ec4672b6c579c70a04c97e51 "$GITHUB_SHA" &&
-             git diff --quiet fa3e5612e504ee70ec4672b6c579c70a04c97e51 "$GITHUB_SHA" -- backend/src ; then
-            git diff --exit-code "$live" "$GITHUB_SHA" -- \
-              backend/Dockerfile backend/ops/qa-hostinger-start.sh \
-              backend/src/API/Configuration/EnvironmentDatabaseGuard.cs \
-              backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
-            echo QA_PREDEPLOY_LIVE_RUNTIME_PREVIOUS_SHA=PASS
-            echo QA_CANDIDATE_RUNTIME_BINDING_PENDING_DEPLOY=YES
-          else
-            git diff --exit-code "$live" "$GITHUB_SHA" -- \
-              backend/Dockerfile backend/ops/qa-hostinger-start.sh backend/src/API/Program.cs \
-              backend/src/API/Configuration/EnvironmentDatabaseGuard.cs \
-              backend/src/API/Configuration/RenderEnvironmentContractGuard.cs render.yaml
-          fi
-          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
-            "$BACKEND/health/ready" | jq -e '.status == "ready" and .database == "connected"' >/dev/null
-          # No exponer MySQL al runner ni escribir filas de prueba en QA.
-          printf 'QA_HOSTINGER_RUNTIME_BINDING=PASS backend_sha=%s\n' "$live"
+          git merge-base --is-ancestor "$frontend" "$GITHUB_SHA"
+          # Never attest a pending executable candidate from an older runtime.
+          git diff --exit-code "$live" "$GITHUB_SHA" -- backend/src backend/ops
+          git diff --exit-code "$frontend" "$GITHUB_SHA" -- frontend/src frontend/server frontend/api frontend/angular.json frontend/package.json frontend/package-lock.json
+          test -n "$(hdr cf-ray)"
+          grep -Eqi '^cache-control:.*no-store' "$dir/headers"
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ADMIN/api/health" 200 QA_BACKEND
+          test "$(hdr x-solqaryn-qa-origin-revision)" = "$live"
+          test "$(hdr x-solqaryn-qa-frontend-revision)" = "$frontend"
+          jq -e '.status=="ok" and .service=="Solqaryn API"' "$dir/body" >/dev/null
+          test -n "$(hdr cf-ray)"
+          ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' "$dir/headers"
+          expect_code "$ADMIN/login" 200 QA_ADMIN_HTTP
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ROOT/" 200 QA_PORTAL_HTTP
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ROOT/robots.txt" 200 QA_ROBOTS
+          grep -Eqi 'Disallow:[[:space:]]*/' "$dir/body"
+          expect_code "$ADMIN/api/tienda/bootstrap" 404 QA_GLOBAL_BOOTSTRAP_DENIED
+          expect_code "$ROOT/api/health/ready" 404 QA_PUBLIC_API_DENIED
+          expect_code "$ROOT/servicio-publicacion-direccion?ruta=/qa-smoke-direccion-inexistente" 404 QA_UNKNOWN_ADDRESS_DENIED
+          expect_code "$ROOT/servicio-publico/directorio?q=&pagina=1" 200 QA_DIRECTORY
+          slug="$(jq -er '.empresas[0].slug | select(test("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))' "$dir/body")"
+          expect_code "$ROOT/$slug" 200 QA_REGISTERED_SLUG
+          expect_code "https://$slug.solqarynqa.cloud/" 200 QA_REGISTERED_SUBDOMAIN
+          expect_code "https://$slug.solqarynqa.cloud/api/health" 404 QA_TENANT_API_DENIED
+          printf 'QA_HOSTINGER_RUNTIME_BINDING=PASS backend_sha=%s frontend_sha=%s\n' "$live" "$frontend"
+          echo QA_AVAILABILITY_AND_HOSTINGER_BINDING=PASS
           echo QA_DB_WRITE_PROBE=NOT_RUN
-
-      - name: Bloquear referencias DEV/PROD en identidad QA
-        shell: bash
-        run: |
-          set -euo pipefail
-          ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' /tmp/qa-proxy.headers
-          echo "QA_AVAILABILITY_AND_HOSTINGER_BINDING=PASS"
-          echo "DEPLOYED_SHA_VERIFICATION=REQUIRED_SEPARATELY"
-          echo "AUTHENTICATED_FLOWS=NOT_TESTED"
+          echo AUTHENTICATED_FLOWS=NOT_TESTED

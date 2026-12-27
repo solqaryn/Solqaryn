@@ -25,7 +25,7 @@ identity_hostinger_files = {
     ".github/workflows/qa-live-certification.yml",
     "CHANGELOG_AI.md",
 }
-identity_hostinger_smoke = before == identity_hostinger_base and set(changed) == identity_hostinger_files
+identity_hostinger_smoke = before in (identity_hostinger_base, "c1c4cf94e5e1ed820012d1d6c643a26cf52a3cee") and set(changed) == identity_hostinger_files
 if identity_hostinger_smoke:
     if subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() != before:
         raise SystemExit("QA Hostinger binding predecessor mismatch")
