@@ -21,10 +21,10 @@ jobs:
       - name: Alcance exacto QA y fuentes del candidato
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 07f27d1f05fbfe4a1b8524ae6b9394d551d277d1
-          test "$(git rev-parse HEAD^^)" = 03a135af5df9fa0615e06c3ceb6d3d05f0df8b64
+          test "$(git rev-parse HEAD^)" = f92eb3834e913c1b71f39dd0a6f46ee7a9d0a545
+          git diff --exit-code 03a135af5df9fa0615e06c3ceb6d3d05f0df8b64 HEAD -- backend frontend
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-auth09-ux-actions-handoff.yml
-          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json')" = 52d2d609dddc0b7c1c1c7d2689c43260d1caa3d4
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json')" = 55217ae37f7de1a654991edda4f57a796102be27
           node scripts/verify-project-scope.mjs
           python3 - <<'PY'
           import pathlib,json
@@ -89,7 +89,7 @@ jobs:
           cp -a dist/solqaryn-public-qa/browser/. "$out/public/"
           cp -a server/. "$out/server/"
           cp api/entrada-empresa.js "$out/api/"
-          printf '%s\n' '52d2d609dddc0b7c1c1c7d2689c43260d1caa3d4' > "$out/candidate.git-blob"
+          printf '%s\n' '55217ae37f7de1a654991edda4f57a796102be27' > "$out/candidate.git-blob"
           (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum --strict -c SHA256SUMS >/dev/null)
           tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-actions-handoff.tar.gz" .
           (cd "$RUNNER_TEMP"; sha256sum qa-auth09-actions-handoff.tar.gz > qa-auth09-actions-handoff.tar.gz.sha256)
