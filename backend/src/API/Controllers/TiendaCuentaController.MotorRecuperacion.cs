@@ -23,6 +23,19 @@ public sealed partial class TiendaCuentaController
         };
         return(m,Request.Headers[PublicStoreAddressBinding.AddressHeader][0]);
     }
+    [HttpPost("recuperacion/canales"),EnableRateLimiting("AuthRecuperacion"),RequestSizeLimit(1024)]
+    public async Task<IActionResult> CanalesRecuperacion([FromServices]IMotorRecuperacion motor,CancellationToken ct)
+    {
+        var r=RutaMotorRecuperacion();
+        return Ok(ApiResponse<object>.Ok(new{canales=r.Modo.HasValue&&r.Direccion is {Length:>0 and <=253}?await motor.CanalesPublicaAsync(r.Modo.Value,r.Direccion,ct):Array.Empty<int>()}));
+    }
+    [HttpPost("recuperacion/restablecer"),EnableRateLimiting("AuthRecuperacion"),RequestSizeLimit(4096)]
+    public async Task<IActionResult> RestablecerRecuperacion([FromServices]IMotorRecuperacion motor,[FromBody]RestablecerRecuperacionDto dto,CancellationToken ct)
+    {
+        var r=RutaMotorRecuperacion();
+        bool ok=r.Modo.HasValue&&r.Direccion is {Length:>0 and <=253}&&await motor.RestablecerPublicaAsync(r.Modo.Value,r.Direccion,dto,ct);
+        return ok?Ok(ApiResponse<object>.Ok(new{restablecida=true})):Unauthorized(ApiResponse<object>.Fail("No fue posible completar la recuperación."));
+    }
     [HttpPost("recuperacion/solicitar"),EnableRateLimiting("AuthRecuperacion"),RequestSizeLimit(4096)]
     public async Task<IActionResult> SolicitarRecuperacion([FromServices]IMotorRecuperacion motor,[FromBody]SolicitarRecuperacionDto dto,CancellationToken ct)
     {

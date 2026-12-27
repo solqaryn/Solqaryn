@@ -1,5 +1,8 @@
 # ARCHITECTURE — Solqaryn
 
+## QA AUTH-07 — 2026-12-26 HN (candidato)
+- Recuperación anónima accesible desde ERP, cuenta pública y entrada privada; consumo restringido de sesión, cambio de contraseña y revocación atómicos, canales por ruta y pruebas A/B. Sin DDL ni despliegue. [ADR](docs/adr/QA_AUTH_07_INTERFACES_RECUPERACION.md). MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## QA AUTH-06: transporte privado SMS
 [ADR AUTH-06](docs/adr/QA_AUTH_06_TRANSPORTE_SMS.md): canal fijo SMS, OTP existente, candidato Twilio Verify CustomCode sin autoridad local delegada, perfil privado independiente deshabilitado, acreditación real y costo cero pendientes.
 

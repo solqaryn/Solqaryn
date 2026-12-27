@@ -1,0 +1,13 @@
+# QA AUTH-07 — Interfaces de recuperación y restablecimiento de contraseña
+
+Estado: candidato manual QA, no certificado ni desplegado. AUTH-05 y AUTH-06 sólo difieren su recepción real por decisión del propietario; los canales permanecen desactivados hasta su autorización. No hay compra, llamada a proveedor externo ni migración activa.
+
+## Contrato
+
+- `/login`, cuenta pública por slug/subdominio/dominio y `/acceso` privado de personal son recorridos separados. La entrada privada conserva su resolver autorizado; no amplía la fachada pública a ERP. Sólo cuatro operaciones anónimas POST exactas: canales, solicitar, confirmar y restablecer. La disponibilidad es por ruta, no por identidad o contacto. La respuesta de solicitud es neutra. Los canales ausentes no se anuncian como operativos. No hay ID, contraseña ni comprobante en la URL. Los enlaces de correo entregan fragmento opaco que se retira antes de usarlo; el código de seis dígitos es texto y conserva ceros iniciales. La capacidad restringida no es JWT, no se almacena ni se reintenta automáticamente.
+- `MotorRecuperacionService` utiliza el mismo bloqueo de propietario, ruta y contacto vigente, revisiones de credencial y contacto, HMAC y caducidad. El desafío consumido y sesión exacta son requisito; la autoridad DbContext de consumo permite una actualización de credencial, cierre de esa sesión, revocación de sesiones previas de cliente (personal: incremento VersionSesion), y un evento de auditoría sin secretos. Todo en la misma transacción; el rollback no deja clave nueva, sesión consumida ni revocación parcial. No se modifica DDL, permisos, titular, correo, roles, catálogos ni contrato de canales.
+- Control de acceso basado en ruta verificada y lock real. La fachada privada usa el host/path acreditados, no el body; el puente de ERP sigue intacto. CSP con hash fijo del script y origen propio, no-referrer, no-store, rechazo de Authorization, sesión de tienda y cabeceras impostas. Respuesta de recuperación privada valida campos exactos y no propaga datos no previstos.
+
+## Validación y recuperación
+
+Pruebas de regresión de fachada y entrada privada, casos negativos y cero inicial, flujo de UI, transacción MySQL desechable con dos empresas y personal global/privado: cruce, replay, concurrency, rollback, revocación y contraseña nueva. GitHub debe probar compilación, modelo EF exacto, seguridad y barrido visual; no se acredita ejecución real sin sus resultados. Despliegue del bloque reservado a AUTH-10; rollback mediante revert del changeset y conservación de la evidencia causal anterior. Ninguna credencial de proveedor o cliente real en fixture.

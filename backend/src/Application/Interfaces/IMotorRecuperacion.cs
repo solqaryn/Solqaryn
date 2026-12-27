@@ -11,9 +11,16 @@ public interface IMotorRecuperacion
     Task<ComprobanteRecuperacionRespuesta?> ConfirmarPlataformaAsync(ConfirmarRecuperacionDto dto,CancellationToken ct);
     Task<ComprobanteRecuperacionRespuesta?> ConfirmarPublicaAsync(ModalidadDireccionTienda modalidad,string direccion,ConfirmarRecuperacionDto dto,CancellationToken ct);
     Task<ComprobanteRecuperacionRespuesta?> ConfirmarPrivadaAsync(ModalidadDireccionTienda modalidad,string direccion,ConfirmarRecuperacionDto dto,CancellationToken ct);
+    int[] CanalesPlataforma();
+    Task<int[]> CanalesPublicaAsync(ModalidadDireccionTienda modalidad,string direccion,CancellationToken ct);
+    Task<int[]> CanalesPrivadaAsync(ModalidadDireccionTienda modalidad,string direccion,CancellationToken ct);
+    Task<bool> RestablecerPlataformaAsync(RestablecerRecuperacionDto dto,CancellationToken ct);
+    Task<bool> RestablecerPublicaAsync(ModalidadDireccionTienda modalidad,string direccion,RestablecerRecuperacionDto dto,CancellationToken ct);
+    Task<bool> RestablecerPrivadaAsync(ModalidadDireccionTienda modalidad,string direccion,RestablecerRecuperacionDto dto,CancellationToken ct);
 }
 // No implementa envío. Los canales reales se autorizarán en AUTH04–06.
 public interface ICanalMotorRecuperacion
 {
     bool Habilitado(CanalContactoRecuperacion canal,int empresaEntrada,bool personal);
 }
+

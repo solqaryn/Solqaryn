@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Solqaryn.Application.Common;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
@@ -74,6 +76,20 @@ internal sealed class MotorRecuperacionService(AppDbContext db,TimeProvider relo
         =>await Confirmar(await Publica(m,dir,ct),dto,ct);
     public async Task<ComprobanteRecuperacionRespuesta?> ConfirmarPrivadaAsync(ModalidadDireccionTienda m,string dir,ConfirmarRecuperacionDto dto,CancellationToken ct)
         =>await Confirmar(await rutas.PrivadaAsync(m,dir,ct),dto,ct);
+
+    // Disponibilidad relativa exclusivamente a la ruta; no consulta una cuenta ni revela contactos.
+    private int[] Canales(ContextoRutaRecuperacion? ruta)=>ruta is null?[]:
+        Enum.GetValues<CanalContactoRecuperacion>().Where(c=>canales.Habilitado(c,ruta.EmpresaEntrada,true)||
+            ruta.Origen==OrigenRecuperacion.Publica&&canales.Habilitado(c,ruta.EmpresaEntrada,false)).Select(c=>(int)c).ToArray();
+    public int[] CanalesPlataforma()=>Canales(ResolverRutaRecuperacion.Plataforma());
+    public async Task<int[]> CanalesPublicaAsync(ModalidadDireccionTienda m,string dir,CancellationToken ct)=>Canales(await Publica(m,dir,ct));
+    public async Task<int[]> CanalesPrivadaAsync(ModalidadDireccionTienda m,string dir,CancellationToken ct)=>Canales(await rutas.PrivadaAsync(m,dir,ct));
+    public Task<bool> RestablecerPlataformaAsync(RestablecerRecuperacionDto dto,CancellationToken ct)
+        =>Restablecer(ResolverRutaRecuperacion.Plataforma(),dto,ct);
+    public async Task<bool> RestablecerPublicaAsync(ModalidadDireccionTienda m,string dir,RestablecerRecuperacionDto dto,CancellationToken ct)
+        =>await Restablecer(await Publica(m,dir,ct),dto,ct);
+    public async Task<bool> RestablecerPrivadaAsync(ModalidadDireccionTienda m,string dir,RestablecerRecuperacionDto dto,CancellationToken ct)
+        =>await Restablecer(await rutas.PrivadaAsync(m,dir,ct),dto,ct);
 
     private void Autorizar(PropietarioRecuperacion p,ContextoRutaRecuperacion ruta,CanalContactoRecuperacion canal,PropositoIntento proposito,Guid id)
         =>db.AutorizarMotorRecuperacion(p.UsuarioId,p.EmpresaId,p.CuentaClienteId,ruta.EmpresaEntrada,canal,proposito,id);
@@ -229,6 +245,65 @@ internal sealed class MotorRecuperacionService(AppDbContext db,TimeProvider relo
             }
         }
         catch(DbUpdateException){log?.LogWarning("No fue posible persistir la comprobación de recuperación.");return null;}
+        finally{await UniformarTiempo(inicio,ct);}
+    }
+    private async Task<bool> Restablecer(ContextoRutaRecuperacion? ruta,RestablecerRecuperacionDto dto,CancellationToken ct)
+    {
+        long inicio=Stopwatch.GetTimestamp();
+        try
+        {
+            var token=dto.TokenRecuperacion;
+            var clave=dto.NuevaPassword;
+            if(ruta is null||token is not {Length:97}||token[32]!='.'||
+                !Guid.TryParseExact(token[..32],"N",out var id)||id==Guid.Empty||token[..32]!=id.ToString("N")||
+                token[33..].Any(c=>c is not (>= '0' and <= '9' or >= 'a' and <= 'f'))||
+                clave is not {Length:>=10 and <=128}||System.Text.Encoding.UTF8.GetByteCount(clave)>72||string.IsNullOrWhiteSpace(clave))return false;
+            await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
+            var pista=await bloqueos.IdentificarSesionAsync(ruta,id,ct);
+            if(pista is null||!await bloqueos.BloquearPropietarioAsync(pista.Propietario,ct))return false;
+            var p=pista.Propietario;var canal=pista.Canal;
+            db.AutorizarConsumoRecuperacion(p.UsuarioId,p.EmpresaId,p.CuentaClienteId,ruta.EmpresaEntrada,canal,pista.Desafio,id);
+            var now=reloj.GetUtcNow().UtcDateTime;
+            var titular=await TitularAsync(p,ruta,canal,now,ct);
+            if(titular is null)return false;
+            var d=await BuscarDesafio(p,pista.Desafio,ct);
+            if(d is null||d.Estado!=EstadoRecuperacion.Consumido||d.EmpresaEntradaId!=ruta.EmpresaEntrada||d.Canal!=canal||
+                !CryptographicOperations.FixedTimeEquals(d.OrigenCanonicoHash,ruta.Huella())||d.ContactoId!=titular.Contacto.Id||
+                d.RevisionContacto!=titular.Contacto.Version||d.RevisionCredencial!=titular.VersionCredencial)return false;
+            IRecuperacionSesion? sesion;
+            if(p.UsuarioId is int u)sesion=await db.Set<UsuarioRecuperacionSesion>().SingleOrDefaultAsync(x=>x.UsuarioId==u&&x.Id==id&&x.DesafioId==d.Id,ct);
+            else sesion=await db.Set<CuentaClienteRecuperacionSesion>().SingleOrDefaultAsync(x=>x.EmpresaId==p.EmpresaId&&x.CuentaClienteId==p.CuentaClienteId&&x.Id==id&&x.DesafioId==d.Id,ct);
+            if(sesion is null||sesion.Estado!=EstadoSesionRecuperacion.Pendiente||now<sesion.EmitidaUtc||now>=sesion.ExpiraUtc||
+                sesion.RevisionCredencial!=titular.VersionCredencial||sesion.RevisionContacto!=titular.Contacto.Version||
+                sesion.ClaveVersion is not int version||sesion.TokenHmac is not {Length:32})return false;
+            ContactoRecuperacionClaves.ClavesContacto key;
+            try{key=claves.Obtener(version);}catch(InvalidOperationException){return false;}
+            using(key)
+            {
+                if(!RecuperacionPruebaCrypto.Verificar(token[33..],sesion.TokenHmac,Contexto(titular,ruta,canal,id,TipoPruebaRecuperacion.SesionRestringida),version,key.Comprobante))return false;
+            }
+            if(p.UsuarioId is int usuario)
+            {
+                var actual=await db.Usuarios.SingleOrDefaultAsync(x=>x.Id==usuario,ct);
+                if(actual is null||actual.VersionSesion!=titular.VersionCredencial)return false;
+                ValidacionIdentidadUsuario.ValidarPasswordSegura(clave);
+                if(BCrypt.Net.BCrypt.Verify(clave,actual.PasswordHash))return false;
+                actual.PasswordHash=ValidacionIdentidadUsuario.HashPassword(clave);actual.RevocarSesiones();
+            }
+            else
+            {
+                var actual=await db.TiendaCuentasCliente.SingleOrDefaultAsync(x=>x.EmpresaId==p.EmpresaId&&x.Id==p.CuentaClienteId,ct);
+                if(actual is null||actual.VersionCredencial!=titular.VersionCredencial||BCrypt.Net.BCrypt.Verify(clave,actual.PasswordHash))return false;
+                actual.PasswordHash=BCrypt.Net.BCrypt.HashPassword(clave,workFactor:12);actual.IncrementarVersionCredencial();
+                var sesiones=await db.TiendaSesionesCliente.Where(x=>x.CuentaClienteId==actual.Id&&x.CuentaCliente.EmpresaId==actual.EmpresaId&&x.RevocadaUtc==null).ToListAsync(ct);
+                foreach(var anterior in sesiones)anterior.RevocadaUtc=now;
+            }
+            EstadoRecuperacionPersistencia.CerrarSesion(sesion,EstadoSesionRecuperacion.Consumida,now);
+            Auditar(p,now,"Contraseña restablecida mediante recuperación.","Exito");
+            await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return true;
+        }
+        catch(BusinessRuleException){return false;}
+        catch(DbUpdateException){log?.LogWarning("No fue posible persistir el restablecimiento de recuperación.");return false;}
         finally{await UniformarTiempo(inicio,ct);}
     }
     // Mitigación temporal de enumeración para ramas cortas; el rate limiter IP

@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## QA AUTH-07 — 2026-12-26 HN (candidato)
+- Recuperación anónima accesible desde ERP, cuenta pública y entrada privada; consumo restringido de sesión, cambio de contraseña y revocación atómicos, canales por ruta y pruebas A/B. Sin DDL ni despliegue. [ADR](docs/adr/QA_AUTH_07_INTERFACES_RECUPERACION.md). MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## 2026-12-26 HN — QA AUTH-06 candidato
 - AUTH-05 pruebas técnicas completas (612/612 barrido), recepción WhatsApp diferida por Javier el 26 dic 17:39 HN; matriz 31/83, no cierre falso. AUTH-06 añade transporte SMS privado Twilio Verify CustomCode, sin nuevo motor, perfil deshabilitado, sin cargos ni acceso de otra empresa. Pruebas dirigidas HTTP/MySQL previstas, ninguna escritura en runtime. ADR QA_AUTH_06_TRANSPORTE_SMS.md. MAPA_ARQUITECTURA: ACTUALIZADO.
 

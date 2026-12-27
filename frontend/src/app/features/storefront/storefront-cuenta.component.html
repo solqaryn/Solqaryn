@@ -20,6 +20,8 @@
 
     @if (cargando()) {
       <section class="panel" aria-busy="true"><p>Cargando tu cuenta…</p></section>
+    } @else if (recuperar()) {
+      <section class="panel auth-form"><app-recuperar-password [enviar]="cuenta.transporteRecuperacion" [enlace]="enlaceRecuperacion" (cerrar)="cerrarRecuperacion($event)"></app-recuperar-password></section>
     } @else if (!cuenta.autenticado()) {
       <section class="auth-shell" aria-label="Acceso a la empresa">
         <div class="auth-tabs" role="tablist" aria-label="Acceso a la empresa">
@@ -39,6 +41,7 @@
             <button class="primary-button" type="submit" [disabled]="procesando() || loginForm.invalid">
               {{ procesando() ? 'Ingresando…' : 'Iniciar sesión' }}
             </button>
+            <button class="secondary-button" type="button" (click)="recuperar.set(true); loginForm.controls.clave.reset()">¿Olvidaste tu contraseña?</button>
           </form>
         } @else {
           <form class="panel auth-form" [formGroup]="registroForm" (ngSubmit)="registrar()">

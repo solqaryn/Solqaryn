@@ -12,7 +12,7 @@ namespace Solqaryn.Infrastructure.Persistence;
 public partial class AppDbContext
 {
     private int? _motorUsuario, _motorEmpresa, _motorCuenta, _motorEntrada;
-    private Guid? _motorDesafio;
+    private Guid? _motorDesafio, _motorConsumoSesion;
     private bool _motorEntregaCanal;
     private CanalContactoRecuperacion? _motorCanal;
     private PropositoIntento? _motorProposito;
@@ -21,12 +21,12 @@ public partial class AppDbContext
     // No devuelve permisos ni altera CommercialRead/WriteEmpresaId. El dueño debe
     // haber sido resuelto por identificador/desafío, ruta real y lock parametrizado.
     internal void AutorizarMotorRecuperacion(int? usuario,int? empresa,int? cuenta,int entrada,
-        CanalContactoRecuperacion canal,PropositoIntento proposito,Guid referencia)
+        CanalContactoRecuperacion canal,PropositoIntento proposito,Guid referencia,Guid? consumo=null)
     {
         bool cliente=cuenta.HasValue;
         if(_motorEntregaCanal||_motorProposito.HasValue||AutoridadIntentosOcupada||
             _recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||
-            !Enum.IsDefined(canal)||referencia==Guid.Empty||entrada<0||
+            !Enum.IsDefined(canal)||referencia==Guid.Empty||entrada<0||consumo==Guid.Empty||consumo.HasValue&&proposito!=PropositoIntento.ComprobanteRecuperacion||
             (proposito is not (PropositoIntento.SolicitudRecuperacion or PropositoIntento.ComprobanteRecuperacion))||
             (cliente?(usuario.HasValue||empresa is not >0||cuenta is not >0||entrada!=empresa): (usuario is not >0||empresa.HasValue))||
             (Database.IsRelational()&&Database.CurrentTransaction is null))
@@ -38,9 +38,10 @@ public partial class AppDbContext
                 throw MotorDenegado();
             string? ruta=h.Request.Path.Value;
             bool solicitud=proposito==PropositoIntento.SolicitudRecuperacion;
-            string publica=solicitud?"/tienda/cuenta/recuperacion/solicitar":"/tienda/cuenta/recuperacion/confirmar";
-            string principal=solicitud?"/auth/recuperacion/solicitar":"/auth/recuperacion/confirmar";
-            string privada=solicitud?"/auth/entrada-privada/recuperacion/solicitar":"/auth/entrada-privada/recuperacion/confirmar";
+            string operacion=consumo.HasValue?"restablecer":solicitud?"solicitar":"confirmar";
+            string publica="/tienda/cuenta/recuperacion/"+operacion;
+            string principal="/auth/recuperacion/"+operacion;
+            string privada="/auth/entrada-privada/recuperacion/"+operacion;
             if(ruta==publica)
             {
                 if(entrada<=0||PublicStoreEmpresaId!=entrada||LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey)!=entrada)
@@ -53,8 +54,12 @@ public partial class AppDbContext
         }
         _motorUsuario=usuario;_motorEmpresa=empresa;_motorCuenta=cuenta;_motorEntrada=entrada;
         _motorCanal=canal;_motorProposito=proposito;
-        _motorDesafio=referencia;
+        _motorDesafio=referencia;_motorConsumoSesion=consumo;
     }
+
+    internal void AutorizarConsumoRecuperacion(int? usuario,int? empresa,int? cuenta,int entrada,
+        CanalContactoRecuperacion canal,Guid desafio,Guid sesion)
+        =>AutorizarMotorRecuperacion(usuario,empresa,cuenta,entrada,canal,PropositoIntento.ComprobanteRecuperacion,desafio,sesion);
 
     // Autoridad de proceso sin HTTP: el servicio obtiene la pista estrecha por
     // consulta parametrizada y adquiere el lock real del titular antes de llamar.
@@ -144,15 +149,71 @@ public partial class AppDbContext
           !CommercialRequestRequiresTenant||_motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&
           (_motorProposito==PropositoIntento.SolicitudRecuperacion||x.DesafioId==_motorDesafio));
         m.Entity<UsuarioRecuperacionSesion>().HasQueryFilter("MotorSesionPropia",x=>
-          !CommercialRequestRequiresTenant||_motorProposito==PropositoIntento.ComprobanteRecuperacion&&_motorUsuario.HasValue&&x.UsuarioId==_motorUsuario&&x.DesafioId==_motorDesafio);
+          !CommercialRequestRequiresTenant||_motorProposito==PropositoIntento.ComprobanteRecuperacion&&_motorUsuario.HasValue&&x.UsuarioId==_motorUsuario&&x.DesafioId==_motorDesafio&&(!_motorConsumoSesion.HasValue||x.Id==_motorConsumoSesion));
         m.Entity<CuentaClienteRecuperacionSesion>().HasQueryFilter("MotorSesionCuenta",x=>
-          !CommercialRequestRequiresTenant||_motorProposito==PropositoIntento.ComprobanteRecuperacion&&_motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&x.DesafioId==_motorDesafio);
+          !CommercialRequestRequiresTenant||_motorProposito==PropositoIntento.ComprobanteRecuperacion&&_motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&x.DesafioId==_motorDesafio&&(!_motorConsumoSesion.HasValue||x.Id==_motorConsumoSesion));
+    }
+
+    // La autoridad de consumo sólo permite el par sesión/credencial exacto,
+    // revocaciones de sesiones de la misma cuenta y un evento neutro de auditoría.
+    // No permite crear desafíos, borrar datos, cambiar perfiles o modificar permisos.
+    private void ValidarEscrituraConsumoRecuperacion()
+    {
+        if(!_motorConsumoSesion.HasValue||Database.CurrentTransaction is null)throw MotorDenegado();
+        int credenciales=0,sesiones=0,auditorias=0;
+        long anteriorCredencial=0,revisionSesion=0;
+        foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            bool Solo(params string[] campos)=>e.Properties.Where(p=>p.IsModified).All(p=>campos.Contains(p.Metadata.Name));
+            bool Iguales(string campo)=>Equals(e.Property(campo).OriginalValue,e.Property(campo).CurrentValue);
+            if(e.Entity is RegistroAuditoria a)
+            {
+                bool propio=_motorUsuario.HasValue?a.UsuarioId==_motorUsuario&&a.EmpresaId is null&&a.ReferenciaId==_motorUsuario&&a.AmbitoAutoridad==AmbitoAutorizacion.Plataforma:
+                    a.UsuarioId is null&&a.EmpresaId==_motorEmpresa&&a.ReferenciaId==_motorCuenta&&a.AmbitoAutoridad==AmbitoAutorizacion.Empresa;
+                if(!propio||e.State!=EntityState.Added||a.OrigenAutorizacion!=OrigenAutorizacion.MotorRecuperacion||a.Entidad!="MotorRecuperacion"||a.NombreUsuario!=""||
+                    a.Descripcion!="Contraseña restablecida mediante recuperación."||a.Resultado!="Exito"||a.ValoresAnteriores is not null||a.ValoresNuevos is not null||
+                    a.Ip is not null||a.UserAgent is not null||a.Motivo is not null||a.Error is not null||a.CorrelationId is not null)throw MotorDenegado();
+                auditorias++;continue;
+            }
+            if(e.State!=EntityState.Modified)throw MotorDenegado();
+            switch(e.Entity)
+            {
+                case Usuario u when _motorUsuario.HasValue&&u.Id==_motorUsuario:
+                    anteriorCredencial=(int)e.Property("VersionSesion").OriginalValue!;
+                    if(!Solo("PasswordHash","VersionSesion")||!Iguales("Id")||!e.Property("PasswordHash").IsModified||
+                        u.VersionSesion!=checked(anteriorCredencial+1)||string.IsNullOrEmpty(u.PasswordHash))throw MotorDenegado();
+                    credenciales++;break;
+                case TiendaCuentaCliente c when _motorCuenta.HasValue&&c.Id==_motorCuenta&&c.EmpresaId==_motorEmpresa:
+                    anteriorCredencial=(long)e.Property("VersionCredencial").OriginalValue!;
+                    if(!Solo("PasswordHash","VersionCredencial")||!Iguales("Id")||!Iguales("EmpresaId")||!e.Property("PasswordHash").IsModified||
+                        c.VersionCredencial!=checked(anteriorCredencial+1)||string.IsNullOrEmpty(c.PasswordHash))throw MotorDenegado();
+                    credenciales++;break;
+                case IRecuperacionSesion s:
+                    bool propia=e.Entity switch
+                    {
+                        UsuarioRecuperacionSesion u=>u.UsuarioId==_motorUsuario&&Iguales("UsuarioId"),
+                        CuentaClienteRecuperacionSesion c=>c.EmpresaId==_motorEmpresa&&c.CuentaClienteId==_motorCuenta&&Iguales("EmpresaId")&&Iguales("CuentaClienteId"),
+                        _=>false
+                    };
+                    if(!propia||!Solo("Estado","Revision","CerradaUtc","ClaveVersion","TokenHmac")||s.Id!=_motorConsumoSesion||s.DesafioId!=_motorDesafio||
+                        e.Property("Estado").OriginalValue is not EstadoSesionRecuperacion.Pendiente||s.Estado!=EstadoSesionRecuperacion.Consumida||
+                        s.Revision!=checked((long)e.Property("Revision").OriginalValue!+1)||s.CerradaUtc is null||s.CerradaUtc<s.EmitidaUtc||s.CerradaUtc>=s.ExpiraUtc||
+                        s.ClaveVersion is not null||s.TokenHmac is not null)throw MotorDenegado();
+                    revisionSesion=s.RevisionCredencial;sesiones++;break;
+                case TiendaSesionCliente sesion when _motorCuenta.HasValue&&sesion.CuentaClienteId==_motorCuenta:
+                    if(!Solo("RevocadaUtc")||!Iguales("Id")||!Iguales("CuentaClienteId")||e.Property("RevocadaUtc").OriginalValue is not null||sesion.RevocadaUtc is null)throw MotorDenegado();
+                    break;
+                default:throw MotorDenegado();
+            }
+        }
+        if(credenciales!=1||sesiones!=1||auditorias!=1||anteriorCredencial!=revisionSesion)throw MotorDenegado();
     }
 
     private void ValidarEscriturasMotorRecuperacion()
     {
         if(!CommercialRequestRequiresTenant)return;
         if(_motorEntregaCanal){ValidarEscrituraEntregaCanal();return;}
+        if(_motorConsumoSesion.HasValue){ValidarEscrituraConsumoRecuperacion();return;}
         bool solicitud=_motorProposito==PropositoIntento.SolicitudRecuperacion;
         bool comprobacion=_motorProposito==PropositoIntento.ComprobanteRecuperacion;
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))

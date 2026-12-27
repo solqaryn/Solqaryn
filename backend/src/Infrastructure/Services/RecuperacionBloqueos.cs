@@ -11,6 +11,7 @@ using Solqaryn.Infrastructure.Persistence;
 namespace Solqaryn.Infrastructure.Services;
 internal sealed record PistaEntregaRecuperacion(PropietarioRecuperacion Propietario,int Entrada,Guid Desafio);
 internal sealed record PropietarioReferenciaRecuperacion(PropietarioRecuperacion Propietario,CanalContactoRecuperacion Canal);
+internal sealed record PistaSesionRecuperacion(PropietarioRecuperacion Propietario,CanalContactoRecuperacion Canal,Guid Desafio);
 
 internal sealed class RecuperacionBloqueos(AppDbContext db)
 {
@@ -61,6 +62,33 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
                 var canal=(CanalContactoRecuperacion)r.GetInt32(1);
                 if(!Enum.IsDefined(canal))throw new InvalidOperationException("Contrato de canal inválido.");
                 encontrados.Add(new(new(null,contexto.EmpresaEntrada,r.GetInt32(0)),canal));
+            }
+        }
+        return encontrados.Count==1?encontrados[0]:null;
+    }
+    // Sólo descubre la FK de la sesión opaca en el origen acreditado. No lee su secreto ni concede acceso al titular.
+    public async Task<PistaSesionRecuperacion?> IdentificarSesionAsync(ContextoRutaRecuperacion contexto, Guid sesion, CancellationToken ct)
+    {
+        if(sesion==Guid.Empty)return null;
+        var hash=contexto.Huella();
+        var encontrados=new List<PistaSesionRecuperacion>(2);
+        foreach(bool cliente in new[]{false,true})
+        {
+            if(cliente&&contexto.Origen!=OrigenRecuperacion.Publica)continue;
+            string sql=cliente?
+                "SELECT s.CuentaClienteId,d.Canal,d.Id FROM CuentaClienteRecuperacionSesiones s JOIN CuentaClienteRecuperacionDesafios d ON s.EmpresaId=d.EmpresaId AND s.CuentaClienteId=d.CuentaClienteId AND s.DesafioId=d.Id WHERE s.Id=@id AND d.EmpresaId=@entrada AND d.EmpresaEntradaId=@entrada AND d.OrigenCanonicoHash=@hash LIMIT 2":
+                "SELECT s.UsuarioId,d.Canal,d.Id FROM UsuarioRecuperacionSesiones s JOIN UsuarioRecuperacionDesafios d ON s.UsuarioId=d.UsuarioId AND s.DesafioId=d.Id WHERE s.Id=@id AND d.EmpresaEntradaId=@entrada AND d.OrigenCanonicoHash=@hash LIMIT 2";
+            await using var cmd=Comando(sql);
+            Parametro(cmd,"@id",sesion.ToString("D"),DbType.String);
+            Parametro(cmd,"@entrada",contexto.EmpresaEntrada,DbType.Int32);
+            Parametro(cmd,"@hash",hash,DbType.Binary);
+            await using var lector=await cmd.ExecuteReaderAsync(ct);
+            while(await lector.ReadAsync(ct))
+            {
+                var canal=(CanalContactoRecuperacion)lector.GetInt32(1);
+                if(!Enum.IsDefined(canal))return null;
+                var p=cliente?new PropietarioRecuperacion(null,contexto.EmpresaEntrada,lector.GetInt32(0)):new(lector.GetInt32(0),null,null);
+                encontrados.Add(new(p,canal,Guid.Parse(lector.GetValue(2).ToString()!)));
             }
         }
         return encontrados.Count==1?encontrados[0]:null;

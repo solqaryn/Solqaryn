@@ -2,7 +2,10 @@ import { Component, DestroyRef, inject, signal, ChangeDetectionStrategy } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defaultIfEmpty } from 'rxjs';
 
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpBackend, HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { RecuperarPasswordComponent, TransporteRecuperacion, RespuestaRecuperacion } from '../../shared/recuperacion/recuperar-password.component';
+import { tomarFragmentoRecuperacion } from '../../shared/recuperacion/recuperacion-fragmento';
+import { environment } from '../../../environments/environment';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,6 +23,7 @@ import { EmpresaIdentidadService } from '../../services/empresa-identidad.servic
   selector: 'app-login',
   standalone: true,
   imports: [
+    RecuperarPasswordComponent,
     ReactiveFormsModule,
     MatFormFieldModule,
     MatInputModule,
@@ -42,6 +46,15 @@ export class LoginComponent {
   private readonly destroyRef = inject(DestroyRef);
   private contextoRedireccion: TenantContextoVerificado | null = null;
 
+  enlaceRecuperacion = tomarFragmentoRecuperacion(window.location,window.history);
+  readonly recuperar = signal(!!this.enlaceRecuperacion);
+  private readonly httpAnonimo = new HttpClient(inject(HttpBackend));
+  readonly transporteRecuperacion:TransporteRecuperacion=(op,body)=>this.httpAnonimo.post<RespuestaRecuperacion>(`${environment.apiUrl}/auth/recuperacion/${op}`,body,{withCredentials:false});
+  cerrarRecuperacion(restablecida:boolean):void {
+    this.enlaceRecuperacion=null;this.recuperar.set(false);this.form.controls.password.reset();
+    if(restablecida){this.authService.logout();this.tenantContext.limpiar();this.permisosRuntime.limpiar();this.avisoRecuperacion.set('Contraseña actualizada. Inicia sesión nuevamente.');}
+  }
+  readonly avisoRecuperacion=signal('');
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly hidePassword = signal(true);
@@ -53,6 +66,7 @@ export class LoginComponent {
 
   constructor() {
     this.identidad.usarPlataforma();
+    if(this.recuperar())return;
     if (new URLSearchParams(window.location.search).get('acceso') === 'empresa') {
       this.loading.set(true);
       this.tenantContext.limpiar(); this.permisosRuntime.limpiar();
@@ -227,3 +241,4 @@ export class LoginComponent {
     });
   }
 }
+

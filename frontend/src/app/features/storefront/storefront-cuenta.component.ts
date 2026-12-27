@@ -1,3 +1,5 @@
+import { RecuperarPasswordComponent } from '../../shared/recuperacion/recuperar-password.component';
+import { tomarFragmentoRecuperacion } from '../../shared/recuperacion/recuperacion-fragmento';
 import { ContactosRecuperacionComponent } from '../../shared/recuperacion/contactos-recuperacion.component';
 import {FechaRegionalPipe} from "../../shared/localizacion/formato-regional.pipes";
 import { FormControl as DireccionFormControl } from "@angular/forms";
@@ -24,7 +26,7 @@ import { StorefrontVerifiedScope } from './storefront-verified-scope';
 @Component({
   selector: 'app-storefront-cuenta',
   standalone: true,
-  imports: [ContactosRecuperacionComponent, FechaRegionalPipe, DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
+  imports: [RecuperarPasswordComponent, ContactosRecuperacionComponent, FechaRegionalPipe, DireccionSelectorComponent, TelefonoReglaSelectorComponent, CommonModule, ReactiveFormsModule, RouterLink, StorefrontHeaderComponent],
   templateUrl: './storefront-cuenta.component.html',
   styleUrl: './storefront-cuenta.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -56,6 +58,12 @@ export class StorefrontCuentaComponent implements OnInit {
   readonly identidad = inject(StorefrontIdentidadService);
   readonly cuenta = inject(StorefrontCuentaService);
 
+  enlaceRecuperacion=tomarFragmentoRecuperacion(window.location,window.history);
+  readonly recuperar=signal(!!this.enlaceRecuperacion);
+  cerrarRecuperacion(restablecida:boolean):void {
+    this.enlaceRecuperacion=null;this.recuperar.set(false);this.loginForm.controls.clave.reset();this.modo.set('login');
+    if(restablecida){this.cuenta.olvidarSesionLocal();this.aviso.set('Contraseña actualizada. Inicia sesión nuevamente.');}
+  }
   readonly modo = signal<'login' | 'registro'>('login');
   readonly cargando = signal(true);
   readonly procesando = signal(false);
@@ -107,6 +115,7 @@ export class StorefrontCuentaComponent implements OnInit {
 
   ngOnInit(): void {
     this.identidad.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if(this.recuperar()){this.cargando.set(false);return;}
       this.cuenta.restaurar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(perfil => {
         this.cargando.set(false);
         if (perfil) this.cargarPanel();

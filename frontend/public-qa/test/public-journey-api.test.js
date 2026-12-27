@@ -71,8 +71,8 @@ test('GEO07 geografía pública: sólo lecturas de referencias y parámetros exp
  req.query.empresaId='2';
  const x=await dispatchJourneyApi(req,{customHosts,fetchImpl:()=>assert.fail('tenant impuesto')});assert.ok(x.status>=400&&x.status<500);
 });
-test('AUTH03 recuperación anónima sólo dos POST exactos, no sesión ni empresa forjada',async()=>{
- for(const action of ['solicitar','confirmar']){
+test('AUTH07 recuperación anónima cuatro POST exactos, no sesión ni empresa forjada',async()=>{
+ for(const action of ['canales','solicitar','confirmar','restablecer']){
   assert.equal(matchOperation('GET','cuenta/recuperacion/'+action),null);
   assert.ok(matchOperation('POST','cuenta/recuperacion/'+action));
   assert.equal(matchOperation('POST','cuenta/recuperacion/'+action+'/1'),null);
@@ -90,5 +90,6 @@ test('AUTH03 recuperación anónima sólo dos POST exactos, no sesión ni empres
    assert.equal(bad.status,403);
   }
  }
- assert.equal(matchOperation('POST','cuenta/recuperacion/restablecer'),null);
+ assert.equal(matchOperation('POST','cuenta/recuperacion/restablecer/1'),null);
+ assert.equal(matchOperation('POST','cuenta/recuperacion/admin'),null);
 });

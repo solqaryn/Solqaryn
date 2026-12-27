@@ -1,3 +1,4 @@
+import type { TransporteRecuperacion, RespuestaRecuperacion } from '../../shared/recuperacion/recuperar-password.component';
 import type { ContactosRecuperacionApi, ContactoRecuperacion, DesafioContacto } from '../../shared/recuperacion/contactos-recuperacion.model';
 import { fiscalCheckoutValido } from './storefront-checkout.rules';
 import { DOCUMENT } from '@angular/common';
@@ -27,6 +28,8 @@ export class StorefrontCuentaService {
   private readonly document = inject(DOCUMENT);
   private readonly baseUrl = `${environment.apiUrl}/tienda/cuenta`;
 
+  readonly transporteRecuperacion:TransporteRecuperacion=(op,body)=>this.http.post<RespuestaRecuperacion>(`${this.baseUrl}/recuperacion/${op}`,body,{withCredentials:false});
+  olvidarSesionLocal():void{this.limpiarSesion();}
   private revisionSesion = 0;
   private readonly _perfil = signal<TiendaCuentaPerfil | null>(null);
   readonly perfil = this._perfil.asReadonly();
@@ -292,3 +295,4 @@ export class StorefrontCuentaService {
     return token ? new HttpHeaders({ 'X-Storefront-Session': token }) : new HttpHeaders();
   }
 }
+

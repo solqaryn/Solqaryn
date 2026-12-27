@@ -1,3 +1,6 @@
+## QA AUTH-07 — 2026-12-26 Honduras
+- Entrada pública y privada de recuperación reutilizan motor, nuevo consumo transaccional de sesión y credencial versionada; sin cambio físico de esquema ni activación de proveedores. [ADR](docs/adr/QA_AUTH_07_INTERFACES_RECUPERACION.md).
+
 ## QA AUTH-06 — 2026-12-26 Honduras
 - Transporte SMS privado separado, reutiliza outbox/HMAC y autoridad de canal; sin migraciones ni cambios de interfaz. Activación posterior a validación real, ningún cargo ni fallback.
 
