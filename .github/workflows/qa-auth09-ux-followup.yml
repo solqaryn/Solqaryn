@@ -1,0 +1,183 @@
+name: QA AUTH09 - Correcciones visuales, pie y acceso VPS
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-ux-followup.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth09-ux-followup
+  cancel-in-progress: false
+jobs:
+  frontend:
+    name: Frontend Angular, gateway y Chromium dirigido
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar alcance y aplicar candidato exacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = "solqaryn/Solqaryn:refs/heads/qa:push"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 1a2f515679f90023a7c8b75f26cbd48eaf7286b8
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/frontend.json')" = 048f34caecd000b8bd08c5a10c486689ef60afca
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/backend.json')" = f3a05158e23950ec1048c1f1f80103298da06b78
+          printf '%s\n' '.github/qa/qa-auth09/ux-followup/frontend.json' '.github/qa/qa-auth09/ux-followup/backend.json' '.github/qa/qa-auth09/ux-followup/native-zoom.cjs' '.github/workflows/qa-auth09-ux-followup.yml' | sort > "$RUNNER_TEMP/paths-expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/paths-actual"
+          diff -u "$RUNNER_TEMP/paths-expected" "$RUNNER_TEMP/paths-actual"
+          python3 - <<'PY'
+          import json,pathlib
+          for scope,count in [('frontend',36),('backend',5)]:
+            payload=json.loads(pathlib.Path('.github/qa/qa-auth09/ux-followup/'+scope+'.json').read_text())
+            assert payload['base']=='1a2f515679f90023a7c8b75f26cbd48eaf7286b8'
+            assert len(payload['files'])==count
+            for name,content in payload['files'].items():
+              p=pathlib.PurePosixPath(name)
+              assert p.parts[0]==scope and '..' not in p.parts and not p.is_absolute()
+              target=pathlib.Path(name);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(content.encode('utf-8'))
+          PY
+          git diff --check
+          echo QA_AUTH09_UX_SCOPE_EXACT=PASS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias exactas
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci --no-audit --no-fund
+      - name: Pruebas dirigidas de identidad, sesión, pie y configuración
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          node --test public-qa/test/vps-gateway.test.js
+          npm run test:unit -- --include=src/app/features/storefront/storefront-admin-entry.spec.ts --include=src/app/features/storefront/storefront-catalog-chrome.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/core/ui/identity-favicon.spec.ts --include=src/app/app-shell-entrada.spec.ts --include=src/app/features/configuracion/configuracion-tenant-contexto.spec.ts --include=src/app/features/configuracion/configuracion-confirmaciones.spec.ts
+      - name: Compilar ambos frontends sin despliegue
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run build:prod
+          npm exec -- ng build --configuration publicQa --stats-json
+          test -s dist/solqaryn-frontend/browser/index.html
+          test -s dist/solqaryn-public-qa/browser/index.html
+      - name: Verificar zoom nativo, ficha, enlaces y pie
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm exec -- playwright install chromium
+          cp ../.github/qa/qa-auth09/ux-followup/native-zoom.cjs public-qa/test/qa-auth09-ux-followup.cjs
+          xvfb-run -a node public-qa/test/qa-auth09-ux-followup.cjs
+      - name: Empaquetar candidato frontend no desplegable
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qa-auth09-ux-front"
+          mkdir -p "$out/admin" "$out/public" "$out/server" "$out/api"
+          cp -a dist/solqaryn-frontend/browser/. "$out/admin/"
+          cp -a dist/solqaryn-public-qa/browser/. "$out/public/"
+          cp -a server/. "$out/server/"
+          cp api/entrada-empresa.js "$out/api/"
+          printf '%s\n' '048f34caecd000b8bd08c5a10c486689ef60afca' > "$out/candidate.git-blob"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-ux-frontend.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-auth09-ux-frontend.tar.gz > qa-auth09-ux-frontend.tar.gz.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth09-ux-frontend-candidato
+          path: |
+            ${{ runner.temp }}/qa-auth09-ux-frontend.tar.gz
+            ${{ runner.temp }}/qa-auth09-ux-frontend.tar.gz.sha256
+            frontend/test-results/qa-auth09-consolidado/
+          retention-days: 7
+  backend:
+    name: Backend .NET, identidad empresarial y pie
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar alcance y aplicar candidato exacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = "solqaryn/Solqaryn:refs/heads/qa:push"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 1a2f515679f90023a7c8b75f26cbd48eaf7286b8
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/frontend.json')" = 048f34caecd000b8bd08c5a10c486689ef60afca
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/backend.json')" = f3a05158e23950ec1048c1f1f80103298da06b78
+          printf '%s\n' '.github/qa/qa-auth09/ux-followup/frontend.json' '.github/qa/qa-auth09/ux-followup/backend.json' '.github/qa/qa-auth09/ux-followup/native-zoom.cjs' '.github/workflows/qa-auth09-ux-followup.yml' | sort > "$RUNNER_TEMP/paths-expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/paths-actual"
+          diff -u "$RUNNER_TEMP/paths-expected" "$RUNNER_TEMP/paths-actual"
+          python3 - <<'PY'
+          import json,pathlib
+          for scope,count in [('frontend',36),('backend',5)]:
+            payload=json.loads(pathlib.Path('.github/qa/qa-auth09/ux-followup/'+scope+'.json').read_text())
+            assert payload['base']=='1a2f515679f90023a7c8b75f26cbd48eaf7286b8'
+            assert len(payload['files'])==count
+            for name,content in payload['files'].items():
+              p=pathlib.PurePosixPath(name)
+              assert p.parts[0]==scope and '..' not in p.parts and not p.is_absolute()
+              target=pathlib.Path(name);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(content.encode('utf-8'))
+          PY
+          git diff --check
+          echo QA_AUTH09_UX_SCOPE_EXACT=PASS
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Pruebas dirigidas de identidad y bootstrap
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln -c Release --no-restore
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj -c Release --no-build --filter '(FullyQualifiedName~QaIdentidadVisualEmpresaTests&Category!=Integration)|FullyQualifiedName~TiendaBootstrapServiceTests' --logger 'console;verbosity=normal'
+      - name: Empaquetar candidato backend no desplegable
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qa-auth09-ux-back"
+          dotnet publish src/API/Solqaryn.API.csproj -c Release --no-build -o "$out"
+          test -s "$out/Solqaryn.API.dll"
+          printf '%s\n' 'f3a05158e23950ec1048c1f1f80103298da06b78' > "$out/candidate.git-blob"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-ux-backend.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-auth09-ux-backend.tar.gz > qa-auth09-ux-backend.tar.gz.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth09-ux-backend-candidato
+          path: |
+            ${{ runner.temp }}/qa-auth09-ux-backend.tar.gz
+            ${{ runner.temp }}/qa-auth09-ux-backend.tar.gz.sha256
+          retention-days: 7
+  resumen:
+    name: Cierre candidato dirigido (sin desplegar)
+    if: always()
+    needs: [frontend, backend]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Cierre estricto
+        env:
+          FRONTEND: ${{ needs.frontend.result }}
+          BACKEND: ${{ needs.backend.result }}
+        run: |
+          test "$FRONTEND:$BACKEND" = success:success
+          echo QA_AUTH09_UX_CANDIDATE=PASS
+          echo LIVE_CLOSURE=PENDING
