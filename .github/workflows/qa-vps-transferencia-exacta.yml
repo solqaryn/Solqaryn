@@ -26,7 +26,7 @@ jobs:
       - name: Alcance y origen inmutables
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 7d6311735e45ec00e38bd7ae25d3f1ac25bd49f4
+          test "$(git rev-parse HEAD^)" = b1718f35d670c32dfe3fd57d852a630c39c09020
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-vps-transferencia-exacta.yml
           test "$(git diff --name-only "$SOURCE_SHA" HEAD | sort)" = "$(printf '%s\n' .github/workflows/qa-vps-paquete-candidato.yml .github/workflows/qa-vps-transferencia-exacta.yml)"
           node scripts/verify-project-scope.mjs
@@ -77,12 +77,21 @@ jobs:
           umask 077
           dir=$(mktemp -d)
           trap 'rm -rf -- "$dir"' EXIT
-          test -n "$KEY_B64"
-          printf '%s' "$KEY_B64" | base64 -d > "$dir/key.der"
-          openssl pkey -inform DER -in "$dir/key.der" -out "$dir/key.pkcs8" 2>/dev/null
-          openssl ec -in "$dir/key.pkcs8" -out "$dir/key" 2>/dev/null
+          test -n "$KEY_B64" || { echo QA_KEY_MISSING; exit 81; }
+          printf '%s' "$KEY_B64" | base64 -d > "$dir/key.der" 2>/dev/null || { echo QA_KEY_BASE64_INVALID; exit 82; }
+          if openssl pkey -inform DER -in "$dir/key.der" -out "$dir/key.pkcs8" 2>/dev/null; then
+            echo QA_KEY_FORMAT=DER
+          elif openssl pkey -in "$dir/key.der" -out "$dir/key.pkcs8" 2>/dev/null; then
+            echo QA_KEY_FORMAT=PEM
+          else
+            echo QA_KEY_FORMAT_INVALID
+            exit 83
+          fi
+          openssl ec -in "$dir/key.pkcs8" -out "$dir/key" 2>/dev/null || { echo QA_KEY_CONVERSION_FAILED; exit 84; }
           chmod 0600 "$dir/key"
-          test "$(ssh-keygen -y -f "$dir/key" | awk '{print $1" "$2}')" = 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBDvTsnOxXIeRErZzy+eNk8yAcr9a9FRp1v7W68BegRe0GxcJE91uZ4dB2MEFO+MZbMTaqzNSHV3EglXRfmpGIj4='
+          actual=$(ssh-keygen -y -f "$dir/key" 2>/dev/null | awk '{print $1" "$2"}') || { echo QA_KEY_SSH_FORMAT_INVALID; exit 85; }
+          test "$actual" = 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBDvTsnOxXIeRErZzy+eNk8yAcr9a9FRp1v7W68BegRe0GxcJE91uZ4dB2MEFO+MZbMTaqzNSHV3EglXRfmpGIj4=' || { echo QA_KEY_PUBLIC_MISMATCH; exit 86; }
+          echo QA_KEY_PUBLIC_MATCH=PASS
           printf '%s\n' 'srv2124141.hstgr.cloud ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH1rdd2z81LRa7GZMXGEs3fUkJZe5EM2mqi2Rp8ap4A1' > "$dir/known_hosts"
           test "$(ssh-keygen -lf "$dir/known_hosts" | awk '{print $2}')" = 'SHA256:cFpw5I8Hvqz8uxxJHUnwQQ/tGwxOITcWGf7LRZdDbsM'
           for part in backend frontend; do
