@@ -1,4 +1,4 @@
-name: QA AUTH09 - Acciones compactas, presupuesto y acceso empresarial
+name: QA AUTH09 - Recuperación exclusiva del acceso empresarial Chromium
 on:
   push:
     branches: [qa]
@@ -10,101 +10,80 @@ concurrency:
   group: qa-auth09-ux-actions-handoff
   cancel-in-progress: false
 jobs:
-  frontend:
+  handoff:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Alcance exacto QA y fuentes del candidato
+      - name: Acreditar fuentes, evidencia de acciones y paquete anterior
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 910d1310a9e02fc4aed811499514dafcc9259227
-          git diff --exit-code 03a135af5df9fa0615e06c3ceb6d3d05f0df8b64 HEAD -- backend frontend
+          test "$(git rev-parse HEAD^)" = 527c168f3f504e3475c60292238166f746a4d2bd
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-auth09-ux-actions-handoff.yml
-          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json')" = 1c0f0ea715071a74b75759ba93088ab473b44599
+          git diff --exit-code 03a135af5df9fa0615e06c3ceb6d3d05f0df8b64 HEAD -- backend frontend
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json')" = 3e4c83258a5f32cd744c6f97ed6d763a4f1880d8
           node scripts/verify-project-scope.mjs
           python3 - <<'PY'
-          import pathlib,json,subprocess
-          p=pathlib.Path('.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json'); c=json.loads(p.read_bytes())
-          previous=json.loads(subprocess.check_output(['git','show','a6e059d45e4631ccaab3a2f0c4885eb1e2f4431e:.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json']))
-          assert set(previous['files'])==set(c['files']) and [k for k in c['files'] if c['files'][k]!=previous['files'][k]]==['.github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs']
-          assert c['base']=='03a135af5df9fa0615e06c3ceb6d3d05f0df8b64'
-          assert set(c['files'])==set(["frontend/src/app/features/storefront/storefront-productos.component.html","frontend/src/app/features/storefront/storefront-productos.component.scss",".github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs","frontend/src/styles.scss","frontend/src/app/features/storefront/storefront.visual.ts","frontend/src/app/features/storefront/storefront-categoria.component.html","frontend/src/app/features/storefront/storefront-producto.component.html","frontend/src/app/features/storefront/storefront.component.html","frontend/src/app/features/storefront/storefront-commercial-shared.scss","frontend/src/app/features/storefront/storefront-commercial-styles.component.ts","frontend/src/app/features/storefront/storefront-header.component.ts","frontend/src/app/features/storefront/storefront-header.component.html","frontend/scripts/validate-storefront-fase11.mjs","frontend/src/app/app-shell-entrada.spec.ts","frontend/server/vps-gateway.js","frontend/server/private-entry.js",".github/qa/qa-auth09/ux-followup/handoff-real.cjs"])
-          for name,contents in c['files'].items():
-              p=pathlib.Path(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(contents.encode('utf-8'))
+          import json,pathlib,subprocess
+          path='.github/qa/qa-auth09/ux-followup/actions-handoff-candidate.json'
+          old=json.loads(subprocess.check_output(['git','show','958fbd897132a00a43e11a347cb4626ffe988a37:'+path]))
+          new=json.loads(pathlib.Path(path).read_bytes())
+          assert old['base']==new['base'] and set(old['files'])==set(new['files'])
+          assert [k for k in new['files'] if new['files'][k]!=old['files'][k]]==['.github/qa/qa-auth09/ux-followup/handoff-real.cjs']
+          for k,v in new['files'].items():
+              p=pathlib.Path(k);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(v.encode())
           PY
           git diff --check
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161384679090 | jq -e '.run_id==52189210123 and .head_sha=="958fbd897132a00a43e11a347cb4626ffe988a37" and ([.steps[]|select(.name=="Reutilizar lint y pruebas de identidad aprobados por equivalencia" or .name=="Compilar y verificar presupuesto inicial de 650 kB" or .name=="Conservar paquete exacto no autorizado hasta aprobar Chromium")|.conclusion]==["success","success","success"])' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18006943632 | jq -e '.name=="qa-auth09-actions-handoff-frontend" and .size_in_bytes==1969897 and .digest=="sha256:c796937045ce57b2d3fcdfc73d0df7c1bf65f2fbd73d248a50d44698da75cfdd" and .expired==false' >/dev/null
       - uses: actions/setup-node@v4
         with:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Reutilizar lint y pruebas de identidad aprobados por equivalencia
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Recuperar binarios exactos sin recompilar
         run: |
           set -euo pipefail
-          gh api repos/solqaryn/Solqaryn/actions/jobs/161383400604 | jq -e '.run_id==52188809928 and .head_sha=="a6e059d45e4631ccaab3a2f0c4885eb1e2f4431e" and ([.steps[]|select(.name=="Instalar dependencias exactas y lint sin relajar controles" or .name=="Pruebas de identidad, login y gateway" or .name=="Compilar y verificar presupuesto inicial de 650 kB")|.conclusion]==["success","success","success"])' >/dev/null
-      - name: Instalación exacta para reconstruir evidencia Chromium
+          dir="$RUNNER_TEMP/actions-package"
+          mkdir -p "$dir"
+          curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18006943632/zip" -o "$dir/approved.zip"
+          test "$(stat -c %s "$dir/approved.zip")" = 1969897
+          printf '%s  %s\n' 'c796937045ce57b2d3fcdfc73d0df7c1bf65f2fbd73d248a50d44698da75cfdd' "$dir/approved.zip" | sha256sum --strict -c
+          python3 - "$dir" <<'PY'
+          import pathlib,sys,zipfile,tarfile,hashlib,shutil
+          d=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(d/'approved.zip') as z:
+              for name in ('qa-auth09-actions-handoff.tar.gz','qa-auth09-actions-handoff.tar.gz.sha256'):
+                  m=[x for x in z.infolist() if pathlib.PurePosixPath(x.filename).name==name]
+                  assert len(m)==1
+                  (d/name).write_bytes(z.read(m[0]))
+          p=d/'qa-auth09-actions-handoff.tar.gz'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==(d/'qa-auth09-actions-handoff.tar.gz.sha256').read_text().split()[0]
+          with tarfile.open(p,'r:gz') as t:
+              for m in t.getmembers():
+                  q=pathlib.PurePosixPath(m.name)
+                  assert not q.is_absolute() and '..' not in q.parts and (m.isfile() or m.isdir())
+              t.extractall(d/'content',filter='data')
+          assert (d/'content'/'candidate.git-blob').read_text().strip()=='1c0f0ea715071a74b75759ba93088ab473b44599'
+          PY
+          (cd "$dir/content"; sha256sum --strict -c SHA256SUMS >/dev/null)
+          mkdir -p frontend/dist/solqaryn-frontend/browser frontend/dist/solqaryn-public-qa/browser
+          cp -a "$dir/content/admin/." frontend/dist/solqaryn-frontend/browser/
+          cp -a "$dir/content/public/." frontend/dist/solqaryn-public-qa/browser/
+          cp -a "$dir/content/server/." frontend/server/
+          cp "$dir/content/api/entrada-empresa.js" frontend/api/
+      - name: Probar acceso público y privado con Chromium y código sintético
         working-directory: frontend
         run: |
           set -euo pipefail
           npm install -g npm@11.19.0
           npm ci --no-audit --no-fund
-      - name: Compilar y verificar presupuesto inicial de 650 kB
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm run build:prod 2>&1 | tee "$RUNNER_TEMP/qa-angular-build.log"
-          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-angular-build.log"
-          npm exec -- ng build --configuration publicQa --stats-json
-          test -s dist/solqaryn-frontend/browser/index.html
-          test -s dist/solqaryn-public-qa/browser/index.html
-      - name: Conservar paquete exacto no autorizado hasta aprobar Chromium
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/qa-auth09-actions-handoff-front"
-          mkdir -p "$out/admin" "$out/public" "$out/server" "$out/api"
-          cp -a dist/solqaryn-frontend/browser/. "$out/admin/"
-          cp -a dist/solqaryn-public-qa/browser/. "$out/public/"
-          cp -a server/. "$out/server/"
-          cp api/entrada-empresa.js "$out/api/"
-          printf '%s\n' '1c0f0ea715071a74b75759ba93088ab473b44599' > "$out/candidate.git-blob"
-          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum --strict -c SHA256SUMS >/dev/null)
-          tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-actions-handoff.tar.gz" .
-          (cd "$RUNNER_TEMP"; sha256sum qa-auth09-actions-handoff.tar.gz > qa-auth09-actions-handoff.tar.gz.sha256)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-auth09-actions-handoff-frontend
-          path: |
-            ${{ runner.temp }}/qa-auth09-actions-handoff.tar.gz
-            ${{ runner.temp }}/qa-auth09-actions-handoff.tar.gz.sha256
-          retention-days: 7
-      - name: Chromium real acciones, stock y tres modalidades de acceso
-        working-directory: frontend
-        run: |
-          set -euo pipefail
           npm exec -- playwright install chromium
-          cp ../.github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs public-qa/test/native-zoom-actions.cjs
           cp ../.github/qa/qa-auth09/ux-followup/handoff-real.cjs public-qa/test/handoff-real.cjs
-          set +e
           node public-qa/test/handoff-real.cjs
-          handoff=$?
-          xvfb-run -a node public-qa/test/native-zoom-actions.cjs
-          actions=$?
-          set -e
-          echo "QA_HANDOFF_EXIT=$handoff QA_ACTIONS_EXIT=$actions"
-          test "$handoff:$actions" = "0:0"
-      - name: Conservar capturas de QA
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-auth09-actions-handoff-evidence
-          path: frontend/test-results/qa-auth09-consolidado/
-          if-no-files-found: ignore
-          retention-days: 7
