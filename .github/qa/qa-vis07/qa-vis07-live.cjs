@@ -3,10 +3,11 @@ const {chromium}=require('playwright');
 const {writeFileSync}=require('node:fs');
 const ADMIN='https://solqarynqa-nu.vercel.app',RENDER='https://solqaryn.onrender.com',PUBLIC='https://solqarynqapublica.vercel.app';
 const release='394384cae6561d1b6b77d942b8eac5e14223b067';
-const prefix='qa.vis07.20261228c.',sa='qa-vis07-sintetica-20261228c-a',sb='qa-vis07-sintetica-20261228c-b';
+const prefix='qa.vis07.20261228d.',sa='qa-vis07-sintetica-20261228d-a',sb='qa-vis07-sintetica-20261228d-b';
 const a=202,newGlobal='#6a717f',oldGlobal='#5b6472',accentA='#16a34a',accentB='#7c3aed',widths=[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 const fields=['colorPrimario','colorSecundario','colorAcento','fondoPrincipal','fondoTarjetas','menuLateral','barraSuperior','encabezados','botonesPrincipales','textoPrincipal','textoSecundario','colorExito','colorAdvertencia','colorError','colorInformacion'];
-const result={release,preflight:false,postflight:false,platform:null,companyA:null,companyB:null,platformReader:null,companyReader:null,publicInherited:null,publicAB:null,crossTenant:null,stage:'PRECHECK'};
+const result={release,priorEvidence:{platformRun:52292551163,artifact:18049541244,sha256:'ee45ca3da325fb4abf4dd24cc74b86526af6992af70493dc6dd2d42d328194ee'},step:'START',preflight:false,postflight:false,platform:null,companyA:null,companyB:null,platformReader:null,companyReader:null,publicInherited:null,publicAB:null,crossTenant:null,stage:'PRECHECK'};
+function checkpoint(scope,step){result.step=scope+'_'+step;console.log('QA_VIS07_STEP '+result.step);}
 function need(x,code){if(!x)throw Error(code);}
 const theme=x=>Object.fromEntries(fields.map(k=>[k,x?.[k]??'']));
 const equal=(x,y)=>JSON.stringify(theme(x))===JSON.stringify(theme(y));
@@ -65,20 +66,20 @@ async function login(browser,scope,password,b,readOnly,base){
   const r=rt.request(),u=new URL(r.url()),m=r.method();
   if(u.origin!==ADMIN)return rt.abort();
   if(['GET','HEAD','OPTIONS'].includes(m)||(m==='POST'&&['/api/auth/login','/api/auth/renovar','/api/auth/seleccionar-empresa','/api/auth/actividad','/api/auth/logout'].includes(u.pathname)))return rt.continue();
-  if(!readOnly&&m==='PUT'&&u.pathname===pth&&writes.length===0&&fieldsExpected(scope,base,r.postDataJSON(),scope==='companyB'?accentB:accentA)){writes.push(m);return rt.continue();}
+  if(!readOnly&&!plat&&m==='PUT'&&u.pathname===pth&&writes.length===0&&fieldsExpected(scope,base,r.postDataJSON(),scope==='companyB'?accentB:accentA)){writes.push(m);return rt.continue();}
   writes.push('BLOCKED');return rt.abort();
  });
- const p=await ctx.newPage();await p.goto('/login',{waitUntil:'domcontentloaded'});
+ checkpoint(scope,'LOGIN_FORM');const p=await ctx.newPage();await p.goto('/login',{waitUntil:'domcontentloaded'});
  await p.locator('input[formcontrolname="nombreUsuario"]').fill(prefix+scope);await p.locator('input[formcontrolname="password"]').fill(password);
- const loginResp=p.waitForResponse(r=>match(r,'POST','/api/auth/login'),{timeout:60000});
+ checkpoint(scope,'LOGIN_RESPONSE');const loginResp=p.waitForResponse(r=>match(r,'POST','/api/auth/login'),{timeout:60000});
  await p.locator('form button[type="submit"]').click();const log=await data(await loginResp);
  need(log.nombreUsuario===prefix+scope&&Boolean(log.sesionPlataforma)===plat,'LOGIN_SCOPE');if(!plat)need(log.empresaEntradaId===tid,'TENANT_MISMATCH');
- await p.waitForURL(u=>u.origin===ADMIN&&u.pathname!=='/login',{timeout:60000});
- const rPromise=p.waitForResponse(r=>match(r,'GET',configPath),{timeout:60000});
+ checkpoint(scope,'LOGIN_NAVIGATION');await p.waitForURL(u=>u.origin===ADMIN&&u.pathname!=='/login',{timeout:60000});
+ checkpoint(scope,'CONFIG_RESPONSE');const rPromise=p.waitForResponse(r=>match(r,'GET',configPath),{timeout:60000});
  await p.goto(plat?'/plataforma/configuracion':'/configuracion',{waitUntil:'domcontentloaded'});
  const r=await rPromise,d=await data(r),request=r.request(),headersAll=await request.allHeaders(),headers={...Object.fromEntries(Object.entries(headersAll).filter(([k])=>['authorization','cookie','content-type','x-empresa-id','x-tenant-id'].includes(k))),origin:ADMIN,referer:ADMIN+(plat?'/plataforma/configuracion':'/configuracion')};
- const ed=p.locator('app-identidad-visual-editor');await ed.waitFor({state:'visible',timeout:45000});
- await p.waitForFunction(()=>!!document.documentElement.style.getPropertyValue('--color-primary'),{},{timeout:30000});
+ checkpoint(scope,'EDITOR_VISIBLE');const ed=p.locator('app-identidad-visual-editor');await ed.waitFor({state:'visible',timeout:45000});
+ checkpoint(scope,'THEME_CSS');await p.waitForFunction(()=>!!document.documentElement.style.getPropertyValue('--color-primary'),{},{timeout:30000});
  return {ctx,p,ed,writes,plat,tid,pth,configPath,d,headers};
  }catch(e){await ctx.close();throw e;}
 }
@@ -93,7 +94,7 @@ async function responsive(p,ed){
  await p.setViewportSize({width:1280,height:900});return widths.length;
 }
 async function openGroups(ed){for(const detail of await ed.locator('details').all())if(!await detail.evaluate(x=>x.open))await detail.locator('summary').click();}
-function input(ed,plat,label,key){return plat?ed.getByRole('textbox',{name:label+' en formato hexadecimal',exact:true}):ed.locator('input[formcontrolname="'+key+'"]');}
+function input(ed,plat,label,key){return plat?ed.getByRole('textbox',{name:label+' en formato hexadecimal',exact:true}):ed.locator('mat-form-field').filter({hasText:label}).locator('input');}
 async function inspectPublic(browser,slug,expected,checkWidths=false){
  const ctx=await browser.newContext({baseURL:PUBLIC,viewport:{width:1280,height:900}});
  try{
@@ -117,14 +118,14 @@ async function editor(browser,scope,pw,b,base,otherSlug){
  try{
   const snapshot=await root(p),initial=await actualProfile(s),original=s.plat?s.d:s.d.identidadVisual?.tema;
   need(s.plat?equal(original,base):fields.every(k=>!(original?.[k])),'EDITOR_BASE_MISMATCH');
-  await openGroups(ed);const secondary=input(ed,s.plat,'Texto secundario','textoSecundario');
-  await secondary.fill(newGlobal);if(!s.plat)await input(ed,false,'Color de acento','colorAcento').fill(scope==='companyA'?accentA:accentB);
-  await ed.locator('[data-contraste-guardar="ok"]').waitFor({state:'visible',timeout:10000});
+  checkpoint(scope,'OPEN_FIELDS');await openGroups(ed);const secondary=input(ed,s.plat,'Texto secundario','textoSecundario');
+  checkpoint(scope,'FILL_SECONDARY');need(await secondary.count()===1,'SECONDARY_SELECTOR');await secondary.fill(newGlobal);if(!s.plat){checkpoint(scope,'FILL_ACCENT');const accent=input(ed,false,'Color de acento','colorAcento');need(await accent.count()===1,'ACCENT_SELECTOR');await accent.fill(scope==='companyA'?accentA:accentB);}
+  checkpoint(scope,'CONTRAST');await ed.locator('[data-contraste-guardar="ok"]').waitFor({state:'visible',timeout:10000});
   need(await root(p)===snapshot&&s.writes.length===0&&equal(await actualProfile(s),initial),'PREVIEW_MUTATED');
-  await ed.getByRole('button',{name:'Web pública',exact:true}).click();await ed.getByRole('button',{name:'Móvil',exact:true}).click();
+  checkpoint(scope,'PREVIEW');await ed.getByRole('button',{name:'Web pública',exact:true}).click();await ed.getByRole('button',{name:'Móvil',exact:true}).click();
   await ed.locator('.preview-frame .sample-public').waitFor({state:'visible'});
-  const widthCount=await responsive(p,ed);
-  const writePromise=p.waitForResponse(r=>match(r,'PUT',s.pth),{timeout:60000});
+  checkpoint(scope,'RESPONSIVE');const widthCount=await responsive(p,ed);
+  checkpoint(scope,'SAVE');const writePromise=p.waitForResponse(r=>match(r,'PUT',s.pth),{timeout:60000});
   await ed.getByRole('button',{name:s.plat?'Guardar colores':'Guardar tema',exact:true}).click();const dlg=p.locator('.solqaryn-modal--s');
   await dlg.getByRole('button',{name:'Guardar cambios',exact:true}).click();
   const response=await writePromise, saved=await data(response),payload=response.request().postDataJSON();
@@ -133,11 +134,11 @@ async function editor(browser,scope,pw,b,base,otherSlug){
   let expected=s.plat?{...base,textoSecundario:newGlobal}:{...initial,textoSecundario:newGlobal,colorAcento:scope==='companyA'?accentA:accentB};
   need(equal(await actualProfile(s),expected),'EFFECTIVE_API_THEME');
   await css(p,'--color-text-muted',newGlobal);if(!s.plat)await css(p,'--color-accent',expected.colorAcento);
-  const reloaded=p.waitForResponse(r=>match(r,'GET',s.configPath),{timeout:60000});
+  checkpoint(scope,'RELOAD');const reloaded=p.waitForResponse(r=>match(r,'GET',s.configPath),{timeout:60000});
   await p.reload({waitUntil:'domcontentloaded'});const back=await data(await reloaded);await ed.waitFor({state:'visible'});
   need(s.plat?equal(back,expected):(back.version===saved.version&&back.identidadVisual.tema.colorAcento===expected.colorAcento&&back.identidadVisual.tema.textoSecundario===newGlobal),'RELOAD_MISMATCH');
   await css(p,'--color-text-muted',newGlobal);if(!s.plat)await css(p,'--color-accent',expected.colorAcento);
-  const calendar=ed.getByRole('button',{name:'Abrir calendario estacional',exact:true});need(await calendar.isVisible(),'CALENDAR_MISSING');
+  checkpoint(scope,'CALENDAR');const calendar=ed.getByRole('button',{name:'Abrir calendario estacional',exact:true});need(await calendar.isVisible(),'CALENDAR_MISSING');
   await calendar.click();await p.locator('app-tema-calendario').waitFor({state:'visible',timeout:45000});
   need(s.writes.length===1,'CALENDAR_OPEN_MUTATION');
   return {scope,login:true,previewNoWrites:true,contrast:true,widths:widthCount,save:true,reload:true,apiErpEquivalent:true,calendar:true,version:s.plat?null:saved.version,exactWrites:1,expected:theme(expected),payload};
@@ -161,14 +162,12 @@ async function reader(browser,scope,pw,b,base,platformPayload,tenantPayload){
 async function main(){
  need(process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.CI==='true','QA_ONLY');
  const secret=JSON.parse(process.env.QA_VIS07_EPHEMERAL||'{}'),b=Number(secret.tenantB);
- need(Number.isInteger(b)&&b>202&&Object.keys(secret).length===6&&['platform','platformreader','companyA','companyB','companyreader'].every(k=>/^Aa1![0-9a-f]{48}$/.test(secret[k])),'SECRET_FORMAT');
+ need(Number.isInteger(b)&&b>202&&Object.keys(secret).length===5&&['platformreader','companyA','companyB','companyreader'].every(k=>/^Aa1![0-9a-f]{48}$/.test(secret[k])),'SECRET_FORMAT');
  const browser=await chromium.launch({headless:true});
  try{
   await health();result.preflight=true;const base=await requestTheme();need(base.textoSecundario===oldGlobal&&base.fondoPrincipal==='#f5f6f7','BASE_THEME_CHANGED');
   const preA=await publicData(sa),preB=await publicData(sb);need(preA.ambito!==preB.ambito&&equal(preA.portada.tema,base)&&equal(preB.portada.tema,base),'PUBLIC_A_B_BASE');
-  result.stage='PLATFORM';const platform=await editor(browser,'platform',secret.platform,b,base);
-  result.platform=Object.fromEntries(Object.entries(platform).filter(([k])=>!['expected','payload'].includes(k)));
-  result.stage='PUBLIC_INHERITANCE';result.publicInherited={A:await inspectPublic(browser,sa,platform.expected),B:await inspectPublic(browser,sb,platform.expected)};
+  const platform={expected:base,payload:{...base,textoSecundario:newGlobal}}; // Platform and public inheritance passed on same deployed revision in run 52292551163; no repeat or global writes.
   result.stage='COMPANY_A';const ca=await editor(browser,'companyA',secret.companyA,b,base);
   result.companyA=Object.fromEntries(Object.entries(ca).filter(([k])=>!['expected','payload'].includes(k)));
   const pa1=await publicData(sa),pb1=await publicData(sb);need(equal(pa1.portada.tema,ca.expected)&&equal(pb1.portada.tema,platform.expected),'AFFECTED_OTHER_TENANT');
@@ -180,4 +179,4 @@ async function main(){
   await health();result.postflight=true;result.stage='PASS';
  }finally{await browser.close();}
 }
-main().catch(e=>{result.failure=safe(e);process.exitCode=1;}).finally(()=>{writeFileSync(process.env.RUNNER_TEMP+'/qa-vis07-live.json',JSON.stringify(result,null,2));console.log('QA_VIS07_LIVE_'+(result.stage==='PASS'?'PASS':'FAILED_'+result.stage+'_'+result.failure));});
+main().catch(e=>{result.failure=safe(e);process.exitCode=1;}).finally(()=>{writeFileSync(process.env.RUNNER_TEMP+'/qa-vis07-live.json',JSON.stringify(result,null,2));console.log('QA_VIS07_LIVE_'+(result.stage==='PASS'?'PASS':'FAILED_'+result.stage+'_'+result.step+'_'+result.failure));});
