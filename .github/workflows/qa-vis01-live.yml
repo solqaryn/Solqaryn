@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = cbd109c91135133a007b026d2416a3a492c59924
+          test "$(git rev-parse HEAD^)" = e69a48d65517c4806e08c0777edd143cc1947c64
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           npm ci
           bash ../.github/qa/install-chromium.sh
-      - name: Editor autenticado sin mutaciones en ambos ámbitos
+      - name: Recuperacion dirigida del recorrido de empresa
         working-directory: frontend
         env:
           QA_VIS01_EPHEMERAL: ${{ secrets.SOLQARYN_QA_VIS01_EPHEMERAL }}
