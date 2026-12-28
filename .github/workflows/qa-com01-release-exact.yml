@@ -44,10 +44,10 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 30cd6168daaa5c4d2923397ab2df06d21af0c0d1
+          test "$(git rev-parse HEAD^)" = b8829f70ab03ec7957dc4685e4bf9bcdf653bb37
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-com01-release-exact.yml'
           gh api repos/solqaryn/Solqaryn/actions/runs/52303381704 | jq -e '.head_sha=="30cd6168daaa5c4d2923397ab2df06d21af0c0d1" and .status=="completed" and .conclusion=="failure"' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/jobs/161755556236/logs > "$RUNNER_TEMP/prior.log"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161755556236/logs > "$RUNNER_TEMP/prior.log"
           grep -F 'QA_COM01_SOURCE_EQUIVALENCE=PASS' "$RUNNER_TEMP/prior.log"
           grep -F 'No changes have been made to the model since the last migration.' "$RUNNER_TEMP/prior.log"
           grep -F 'com01.sql: FAILED' "$RUNNER_TEMP/prior.log"
