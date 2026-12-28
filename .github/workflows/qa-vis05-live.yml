@@ -1,0 +1,56 @@
+name: QA - VIS05 contraste y estados vivo dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vis05-live.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-vis05-live
+  cancel-in-progress: false
+jobs:
+  scopes:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin publicación nueva
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = fa8eb28f4f2335b7fe13fbcf108a07dd018c659b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git hash-object .github/qa/qa-vis05/qa-vis05-live.cjs)" = db27a1cc757842aabf24b46c7eaa15a18e73c22e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar la aplicación
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Contraste autenticado sin mutaciones en ambos ámbitos
+        working-directory: frontend
+        env:
+          QA_VIS05_EPHEMERAL: ${{ secrets.SOLQARYN_QA_VIS05_EPHEMERAL }}
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" node ../.github/qa/qa-vis05/qa-vis05-live.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-vis05-live-sin-pii
+          path: ${{ runner.temp }}/qa-vis05-live.json
+          if-no-files-found: warn
+          retention-days: 14
