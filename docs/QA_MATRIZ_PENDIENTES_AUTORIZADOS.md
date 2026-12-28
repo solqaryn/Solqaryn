@@ -1,0 +1,13 @@
+# SOLQARYN QA — Pendientes autorizados por el propietario
+
+**Orden vigente (27-12-2026 HN):** continuar la matriz en Render/Vercel QA con la única base QA activa de Hostinger y R2 privado. Los puntos que requieren intervención manual, entrega real de un proveedor externo, una compra o una prueba de rendimiento incompatible con el entorno gratuito no deben frenar los demás. Registrar la evidencia, el bloqueo y la condición de cierre aquí. Ningún pendiente equivale a una certificación que no ocurrió. No comprar servicios.
+
+| Punto | Pendiente acreditado | Acción o evidencia de cierre |
+|---|---|---|
+| AUTH-05 WhatsApp | Integración técnicamente preparada; Meta Business bloqueó la entrega (131031). No se confirmó recepción real ni recuperación completa. | Recuperar acceso/configuración legítima de Meta; verificar recepción en teléfono autorizado, caducidad, uso único, restablecimiento y revocación. Sin compra ni verificación empresarial inventada. |
+| AUTH-06 SMS | Integración técnicamente preparada; sin proveedor de SMS habilitado para recepción real. | Habilitar proveedor autorizado sin compra no aprobada; confirmar recepción de código real, caducidad, uso único, restablecimiento y revocación. |
+| AUTH-09 rendimiento | Empresa VPS 3/3 p95 1.147 s, max 1.192 s; plataforma y cliente funcional 3/3 cada uno en Render gratuito, p95 19.049/16.106 s. Presupuesto VPS 2.5/5 s no acreditado para los otros ámbitos. Arranque frío no caracterizado. | Antes de consolidar en VPS, verificar exactamente plataforma/cliente bajo concurrencia, medir tiempos por etapa y separar arranque frío; no relajar seguridad ni aceptar tiempos falsos. |
+| Acceso directo QA Hostinger | La ventana compartida devuelve 403 antes de Nginx; reporte a soporte, Vercel QA sí abre. No atribuir sin evidencia. | Correlacionar rechazo en la capa efectiva, conservar protección, verificar acceso compartido público y administrativo antes de mover QA definitivo. |
+| Base QA definitiva | Base actual única y compartida, antigua aislada. El propietario ordenó alinear la antigua con los cambios definitivos después de completar la matriz. | Respaldo verificado, ensayo de restauración y migración, reconciliación, cutover y validación de única fuente operativa; retirar nueva sólo después de prueba, sin perder datos. |
+
+Cada nuevo pendiente debe anotar fecha, punto, motivo, evidencia y condición de cierre; conservar su estado real en la matriz. Mantener producción/MAIN/DEV fuera de alcance. Si se necesita inevitablemente al propietario, notificar sólo el bloqueo concreto; los pasos que puedan diferirse no justifican detener el trabajo.

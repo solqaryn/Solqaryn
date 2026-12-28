@@ -1,3 +1,7 @@
+## 2026-12-27 HN — QA AUTH-09 cierre funcional y pendientes autorizados
+
+Cliente real 3/3 más registro (52223382847), plataforma 3/3 y empresa VPS 3/3. Se verificó limpieza de identidad, sesiones y publicación temporal, y eliminación del secreto anterior. Latencia Render gratuita 19.049/16.106 s p95 no cumple presupuesto VPS; propietario autorizó no bloquear matriz y registrar pruebas diferidas. Original Hostinger 403 compartido sigue separado; no modifica app, datos, infraestructura, DNS, producción ni gobierno DEV. Acta: docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md; pendientes: docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-27 HN — QA AUTH-09: alias público Vercel
 
 Se devuelve la dirección principal únicamente para el alias de publicación por slug de QA; se conserva el rechazo de rutas administrativas. Evidencia exacta: [52221732370](https://github.com/solqaryn/Solqaryn/actions/runs/52221732370), 72/72 pruebas dirigidas. Plataforma: 3/3 accesos autenticados funcionales en Render; p95 observado 19.049 s, aceptado por propietario como no bloqueante del entorno gratuito, no acreditado como cumplimiento de rendimiento VPS. Empresa VPS conserva su evidencia previa. Pendientes prueba real de cliente, despliegue portal y cierre formal; matriz 33/83. Sin cambios de datos, DNS ni producción.
