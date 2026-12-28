@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = d9d897dcee1af601d6c3749b36334dbbb11c4b47
+          test "$(git rev-parse HEAD^)" = 52b5de928c6e680e12e1f04732cb3bf9478ec22e
           test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
           case "$ConnectionStrings__DefaultConnection" in
             "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
@@ -78,7 +78,7 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/161510968971 | jq -e '.run_id==52228607485 and any(.steps[]; .name=="Preparar navegador y frontend local" and .conclusion=="success")' >/dev/null
           git diff --check HEAD^ HEAD
           test "$(git hash-object '.github/qa/qa-vis01/editor-candidate.json')" = 04a9e44822b306c0a5b6d6f503c05dbd2c34fba3
-          printf '%s\n' '.github/qa/qa-vis01/editor-candidate.json' '.github/workflows/qa-vis01-editor-directed.yml' | sort > "$RUNNER_TEMP/expected"
+          printf '%s\n' '.github/workflows/qa-vis01-editor-directed.yml' | sort > "$RUNNER_TEMP/expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
           python3 - <<'PY'
           import json,pathlib,subprocess
@@ -87,7 +87,7 @@ jobs:
           previous=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-vis01/editor-candidate.json'],text=True))
           assert previous['base']==payload['base'] and previous['original']==payload['original']
           assert set(previous['files'])==set(payload['files'])
-          assert [p for p in payload['files'] if previous['files'][p]!=payload['files'][p]]==['frontend/e2e/qa-vis01-editor.qa.ts']
+          assert previous['files']==payload['files']
           for path,content in payload['files'].items():
               p=pathlib.PurePosixPath(path)
               assert not p.is_absolute() and '..' not in p.parts and (path.startswith('frontend/src/app/features/configuracion/') or path=='frontend/e2e/qa-vis01-editor.qa.ts')
@@ -176,7 +176,7 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-vis01-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-vis01-editor.qa.ts'/;s/fullyParallel: true/fullyParallel: false/" playwright.qa-responsive.config.ts > playwright.qa-vis01.config.ts
-              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-vis01-editor.xml npx playwright test --config=playwright.qa-vis01.config.ts --grep '^plataforma ' --workers=1 --retries=0 --reporter=list,junit
+              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-vis01-editor.xml npx playwright test --config=playwright.qa-vis01.config.ts --grep 'plataforma (editor|lector) VIS01' --workers=1 --retries=0 --reporter=list,junit
               python3 - <<'PY'
           import xml.etree.ElementTree as E
           c=list(E.parse('test-results/qa-vis01-editor.xml').iter('testcase'))
