@@ -16,7 +16,9 @@ describe('CajaFlujoShellComponent', () => {
     id: 1,
     nombre: 'Caja principal',
     estado: 2,
-    sesionActivaId: null
+    sesionActivaId: null,
+    codigo: 'PHY-01', sucursalId: 1, almacenId: 2, ubicacionAlmacenId: 3,
+    responsableUsuarioId: 99, identidadFisicaCompleta: true
   };
 
   const sesionOperaciones: CajaSesionVista = {
@@ -79,6 +81,15 @@ describe('CajaFlujoShellComponent', () => {
     expect(aperturaSpy).toHaveBeenCalledWith({ fondoInicial: 500 });
     expect(accionSpy).toHaveBeenCalledOnce();
     expect(accionSpy).toHaveBeenCalledWith('ABRIR');
+  });
+
+  it('impide abrir caja histórica sin identidad física acreditada', () => {
+    component.caja = {...cajaActiva, identidadFisicaCompleta: false};
+    component.puedeOperar = true;
+    component.fondoInicial = 500;
+    const aperturaSpy = vi.spyOn(component.aperturaSolicitada, 'emit');
+    component.solicitarApertura();
+    expect(aperturaSpy).not.toHaveBeenCalled();
   });
 
   it('rechaza movimientos con monto no positivo', () => {
