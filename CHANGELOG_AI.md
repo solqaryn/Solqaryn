@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-03 cierre promociones y precios QA
+
+55 pruebas dirigidas (51+1+3), backend 3367/3367, lint y compilación, publicación exacta; Render y ambos Vercel sirven SHA 2f921d9. Chromium real 52339669088 plataforma y dos empresas: precio A 100→75→85→75, B 120, cotización e aislamiento, 32 observaciones responsive; evidencia manual portal A/B. Auditoría MySQL precios ERP intactos, ningún pedido/factura/cobro, tres identidades y publicaciones efímeras retiradas, secreto eliminado. Controles históricos obsoletos de Aiven/auditoría se documentan sin declararlos verdes. Sin esquema, producción, DNS ni compras. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente COM-04 tras gate. [Acta](docs/evidencias/QA_COM_03_ACTA_CIERRE_2026-12-28.md).
+
 ## 2026-12-28 HN — COM-02 cierre editor comercial QA
 
 Editor exacto publicado y desplegado Render/Vercel; 7 unidades, MySQL aislado, 11 rutas, presupuesto estricto, Chromium 3/3 y 3363/3363 backend. LIVE plataforma 52322667016 conservada y recuperación 52325035204 A/B/lector, 16 anchos y RBAC verde; auditoría A3/B1 y precio ERP intacto, ambos secretos y recursos temporales retirados. Sin cambios de esquema ni arquitectura, producción intacta. MAPA_ARQUITECTURA: SIN_CAMBIO. Cierre documental exacto, después COM-03.

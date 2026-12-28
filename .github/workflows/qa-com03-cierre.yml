@@ -1,0 +1,60 @@
+name: QA COM-03 cierre precios y promociones
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com03-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = dd5fb98fe45ea49fab68fdc680aa55a06708b000
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 2f921d9990158b57f780b4692ce150673c9dee61 HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          diff -u <(printf '%s\n' .github/workflows/qa-com03-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_03_ACTA_CIERRE_2026-12-28.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencia exacta sin repetir pruebas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/52339669088 > "$RUNNER_TEMP/run.json"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161879465627 > "$RUNNER_TEMP/job.json"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161879465627/logs > "$RUNNER_TEMP/live.log"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18069585820/zip > "$RUNNER_TEMP/live.zip"
+          echo "31ae3d5bfe9ee76e6c6292ae4157236ebb9e939c04dec83c3d9b6c266629e645  $RUNNER_TEMP/live.zip" | sha256sum -c -
+          grep -Eq '^[0-9T:.Z-]+ QA_COM03_LIVE=PASS UI=PASS A_B=PASS PRICING=PASS QUOTE=PASS WIDTHS=16 CHANGED_RESTORED=PASS[[:space:]]*$' "$RUNNER_TEMP/live.log"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52333521652 | jq -e '.head_sha=="5dc51802e533910ff4929931a56b6a8efa5a52a6" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52336196777 | jq -e '.head_sha=="2f921d9990158b57f780b4692ce150673c9dee61" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          python3 - <<'PY'
+          import json,os,pathlib,zipfile
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          run=json.loads((p/'run.json').read_text());job=json.loads((p/'job.json').read_text())
+          assert run['head_sha']=='dd5fb98fe45ea49fab68fdc680aa55a06708b000' and run['head_branch']=='qa' and run['conclusion']=='success'
+          assert job['run_id']==52339669088 and job['conclusion']=='success'
+          with zipfile.ZipFile(p/'live.zip') as z:
+              assert z.namelist()==['qa-com03-live.json']
+              d=json.loads(z.read('qa-com03-live.json'))
+          assert d['backend']==d['frontend']=='2f921d9990158b57f780b4692ce150673c9dee61'
+          assert all(d[k] is True for k in ('preflight','postflight','platform','empresaA','empresaB','change','restore','crossTenant','publicPrivate'))
+          assert d['publicA']=={'widths':16,'price':75,'crossed':True,'productNavigation':True}
+          assert d['publicB']=={'widths':16,'price':120,'crossed':False,'productNavigation':True}
+          assert 'error' not in d
+          doc=pathlib.Path('docs/evidencias/QA_COM_03_ACTA_CIERRE_2026-12-28.md').read_text()
+          assert 'QA_COM03_LIVE_DB_AUDIT_PASS ERP_prices_unchanged=PASS NO_ORDERS_NO_INVOICE_NO_PAYMENTS' in doc
+          assert 'QA_COM03_CLEANUP_PASS actors=3 synthetic_tenants=2 plan=1 campaigns_removed audit_preserved' in doc
+          assert 'QA_COM03_LEASE_CLOSED' in doc and 'ausente tras recarga' in doc
+          print('QA_COM03_CLOSURE=PASS LIVE_ACTORS=3 WIDTHS=32 AUDIT_OPERATOR_VERIFIED CLEANUP_OPERATOR_VERIFIED')
+          PY
