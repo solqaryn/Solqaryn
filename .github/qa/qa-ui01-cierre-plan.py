@@ -174,6 +174,16 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# AUTH-10: registro de integración y dependencia externa diferida; no certifica entrega real.
+if before=="26c9f8442f47f736ab698eada92a128f17714b52" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("AUTH10 deferred predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_AUTH10_DOCUMENTARY_ONLY=PASS; ENTREGA_REAL_DIFERIDA")
+    raise SystemExit(0)
 # AUTH-09: acta funcional y pendientes del propietario; no cambia runtime.
 if (before=="3022ba235c645d3eb4ac22fd198b829e5f6de29b" and set(changed)=={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}) or (before=="f8ad9d4d64ca2adeba6f750baa5220c79b20c84e" and set(changed)=={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md",".github/qa/qa-ui01-cierre-plan.py"}):
     if before=="f8ad9d4d64ca2adeba6f750baa5220c79b20c84e" and (subprocess.check_output(["git","rev-parse","HEAD~2"],text=True).strip()!="3022ba235c645d3eb4ac22fd198b829e5f6de29b" or set(subprocess.check_output(["git","diff","--name-only","3022ba235c645d3eb4ac22fd198b829e5f6de29b",head],text=True).splitlines())!={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}):

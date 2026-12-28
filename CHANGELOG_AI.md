@@ -1,3 +1,7 @@
+## 2026-12-27 HN — QA AUTH-10 integración y entrega externa diferida
+
+Consulta viva de esquema confirma 192 tablas, 149 migraciones, 111 triggers y tres migraciones AUTH. Formularios Vercel administrativo y público abren, sin canales habilitados; no se enviaron mensajes. Se preserva evidencia técnica previa y se difiere entrega/consumo real por orden del propietario. Sin cambio de aplicación, datos, proveedores o producción. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-01.
+
 ## 2026-12-27 HN — QA AUTH-09 cierre funcional y pendientes autorizados
 
 Cliente real 3/3 más registro (52223382847), plataforma 3/3 y empresa VPS 3/3. Se verificó limpieza de identidad, sesiones y publicación temporal, y eliminación del secreto anterior. Latencia Render gratuita 19.049/16.106 s p95 no cumple presupuesto VPS; propietario autorizó no bloquear matriz y registrar pruebas diferidas. Original Hostinger 403 compartido sigue separado; no modifica app, datos, infraestructura, DNS, producción ni gobierno DEV. Acta: docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md; pendientes: docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md. MAPA_ARQUITECTURA: SIN_CAMBIO.
