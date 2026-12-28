@@ -1,0 +1,81 @@
+name: QA AUTH09 - Empaquetado exacto de identidad aprobada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-admin-branding-package.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth09-admin-branding-package
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y candidato exacto
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 220a943467c501541b507a6bee75e1dc4eb5e054
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/admin-branding-candidate.json')" = 6b76c3fdc182cb57e315a63354c6806378370612
+          printf '%s\n' '.github/workflows/qa-auth09-admin-branding-package.yml' | sort > "$RUNNER_TEMP/expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          python3 - <<'PY'
+          import pathlib,json
+          payload=json.loads(pathlib.Path('.github/qa/qa-auth09/ux-followup/admin-branding-candidate.json').read_text())
+          assert payload['base']=='433051af830e99ddbe4a2f556d16d612e6fb6bf3'
+          assert set(payload['files'])==set(["backend/src/API/Filters/R2VisualResultFilter.cs","backend/src/API/Controllers/TenantContextController.cs","backend/tests/Solqaryn.Tests/R2TenantShellVisualContextTests.cs"])
+          for path,content in payload['files'].items():
+              target=pathlib.Path(path)
+              target.parent.mkdir(parents=True,exist_ok=True)
+              assert all(line==line.rstrip() for line in content.splitlines()),path
+              target.write_bytes(content.encode('utf-8'))
+          PY
+          git diff --check
+      - name: Reutilizar solamente las doce pruebas aprobadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161395650214 > "$RUNNER_TEMP/job.json"
+          jq -e '.run_id==52192613074 and ([.steps[]|select(.name=="Scope Lock y candidato exacto" or .name=="Validar identidad y autorización visual")]|length==2 and all(.[];.conclusion=="success"))' "$RUNNER_TEMP/job.json" >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52192613074 | jq -e '.head_sha=="220a943467c501541b507a6bee75e1dc4eb5e054" and .head_branch=="qa"' >/dev/null
+          echo QA_BRANDING_PRIOR_DIRECTED_TESTS=PASS
+          echo QA_SHARED_BROWSER_AND_AUTHENTICATED_VISUAL=PENDING
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Restaurar y compilar los mismos fuentes
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln -c Release --no-restore
+      - name: Empaquetar backend candidato, sin desplegar
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qa-auth09-branding-back"
+          dotnet publish src/API/Solqaryn.API.csproj -c Release --no-build -o "$out"
+          test -s "$out/Solqaryn.API.dll"
+          printf '%s\n' '6b76c3fdc182cb57e315a63354c6806378370612' > "$out/candidate.git-blob"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-branding-back.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-auth09-branding-back.tar.gz > qa-auth09-branding-back.tar.gz.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth09-admin-branding-candidate
+          path: |
+            ${{ runner.temp }}/qa-auth09-branding-back.tar.gz
+            ${{ runner.temp }}/qa-auth09-branding-back.tar.gz.sha256
+          retention-days: 7
