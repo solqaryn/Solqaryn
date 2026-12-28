@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-07 certificado en QA
+
+Validación LIVE exacta de plataforma y dos empresas, guardado/recarga, preview sin escritura, contraste, calendario, 80 controles de 16 anchos (3 editores/2 portales), API/ERP/web, aislamiento y RBAC 403. Evidencias combinadas 52292551163 y 52295046434, sólo recuperación empresarial en verde. Restauración y revocación comprobadas, secreto retirado; paleta del propietario intacta. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente COM-01.
+
 ## 2026-12-28 HN — VIS-06 certificado en QA
 
 Calendario estacional versionado, ámbito/zone/UTC, prioridad, expiración y herencia; 140 unitarias previas, 34 backend, 11 Chromium causales, 649,83 kB. Snapshot corregido, EF sin cambios pendientes, 5 MySQL adicionales verdes, SQL exacto. Respaldo cifrado y ensayo íntegro 191 tablas; esquema activo 193/150/111 y grants mínimos. Render y Vercel admin/público exactos; LIVE 52273016620 ambos ámbitos, guardado/recarga/restauro sin activar temporada, limpieza y secreto retirado. MAPA_ARQUITECTURA: SIN_CAMBIO en cierre documental. Siguiente VIS-07.

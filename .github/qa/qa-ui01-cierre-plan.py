@@ -174,6 +174,62 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-07: cierre documental exacto sin recompilar ni repetir verificaciones aprobadas.
+if before=="0f972600fe43d479f506c781909384c1cf09b8b8" and set(changed)=={"docs/evidencias/QA_VIS_07_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import hashlib
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS07 closure predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    release="394384cae6561d1b6b77d942b8eac5e14223b067"
+    subprocess.check_call(["git","diff","--exit-code",release,before,"--","backend","frontend","scripts","render.yaml","ops"])
+    def json_api(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/"+path],text=True))
+    def evidence_for(run_id,job_id,revision,conclusion,art_id,digest):
+        run=json_api(f"runs/{run_id}")
+        job=json_api(f"jobs/{job_id}")
+        art=json_api(f"artifacts/{art_id}")
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(revision,"qa","completed",conclusion) or job["run_id"]!=run_id or job["conclusion"]!=conclusion:
+            raise SystemExit("VIS07 closure run mismatch")
+        if art.get("digest")!="sha256:"+digest or art.get("expired") or art.get("workflow_run",{}).get("id")!=run_id:
+            raise SystemExit("VIS07 closure artifact mismatch")
+        with tempfile.TemporaryDirectory() as dest:
+            archive=Path(dest)/"evidence.zip"
+            with archive.open("wb") as out:
+                subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+            if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+                raise SystemExit("VIS07 artifact digest mismatch")
+            with zipfile.ZipFile(archive) as z:
+                names=[n for n in z.namelist() if n.endswith("qa-vis07-live.json")]
+                if len(names)!=1:
+                    raise SystemExit("VIS07 JSON missing")
+                return json.loads(z.read(names[0]))
+    old_digest="ee45ca3da325fb4abf4dd24cc74b86526af6992af70493dc6dd2d42d328194ee"
+    old=evidence_for(52292551163,161719408609,"c17269a64956d5ec6e03a6015dae28d07e0ac2fb","failure",18049541244,old_digest)
+    new=evidence_for(52295046434,161727711717,before,"success",18049667342,"2fe18a4c9e59d4acaba41da5040d9bf1475056bc696e80828d4d25b14a6675b8")
+    if old.get("release")!=release or old.get("preflight") is not True or old.get("stage")!="COMPANY_A" or old.get("failure")!="BROWSER_TIMEOUT":
+        raise SystemExit("VIS07 previous evidence mismatch")
+    if new.get("release")!=release or new.get("preflight") is not True or new.get("postflight") is not True or new.get("stage")!="PASS" or new.get("platform") is not None or new.get("priorEvidence")!={"platformRun":52292551163,"artifact":18049541244,"sha256":old_digest}:
+        raise SystemExit("VIS07 recovery evidence mismatch")
+    for scope,row in (("platform",old.get("platform")),("companyA",new.get("companyA")),("companyB",new.get("companyB"))):
+        if not row or row.get("scope")!=scope or row.get("widths")!=16 or row.get("exactWrites")!=1 or row.get("version")!=(None if scope=="platform" else 2) or any(row.get(k) is not True for k in ("login","previewNoWrites","contrast","save","reload","apiErpEquivalent","calendar")):
+            raise SystemExit("VIS07 editor proof mismatch: "+scope)
+    for scope in ("A","B"):
+        inherited=(old.get("publicInherited") or {}).get(scope)
+        public=(new.get("publicAB") or {}).get(scope)
+        if not inherited or inherited.get("theme") is not True or inherited.get("css") is not True or not public or public.get("theme") is not True or public.get("css") is not True or public.get("widths")!=16:
+            raise SystemExit("VIS07 public proof mismatch")
+    if new["publicAB"].get("distinct") is not True or new.get("crossTenant")!={"read":403,"write":403} or any(new.get(k)!={"readOnly":True,"denied":403} for k in ("platformReader","companyReader")):
+        raise SystemExit("VIS07 access isolation mismatch")
+    acta=Path("docs/evidencias/QA_VIS_07_ACTA_CIERRE_2026-12-28.md").read_text(encoding="utf-8")
+    if "QA_VIS07_CLEANUP_ALL=PASS" not in acta or "ambas versiones 3" not in acta or "41/83" not in acta:
+        raise SystemExit("VIS07 operator cleanup record missing")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS07_CLOSURE=PASS; EDITORS=3; RESPONSIVE=80; NEGATIVE_RBAC=4; CLEANUP_OPERATOR_VERIFIED")
+    raise SystemExit(0)
 # VIS-06: cierre documental de calendario estacional, modelo y esquema verificados.
 if before=="d9da3803760aa86466a8e6125c356f45f3ae7c42" and set(changed)=={"docs/evidencias/QA_VIS_06_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
     import tempfile
