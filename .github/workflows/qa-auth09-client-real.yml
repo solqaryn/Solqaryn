@@ -1,0 +1,53 @@
+name: QA - AUTH09 cliente dirigido real
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-client-real.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth09-client-real
+  cancel-in-progress: false
+jobs:
+  scopes:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin publicación nueva
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 03a1264991a04a7dd82d8c39b00ec8ec46487dff
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar la aplicación
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Cliente real: registro y tres accesos concurrentes
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" node ../.github/qa/qa-auth09/qa-auth09-client-real.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-auth09-client-sin-pii
+          path: ${{ runner.temp }}/qa-auth09-client.json
+          if-no-files-found: warn
+          retention-days: 14
