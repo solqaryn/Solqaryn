@@ -1,0 +1,80 @@
+name: QA - COM01 publicación exacta y modelo EF
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com01-release-exact.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-com01-release-exact
+  cancel-in-progress: false
+jobs:
+  exacto:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y publicación exacta del candidato certificado aisladamente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 3d246a83771fa37080defcfcc11231d2b4a9663b
+          test "$(git hash-object '.github/qa/qa-com01/campanas-candidate.json')" = 49f9715fc7f7cdc2ebaf0c0782070ad17ad79785
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          printf '%s\n' '.github/workflows/qa-com01-release-exact.yml' 'ARCHITECTURE.md' 'ARCHITECTURE_CHANGELOG.md' 'CHANGELOG_AI.md' 'PROJECT_INDEX.md' 'backend/src/API/Controllers/CampanasVitrinaController.cs' 'backend/src/API/Program.cs' 'backend/src/Application/Common/CatalogoPermisosBase.cs' 'backend/src/Application/DTOs/CampanaVitrinaDto.cs' 'backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs' 'backend/src/Application/Services/CampanaVitrinaPolicy.cs' 'backend/src/Application/Services/CampanaVitrinaService.cs' 'backend/src/Domain/Entities/CampanaVitrina.cs' 'backend/src/Domain/Enums/ModuloSistema.cs' 'backend/src/Infrastructure.Migrations/Migrations/20261228130000_QaCampanasVitrina.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCampanasVitrina.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/src/Infrastructure/Persistence/AppDbContext.cs' 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs' 'backend/src/Infrastructure/Persistence/Configurations/CampanaVitrinaConfiguration.cs' 'backend/src/Infrastructure/Persistence/QaCampanasVitrinaPhysicalContract.cs' 'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs' 'backend/tests/Solqaryn.Tests/QaCom01VitrinaAuthorityTests.cs' 'backend/tests/Solqaryn.Tests/QaCom01VitrinaMySqlTests.cs' 'backend/tests/Solqaryn.Tests/QaCom01VitrinaTests.cs' 'backend/tools/Solqaryn.DatabaseBootstrap/Program.cs' 'docs/adr/QA_COM01_CONTRATO_VITRINA_COMERCIAL.md' | sort > "$RUNNER_TEMP/expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52302489624 | jq -e '.head_sha=="3d246a83771fa37080defcfcc11231d2b4a9663b" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161752559801 | jq -e '.run_id==52302489624 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52301342166 | jq -e '.head_sha=="795b1c9706c4cce43d5c72280ef7689603193788" and .conclusion=="success"' >/dev/null
+          python3 - <<'PY'
+          import pathlib,json
+          data=json.loads(pathlib.Path('.github/qa/qa-com01/campanas-candidate.json').read_text())
+          for p,c in data['files'].items():
+              assert pathlib.Path(p).read_bytes()==c.encode('utf-8'),p
+          PY
+          echo QA_COM01_SOURCE_EQUIVALENCE=PASS
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Validar modelo EF y SQL exacto sin nuevas escrituras
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet tool restore
+          args=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build)
+          dotnet ef migrations has-pending-model-changes "${args[@]}"
+          dotnet ef migrations script 20261228090000_QaTemaCalendario 20261228130000_QaCampanasVitrina "${args[@]}" --output "$RUNNER_TEMP/com01.sql"
+          echo '71255642df7219c6b6e94963ba6094f3271286e40ce2297febbe11402c9695eb  '"$RUNNER_TEMP/com01.sql" | sha256sum -c -
+          echo 'QA_COM01_RELEASE=PASS; MODEL=PASS; SQL_EQUIVALENCE=PASS; RESTORED_QA_AND_LIVE=PENDING'

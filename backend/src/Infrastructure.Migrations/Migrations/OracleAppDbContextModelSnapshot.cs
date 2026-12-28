@@ -14820,6 +14820,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaPoliticasIntentos(modelBuilder);
             QaMotorRecuperacion(modelBuilder);
             QaTemaCalendario(modelBuilder);
+            QaCampanasVitrina(modelBuilder);
 
 #pragma warning restore 612, 618
         }

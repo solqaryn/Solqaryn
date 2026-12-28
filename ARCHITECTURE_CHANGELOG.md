@@ -1,3 +1,6 @@
+## QA COM-01 — 2026-12-28 HN (candidato)
+- [Contrato de vitrina comercial](docs/adr/QA_COM01_CONTRATO_VITRINA_COMERCIAL.md): tres relaciones tenant, seis tipos, vigencia, RBAC y auditoría. Sin nueva autoridad de precio ni publicación automática. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## QA VPS — dominio propio gestionado (2026-12-27 HN; candidato)
 - [Prueba DNS/TLS independiente y política de expiración](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). Operador aislado; ninguna credencial DNS en API; el origen y el dominio deben coincidir. Sin cambios de esquema ni DNS, validación dirigida pendiente.
 

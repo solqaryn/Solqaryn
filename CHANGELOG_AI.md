@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-01 candidato contractual preparado
+
+Secciones comerciales por empresa, selección normalizada, prioridad, vigencia, límite, publicación y modo. Integridad física tenant, permisos empresariales separados, versión y auditoría estricta. Conserva motor de descuentos/precios ERP. Validación dirigida previa; pendiente control exacto de snapshot, ensayo contra respaldo restaurado, aplicación autorizada y verificación LIVE. Sin certificación anticipada. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## 2026-12-28 HN — VIS-07 certificado en QA
 
 Validación LIVE exacta de plataforma y dos empresas, guardado/recarga, preview sin escritura, contraste, calendario, 80 controles de 16 anchos (3 editores/2 portales), API/ERP/web, aislamiento y RBAC 403. Evidencias combinadas 52292551163 y 52295046434, sólo recuperación empresarial en verde. Restauración y revocación comprobadas, secreto retirado; paleta del propietario intacta. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente COM-01.

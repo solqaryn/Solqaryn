@@ -1,5 +1,8 @@
 # PROJECT_INDEX — Solqaryn
 
+## QA COM-01 — contrato de vitrina comercial (candidato)
+- Domain: `CampanaVitrina`, `CampanaVitrinaProducto`, `CampanaVitrinaCategoria`, `ModuloSistema.VitrinaComercial`. Application: DTO/policy/service/ICampanaVitrinaRepository; Infrastructure: EF, repositorio, verificador físico, migración/snapshot. API: `CampanasVitrinaController`. Pruebas dirigidas `QaCom01Vitrina*`. Ver [ADR](docs/adr/QA_COM01_CONTRATO_VITRINA_COMERCIAL.md). No cambia autoridad ERP/checkout ni activa planes; no hay editor o exposición pública en COM-01.
+
 ## QA VPS — acreditación de dominios propios mediante proxy DNS (2026-12-27 HN; candidato)
 - Se incorpora prueba de corta duración generada por operador aislado, sólo para dominios gestionados explícitamente: titularidad TXT, destino real y TLS público/origen. La API y el reconciliador conservan la validación directa para los demás dominios y no reciben tokens ni permisos DNS. Se verifica identidad, desafío, IP, frescura y origen; el gateway excluye pruebas obsoletas. Sin cambios de esquema, de datos ni DNS. [Contrato](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). MAPA_ARQUITECTURA: ACTUALIZADO. Matriz 33/83; certificación en QA pendiente.
 

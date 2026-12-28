@@ -135,6 +135,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
     throw new InvalidOperationException("Movimiento manual de Caja requiere migración QA exacta autorizada, no adopción genérica.");
 if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTemaCalendarioPhysicalContract.MigrationId))
     throw new InvalidOperationException("VIS06 requiere ensayo exacto y migración QA autorizada; no adopción genérica.");
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCampanasVitrinaPhysicalContract.MigrationId))
+    throw new InvalidOperationException("COM01 requiere ensayo exacto y migración QA autorizada; no adopción genérica.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 

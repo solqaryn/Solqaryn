@@ -287,8 +287,25 @@ public partial class AppDbContext : DbContext
         }
     }
 
+    private void ValidarEscriturasVitrina()
+    {
+        if (!CommercialRequestRequiresTenant) return;
+        foreach(var e in ChangeTracker.Entries().Where(e=>e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            int? empresa=e.Entity switch {
+                CampanaVitrina c => c.EmpresaId,
+                CampanaVitrinaProducto p => p.EmpresaId,
+                CampanaVitrinaCategoria c => c.EmpresaId,
+                _ => null
+            };
+            if(empresa.HasValue && (empresa<=0 || AuthorizedEmpresaId!=empresa))
+                throw new ForbiddenAccessException("Escritura de vitrina fuera del ámbito autorizado.");
+        }
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        ValidarEscriturasVitrina();
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasContactoRecuperacion();
@@ -314,6 +331,7 @@ public partial class AppDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        ValidarEscriturasVitrina();
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
         ValidarEscriturasContactoRecuperacion();
@@ -738,6 +756,9 @@ public partial class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.Entity<CampanaVitrina>().HasQueryFilter("VitrinaTenant", x=>!CommercialRequestRequiresTenant || AuthorizedEmpresaId==x.EmpresaId);
+        modelBuilder.Entity<CampanaVitrinaProducto>().HasQueryFilter("VitrinaTenant", x=>!CommercialRequestRequiresTenant || AuthorizedEmpresaId==x.EmpresaId);
+        modelBuilder.Entity<CampanaVitrinaCategoria>().HasQueryFilter("VitrinaTenant", x=>!CommercialRequestRequiresTenant || AuthorizedEmpresaId==x.EmpresaId);
         TelefonoContactoModel.Configure(modelBuilder);
         ConfigurarFiltrosRecuperacion(modelBuilder);
         ConfigurarFiltrosIntentos(modelBuilder);
