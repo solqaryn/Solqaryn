@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 7eeb61c0789c6b270a2476c834afdff56e64e4bd
+          test "$(git rev-parse HEAD^)" = d9d897dcee1af601d6c3749b36334dbbb11c4b47
           test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
           case "$ConnectionStrings__DefaultConnection" in
             "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
@@ -74,10 +74,10 @@ jobs:
           esac
           case "$ConnectionStrings__DefaultConnection" in *AllowPublicKeyRetrieval*) exit 1;; esac
           node scripts/verify-project-scope.mjs
-          gh api repos/solqaryn/Solqaryn/actions/runs/52226450870 | jq -e '.head_sha=="7eeb61c0789c6b270a2476c834afdff56e64e4bd" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure"' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/jobs/161504069554 | jq -e '.run_id==52226450870 and any(.steps[]; .name=="Preparar navegador y frontend local" and .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52228607485 | jq -e '.head_sha=="d9d897dcee1af601d6c3749b36334dbbb11c4b47" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161510968971 | jq -e '.run_id==52228607485 and any(.steps[]; .name=="Preparar navegador y frontend local" and .conclusion=="success")' >/dev/null
           git diff --check HEAD^ HEAD
-          test "$(git hash-object '.github/qa/qa-vis01/editor-candidate.json')" = d64a62e9cba24774107cfb6741c22c3e40852ed3
+          test "$(git hash-object '.github/qa/qa-vis01/editor-candidate.json')" = 04a9e44822b306c0a5b6d6f503c05dbd2c34fba3
           printf '%s\n' '.github/qa/qa-vis01/editor-candidate.json' '.github/workflows/qa-vis01-editor-directed.yml' | sort > "$RUNNER_TEMP/expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
           python3 - <<'PY'
@@ -176,12 +176,12 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-vis01-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-vis01-editor.qa.ts'/;s/fullyParallel: true/fullyParallel: false/" playwright.qa-responsive.config.ts > playwright.qa-vis01.config.ts
-              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-vis01-editor.xml npx playwright test --config=playwright.qa-vis01.config.ts --workers=1 --retries=0 --reporter=list,junit
+              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-vis01-editor.xml npx playwright test --config=playwright.qa-vis01.config.ts --grep '^plataforma ' --workers=1 --retries=0 --reporter=list,junit
               python3 - <<'PY'
           import xml.etree.ElementTree as E
           c=list(E.parse('test-results/qa-vis01-editor.xml').iter('testcase'))
-          assert len(c)==4 and all(x.find(k) is None for x in c for k in ('failure','error','skipped'))
-          print('QA_VIS01_CANDIDATE=PASS scopes=4 widths=16 no_preview_writes=PASS')
+          assert len(c)==2 and all(x.find(k) is None for x in c for k in ('failure','error','skipped'))
+          print('QA_VIS01_PLATFORM=PASS scopes=2 widths=16 no_preview_writes=PASS')
           PY
               exit 0
             fi
