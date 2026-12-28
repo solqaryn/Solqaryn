@@ -21,7 +21,7 @@ def call(path,body=None,headers=None,timeout=15):
     if not path.startswith("/") or path.startswith("//"):raise ValueError("invalid path")
     start=time.monotonic()
     req=urllib.request.Request(BASE+path,data=json.dumps(body).encode() if body is not None else None,
-      headers={"Accept":"application/json","Content-Type":"application/json",**(headers or {})})
+      headers={"Accept":"application/json","Content-Type":"application/json","User-Agent":"Solqaryn-QA-AUTH09/1.0 (GitHub Actions; authorized synthetic performance test)",**(headers or {})})
     try:
         with opener.open(req,timeout=timeout) as r:
             status=r.status;sha=r.headers.get("X-Solqaryn-QA-Origin-Revision","") if r.headers.get("X-Solqaryn-QA-Frontend-Revision","")==EXPECTED_FRONTEND else "";payload=r.read(1048577)
