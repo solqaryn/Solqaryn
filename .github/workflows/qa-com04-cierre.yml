@@ -1,0 +1,74 @@
+name: QA COM-04 cierre temporada y liquidación
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com04-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 986004bfbc0a5d8fae2ba36d47e078e647c443c1
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 63d26dca25cbca91200037db8c29ccae3120e3e9 HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          diff -u <(printf '%s\n' .github/workflows/qa-com04-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_04_ACTA_CIERRE_2026-12-28.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencia original y recuperación exactas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/52343226944 | jq -e '.head_sha=="7175ac7b75442f8aef96d000d1dedaa91540ff5d" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52344170397 | jq -e '.head_sha=="63d26dca25cbca91200037db8c29ccae3120e3e9" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          for id in 161895174188 161895174106 161895174584 161895174587; do
+            gh api repos/solqaryn/Solqaryn/actions/jobs/$id | jq -e '.run_id==52344170730 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/runs/52348217796 > "$RUNNER_TEMP/orig-run.json"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161908762927 > "$RUNNER_TEMP/orig-job.json"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161908762927/logs > "$RUNNER_TEMP/orig.log"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18072327215/zip > "$RUNNER_TEMP/orig.zip"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52350072108 > "$RUNNER_TEMP/recovery-run.json"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161915158070 > "$RUNNER_TEMP/recovery-job.json"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161915158070/logs > "$RUNNER_TEMP/recovery.log"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18073800574/zip > "$RUNNER_TEMP/recovery.zip"
+          echo "91759d89f2f2674718966a33fe1d9e949ca0e1164c16026736dd41cf4d7e1033  $RUNNER_TEMP/orig.zip" | sha256sum -c -
+          echo "63a990053dcd151b75a04e5faca0814a1b72ee85bbbb7dfe900c0aee559047fd  $RUNNER_TEMP/recovery.zip" | sha256sum -c -
+          grep -Eq '^[0-9T:.Z-]+ QA_COM04_LIVE_FAIL TIMEOUT[[:space:]]*$' "$RUNNER_TEMP/orig.log"
+          grep -Eq '^[0-9T:.Z-]+ QA_COM04_RECOVERY=PASS EDITOR=PASS PAUSED_RESTORED=PASS AB_PUBLIC=PASS PRIVATE_ISOLATION=PASS EXACT_POSTFLIGHT=PASS[[:space:]]*$' "$RUNNER_TEMP/recovery.log"
+          python3 - <<'PY'
+          import json,os,pathlib,zipfile
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          for kind,sha,id,status in [('orig','7ec49099fefe9bb84b40a72740e74d148459793c',52348217796,'failure'),('recovery','986004bfbc0a5d8fae2ba36d47e078e647c443c1',52350072108,'success')]:
+              run=json.loads((p/(kind+'-run.json')).read_text());job=json.loads((p/(kind+'-job.json')).read_text())
+              assert run['head_sha']==sha and run['head_branch']=='qa' and run['conclusion']==status
+              assert job['run_id']==id and job['conclusion']==status
+          with zipfile.ZipFile(p/'orig.zip') as z:
+              assert z.namelist()==['qa-com04-live.json']
+              d=json.loads(z.read('qa-com04-live.json'))
+          with zipfile.ZipFile(p/'recovery.zip') as z:
+              assert z.namelist()==['qa-com04-recovery.json']
+              r=json.loads(z.read('qa-com04-recovery.json'))
+          for x in (d,r):
+              assert x['backend']==x['frontend']=='63d26dca25cbca91200037db8c29ccae3120e3e9'
+          assert all(d[k] is True for k in ('preflight','platform','empresaA','empresaB','crossTenant'))
+          assert d['publicA']=={'widths':16,'precio':100,'normal':True,'stock':8,'navegacion':True}
+          assert d['publicB']=={'widths':16,'precio':120,'normal':True,'stock':8,'navegacion':True}
+          assert all(d[k] is False for k in ('postflight','pause','restore','publicPrivate')) and d['error']=='TIMEOUT'
+          assert r['priorRun']==52348217796 and all(r[k] is True for k in ('preflight','postflight','editor','pause','restore','publicPrivate')) and 'error' not in r
+          doc=pathlib.Path('docs/evidencias/QA_COM_04_ACTA_CIERRE_2026-12-28.md').read_text()
+          for marker in ('QA_COM04_EXACT_POSTDEPLOY_SMOKE=PASS','QA_COM04_LIVE_DB_AUDIT_PASS ERP_prices_stock_unchanged=PASS NO_ORDERS_NO_INVOICE_NO_PAYMENTS','QA_COM04_CLEANUP_PASS actors=3','QA_COM04_CLEANUP_PASS actors=1','QA_COM04_LEASE_CLOSED','QA_COM04_RECOVERY_LEASE_CLOSED','ausentes tras recarga'):
+              assert marker in doc
+          print('QA_COM04_CLOSURE=PASS LIVE_ACTORS=3 WIDTHS=32 RECOVERY=PASS AUDIT_OPERATOR_VERIFIED CLEANUP_OPERATOR_VERIFIED')
+          PY

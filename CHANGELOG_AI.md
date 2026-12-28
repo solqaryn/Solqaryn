@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-04 cierre temporada y liquidación QA
+
+5/5 MySQL dirigido, 3369/3369 backend, 176 Chromium regresión, compilaciones y gate exactos; Render y Vercel sirven 63d26dca. Chromium real plataforma y A/B, 32 vistas, precios ERP 100/120, stock 8, aislamiento; recuperación exclusiva 52350072108 pausa/reactivación confirmada. Auditoría MySQL y limpieza de ambas pruebas, secretos retirados; sin DDL, producción, DNS ni compras. Controles históricos VPS documentados sin declararlos verdes. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_04_ACTA_CIERRE_2026-12-28.md).
+
 ## 2026-12-28 HN — COM-03 cierre promociones y precios QA
 
 55 pruebas dirigidas (51+1+3), backend 3367/3367, lint y compilación, publicación exacta; Render y ambos Vercel sirven SHA 2f921d9. Chromium real 52339669088 plataforma y dos empresas: precio A 100→75→85→75, B 120, cotización e aislamiento, 32 observaciones responsive; evidencia manual portal A/B. Auditoría MySQL precios ERP intactos, ningún pedido/factura/cobro, tres identidades y publicaciones efímeras retiradas, secreto eliminado. Controles históricos obsoletos de Aiven/auditoría se documentan sin declararlos verdes. Sin esquema, producción, DNS ni compras. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente COM-04 tras gate. [Acta](docs/evidencias/QA_COM_03_ACTA_CIERRE_2026-12-28.md).
