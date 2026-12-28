@@ -82,4 +82,18 @@ describe('VIS-01 editor de identidad visual', () => {
     const emitted:unknown[]=[];f.componentInstance.paletaSeleccionada.subscribe(v=>emitted.push(v));f.componentInstance.aplicarPaleta(PALETAS_VISUALES[3].tema);expect(emitted).toEqual([]);
     f.componentInstance.filtro.set('Festiva');f.detectChanges();expect(f.componentInstance.paletasVisibles().length).toBe(7);
   });
+  it('VIS03 usa el tema global real por campo, permite distinguir origen y no filtra el tema anterior',()=>{
+    const f=TestBed.createComponent(IdentidadVisualEditorComponent),global={...PALETAS_VISUALES[2].tema};
+    f.componentRef.setInput('ambito','empresa');f.componentRef.setInput('contexto','QA A');f.componentRef.setInput('contextoClave','1');
+    f.componentRef.setInput('temaHeredado',global);f.componentRef.setInput('tema',{colorPrimario:'#123',colorSecundario:''});
+    f.componentRef.setInput('temaGuardado',{colorPrimario:'#111111',colorSecundario:''});f.detectChanges();
+    const c=f.componentInstance;
+    expect(c.valorEfectivo('colorPrimario')).toBe('#112233');expect(c.origenCampo('colorPrimario')).toBe('Borrador propio');
+    expect(c.valorEfectivo('colorSecundario')).toBe(global.colorSecundario);expect(c.origenCampo('colorSecundario')).toBe('Heredado de plataforma');
+    for(const campo of CAMPOS_TEMA.filter(k=>k.clave!=='colorPrimario'))expect(c.valorEfectivo(campo.clave)).toBe(global[campo.clave]);
+    f.componentRef.setInput('tema',{colorPrimario:'invalid'});f.detectChanges();expect(c.origenCampo('colorPrimario')).toBe('HEX inválido');
+    f.componentRef.setInput('contextoClave','2');f.componentRef.setInput('tema',{});f.componentRef.setInput('temaHeredado',null);f.detectChanges();
+    expect(c.valorVisible('colorPrimario')).toBe('No confirmado');expect(c.origenCampo('colorPrimario')).toBe('Herencia sin confirmar');
+    f.componentRef.setInput('temaHeredado',PALETAS_VISUALES[1].tema);f.detectChanges();expect(c.valorEfectivo('colorPrimario')).toBe(PALETAS_VISUALES[1].tema.colorPrimario);
+  });
 });

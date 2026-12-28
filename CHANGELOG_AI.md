@@ -1,3 +1,7 @@
+## 2026-12-28 HN — QA VIS-03 campos y herencia candidato aprobado
+
+Quince campos con valor/origen, herencia por campo de plataforma, selector nativo y restauración selectiva en borrador. 127 unitarias, lint, 649,32 kB, Chromium 5×16 anchos sin escrituras de preview, sexto caso MySQL aislado de concurrencia, formato y aislamiento. Run52244327002/job161560763729. Sin cambio de backend/esquema/producción. [Contrato](docs/evidencias/QA_VIS_03_CANDIDATO_2026-12-28.md). MAPA_ARQUITECTURA: ACTUALIZADO. Despliegue y cierre vivo pendientes.
+
 ## 2026-12-28 HN — VIS-02 certificado en QA
 
 Catálogo19, comparación y recuperación personalizada; 80 controles aislados, 31 unitarias, 649,32 kB, equivalencia y regresiones verdes; Vercel/Render live ambos ámbitos (52242295628), cero escrituras. Plan original, identidades/roles/sesiones y secreto temporal restaurados o revocados. Cierre exclusivamente documental. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-03.

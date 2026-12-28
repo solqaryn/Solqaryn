@@ -174,6 +174,36 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-03: publicación de fuentes exactas de herencia previamente aprobadas.
+vis03_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis03-herencia.qa.ts"])
+if before=="3bba3afd29ec5c17631e5d5b183c5d31357e0bee" and set(changed)==vis03_sources|{"docs/evidencias/QA_VIS_03_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS03 predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    candidate_path=".github/qa/qa-vis03/inheritance-candidate.json"
+    if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="e2ff7d03eda460562ac3f55943bfb1fd8db57521":
+        raise SystemExit("VIS03 overlay mismatch")
+    candidate=json.loads(Path(candidate_path).read_text())
+    if set(candidate["files"])!=vis03_sources:
+        raise SystemExit("VIS03 scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS03 approved source mismatch: "+name)
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/52244327002"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161560763729"],text=True))
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","success") or job["run_id"]!=52244327002 or job["conclusion"]!="success":
+        raise SystemExit("VIS03 approved run mismatch")
+    steps={step["name"]:step["conclusion"] for step in job["steps"]}
+    if any(steps.get(s)!="success" for s in ("Scope QA y candidato de herencia exacto","Unidades de configuración, lint y presupuesto inicial","Preparar API y MySQL aislado","Preparar navegador y frontend local","Editor real aislado y 16 resoluciones por ámbito","Conservar evidencia dirigida")):
+        raise SystemExit("VIS03 required proof missing")
+    art=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/artifacts/18028064635"],text=True))
+    if art.get("digest")!="sha256:199c767acfc4ac6ca35561ed315015a70d1ebd677202310e93279cda7cc761a9" or art.get("expired"):
+        raise SystemExit("VIS03 JUnit artifact mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS03_SOURCE_EQUIVALENCE=PASS; LIVE=PENDING")
+    raise SystemExit(0)
 # VIS-02: cierre documental con catálogo vivo y limpieza verificada.
 if before=="5c009bfac8d956c1e72b207549a2ad45c45124be" and set(changed)=={"docs/evidencias/QA_VIS_02_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
     import tempfile

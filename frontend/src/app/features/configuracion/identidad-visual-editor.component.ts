@@ -67,6 +67,7 @@ export class IdentidadVisualEditorComponent {
   readonly contexto=input.required<string>();
   readonly tema=input.required<Partial<TemaVisual>>();
   readonly temaGuardado=input<Partial<TemaVisual>>({});
+  readonly temaHeredado=input<Partial<TemaVisual>|null>(null);
   readonly contextoClave=input('');
   readonly revisionBorrador=input(0);
   readonly editable=input(false);
@@ -86,16 +87,28 @@ export class IdentidadVisualEditorComponent {
   readonly superficie=signal<'erp'|'publica'>('erp');
   readonly dispositivo=signal<'escritorio'|'movil'>('escritorio');
   readonly paletaActiva=computed(()=>this.paletas.find(p=>CAMPOS_TEMA.every(c=>colorHexVisual(p.tema[c.clave])===colorHexVisual(this.tema()[c.clave])))?.nombre??'Personalizada');
+  valorEfectivo(campo:keyof TemaVisual, fuente:Partial<TemaVisual>=this.tema()):string{
+    return colorHexVisual(fuente[campo]) ?? (this.ambito()==='empresa' ? colorHexVisual(this.temaHeredado()?.[campo]) : colorHexVisual(this.temaGuardado()[campo])) ?? BASE[campo as CampoTema];
+  }
+  valorVisible(campo:keyof TemaVisual):string{
+    if(this.ambito()==='empresa'&&!colorHexVisual(this.tema()[campo])&&!colorHexVisual(this.temaHeredado()?.[campo]))return 'No confirmado';
+    return this.valorEfectivo(campo);
+  }
+  origenCampo(campo:keyof TemaVisual):string{
+    const valor=this.tema()[campo];
+    if(valor && !colorHexVisual(valor)) return 'HEX inválido';
+    if(this.ambito()==='empresa' && !valor) return this.temaHeredado() ? 'Heredado de plataforma' : 'Herencia sin confirmar';
+    return valor===this.temaGuardado()[campo] ? 'Guardado' : 'Borrador propio';
+  }
   readonly colores=computed(()=>{
     const estilos:Record<string,string>={};
     const fuente=this.comparacion()==='guardado'?this.temaGuardado():this.tema();
     for(const campo of CAMPOS_TEMA){
-      const fallback=BASE[campo.clave as CampoTema];
-      estilos[campo.variableCss.replace('--color-','--preview-')]=colorHexVisual(fuente[campo.clave])??`var(${campo.variableCss}, ${fallback})`;
+      estilos[campo.variableCss.replace('--color-','--preview-')]=this.valorEfectivo(campo.clave,fuente);
     }
     return estilos;
   });
-  muestrasBorrador():string[]{return ['colorPrimario','colorSecundario','colorAcento','fondoPrincipal','fondoTarjetas'].map(k=>colorHexVisual(this.tema()[k as CampoTema])??BASE[k as CampoTema]);}
+  muestrasBorrador():string[]{return ['colorPrimario','colorSecundario','colorAcento','fondoPrincipal','fondoTarjetas'].map(k=>this.valorEfectivo(k as CampoTema));}
   muestras(tema:TemaVisual):string[]{return [tema.colorPrimario,tema.colorSecundario,tema.colorAcento,tema.fondoPrincipal,tema.fondoTarjetas];}
   aplicarPaleta(tema:TemaVisual):void{
     if (!this.editable() || this.ocupado()) return;
