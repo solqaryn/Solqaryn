@@ -71,7 +71,7 @@ public class CalculoService : ICalculoService
         var descuentosAplicados = new List<DescuentoAplicadoDto>();
         decimal totalDescuento = 0;
 
-        foreach (var descuento in descuentos.OrderBy(d => d.Prioridad).ThenBy(d => d.Id))
+        foreach (var descuento in DescuentoPrecioPolicy.Ordenar(descuentos))
         {
             if (esTienda && descuento.RequiereAprobacion) continue;
             if (codigoNormalizado is not null)
@@ -104,12 +104,7 @@ public class CalculoService : ICalculoService
                 await _descuentoRepository.ContarUsosPorClienteAsync(descuento.Id, clienteId.Value) >= descuento.LimiteUsosPorCliente.Value)
                 continue;
 
-            var monto = descuento.Tipo == TipoDescuento.Porcentaje
-                ? RedondearMoneda(precision, baseElegible * descuento.Valor / 100m)
-                : RedondearMoneda(precision, descuento.Valor);
-
-            if (descuento.MontoMaximoDescuento.HasValue && monto > descuento.MontoMaximoDescuento.Value)
-                monto = RedondearMoneda(precision, descuento.MontoMaximoDescuento.Value);
+            var monto = DescuentoPrecioPolicy.Importe(descuento, baseElegible, precision);
 
             var disponible = RedondearMoneda(precision, Math.Max(0, importeProductos - totalDescuento));
             if (monto > disponible) monto = disponible;

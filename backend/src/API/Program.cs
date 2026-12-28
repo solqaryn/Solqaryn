@@ -403,6 +403,8 @@ builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<ITemaVisualRepository, TemaVisualRepository>();
 builder.Services.AddScoped<ITemaVisualService, TemaVisualService>();
 builder.Services.AddScoped<ICampanaVitrinaRepository, CampanaVitrinaRepository>();
+builder.Services.AddScoped<ICampanaPublicaRepository, CampanaVitrinaRepository>();
+builder.Services.AddScoped<CampanaPublicaService>();
 builder.Services.AddScoped<CampanaVitrinaService>();
 builder.Services.AddScoped<ITemaCalendarioRepository, TemaCalendarioRepository>();
 builder.Services.AddScoped<TemaCalendarioService>();

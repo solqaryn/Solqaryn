@@ -109,6 +109,36 @@
       </section>
     }
 
+    @if (errorCampanas()) {
+      <p class="container" role="status">No pudimos cargar las campañas comerciales.</p>
+    }
+    @for (campana of campanas(); track campana.id) {
+      <section class="container campaign-section" [attr.aria-labelledby]="'campana-'+campana.id">
+        <div class="section-head"><h2 [id]="'campana-'+campana.id">{{ campana.titulo }}</h2></div>
+        <div class="campaign-grid">
+          @for (producto of campana.productos; track producto.id) {
+            <article class="campaign-card" data-commercial-card>
+              @if (fotos(producto)[0]; as foto) {
+                @if (imagenValida(foto)) {
+                  <img [src]="imagenCloudinary(foto,320)" [alt]="producto.nombre" width="320" height="240"
+                    loading="lazy" decoding="async" (error)="errorImagen(foto)">
+                }
+              }
+              <h3><button type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(producto)">{{ producto.nombre }}</button></h3>
+              @if (modeloSeleccionado(producto); as modelo) {
+                <p class="campaign-price">
+                  @if (modelo.ofertaActiva && precioDestacado(producto) < modelo.precio) {
+                    <del>{{ moneda(modelo.precio) }}</del>
+                  }
+                  <strong>{{ moneda(precioDestacado(producto)) }}</strong>
+                </p>
+              }
+            </article>
+          }
+        </div>
+      </section>
+    }
+
     @defer (on idle) {
     @if (telefono() || identidad.config().correo || identidad.config().telefono) {
     <section class="container contact" id="contacto" aria-labelledby="contact-title">

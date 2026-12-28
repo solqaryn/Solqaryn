@@ -82,8 +82,8 @@ expect(service.includes('private categorias$?: Observable<CategoriaCatalogoPubli
 expect(publicCache.includes('solqaryn:store:{tenant}:{normalizedSegment}') && publicCache.includes('parameterHash'), 'Cache: toda key publica debe incluir tenant, segmento y parametros.');
 expect(publicCache.includes('_locks.GetOrAdd(cacheKey') && publicCache.includes('SemaphoreSlim'), 'Cache: el backend debe conservar proteccion anti-stampede por key.');
 expect(tenantKeyProvider.includes('PublicStoreCacheSegments.Identity') && tenantKeyProvider.includes('active-public-tenant:v1'), 'Cache: la resolucion del tenant publico debe compartir la misma invalidacion de identidad.');
-expect(catalogoPublico.includes('PublicStoreCacheSegments.Products') && catalogoPublico.includes('PublicStoreCacheDurations.Products'), 'Cache: listados publicos deben usar TTL corto dedicado.');
-expect(catalogoPublico.includes('PublicStoreCacheSegments.Featured') && catalogoPublico.includes('PublicStoreCacheDurations.Featured'), 'Cache: destacados deben usar su TTL dedicado.');
+expect(catalogoPublico.includes('return await BuscarCoreAsync(request, cancellationToken);') && !catalogoPublico.includes('PublicStoreCacheSegments.Products') && !catalogoPublico.includes('_cache.GetOrCreateAsync'), 'Cache: listados con precio/stock deben resolver el snapshot vigente en cada solicitud.');
+expect(catalogoPublico.includes('return await ObtenerDestacadosCoreAsync(cantidad, cancellationToken);') && !catalogoPublico.includes('PublicStoreCacheSegments.Featured'), 'Cache: destacados con precio/stock no pueden conservar reglas vencidas en memoria.');
 expect(!catalogoPublico.includes('PublicStoreCacheSegments.Checkout'), 'Cache: checkout no debe introducirse en cache publica.');
 expect(appDbContext.includes('DetectarInvalidacionesStorefront()') && appDbContext.includes('_publicStoreCache?.InvalidateAll'), 'Cache: las escrituras EF relevantes deben invalidar generaciones del storefront.');
 expect(appDbContext.includes('case Empresa:') && appDbContext.includes('case Producto:') && appDbContext.includes('case Categoria:') && appDbContext.includes('case EmpresaConfiguracion:') && appDbContext.includes('case TemaVisual:'), 'Cache: invalidacion debe cubrir tenant, producto, categoria, identidad y tema.');
@@ -92,7 +92,7 @@ expect(catalogoPublico.includes('_promociones.ResolverAsync') && checkoutService
 expect(catalog.includes('export function mapearProducto') && catalog.includes('export function precioVenta'), 'Datos: frontend debe normalizar producto y precio en reglas compartidas.');
 expect(products.includes('mapearProducto') && products.includes('precioVenta'), 'Datos: catalogo debe consumir las reglas compartidas.');
 expect(product.includes('mapearProducto') && product.includes('precioVenta'), 'Datos: detalle debe consumir las reglas compartidas.');
-expect(controller.includes('El cliente nunca envía importes') && controller.includes('CheckoutTiendaService(') && controller.includes('.ValidarAsync(dto)') && checkoutService.includes('precioVigente = oferta?.PrecioOferta ?? precio'), 'Datos: checkout debe recalcular importes en servidor.');
+expect(controller.includes('El cliente nunca envía importes') && controller.includes('ICheckoutTiendaService checkoutService') && controller.includes('_checkoutService.ValidarAsync(dto)') && !controller.includes('new Solqaryn.Application.Services.CheckoutTiendaService(') && checkoutService.includes('precioVigente = oferta?.PrecioOferta ?? precio'), 'Datos: checkout debe recalcular importes en servidor.');
 expect(cartService.includes('Never persist prices, stock, image URLs') || catalog.includes('Never persist prices, stock, image URLs'), 'Datos: persistencia del carrito no debe convertir datos comerciales en autoridad local.');
 
 // Diseno: identidad propia por tokens; ninguna dependencia de marca de referencia.

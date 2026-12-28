@@ -20,8 +20,7 @@ public sealed class TiendaController : ControllerBase
     private readonly IInventarioPublicoService _inventarioPublicoService;
     private readonly ICatalogoPublicoService _catalogoPublicoService;
     private readonly ITiendaBootstrapService _bootstrapService;
-    private readonly ICostoEnvioService _costoEnvioService;
-    private readonly ICalculoService _calculoService;
+    private readonly ICheckoutTiendaService _checkoutService;
 
     public TiendaController(
         IProductoService productoService,
@@ -30,8 +29,7 @@ public sealed class TiendaController : ControllerBase
         IInventarioPublicoService inventarioPublicoService,
         ICatalogoPublicoService catalogoPublicoService,
         ITiendaBootstrapService bootstrapService,
-        ICostoEnvioService costoEnvioService,
-        ICalculoService calculoService)
+        ICheckoutTiendaService checkoutService)
     {
         _productoService = productoService;
         _categoriaService = categoriaService;
@@ -39,8 +37,7 @@ public sealed class TiendaController : ControllerBase
         _inventarioPublicoService = inventarioPublicoService;
         _catalogoPublicoService = catalogoPublicoService ?? throw new ArgumentNullException(nameof(catalogoPublicoService));
         _bootstrapService = bootstrapService ?? throw new ArgumentNullException(nameof(bootstrapService));
-        _costoEnvioService = costoEnvioService ?? throw new ArgumentNullException(nameof(costoEnvioService));
-        _calculoService = calculoService ?? throw new ArgumentNullException(nameof(calculoService));
+        _checkoutService = checkoutService ?? throw new ArgumentNullException(nameof(checkoutService));
     }
 
     [HttpGet("bootstrap")]
@@ -137,8 +134,7 @@ public sealed class TiendaController : ControllerBase
     [HttpPost("checkout/validar")]
     public async Task<IActionResult> ValidarCheckout([FromBody] ValidarCheckoutTiendaDto dto)
     {
-        var resultado = await new Solqaryn.Application.Services.CheckoutTiendaService(
-            _productoService, _promocionPublicaService, _inventarioPublicoService, _costoEnvioService, _calculoService).ValidarAsync(dto);
+        var resultado = await _checkoutService.ValidarAsync(dto);
         if (resultado.Datos is null)
         {
             var fallo = ApiResponse<CheckoutTiendaValidadoDto>.Fail(resultado.Mensaje);

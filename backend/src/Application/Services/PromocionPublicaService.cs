@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
@@ -15,7 +14,6 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
     private readonly IDescuentoRepository _repository;
     private readonly IMonedaOperacionService? _monedaOperacion;
     private readonly SemaphoreSlim _cargaLock = new(1, 1);
-    private readonly ConcurrentDictionary<int, Task<int>> _usos = new();
     private List<Descuento>? _vigentes;
 
     public PromocionPublicaService(IDescuentoRepository repository, IMonedaOperacionService? monedaOperacion=null)
@@ -36,19 +34,12 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
         var aplicados = new List<Descuento>();
         decimal descuentoTotal = 0m;
 
-        foreach (var descuento in vigentes.OrderBy(d => d.Prioridad).ThenBy(d => d.Id))
+        foreach (var descuento in DescuentoPrecioPolicy.Ordenar(vigentes))
         {
             if (!EsPublicable(descuento, productoId, categoriaId, precioNormal, fechaUtc))
                 continue;
 
-            if (descuento.LimiteTotalUsos.HasValue)
-            {
-                var usos = await _usos.GetOrAdd(descuento.Id, id => _repository.ContarUsosAsync(id));
-                if (usos >= descuento.LimiteTotalUsos.Value)
-                    continue;
-            }
-
-            var monto = RedondearImporte(precioNormal * descuento.Valor / 100m);
+            var monto = DescuentoPrecioPolicy.Importe(descuento, precioNormal, precision);
             var restante = RedondearImporte(precioNormal - descuentoTotal);
 
             // El checkout publico vigente requiere precio unitario positivo.
@@ -105,11 +96,7 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
         decimal precioNormal,
         DateTime fechaUtc)
     {
-        if (!descuento.Activo || descuento.Eliminado)
-            return false;
-        if (descuento.FechaInicio.HasValue && descuento.FechaInicio.Value > fechaUtc)
-            return false;
-        if (descuento.FechaFin.HasValue && descuento.FechaFin.Value < fechaUtc)
+        if (!DescuentoPrecioPolicy.Vigente(descuento, fechaUtc))
             return false;
 
         // Solo reglas que producen el mismo precio unitario para un comprador anonimo.
@@ -117,6 +104,9 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
             || descuento.RequiereAprobacion
             || descuento.Clientes.Count > 0
             || descuento.Roles.Count > 0
+            // La cotización pública no reserva cupos; los límites se administran en ERP.
+            // No anunciar como universal una rebaja que no puede garantizarse al aceptar el pedido.
+            || descuento.LimiteTotalUsos.HasValue
             || descuento.LimiteUsosPorCliente.HasValue
             || descuento.Tipo != TipoDescuento.Porcentaje
             || descuento.Valor <= 0
@@ -128,11 +118,7 @@ public sealed class PromocionPublicaService : IPromocionPublicaService
             return false;
         }
 
-        if (descuento.Productos.Count == 0 && descuento.Categorias.Count == 0)
-            return true;
-
-        return descuento.Productos.Any(p => p.ProductoId == productoId)
-            || (categoriaId.HasValue && descuento.Categorias.Any(c => c.CategoriaId == categoriaId.Value));
+        return DescuentoPrecioPolicy.IncluyeProducto(descuento, productoId, categoriaId);
     }
 
 }

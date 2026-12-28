@@ -386,15 +386,16 @@ public class TiendaPublicaTests
                 .ReturnsAsync(new Dictionary<int, InventarioPublicoVarianteDto>());
         }
 
+        var servicioProductos=(productos ?? new Mock<IProductoService>()).Object;
         return new TiendaController(
-            (productos ?? new Mock<IProductoService>()).Object,
+            servicioProductos,
             (categorias ?? new Mock<ICategoriaService>()).Object,
             promociones.Object,
             inventario.Object,
             (catalogo ?? new Mock<ICatalogoPublicoService>()).Object,
             (bootstrap ?? new Mock<ITiendaBootstrapService>()).Object,
-            new Mock<ICostoEnvioService>().Object,
-            global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos());
+            new Solqaryn.Application.Services.CheckoutTiendaService(servicioProductos, promociones.Object, inventario.Object,
+                new Mock<ICostoEnvioService>().Object, global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos()));
     }
 
     private static void AssertEndpoint(string metodo, string plantilla)

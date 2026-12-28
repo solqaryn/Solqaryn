@@ -12,7 +12,7 @@ namespace Solqaryn.Tests;
 public sealed class CatalogoPublicoCacheTests
 {
     [Fact]
-    public async Task BuscarAsync_ReutilizaResultadoParaMismoTenantYParametros()
+    public async Task BuscarAsync_NoReutilizaSnapshotDePrecioAunqueTenantYParametrosCoincidan()
     {
         var repository = new Mock<IProductoCatalogoPublicoRepository>(MockBehavior.Strict);
         repository.Setup(x => x.GetPagedSummaryAsync(
@@ -42,15 +42,15 @@ public sealed class CatalogoPublicoCacheTests
         Assert.Empty(second.Items);
         repository.Verify(x => x.GetPagedSummaryAsync(
             It.IsAny<ProductoPagedRequest>(),
-            It.IsAny<CancellationToken>()), Times.Once);
-        tenant.Verify(x => x.GetTenantKeyAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+            It.IsAny<CancellationToken>()), Times.Exactly(2));
+        tenant.VerifyNoOtherCalls();
         repository.VerifyNoOtherCalls();
         promociones.VerifyNoOtherCalls();
         inventario.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task DistinctVariantFiltersAndTenantDoNotReuseAResult()
+    public async Task TodasLasConsultasDePrecioSeResuelvenEnOrigen()
     {
         var repository = new Mock<IProductoCatalogoPublicoRepository>();
         repository.Setup(x=>x.GetPagedSummaryAsync(It.IsAny<ProductoPagedRequest>(),It.IsAny<CancellationToken>()))
@@ -65,6 +65,6 @@ public sealed class CatalogoPublicoCacheTests
         await sut.BuscarAsync(new(){ColorId=1});await sut.BuscarAsync(new(){TallaId=1});
         await sut.BuscarAsync(new(){ModeloId=1});await sut.BuscarAsync(new(){MarcaId=1});
         key="empresa:2";await sut.BuscarAsync(new(){MarcaId=1});
-        repository.Verify(x=>x.GetPagedSummaryAsync(It.IsAny<ProductoPagedRequest>(),It.IsAny<CancellationToken>()),Times.Exactly(6));
+        repository.Verify(x=>x.GetPagedSummaryAsync(It.IsAny<ProductoPagedRequest>(),It.IsAny<CancellationToken>()),Times.Exactly(7));
     }
 }

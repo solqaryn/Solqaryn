@@ -40,7 +40,7 @@ expect(program.includes('private, no-store, max-age=0'), 'HTTP: backend debe con
 expect(cacheFilter.includes('SHA256.HashData') && cacheFilter.includes('HeaderNames.ETag'), 'HTTP: respuestas publicas deben conservar ETag estable.');
 expect(cacheFilter.includes('HeaderNames.IfNoneMatch') && cacheFilter.includes('Status304NotModified'), 'HTTP: If-None-Match debe poder resolver 304.');
 expect(cacheFilter.includes('stale-while-revalidate=600'), 'HTTP: identidad/categorias deben conservar stale-while-revalidate moderado.');
-expect(cacheFilter.includes('public, max-age=5, s-maxage=15, must-revalidate'), 'HTTP: productos deben conservar TTL HTTP corto.');
+expect(cacheFilter.includes('PublicHttpCacheProfile.Bootstrap or PublicHttpCacheProfile.Products') && cacheFilter.includes('PublicHttpCacheProfile.Products => "private, no-store, max-age=0"'), 'HTTP: precios y promociones nunca deben servirse desde una caché HTTP obsoleta.');
 expect(cacheFilter.includes('AcceptEncoding'), 'HTTP: ETag debe variar correctamente junto a compresion.');
 expect(cacheFilter.includes('HeaderNames.Authorization') && cacheFilter.includes('IsAuthenticated == true'), 'Seguridad: requests autenticados nunca deben entrar al cache publico.');
 

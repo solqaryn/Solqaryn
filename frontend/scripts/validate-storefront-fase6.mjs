@@ -198,7 +198,7 @@ for (const [block, fields] of [[envioFront, ['departamento','ciudad','zona','mod
   expect(fields.every(field => block.includes(field)) && !/precio|total|stock|monto|costo|empresaId|tarifaId|fecha/i.test(block), 'El envío público acepta exclusivamente cobertura, nunca autoridad monetaria o empresarial.');
 }
 const backendCheckout = await readFile(path.join(repoDir, 'backend/src/Application/Services/CheckoutTiendaService.cs'), 'utf8');
-expect(backendController.includes('[AllowAnonymous]') && backendController.includes('[HttpPost("checkout/validar")]') && backendController.includes('CheckoutTiendaService(') && backendController.includes('.ValidarAsync(dto)'), 'El endpoint público debe delegar la validación al servicio compartido.');
+expect(backendController.includes('[AllowAnonymous]') && backendController.includes('[HttpPost("checkout/validar")]') && backendController.includes('ICheckoutTiendaService checkoutService') && backendController.includes('_checkoutService.ValidarAsync(dto)') && !backendController.includes('new Solqaryn.Application.Services.CheckoutTiendaService('), 'El endpoint público debe delegar la validación al servicio compartido.');
 for (const required of [
   '_productoService.GetByIdAsync(solicitud.ProductoId)',
   'producto.Variantes.Where(variante => variante.Activo)',

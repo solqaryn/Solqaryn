@@ -40,7 +40,7 @@ public sealed class PublicHttpCacheAttribute : Attribute, IAsyncResultFilter
         }
 
         // El tema y bootstrap con calendario son sensibles a límites temporales y nuevas revisiones.
-        if (_profile==PublicHttpCacheProfile.Bootstrap || request.Path.Value?.Equals("/tema-visual",StringComparison.OrdinalIgnoreCase)==true
+        if (_profile is PublicHttpCacheProfile.Bootstrap or PublicHttpCacheProfile.Products || request.Path.Value?.Equals("/tema-visual",StringComparison.OrdinalIgnoreCase)==true
             || context.HttpContext.RequestServices.GetService<IConfiguration>()?["MediaStorage:Provider"]=="r2"
             || context.HttpContext.User.Identity?.IsAuthenticated == true
             || request.Headers.ContainsKey(HeaderNames.Authorization)
@@ -83,7 +83,7 @@ public sealed class PublicHttpCacheAttribute : Attribute, IAsyncResultFilter
             PublicHttpCacheProfile.Identity => "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
             PublicHttpCacheProfile.Categories => "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
             PublicHttpCacheProfile.Bootstrap => "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
-            PublicHttpCacheProfile.Products => "public, max-age=5, s-maxage=15, must-revalidate",
+            PublicHttpCacheProfile.Products => "private, no-store, max-age=0",
             _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, null)
         };
 

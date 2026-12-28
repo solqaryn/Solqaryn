@@ -450,3 +450,6 @@ El candidato añade titularidad fisica a cuentas, periodos, asientos, detalles y
 
 ## QA Render/Vercel — base única y R2 privado (candidato)
 [Contrato de coexistencia QA](docs/QA_RENDER_VERCEL_BASE_COMPARTIDA_R2.md). El servicio anterior permanece suspendido hasta verificar túnel, UUID, permisos, capacidad R2 y revisión real; no crea otra base. El contrato vigente de los demás entornos permanece intacto.
+
+## QA COM-03 — autoridad de promociones y proyección pública (2026-12-28 HN)
+El catálogo, las campañas de oferta/descuento/promoción y el checkout reciben exclusivamente precios y variantes vigentes del ERP. `DescuentoPrecioPolicy` comparte operaciones puras con `CalculoService` y `PromocionPublicaService`; no crea una nueva fuente de verdad. Los snapshots con precio/stock se leen por petición, sin caché de precios entre runtimes; identidad y categorías conservan su caché acotada por empresa. `CampanaPublicaService` sólo lee campañas publicadas vigentes del tenant del registro público verificado, sin autorizar acceso ERP ni escritura. La cotización comparte `ICheckoutTiendaService` inyectado, revalida exactamente variante y autoridad monetaria/fiscal, y limita vigencia por el descuento aplicable. No se cambia el esquema ni se reescriben documentos históricos. [ADR COM-03](docs/adr/QA_COM03_PROMOCIONES_PRECIO_PUBLICO.md).

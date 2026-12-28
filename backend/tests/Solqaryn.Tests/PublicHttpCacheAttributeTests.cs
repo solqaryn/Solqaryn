@@ -16,7 +16,7 @@ namespace Solqaryn.Tests;
 public sealed class PublicHttpCacheAttributeTests
 {
     [Fact]
-    public async Task Products_Get_EmiteEtagYCachePublicoCorto()
+    public async Task Products_Get_NoCacheaPrecioNiEmiteEtag()
     {
         var (context, filter) = CreateContext(
             new OkObjectResult(new { success = true, data = new[] { 1, 2 } }),
@@ -34,9 +34,8 @@ public sealed class PublicHttpCacheAttributeTests
         });
 
         Assert.Same(context.Result, executed);
-        Assert.Equal("public, max-age=5, s-maxage=15, must-revalidate", context.HttpContext.Response.Headers[HeaderNames.CacheControl].ToString());
-        Assert.StartsWith("W/\"", context.HttpContext.Response.Headers[HeaderNames.ETag].ToString(), StringComparison.Ordinal);
-        Assert.Contains(HeaderNames.AcceptEncoding, context.HttpContext.Response.Headers[HeaderNames.Vary].ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("private, no-store, max-age=0", context.HttpContext.Response.Headers[HeaderNames.CacheControl].ToString());
+        Assert.False(context.HttpContext.Response.Headers.ContainsKey(HeaderNames.ETag));
     }
 
     [Fact]

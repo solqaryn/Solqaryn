@@ -72,6 +72,7 @@ public sealed class CheckoutTiendaService(
         var nuevaUnidad=unidad is {Legado:false};
         var lineas = new List<CheckoutTiendaLineaDto>(agrupadas.Count);
         var ahoraUtc = DateTime.UtcNow;
+        DateTime? finPromocion = null;
 
         foreach (var solicitud in agrupadas)
         {
@@ -159,6 +160,8 @@ public sealed class CheckoutTiendaService(
                 precio,
                 ahoraUtc);
             var precioVigente = oferta?.PrecioOferta ?? precio;
+            if (oferta?.VigenteHastaUtc is DateTime fin && (finPromocion is null || fin < finPromocion.Value))
+                finPromocion = fin;
 
             lineas.Add(new CheckoutTiendaLineaDto
             {
@@ -230,6 +233,7 @@ public sealed class CheckoutTiendaService(
         });
         var costoEnvio = tarifa is { Monto: >= 0m } ? FiscalCheckoutSnapshot.Moneda(tarifa.Monto,precision) : (decimal?)null;
         var expira = ahoraUtc.Add(VigenciaValidacionCheckout);
+        if (finPromocion is DateTime finOferta && finOferta < expira) expira = finOferta;
         if (costoEnvio.HasValue && tarifa?.VigenteHasta is DateTime limite)
         {
             limite = limite.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(limite, DateTimeKind.Utc) : limite.ToUniversalTime();

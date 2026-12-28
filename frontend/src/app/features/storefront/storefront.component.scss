@@ -171,3 +171,13 @@ h1, h2, h3 { color: var(--color-heading); }
 }
 .hero-title-link:focus-visible,.hero-visual:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
 .hero-title-link:hover:not(:disabled) { text-decoration:underline; }
+
+/* COM03: la campaña no inventa precios ni modifica el catálogo. */
+.campaign-section { margin-block: 24px; min-width: 0; overflow-wrap: anywhere; }
+.campaign-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 12px; }
+.campaign-card { min-width: 0; padding: 12px; border: 1px solid var(--home-line); border-radius: 12px; background: var(--color-surface); }
+.campaign-card img { display: block; width: 100%; height: 110px; object-fit: contain; }
+.campaign-card h3 { font-size: 1rem; }
+.campaign-card h3 button { min-height: 44px; width: 100%; text-align: start; background: transparent; border: 0; padding: 4px; overflow-wrap: anywhere; }
+.campaign-price { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.campaign-price del { color: var(--color-text-muted, var(--color-text)); }

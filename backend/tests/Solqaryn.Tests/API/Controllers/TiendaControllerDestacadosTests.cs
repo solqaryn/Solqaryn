@@ -47,8 +47,8 @@ public sealed class TiendaControllerDestacadosTests
             inventario.Object,
             catalogo.Object,
             new Mock<ITiendaBootstrapService>().Object,
-            new Mock<ICostoEnvioService>().Object,
-            global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos());
+            new Solqaryn.Application.Services.CheckoutTiendaService(productos.Object, promociones.Object, inventario.Object,
+                new Mock<ICostoEnvioService>().Object, global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos()));
 
         var result = await controller.GetProductosDestacados(99);
 
@@ -91,8 +91,8 @@ public sealed class TiendaControllerDestacadosTests
             inventario.Object,
             catalogo.Object,
             bootstrap.Object,
-            new Mock<ICostoEnvioService>().Object,
-            global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos());
+            new Solqaryn.Application.Services.CheckoutTiendaService(productos.Object, promociones.Object, inventario.Object,
+                new Mock<ICostoEnvioService>().Object, global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos()));
 
         var result = await controller.GetBootstrap();
 

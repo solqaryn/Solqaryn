@@ -32,7 +32,10 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
     [Fact]
     public Task GEO11_USD_Checkout_Factura_Cobro_Interno_A_B()=>EjecutarAsync(false,true);
 
-    private async Task EjecutarAsync(bool normalizado,bool usd=false)
+    [Fact]
+    public Task COM03_Catalogo_Cotizacion_Cambio_Regla_Conflicto_FacturaSnapshot_A_B()=>EjecutarAsync(false,false,true);
+
+    private async Task EjecutarAsync(bool normalizado,bool usd=false,bool com03=false)
     {
         // A unique, disposable DB on the workflow's local MySQL service only.
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -204,6 +207,14 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
             var quoteAuth=Public(a,"/tienda/checkout/validar","POST");
             await using(var db=new AppDbContext(options,httpContextAccessor:quoteAuth))
             {
+                if(com03)
+                {
+                    var catalogo=new CatalogoPublicoService(new ProductoCatalogoPublicoRepository(db),
+                        new PromocionPublicaService(new DescuentoRepository(db)),
+                        new InventarioPublicoService(new ExistenciaVarianteRepository(db)));
+                    var item=Assert.Single((await catalogo.BuscarAsync(new(){Page=1,PageSize=24})).Items);
+                    Assert.Equal(product,item.Id);Assert.Equal(90m,Assert.Single(item.Modelos).PrecioOferta);
+                }
                 quote=(await Checkout(db,quoteAuth).ValidarAsync(request)).Datos!;
                 Assert.NotNull(quote);
                 Assert.Equal(180m,quote.Subtotal);
@@ -246,6 +257,33 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 dto.MonedaEsperada="HNL";
                 Assert.IsType<ConflictObjectResult>(await PublicOrder(a,key));
                 dto.MonedaEsperada=codigo;
+            }
+            if(com03)
+            {
+                // Update the existing authoritative rule from another context/runtime.
+                await using(var admin=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                {
+                    (await admin.Descuentos.SingleAsync(x=>x.Nombre=="QA integral promoción")).Activo=false;
+                    await admin.SaveChangesAsync();
+                }
+                var fresh=Public(a,"/tienda/checkout/validar","POST");
+                await using(var db=new AppDbContext(options,httpContextAccessor:fresh))
+                {
+                    var catalogo=new CatalogoPublicoService(new ProductoCatalogoPublicoRepository(db),
+                        new PromocionPublicaService(new DescuentoRepository(db)),
+                        new InventarioPublicoService(new ExistenciaVarianteRepository(db)));
+                    var item=Assert.Single((await catalogo.BuscarAsync(new(){Page=1,PageSize=24})).Items);
+                    Assert.False(Assert.Single(item.Modelos).OfertaActiva);
+                    Assert.Equal(100m,Assert.Single(item.Modelos).Precio);
+                    Assert.Equal(200m,(await Checkout(db,fresh).ValidarAsync(request)).Datos!.Subtotal);
+                }
+                Assert.IsType<ConflictObjectResult>(await PublicOrder(a,key));
+                await using(var admin=new AppDbContext(options,httpContextAccessor:Authority(a)))
+                {
+                    Assert.Empty(await admin.Set<PedidoVenta>().ToListAsync());
+                    (await admin.Descuentos.SingleAsync(x=>x.Nombre=="QA integral promoción")).Activo=true;
+                    await admin.SaveChangesAsync();
+                }
             }
             var first=Assert.IsType<ObjectResult>(await PublicOrder(a,key));
             Assert.Equal(201,first.StatusCode);
@@ -316,6 +354,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 // Change an isolated tax rule after acceptance; invoice must keep the snapshot.
                 if(usd) Assert.Equal("USD",(await Unidad(db)!.ResolverOperacionAsync()).Codigo);
                 (await db.Impuestos.SingleAsync(x=>x.Id==taxId)).Tasa=20m;
+                if(com03) (await db.Descuentos.SingleAsync(x=>x.Nombre=="QA integral promoción")).Activo=false;
                 await db.SaveChangesAsync();
             }
             await Assert.ThrowsAsync<BusinessRuleException>(()=>Convert(a,new(){MetodoPago="Efectivo",TotalEsperado=253.25m}));
@@ -405,6 +444,14 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Equal(count,await db.RegistrosAuditoria.CountAsync(x=>x.EmpresaId==a&&x.Modulo==ModuloSistema.Facturacion&&x.Accion==AccionPermiso.Aplicar&&x.ReferenciaId==invoiceId));
             }
             await Verify(0m,0);
+            if(com03)
+            {
+                await using var db=new AppDbContext(options,httpContextAccessor:Authority(b));
+                Assert.Empty(await db.Set<PedidoVenta>().ToListAsync());
+                Assert.Empty(await db.Facturas.ToListAsync());
+                Console.WriteLine("QA_COM03_CATALOGO_CHECKOUT_FACTURA=PASS CAMBIO_CONFLICTO SNAPSHOT_HISTORICO A_B SIN_COBROS");
+                return;
+            }
             var partialKey=Guid.NewGuid().ToString("D");
             RegistrarFacturaPagoDto Payment(string k,decimal m,decimal balance)=>new(){ClaveIdempotencia=k,Monto=m,SaldoEsperado=balance,MetodoPago="Efectivo"};
             var same=await Task.WhenAll(Apply(a,Payment(partialKey,100m,244.25m)),Apply(a,Payment(partialKey,100m,244.25m)));

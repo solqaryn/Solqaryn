@@ -11,7 +11,7 @@ using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Repositories;
 
-public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRepository
+public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRepository, ICampanaPublicaRepository
 {
     private IQueryable<CampanaVitrina> Consulta(int empresa) =>
         db.Set<CampanaVitrina>().AsNoTracking().Where(x=>x.EmpresaId==empresa)
@@ -20,6 +20,31 @@ public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRep
         await Consulta(empresaId).OrderBy(x=>x.Prioridad).ThenBy(x=>x.Id).Take(CampanaVitrinaPolicy.MaxCampanas).ToListAsync(ct);
     public Task<CampanaVitrina?> ObtenerAsync(int empresaId,int id,CancellationToken ct=default) =>
         Consulta(empresaId).SingleOrDefaultAsync(x=>x.Id==id,ct);
+
+    public async Task<IReadOnlyList<CriterioCampanaPublica>> ListarPublicasAsync(int empresaId, DateTime utc,
+        CancellationToken cancellationToken = default)
+    {
+        if (empresaId <= 0 || db.PublicStoreRegistryEmpresaId != empresaId)
+            return Array.Empty<CriterioCampanaPublica>();
+
+        // Sólo se desactiva el filtro de campañas privadas para esta proyección
+        // explícitamente vinculada al tenant público verificado. Nunca se devuelve la entidad.
+        var filas = await db.Set<CampanaVitrina>().IgnoreQueryFilters(["VitrinaTenant"])
+            .AsNoTracking()
+            .Where(x => x.EmpresaId == empresaId && x.Estado == EstadoCampanaVitrina.Publicada &&
+                (x.Tipo == TipoSeccionVitrina.Oferta || x.Tipo == TipoSeccionVitrina.Descuento ||
+                 x.Tipo == TipoSeccionVitrina.Promocion) &&
+                (x.InicioUtc == null || x.InicioUtc <= utc) && (x.FinUtc == null || utc < x.FinUtc))
+            .OrderBy(x => x.Prioridad).ThenBy(x => x.Id).Take(CampanaVitrinaPolicy.MaxCampanas)
+            .Select(x => new { x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite,
+                Productos = x.Productos.Where(p => p.EmpresaId == empresaId).Select(p => p.ProductoId).ToList(),
+                Categorias = x.Categorias.Where(c => c.EmpresaId == empresaId &&
+                    db.Set<Categoria>().Any(cat => cat.Id == c.CategoriaId && cat.Activa && !cat.Eliminada &&
+                        EF.Property<int?>(cat, "EmpresaId") == empresaId)).Select(c => c.CategoriaId).ToList() })
+            .AsSplitQuery().ToListAsync(cancellationToken);
+        return filas.Select(x => new CriterioCampanaPublica(x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite,
+            x.Productos, x.Categorias)).ToList();
+    }
 
     private IQueryable<Producto> Productos(int empresa) => db.Set<Producto>().AsNoTracking()
         .Where(x=>EF.Property<int?>(x,"EmpresaId")==empresa && !x.Eliminado);

@@ -461,3 +461,10 @@ Ruta `/cargas-masivas`; `CargasMasivasController`, `ICargaMasivaService`, `Carga
 
 ## QA R2 integración candidata (2026-12-27 HN)
 - Cinco adaptadores R2 bajo selección explícita QA Hostinger, entrega visual API mediante capacidad cifrada, plazo y referencia vigente; catálogo, logos, perfiles, comprobantes y galerías conservan ámbitos de propiedad. Variantes WebP acotadas en backend; bucket privado, sin transformación facturable de Cloudflare. Se han copiado y conciliado 10 objetos vigentes; dos referencias sin dueño acreditado excluidas por el propietario, un comprobante retirado históricamente no se copia. Sin instrucciones de borrado de objetos originales. NI ACTIVADA NI CERTIFICADA: CI, proveedor .NET real, reconciliación de última base, casos A/B, visual y corte aún pendientes. Ver [ADR](docs/adr/QA_R2_MEDIA_PRIVADO_CANDIDATO.md).
+
+## QA — COM-03 autoridad de promociones (candidato)
+- `backend/src/Application/Services/DescuentoPrecioPolicy.cs`, `CalculoService.cs`, `PromocionPublicaService.cs`: orden y cálculo compartidos, elegibilidad anónima fail-closed.
+- `CampanaPublicaService.cs`, `ICampanaPublicaRepository.cs`, `CampanaVitrinaRepository.cs`, `TiendaBootstrapService.cs`: proyección de campañas propias vigentes tipos Oferta, Descuento y Promocion; no modifica catálogo.
+- `CatalogoPublicoService.cs`, `PublicHttpCacheAttribute.cs`, `CheckoutTiendaService.cs`, `TiendaController.cs`: precios frescos, fiscal/moneda inyectados, expiración y snapshot.
+- `frontend/src/app/features/storefront/storefront.component.{ts,html,scss}` y modelos: sección accesible y precio real con reducción sólo acreditada.
+- `QaCom03CampanaPublicaTests`, `COM03_Catalogo_Cotizacion_Cambio_Regla_Conflicto_FacturaSnapshot_A_B`, `COM03_CodigoPrivado_ClienteYLimitesConservanAutoridadERP`, controles causales; `.github/workflows/qa-com03-price-directed.yml` (sin alteración de presupuesto). [ADR](docs/adr/QA_COM03_PROMOCIONES_PRECIO_PUBLICO.md).

@@ -36,6 +36,10 @@ public partial class AppDbContext : DbContext
         LeerEmpresaVerificada(AuthorizedCommercialReadEmpresaItemKey) ??
         LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey) ?? LeerEmpresaVerificada(PublicStoreTenantItemKey) ?? _publicInvoiceEmpresaId;
     public int? AuthorizedEmpresaId => LeerEmpresaVerificada(AuthorizedTenantItemKey);
+    // Sólo una dirección pública resuelta por el middleware puede leer campañas.
+    public int? PublicStoreRegistryEmpresaId =>
+        AuthorizedEmpresaId is null && LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey) is int empresa &&
+        CommercialReadEmpresaId == empresa ? empresa : null;
     public bool CommercialPrivateWriteAuthorized => AuthorizedEmpresaId.HasValue;
     private Cliente? _checkoutCliente;
     private bool _checkoutClienteNuevo;

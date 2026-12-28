@@ -1,0 +1,56 @@
+name: QA COM-03 publicación exacta
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com03-release-exact.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exacto:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y fuentes exactas constatadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = bad76099d148e24f70a923f976cb18d03a9df233
+          test "$(git hash-object .github/qa/qa-com03/price-candidate.json)" = 762919f6d9f026c87fef36df2de82c6880bdbc51
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' '.github/workflows/qa-com03-release-exact.yml' 'ARCHITECTURE.md' 'CHANGELOG_AI.md' 'PROJECT_CONTEXT.md' 'PROJECT_INDEX.md' 'backend/src/API/Controllers/TiendaController.cs' 'backend/src/API/Filters/PublicHttpCacheAttribute.cs' 'backend/src/API/Program.cs' 'backend/src/Application/DTOs/CampanaPublicaDto.cs' 'backend/src/Application/DTOs/TiendaBootstrapDto.cs' 'backend/src/Application/Interfaces/ICampanaPublicaRepository.cs' 'backend/src/Application/Interfaces/ICatalogoPublicoService.cs' 'backend/src/Application/Services/CalculoService.cs' 'backend/src/Application/Services/CampanaPublicaService.cs' 'backend/src/Application/Services/CatalogoPublicoService.cs' 'backend/src/Application/Services/CheckoutTiendaService.cs' 'backend/src/Application/Services/DescuentoPrecioPolicy.cs' 'backend/src/Application/Services/PromocionPublicaService.cs' 'backend/src/Application/Services/TiendaBootstrapService.cs' 'backend/src/Infrastructure/Persistence/AppDbContext.cs' 'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs' 'backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerCheckoutTests.cs' 'backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerDestacadosTests.cs' 'backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerExactVariantTests.cs' 'backend/tests/Solqaryn.Tests/CalculoServiceTests.cs' 'backend/tests/Solqaryn.Tests/CatalogoPublicoCacheTests.cs' 'backend/tests/Solqaryn.Tests/PromocionPublicaServiceTests.cs' 'backend/tests/Solqaryn.Tests/PublicHttpCacheAttributeTests.cs' 'backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs' 'backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs' 'backend/tests/Solqaryn.Tests/TiendaPublicaTests.cs' 'docs/adr/QA_COM03_PROMOCIONES_PRECIO_PUBLICO.md' 'frontend/scripts/validate-http-cache-contract.mjs' 'frontend/scripts/validate-storefront-fase6.mjs' 'frontend/scripts/validate-storefront-fase9.mjs' 'frontend/scripts/validate-storefront-transversal.mjs' 'frontend/src/app/features/storefront/storefront.component.html' 'frontend/src/app/features/storefront/storefront.component.scss' 'frontend/src/app/features/storefront/storefront.component.ts' 'frontend/src/app/features/storefront/storefront.models.ts' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations
+          gh api repos/solqaryn/Solqaryn/actions/runs/52330861492 | jq -e '.head_sha=="233f6d8de5c85dd7372a7a363ab39d0b53b24498" and .head_branch=="qa" and .status=="completed"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161849291690 | jq -e '.run_id==52330861492 and any(.steps[]; .name=="Backend exacto y precio, aislamiento, factura MySQL" and .conclusion=="success")' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161849291690/logs > "$RUNNER_TEMP/backend.log"
+          grep -E 'Passed! .*Failed:[[:space:]]+0, Passed:[[:space:]]+51, Skipped:[[:space:]]+0, Total:[[:space:]]+51' "$RUNNER_TEMP/backend.log"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52332123400 | jq -e '.head_sha=="b7306fefab50e79c7ab513d6e29f49318b74377c" and .head_branch=="qa" and .status=="completed"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161853616434 | jq -e '.run_id==52332123400 and any(.steps[]; .name=="Backend cupón privado y límites dirigidos" and .conclusion=="success")' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161853616434/logs > "$RUNNER_TEMP/private.log"
+          grep -E 'Passed! .*Failed:[[:space:]]+0, Passed:[[:space:]]+1, Skipped:[[:space:]]+0, Total:[[:space:]]+1' "$RUNNER_TEMP/private.log"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52333114842 | jq -e '.head_sha=="bad76099d148e24f70a923f976cb18d03a9df233" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161856972560 | jq -e '.run_id==52333114842 and .conclusion=="success"' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161856972560/logs > "$RUNNER_TEMP/frontend.log"
+          grep -E '^[0-9T:.Z-]+ QA_COM03_FRONTEND_BUDGET=PASS initial_kB=[0-9.]+[[:space:]]*$' "$RUNNER_TEMP/frontend.log"
+          grep -E '^[0-9T:.Z-]+ QA_COM03_FRONTEND=PASS[[:space:]]*$' "$RUNNER_TEMP/frontend.log"
+          python3 - <<'PY'
+          import pathlib,json,subprocess
+          p=json.loads(pathlib.Path('.github/qa/qa-com03/price-candidate.json').read_text())
+          assert p['base']=='43698e67c6d5ed8dbb2f72f6dba53db734abdfba'
+          for path,content in p['files'].items():
+              assert pathlib.Path(path).read_bytes()==content.encode('utf-8'),path
+          old=subprocess.check_output(['git','show','HEAD^:backend/src/Infrastructure/Persistence/AppDbContext.cs'],text=True)
+          new=pathlib.Path('backend/src/Infrastructure/Persistence/AppDbContext.cs').read_text()
+          addition="// Sólo una dirección pública resuelta por el middleware puede leer campañas.\n    public int? PublicStoreRegistryEmpresaId =>\n        AuthorizedEmpresaId is null && LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey) is int empresa &&\n        CommercialReadEmpresaId == empresa ? empresa : null;\n    "
+          assert new.replace(addition,'')==old
+          print('QA_COM03_RELEASE=PASS SOURCE_EQUIVALENCE=PASS NO_SCHEMA_CHANGE=PASS LIVE_PENDING')
+          PY

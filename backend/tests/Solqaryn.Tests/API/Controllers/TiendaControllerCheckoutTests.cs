@@ -426,7 +426,7 @@ public sealed class TiendaControllerCheckoutTests
             inventario.Object,
             new Mock<ICatalogoPublicoService>().Object,
             new Mock<ITiendaBootstrapService>().Object,
-            (envios ?? new Mock<ICostoEnvioService>()).Object,
-            global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos());
+            new Solqaryn.Application.Services.CheckoutTiendaService(productos.Object, promociones.Object, inventario.Object,
+                (envios ?? new Mock<ICostoEnvioService>()).Object, global::Solqaryn.Tests.CheckoutFiscalTestSupport.SinImpuestos()));
     }
 }

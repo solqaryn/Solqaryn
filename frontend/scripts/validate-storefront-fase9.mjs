@@ -47,7 +47,7 @@ expect(!productsTs.includes('modelo.stock <= 3') && !detailTs.includes('stock <=
 expect(promoService.includes('GetVigentesConRelacionesAsync'), 'La promoción pública debe reutilizar la autoridad existente de Descuentos.');
 expect(promoService.includes('FechaInicio') && promoService.includes('FechaFin'), 'La vigencia debe validarse en backend.');
 expect(promoService.includes('TipoDescuento.Porcentaje'), 'Solo reglas reproducibles por unidad deben convertirse en precio público.');
-expect(controller.includes('CheckoutTiendaService(') && controller.includes('.ValidarAsync(dto)') && checkoutService.includes('precioVigente = oferta?.PrecioOferta ?? precio'), 'Checkout debe recalcular el mismo precio promocional.');
+expect(controller.includes('ICheckoutTiendaService checkoutService') && controller.includes('_checkoutService.ValidarAsync(dto)') && !controller.includes('new Solqaryn.Application.Services.CheckoutTiendaService(') && checkoutService.includes('precioVigente = oferta?.PrecioOferta ?? precio'), 'Checkout debe recalcular el mismo precio promocional.');
 expect(checkoutService.includes('stock <= 0 || stock < solicitud.Unidades'), 'Checkout debe bloquear explícitamente stock 0.');
 expect(catalogoPublico.includes('_inventario.ObtenerPorVariantesAsync') && checkoutService.includes('_inventarioPublicoService.ObtenerPorVariantesAsync'), 'Catálogo y checkout deben consultar la autoridad pública de ExistenciaVariante.');
 expect(existenciaService.includes('GetOperativasPublicasPorVariantesAsync') && existenciaService.includes('CantidadDisponible = 0'),

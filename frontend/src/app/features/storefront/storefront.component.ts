@@ -84,6 +84,8 @@ export class StorefrontComponent implements OnInit {
   readonly categoriasPortada = computed(() => this.categoriasTienda().slice(0, 6));
   readonly categoriasNavegacion = computed(() => this.categoriasTienda().map(categoria => categoria.nombre));
 
+  readonly campanas = signal<Array<{id:number; titulo:string; productos:ProductoTienda[]}>>([]);
+  readonly errorCampanas = signal(false);
   readonly destacados = signal<ProductoTienda[]>([]);
   readonly cargandoDestacados = signal(true);
   readonly errorDestacados = signal('');
@@ -175,6 +177,15 @@ export class StorefrontComponent implements OnInit {
   private mostrarBootstrap(bootstrap: TiendaBootstrapPublico): void {
     this.errorCategorias.set('');
     this.errorDestacados.set('');
+    this.errorCampanas.set(bootstrap.errorCampanas === true);
+    try {
+      this.campanas.set((bootstrap.campanas || []).filter(c => ['Oferta','Descuento','Promocion'].includes(c.tipo))
+        .map(c => ({id:c.id,titulo:c.titulo,productos:c.productos.map(mapearProductoResumen)
+          .filter(p => p.activo && !!p.slug)})).filter(c => c.productos.length > 0));
+    } catch {
+      this.campanas.set([]);
+      this.errorCampanas.set(true);
+    }
     try {
       if (bootstrap.errorCategorias === true) throw new Error('Categorías no disponibles');
       this.categoriasTienda.set(bootstrap.categorias.map(mapearCategoriaTienda));
@@ -252,6 +263,8 @@ export class StorefrontComponent implements OnInit {
     if (!this.controlesVistaPrevia || baseDatos === this.utilizarDatosBaseDatos()) return;
     this.revisionFuente += 1;
     this.utilizarDatosBaseDatos.set(baseDatos);
+    this.campanas.set([]);
+    this.errorCampanas.set(false);
     this.busqueda.set('');
     this.aviso.set('');
     this.cargarCategorias();

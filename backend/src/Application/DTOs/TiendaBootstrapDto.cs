@@ -9,6 +9,8 @@ public sealed class TiendaBootstrapDto
     // Un fallo de lectura no es un resultado vacío. Sólo se informan banderas públicas.
     public bool ErrorCategorias { get; init; }
     public bool ErrorDestacados { get; init; }
+    public List<SeccionCampanaPublicaDto> Campanas { get; init; } = new();
+    public bool ErrorCampanas { get; init; }
 }
 
 public sealed class TiendaIdentidadPublicaDto

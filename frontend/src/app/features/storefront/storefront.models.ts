@@ -151,6 +151,13 @@ export interface TiendaTemaPublico {
   proximoCambioUtc?: string;
 }
 
+export interface SeccionCampanaPublica {
+  id: number;
+  titulo: string;
+  tipo: 'Oferta' | 'Descuento' | 'Promocion';
+  productos: ProductoCatalogoResumenPublico[];
+}
+
 export interface TiendaBootstrapPublico {
   identidad: TiendaIdentidadPublica;
   tema: TiendaTemaPublico;
@@ -158,6 +165,8 @@ export interface TiendaBootstrapPublico {
   destacados: ProductoCatalogoResumenPublico[];
   errorCategorias?: boolean;
   errorDestacados?: boolean;
+  campanas?: SeccionCampanaPublica[];
+  errorCampanas?: boolean;
 }
 
 export interface CategoriaCatalogoPublico {

@@ -21,6 +21,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly IMonedaOperacionService? _monedaOperacion;
     private readonly ILocalizacionRegionalService? _regional;
     private readonly TemaCalendarioService? _calendario;
+    private readonly CampanaPublicaService? _campanas;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
@@ -32,7 +33,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         ICategoriaGaleriaService? galerias = null,
         IEmpresaConfiguracionRepository? configuracionesTenant = null,
         IEmpresaRepository? empresas = null,
-        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null,ILocalizacionRegionalService? regional=null,TemaCalendarioService? calendario=null)
+        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null,ILocalizacionRegionalService? regional=null,TemaCalendarioService? calendario=null,CampanaPublicaService? campanas=null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
@@ -44,7 +45,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         _configuracionesTenant = configuracionesTenant;
         _empresas = empresas;
         _logger = logger;
-        _monedaOperacion = monedaOperacion;_regional=regional;_calendario=calendario;
+        _monedaOperacion = monedaOperacion;_regional=regional;_calendario=calendario;_campanas=campanas;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -105,6 +106,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             ct => ObtenerCategoriasCoreAsync($"empresa:{empresaId}", ct), cancellationToken);
         var (destacados, errorDestacados) = await LeerSeccionAsync("destacados",
             ct => _catalogo.ObtenerDestacadosAsync(4, ct), cancellationToken);
+        var (campanas, errorCampanas) = _campanas is null
+            ? (new List<SeccionCampanaPublicaDto>(), false)
+            : await LeerSeccionAsync("campanas", ct => _campanas.ObtenerAsync(empresaId, ct), cancellationToken);
         return new TiendaBootstrapDto
         {
             Identidad = new()
@@ -126,7 +130,9 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             Categorias = categorias.Take(6).ToList(),
             Destacados = destacados,
             ErrorCategorias = errorCategorias,
-            ErrorDestacados = errorDestacados
+            ErrorDestacados = errorDestacados,
+            Campanas = campanas,
+            ErrorCampanas = errorCampanas
         };
     }
 

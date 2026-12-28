@@ -310,6 +310,30 @@ public class CalculoServiceTests
         Assert.Equal(20.02m, resultado.Total);
     }
 
+    [Fact]
+    public async Task COM03_CodigoPrivado_ClienteYLimitesConservanAutoridadERP()
+    {
+        var regla=new Descuento { Id=30, Nombre="Cupón restringido", Tipo=TipoDescuento.Porcentaje,
+            Valor=25m, Prioridad=1, Acumulable=false, Activo=true, CodigoPromocional="QA25",
+            CodigoPromocionalNormalizado="QA25", LimiteTotalUsos=2, LimiteUsosPorCliente=1,
+            Clientes={new DescuentoCliente{ClienteId=42}}, Productos={new DescuentoProducto{ProductoId=10}} };
+        _descuentoRepository.Setup(r=>r.GetVigentesConRelacionesAsync(It.IsAny<DateTime>()))
+            .ReturnsAsync(new List<Descuento>{regla});
+        var usos=0;var usosCliente=0;
+        _descuentoRepository.Setup(r=>r.ContarUsosAsync(30)).ReturnsAsync(()=>usos);
+        _descuentoRepository.Setup(r=>r.ContarUsosPorClienteAsync(30,42)).ReturnsAsync(()=>usosCliente);
+        var detalle=new List<DetalleCalculoInput>{new(){ProductoId=10,Cantidad=1,PrecioUnitario=100m}};
+        Assert.Equal(0m,(await _service.CalcularVentaAsync(detalle,null,null,null)).TotalDescuento);
+        Assert.Equal(0m,(await _service.CalcularVentaAsync(detalle,43,null,"QA25")).TotalDescuento);
+        var elegible=await _service.CalcularVentaAsync(detalle,42,null,"qa25");
+        Assert.Equal(25m,elegible.TotalDescuento);Assert.Equal(75m,elegible.Total);
+        usosCliente=1;
+        Assert.Equal(0m,(await _service.CalcularVentaAsync(detalle,42,null,"QA25")).TotalDescuento);
+        usosCliente=0;usos=2;
+        Assert.Equal(0m,(await _service.CalcularVentaAsync(detalle,42,null,"QA25")).TotalDescuento);
+        Assert.Null(await new PromocionPublicaService(_descuentoRepository.Object).ResolverAsync(10,null,100m,DateTime.UtcNow));
+    }
+
     private void ConfigurarImpuesto(int id, string nombre, string codigo, decimal tasa, bool incluido)
     {
         _impuestoRepository

@@ -9,8 +9,6 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
     private readonly IProductoCatalogoPublicoRepository _repository;
     private readonly IPromocionPublicaService _promociones;
     private readonly IInventarioPublicoService _inventario;
-    private readonly IPublicStoreCache? _cache;
-    private readonly IPublicStoreTenantKeyProvider? _tenantKeyProvider;
 
     public CatalogoPublicoService(
         IProductoCatalogoPublicoRepository repository,
@@ -22,8 +20,6 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
         _repository = repository;
         _promociones = promociones;
         _inventario = inventario;
-        _cache = cache;
-        _tenantKeyProvider = tenantKeyProvider;
     }
 
     public async Task<PagedResult<TiendaProductoResumenDto>> BuscarAsync(
@@ -33,17 +29,10 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
         request.Activo = true;
         request.UsuarioIdScope = null;
 
-        if (_cache is null || _tenantKeyProvider is null)
-            return await BuscarCoreAsync(request, cancellationToken);
-
-        var tenantKey = await _tenantKeyProvider.GetTenantKeyAsync(cancellationToken);
-        return await _cache.GetOrCreateAsync(
-            tenantKey,
-            PublicStoreCacheSegments.Products,
-            BuildListParameters(request),
-            PublicStoreCacheDurations.Products,
-            ct => BuscarCoreAsync(request, ct),
-            cancellationToken);
+        // La publicación comparte la autoridad ERP con otro runtime. No cachear
+        // precios, existencias o elegibilidad: un cambio o vencimiento debe ser visible
+        // en la siguiente solicitud, sin depender de invalidación en memoria local.
+        return await BuscarCoreAsync(request, cancellationToken);
     }
 
     private async Task<PagedResult<TiendaProductoResumenDto>> BuscarCoreAsync(
@@ -108,17 +97,7 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
         CancellationToken cancellationToken = default)
     {
         var cantidad = Math.Clamp(limite, 1, 4);
-        if (_cache is null || _tenantKeyProvider is null)
-            return await ObtenerDestacadosCoreAsync(cantidad, cancellationToken);
-
-        var tenantKey = await _tenantKeyProvider.GetTenantKeyAsync(cancellationToken);
-        return await _cache.GetOrCreateAsync(
-            tenantKey,
-            PublicStoreCacheSegments.Featured,
-            $"limit={cantidad}",
-            PublicStoreCacheDurations.Featured,
-            ct => ObtenerDestacadosCoreAsync(cantidad, ct),
-            cancellationToken);
+        return await ObtenerDestacadosCoreAsync(cantidad, cancellationToken);
     }
 
     private async Task<List<TiendaProductoResumenDto>> ObtenerDestacadosCoreAsync(
@@ -138,6 +117,16 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
 
         var (items, _) = await _repository.GetPagedSummaryAsync(request, cancellationToken);
         return await MapearResumenLoteAsync(items.Where(item => item.EsDestacado).ToList(), cancellationToken);
+    }
+
+    public async Task<List<TiendaProductoResumenDto>> ObtenerResumenPorIdsAsync(
+        IEnumerable<int> ids, CancellationToken cancellationToken = default)
+    {
+        var normalizados = ids.Where(id => id > 0).Distinct().Take(100).ToArray();
+        if (normalizados.Length == 0) return new List<TiendaProductoResumenDto>();
+        var modelos = await _repository.GetSummariesByIdsAsync(normalizados, cancellationToken);
+        var porId = modelos.ToDictionary(x => x.Id);
+        return await MapearResumenLoteAsync(normalizados.Where(porId.ContainsKey).Select(id => porId[id]).ToList(), cancellationToken);
     }
 
     public async Task<ProductoCatalogoPublicoDto?> ObtenerDetallePorRutaPublicaAsync(
@@ -433,18 +422,6 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
             Modelos = modelos
         };
     }
-
-    private static string BuildListParameters(ProductoPagedRequest request) =>
-        System.Text.Json.JsonSerializer.Serialize(new
-        {
-            request.Page, request.PageSize,
-            Search = request.Search?.Trim().ToLowerInvariant(),
-            request.CategoriaId, request.ColorId, request.TallaId, request.MarcaId, request.ModeloId,
-            request.Agotado, request.EsDestacado, request.SoloDisponibles, request.SoloOfertas,
-            request.PrecioMinimo, request.PrecioMaximo,
-            SortBy = request.SortBy?.Trim().ToLowerInvariant(),
-            SortDirection = request.SortDirection?.Trim().ToLowerInvariant()
-        });
 
     private static bool NoVacio(string? valor) => !string.IsNullOrWhiteSpace(valor);
 
