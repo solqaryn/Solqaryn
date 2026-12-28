@@ -1,0 +1,83 @@
+name: QA - COM07 recuperación exclusiva de cancelación
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com07-security-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  directed:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar 10 aprobadas y preparar delta exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '8acb2795f2ceffb7e1e7a53cc9c30c1481a22ce2'
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-com07/security-recovery.json .github/workflows/qa-com07-security-recovery.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          node scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52372293503 | jq -e '.head_sha=="8acb2795f2ceffb7e1e7a53cc9c30c1481a22ce2" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18083007004/zip > "$RUNNER_TEMP/prior.zip"
+          echo "09b46b741f3b4d64cc30b83cef681b77d300e43ad4716a18ed66d3db53485f7f  $RUNNER_TEMP/prior.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,pathlib,subprocess,os,zipfile,xml.etree.ElementTree as E
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'prior.zip') as z:
+              a=E.fromstring(z.read('before.trx')).find('.//{*}Counters').attrib
+              t=E.fromstring(z.read('com07-directed.trx'));b=t.find('.//{*}Counters').attrib
+              assert a['total']=='1' and a['failed']=='1'
+              assert b['total']=='11' and b['passed']=='10' and b['failed']=='1'
+              f=[x for x in t.findall('.//{*}UnitTestResult') if x.attrib.get('outcome')=='Failed']
+              assert len(f)==1 and 'CancelacionNoProduceUnaProyeccionParcial' in f[0].attrib['testName']
+          old=json.loads(pathlib.Path('.github/qa/qa-com07/security-candidate.json').read_text())
+          new=json.loads(pathlib.Path('.github/qa/qa-com07/security-recovery.json').read_text())
+          assert new['base']==old['base']=='d762606626d232cd3038469ec9776f5660ae0459' and new['previous']=='8acb2795f2ceffb7e1e7a53cc9c30c1481a22ce2'
+          assert set(new['files'])==set(old['files'])=={'backend/src/Application/Services/CampanaPublicaService.cs','backend/tests/Solqaryn.Tests/QaCom07CampaignSecurityTests.cs'}
+          assert new['files']['backend/tests/Solqaryn.Tests/QaCom07CampaignSecurityTests.cs']==old['files']['backend/tests/Solqaryn.Tests/QaCom07CampaignSecurityTests.cs']
+          s=old['files']['backend/src/Application/Services/CampanaPublicaService.cs']
+          s=s.replace('            var resumen = await catalogo.ObtenerResumenPorIdsAsync(lote, ct);\n','            var resumen = await catalogo.ObtenerResumenPorIdsAsync(lote, ct);\n            ct.ThrowIfCancellationRequested();\n')
+          s=s.replace('        List<SeccionCampanaPublicaDto> Proyectar()=>secciones.Where(x => x.Productos.Count > 0).Select(x => new SeccionCampanaPublicaDto(\n            x.Criterio.Id, x.Criterio.Titulo, x.Criterio.Tipo.ToString(), x.Productos)).ToList();','        List<SeccionCampanaPublicaDto> Proyectar()\n        {\n            ct.ThrowIfCancellationRequested();\n            return secciones.Where(x => x.Productos.Count > 0).Select(x => new SeccionCampanaPublicaDto(\n                x.Criterio.Id, x.Criterio.Titulo, x.Criterio.Tipo.ToString(), x.Productos)).ToList();\n        }')
+          assert s==new['files']['backend/src/Application/Services/CampanaPublicaService.cs'] and s!=old['files']['backend/src/Application/Services/CampanaPublicaService.cs']
+          assert subprocess.check_output(['git','rev-parse','HEAD:backend/src/Application/Services/CampanaPublicaService.cs'],text=True).strip()==old['original']['backend/src/Application/Services/CampanaPublicaService.cs']
+          for f,c in new['files'].items():pathlib.Path(f).write_bytes(c.encode('utf8'))
+          print('QA_COM07_PRIOR=PASS PASSED=10 FAILED=1 REPAIR=ONLY_NORMAL_AND_RETURN_CANCELLATION')
+          PY
+          git add -N 'backend/tests/Solqaryn.Tests/QaCom07CampaignSecurityTests.cs'
+          git diff --check
+          diff -u <(printf '%s\n' backend/src/Application/Services/CampanaPublicaService.cs backend/tests/Solqaryn.Tests/QaCom07CampaignSecurityTests.cs | sort) <(git diff --name-only | sort)
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y recuperar sólo el caso pendiente
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/com07-recovery"
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom07CampaignSecurityTests.CancelacionNoProduceUnaProyeccionParcial' --logger 'trx;LogFileName=com07-recovery.trx' --results-directory "$RUNNER_TEMP/com07-recovery"
+          python3 - <<'PY'
+          import pathlib,os,xml.etree.ElementTree as E
+          c=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'])/'com07-recovery/com07-recovery.trx').find('.//{*}Counters').attrib
+          assert c['total']=='1' and c['passed']=='1' and c['failed']=='0'
+          print('QA_COM07_RECOVERY=PASS NEW=1 PRIOR=10 TOTAL=11')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-com07-recovery-evidence
+          path: ${{ runner.temp }}/com07-recovery/
+          if-no-files-found: warn
+          retention-days: 14
