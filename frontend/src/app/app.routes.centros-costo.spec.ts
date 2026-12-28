@@ -221,6 +221,7 @@ describe('QA — Menú institucional: cobertura de módulos y permisos', () => {
 describe('QA — El menú y los filtros no cancelan la selección de módulos', () => {
   it('no cierra el panel por navegación de filtros ni por una navegación omitida', () => {
     const events = new Subject<NavigationEnd | NavigationSkipped>();
+    const temaGuardado = vi.fn();
     const dependencias = [
       { isAuthenticated: () => false },
       {},
@@ -228,12 +229,13 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
       { detener: vi.fn() },
       {},
       { url: '/productos', events, routerState: { snapshot: { root: { firstChild: null } } } },
-      { aplicarTemaPlataforma: vi.fn() },
+      { aplicarTemaPlataforma: vi.fn(), aplicarTemaGuardado: temaGuardado },
       { aplicarNoIndex: vi.fn() },
       { start: vi.fn() },
       document
     ] as unknown as ConstructorParameters<typeof AppComponent>;
     const shell = new AppComponent(...dependencias);
+    expect(temaGuardado).toHaveBeenCalledWith();
     const cerrar = vi.spyOn(shell, 'cerrarSidebar');
     try {
       shell.sidebarAbierto = true;

@@ -1,0 +1,130 @@
+name: QA - VIS06 recuperación snapshot y regresiones causales
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-vis06-model-residual.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-vis06-model-residual
+  cancel-in-progress: false
+jobs:
+  modelo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Snapshot EF, SQL exacto y cuatro regresiones MySQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      QA_VIS06_MYSQL: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y evidencia previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = daaf2b80c520fe1aed07ee9653c213049adf5679
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          printf '%s\n' '.github/workflows/qa-vis06-model-residual.yml' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaTemaCalendario.cs' 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs' 'backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioMySqlTests.cs' 'frontend/src/app/app.routes.centros-costo.spec.ts' | sort > "$RUNNER_TEMP/expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          git diff --exit-code 44b528c5f3846ab8aa6be4ade85c106d5b7ea203 HEAD -- backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs backend/src/Infrastructure/Persistence/Configurations/TemaCalendarioConfiguration.cs backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52269144071 | jq -e '.head_sha=="daaf2b80c520fe1aed07ee9653c213049adf5679" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52267183646 | jq -e '.head_sha=="8e0697576e6a7bdd5307aad9770a3e33d0155c00" and .status=="completed" and .conclusion=="success"' >/dev/null
+          echo QA_VIS06_RESIDUAL_SCOPE=PASS
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Modelo EF sin cambios pendientes y scripts FN05 sin ejecutar
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet tool restore
+          args=(--project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build)
+          dotnet ef migrations has-pending-model-changes "${args[@]}"
+          dotnet ef migrations script 20261125212000_CategoriasGalerias 20261126170000_QaCommercialOwnershipV1 "${args[@]}" --output "$RUNNER_TEMP/qa-commercial-ownership.sql"
+          dotnet ef migrations script 20261126170000_QaCommercialOwnershipV1 20261126211000_QaCommercialOwnershipV2 "${args[@]}" --output "$RUNNER_TEMP/qa-commercial-v2.sql"
+          dotnet ef migrations script 20261126211000_QaCommercialOwnershipV2 20261126223000_QaCommercialOwnershipV3 "${args[@]}" --output "$RUNNER_TEMP/qa-commercial-v3.sql"
+          dotnet ef migrations script 20261126223000_QaCommercialOwnershipV3 20261128150000_QaCommercialOwnershipV4 "${args[@]}" --output "$RUNNER_TEMP/qa-commercial-v4.sql"
+          for f in qa-commercial-ownership qa-commercial-v2 qa-commercial-v3 qa-commercial-v4; do test -s "$RUNNER_TEMP/$f.sql"; done
+          echo QA_VIS06_MODEL_AND_FN05_SCRIPTS=PASS
+      - name: VIS06 y cuatro regresiones reales previamente detenidas
+        working-directory: backend
+        shell: bash
+        env:
+          QA_VIS06_SQL_OUTPUT: ${{ runner.temp }}/qa-vis06-calendar.sql
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaVis06TemaCalendarioMySqlTests|FullyQualifiedName~QaSucursalGaleriaMySqlTests|FullyQualifiedName~QaRegistroGaleriaMySqlTests' --logger 'trx;LogFileName=qa-vis06-residual.trx'
+          echo '77275defd8b858301d8a9c7433af6c1218e205e4ae65d98ef8177be264dfe3a4  qa-vis06-calendar.sql' | (cd "$RUNNER_TEMP";sha256sum -c -)
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('tests/Solqaryn.Tests/TestResults/qa-vis06-residual.trx')
+          results=root.findall(".//{*}UnitTestResult")
+          assert len(results)==5 and all(r.attrib.get("outcome")=="Passed" for r in results)
+          print("QA_VIS06_RESIDUAL_MYSQL=PASS 5/5 SQL_SHA256=UNCHANGED")
+          PY
+      - name: Evidencia exacta modelo y SQL
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-vis06-model-residual
+          path: |
+            backend/tests/Solqaryn.Tests/TestResults/qa-vis06-residual.trx
+            ${{ runner.temp }}/qa-vis06-calendar.sql
+            ${{ runner.temp }}/qa-commercial-*.sql
+          if-no-files-found: warn
+          retention-days: 14
+  shell-regression:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Mock de tema y navegación existente
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Prueba causal del shell y centros de costo
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD^)" = daaf2b80c520fe1aed07ee9653c213049adf5679
+          git diff --check HEAD^ HEAD
+          npm ci
+          npm run test:unit -- --include='src/app/app.routes.centros-costo.spec.ts'
+          echo QA_VIS06_SHELL_REGRESSION=PASS

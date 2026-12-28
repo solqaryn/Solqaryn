@@ -29,6 +29,7 @@ public sealed class QaVis06TemaCalendarioMySqlTests
         await using var db=new AppDbContext(Opciones(c.ConnectionString));
         try
         {
+            Assert.False(db.Database.HasPendingModelChanges());
             await db.Database.EnsureCreatedAsync();
             // Ensayo descartable: reproducir literalmente estado previo sin tabla VIS06.
             await db.Database.ExecuteSqlRawAsync("DROP TABLE TemaCalendarios");
