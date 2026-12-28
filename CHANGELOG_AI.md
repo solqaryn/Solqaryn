@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-02 cierre editor comercial QA
+
+Editor exacto publicado y desplegado Render/Vercel; 7 unidades, MySQL aislado, 11 rutas, presupuesto estricto, Chromium 3/3 y 3363/3363 backend. LIVE plataforma 52322667016 conservada y recuperación 52325035204 A/B/lector, 16 anchos y RBAC verde; auditoría A3/B1 y precio ERP intacto, ambos secretos y recursos temporales retirados. Sin cambios de esquema ni arquitectura, producción intacta. MAPA_ARQUITECTURA: SIN_CAMBIO. Cierre documental exacto, después COM-03.
+
 ## 2026-12-28 HN — COM-02 candidato editor de vitrina comercial
 
 Ruta privada y navegación filtrada por VitrinaComercial.Ver, paginación y selector tenant, stock de autoridad ERP, calendario UTC, preview sin escritura, permisos de estado, confirmación de guardado/descarte y validación exacta de versión. Backend/Angular/MySQL y Chromium dirigidos (evidencia en ADR), sin cambio de esquema ni motor comercial; LIVE pendiente. MAPA_ARQUITECTURA: ACTUALIZADO.
