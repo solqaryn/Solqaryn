@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-07 seguridad y frescura comercial QA
+
+Cancelación posterior a las lecturas de catálogo/ranking garantizada; 11/11 causal dirigido reconciliado, 3373/3373 backend y CI core; recuperación LIVE 4 sesiones, 12 negativas, concurrencia 200/409, reintento, vigencia y no-store, literal XSS, privacidad A/B y selección ajena. Precio/stock sintético, restauración y seis versiones auditadas (enum textual comprobado), ambos secretos retirados. Smoke legacy y auditoría histórica de clave ausente se conservan como pendientes de corte, sin declarar verde. Sin schema/IAM/frontend/DNS/producción ni compras. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_07_ACTA_CIERRE_2026-12-28.md).
+
 ## 2026-12-28 HN — COM-06 cierre vitrina pública dinámica QA
 
 Menú dinámico derivado sólo de campañas elegibles, enlaces con fragmento/foco y galería institucional por campaña y producto. Candidato 64 dimensiones/tres modalidades aisladas; CI causal 3371 backend, frontend/routing, MySQL 3/3. Vercel exacto 984fcaa7, Render 2d493505 sin cambios. Dos corridas LIVE combinadas con tres actores, 32 dimensiones, 8 verificaciones públicas de recuperación, 2 enlaces profundos, orden/pausa/restauración, RBAC, auditoría y limpieza. DNS real de dominio/subdominio al corte VPS, smoke legacy rojo por equivalencia real, no encubierto. Sin cambios DDL/privilegios/R2/producción/DNS. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_06_ACTA_CIERRE_2026-12-28.md).

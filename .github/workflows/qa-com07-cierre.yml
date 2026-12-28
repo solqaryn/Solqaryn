@@ -1,0 +1,74 @@
+name: QA COM-07 cierre seguridad, vigencia y frescura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com07-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 1a44ba95b68104c4adb557682e9b5c35dbb922c7
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code eaaaba06d18e3d8c592553b42b8b419a876d6e97 HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          diff -u <(printf '%s\n' .github/workflows/qa-com07-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_07_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM07_SEGURIDAD_VIGENCIA_FRESCURA.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Cotejar evidencia exacta preservada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/52372293503 | jq -e '.head_sha=="8acb2795f2ceffb7e1e7a53cc9c30c1481a22ce2" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52373442923 | jq -e '.head_sha=="6438fbab4e35775e8e15131a6027a71fb313939b" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52373950119 | jq -e '.head_sha=="eaaaba06d18e3d8c592553b42b8b419a876d6e97" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          for id in 162003470123 162003470210 162003470245 162003470344; do
+            gh api repos/solqaryn/Solqaryn/actions/jobs/$id | jq -e '.run_id==52373950152 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162003470492 | jq -e '.run_id==52373950152 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52376228558 | jq -e '.head_sha=="c6685d9054bffa2fb357520e2770196a706f11b0" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52396572251 | jq -e '.head_sha=="1a44ba95b68104c4adb557682e9b5c35dbb922c7" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162074152284 | jq -e '.run_id==52396572251 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18083007004/zip > "$RUNNER_TEMP/initial.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18081998809/zip > "$RUNNER_TEMP/recovery.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18083458634/zip > "$RUNNER_TEMP/live-k.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18092506975/zip > "$RUNNER_TEMP/live-l.zip"
+          echo "09b46b741f3b4d64cc30b83cef681b77d300e43ad4716a18ed66d3db53485f7f  $RUNNER_TEMP/initial.zip" | sha256sum -c -
+          echo "e2e50f62a7ce60911814cb40c4712a15fb8ad1c17e79d12887bfea9f3f27b711  $RUNNER_TEMP/recovery.zip" | sha256sum -c -
+          echo "b90a857cbca3920f1f723db985781320b324eb5b57621af2fc0e5a3998087c19  $RUNNER_TEMP/live-k.zip" | sha256sum -c -
+          echo "91b67734c6e00311bace66a93d70c9a328abbc68e268227f10f6499e87c0a7f8  $RUNNER_TEMP/live-l.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,pathlib,zipfile,xml.etree.ElementTree as E
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          def tx(z,n,expected):
+              x=E.fromstring(z.read(n)); c=next(a for a in x.iter() if a.tag.endswith('Counters')).attrib
+              assert tuple(int(c[k]) for k in ('total','executed','passed','failed'))==expected
+              return [(t.attrib.get('testName'),t.attrib.get('outcome')) for t in x.iter() if t.tag.endswith('UnitTestResult')]
+          with zipfile.ZipFile(p/'initial.zip') as z:
+              b=tx(z,'before.trx',(1,1,0,1)); d=tx(z,'com07-directed.trx',(11,11,10,1))
+          with zipfile.ZipFile(p/'recovery.zip') as z:
+              r=tx(z,'com07-recovery.trx',(1,1,1,0))
+          assert b[0][0]==r[0][0]==next(n for n,o in d if o=='Failed') and r[0][1]=='Passed'
+          with zipfile.ZipFile(p/'live-k.zip') as z: f=json.loads(z.read('qa-com07-live.json'))
+          with zipfile.ZipFile(p/'live-l.zip') as z:
+              l=json.loads(z.read('qa-com07-live.json')); assert len([n for n in z.namelist() if n.endswith('.png')])==3
+          assert f['backend']==l['backend']=='eaaaba06d18e3d8c592553b42b8b419a876d6e97' and f['frontend']==l['frontend']=='984fcaa74ccfb1700811a9014222324779be3e4a'
+          assert f['auth']==3 and f['negative']==11 and f['writes']==0 and f['error']=='READ_COMPANYA_403'
+          assert l['auth']==4 and l['negative']==12 and l['writes']==7 and l['injectionStatus']==403 and len(l['performance'])==6
+          assert all(l[k] is True for k in ('preflight','postflight','concurrency','retry','publicPrivate','expiry','hidden','spoof','normalSelection')) and 'error' not in l
+          doc=pathlib.Path('docs/evidencias/QA_COM_07_ACTA_CIERRE_2026-12-28.md').read_text()
+          for marker in ('QA_COM07_LIVE=PASS AUTH_CONTEXTS=4 NEGATIVE=12','QA_COM07_FIXTURE_PRICE_PASS','QA_COM07_FIXTURE_STOCK_PASS','QA_COM07_FIXTURE_RESTORE_PASS','AUDIT_ROWS_A=6 CHAIN=1:2,2:3,3:4,4:5,5:6,6:7 SUCCESS_B=0','COM07_AUDIT_ENUM_CORRECTED_PASS','QA_COM07_CLEANUP PASS actors=3','QA_COM07_LEASE_AND_TIMER_CLOSED','Ambos secretos ausentes tras recarga','Smoke histórico Hostinger falló'):
+              assert marker in doc,marker
+          print('QA_COM07_CLOSURE=PASS DIRECTED=11 LIVE_AUTH=4 NEGATIVE=12 CONCURRENCY=PASS PRICE_STOCK_OPERATOR_VERIFIED AUDIT_OPERATOR_VERIFIED CLEANUP_OPERATOR_VERIFIED')
+          PY
