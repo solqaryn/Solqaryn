@@ -1,0 +1,106 @@
+name: QA - COM01 contrato comercial dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com01-campanas-directed.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-com01-campanas-directed
+  cancel-in-progress: false
+jobs:
+  contrato:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: COM01 contrato, migración descartable, seguridad y concurrencia
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      QA_COM01_MYSQL: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope QA y candidato exacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = f105e46956d33ba3f4c9e4c085fa422619033aae
+          test "$(git hash-object '.github/qa/qa-com01/campanas-candidate.json')" = a75c30b45ec1ab3629e7212559ba176d56413deb
+          git diff --check HEAD^ HEAD
+          printf '%s\n' '.github/qa/qa-com01/campanas-candidate.json' '.github/workflows/qa-com01-campanas-directed.yml' | sort > "$RUNNER_TEMP/expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          node scripts/verify-project-scope.mjs
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          payload=json.loads(pathlib.Path('.github/qa/qa-com01/campanas-candidate.json').read_text())
+          assert payload['base']=='f105e46956d33ba3f4c9e4c085fa422619033aae'
+          assert set(payload['files'])==set(["backend/src/Domain/Entities/CampanaVitrina.cs","backend/src/Application/DTOs/CampanaVitrinaDto.cs","backend/src/Application/Services/CampanaVitrinaPolicy.cs","backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs","backend/src/Application/Services/CampanaVitrinaService.cs","backend/src/API/Controllers/CampanasVitrinaController.cs","backend/src/Infrastructure/Persistence/Configurations/CampanaVitrinaConfiguration.cs","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs","backend/src/Domain/Enums/ModuloSistema.cs","backend/src/Application/Common/CatalogoPermisosBase.cs","backend/src/API/Program.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/src/Infrastructure/Persistence/QaCampanasVitrinaPhysicalContract.cs","backend/src/Infrastructure.Migrations/Migrations/20261228130000_QaCampanasVitrina.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCampanasVitrina.cs","backend/tests/Solqaryn.Tests/QaCom01VitrinaTests.cs","backend/tests/Solqaryn.Tests/QaCom01VitrinaMySqlTests.cs"])
+          assert set(payload['original'])==set(["backend/src/Domain/Enums/ModuloSistema.cs","backend/src/Application/Common/CatalogoPermisosBase.cs","backend/src/API/Program.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs"])
+          for path,content in payload['files'].items():
+              if path in payload['original']:
+                  assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
+              else:
+                  assert not pathlib.Path(path).exists()
+              pathlib.Path(path).write_bytes(content.encode('utf-8'))
+          PY
+          git add -N backend/src/Domain/Entities/CampanaVitrina.cs backend/src/Application/DTOs/CampanaVitrinaDto.cs backend/src/Application/Services/CampanaVitrinaPolicy.cs backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs backend/src/Application/Services/CampanaVitrinaService.cs backend/src/API/Controllers/CampanasVitrinaController.cs backend/src/Infrastructure/Persistence/Configurations/CampanaVitrinaConfiguration.cs backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs backend/src/Infrastructure/Persistence/QaCampanasVitrinaPhysicalContract.cs backend/src/Infrastructure.Migrations/Migrations/20261228130000_QaCampanasVitrina.cs backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCampanasVitrina.cs backend/tests/Solqaryn.Tests/QaCom01VitrinaTests.cs backend/tests/Solqaryn.Tests/QaCom01VitrinaMySqlTests.cs
+          git diff --check
+          test "$(git diff --name-only | wc -l)" = 20
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Compilar contrato y regresión de autoridad
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom01VitrinaTests' --logger 'trx;LogFileName=com01-units.trx' --results-directory "$RUNNER_TEMP/com01-evidence"
+      - name: Ensayar migración y concurrencia MySQL aislado
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/com01-evidence"
+          export QA_COM01_SQL_OUTPUT="$RUNNER_TEMP/com01-evidence/migration.sql"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom01VitrinaMySqlTests' --logger 'trx;LogFileName=com01-mysql.trx' --results-directory "$RUNNER_TEMP/com01-evidence"
+          test -s "$QA_COM01_SQL_OUTPUT"
+          echo 'QA_COM01_CANDIDATE_SQL=PASS; TENANT_AB=PASS; CONCURRENCY=PASS; AUDIT_ROLLBACK=PASS'
+      - name: Ensayar bootstrap nuevo sin conexión real
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          echo 'QA_COM01_FRESH=PASS'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-com01-evidence
+          path: ${{ runner.temp }}/com01-evidence
+          retention-days: 7
