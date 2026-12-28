@@ -1,0 +1,210 @@
+name: QA - Recuperación granular títulos táctiles (solo navegador)
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-touch-recovery-browser.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth09-touch-browser-recovery
+  cancel-in-progress: false
+jobs:
+  responsive:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Recuperación títulos táctiles - ${{ matrix.widths }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        widths: ["320,360,375,390,412,414,430,480,768"]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      SOLQARYN_QA_SWEEP_DEVOLUCION_FIXTURE: '1'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'qa_platform_master'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_BROWSER_ADMIN_USERNAME: 'e2e_admin_browser'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: ${{ matrix.widths }}
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 7f757211a4f1b5abbce578c70009f8de6afa7554
+          test "$(git rev-parse HEAD:.github/qa/qa-auth09/qa-touch-recovery-candidate.json)" = d1cc839187e920d13904ce9f15fd4f21aa2bb7c8
+          git diff --check HEAD^ HEAD
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          data=json.loads(pathlib.Path('.github/qa/qa-auth09/qa-touch-recovery-candidate.json').read_text())
+          base='e64f7073f998acf30e5835622384b8b172b2631e'
+          assert data['base']==base and data['prior_run']==52211552377
+          paths={'frontend/src/app/features/storefront/storefront.component.scss','frontend/src/app/features/storefront/storefront-commercial-shared.scss'}
+          assert set(data['files'])==paths and set(data['original'])==paths
+          for f, v in data['files'].items():
+              assert subprocess.check_output(['git','rev-parse',f'{base}:{f}'],text=True).strip()==data['original'][f]
+              pathlib.Path(f).write_text(v,encoding='utf-8')
+          spec=pathlib.Path('frontend/e2e/responsive-global.spec.ts')
+          text=spec.read_text(); old="QA - AUTH01 recuperación granular del barrido"
+          assert text.count(old)==1 and text.count('QA_AUTH01_RECOVERY_ROUTES')==1
+          spec.write_text(text.replace(old,'QA - Recuperación granular títulos táctiles (solo navegador)').replace('QA_AUTH01_RECOVERY_ROUTES','QA_AUTH09_TOUCH_RECOVERY_ROUTES'),encoding='utf-8')
+          actual=set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert actual==paths|{str(spec)},actual
+          print('QA_TOUCH_CANDIDATE_SCOPE=PASS')
+          PY
+          git diff --check
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Ejecutar exclusivamente casos y rutas fallidos del barrido previo
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QA_AUTH09_TOUCH_RECOVERY_ROUTES="$(jq -c .cases ../.github/qa/qa-auth09/qa-touch-recovery-candidate.json)"
+          log="$RUNNER_TEMP/qa-route-frontend.log"
+          node scripts/serve-qa-audit.mjs > "$log" 2>&1 &
+          server_pid=$!
+          trap 'rc=$?; kill "$server_pid" 2>/dev/null || true; if [ "$rc" -ne 0 ]; then cat "$log"; fi; exit "$rc"' EXIT
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "$server_pid" 2>/dev/null; then exit 1; fi
+            if curl --fail --silent --show-error --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login -o "$RUNNER_TEMP/qa-route-login.html" 2>/dev/null &&
+              cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
+              curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
+              echo 'QA_LOCAL_FRONTEND_READY=PASS'
+              pattern='recorre todas las rutas reales$'
+              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-auth09-touch-recovery.xml npx playwright test --config=playwright.qa-responsive.config.ts --workers=2 --retries=0 --reporter=list,junit --grep "$pattern"
+              python3 - <<'PY'
+          import json, glob, os
+          cases=json.loads(os.environ['QA_AUTH09_TOUCH_RECOVERY_ROUTES'])
+          assert sum(map(len,cases.values()))==26
+          observed={}
+          for path in glob.glob('test-results/**/qa-route-audit.json',recursive=True):
+              record=json.load(open(path)); w=str(record['width'])
+              assert w in cases and w not in observed and record['sha']==os.environ['GITHUB_SHA']
+              rows=record['resultados']; assert len(rows)==len(cases[w]) and set(r['ruta'] for r in rows)==set(cases[w])
+              assert all(r['estado']=='PASS' and r.get('interfaz') for r in rows)
+              observed[w]=rows
+          assert set(observed)==set(cases),observed.keys()
+          print('QA_TOUCH_RECOVERY=PASS cases=26 prior_run=52211552377')
+          PY
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Conservar evidencia granular
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth09-touch-recuperacion-${{ strategy.job-index }}
+          path: |
+            frontend/test-results/**/qa-route-audit.json
+            frontend/test-results/qa-auth09-touch-recovery.xml
+          if-no-files-found: warn
+          retention-days: 14
