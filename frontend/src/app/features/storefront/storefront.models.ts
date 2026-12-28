@@ -154,7 +154,7 @@ export interface TiendaTemaPublico {
 export interface SeccionCampanaPublica {
   id: number;
   titulo: string;
-  tipo: 'Oferta' | 'Descuento' | 'Promocion' | 'Temporada' | 'Liquidacion';
+  tipo: 'Oferta' | 'Descuento' | 'Promocion' | 'Temporada' | 'Liquidacion' | 'MasVendido';
   productos: ProductoCatalogoResumenPublico[];
 }
 

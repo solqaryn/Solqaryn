@@ -1,0 +1,50 @@
+name: QA - COM05 publicación exacta del candidato aprobado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com05-release-exact.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar alcance, fuentes, artefactos y equivalencia
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '549a8b587caf24771e2a10aa787f6b399785551d'
+          test "$(git hash-object .github/qa/qa-com05/ranking-candidate.json)" = '0f03d13c35b56c78f10b3ecdf12f7585c148331a'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52356778731 | jq -e '.head_sha=="549a8b587caf24771e2a10aa787f6b399785551d" and .event=="push" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161938191577 | jq -e '.run_id==52356778731 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18075652686/zip > "$RUNNER_TEMP/approved.zip"
+          echo "f302d2c2e355b452efcc53cc653124a3f3241064f3e4c09ecd22c2fb43d2b2ef  $RUNNER_TEMP/approved.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,pathlib,subprocess,zipfile,os,hashlib,xml.etree.ElementTree as E
+          p=json.loads(pathlib.Path('.github/qa/qa-com05/ranking-candidate.json').read_text())
+          changed=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          assert changed==set(p['files'])|{'.github/workflows/qa-com05-release-exact.yml'}
+          assert len(p['files'])==24
+          for path,v in p['files'].items():
+              assert pathlib.Path(path).read_bytes()==v.encode('utf8'),path
+              if path in p['original']:
+                  assert subprocess.check_output(['git','rev-parse','HEAD^:'+path],text=True).strip()==p['original'][path],path
+          with zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/approved.zip') as z:
+              counters=E.fromstring(z.read('com05-directed.trx')).find('.//{*}Counters').attrib
+              assert counters['total']=='1' and counters['passed']=='1' and counters['failed']=='0'
+              assert hashlib.sha256(z.read('migration.sql')).hexdigest()=='d628b6d547c695a029c0bc1b0caf8488dd8e055ebba581d954ba541d3e80e651'
+          print('QA_COM05_EXACT_RELEASE=PASS 24 candidate sources; 22 previous + 1 recovered, SQL approved')
+          PY

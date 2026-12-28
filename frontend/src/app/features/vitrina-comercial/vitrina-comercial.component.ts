@@ -64,13 +64,15 @@ export class VitrinaComercialComponent implements OnInit {
   abrir(c?:Campana){
     if(this.ocupado()||this.borrador()||this.cargando()||!this.autorizado(c?'Editar':'Crear'))return;
     if(c&&!this.filas().some(x=>x.id===c.id&&x.version===c.version))return;
-    const d=c?copiar(c):nuevaCampana();this.editarId.set(c?.id??null);this.borrador.set(copiar(d));this.original.set(copiar(d));
+    const d=c?copiar(c):nuevaCampana();this.editarId.set(c?.id??null);this.original.set(copiar(d));
+    this.borrador.set(d.tipo===6?this.rankingDefaults(d):copiar(d));
     this.preview.set(false);this.conflicto.set(false);this.aviso.set('');this.catalogo.set(opcionesVacias());
     this.seleccion.set({productos:[],categorias:[]});for(const clase of this.clases)void this.cargarOpciones(clase);
   }
   actualizar<K extends keyof CampanaEntrada>(k:K,v:CampanaEntrada[K]){
-    if(this.ocupado()||this.conflicto()||!this.borrador()||!this.autorizado(this.editarId()===null?'Crear':'Editar'))return;this.borrador.update(d=>d?{...d,[k]:v}:null);
+    if(this.ocupado()||this.conflicto()||!this.borrador()||!this.autorizado(this.editarId()===null?'Crear':'Editar'))return;this.borrador.update(d=>{if(!d)return null;const next={...d,[k]:v};return k==='tipo'?(next.tipo===6?this.rankingDefaults(next):copiar(next)):next;});
   }
+  private rankingDefaults(d:CampanaEntrada):CampanaEntrada {return {...d,modo:2,rankingDias:d.rankingDias??30,rankingCanal:d.rankingCanal??1,rankingCriterio:d.rankingCriterio??1};}
   fecha(k:'inicio'|'fin',v:string){this.actualizar(k,desdeCampoUtc(v));}
   buscarOpcion(clase:ClaseOpcion,v:string){
     this.catalogo.update(c=>({...c,[clase]:{...c[clase],termino:v.slice(0,80),pagina:1,items:[],cargando:true}}));++this.secOpciones[clase];

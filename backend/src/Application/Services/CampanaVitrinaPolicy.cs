@@ -27,9 +27,19 @@ public static class CampanaVitrinaPolicy
         if (dto.Estado == EstadoCampanaVitrina.Publicada && dto.Modo == ModoCampanaVitrina.Manual &&
             productos.Length == 0 && categorias.Length == 0)
             throw new BusinessRuleException("La publicación manual requiere productos o categorías.");
+        var ranking= dto.Tipo == TipoSeccionVitrina.MasVendido;
+        if (ranking && (dto.Modo != ModoCampanaVitrina.Automatico ||
+            !RankingValido(dto.RankingDias,dto.RankingCanal,dto.RankingCriterio)))
+            throw new BusinessRuleException("Más vendido requiere modo automático, período de 1 a 365 días, canal y criterio válidos.");
         return dto with { Titulo=titulo, Productos=productos, Categorias=categorias,
+            RankingDias=ranking?dto.RankingDias:null, RankingCanal=ranking?dto.RankingCanal:null,
+            RankingCriterio=ranking?dto.RankingCriterio:null,
             Inicio=dto.Inicio?.ToUniversalTime(), Fin=dto.Fin?.ToUniversalTime() };
     }
+
+    public static bool RankingValido(int? dias,CanalRankingVitrina? canal,CriterioRankingVitrina? criterio) =>
+        dias is >=1 and <=365 && canal.HasValue && Enum.IsDefined(canal.Value) &&
+        criterio.HasValue && Enum.IsDefined(criterio.Value);
 
     private static int[] NormalizarIds(IReadOnlyList<int>? ids)
     {

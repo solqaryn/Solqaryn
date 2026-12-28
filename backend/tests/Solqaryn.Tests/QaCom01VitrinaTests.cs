@@ -22,7 +22,13 @@ public sealed class QaCom01VitrinaTests
     }
     [Theory]
     [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
-    public void SeisTiposAceptados(int tipo)=>Assert.Equal((TipoSeccionVitrina)tipo,CampanaVitrinaPolicy.Normalizar(Entrada() with{Tipo=(TipoSeccionVitrina)tipo}).Tipo);
+    public void SeisTiposAceptados(int tipo)
+    {
+        var e=Entrada() with{Tipo=(TipoSeccionVitrina)tipo};
+        if(tipo==6)e=e with{Modo=ModoCampanaVitrina.Automatico,RankingDias=30,
+            RankingCanal=CanalRankingVitrina.Todos,RankingCriterio=CriterioRankingVitrina.Unidades};
+        Assert.Equal((TipoSeccionVitrina)tipo,CampanaVitrinaPolicy.Normalizar(e).Tipo);
+    }
 
     [Fact]public void RechazaEnumTituloLimitesDuplicadosYReferenciasInvalidas()
     {

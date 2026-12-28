@@ -20,6 +20,9 @@ public sealed class CampanaVitrinaConfiguration : IEntityTypeConfiguration<Campa
         b.HasAlternateKey(x=>new{x.EmpresaId,x.Id}).HasName("AK_CampanasVitrina_EmpresaId_Id");
         b.HasIndex(x=>new{x.EmpresaId,x.Estado,x.Prioridad,x.Id}).HasDatabaseName("IX_CampanasVitrina_EstadoOrden");
         b.Property(x=>x.Titulo).HasMaxLength(80).IsRequired();
+        b.Property(x=>x.RankingDias).HasColumnType("int");
+        b.Property(x=>x.RankingCanal).HasColumnType("int");
+        b.Property(x=>x.RankingCriterio).HasColumnType("int");
         b.Property(x=>x.Version).IsConcurrencyToken();
         b.Property(x=>x.InicioUtc).HasColumnType("datetime(6)");
         b.Property(x=>x.FinUtc).HasColumnType("datetime(6)");

@@ -7,6 +7,7 @@ using Solqaryn.Application.Common;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Repositories;
@@ -34,10 +35,12 @@ public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRep
             .Where(x => x.EmpresaId == empresaId && x.Estado == EstadoCampanaVitrina.Publicada &&
                 (x.Tipo == TipoSeccionVitrina.Oferta || x.Tipo == TipoSeccionVitrina.Descuento ||
                  x.Tipo == TipoSeccionVitrina.Promocion || x.Tipo == TipoSeccionVitrina.Temporada ||
-                 x.Tipo == TipoSeccionVitrina.Liquidacion) &&
+                 x.Tipo == TipoSeccionVitrina.Liquidacion ||
+                 (x.Tipo == TipoSeccionVitrina.MasVendido && x.Modo == ModoCampanaVitrina.Automatico &&
+                  x.RankingDias >= 1 && x.RankingDias <= 365 && x.RankingCanal != null && x.RankingCriterio != null)) &&
                 (x.InicioUtc == null || x.InicioUtc <= utc) && (x.FinUtc == null || utc < x.FinUtc))
             .OrderBy(x => x.Prioridad).ThenBy(x => x.Id).Take(CampanaVitrinaPolicy.MaxCampanas)
-            .Select(x => new { x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite,
+            .Select(x => new { x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite, x.RankingDias, x.RankingCanal, x.RankingCriterio,
                 SeleccionConfigurada = x.Productos.Any(p => p.EmpresaId == empresaId) ||
                     x.Categorias.Any(c => c.EmpresaId == empresaId),
                 Productos = x.Productos.Where(p => p.EmpresaId == empresaId).Select(p => p.ProductoId).ToList(),
@@ -46,7 +49,86 @@ public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRep
                         EF.Property<int?>(cat, "EmpresaId") == empresaId)).Select(c => c.CategoriaId).ToList() })
             .AsSplitQuery().ToListAsync(cancellationToken);
         return filas.Select(x => new CriterioCampanaPublica(x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite,
-            x.Productos, x.Categorias, x.SeleccionConfigurada)).ToList();
+            x.Productos, x.Categorias, x.SeleccionConfigurada, x.RankingDias, x.RankingCanal, x.RankingCriterio)).ToList();
+    }
+
+    /// <summary>Devuelve sólo IDs de catálogo ordenados; no materializa clientes,
+    /// ventas, facturas ni cifras privadas. Sin contadores persistidos ni caché separada.</summary>
+    public async Task<IReadOnlyList<int>> ListarRankingAsync(int empresaId,CriterioCampanaPublica criterio,
+        DateTime utc,string? moneda,CancellationToken cancellationToken=default)
+    {
+        if (empresaId<=0 || db.PublicStoreRegistryEmpresaId!=empresaId ||
+            criterio.Tipo!=TipoSeccionVitrina.MasVendido || criterio.Modo!=ModoCampanaVitrina.Automatico ||
+            !CampanaVitrinaPolicy.RankingValido(criterio.RankingDias,criterio.RankingCanal,criterio.RankingCriterio))
+            return Array.Empty<int>();
+        var importe=criterio.RankingCriterio==CriterioRankingVitrina.Importe;
+        moneda=moneda?.Trim().ToUpperInvariant();
+        if(importe && (moneda is null || moneda.Length!=3 || moneda.Any(c=>c<'A'||c>'Z')))
+            return Array.Empty<int>();
+        var desde=utc.AddDays(-criterio.RankingDias!.Value);
+        // La venta confirmada es el único hecho comercial, no pedido/factura/cobro duplicados.
+        var ventas=db.Set<Venta>().AsNoTracking().Where(v=>EF.Property<int?>(v,"EmpresaId")==empresaId &&
+            !v.Eliminado && v.Estado==EstadoDocumento.Confirmada && v.FechaConfirmacion>=desde && v.FechaConfirmacion<utc);
+        var facturas=db.Set<Factura>().AsNoTracking().Where(x=>EF.Property<int?>(x,"EmpresaId")==empresaId &&
+            (x.Estado==EstadoFactura.Emitida || x.Estado==EstadoFactura.Pagada ||
+             x.Estado==EstadoFactura.ParcialmentePagada || x.Estado==EstadoFactura.Vencida));
+        if(importe)facturas=facturas.Where(x=>x.Moneda==moneda);
+        ventas=ventas.Where(v=>facturas.Any(x=>x.VentaId==v.Id));
+
+        // La clasificación web es la relación física reserva->pedido de checkout de la misma empresa.
+        // No inferir el canal del nombre del cliente, referencia de texto ni estado de pago.
+        var vinculos=from r in db.Set<ReservaInventario>().AsNoTracking()
+                     join p in db.Set<PedidoVenta>().AsNoTracking() on r.PedidoVentaId equals (int?)p.Id
+                     where EF.Property<int?>(r,"EmpresaId")==empresaId && EF.Property<int?>(p,"EmpresaId")==empresaId &&
+                           r.VentaId.HasValue && p.Estado==EstadoPedidoVenta.Confirmado && p.MonedaCheckout!=null
+                     select r.VentaId;
+        if(criterio.RankingCanal==CanalRankingVitrina.Web)
+            ventas=ventas.Where(v=>vinculos.Contains(v.Id));
+        else if(criterio.RankingCanal==CanalRankingVitrina.ERP)
+            ventas=ventas.Where(v=>!vinculos.Contains(v.Id));
+
+        var productos=db.Set<Producto>().AsNoTracking().Where(x=>EF.Property<int?>(x,"EmpresaId")==empresaId &&
+            x.Activo && !x.Eliminado);
+        if(criterio.SeleccionConfigurada || criterio.Productos.Count>0 || criterio.Categorias.Count>0)
+        {
+            var ids=criterio.Productos.ToArray();var categorias=criterio.Categorias.ToArray();
+            if(ids.Length==0 && categorias.Length==0)return Array.Empty<int>();
+            productos=productos.Where(p=>ids.Contains(p.Id) || (p.CategoriaId.HasValue && categorias.Contains(p.CategoriaId.Value)));
+        }
+
+        // Referencias de devolución exactas a la venta y línea original. Se aplican las confirmadas
+        // vigentes hasta la lectura, aunque la devolución sea posterior al corte de la venta.
+        // No se suman notas de crédito monetarias, ni devoluciones borrador/anuladas.
+        var devueltas=from r in db.Set<DevolucionCliente>().AsNoTracking()
+                     join d in db.Set<DevolucionClienteDetalle>().AsNoTracking() on r.Id equals d.DevolucionClienteId
+                     join v in ventas on r.VentaId equals v.Id
+                     where r.Estado==EstadoDevolucionCliente.Confirmada && r.FechaConfirmacion.HasValue &&
+                           r.FechaConfirmacion>=v.FechaConfirmacion && r.FechaConfirmacion<=utc
+                     group d by new{r.VentaId,d.VentaDetalleId,d.ProductoId,Variante=d.ProductoVarianteId??0} into g
+                     select new{g.Key.VentaId,g.Key.VentaDetalleId,g.Key.ProductoId,g.Key.Variante,Cantidad=g.Sum(d=>(long?)d.Cantidad)};
+
+        var netas=from v in ventas
+                  join d in db.Set<VentaDetalle>().AsNoTracking() on v.Id equals d.VentaId
+                  join p in productos on d.ProductoId equals p.Id
+                  join x in devueltas on new{VentaId=v.Id,VentaDetalleId=d.Id,d.ProductoId,Variante=d.ProductoVarianteId??0}
+                      equals new{x.VentaId,x.VentaDetalleId,x.ProductoId,x.Variante} into dev
+                  from r in dev.DefaultIfEmpty()
+                  where EF.Property<int?>(d,"EmpresaId")==empresaId && d.Cantidad>0 && d.PrecioUnitario>=0
+                  let saldo=(long)d.Cantidad-(r!.Cantidad??0L)
+                  where saldo>0 && saldo<=d.Cantidad
+                  // Importe de mercancía histórico neto de unidades devueltas, sin envío,
+                  // impuestos ni descuentos globales no asignados por línea; no es cobranza.
+                  // Forma distributiva: el proveedor MySQL elimina los paréntesis de (cantidad-retorno)*precio.
+                  select new{d.ProductoId,Unidades=saldo,
+                      Importe=(long)d.Cantidad*d.PrecioUnitario-(r!.Cantidad??0L)*d.PrecioUnitario};
+
+        var ranking=netas.GroupBy(x=>x.ProductoId).Select(g=>new{ProductoId=g.Key,
+            Unidades=g.Sum(x=>x.Unidades),Importe=g.Sum(x=>x.Importe)});
+        return importe
+            ? await ranking.Where(x=>x.Importe>0).OrderByDescending(x=>x.Importe).ThenBy(x=>x.ProductoId)
+                .Select(x=>x.ProductoId).ToListAsync(cancellationToken)
+            : await ranking.Where(x=>x.Unidades>0).OrderByDescending(x=>x.Unidades).ThenBy(x=>x.ProductoId)
+                .Select(x=>x.ProductoId).ToListAsync(cancellationToken);
     }
 
     private IQueryable<Producto> Productos(int empresa) => db.Set<Producto>().AsNoTracking()

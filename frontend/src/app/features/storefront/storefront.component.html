@@ -132,7 +132,7 @@
                   }
                   <strong>{{ moneda(precioDestacado(producto)) }}</strong>
                 </p>
-                @if (campana.tipo === 'Temporada' || campana.tipo === 'Liquidacion') {
+                @if (campana.tipo === 'Temporada' || campana.tipo === 'Liquidacion' || campana.tipo === 'MasVendido') {
                   <p class="campaign-stock">{{ modelo.estadoDisponibilidad === 'lowStock' ? 'Últimas unidades' : 'Disponible' }}</p>
                 }
               }

@@ -108,7 +108,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             ct => _catalogo.ObtenerDestacadosAsync(4, ct), cancellationToken);
         var (campanas, errorCampanas) = _campanas is null
             ? (new List<SeccionCampanaPublicaDto>(), false)
-            : await LeerSeccionAsync("campanas", ct => _campanas.ObtenerAsync(empresaId, ct), cancellationToken);
+            : await LeerSeccionAsync("campanas", ct => _campanas.ObtenerAsync(empresaId, ct, moneda?.Codigo ?? config?.Moneda), cancellationToken);
         return new TiendaBootstrapDto
         {
             Identidad = new()

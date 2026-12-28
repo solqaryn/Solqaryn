@@ -8,6 +8,7 @@ export interface CampanaEntrada {
   version: number; tipo: number; estado: number; modo: number; titulo: string;
   prioridad: number; limite: number; inicio: string | null; fin: string | null;
   productos: number[]; categorias: number[];
+  rankingDias?: number | null; rankingCanal?: number | null; rankingCriterio?: number | null;
 }
 export interface Campana extends CampanaEntrada { id: number; vigente: boolean; }
 export interface Opcion { id: number; nombre: string; activa: boolean; stockDisponible: number | null; }
@@ -18,7 +19,8 @@ export const nuevaCampana = (): CampanaEntrada => ({
 });
 export function copiar(c: CampanaEntrada): CampanaEntrada {
   const { version,tipo,estado,modo,titulo,prioridad,limite,inicio,fin,productos,categorias } = c;
-  return { version,tipo,estado,modo,titulo,prioridad,limite,inicio,fin,productos:[...productos],categorias:[...categorias] };
+  const copia={ version,tipo,estado,modo,titulo,prioridad,limite,inicio,fin,productos:[...productos],categorias:[...categorias] };
+  return tipo===6?{...copia,rankingDias:c.rankingDias??null,rankingCanal:c.rankingCanal??null,rankingCriterio:c.rankingCriterio??null}:copia;
 }
 const numero = (v: number,min: number,max: number) => Number.isSafeInteger(v) && v>=min && v<=max;
 export const esId = (v: number) => numero(v,1,2147483647);
@@ -30,10 +32,13 @@ export function desdeCampoUtc(v: string): string | null {
   const d=new Date(v+':00Z');
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0,16)===v ? d.toISOString() : 'invalida';
 }
-export function errores(c: CampanaEntrada): string[] {
+export function errores(c: CampanaEntrada, lecturaLegada=false): string[] {
   const e: string[]=[];
   if (typeof c.titulo!=='string' || !c.titulo.trim() || c.titulo.trim().length>80 || /[\u0000-\u001f\u007f]/.test(c.titulo)) e.push('Indica un título de 1 a 80 caracteres.');
   if (!numero(c.tipo,1,6)||!numero(c.estado,1,3)||!numero(c.modo,1,2)) e.push('Tipo, estado o modo inválido.');
+  if(c.tipo===6 && !(lecturaLegada&&c.rankingDias==null&&c.rankingCanal==null&&c.rankingCriterio==null) &&
+      (c.modo!==2||!numero(c.rankingDias??0,1,365)||!numero(c.rankingCanal??0,1,3)||!numero(c.rankingCriterio??0,1,2)))
+    e.push('Más vendido: elige modo automático, período, canal y criterio válidos.');
   if (!numero(c.prioridad,1,100)||!numero(c.limite,1,50)) e.push('Prioridad: 1–100; cantidad máxima: 1–50.');
   if ((c.inicio!==null&&(typeof c.inicio!=='string'||!Number.isFinite(Date.parse(c.inicio))))||(c.fin!==null&&(typeof c.fin!=='string'||!Number.isFinite(Date.parse(c.fin))))||(c.inicio&&c.fin&&Date.parse(c.inicio)>=Date.parse(c.fin))) e.push('El final debe ser posterior al inicio.');
   if (!ids(c.productos)||!ids(c.categorias)) e.push('Máximo 100 referencias únicas por clase.');
@@ -49,7 +54,7 @@ export function opcionValida(x: Opcion): boolean {
 }
 export function campanaValida(x: Campana): boolean {
   return !!x && esId(x.id) && numero(x.version,1,Number.MAX_SAFE_INTEGER) && typeof x.vigente==='boolean' &&
-    typeof x.titulo==='string' && errores(x).length===0;
+    typeof x.titulo==='string' && errores(x,true).length===0;
 }
 export function paginaValida<T>(x: PagedResult<T>, pagina: number, tamano: number, validar: (v:T)=>boolean): boolean {
   return !!x && x.page===pagina && x.pageSize===tamano && numero(x.totalCount,0,2147483647) &&
@@ -66,5 +71,6 @@ export function coincideGuardado(c: Campana,d:CampanaEntrada,id:number|null):boo
   const lista=(x:number[])=>[...x].sort((a,b)=>a-b).join(',');
   return c.tipo===d.tipo&&c.estado===d.estado&&c.modo===d.modo&&c.titulo===d.titulo.trim()&&
     c.prioridad===d.prioridad&&c.limite===d.limite&&fecha(c.inicio)===fecha(d.inicio)&&fecha(c.fin)===fecha(d.fin)&&
-    lista(c.productos)===lista(d.productos)&&lista(c.categorias)===lista(d.categorias);
+    lista(c.productos)===lista(d.productos)&&lista(c.categorias)===lista(d.categorias)&&
+    (d.tipo!==6||c.rankingDias===d.rankingDias&&c.rankingCanal===d.rankingCanal&&c.rankingCriterio===d.rankingCriterio);
 }

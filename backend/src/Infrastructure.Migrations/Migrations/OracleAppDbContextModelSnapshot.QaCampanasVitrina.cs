@@ -20,6 +20,9 @@ partial class OracleAppDbContextModelSnapshot
             b.Property<int>("Limite").HasColumnType("int");
             b.Property<DateTime?>("InicioUtc").HasColumnType("datetime(6)");
             b.Property<DateTime?>("FinUtc").HasColumnType("datetime(6)");
+            b.Property<int?>("RankingDias").HasColumnType("int");
+            b.Property<int?>("RankingCanal").HasColumnType("int");
+            b.Property<int?>("RankingCriterio").HasColumnType("int");
             b.Property<long>("Version").IsConcurrencyToken().HasColumnType("bigint");
             b.Property<DateTime>("ActualizadaUtc").HasColumnType("datetime(6)");
             b.HasKey("Id");
@@ -55,6 +58,8 @@ partial class OracleAppDbContextModelSnapshot
                 .HasPrincipalKey("EmpresaId","Id").OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK_CampanaVitrinaCategorias_Campana").IsRequired();
         });
+        m.Entity("Solqaryn.Domain.Entities.Venta",b=>b.HasIndex("EmpresaId","Estado","FechaConfirmacion","Id")
+            .HasDatabaseName("IX_Ventas_QaRankingConfirmacion"));
         m.Entity(campana,b=>b.HasOne("Solqaryn.Domain.Entities.Empresa",null).WithMany()
             .HasForeignKey("EmpresaId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CampanasVitrina_Empresa").IsRequired());
     }

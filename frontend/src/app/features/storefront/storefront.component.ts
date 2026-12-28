@@ -179,9 +179,9 @@ export class StorefrontComponent implements OnInit {
     this.errorDestacados.set('');
     this.errorCampanas.set(bootstrap.errorCampanas === true);
     try {
-      this.campanas.set((bootstrap.campanas || []).filter(c => ['Oferta','Descuento','Promocion','Temporada','Liquidacion'].includes(c.tipo))
+      this.campanas.set((bootstrap.campanas || []).filter(c => ['Oferta','Descuento','Promocion','Temporada','Liquidacion','MasVendido'].includes(c.tipo))
         .map(c => ({id:c.id,titulo:c.titulo,tipo:c.tipo,productos:c.productos.map(mapearProductoResumen)
-          .filter(p => p.activo && !!p.slug && (!['Temporada','Liquidacion'].includes(c.tipo) || (p.disponible && p.stock > 0)))})).filter(c => c.productos.length > 0));
+          .filter(p => p.activo && !!p.slug && (!['Temporada','Liquidacion','MasVendido'].includes(c.tipo) || (p.disponible && p.stock > 0)))})).filter(c => c.productos.length > 0));
     } catch {
       this.campanas.set([]);
       this.errorCampanas.set(true);

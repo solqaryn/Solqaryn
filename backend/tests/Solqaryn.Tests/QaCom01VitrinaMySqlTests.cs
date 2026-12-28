@@ -31,6 +31,7 @@ public sealed class QaCom01VitrinaMySqlTests
         try
         {
             await db.Database.EnsureCreatedAsync();
+            await db.Database.ExecuteSqlRawAsync("DROP INDEX IX_Ventas_QaRankingConfirmacion ON Ventas");
             await db.Database.ExecuteSqlRawAsync("DROP TABLE CampanaVitrinaCategorias");
             await db.Database.ExecuteSqlRawAsync("DROP TABLE CampanaVitrinaProductos");
             await db.Database.ExecuteSqlRawAsync("DROP TABLE CampanasVitrina");
@@ -54,6 +55,12 @@ public sealed class QaCom01VitrinaMySqlTests
             await db.Database.ExecuteSqlRawAsync(QaCampanasVitrinaPhysicalContract.SemillaPermisosSql);
             Assert.Equal(ids,await db.Set<Permiso>().AsNoTracking().Where(p=>(int)p.Modulo==37).OrderBy(p=>p.Accion).Select(p=>p.Id).ToArrayAsync());
             Assert.Contains(QaCampanasVitrinaPhysicalContract.MigrationId,await db.Database.GetAppliedMigrationsAsync());
+            // El contrato COM01 se acredita primero sin modificar su SQL. Antes de
+            // usar el modelo actual, se aplica el delta aditivo posterior COM05.
+            var rankingSql=db.GetService<IMigrator>().GenerateScript(QaCampanasVitrinaPhysicalContract.MigrationId,QaRankingVitrinaPhysicalContract.MigrationId);
+            foreach(var fragmento in rankingSql.Split(';',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+                await db.Database.ExecuteSqlRawAsync(fragmento);
+            await QaRankingVitrinaPhysicalContract.VerificarAsync(db);
             var a=new Empresa("COM01 synthetic A");var b=new Empresa("COM01 synthetic B");db.AddRange(a,b);
             await db.SaveChangesAsync();
             var pa=new Producto{Nombre="Producto A",Precio=123.45m};var pb=new Producto{Nombre="Producto B",Precio=456.78m};

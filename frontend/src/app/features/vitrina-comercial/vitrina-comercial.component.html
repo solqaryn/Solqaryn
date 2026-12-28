@@ -21,13 +21,19 @@
           <div class="form-grid">
             <label class="wide">Título<input type="text" maxlength="80" required autocomplete="off" [ngModel]="d.titulo" (ngModelChange)="actualizar('titulo',$event)"></label>
             <label>Tipo<select [ngModel]="d.tipo" (ngModelChange)="actualizar('tipo',$event)">@for (t of tipos; track t; let i=$index) {<option [ngValue]="i+1">{{ t }}</option>}</select></label>
-            <label>Modo<select [ngModel]="d.modo" (ngModelChange)="actualizar('modo',$event)">@for (m of modos; track m; let i=$index) {<option [ngValue]="i+1">{{ m }}</option>}</select></label>
+            <label>Modo<select [disabled]="d.tipo===6" [ngModel]="d.modo" (ngModelChange)="actualizar('modo',$event)">@for (m of modos; track m; let i=$index) {<option [ngValue]="i+1">{{ m }}</option>}</select></label>
             <label>Estado<select [ngModel]="d.estado" (ngModelChange)="actualizar('estado',$event)">@for (e of estados; track e; let i=$index) {<option [ngValue]="i+1" [disabled]="!estadoDisponible(i+1)">{{ e }}</option>}</select></label>
             <label>Prioridad (menor = primero)<input type="number" min="1" max="100" step="1" required [ngModel]="d.prioridad" (ngModelChange)="actualizar('prioridad',$event)"></label>
             <label>Cantidad máxima<input type="number" min="1" max="50" step="1" required [ngModel]="d.limite" (ngModelChange)="actualizar('limite',$event)"></label>
           </div>
           <h3>Calendario de vigencia</h3><p class="hint">En UTC. Inicio inclusive; final exclusivo. Sin fecha, el extremo queda abierto.</p>
           <div class="form-grid">
+            @if(d.tipo===6) {
+              <label>Período del ranking (días)<input type="number" min="1" max="365" step="1" required [ngModel]="d.rankingDias" (ngModelChange)="actualizar('rankingDias',$event)"></label>
+              <label>Canal del ranking<select [ngModel]="d.rankingCanal" (ngModelChange)="actualizar('rankingCanal',$event)"><option [ngValue]="1">Todos</option><option [ngValue]="2">Web</option><option [ngValue]="3">ERP</option></select></label>
+              <label>Criterio del ranking<select [ngModel]="d.rankingCriterio" (ngModelChange)="actualizar('rankingCriterio',$event)"><option [ngValue]="1">Unidades netas</option><option [ngValue]="2">Importe de mercancía neto de devolución</option></select></label>
+              <p class="wide">Se ordenan las ventas confirmadas del período UTC, netas de devoluciones vigentes y anulaciones. El importe corresponde al precio histórico de mercancía en la moneda actual, sin impuestos, envío ni descuentos globales; no es ingreso cobrado. La selección de productos/categorías sólo acota el ranking.</p>
+            }
             <label>Inicio UTC<input type="datetime-local" [value]="campoUtc(d.inicio)" (change)="fecha('inicio',$any($event.target).value)"></label>
             <label>Fin UTC<input type="datetime-local" [value]="campoUtc(d.fin)" (change)="fecha('fin',$any($event.target).value)"></label>
           </div>

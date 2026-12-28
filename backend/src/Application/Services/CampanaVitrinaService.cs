@@ -21,7 +21,7 @@ public sealed class CampanaVitrinaService(ICampanaVitrinaRepository repo, IUsuar
         c.Prioridad,c.Limite,Fecha(c.InicioUtc),Fecha(c.FinUtc),
         c.Productos.Select(x=>x.ProductoId).OrderBy(x=>x).ToArray(),
         c.Categorias.Select(x=>x.CategoriaId).OrderBy(x=>x).ToArray(),
-        CampanaVitrinaPolicy.Vigente(c,hora.GetUtcNow().UtcDateTime));
+        CampanaVitrinaPolicy.Vigente(c,hora.GetUtcNow().UtcDateTime),c.RankingDias,c.RankingCanal,c.RankingCriterio);
     private static DateTimeOffset? Fecha(DateTime? d) => d.HasValue ?
         new DateTimeOffset(DateTime.SpecifyKind(d.Value,DateTimeKind.Utc)) : null;
 
@@ -91,6 +91,7 @@ public sealed class CampanaVitrinaService(ICampanaVitrinaRepository repo, IUsuar
             Tipo=datos.Tipo, Estado=datos.Estado, Modo=datos.Modo, Titulo=datos.Titulo,
             Prioridad=datos.Prioridad, Limite=datos.Limite, InicioUtc=datos.Inicio?.UtcDateTime,
             FinUtc=datos.Fin?.UtcDateTime, ActualizadaUtc=hora.GetUtcNow().UtcDateTime,
+            RankingDias=datos.RankingDias,RankingCanal=datos.RankingCanal,RankingCriterio=datos.RankingCriterio,
             Productos=datos.Productos.Select(p=>new CampanaVitrinaProducto{EmpresaId=empresa,ProductoId=p}).ToArray(),
             Categorias=datos.Categorias.Select(c=>new CampanaVitrinaCategoria{EmpresaId=empresa,CategoriaId=c}).ToArray()
         };
