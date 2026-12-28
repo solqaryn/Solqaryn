@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {writeFileSync}=require('node:fs');
 const ADMIN='https://solqarynqa-nu.vercel.app', RENDER='https://solqaryn.onrender.com', PUBLIC='https://solqarynqapublica.vercel.app';
 const backend='eaaaba06d18e3d8c592553b42b8b419a876d6e97',frontend='984fcaa74ccfb1700811a9014222324779be3e4a';
-const mark='QA COM08 TEMP 20261228N',prefix='qa.com08.20261228n.',route='/admin/vitrina-comercial';
+const mark='QA COM08 TEMP 20261228O',prefix='qa.com08.20261228o.',route='/admin/vitrina-comercial';
 const kinds=["OFERTA","DESCUENTO","PROMOCION","TEMPORADA","LIQUIDACION","MASVENDIDO"];
 const kindNames=["Oferta","Descuento","Promocion","Temporada","Liquidacion","MasVendido"];
 const result={backend,frontend,preflight:false,postflight:false,auth:0,negative:0,gallery:[],sections:[],quotes:[],cart:false,expiry:false,cleaned:false};
@@ -68,7 +68,7 @@ function png(k,i){
  const ih=Buffer.alloc(13);ih.writeUInt32BE(w,0);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=2;
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ih),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
-const assertTenant=t=>need(t&&['empresa','producto','categoria','variant'].every(k=>Number.isInteger(t[k])&&t[k]>0)&&kinds.every(k=>Number.isInteger(t.campanas[k]))&&/^qa-com08-20261228n-[ab]$/.test(t.slug),'FIXTURE_SCOPE');
+const assertTenant=t=>need(t&&['empresa','producto','categoria','variant'].every(k=>Number.isInteger(t[k])&&t[k]>0)&&kinds.every(k=>Number.isInteger(t.campanas[k]))&&/^qa-com08-20261228o-[ab]$/.test(t.slug),'FIXTURE_SCOPE');
 const gate=t=>'/api/productos/'+t.producto+'/variantes/'+t.variant+'/imagenes';
 function headers(actor){const h={...actor.headers};delete h['content-type'];return h;}
 async function gallery(actor,t){
@@ -125,7 +125,11 @@ async function proof(t,k,hidden=false){
   need(x.id===t.campanas[type]&&x.tipo===kindNames[kinds.indexOf(type)]&&x.titulo===mark+' '+type+' '+k&&x.productos.length===1,'SECTION_CONTRACT_'+k+'_'+type);
   const p=x.productos[0];need(p.id===t.producto,'SECTION_PRODUCT_'+k);prices(p,k);
   need(p.modelos.length===1&&p.modelos[0].productoVarianteId===t.variant,'SECTION_VARIANT');prices(p.modelos[0],k);
-  need(p.imagenes.length===2&&p.modelos[0].imagenes.length===2,'ACTUAL_GALLERY_'+k);
+  const genericImages=p.imagenes,variantImages=p.modelos[0].imagenes;
+  need(Array.isArray(genericImages)&&Array.isArray(variantImages),'GALLERY_CONTRACT_'+k);
+  console.log('QA_COM08_GALLERY '+k+' '+type+' GENERAL_'+genericImages.length+' VARIANT_'+variantImages.length);
+  // Fixture uploads only exact variant images: generic product gallery remains empty by design.
+  need(genericImages.length===0&&variantImages.length===2&&new Set(variantImages).size===2&&variantImages.every(x=>typeof x==='string'&&x.length>0),'ACTUAL_GALLERY_'+k);
   privacy(x);
  }
  const op=PUBLIC+'/servicio-publico/catalogo/checkout/validar?ruta='+encodeURIComponent('/'+t.slug);
@@ -174,6 +178,7 @@ async function portal(browser,a,b){
    const first=p.getByRole('region',{name:mark+' OFERTA '+k,exact:true});await first.waitFor({state:'visible'});
    need(await p.locator('.campaign-section').count()===6,'DOM_SIX_'+k);
    for(const type of kinds){
+    ck(k,'DOM_'+type);
     const section=p.getByRole('region',{name:mark+' '+type+' '+k,exact:true});
     need(await section.count()===1,'DOM_SECTION_'+type);
     const card=section.locator('.campaign-card');need(await card.count()===1,'DOM_CARD');
@@ -184,27 +189,27 @@ async function portal(browser,a,b){
     const currentSrc=await img.evaluate(x=>x.currentSrc);
     const next=card.getByRole('button',{name:'Imagen siguiente de '+mark+' PRODUCTO '+k,exact:true});
     await next.waitFor({state:'visible'});await next.click();
-    await p.waitForFunction(({id,old})=>{const e=document.querySelector('#campana-'+id+' .campaign-card img');return !!e&&e.currentSrc!==old&&e.complete&&e.naturalWidth>0;},{id:t.campanas[type],old:currentSrc},{timeout:45000});
+    await p.waitForFunction(({id,old})=>{const e=document.querySelector('section[aria-labelledby="campana-'+id+'"] .campaign-card img');return !!e&&e.currentSrc!==old&&e.complete&&e.naturalWidth>0;},{id:t.campanas[type],old:currentSrc},{timeout:45000});
     if(type==='OFERTA'){
       const h1=await imageHash(p,currentSrc),h2=await imageHash(p,await img.evaluate(x=>x.currentSrc));
       need(h1!==h2,'GALLERY_DISTINCT_BYTES');galleryProof[k]=[h1,h2];
     }
     need((await card.locator('.campaign-price strong').innerText()).includes(k==='A'?'75.00':'108.00'),'DOM_PRICE');
    }
-   await p.screenshot({path:process.env.RUNNER_TEMP+'/qa-com08-'+k+'.png',fullPage:true});
+   await p.screenshot({path:process.env.RUNNER_TEMP+'/qa-com08-'+k+'.png',fullPage:true});ck(k,'DOM_GALLERY_PASS');
    await p.setViewportSize({width:1280,height:900});
    const sec=p.getByRole('region',{name:mark+' OFERTA '+k,exact:true});
    const title=sec.getByRole('button',{name:mark+' PRODUCTO '+k,exact:true});
-   await title.focus();need(await title.evaluate(e=>e===document.activeElement),'FOCUS');
+   ck(k,'PRODUCT_DETAIL');await title.focus();need(await title.evaluate(e=>e===document.activeElement),'FOCUS');
    await title.press('Enter');await p.waitForURL(u=>u.pathname.includes('/'+t.slug+'/producto/'));
    await p.getByRole('heading',{name:mark+' PRODUCTO '+k,exact:true}).waitFor();
    const add=p.getByRole('button',{name:'Agregar al carrito',exact:true});await add.waitFor({state:'visible'});await add.click();
-   await p.goto('/'+t.slug+'/carrito',{waitUntil:'domcontentloaded'});
+   ck(k,'CART');await p.goto('/'+t.slug+'/carrito',{waitUntil:'domcontentloaded'});
    await p.getByRole('heading',{name:'Mi carrito'}).waitFor();
    await p.getByRole('region',{name:'Productos en el carrito'}).waitFor();
    const cartContents=await p.getByRole('region',{name:'Productos en el carrito'}).innerText();
    need(cartContents.includes(mark+' PRODUCTO '+k)&&!cartContents.includes(mark+' PRODUCTO '+(k==='A'?'B':'A')),'CART_PRODUCT_'+k);
-   await p.getByRole('link',{name:'Continuar con la compra',exact:true}).click();
+   ck(k,'QUOTE_UI');await p.getByRole('link',{name:'Continuar con la compra',exact:true}).click();
    await p.waitForURL(u=>u.pathname==='/'+t.slug+'/checkout');
    await p.locator('#checkout-principal').waitFor();
    const refresh=p.getByRole('button',{name:'Actualizar precios y existencias',exact:true});

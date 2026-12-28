@@ -26,18 +26,20 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = c1513acb761df580326948ed41142d77966bdabd
+          test "$(git rev-parse HEAD^)" = cafd6705e4e7b567ab57cb70536184cc88e3c94c
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-com08/qa-com08-live.cjs .github/workflows/qa-com08-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          test "$(git hash-object .github/qa/qa-com08/qa-com08-live.cjs)" = ab0a4688b4c08a3c49561922535113acd481bd0d
+          test "$(git hash-object .github/qa/qa-com08/qa-com08-live.cjs)" = f841125dc930eeb6ff7cb77c2b453381aae608d5
           node --check .github/qa/qa-com08/qa-com08-live.cjs
           gh api repos/solqaryn/Solqaryn/actions/runs/52400068041 | jq -e '.head_sha=="0b1232bb6b28ce22839685845a9e6e96edafe5c7" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18094126480 | jq -e '.workflow_run.id==52400068041 and .digest=="sha256:6195e93f39c51c5f41e72b439ccd4153cdf3cce96e98ae659ea06fa0eb981009" and .expired==false' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52402049179 | jq -e '.head_sha=="c1513acb761df580326948ed41142d77966bdabd" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18095560709 | jq -e '.workflow_run.id==52402049179 and .digest=="sha256:4db3b58f148128194c78d1782b4a1ac5ac8cceaf8064173eb7e55d2224e40d33" and .expired==false' >/dev/null
-          echo QA_COM08_PRIOR_DIRECTED=PASS QA_COM08_FAILED_ATTEMPT_PRESERVED=PASS
+          gh api repos/solqaryn/Solqaryn/actions/runs/52403525588 | jq -e '.head_sha=="cafd6705e4e7b567ab57cb70536184cc88e3c94c" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18095403432 | jq -e '.workflow_run.id==52403525588 and .digest=="sha256:947eab2a61baae72ed19fa30637e2ad3a7ed0826b2f55a77f356e1257111d014" and .expired==false' >/dev/null
+          echo QA_COM08_PRIOR_DIRECTED=PASS QA_COM08_FAILED_ATTEMPTS_PRESERVED=PASS
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
