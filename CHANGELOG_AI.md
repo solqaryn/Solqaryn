@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-02 certificado en QA
+
+Catálogo19, comparación y recuperación personalizada; 80 controles aislados, 31 unitarias, 649,32 kB, equivalencia y regresiones verdes; Vercel/Render live ambos ámbitos (52242295628), cero escrituras. Plan original, identidades/roles/sesiones y secreto temporal restaurados o revocados. Cierre exclusivamente documental. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-03.
+
 ## 2026-12-28 HN — QA VIS-02 catálogo de paletas candidato aprobado
 
 Catálogo versionado VIS02.1 con 19 presets, filtro, códigos explícitos, comparación Borrador/Guardado y recuperación de personalización en contexto local. 31 unitarias, lint, paquete inicial 649,32 kB; cinco casos Chromium por 16 anchos (80 controles), dos empresas aisladas y cero escrituras. Evidencia 52238198847, 52239516864 y 52240266124. Sin API/esquema nuevo; MAPA_ARQUITECTURA: ACTUALIZADO. Cierre vivo pendiente.
