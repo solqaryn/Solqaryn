@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-08 certificación integral vitrina comercial QA
+
+Prueba MySQL 1/1 persistió 12 campañas; evidencia LIVE O/P conciliada: 12 proyecciones, precios HNL/USD, stock, 3 sesiones y 6 negativas, 6+6 carruseles y bytes R2 aislados; ambos carritos/cotizaciones revalidados, regreso A/B y vencimiento A5/B6→6/6 restaurado. Fallos M/N/O preservados; P recuperó dos 503 únicamente por reintento visible y contextualización200. Cuatro fixtures revocados y conciliados, sin pagos, emisión fiscal, mensajes ni Kardex nuevo; secretos retirados. Revisiones de producto exactas intactas, no DDL, IAM, producción/DNS ni compras; salvedades operativas históricas al corte. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_08_ACTA_CIERRE_2026-12-28.md).
+
 ## 2026-12-28 HN — COM-07 seguridad y frescura comercial QA
 
 Cancelación posterior a las lecturas de catálogo/ranking garantizada; 11/11 causal dirigido reconciliado, 3373/3373 backend y CI core; recuperación LIVE 4 sesiones, 12 negativas, concurrencia 200/409, reintento, vigencia y no-store, literal XSS, privacidad A/B y selección ajena. Precio/stock sintético, restauración y seis versiones auditadas (enum textual comprobado), ambos secretos retirados. Smoke legacy y auditoría histórica de clave ausente se conservan como pendientes de corte, sin declarar verde. Sin schema/IAM/frontend/DNS/producción ni compras. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_07_ACTA_CIERRE_2026-12-28.md).
