@@ -176,7 +176,12 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
     raise SystemExit(0)
 # AUTH-09: publicación exacta de los 26 casos táctiles recuperados; no certifica runtime.
 touch_files = {"frontend/src/app/features/storefront/storefront.component.scss", "frontend/src/app/features/storefront/storefront-commercial-shared.scss"}
-if before == "33ed1daa30233f7c843335e397dd330c1efdc541" and set(changed) == touch_files | {".github/qa/qa-ui01-cierre-plan.py", "CHANGELOG_AI.md"}:
+touch_publish_files=touch_files | {".github/qa/qa-ui01-cierre-plan.py", "CHANGELOG_AI.md"}
+touch_original="33ed1daa30233f7c843335e397dd330c1efdc541"
+touch_publication="6de6e424c4febaada4ff68b63f6164ed017bd983"
+if (before == touch_original and set(changed) == touch_publish_files) or (before == touch_publication and set(changed) == {".github/qa/qa-ui01-cierre-plan.py"}):
+    if before == touch_publication and set(subprocess.check_output(["git","diff","--name-only",touch_original,before],text=True).splitlines())!=touch_publish_files:
+        raise SystemExit("AUTH09 touch publication scope mismatch")
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("AUTH09 touch predecessor mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
@@ -191,9 +196,9 @@ if before == "33ed1daa30233f7c843335e397dd330c1efdc541" and set(changed) == touc
             raise SystemExit("AUTH09 approved source mismatch: "+name)
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/52217706889"],text=True))
     job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161476103386"],text=True))
-    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","success") or job["run_id"]!=52217706889 or job["conclusion"]!="success":
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(touch_original,"qa","completed","success") or job["run_id"]!=52217706889 or job["conclusion"]!="success":
         raise SystemExit("AUTH09 touch prior run mismatch")
-    log=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161476103386/logs"],text=True)
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/161476103386/logs"],text=True)
     if "QA_TOUCH_RECOVERY=PASS cases=26 prior_run=52211552377" not in log or "QA_TOUCH_CANDIDATE_SCOPE=PASS" not in log:
         raise SystemExit("AUTH09 touch exact recovery evidence missing")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
