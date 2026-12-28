@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = d68937510dd77ec9961db279fd5fb74dfd47533e
+          test "$(git rev-parse HEAD^)" = 046ded23aca68a3412da8d8cd80f7a879fcb8d4b
           test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
           case "$ConnectionStrings__DefaultConnection" in
             "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
@@ -79,8 +79,9 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/161622198493 | jq -e '.run_id==52263299219 and any(.steps[];.name=="Unidades de calendario y regresión, lint y ambos builds" and .conclusion=="success")' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52264211303 | jq -e '.head_sha=="d68937510dd77ec9961db279fd5fb74dfd47533e" and .status=="completed" and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/161625188241 | jq -e '.run_id==52264211303 and any(.steps[];.name=="Preparar API y MySQL aislado" and .conclusion=="success") and any(.steps[];.name=="Preparar navegador y frontend local" and .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52265928971 | jq -e '.head_sha=="046ded23aca68a3412da8d8cd80f7a879fcb8d4b" and .status=="completed" and .conclusion=="failure"' >/dev/null
           git diff --check HEAD^ HEAD
-          test "$(git hash-object '.github/qa/qa-vis06/calendar-candidate.json')" = 8a3c5a1510c4e7b75e7f3fbb198865074dff4f80
+          test "$(git hash-object '.github/qa/qa-vis06/calendar-candidate.json')" = 92b9e6dbbc0ab9b65411b63220bcca9c500004bc
           printf '%s\n' '.github/qa/qa-vis06/calendar-candidate.json' '.github/workflows/qa-vis06-calendar-directed.yml' | sort > "$RUNNER_TEMP/expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
           python3 - <<'PY'
@@ -91,10 +92,8 @@ jobs:
           assert set(payload['original'])==set(["backend/src/Application/DTOs/TemaVisualDto.cs","backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/API/Program.cs","backend/src/API/Controllers/TemaVisualController.cs","backend/src/API/Controllers/TenantContextController.cs","backend/src/Application/Services/TiendaBootstrapService.cs","backend/src/API/Filters/PublicHttpCacheAttribute.cs","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/services/tema-visual.service.ts","frontend/src/app/services/tema-visual.public-qa.service.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts","frontend/src/app/services/theme-applier.service.ts","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts","frontend/src/app/app.component.ts","frontend/src/app/app-shell-entrada.spec.ts"])
           previous=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-vis06/calendar-candidate.json'],text=True))
           assert previous['base']==payload['base']
-          added={'frontend/src/app/app.component.ts','frontend/src/app/app-shell-entrada.spec.ts'}
-          assert set(payload['files'])==set(previous['files'])|added and set(payload['original'])==set(previous['original'])|added
-          assert all(payload['original'][p]==v for p,v in previous['original'].items())
-          assert [p for p in previous['files'] if previous['files'][p]!=payload['files'][p]]==['frontend/src/app/features/configuracion/tema-calendario.component.html']
+          assert set(payload['files'])==set(previous['files']) and payload['original']==previous['original']
+          assert {p for p in previous['files'] if previous['files'][p]!=payload['files'][p]}=={'frontend/src/app/app.component.ts','frontend/src/app/features/configuracion/tema-calendario.component.html','frontend/e2e/qa-vis06-calendario.qa.ts'}
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -125,6 +124,7 @@ jobs:
           npm run test:unit -- --include='src/app/app-shell-entrada.spec.ts'
           npm run lint
           npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-vis06-budget.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-vis06-budget.log"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
@@ -194,7 +194,7 @@ jobs:
           import xml.etree.ElementTree as E
           c=list(E.parse('test-results/qa-vis06-calendario.xml').iter('testcase'))
           assert len(c)==6 and all(x.find(k) is None for x in c for k in ('failure','error','skipped'))
-          print('QA_VIS06_CALENDAR_BROWSER=PASS recovery2_cases=6 widths=16')
+          print('QA_VIS06_CALENDAR_BROWSER=PASS recovery3_cases=6 widths=16')
           PY
               exit 0
             fi
