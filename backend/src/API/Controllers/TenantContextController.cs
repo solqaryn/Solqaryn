@@ -94,7 +94,7 @@ public sealed class TenantContextController : ControllerBase
         int empresaId,
         [FromServices] IEmpresaConfiguracionRepository configuraciones,
         [FromServices] ITemaVisualService temaPlataforma,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,[FromServices] TemaCalendarioService? calendario=null)
     {
         var contexto = empresaId > 0
             ? await _usuarioScopeService.ObtenerActualAsync(empresaId, cancellationToken)
@@ -105,6 +105,7 @@ public sealed class TenantContextController : ControllerBase
         var config = await configuraciones.GetTenantAsync(contexto.EmpresaId, cancellationToken);
         var tema = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson)?.Tema;
         return Ok(ApiResponse<TemaVisualDto>.Ok(
-            IdentidadVisualEmpresaCodec.CombinarTema(tema, await temaPlataforma.GetAsync())));
+            calendario is null?IdentidadVisualEmpresaCodec.CombinarTema(tema, await temaPlataforma.GetAsync()):
+                await calendario.ResolverAsync(contexto.EmpresaId,tema,cancellationToken)));
     }
 }

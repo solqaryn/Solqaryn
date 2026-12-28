@@ -108,3 +108,22 @@ describe('favicon administrativo en el ámbito confirmado', () => {
     expect(favicon('/plataforma')).toBe(logo);
   });
 });
+describe('VIS06 tema efectivo del shell sin cruzar ámbitos',()=>{
+  it('aplica plataforma autenticada y login neutral; nunca empresa no verificada',()=>{
+    const shell=Object.create(AppComponent.prototype) as AppComponent;
+    let auth=false,plataforma=false,verificado=false,cambio=false;
+    const theme={aplicarTemaGuardado:vi.fn(),aplicarTemaPlataforma:vi.fn()};
+    Object.assign(shell,{rutaFavicon:{set:vi.fn()},revisionTemaRuta:0,esPortadaTiendaPublicada:()=>false,
+      esRutaTienda:()=>false,themeApplier:theme,marcaAdministrativa:()=>'',seo:{aplicarNoIndex:vi.fn()},
+      auth:{isAuthenticated:()=>auth,sesionPlataforma:()=>plataforma,cambioAmbitoEnCurso:()=>cambio,esRevisionPlataforma:()=>false,generacionSesion:()=>0},
+      tenantContext:{tieneContextoVerificado:()=>verificado,empresaIdVerificada:()=>202},
+      identidad:{usarPlataforma:vi.fn(),cargar:()=>of(null)}});
+    const aplicar=(url:string)=>(shell as unknown as {aplicarContextoRuta:(r:string)=>void}).aplicarContextoRuta(url);
+    aplicar('/login');expect(theme.aplicarTemaGuardado).toHaveBeenCalledWith();
+    theme.aplicarTemaGuardado.mockClear();aplicar('/login?acceso=empresa');expect(theme.aplicarTemaGuardado).not.toHaveBeenCalled();
+    auth=true;aplicar('/dashboard');expect(theme.aplicarTemaGuardado).not.toHaveBeenCalled();
+    plataforma=true;cambio=true;aplicar('/plataforma');expect(theme.aplicarTemaGuardado).not.toHaveBeenCalled();
+    cambio=false;aplicar('/plataforma');expect(theme.aplicarTemaGuardado).toHaveBeenCalledWith();
+    theme.aplicarTemaGuardado.mockClear();plataforma=false;verificado=true;aplicar('/dashboard');expect(theme.aplicarTemaGuardado).toHaveBeenCalledWith(202);
+  });
+});

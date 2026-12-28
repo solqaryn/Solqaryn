@@ -295,11 +295,13 @@ export class AppComponent implements OnDestroy {
     this.identidad.cargar(true, ambito).subscribe();
   }
 
+  private esAccesoEmpresa(ruta:string):boolean{return new URLSearchParams(ruta.split('?')[1]||'').get('acceso')==='empresa';}
+
   private marcaAdministrativa(ruta: string): string {
     const ambito = this.ambitoIdentidadShell();
     if (ambito !== undefined && this.identidad.identidadVigente(ambito))
       return this.identidad.nombreSistema();
-    const ingresoEmpresa = new URLSearchParams(ruta.split('?')[1] || '').get('acceso') === 'empresa';
+    const ingresoEmpresa = this.esAccesoEmpresa(ruta);
     return !this.auth.isAuthenticated() && !ingresoEmpresa && this.identidad.identidadVigente(null)
       ? this.identidad.nombreSistema() : 'Acceso';
   }
@@ -310,38 +312,40 @@ export class AppComponent implements OnDestroy {
     if (ambito !== undefined)
       return this.identidad.identidadVigente(ambito) ? this.identidad.logoUrl() : null;
     // Neutral login can show platform branding. A company handoff cannot.
-    const loginEmpresa = new URLSearchParams(ruta.split('?')[1] || '').get('acceso') === 'empresa';
+    const loginEmpresa = this.esAccesoEmpresa(ruta);
     return !this.auth.isAuthenticated() && !loginEmpresa && this.identidad.identidadVigente(null)
       ? this.identidad.logoUrl() : null;
   }
 
   private aplicarContextoRuta(url: string): void {
+    const {auth,themeApplier,identidad}=this;
     this.rutaFavicon.set(url);
     const revision = ++this.revisionTemaRuta;
-    if (!this.auth.isAuthenticated()) this.identidad.limpiarPreferencia?.();
+    if (!auth.isAuthenticated()) identidad.limpiarPreferencia?.();
     if (this.esPortadaTiendaPublicada()) {
-      this.identidad.limpiarFormato?.();
+      identidad.limpiarFormato?.();
       this.seo.aplicarNoIndex('Tienda');
       return;
     }
     if (this.esRutaTienda(url)) {
-      this.identidad.limpiarFormato?.();
+      identidad.limpiarFormato?.();
       actualizarFaviconIdentidad(this.document);
-      this.themeApplier.aplicarTemaPlataforma();
+      themeApplier.aplicarTemaPlataforma();
       void this.aplicarIdentidadTienda(url,revision);
       return;
     }
 
-    if (this.auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
-      this.themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
-      this.identidad.cargar(false, this.tenantContext.empresaIdVerificada()).subscribe(()=>{if(!this.auth.esRevisionPlataforma?.()&&this.auth.isAuthenticated())this.identidad.cargarPreferencia?.(this.auth.generacionSesion());});
+    if (auth.isAuthenticated() && this.tenantContext.tieneContextoVerificado()) {
+      themeApplier.aplicarTemaGuardado(this.tenantContext.empresaIdVerificada() ?? undefined);
+      identidad.cargar(false, this.tenantContext.empresaIdVerificada()).subscribe(()=>{if(!auth.esRevisionPlataforma?.()&&auth.isAuthenticated())identidad.cargarPreferencia?.(auth.generacionSesion());});
     } else {
-      this.themeApplier.aplicarTemaPlataforma();
+      themeApplier.aplicarTemaPlataforma();
       // Una sesión empresarial en verificación no debe solicitar ni presentar
       // la marca pública de plataforma mientras se resuelve su propio ámbito.
-      if (!this.auth.isAuthenticated() || this.auth.sesionPlataforma?.()) {
-        this.identidad.usarPlataforma();
-        this.identidad.cargar().subscribe(()=>{if(this.auth.isAuthenticated()&&this.auth.sesionPlataforma?.())this.identidad.cargarPreferencia?.(this.auth.generacionSesion());});
+      if (!auth.isAuthenticated() || auth.sesionPlataforma?.()) {
+        if(!auth.cambioAmbitoEnCurso?.()&&!this.esAccesoEmpresa(url))themeApplier.aplicarTemaGuardado();
+        identidad.usarPlataforma();
+        identidad.cargar().subscribe(()=>{if(auth.isAuthenticated()&&auth.sesionPlataforma?.())identidad.cargarPreferencia?.(auth.generacionSesion());});
       }
     }
 

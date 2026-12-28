@@ -309,7 +309,7 @@ export class ConfiguracionComponent implements OnInit {
       error: () => this.loading.set(false)
     });
 
-    this.temaVisualService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.temaVisualService.getBase().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         if (!this.sesionVigente(sesion)) return;
         if (res.success === true && res.data) {
@@ -440,7 +440,7 @@ export class ConfiguracionComponent implements OnInit {
       if(caps?.success!==true||!caps.data?.ver)throw new Error('Autoridad no confirmada');
       this.capacidadesPlataforma.set(caps.data);this.puedeEditar.set(caps.data.editar===true);
       if(tarjeta==='tema'){
-        const res=await firstValueFrom(this.temaVisualService.get().pipe(takeUntilDestroyed(this.destroyRef),defaultIfEmpty(null)));
+        const res=await firstValueFrom(this.temaVisualService.getBase().pipe(takeUntilDestroyed(this.destroyRef),defaultIfEmpty(null)));
         if(!this.sesionVigente(sesion))return;
         if(res?.success!==true||!res.data)throw new Error('Tema no confirmado');
         this.tema={...res.data};this.temaOriginal={...res.data};this.refrescarTemaEfectivo();

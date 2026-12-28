@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { TemaCalendarioComponent } from './tema-calendario.component';
 import { ColorContrastService } from '../../services/color-contrast.service';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
 
@@ -80,7 +81,7 @@ const DERIVADOS=[
 @Component({
   selector:'app-identidad-visual-editor',
   standalone:true,
-  imports:[MatIconModule],
+  imports:[MatIconModule,TemaCalendarioComponent],
   changeDetection:ChangeDetectionStrategy.OnPush,
   templateUrl:'./identidad-visual-editor.component.html',
   styleUrl:'./identidad-visual-editor.component.scss'
@@ -125,6 +126,12 @@ export class IdentidadVisualEditorComponent {
     if(this.ambito()==='empresa' && !valor) return this.temaHeredado() ? 'Heredado de plataforma' : 'Herencia sin confirmar';
     return valor===this.temaGuardado()[campo] ? 'Guardado' : 'Borrador propio';
   }
+  readonly calendarioAbierto=signal(false);
+  readonly borradorTemporada=computed(()=>{
+    const tema=this.tema(),heredado=this.ambito()==='empresa'?this.temaHeredado():null;
+    if(!this.contrasteGuardar()||!CAMPOS_TEMA.every(c=>valorContraste(tema,heredado,c.clave)!==null))return null;
+    return Object.fromEntries(CAMPOS_TEMA.map(c=>[c.clave,valorContraste(tema,heredado,c.clave)])) as unknown as TemaVisual;
+  });
   readonly contrasteGuardar=computed(()=>temaContrasteSeguro(this.tema(),this.ambito()==='empresa'?this.temaHeredado():null,this.contrasteServicio));
   readonly medicionesContraste=computed(()=>{
     const tema=this.tema(),heredado=this.ambito()==='empresa'?this.temaHeredado():null;

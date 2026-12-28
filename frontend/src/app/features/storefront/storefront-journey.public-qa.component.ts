@@ -78,13 +78,31 @@ export class StorefrontJourneyComponent {
  private readonly theme=inject(ThemeApplierService);
  private readonly seo=inject(StorefrontSeoService);
  private readonly http=new HttpClient(inject(HttpBackend));
+ private reloj=0;
  readonly pagina=this.route.snapshot.data['journeyPage'];
  readonly estado=signal<'cargando'|'lista'|'no-encontrada'|'error'>('cargando');
  constructor(){
    this.scope.clear();
    this.seo.limpiarEntradaPublica();
-   this.destroy.onDestroy(()=>{this.scope.clear();this.seo.limpiarEntradaPublica();});
+   this.destroy.onDestroy(()=>{clearTimeout(this.reloj);this.scope.clear();this.seo.limpiarEntradaPublica();});
    this.resolver();
+ }
+ private programarTema(p:Publication,ruta:string):void{
+   clearTimeout(this.reloj);
+   const limite=Date.parse(p.portada.tema.proximoCambioUtc||'');
+   if(!Number.isFinite(limite))return;
+   this.reloj=window.setTimeout(()=>{
+     if(this.estado()!=='lista'||this.doc.location.pathname!==ruta)return;
+     this.http.get<Publication>('/servicio-publicacion-direccion',{params:{ruta}}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+       next:n=>{
+         if(this.doc.location.pathname!==ruta||this.estado()!=='lista')return;
+         if(n.slug!==p.slug||n.ambito!==p.ambito||n.basePath!==p.basePath||n.principal!==p.principal){
+           this.scope.clear();limpiarMarcaPublica(this.doc);this.theme.aplicarTemaPlataforma();this.estado.set('no-encontrada');return;
+         }
+         this.theme.aplicar(n.portada.tema);this.programarTema(n,ruta);
+       },error:()=>{if(this.doc.location.pathname===ruta&&this.estado()==='lista'){this.theme.aplicarTemaPlataforma();}}
+     });
+   },Math.min(2147483647,Math.max(250,limite-Date.now()+100)));
  }
  resolver(reintento=false): void {
    if(this.estado()==='lista')return;
@@ -107,6 +125,7 @@ export class StorefrontJourneyComponent {
         this.identity.usarPublicacion(publicacion.portada);
         marcasVerificadas.set(this.doc,{host:this.doc.location.hostname,basePath:publicacion.basePath});
         this.theme.aplicar(publicacion.portada.tema);
+        this.programarTema(publicacion,ruta);
         this.doc.title=publicacion.portada.identidad.nombreComercial.trim()||'Dirección no disponible';
         this.seo.aplicarEntradaPublica(ruta);
         actualizarFaviconIdentidad(this.doc,publicacion.portada.identidad.logoUrl);

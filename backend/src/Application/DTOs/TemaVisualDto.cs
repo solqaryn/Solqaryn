@@ -18,6 +18,8 @@ public class TemaVisualDto
     public string ColorError { get; set; } = string.Empty;
     public string ColorInformacion { get; set; } = string.Empty;
     public DateTime? FechaActualizacion { get; set; }
+    /// <summary>Próximo límite del calendario efectivo, no un valor persistido de la paleta base.</summary>
+    public DateTimeOffset? ProximoCambioUtc { get; set; }
 }
 
 /// Mismo shape que TemaVisualDto: se usa tanto para guardar como para

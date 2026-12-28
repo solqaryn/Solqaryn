@@ -1,3 +1,7 @@
+## 2026-12-28 HN — QA VIS-06 candidato de calendario estacional aprobado
+
+Programación por plataforma y empresa, precedencia, zona horaria, expiración, contraste, versionado y rollback; API privada y actualización efectiva ERP/web por reloj. 140 unitarias previas, 34 pruebas backend incl. MySQL y recuperación causal de 11 casos Chromium; siete unidades del shell, lint y presupuesto estricto recuperados (649,83 kB). MAPA_ARQUITECTURA: ACTUALIZADO. Ensayo y migración física aditiva, despliegue y validación vivo pendientes; producción intacta.
+
 ## 2026-12-28 HN — VIS-05 certificado en QA
 
 Contraste accesible delimitado: 17 medidas, seis pares explícitos UI/API, foco, estados, sugerencia explícita; 132 unitarias Angular, 19 backend, 7 Chromium (80 controles responsive), lint, 649,34 kB. Render/Vercel revisión exacta, LIVE 52258685034 ambos ámbitos sin escrituras; plan restaurado, actores/roles/sesiones revocados y secreto eliminado. Auditor histórico inaccesible por clave retirada, distinguido de comprobación read-only del esquema activo; sin migración. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-06.

@@ -148,6 +148,7 @@ export interface TiendaTemaPublico {
   colorError: string;
   colorInformacion: string;
   fechaActualizacion?: string;
+  proximoCambioUtc?: string;
 }
 
 export interface TiendaBootstrapPublico {

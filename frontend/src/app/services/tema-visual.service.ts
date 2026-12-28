@@ -11,12 +11,16 @@ export class TemaVisualService {
 
   constructor(private http: HttpClient) {}
 
-  get(): Observable<ApiResponse<TemaVisual>> {
-    return this.http.get<ApiResponse<TemaVisual>>(this.apiUrl);
+  get(): Observable<ApiResponse<TemaVisual & {proximoCambioUtc?:string}>> {
+    return this.http.get<ApiResponse<TemaVisual & {proximoCambioUtc?:string}>>(this.apiUrl);
   }
 
-  getEmpresa(empresaId: number): Observable<ApiResponse<TemaVisual>> {
-    return this.http.get<ApiResponse<TemaVisual>>(`${environment.apiUrl}/tenant-context/${empresaId}/tema`);
+  getBase(): Observable<ApiResponse<TemaVisual>> {
+    return this.http.get<ApiResponse<TemaVisual>>(this.apiUrl+'/base');
+  }
+
+  getEmpresa(empresaId: number): Observable<ApiResponse<TemaVisual & {proximoCambioUtc?:string}>> {
+    return this.http.get<ApiResponse<TemaVisual & {proximoCambioUtc?:string}>>(`${environment.apiUrl}/tenant-context/${empresaId}/tema`);
   }
 
   update(tema: TemaVisual): Observable<ApiResponse<TemaVisual>> {

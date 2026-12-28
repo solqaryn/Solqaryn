@@ -141,4 +141,11 @@
     </section>
   </div>
   <div class="editor-footer"><span role="status"><mat-icon aria-hidden="true">{{modificado()?'edit':'check_circle'}}</mat-icon> {{modificado()?'Cambios sin guardar':'Sin cambios pendientes'}}</span><ng-content select="[editor-acciones]"></ng-content></div>
+  @if(contextoClave()){
+    @defer (when calendarioAbierto()) {
+      <app-tema-calendario [contextoClave]="contextoClave()" [editable]="editable()" [ocupadoPadre]="ocupado()" [borrador]="borradorTemporada()" [paletas]="paletas"></app-tema-calendario>
+    } @placeholder {
+      <div class="calendar-launch"><span>Programación por temporada</span><button type="button" (click)="calendarioAbierto.set(true)" aria-label="Abrir calendario estacional" title="Abrir calendario estacional"><mat-icon aria-hidden="true">event</mat-icon></button></div>
+    }
+  }
 </section>

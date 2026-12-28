@@ -358,7 +358,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       return;
     }
     this.loading.set(true);
-    this.temaPlataforma.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.temaPlataforma.getBase().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res=>{if(this.vigente(contexto,generation)&&res.success&&res.data)this.temaHeredado.set(res.data);},
       error: ()=>{if(this.vigente(contexto,generation))this.temaHeredado.set(null);}
     });

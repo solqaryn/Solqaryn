@@ -174,6 +174,91 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-06: publicación exacta de calendario estacional y contexto de plataforma.
+vis06_sources=set(["backend/src/Domain/Entities/TemaCalendario.cs","backend/src/Application/DTOs/TemaCalendarioDto.cs","backend/src/Application/Interfaces/ITemaCalendarioRepository.cs","backend/src/Application/Services/TemaCalendarioPolicy.cs","backend/src/Application/Services/TemaCalendarioService.cs","backend/src/Infrastructure/Persistence/Configurations/TemaCalendarioConfiguration.cs","backend/src/Infrastructure/Repositories/TemaCalendarioRepository.cs","backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs","backend/src/Infrastructure/Persistence/QaTemaCalendarioPhysicalContract.cs","backend/src/Application/DTOs/TemaVisualDto.cs","backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/API/Program.cs","backend/src/API/Controllers/TemaCalendarioController.cs","backend/src/API/Controllers/TemaVisualController.cs","backend/src/API/Controllers/TenantContextController.cs","backend/src/Application/Services/TiendaBootstrapService.cs","backend/src/API/Filters/PublicHttpCacheAttribute.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioTests.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioMySqlTests.cs","frontend/src/app/features/configuracion/tema-calendario.component.ts","frontend/src/app/features/configuracion/tema-calendario.component.html","frontend/src/app/features/configuracion/tema-calendario.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/services/tema-visual.service.ts","frontend/src/app/services/tema-visual.public-qa.service.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts","frontend/src/app/services/theme-applier.service.ts","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts","frontend/e2e/qa-vis06-calendario.qa.ts","frontend/src/app/app.component.ts","frontend/src/app/app-shell-entrada.spec.ts"])
+if before=="8e0697576e6a7bdd5307aad9770a3e33d0155c00" and set(changed)==vis06_sources|{"docs/evidencias/QA_VIS_06_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import hashlib
+    import xml.etree.ElementTree as XML
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS06 predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/ops","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    candidate_path=".github/qa/qa-vis06/calendar-candidate.json"
+    if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="92b9e6dbbc0ab9b65411b63220bcca9c500004bc":
+        raise SystemExit("VIS06 overlay mismatch")
+    candidate=json.loads(Path(candidate_path).read_text())
+    if candidate["base"]!="fa34c8add8355a2fa6f58d38b994bce688b12a2d" or set(candidate["files"])!=vis06_sources:
+        raise SystemExit("VIS06 scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS06 source mismatch: "+name)
+    for name,blob in candidate["original"].items():
+        if subprocess.check_output(["git","rev-parse",before+":"+name],text=True).strip()!=blob:
+            raise SystemExit("VIS06 original mismatch: "+name)
+    initial=json.loads(subprocess.check_output(["git","show","c0a0df7446aa5405308ecf6f88513d8e2f8de034:"+candidate_path],text=True))
+    recovery=json.loads(subprocess.check_output(["git","show","d68937510dd77ec9961db279fd5fb74dfd47533e:"+candidate_path],text=True))
+    recovery2=json.loads(subprocess.check_output(["git","show","046ded23aca68a3412da8d8cd80f7a879fcb8d4b:"+candidate_path],text=True))
+    migration="backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs"
+    html="frontend/src/app/features/configuracion/tema-calendario.component.html"
+    shell={"frontend/src/app/app.component.ts","frontend/src/app/app-shell-entrada.spec.ts"}
+    if set(initial["files"])!=set(recovery["files"]) or initial["original"]!=recovery["original"] or set(recovery["files"])|shell!=vis06_sources:
+        raise SystemExit("VIS06 causal scope mismatch")
+    if {n for n in initial["files"] if initial["files"][n]!=recovery["files"][n]}!={migration} or {n for n in recovery["files"] if recovery["files"][n]!=recovery2["files"][n]}!={html}:
+        raise SystemExit("VIS06 causal sources mismatch")
+    if set(recovery2["files"])!=vis06_sources or recovery2["original"]!=candidate["original"] or {n for n in recovery2["files"] if recovery2["files"][n]!=candidate["files"][n]}!={html,"frontend/src/app/app.component.ts","frontend/e2e/qa-vis06-calendario.qa.ts"}:
+        raise SystemExit("VIS06 final causal sources mismatch")
+    if any(candidate["original"].get(n)!=v for n,v in recovery["original"].items()):
+        raise SystemExit("VIS06 previous original mismatch")
+    def vis06_run(run_id,job_id,sha,state):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(sha,"qa","completed",state) or job["run_id"]!=run_id or job["conclusion"]!=state:
+            raise SystemExit("VIS06 run mismatch")
+        return {step["name"]:step["conclusion"] for step in job["steps"]}
+    u="Unidades de calendario y regresión, lint y ambos builds"
+    m="Preparar API y MySQL aislado"
+    n="Preparar navegador y frontend local"
+    e="Calendario real aislado, permisos y contraste previo"
+    a="Conservar evidencia dirigida"
+    r1=vis06_run(52263299219,161622198493,"c0a0df7446aa5405308ecf6f88513d8e2f8de034","failure")
+    r2=vis06_run(52264211303,161625188241,"d68937510dd77ec9961db279fd5fb74dfd47533e","failure")
+    r3=vis06_run(52265928971,161630823289,"046ded23aca68a3412da8d8cd80f7a879fcb8d4b","failure")
+    r4=vis06_run(52267183646,161634964769,before,"success")
+    if (r1.get(u),r2.get(m),r2.get(n),r2.get(e),r2.get(a),r3.get(u),r3.get(m),r3.get(n),r3.get(e),r3.get(a),r4.get(u),r4.get(m),r4.get(n),r4.get(e),r4.get(a))!=("success","success","success","failure","success","success","success","success","failure","success","success","success","success","success","success"):
+        raise SystemExit("VIS06 causal step mismatch")
+    def vis06_cases(art_id,digest,run_id,require_sql=False):
+        art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+        if art.get("digest")!="sha256:"+digest or art.get("expired") or art.get("workflow_run",{}).get("id")!=run_id:
+            raise SystemExit("VIS06 artifact mismatch")
+        with tempfile.TemporaryDirectory() as dest:
+            archive=Path(dest)/"evidence.zip"
+            with archive.open("wb") as out:
+                subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+            if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+                raise SystemExit("VIS06 archive digest mismatch")
+            with zipfile.ZipFile(archive) as bundle:
+                names=[n for n in bundle.namelist() if n.endswith("qa-vis06-calendario.xml")]
+                if len(names)!=1:
+                    raise SystemExit("VIS06 evidence missing")
+                if require_sql:
+                    sql=[n for n in bundle.namelist() if n.endswith("qa-vis06-calendar.sql")]
+                    if len(sql)!=1 or hashlib.sha256(bundle.read(sql[0])).hexdigest()!="77275defd8b858301d8a9c7433af6c1218e205e4ae65d98ef8177be264dfe3a4":
+                        raise SystemExit("VIS06 exact SQL missing")
+                cases=list(XML.fromstring(bundle.read(names[0])).iter("testcase"))
+                return {c.attrib["name"] for c in cases if not any(c.find(x) is not None for x in ("failure","error","skipped"))},len(cases)
+    p,c1=vis06_cases(18037896057,"ae36d18266c3767b2ed4297b5c5069657d08b6aa8705ac9454a2527657ce831f",52264211303,True)
+    q2,c2a=vis06_cases(18036799750,"1adff8978eb2de6e86638883f82225faf880a1d2ca24928812fc6aa8ca814802",52265928971)
+    q,c2=vis06_cases(18039131036,"7b67f7a6200d7456aaa01f66b2a9e25e7636cff9a7ebafb6aef47a8866154731",52267183646)
+    expected_old={"plataforma editor A VIS05 contraste y estados","plataforma lector A VIS05 contraste y estados","empresa editor A VIS05 contraste y estados","empresa lector A VIS05 contraste y estados","empresa editor B VIS05 contraste y estados","plataforma VIS05 API rechaza contraste insuficiente","empresa VIS05 API rechaza contraste insuficiente","plataforma VIS06 calendario lector y permisos negativos","empresa VIS06 calendario lector y permisos negativos"}
+    expected_new={"plataforma editor A VIS05 contraste y estados","plataforma lector A VIS05 contraste y estados","plataforma VIS05 API rechaza contraste insuficiente","plataforma VIS06 calendario lector y permisos negativos","plataforma VIS06 calendario guardar, conflicto, recarga y restaurar","empresa VIS06 calendario guardar, conflicto, recarga y restaurar"}
+    if c1!=11 or c2a!=6 or c2!=6 or p!=expected_old or q2!=expected_new-{"plataforma VIS06 calendario guardar, conflicto, recarga y restaurar","empresa VIS06 calendario guardar, conflicto, recarga y restaurar"} or q!=expected_new or len(p|q)!=11:
+        raise SystemExit("VIS06 exact browser evidence mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS06_SOURCE_EQUIVALENCE=PASS; SCHEMA_REHEARSAL=PENDING; LIVE=PENDING; BROWSER_CASES=11")
+    raise SystemExit(0)
 # VIS-05: cierre documental y contraste vivo autenticado.
 if before=="cf68d939f73c62987ed252e8d9c06a3080d8efc0" and set(changed)=={"docs/evidencias/QA_VIS_05_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
     import tempfile

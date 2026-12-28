@@ -1,0 +1,56 @@
+<section aria-label="Programación por temporada" class="calendario">
+  <header class="cabecera"><div><h3>Programación por temporada</h3><p>Publicación automática por fecha local y prioridad. No altera los colores base ni carga imágenes o decoraciones.</p></div>
+    <button mat-icon-button type="button" aria-label="Recargar calendario" matTooltip="Consultar revisión vigente" (click)="recargar()" [disabled]="cargando()||ocupado()"><mat-icon>refresh</mat-icon></button>
+  </header>
+  @if(cargando()){<p role="status">Consultando temporadas…</p>}
+  @if(mensaje()){<p role="status" class="mensaje">{{mensaje()}}</p>}
+  @if(estado();as e){
+    <p class="metadato">Versión {{e.version}} · Zona horaria: {{e.zonaHoraria||'Sin confirmar'}}. Mayor prioridad prevalece; a igual prioridad no se admiten solapamientos.</p>
+    @if(!e.zonaHoraria){<p role="alert">Configura la zona horaria del ámbito antes de programar.</p>}
+    @if(!filas().length){<p role="status">No hay temporadas programadas. Se mantiene la identidad base y heredada.</p>}
+    @if(conflictoFechas()){<p role="alert">Hay temporadas activas solapadas con igual prioridad.</p>}
+    <div class="temporadas">
+      @for(fila of filas();track fila.id){
+        <article class="temporada">
+          <div class="fila-encabezado"><strong>{{fila.nombre||'Nueva temporada'}}</strong><span>{{estadoTemporada(fila)}}</span></div>
+          <div class="campos">
+            <label>Nombre<input type="text" maxlength="60" [value]="fila.nombre" [disabled]="bloqueado()" (input)="cambiar(fila.id,{nombre:$any($event.target).value})"></label>
+            <label>Inicio local<input type="datetime-local" [value]="fila.inicioLocal" [disabled]="bloqueado()" (input)="fecha(fila.id,'inicioLocal',$any($event.target).value)"></label>
+            <label>Fin local<input type="datetime-local" [value]="fila.finLocal" [disabled]="bloqueado()" (input)="fecha(fila.id,'finLocal',$any($event.target).value)"></label>
+            <label>Prioridad<input type="number" min="1" max="10" step="1" [value]="fila.prioridad" [disabled]="bloqueado()" (input)="cambiar(fila.id,{prioridad:+$any($event.target).value})"></label>
+          </div>
+          <p class="metadato">Zona de la temporada: {{fila.zonaHoraria}}</p>
+          <label>Paleta<select aria-label="Paleta" [disabled]="bloqueado()" (change)="paleta(fila.id,$any($event.target).value)"><option value="">Seleccionar paleta</option>@for(p of paletas();track p.nombre){<option [value]="p.nombre">{{p.nombre}}</option>}</select></label>
+          <div class="acciones">
+            <button mat-icon-button type="button" aria-label="Usar borrador de colores" matTooltip="Copiar los colores actuales, sin guardar el tema base" [disabled]="bloqueado()||!borrador()" (click)="usarBorrador(fila.id)"><mat-icon>palette</mat-icon></button>
+            <button mat-icon-button type="button" aria-label="Previsualizar temporada" matTooltip="Vista previa local" (click)="preview.set(fila.id)"><mat-icon>visibility</mat-icon></button>
+            @if(editable()){
+              <button mat-icon-button type="button" role="switch" [attr.aria-label]="'Activar temporada '+(fila.nombre||'nueva')" [attr.aria-checked]="fila.activa" [disabled]="bloqueado()" [matTooltip]="fila.activa?'Retirar temporada':'Habilitar temporada'" (click)="cambiar(fila.id,{activa:!fila.activa})"><mat-icon>{{fila.activa?'check_circle':'remove_circle_outline'}}</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Quitar temporada del borrador" matTooltip="Quitar del borrador; requiere guardar" [disabled]="bloqueado()" (click)="quitar(fila.id)"><mat-icon>delete_outline</mat-icon></button>
+            }
+          </div>
+        </article>
+      }
+    </div>
+    @if(vista();as v){
+      <div class="vista" aria-label="Vista previa estacional sin publicar" [style.backgroundColor]="v.tema.fondoPrincipal" [style.color]="v.tema.textoPrincipal">
+        <strong [style.color]="v.tema.encabezados">Ejemplo de temporada: {{v.nombre||'Nueva'}}</strong>
+        <div [style.backgroundColor]="v.tema.fondoTarjetas"><span [style.color]="v.tema.textoSecundario">Tarjeta de muestra</span><span class="muestra" [style.backgroundColor]="v.tema.colorPrimario"></span><span class="muestra" [style.backgroundColor]="v.tema.colorSecundario"></span><span class="muestra" [style.backgroundColor]="v.tema.colorAcento"></span></div>
+        <small>Solo vista previa; no publica ni modifica la interfaz activa.</small>
+      </div>
+    }
+    <div class="acciones">
+      @if(editable()){
+        <button mat-icon-button type="button" aria-label="Agregar temporada" matTooltip="Agregar una temporada al borrador" (click)="agregar()" [disabled]="bloqueado()||filas().length>=12"><mat-icon>add</mat-icon></button>
+        <button mat-icon-button type="button" aria-label="Descartar calendario" matTooltip="Descartar borrador" (click)="cancelar()" [disabled]="!modificado()||ocupado()"><mat-icon>undo</mat-icon></button>
+        <button mat-icon-button type="button" aria-label="Guardar calendario" matTooltip="Guardar calendario de este ámbito" (click)="guardar()" [disabled]="bloqueado()||!modificado()||!valido()"><mat-icon>save</mat-icon></button>
+      }
+      <span role="status">{{modificado()?'Calendario sin guardar':'Calendario sin cambios'}}</span>
+    </div>
+    @if(editable()&&e.versionesRestaurables.length){
+      <div class="restaurar"><label>Restaurar versión<select aria-label="Restaurar versión" [ngModel]="versionRestaurar()" (ngModelChange)="versionRestaurar.set($event)" [ngModelOptions]="{standalone:true}" [disabled]="bloqueado()||modificado()">
+        <option [ngValue]="null">Seleccionar revisión</option>@for(v of e.versionesRestaurables;track v){<option [ngValue]="v">Versión {{v}}</option>}
+      </select></label><button mat-icon-button type="button" aria-label="Restaurar revisión de calendario" matTooltip="Restaurar como nueva revisión" (click)="restaurar()" [disabled]="bloqueado()||modificado()||versionRestaurar()===null"><mat-icon>restore</mat-icon></button></div>
+    }
+  }
+</section>

@@ -39,7 +39,9 @@ public sealed class PublicHttpCacheAttribute : Attribute, IAsyncResultFilter
             return;
         }
 
-        if (context.HttpContext.RequestServices.GetService<IConfiguration>()?["MediaStorage:Provider"]=="r2"
+        // El tema y bootstrap con calendario son sensibles a límites temporales y nuevas revisiones.
+        if (_profile==PublicHttpCacheProfile.Bootstrap || request.Path.Value?.Equals("/tema-visual",StringComparison.OrdinalIgnoreCase)==true
+            || context.HttpContext.RequestServices.GetService<IConfiguration>()?["MediaStorage:Provider"]=="r2"
             || context.HttpContext.User.Identity?.IsAuthenticated == true
             || request.Headers.ContainsKey(HeaderNames.Authorization)
             || context.HttpContext.Items.ContainsKey(

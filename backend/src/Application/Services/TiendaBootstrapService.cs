@@ -20,6 +20,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
     private readonly ILogger<TiendaBootstrapService>? _logger;
     private readonly IMonedaOperacionService? _monedaOperacion;
     private readonly ILocalizacionRegionalService? _regional;
+    private readonly TemaCalendarioService? _calendario;
 
     public TiendaBootstrapService(
         IEmpresaConfiguracionService empresaConfiguracion,
@@ -31,7 +32,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         ICategoriaGaleriaService? galerias = null,
         IEmpresaConfiguracionRepository? configuracionesTenant = null,
         IEmpresaRepository? empresas = null,
-        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null,ILocalizacionRegionalService? regional=null)
+        ILogger<TiendaBootstrapService>? logger = null, IMonedaOperacionService? monedaOperacion = null,ILocalizacionRegionalService? regional=null,TemaCalendarioService? calendario=null)
     {
         _empresaConfiguracion = empresaConfiguracion;
         _temaVisual = temaVisual;
@@ -43,7 +44,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
         _configuracionesTenant = configuracionesTenant;
         _empresas = empresas;
         _logger = logger;
-        _monedaOperacion = monedaOperacion;_regional=regional;
+        _monedaOperacion = monedaOperacion;_regional=regional;_calendario=calendario;
     }
 
     public async Task<TiendaBootstrapDto> ObtenerAsync(CancellationToken cancellationToken = default)
@@ -59,14 +60,14 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
             ct => ObtenerIdentidadAsync(tenantKey, ct),
             cancellationToken);
 
-        var tema = await CacheAsync(
-            tenantKey,
-            PublicStoreCacheSegments.Theme,
-            "bootstrap-theme:v1",
-            PublicStoreCacheDurations.Theme,
+        // Resolver por solicitud: el reloj y una nueva revisión no pueden quedar detrás de la caché de tema.
+        var tema = _calendario is null ? await CacheAsync(
+            tenantKey, PublicStoreCacheSegments.Theme, "bootstrap-theme:v1", PublicStoreCacheDurations.Theme,
             async ct => IdentidadVisualEmpresaCodec.CombinarTema(
-                (await ObtenerIdentidadTenantAsync(tenantKey, ct))?.Tema, await _temaVisual.GetAsync()),
-            cancellationToken);
+                (await ObtenerIdentidadTenantAsync(tenantKey, ct))?.Tema, await _temaVisual.GetAsync()), cancellationToken) :
+            await _calendario.ResolverAsync(tenantKey?.StartsWith("empresa:",StringComparison.Ordinal)==true&&
+                int.TryParse(tenantKey.AsSpan("empresa:".Length),out var id)&&id>0?id:null,
+                (await ObtenerIdentidadTenantAsync(tenantKey,cancellationToken))?.Tema,cancellationToken);
 
         var categorias = await ObtenerCategoriasCoreAsync(tenantKey, cancellationToken);
         var destacados = await _catalogo.ObtenerDestacadosAsync(4, cancellationToken);
@@ -121,7 +122,7 @@ public sealed class TiendaBootstrapService : ITiendaBootstrapService
                 TikTok = identidad?.TikTok,
                 SitioWeb = identidad?.SitioWeb
             },
-            Tema = identidad?.Tema ?? new TemaVisualDto(),
+            Tema = _calendario is null?(identidad?.Tema ?? new TemaVisualDto()):await _calendario.ResolverAsync(empresaId,identidad?.Tema,cancellationToken),
             Categorias = categorias.Take(6).ToList(),
             Destacados = destacados,
             ErrorCategorias = errorCategorias,

@@ -180,6 +180,7 @@ public partial class AppDbContext : DbContext
     public DbSet<EnlacePublicoFactura> EnlacesPublicosFactura => Set<EnlacePublicoFactura>();
     public DbSet<HistorialEnvioFactura> HistorialEnviosFactura => Set<HistorialEnvioFactura>();
     public DbSet<TemaVisual> TemasVisuales => Set<TemaVisual>();
+    public DbSet<TemaCalendario> TemaCalendarios => Set<TemaCalendario>();
 
     public DbSet<CargaMasiva> CargasMasivas => Set<CargaMasiva>();
     public DbSet<CargaMasivaError> CargaMasivaErrores => Set<CargaMasivaError>();

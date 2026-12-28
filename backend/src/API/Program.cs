@@ -402,6 +402,8 @@ builder.Services.AddScoped<IFacturaCompartirService, FacturaCompartirService>();
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<ITemaVisualRepository, TemaVisualRepository>();
 builder.Services.AddScoped<ITemaVisualService, TemaVisualService>();
+builder.Services.AddScoped<ITemaCalendarioRepository, TemaCalendarioRepository>();
+builder.Services.AddScoped<TemaCalendarioService>();
 builder.Services.AddScoped<IEmpresaConfiguracionService, EmpresaConfiguracionService>();
 builder.Services.AddScoped<ITiendaPublicacionStore, TiendaPublicacionStore>();
 builder.Services.AddScoped<TiendaPublicacionService>();
@@ -679,6 +681,9 @@ if (isRender && app.Environment.IsStaging())
     if (!applied.Contains(QaCosteoOwnership.MigrationId))
         throw new InvalidOperationException("Costeo requires the authorized QA schema application before deployment.");
     await QaCosteoOwnership.VerifyPhysicalAsync(db);
+    if (!applied.Contains(QaTemaCalendarioPhysicalContract.MigrationId))
+        throw new InvalidOperationException("VIS06 requiere migración QA autorizada antes del despliegue.");
+    await QaTemaCalendarioPhysicalContract.VerificarAsync(db);
 }
 if (trazaQa is not null)
 {
@@ -713,6 +718,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("GEO-03 requiere integración y migración QA previamente autorizadas.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains("20261226040000_QaJerarquiaTerritorial"))
         throw new InvalidOperationException("GEO-02 requiere respaldo y ensayo autorizado en QA; aplicación coordinada en GEO-11.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTemaCalendarioPhysicalContract.MigrationId))
+        throw new InvalidOperationException("VIS06 no permite migración automática en QA.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

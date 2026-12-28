@@ -1,7 +1,9 @@
 using Solqaryn.API.Filters;
+using Solqaryn.API.Middleware;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Services;
 using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,9 +16,10 @@ public class TemaVisualController : ControllerBase
 {
     private readonly ITemaVisualService _service;
 
-    public TemaVisualController(ITemaVisualService service)
+    private readonly TemaCalendarioService? _calendario;
+    public TemaVisualController(ITemaVisualService service, TemaCalendarioService? calendario = null)
     {
-        _service = service;
+        _service = service; _calendario=calendario;
     }
 
     /// Público deliberado (sin [Authorize]): la sección 16 del prompt exige
@@ -28,9 +31,16 @@ public class TemaVisualController : ControllerBase
     [PublicHttpCache(PublicHttpCacheProfile.Identity)]
     public async Task<IActionResult> Get()
     {
-        var tema = await _service.GetAsync();
+        var tema = _calendario is null?await _service.GetAsync():await _calendario.ResolverAsync(null,null,HttpContext.RequestAborted);
         return Ok(ApiResponse<TemaVisualDto>.Ok(tema));
     }
+
+    // Colores base, no calendario, para edición e herencia autenticadas; no contiene datos comerciales.
+    [HttpGet("base")]
+    [Authorize]
+    [PermiteSesionPlataforma]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetBase() => Ok(ApiResponse<TemaVisualDto>.Ok(await _service.GetAsync()));
 
     [HttpPut]
     [Authorize]

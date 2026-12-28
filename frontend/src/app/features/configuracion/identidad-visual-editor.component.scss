@@ -101,3 +101,6 @@ button:focus-visible { outline: 2px solid var(--color-control-focus, #0369a1); o
 .sample-skeleton {width:2rem;height:1rem;flex:0 0 auto;border-radius:.25rem;background:var(--preview-primary-dark);animation:preview-pulse 1.5s ease-in-out infinite}
 @keyframes preview-pulse {50%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.sample-skeleton{animation:none}}
+.calendar-launch{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-top:1rem;min-width:0;flex-wrap:wrap}
+.calendar-launch button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-border,#8d97a5);border-radius:8px;cursor:pointer}
+.calendar-launch button:focus-visible{outline:2px solid var(--color-control-focus,#0369a1);outline-offset:3px}

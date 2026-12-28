@@ -26,6 +26,7 @@ public class TemaVisualConfiguration : IEntityTypeConfiguration<TemaVisual>
         // Seed inicial (Id=1) con los mismos valores que ya vive hoy en
         // frontend/src/styles.scss — para que el primer GET no devuelva
         // vacío ni rompa la UI antes de que un admin guarde cambios.
-        builder.HasData(new TemaVisual { Id = 1 });
+        // El seed histórico no cambia una marca guardada al adoptar VIS05/VIS06.
+        builder.HasData(new TemaVisual { Id = 1, TextoSecundario = "#6b7280" });
     }
 }

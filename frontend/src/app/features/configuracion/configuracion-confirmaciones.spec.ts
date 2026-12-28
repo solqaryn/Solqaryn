@@ -28,7 +28,7 @@ describe('UX-03 confirmaciones de configuración global', () => {
   let c: ConfiguracionComponent;
   const generacion = signal(0), autenticada = signal(true), plataforma=signal(true);
   const empresa = { capacidadesPlataforma: vi.fn(), get: vi.fn(), update: vi.fn(), updateLogo: vi.fn(), restaurarLogo: vi.fn() };
-  const colores = { get: vi.fn(), update: vi.fn(), restaurar: vi.fn() };
+  const colores = { getBase: vi.fn(), update: vi.fn(), restaurar: vi.fn() };
   const temaApplier = { previsualizarEn: vi.fn(), aplicarTemaGuardado: vi.fn() };
   const identidad = { refrescarDespuesDeGuardar: vi.fn() };
   const alerts = { confirmar: vi.fn(), notificar: vi.fn() };
@@ -38,7 +38,7 @@ describe('UX-03 confirmaciones de configuración global', () => {
     vi.resetAllMocks();
     generacion.set(0); autenticada.set(true); plataforma.set(true);
     empresa.capacidadesPlataforma.mockReturnValue(of(ok({ ver: true, editar: true, crear: false, activar: false, desactivar: false })));
-    empresa.get.mockReturnValue(of(ok(datos))); colores.get.mockReturnValue(of(ok(tema)));
+    empresa.get.mockReturnValue(of(ok(datos))); colores.getBase.mockReturnValue(of(ok(tema)));
     empresa.update.mockReturnValue(of(ok(datos))); empresa.updateLogo.mockReturnValue(of(ok(datos)));
     empresa.restaurarLogo.mockReturnValue(of(ok(datos)));
     colores.update.mockReturnValue(of(ok(tema))); colores.restaurar.mockReturnValue(of(ok(tema)));
@@ -157,13 +157,13 @@ describe('UX-03 confirmaciones de configuración global', () => {
   });
   it('no consulta configuración global cuando la sesión es empresarial',()=>{
     plataforma.set(false); generacion.set(1); TestBed.tick();
-    empresa.capacidadesPlataforma.mockClear(); empresa.get.mockClear(); colores.get.mockClear();
+    empresa.capacidadesPlataforma.mockClear(); empresa.get.mockClear(); colores.getBase.mockClear();
     const tenantComponent=TestBed.runInInjectionContext(()=>new ConfiguracionComponent(
       empresa as unknown as EmpresaConfiguracionService,colores as unknown as TemaVisualService,
       temaApplier as unknown as ThemeApplierService,identidad as unknown as EmpresaIdentidadService,
       alerts as unknown as AppAlertService,snack as unknown as MatSnackBar));
     tenantComponent.ngOnInit();TestBed.tick();
-    expect(empresa.capacidadesPlataforma).not.toHaveBeenCalled();expect(empresa.get).not.toHaveBeenCalled();expect(colores.get).not.toHaveBeenCalled();
+    expect(empresa.capacidadesPlataforma).not.toHaveBeenCalled();expect(empresa.get).not.toHaveBeenCalled();expect(colores.getBase).not.toHaveBeenCalled();
     expect(tenantComponent.capacidadesPlataforma().ver).toBe(false);expect(tenantComponent.loading()).toBe(false);
   });
 

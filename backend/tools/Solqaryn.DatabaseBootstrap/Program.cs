@@ -133,6 +133,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
     throw new InvalidOperationException("La identidad visual requiere el flujo autorizado de migración QA; no se aplica por adopción genérica.");
 if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(CanonicalMySqlPhysicalContract.CajaMovimientoIdempotenciaMigrationId))
     throw new InvalidOperationException("Movimiento manual de Caja requiere migración QA exacta autorizada, no adopción genérica.");
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaTemaCalendarioPhysicalContract.MigrationId))
+    throw new InvalidOperationException("VIS06 requiere ensayo exacto y migración QA autorizada; no adopción genérica.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 

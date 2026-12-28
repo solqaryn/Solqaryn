@@ -6,6 +6,7 @@ import { ColorContrastService } from './color-contrast.service';
 @Injectable({ providedIn: 'root' })
 export class ThemeApplierService {
   private revision = 0;
+  private reloj=0;
   private empresaTema: number | null = null;
   constructor(
     private temaVisualService: TemaVisualService,
@@ -13,13 +14,17 @@ export class ThemeApplierService {
   ) {}
 
   aplicarTemaGuardado(empresaId?: number): void {
+    clearTimeout(this.reloj);
     const objetivo = empresaId ?? null;
     if (this.empresaTema !== objetivo) this.aplicarTemaPlataforma();
     this.empresaTema = objetivo;
     const revision = ++this.revision;
     (empresaId ? this.temaVisualService.getEmpresa(empresaId) : this.temaVisualService.get()).subscribe({
       next: (res) => {
-        if (revision === this.revision && res.success && res.data) this.aplicar(res.data);
+        if (revision !== this.revision || !res.success || !res.data) return;
+        this.aplicar(res.data);
+        const limite=Date.parse(res.data.proximoCambioUtc||'');
+        if(Number.isFinite(limite))this.reloj=window.setTimeout(()=>this.aplicarTemaGuardado(empresaId),Math.min(2147483647,Math.max(250,limite-Date.now()+100)));
       },
       error: () => {
         // La interfaz conserva los tokens seguros definidos en styles.scss.
@@ -28,6 +33,7 @@ export class ThemeApplierService {
   }
 
   aplicarTemaPlataforma(): void {
+    clearTimeout(this.reloj);
     ++this.revision;
     this.empresaTema = null;
     const root = document.documentElement;
@@ -41,6 +47,7 @@ export class ThemeApplierService {
   }
 
   aplicar(tema: TemaVisual): void {
+    clearTimeout(this.reloj);
     ++this.revision;
     this.previsualizarEn(document.documentElement, tema);
   }
