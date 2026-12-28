@@ -86,6 +86,7 @@ public sealed class CajaService : ICajaService
         var id = 0;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _repository.BloquearEmpresaFisicaAsync();
             Caja caja;
             try
             {
@@ -96,17 +97,80 @@ public sealed class CajaService : ICajaService
                 throw Regla(ex);
             }
 
+            await ConfigurarIdentidadValidadaAsync(caja, dto, null);
             await _repository.AddCajaAsync(caja);
             await _repository.SaveChangesAsync();
             id = caja.Id;
-            await AuditarEstrictoAsync(
-                AccionPermiso.Crear,
-                $"Caja creada: {caja.Nombre}",
-                caja.Id,
-                "Caja");
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Caja, AccionPermiso.Crear,
+                $"Caja creada: {caja.Nombre} (identidad física).", caja.Id, "Caja", valoresNuevos: IdentidadAuditada(caja));
         });
         return await ObtenerCajaResultadoAsync(id);
     }
+
+    public async Task<CajaOpcionesFisicasDto> ListarOpcionesFisicasAsync()
+    {
+        RequerirUsuarioId();
+        await AutorizarAsync(AccionPermiso.Ver);
+        if (!await _permisos.TienePermisoAsync(ModuloSistema.Caja,AccionPermiso.Crear) &&
+            !await _permisos.TienePermisoAsync(ModuloSistema.Caja,AccionPermiso.Actualizar))
+            throw new ForbiddenAccessException("No tiene permiso para configurar la identidad física de Caja.");
+        return await _repository.ListarOpcionesFisicasAsync();
+    }
+
+    public async Task<CajaDto> ActualizarIdentidadFisicaAsync(int id, CajaIdentidadFisicaDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        RequerirUsuarioId();
+        await AutorizarAsync(AccionPermiso.Actualizar);
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            await _repository.BloquearEmpresaFisicaAsync();
+            var caja = await ObtenerCajaParaActualizarAsync(id);
+            if (caja.SesionActivaId.HasValue)
+                throw new BusinessRuleException("No se puede modificar la identidad física con una sesión activa.");
+            var anterior = IdentidadAuditada(caja);
+            await ConfigurarIdentidadValidadaAsync(caja, dto, id);
+            _repository.UpdateCaja(caja);
+            await _repository.SaveChangesAsync();
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Caja, AccionPermiso.Actualizar,
+                "Identidad física de Caja actualizada sin modificar el historial.", caja.Id, "Caja",
+                valoresAnteriores: anterior, valoresNuevos: IdentidadAuditada(caja));
+        });
+        return await ObtenerCajaResultadoAsync(id);
+    }
+
+    private async Task ConfigurarIdentidadValidadaAsync(Caja caja, CajaIdentidadFisicaDto dto, int? exceptoId)
+    {
+        string codigo;
+        try { codigo = Caja.NormalizarCodigo(dto.Codigo); }
+        catch (ArgumentException ex) { throw Regla(ex); }
+        if (dto.SucursalId <= 0 || dto.UbicacionAlmacenId <= 0 || dto.ResponsableUsuarioId <= 0)
+            throw new BusinessRuleException("Seleccione sucursal, ubicación y responsable de la empresa.");
+        var almacenId = await _repository.ResolverAlmacenUbicacionAsync(dto.SucursalId, dto.UbicacionAlmacenId);
+        if (almacenId is not > 0)
+            throw new BusinessRuleException("La ubicación no está disponible en la sucursal seleccionada.");
+        if (!await _repository.ResponsableValidoAsync(dto.ResponsableUsuarioId))
+            throw new BusinessRuleException("El responsable operativo debe ser un usuario activo de la empresa.");
+        if (await _repository.CodigoEnUsoAsync(codigo, exceptoId))
+            throw new BusinessRuleException("El código de Caja ya existe en la empresa.");
+        try { caja.ConfigurarIdentidadFisica(codigo,dto.SucursalId,almacenId.Value,dto.UbicacionAlmacenId,dto.ResponsableUsuarioId); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw Regla(ex); }
+    }
+
+    private async Task ValidarIdentidadOperativaAsync(Caja caja)
+    {
+        if (!caja.IdentidadFisicaCompleta)
+            throw new BusinessRuleException("Configure la identidad física de la caja antes de iniciar un turno.");
+        var almacenId = await _repository.ResolverAlmacenUbicacionAsync(caja.SucursalId!.Value,caja.UbicacionAlmacenId!.Value);
+        if (almacenId != caja.AlmacenId ||
+            !await _repository.ResponsableValidoAsync(caja.ResponsableUsuarioId!.Value))
+            throw new BusinessRuleException("La asignación física o responsable de Caja ya no está vigente.");
+    }
+
+    private static object IdentidadAuditada(Caja caja) => new
+    {
+        caja.Codigo, caja.SucursalId, caja.AlmacenId, caja.UbicacionAlmacenId, caja.ResponsableUsuarioId
+    };
 
     public async Task<CajaDto> ActivarCajaAsync(int id)
     {
@@ -114,7 +178,9 @@ public sealed class CajaService : ICajaService
         await AutorizarAsync(AccionPermiso.Activar);
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _repository.BloquearEmpresaFisicaAsync();
             var caja = await ObtenerCajaParaActualizarAsync(id);
+            await ValidarIdentidadOperativaAsync(caja);
             caja.Activar();
             _repository.UpdateCaja(caja);
             await _repository.SaveChangesAsync();
@@ -162,11 +228,16 @@ public sealed class CajaService : ICajaService
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _repository.BloquearEmpresaFisicaAsync();
             var caja = await ObtenerCajaParaActualizarAsync(cajaId);
+            await ValidarIdentidadOperativaAsync(caja);
             CajaSesion sesion;
             try
             {
+                if (caja.SesionActivaId.HasValue)
+                    throw new InvalidOperationException("La caja ya tiene una sesión activa.");
                 sesion = new CajaSesion(caja.Id, usuarioId, dto.FondoInicial);
+                sesion.RegistrarIdentidadFisicaApertura(caja);
             }
             catch (Exception ex) when (ex is ArgumentException or ArgumentOutOfRangeException or InvalidOperationException)
             {
@@ -386,6 +457,12 @@ public sealed class CajaService : ICajaService
     {
         Id = caja.Id,
         Nombre = caja.Nombre,
+        Codigo = caja.Codigo,
+        SucursalId = caja.SucursalId,
+        AlmacenId = caja.AlmacenId,
+        UbicacionAlmacenId = caja.UbicacionAlmacenId,
+        ResponsableUsuarioId = caja.ResponsableUsuarioId,
+        IdentidadFisicaCompleta = caja.IdentidadFisicaCompleta,
         Estado = caja.Estado,
         SesionActivaId = caja.SesionActivaId
     };
@@ -406,6 +483,11 @@ public sealed class CajaService : ICajaService
         SaldoContado = sesion.SaldoContado,
         Diferencia = sesion.Diferencia,
         ObservacionesArqueo = sesion.ObservacionesArqueo,
+        CodigoCajaApertura = sesion.CodigoCajaApertura,
+        SucursalAperturaId = sesion.SucursalAperturaId,
+        AlmacenAperturaId = sesion.AlmacenAperturaId,
+        UbicacionAperturaId = sesion.UbicacionAperturaId,
+        ResponsableAperturaUsuarioId = sesion.ResponsableAperturaUsuarioId,
         Movimientos = sesion.Movimientos.Select(Map).ToList()
     };
 

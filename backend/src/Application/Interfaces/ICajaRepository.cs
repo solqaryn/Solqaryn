@@ -1,4 +1,5 @@
 using Solqaryn.Domain.Entities.Cajas;
+using Solqaryn.Application.DTOs;
 
 namespace Solqaryn.Application.Interfaces;
 
@@ -15,6 +16,11 @@ public interface ICajaRepository
     Task<CajaSesion?> GetSesionByIdAsync(int id, bool tracking = false);
     Task<CajaSesion?> GetSesionByIdForUpdateAsync(int id);
     Task<CajaSesion?> GetSesionActivaByCajaIdAsync(int cajaId, bool tracking = false);
+    Task BloquearEmpresaFisicaAsync();
+    Task<int?> ResolverAlmacenUbicacionAsync(int sucursalId, int ubicacionAlmacenId);
+    Task<bool> ResponsableValidoAsync(int usuarioId);
+    Task<bool> CodigoEnUsoAsync(string codigo, int? exceptoCajaId);
+    Task<CajaOpcionesFisicasDto> ListarOpcionesFisicasAsync();
     Task AddCajaAsync(Caja caja);
     Task AddSesionAsync(CajaSesion sesion);
     void UpdateCaja(Caja caja);

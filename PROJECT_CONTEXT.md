@@ -1,5 +1,8 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA PHY-01 — Caja física (candidato, 2026-12-28 HN)
+- COM-08 certificado; 49/83. PHY-01 amplía Caja existente, identidad física y snapshot; sin migración aplicada en QA activa. [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md). Producción intacta.
+
 ## QA COM-02 editor de vitrina (2026-12-28 HN)
 - COM-01 certificado, 42/83 puntos de la matriz. [Contrato](docs/evidencias/QA_COM_01_ACTA_CIERRE_2026-12-28.md). COM-02 añade sólo editor privado y búsqueda/paginación de referencias propias; no toca motor de precios, base física ni publicación pública. [ADR](docs/adr/QA_COM02_EDITOR_VITRINA_COMERCIAL.md). LIVE pendiente; producción intacta.
 

@@ -43,6 +43,16 @@ public sealed class CajasController(ICajaService cajas) : ControllerBase
     public async Task<IActionResult> Crear(CrearCajaDto dto) =>
         Ok(ApiResponse<CajaDto>.Ok(await cajas.CrearCajaAsync(dto)));
 
+    [HttpGet("opciones-fisicas")]
+    [RequierePermiso(ModuloSistema.Caja, AccionPermiso.Ver)]
+    public async Task<IActionResult> OpcionesFisicas() =>
+        Ok(ApiResponse<CajaOpcionesFisicasDto>.Ok(await cajas.ListarOpcionesFisicasAsync()));
+
+    [HttpPut("{id:int}/identidad-fisica")]
+    [RequierePermiso(ModuloSistema.Caja, AccionPermiso.Actualizar)]
+    public async Task<IActionResult> ActualizarIdentidadFisica(int id, CajaIdentidadFisicaDto dto) =>
+        Ok(ApiResponse<CajaDto>.Ok(await cajas.ActualizarIdentidadFisicaAsync(id,dto)));
+
     [HttpPost("{id:int}/activar")]
     [RequierePermiso(ModuloSistema.Caja, AccionPermiso.Actualizar)]
     public async Task<IActionResult> Activar(int id) =>

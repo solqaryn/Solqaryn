@@ -28,7 +28,9 @@ public sealed class CajaSesionConfiguration : IEntityTypeConfiguration<CajaSesio
             table.HasCheckConstraint(
                 "CK_CajaSesiones_FechaCierre",
                 "(`Estado` = 4 AND `FechaCierre` IS NOT NULL) OR (`Estado` <> 4 AND `FechaCierre` IS NULL)");
+            table.HasCheckConstraint("CK_CajaSesiones_IdentidadApertura", QaCajaFisicaPhysicalContract.CheckSesion);
         });
+        builder.Property(x => x.CodigoCajaApertura).HasMaxLength(40);
 
         builder.Property(x => x.FondoInicial).HasColumnType("decimal(18,4)").IsRequired();
         builder.Property(x => x.TotalIngresos).HasColumnType("decimal(18,4)").IsRequired();

@@ -19,6 +19,11 @@ type Api<T> = { success: boolean; data: T };
 type CuentaTraslado = {id:number;nombre:string;moneda:string};
 type SolicitudTraslado = {cajaSesionId:number;cuentaId:number;haciaBanco:boolean;monto:number;referencia:string;clave:string};
 type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdempotencia:string};
+type CajaSucursal = {id:number;codigo:string;nombre:string};
+type CajaUbicacion = {id:number;sucursalId:number;almacenId:number;codigo:string;nombre:string;almacenNombre:string};
+type CajaResponsable = {id:number;nombre:string};
+type CajaOpcionesFisicas = {sucursales:CajaSucursal[];ubicaciones:CajaUbicacion[];responsables:CajaResponsable[]};
+type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:number;responsableUsuarioId:number};
 
 
 @Component({
@@ -33,24 +38,56 @@ type SolicitudMovimientoCaja = MovimientoCajaUi & {cajaSesionId:number;claveIdem
   <section aria-label="Cajas de la empresa">
     <div class="controls">
       <label>Caja
-        <select aria-label="Seleccionar caja" [ngModel]="caja()?.id ?? null" [disabled]="busy() || confirmando()" (ngModelChange)="seleccionar($event)">
+        <select aria-label="Seleccionar caja" [ngModel]="caja()?.id ?? null" [disabled]="busy() || confirmando() || !!modoFisico" (ngModelChange)="seleccionar($event)">
           <option [ngValue]="null">Seleccionar caja</option>
-          @for (item of cajas(); track item.id) { <option [ngValue]="item.id">{{item.nombre}}</option> }
+          @for (item of cajas(); track item.id) { <option [ngValue]="item.id">{{item.codigo ? item.codigo+' · ' : ''}}{{item.nombre}}</option> }
         </select>
       </label>
       @if (ver() && crear()) {
-        <label>Nueva caja <input maxlength="150" [(ngModel)]="nombre" placeholder="Nombre de la caja"></label>
-        <button type="button" [disabled]="busy() || confirmando() || !nombre.trim() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro()" (click)="crearCaja()" mat-icon-button aria-label="Crear caja" title="Crear caja" matTooltip="Crear caja"><mat-icon aria-hidden="true">add</mat-icon></button>
+        <button type="button" [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico" (click)="nuevaCaja()" mat-icon-button aria-label="Nueva caja" title="Nueva caja" matTooltip="Nueva caja"><mat-icon aria-hidden="true">add</mat-icon></button>
       }
       @if (caja(); as c) {
-        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!actualizar() || busy() || confirmando() || !!movimientoPendiente() || !!trasladoPendiente() || !movimientoSeguro() || (!!sesion() && sesion()?.estado !== 4)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
+        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!actualizar() || busy() || confirmando() || !sinPendientes() || !!modoFisico || !!c.sesionActivaId || (c.estado !== 2 && !c.identidadFisicaCompleta)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
+        @if(actualizar()){
+          <button type="button" mat-icon-button [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico || !!c.sesionActivaId" (click)="editarIdentidad(c)" aria-label="Editar identidad física de caja" matTooltip="Editar identidad física de caja"><mat-icon aria-hidden="true">edit</mat-icon></button>
+        }
       }
-      <button type="button" [disabled]="busy() || confirmando() || !ver()" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      <button type="button" [disabled]="busy() || confirmando() || !ver() || !!modoFisico" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
+    @if(caja(); as c) {
+      @if(c.identidadFisicaCompleta){
+        <p aria-label="Identidad física actual de caja">Código {{c.codigo}} · {{nombreSucursal(c.sucursalId)}} · {{nombreUbicacion(c.ubicacionAlmacenId)}} · {{nombreResponsable(c.responsableUsuarioId)}}</p>
+      } @else { <p role="status">Sin identidad física acreditada. El historial se conserva sin inferir una ubicación.</p> }
+    }
+    @if(modoFisico){
+      <section aria-label="Identidad física de caja">
+        <h2>{{modoFisico==='crear'?'Nueva caja':'Editar identidad física'}}</h2>
+        @if(opcionesCargando()){<p role="status">Cargando opciones autorizadas…</p>}
+        @if(opcionesError()){<p role="alert">{{opcionesError()}}</p><button type="button" mat-icon-button (click)="cargarOpciones()" aria-label="Reintentar opciones de caja" matTooltip="Reintentar opciones de caja"><mat-icon aria-hidden="true">refresh</mat-icon></button>}
+        <div class="controls">
+          @if(modoFisico==='crear'){<label>Nombre <input maxlength="150" [(ngModel)]="nombre" [disabled]="busy()||confirmando()"></label>}
+          <label>Código <input maxlength="40" [(ngModel)]="codigoFisico" [disabled]="busy()||confirmando()"></label>
+          <label>Sucursal <select aria-label="Sucursal de caja" [ngModel]="sucursalFisica" (ngModelChange)="seleccionarSucursalFisica($event)" [disabled]="busy()||confirmando()||opcionesCargando()">
+            <option [ngValue]="null">Seleccionar sucursal</option>
+            @for(s of opcionesFisicas()?.sucursales??[];track s.id){<option [ngValue]="s.id">{{s.codigo}} · {{s.nombre}}</option>}
+          </select></label>
+          <label>Ubicación <select aria-label="Ubicación de caja" [(ngModel)]="ubicacionFisica" [disabled]="busy()||confirmando()||!sucursalFisica||opcionesCargando()">
+            <option [ngValue]="null">Seleccionar ubicación</option>
+            @for(u of ubicacionesSucursal();track u.id){<option [ngValue]="u.id">{{u.almacenNombre}} · {{u.codigo}} · {{u.nombre}}</option>}
+          </select></label>
+          <label>Responsable operativo <select aria-label="Responsable operativo de caja" [(ngModel)]="responsableFisico" [disabled]="busy()||confirmando()||opcionesCargando()">
+            <option [ngValue]="null">Seleccionar responsable</option>
+            @for(r of opcionesFisicas()?.responsables??[];track r.id){<option [ngValue]="r.id">{{r.nombre}}</option>}
+          </select></label>
+          <button type="button" mat-icon-button [disabled]="busy()||confirmando()||!sinPendientes()||!identidadValida()||(modoFisico==='crear'&&!nombre.trim())" (click)="guardarIdentidad()" [attr.aria-label]="modoFisico==='crear'?'Crear caja':'Guardar identidad física'" [matTooltip]="modoFisico==='crear'?'Crear caja':'Guardar identidad física'"><mat-icon aria-hidden="true">save</mat-icon></button>
+          <button type="button" mat-icon-button [disabled]="busy()||confirmando()" (click)="cancelarIdentidad()" aria-label="Cancelar identidad física" matTooltip="Cancelar identidad física"><mat-icon aria-hidden="true">close</mat-icon></button>
+        </div>
+      </section>
+    }
     @if (error()) { <p role="alert">{{error()}}</p> }
     @if (aviso()) { <p role="status">{{aviso()}}</p> }
     @if (caja()) {
-      <app-caja-flujo-shell [caja]="caja()" [sesion]="sesion()" [puedeOperar]="ver() && !busy() && !confirmando() && !movimientoPendiente() && movimientoSeguro() && !trasladoPendiente()"
+      <app-caja-flujo-shell [caja]="caja()" [sesion]="sesion()" [puedeOperar]="ver() && !busy() && !confirmando() && !modoFisico && !movimientoPendiente() && movimientoSeguro() && !trasladoPendiente()"
         [permisoCrear]="crear()" [permisoActualizar]="actualizar()" [permisoCerrar]="cerrar()"
         (aperturaSolicitada)="abrir($event)" (movimientoSolicitado)="registrar($event)"
         (arqueoSolicitado)="cerrarSesion($event)" (accion)="cambiarPaso($event)" />
@@ -131,17 +168,28 @@ export class TesoreriaCajaComponent {
   readonly actualizar=computed(()=>this.permisos.puede('Caja','Actualizar'));
   readonly cerrar=computed(()=>this.permisos.puede('Caja','Cerrar'));
   nombre='';
+  modoFisico:'crear'|'editar'|null=null;
+  codigoFisico='';
+  sucursalFisica:number|null=null;
+  ubicacionFisica:number|null=null;
+  responsableFisico:number|null=null;
+  readonly opcionesFisicas=signal<CajaOpcionesFisicas|null>(null);
+  readonly opcionesCargando=signal(false);
+  readonly opcionesError=signal('');
+  private opcionesRevision=0;
   private turno=0;
   constructor() {
     effect(()=>{
       const contexto=this.tenant.contextoVerificado();
       const autorizado=this.ver();
+      const configura=this.crear()||this.actualizar();
       this.turno++; this.busy.set(false);
       this.cajas.set([]); this.caja.set(null); this.sesion.set(null);
       this.error.set('');this.aviso.set('');this.nombre='';
+      this.limpiarIdentidad();this.opcionesRevision++;this.opcionesFisicas.set(null);this.opcionesCargando.set(false);this.opcionesError.set('');
       this.historial.set([]);this.hayMas.set(false);this.cuentasBanco.set([]);this.trasladoPendiente.set(null);this.movimientoPendiente.set(null);this.movimientoSeguro.set(true);
       this.cuentaBanco=null;this.montoTraslado=null;this.refTraslado='';
-      if(contexto && autorizado) untracked(()=>this.cargar());
+      if(contexto && autorizado) untracked(()=>{this.cargar();if(configura)this.cargarOpciones();});
     });
   }
   cargar(): void {
@@ -153,7 +201,7 @@ export class TesoreriaCajaComponent {
     });
   }
   seleccionar(id: number|null): void {
-    if(this.busy()||!this.ver()) return;
+    if(this.busy()||!this.ver()||this.modoFisico) return;
     const caja=this.cajas().find(c=>c.id===id)??null;
     this.caja.set(caja);this.mostrarTurno(null);this.historial.set([]);this.hayMas.set(false);
     if(caja) this.ejecutar(this.http.get<Api<CajaSesionVista|null>>(`${this.api}/${caja.id}/sesiones/activa`),s=>this.mostrarTurno(s));
@@ -173,21 +221,81 @@ export class TesoreriaCajaComponent {
   private dinero(valor:number,positivo:boolean):boolean{
     return Number.isFinite(valor)&&(positivo?valor>0:valor>=0)&&Math.abs(valor*10000-Math.round(valor*10000))<0.000001;
   }
-  private sinPendientes():boolean{
+  sinPendientes():boolean{
     return this.movimientoSeguro()&&!this.movimientoPendiente()&&!this.trasladoPendiente();
   }
+  cargarOpciones():void {
+    const ctx=this.tenant.contextoVerificado();
+    if(!ctx||!this.ver()||(!this.crear()&&!this.actualizar()))return;
+    const revision=++this.opcionesRevision;
+    this.opcionesFisicas.set(null);this.opcionesCargando.set(true);this.opcionesError.set('');
+    const actual=()=>!this.destroy.destroyed&&ctx===this.tenant.contextoVerificado()&&revision===this.opcionesRevision&&this.ver()&&(this.crear()||this.actualizar());
+    this.http.get<Api<CajaOpcionesFisicas>>(`${this.api}/opciones-fisicas`).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:r=>{if(!actual())return;this.opcionesCargando.set(false);
+        if(r.success)this.opcionesFisicas.set(r.data);
+        else this.opcionesError.set('No se pudieron consultar las opciones autorizadas de Caja.');},
+      error:()=>{if(!actual())return;this.opcionesCargando.set(false);this.opcionesError.set('No se pudieron consultar las opciones autorizadas de Caja.');}
+    });
+  }
+  ubicacionesSucursal():CajaUbicacion[]{return (this.opcionesFisicas()?.ubicaciones??[]).filter(u=>u.sucursalId===this.sucursalFisica);}
+  seleccionarSucursalFisica(id:number|null):void{this.sucursalFisica=id;if(!this.ubicacionesSucursal().some(u=>u.id===this.ubicacionFisica))this.ubicacionFisica=null;}
+  nombreSucursal(id:number|null|undefined):string{return this.opcionesFisicas()?.sucursales.find(s=>s.id===id)?.nombre??'Sucursal #'+(id??'sin vínculo');}
+  nombreUbicacion(id:number|null|undefined):string{return this.opcionesFisicas()?.ubicaciones.find(u=>u.id===id)?.nombre??'Ubicación #'+(id??'sin vínculo');}
+  nombreResponsable(id:number|null|undefined):string{return this.opcionesFisicas()?.responsables.find(u=>u.id===id)?.nombre??'Responsable #'+(id??'sin vínculo');}
+  identidadValida():boolean{
+    const o=this.opcionesFisicas();
+    return !!o&&!!this.codigoFisico.trim()&&this.codigoFisico.trim().length<=40&&
+      o.sucursales.some(s=>s.id===this.sucursalFisica)&&
+      this.ubicacionesSucursal().some(u=>u.id===this.ubicacionFisica)&&
+      o.responsables.some(r=>r.id===this.responsableFisico);
+  }
+  private identidadActual():CajaIdentidadFisica|null {
+    if(!this.identidadValida()||!this.sucursalFisica||!this.ubicacionFisica||!this.responsableFisico)return null;
+    return {codigo:this.codigoFisico.trim(),sucursalId:this.sucursalFisica,ubicacionAlmacenId:this.ubicacionFisica,responsableUsuarioId:this.responsableFisico};
+  }
+  private limpiarIdentidad():void{this.modoFisico=null;this.nombre='';this.codigoFisico='';this.sucursalFisica=null;this.ubicacionFisica=null;this.responsableFisico=null;}
+  nuevaCaja():void{
+    if(!this.ver()||!this.crear()||this.busy()||this.confirmando()||!this.sinPendientes()||this.modoFisico)return;
+    this.limpiarIdentidad();this.modoFisico='crear';
+    if(!this.opcionesFisicas()&&!this.opcionesCargando())this.cargarOpciones();
+  }
+  editarIdentidad(c:CajaVista):void{
+    if(!this.ver()||!this.actualizar()||this.busy()||this.confirmando()||!this.sinPendientes()||c!==this.caja()||!!c.sesionActivaId||this.modoFisico)return;
+    this.limpiarIdentidad();this.modoFisico='editar';
+    this.codigoFisico=c.codigo??'';this.sucursalFisica=c.sucursalId??null;this.ubicacionFisica=c.ubicacionAlmacenId??null;this.responsableFisico=c.responsableUsuarioId??null;
+    if(!this.opcionesFisicas()&&!this.opcionesCargando())this.cargarOpciones();
+  }
+  async cancelarIdentidad():Promise<void>{
+    const modo=this.modoFisico,c=this.caja();
+    if(!modo||this.busy()||this.confirmando())return;
+    const sucio=modo==='crear'?!!(this.nombre.trim()||this.codigoFisico.trim()||this.sucursalFisica||this.ubicacionFisica||this.responsableFisico):
+      this.codigoFisico!==(c?.codigo??'')||this.sucursalFisica!==(c?.sucursalId??null)||this.ubicacionFisica!==(c?.ubicacionAlmacenId??null)||this.responsableFisico!==(c?.responsableUsuarioId??null);
+    if(!sucio){this.limpiarIdentidad();return;}
+    await this.confirmarCaja('Descartar cambios de identidad física','Los cambios no guardados se perderán.','No se modificarán turnos ni saldos.',()=>this.modoFisico===modo,()=>this.limpiarIdentidad());
+  }
+  guardarIdentidad():void{if(this.modoFisico==='crear')void this.crearCaja();else if(this.modoFisico==='editar')void this.actualizarIdentidadFisica();}
   async crearCaja():Promise<void>{
-    const nombre=this.nombre.trim(),valido=()=>this.crear()&&this.sinPendientes()&&nombre.length>0&&nombre.length<=150&&this.nombre.trim()===nombre;
+    const nombre=this.nombre.trim(),identidad=this.identidadActual();if(!identidad)return;
+    const valido=()=>this.crear()&&this.sinPendientes()&&this.modoFisico==='crear'&&nombre.length>0&&nombre.length<=150&&this.nombre.trim()===nombre&&JSON.stringify(this.identidadActual())===JSON.stringify(identidad);
     await this.confirmarCaja('Confirmar creación de caja',nombre,'Se creará una caja de la empresa.',valido,()=>{
-      this.ejecutar(this.http.post<Api<CajaVista>>(this.api,{nombre}),c=>{
-        this.cajas.set([...this.cajas(),c]);this.nombre='';this.seleccionar(c.id);
+      this.ejecutar(this.http.post<Api<CajaVista>>(this.api,{nombre,...identidad}),c=>{
+        this.cajas.set([...this.cajas(),c]);this.limpiarIdentidad();this.seleccionar(c.id);
       },'Caja creada.');
+    });
+  }
+  async actualizarIdentidadFisica():Promise<void>{
+    const caja=this.caja(),dto=this.identidadActual();if(!caja||!dto)return;
+    const valido=()=>this.actualizar()&&this.sinPendientes()&&this.modoFisico==='editar'&&this.caja()===caja&&!caja.sesionActivaId&&JSON.stringify(this.identidadActual())===JSON.stringify(dto);
+    await this.confirmarCaja('Confirmar identidad física',caja.nombre,'Se actualizará la asignación actual sin modificar registros históricos.',valido,()=>{
+      this.ejecutar(this.http.put<Api<CajaVista>>(`${this.api}/${caja.id}/identidad-fisica`,dto),r=>{
+        this.cajas.set(this.cajas().map(x=>x.id===r.id?r:x));this.limpiarIdentidad();this.seleccionar(r.id);
+      },'Identidad física de caja actualizada.');
     });
   }
   cambiarEstadoSwitch(c:CajaVista,evento:MatSlideToggleChange):void{evento.source.checked=c.estado===2;void this.cambiarEstado(c);}
   async cambiarEstado(c:CajaVista):Promise<void>{
     const accion=c.estado===2?'desactivar':'activar';
-    const valido=()=>this.actualizar()&&this.sinPendientes()&&c===this.caja()&&(!this.sesion()||this.sesion()?.estado===4);
+    const valido=()=>this.actualizar()&&this.sinPendientes()&&!this.modoFisico&&c===this.caja()&&!c.sesionActivaId&&(accion==='desactivar'||c.identidadFisicaCompleta===true);
     await this.confirmarCaja(accion==='activar'?'Confirmar activación de caja':'Confirmar desactivación de caja',c.nombre,
       'Se actualizará el estado de esta caja.',valido,()=>{
         this.ejecutar(this.http.post<Api<CajaVista>>(`${this.api}/${c.id}/${accion}`,{}),r=>{
@@ -198,7 +306,7 @@ export class TesoreriaCajaComponent {
   async abrir(d:AperturaCajaUi):Promise<void>{
     const c=this.caja();if(!c)return;
     const dto={fondoInicial:d.fondoInicial};
-    const valido=()=>c===this.caja()&&this.crear()&&this.sinPendientes()&&c.estado===2&&!this.sesion()&&this.dinero(dto.fondoInicial,false)&&dto.fondoInicial===d.fondoInicial;
+    const valido=()=>c===this.caja()&&this.crear()&&this.sinPendientes()&&!this.modoFisico&&c.estado===2&&c.identidadFisicaCompleta===true&&!this.sesion()&&this.dinero(dto.fondoInicial,false)&&dto.fondoInicial===d.fondoInicial;
     await this.confirmarCaja('Confirmar apertura de sesión',c.nombre,'Fondo inicial: '+dto.fondoInicial.toString(),valido,()=>{
       this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/${c.id}/sesiones`,dto),s=>this.mostrarTurno(s),'Sesión abierta.');
     });

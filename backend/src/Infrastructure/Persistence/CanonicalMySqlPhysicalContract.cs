@@ -55,6 +55,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaTemaCalendarioPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
         await QaCampanasVitrinaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
         await QaRankingVitrinaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
+        await QaCajaFisicaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -368,6 +369,8 @@ public static class CanonicalMySqlPhysicalContract
             await QaCampanasVitrinaPhysicalContract.VerificarAsync(db,cancellationToken);
         if ((await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Contains(QaRankingVitrinaPhysicalContract.MigrationId))
             await QaRankingVitrinaPhysicalContract.VerificarAsync(db,cancellationToken);
+        if ((await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Contains(QaCajaFisicaPhysicalContract.MigrationId))
+            await QaCajaFisicaPhysicalContract.VerificarAsync(db,cancellationToken);
 
         var triggerCount = await db.Database
             .SqlQueryRaw<long>("""

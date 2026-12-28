@@ -238,6 +238,40 @@ public partial class AppDbContext : DbContext
         }
     }
 
+    private void ValidarEscriturasCajaFisica()
+    {
+        if (!CommercialRequestRequiresTenant) return;
+        foreach(var e in ChangeTracker.Entries<global::Solqaryn.Domain.Entities.Cajas.Caja>()
+            .Where(e=>e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var owner=e.Property<int?>("EmpresaId");
+            if(AuthorizedEmpresaId is not > 0 || owner.CurrentValue!=AuthorizedEmpresaId ||
+                e.State==EntityState.Deleted ||
+                (e.State!=EntityState.Added && owner.OriginalValue!=owner.CurrentValue))
+                throw new ForbiddenAccessException("La caja no puede cambiar de empresa ni eliminarse físicamente.");
+            var campos=new[]{"Codigo","SucursalId","AlmacenId","UbicacionAlmacenId","ResponsableUsuarioId"};
+            var cambia=e.State==EntityState.Added || campos.Any(c=>!Equals(e.Property(c).CurrentValue,e.Property(c).OriginalValue));
+            if(cambia && (!e.Entity.IdentidadFisicaCompleta ||
+                (e.State!=EntityState.Added && e.Property(x=>x.SesionActivaId).OriginalValue.HasValue)))
+                throw new ForbiddenAccessException("La asignación física de Caja exige identidad completa y ningún turno activo.");
+        }
+        foreach(var e in ChangeTracker.Entries<global::Solqaryn.Domain.Entities.Cajas.CajaSesion>()
+            .Where(e=>e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if(e.State==EntityState.Deleted)
+                throw new ForbiddenAccessException("No se permite eliminar sesiones de caja físicamente.");
+            var campos=new[]{"CodigoCajaApertura","SucursalAperturaId","AlmacenAperturaId","UbicacionAperturaId","ResponsableAperturaUsuarioId"};
+            if(e.State==EntityState.Added)
+            {
+                if(campos.Any(c=>e.Property(c).CurrentValue is null))
+                    throw new ForbiddenAccessException("La apertura de Caja debe conservar su identidad física acreditada.");
+            }
+            else if(!Equals(e.Property(x=>x.CajaId).OriginalValue,e.Property(x=>x.CajaId).CurrentValue) ||
+                campos.Any(c=>!Equals(e.Property(c).CurrentValue,e.Property(c).OriginalValue)))
+                throw new ForbiddenAccessException("No se permite reasignar la identidad histórica de una sesión de caja.");
+        }
+    }
+
     private void ValidarEscriturasCatalogoGeografico()
     {
         if (!CommercialRequestRequiresTenant) return;
@@ -312,6 +346,7 @@ public partial class AppDbContext : DbContext
         ValidarEscriturasVitrina();
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
+        ValidarEscriturasCajaFisica();
         ValidarEscriturasContactoRecuperacion();
         ValidarEscriturasIntentos();
         ValidarEscriturasMotorRecuperacion();
@@ -338,6 +373,7 @@ public partial class AppDbContext : DbContext
         ValidarEscriturasVitrina();
         ExigirEscriturasGaleriaPorRepositorio();
         ValidarEscriturasRespaldo();
+        ValidarEscriturasCajaFisica();
         ValidarEscriturasContactoRecuperacion();
         ValidarEscriturasIntentos();
         ValidarEscriturasMotorRecuperacion();

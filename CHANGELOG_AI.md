@@ -1,3 +1,7 @@
+## 2026-12-28 HN — PHY-01 candidato Caja física
+
+Extiende Caja existente, valida empresa/sucursal/ubicación/responsable y conserva snapshot histórico; incluye migración aditiva, prueba A/B, panel institucional y ADR. Sin certificación, DDL activo ni producción. Matriz permanece 49/83.
+
 ## 2026-12-28 HN — COM-08 certificación integral vitrina comercial QA
 
 Prueba MySQL 1/1 persistió 12 campañas; evidencia LIVE O/P conciliada: 12 proyecciones, precios HNL/USD, stock, 3 sesiones y 6 negativas, 6+6 carruseles y bytes R2 aislados; ambos carritos/cotizaciones revalidados, regreso A/B y vencimiento A5/B6→6/6 restaurado. Fallos M/N/O preservados; P recuperó dos 503 únicamente por reintento visible y contextualización200. Cuatro fixtures revocados y conciliados, sin pagos, emisión fiscal, mensajes ni Kardex nuevo; secretos retirados. Revisiones de producto exactas intactas, no DDL, IAM, producción/DNS ni compras; salvedades operativas históricas al corte. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_08_ACTA_CIERRE_2026-12-28.md).

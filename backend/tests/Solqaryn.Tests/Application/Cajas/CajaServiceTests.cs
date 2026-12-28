@@ -16,7 +16,9 @@ public sealed class CajaServiceTests
     public async Task ActivarCajaAsync_no_requiere_permiso_ver_tras_mutacion()
     {
         var caja = new Caja("Caja") { Id = 1 };
+        caja.ConfigurarIdentidadFisica("C-001",1,2,3,7);
         var (service, repository, unitOfWork, _, _, permisos) = CrearServicio();
+        PrepararIdentidad(repository);
         permisos
             .Setup(x => x.VerificarPermisoAsync(ModuloSistema.Caja, AccionPermiso.Ver))
             .ThrowsAsync(new ForbiddenAccessException("El permiso Ver no debe ser requisito para devolver una mutación ya autorizada."));
@@ -56,10 +58,12 @@ public sealed class CajaServiceTests
     public async Task AbrirSesionAsync_no_requiere_permiso_ver_tras_mutacion()
     {
         var caja = new Caja("Caja") { Id = 1 };
+        caja.ConfigurarIdentidadFisica("C-001",1,2,3,7);
         caja.Activar();
         var sesion = new CajaSesion(1, 7, 100m) { Id = 2 };
         var dto = new AbrirCajaSesionDto { FondoInicial = 100m };
         var (service, repository, unitOfWork, _, _, permisos) = CrearServicio();
+        PrepararIdentidad(repository);
         permisos
             .Setup(x => x.VerificarPermisoAsync(ModuloSistema.Caja, AccionPermiso.Ver))
             .ThrowsAsync(new ForbiddenAccessException("El permiso Ver no debe ser requisito para devolver una mutación ya autorizada."));
@@ -204,8 +208,10 @@ public sealed class CajaServiceTests
     [Fact]
     public async Task CrearCajaAsync_con_datos_validos_crea_persiste_y_audita_correctamente()
     {
-        var dto = new CrearCajaDto { Nombre = "Caja Principal" };
+        var dto = new CrearCajaDto { Nombre = "Caja Principal", Codigo="c-001", SucursalId=1, UbicacionAlmacenId=3, ResponsableUsuarioId=7 };
         var (service, repository, unitOfWork, _, auditoria, permisos) = CrearServicio();
+        PrepararIdentidad(repository);
+        repository.Setup(x=>x.CodigoEnUsoAsync("C-001",null)).ReturnsAsync(false);
         permisos
             .Setup(x => x.VerificarPermisoAsync(ModuloSistema.Caja, AccionPermiso.Ver))
             .ThrowsAsync(new ForbiddenAccessException("El permiso Ver no debe ser requisito para devolver una creación ya autorizada."));
@@ -220,6 +226,7 @@ public sealed class CajaServiceTests
             .ReturnsAsync(true);
 
         var cajaPersistida = new Caja(dto.Nombre) { Id = 10 };
+        cajaPersistida.ConfigurarIdentidadFisica("C-001",1,2,3,7);
         repository
             .Setup(x => x.GetCajaByIdAsync(10, false))
             .ReturnsAsync(cajaPersistida);
@@ -232,11 +239,13 @@ public sealed class CajaServiceTests
         Assert.Equal(10, result.Id);
         Assert.Equal("Caja Principal", result.Nombre);
         Assert.Equal(EstadoCaja.Inactiva, result.Estado);
+        Assert.Equal("C-001",result.Codigo);
+        Assert.Equal(2,result.AlmacenId);
 
         permisos.Verify(x => x.VerificarPermisoAsync(ModuloSistema.Caja, AccionPermiso.Crear), Times.Once);
         permisos.Verify(x => x.VerificarPermisoAsync(ModuloSistema.Caja, AccionPermiso.Ver), Times.Never);
         unitOfWork.Verify(x => x.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Once);
-        repository.Verify(x => x.AddCajaAsync(It.Is<Caja>(c => c.Nombre == dto.Nombre)), Times.Once);
+        repository.Verify(x => x.AddCajaAsync(It.Is<Caja>(c => c.Nombre == dto.Nombre && c.IdentidadFisicaCompleta && c.Codigo=="C-001" && c.AlmacenId==2)), Times.Once);
         repository.Verify(x => x.SaveChangesAsync(), Times.Once);
         auditoria.Verify(x => x.RegistrarEstrictoAsync(
             ModuloSistema.Caja,
@@ -245,7 +254,7 @@ public sealed class CajaServiceTests
             10,
             "Caja",
             null,
-            null,
+            It.Is<object>(o => o != null),
             null,
             "Exito",
             null), Times.Once);
@@ -439,5 +448,12 @@ public sealed class CajaServiceTests
         unitOfWork
             .Setup(x => x.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()))
             .Returns<Func<Task>>(operation => operation());
+    }
+
+    private static void PrepararIdentidad(Mock<ICajaRepository> repository)
+    {
+        repository.Setup(x=>x.BloquearEmpresaFisicaAsync()).Returns(Task.CompletedTask);
+        repository.Setup(x=>x.ResolverAlmacenUbicacionAsync(1,3)).ReturnsAsync(2);
+        repository.Setup(x=>x.ResponsableValidoAsync(7)).ReturnsAsync(true);
     }
 }

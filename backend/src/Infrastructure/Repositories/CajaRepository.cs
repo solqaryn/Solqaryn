@@ -1,4 +1,7 @@
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Exceptions;
+using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Entities.Cajas;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -80,16 +83,80 @@ public sealed class CajaRepository : ICajaRepository
 
     public async Task AddCajaAsync(Caja caja)
     {
-        if (_context.CommercialRequestRequiresTenant && _context.AuthorizedEmpresaId is not > 0)
-            throw new global::Solqaryn.Application.Exceptions.ForbiddenAccessException("Abra una empresa autorizada antes de crear caja.");
+        var empresa = EmpresaAutorizada();
+        if (!caja.IdentidadFisicaCompleta)
+            throw new BusinessRuleException("La caja debe tener una identidad física completa.");
         await Cajas.AddAsync(caja);
-        if (_context.AuthorizedEmpresaId is int empresa)
-            _context.Entry(caja).Property<int?>("EmpresaId").CurrentValue=empresa;
+        _context.Entry(caja).Property<int?>("EmpresaId").CurrentValue=empresa;
     }
     public Task AddSesionAsync(CajaSesion sesion) => Sesiones.AddAsync(sesion).AsTask();
     public void UpdateCaja(Caja caja) => Cajas.Update(caja);
     public void UpdateSesion(CajaSesion sesion) => Sesiones.Update(sesion);
     public async Task<bool> SaveChangesAsync() => await _context.SaveChangesAsync() > 0;
+
+    public async Task BloquearEmpresaFisicaAsync()
+    {
+        RequireTransaction();
+        var empresa = EmpresaAutorizada();
+        var ids = await _context.Database.SqlQuery<int>(
+            $"SELECT Id AS Value FROM Empresas WHERE Id={empresa} AND Activa=1 AND Eliminado=0 FOR UPDATE").ToListAsync();
+        if (ids.Count != 1)
+            throw new ForbiddenAccessException("La empresa de Caja no está autorizada o vigente.");
+    }
+
+    public async Task<int?> ResolverAlmacenUbicacionAsync(int sucursalId, int ubicacionAlmacenId)
+    {
+        RequireTransaction();
+        var empresa = EmpresaAutorizada();
+        // Se bloquea la cadena efectiva; la empresa y el almacén no llegan del cliente.
+        var ids = await _context.Database.SqlQuery<int>(
+            $"SELECT u.AlmacenId AS Value FROM UbicacionesAlmacen u JOIN Almacenes a ON a.Id=u.AlmacenId JOIN Sucursales s ON s.Id=a.SucursalId WHERE u.Id={ubicacionAlmacenId} AND s.Id={sucursalId} AND s.EmpresaId={empresa} AND u.Activa=1 AND u.Eliminado=0 AND a.Activo=1 AND a.Eliminado=0 AND s.Activa=1 AND s.Eliminado=0 FOR UPDATE").ToListAsync();
+        return ids.Count == 1 ? ids[0] : null;
+    }
+
+    public async Task<bool> ResponsableValidoAsync(int usuarioId)
+    {
+        RequireTransaction();
+        var empresa = EmpresaAutorizada();
+        var ids = await _context.Database.SqlQuery<int>(
+            $"SELECT ue.UsuarioId AS Value FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE ue.EmpresaId={empresa} AND ue.UsuarioId={usuarioId} AND ue.Activa=1 AND u.Activo=1 AND u.Eliminado=0 AND u.Bloqueado=0 FOR UPDATE").ToListAsync();
+        return ids.Count == 1;
+    }
+
+    public async Task<bool> CodigoEnUsoAsync(string codigo, int? exceptoCajaId)
+    {
+        var empresa = EmpresaAutorizada();
+        return await Cajas.AsNoTracking().AnyAsync(c =>
+            EF.Property<int?>(c,"EmpresaId") == empresa && c.Codigo == codigo &&
+            (!exceptoCajaId.HasValue || c.Id != exceptoCajaId.Value));
+    }
+
+    public async Task<CajaOpcionesFisicasDto> ListarOpcionesFisicasAsync()
+    {
+        var empresa = EmpresaAutorizada();
+        var sucursales = await _context.Set<Sucursal>().AsNoTracking()
+            .Where(s => s.EmpresaId == empresa && s.Activa && !s.Eliminado)
+            .OrderBy(s => s.Nombre).ThenBy(s => s.Id)
+            .Select(s => new CajaSucursalOpcionDto(s.Id,s.Codigo,s.Nombre)).ToListAsync();
+        var ubicaciones = await _context.Set<UbicacionAlmacen>().AsNoTracking()
+            .Where(u => u.Activa && !u.Eliminado && u.Almacen.Activo && !u.Almacen.Eliminado &&
+                u.Almacen.Sucursal.EmpresaId == empresa && u.Almacen.Sucursal.Activa && !u.Almacen.Sucursal.Eliminado)
+            .OrderBy(u => u.Almacen.Nombre).ThenBy(u => u.Nombre).ThenBy(u => u.Id)
+            .Select(u => new CajaUbicacionOpcionDto(u.Id,u.Almacen.SucursalId,u.AlmacenId,u.Codigo,u.Nombre,u.Almacen.Nombre)).ToListAsync();
+        var responsables = await (from ue in _context.Set<UsuarioEmpresa>().AsNoTracking()
+                                  join u in _context.Set<Usuario>().AsNoTracking() on ue.UsuarioId equals u.Id
+                                  where ue.EmpresaId == empresa && ue.Activa && u.Activo && !u.Eliminado && !u.Bloqueado
+                                  orderby u.NombreCompleto, u.Id
+                                  select new CajaResponsableOpcionDto(u.Id,u.NombreCompleto)).ToListAsync();
+        return new CajaOpcionesFisicasDto { Sucursales=sucursales, Ubicaciones=ubicaciones, Responsables=responsables };
+    }
+
+    private int EmpresaAutorizada()
+    {
+        if (_context.AuthorizedEmpresaId is not > 0)
+            throw new ForbiddenAccessException("Abra una empresa autorizada antes de gestionar la identidad física de Caja.");
+        return _context.AuthorizedEmpresaId.Value;
+    }
 
     private void RequireTransaction()
     {

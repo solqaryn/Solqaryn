@@ -36,6 +36,10 @@ public sealed class AlmacenConfiguration : IEntityTypeConfiguration<Almacen>
             .HasDatabaseName("UX_Almacenes_Codigo_Activo");
         builder.HasIndex(x => x.SucursalId)
             .HasDatabaseName("IX_Almacenes_SucursalId");
+        // Ancla física de Caja: una ubicación seleccionada sólo puede depender
+        // de un almacén que pertenezca a la sucursal exacta.
+        builder.HasIndex(x => new { x.SucursalId, x.Id }).IsUnique()
+            .HasDatabaseName("UX_Almacenes_SucursalId_Id");
         builder.HasIndex(x => new { x.Tipo, x.Activo, x.Eliminado })
             .HasDatabaseName("IX_Almacenes_Tipo_Estado");
 

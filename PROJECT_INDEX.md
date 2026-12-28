@@ -1,5 +1,8 @@
 # PROJECT_INDEX — Solqaryn
 
+## QA PHY-01 — Caja física (candidato)
+- `Caja`, `CajaSesion`, `CajaService`, `CajaRepository`, `CajasController`, `QaCajaFisicaPhysicalContract`, migración `20261228234000_QaCajaFisica`, panel `features/caja`, prueba `QaPhy01CajaFisicaMySqlTests`. [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md).
+
 ## QA COM-02 — editor administrativo (candidato)
 - API: CampanasVitrinaController (pagina/opciones); Application: CampanaVitrinaService, OpcionCampanaVitrinaDto, repositorio; Angular: features/vitrina-comercial (componente, modelo, servicio, pruebas), ruta privada y navegación RBAC. [ADR](docs/adr/QA_COM02_EDITOR_VITRINA_COMERCIAL.md). Sin cambio de esquema ni autoridad ERP; proyección pública queda para COM-03.
 

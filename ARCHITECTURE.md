@@ -1,3 +1,7 @@
+## QA — PHY-01 Caja física (candidato, 2026-12-28 HN)
+
+[ADR](docs/adr/QA_PHY01_CAJA_FISICA.md). Caja conserva la autoridad empresarial, agrega identidad física validada y snapshot de apertura. No crea un subsistema monetario ni atribuye retrospectivamente sucursales. Migración aditiva, seguridad y certificación real pendientes.
+
 ## QA — COM-02 editor administrativo comercial (2026-12-28 HN)
 
 [ADR COM-02](docs/adr/QA_COM02_EDITOR_VITRINA_COMERCIAL.md). Vitrina comercial privada Angular lazy en /admin/vitrina-comercial, RBAC y tenant verificado; paginación del listado y selector de referencias empresariales mínimas, stock desde InventarioPublicoService sin duplicar autoridad. Estado, calendario UTC, preview local, confirmación y descarte, control de versión y respuesta exacta. Sin migración ni proyección pública, no se habilitan roles/planes automáticamente. Cierre vivo pendiente.

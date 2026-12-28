@@ -8,6 +8,14 @@ public class Caja : BaseEntity
     public string Nombre { get; private set; } = null!;
     public EstadoCaja Estado { get; private set; }
     public int? SesionActivaId { get; private set; }
+    // NULL significa registro histórico sin asignación física acreditada.
+    public string? Codigo { get; private set; }
+    public int? SucursalId { get; private set; }
+    public int? AlmacenId { get; private set; }
+    public int? UbicacionAlmacenId { get; private set; }
+    public int? ResponsableUsuarioId { get; private set; }
+    public bool IdentidadFisicaCompleta => Codigo is not null && SucursalId is > 0 &&
+        AlmacenId is > 0 && UbicacionAlmacenId is > 0 && ResponsableUsuarioId is > 0;
 
     protected Caja() { }
 
@@ -18,6 +26,30 @@ public class Caja : BaseEntity
 
         Nombre = nombre.Trim();
         Estado = EstadoCaja.Inactiva;
+    }
+
+    public static string NormalizarCodigo(string? codigo)
+    {
+        var valor = codigo?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(valor) || valor.Length > 40)
+            throw new ArgumentException("El código de la caja es requerido y admite hasta 40 caracteres.", nameof(codigo));
+        return valor;
+    }
+
+    public void ConfigurarIdentidadFisica(string codigo, int sucursalId, int almacenId,
+        int ubicacionAlmacenId, int responsableUsuarioId)
+    {
+        if (SesionActivaId.HasValue)
+            throw new InvalidOperationException("No se puede modificar la identidad física con una sesión de caja activa.");
+        var normalizado = NormalizarCodigo(codigo);
+        if (sucursalId <= 0 || almacenId <= 0 || ubicacionAlmacenId <= 0 || responsableUsuarioId <= 0)
+            throw new ArgumentException("La identidad física requiere sucursal, almacén, ubicación y responsable válidos.");
+        Codigo = normalizado;
+        SucursalId = sucursalId;
+        AlmacenId = almacenId;
+        UbicacionAlmacenId = ubicacionAlmacenId;
+        ResponsableUsuarioId = responsableUsuarioId;
+        FechaActualizacion = DateTime.UtcNow;
     }
 
     public void Activar()

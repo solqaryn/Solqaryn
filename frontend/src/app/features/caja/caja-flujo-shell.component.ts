@@ -21,6 +21,12 @@ export interface CajaVista {
   nombre: string;
   estado: EstadoCaja;
   sesionActivaId: number | null;
+  codigo?: string | null;
+  sucursalId?: number | null;
+  almacenId?: number | null;
+  ubicacionAlmacenId?: number | null;
+  responsableUsuarioId?: number | null;
+  identidadFisicaCompleta?: boolean;
 }
 
 export interface CajaMovimientoVista {
@@ -49,6 +55,11 @@ export interface CajaSesionVista {
   saldoContado: number | null;
   diferencia: number | null;
   observacionesArqueo: string | null;
+  codigoCajaApertura?: string | null;
+  sucursalAperturaId?: number | null;
+  almacenAperturaId?: number | null;
+  ubicacionAperturaId?: number | null;
+  responsableAperturaUsuarioId?: number | null;
   movimientos: ReadonlyArray<CajaMovimientoVista>;
 }
 
@@ -120,11 +131,14 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
             <mat-icon aria-hidden="true">point_of_sale</mat-icon>
             <div>
               <strong>No hay una sesión activa</strong>
-              <p>La caja está lista para iniciar una nueva apertura cuando el flujo autorizado lo permita.</p>
+              <p>{{ caja?.identidadFisicaCompleta ? 'La caja está lista para iniciar una nueva apertura cuando el flujo autorizado lo permita.' : 'La caja requiere una asignación física antes de iniciar una nueva apertura.' }}</p>
             </div>
           </div>
         }
-        @if (!sesion && caja?.estado === 2) {
+        @if (!sesion && caja?.estado === 2 && !caja?.identidadFisicaCompleta) {
+          <p role="status">Configure la identidad física de la caja antes de abrir un turno nuevo.</p>
+        }
+        @if (!sesion && caja?.estado === 2 && caja?.identidadFisicaCompleta) {
           <form class="operation-form" #aperturaForm="ngForm" (ngSubmit)="solicitarApertura()" aria-labelledby="apertura-title">
             <div class="form-heading">
               <div><p class="eyebrow">Apertura</p><h2 id="apertura-title">Preparar nueva sesión</h2></div>
@@ -141,6 +155,13 @@ export type CajaAccionUi = 'ABRIR' | 'INICIAR_OPERACIONES' | 'REGISTRAR_MOVIMIEN
           </form>
         }
         @if (sesion; as s) {
+          <section aria-label="Identidad física registrada al abrir la sesión">
+            @if (s.codigoCajaApertura; as codigo) {
+              <p>Caja {{codigo}} · Sucursal #{{s.sucursalAperturaId}} · Ubicación #{{s.ubicacionAperturaId}} · Responsable #{{s.responsableAperturaUsuarioId}}</p>
+            } @else {
+              <p>Identidad física no registrada al abrir esta sesión histórica.</p>
+            }
+          </section>
           <section class="metrics" aria-label="Resumen de sesión">
             <article><span>Fondo inicial</span><strong>{{ s.fondoInicial | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
             <article><span>Ingresos</span><strong>{{ s.totalIngresos | monedaRegional:undefined:'symbol-narrow':'1.2-2' }}</strong></article>
@@ -325,7 +346,7 @@ export class CajaFlujoShellComponent {
   ];
 
   solicitarApertura(): void {
-    if (!this.crearHabilitado || !this.montoNoNegativo(this.fondoInicial)) return;
+    if (!this.crearHabilitado || !this.caja?.identidadFisicaCompleta || !this.montoNoNegativo(this.fondoInicial)) return;
     this.aperturaSolicitada.emit({ fondoInicial: this.fondoInicial });
     this.accion.emit('ABRIR');
   }

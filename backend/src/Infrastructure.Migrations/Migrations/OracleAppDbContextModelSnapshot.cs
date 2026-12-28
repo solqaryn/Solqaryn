@@ -14821,6 +14821,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaMotorRecuperacion(modelBuilder);
             QaTemaCalendario(modelBuilder);
             QaCampanasVitrina(modelBuilder);
+            QaCajaFisica(modelBuilder);
 
 #pragma warning restore 612, 618
         }

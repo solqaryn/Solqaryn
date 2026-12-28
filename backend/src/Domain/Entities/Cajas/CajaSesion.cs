@@ -19,6 +19,13 @@ public class CajaSesion : BaseEntity
     public decimal? SaldoContado { get; private set; }
     public decimal? Diferencia { get; private set; }
     public string? ObservacionesArqueo { get; private set; }
+    // Snapshot de asignación al abrir. No se rellena desde la identidad actual
+    // de Caja durante lecturas ni se actualiza al trasladar una caja.
+    public string? CodigoCajaApertura { get; private set; }
+    public int? SucursalAperturaId { get; private set; }
+    public int? AlmacenAperturaId { get; private set; }
+    public int? UbicacionAperturaId { get; private set; }
+    public int? ResponsableAperturaUsuarioId { get; private set; }
 
     private readonly List<CajaMovimiento> _movimientos = new();
     public IReadOnlyCollection<CajaMovimiento> Movimientos => _movimientos.AsReadOnly();
@@ -39,6 +46,19 @@ public class CajaSesion : BaseEntity
         FondoInicial = fondoInicial;
         Estado = EstadoCajaSesion.Apertura;
         FechaApertura = DateTime.UtcNow;
+    }
+
+    public void RegistrarIdentidadFisicaApertura(Caja caja)
+    {
+        ArgumentNullException.ThrowIfNull(caja);
+        if (caja.Id != CajaId || Estado != EstadoCajaSesion.Apertura ||
+            CodigoCajaApertura is not null || !caja.IdentidadFisicaCompleta)
+            throw new InvalidOperationException("No se puede registrar la identidad física de esta apertura.");
+        CodigoCajaApertura = caja.Codigo;
+        SucursalAperturaId = caja.SucursalId;
+        AlmacenAperturaId = caja.AlmacenId;
+        UbicacionAperturaId = caja.UbicacionAlmacenId;
+        ResponsableAperturaUsuarioId = caja.ResponsableUsuarioId;
     }
 
     public void IniciarOperaciones()
