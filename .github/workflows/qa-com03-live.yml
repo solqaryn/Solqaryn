@@ -23,10 +23,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 2f921d9990158b57f780b4692ce150673c9dee61
+          test "$(git rev-parse HEAD^)" = c834d053d4e7b237446c219864a98c5b465faa9b
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-com03/qa-com03-live.cjs .github/workflows/qa-com03-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-com03-live.yml
+          git diff --exit-code 2f921d9990158b57f780b4692ce150673c9dee61 HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
           test "$(git hash-object .github/qa/qa-com03/qa-com03-live.cjs)" = aa96e5e66f3d3c9ef1d18071b786e587c1ac13f0
           node --check .github/qa/qa-com03/qa-com03-live.cjs
@@ -55,4 +56,3 @@ jobs:
           path: ${{ runner.temp }}/qa-com03-live.json
           if-no-files-found: warn
           retention-days: 14
-
