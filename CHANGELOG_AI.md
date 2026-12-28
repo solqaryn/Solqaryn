@@ -1,3 +1,7 @@
+## 2026-12-27 — QA AUTH-09: marca administrativa vinculada a la identidad confirmada
+
+Corrige la entrega del logo privado de empresa desde la ruta de identidad mediante marcador interno exacto posterior a la comprobación de membresía, con la autoridad R2 intacta. No cambia frontend, datos, DNS, roles ni producción. 12/12 pruebas dirigidas aprobadas en 52192613074; la comprobación HTTP adicional fue rechazada por Cloudflare, el WebP de plataforma respondió en prueba independiente del VPS. Despliegue y validación visual autenticada pendientes. Véase [contrato](docs/QA_AUTH09_ADMIN_BRANDING.md).
+
 ## 2026-12-27 — QA: acciones comerciales, rendimiento y acceso empresarial
 
 **Pre-despliegue, no certificación viva.** Iconos accesibles Ver/Agregar/Bloqueado; stock por variante y geométría compartida. Los estilos de comercio se cargan únicamente en sus vistas, no en el paquete administrativo inicial (649.29 kB / 650 kB). Control de marca mantiene identidad confirmada, no constante de plataforma.

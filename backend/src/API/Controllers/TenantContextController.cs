@@ -1,4 +1,5 @@
 using Solqaryn.Application.Services;
+using Solqaryn.API.Filters;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.Interfaces;
@@ -70,6 +71,8 @@ public sealed class TenantContextController : ControllerBase
         if (empresa is null) return Forbid();
         var config = await configuraciones.GetTenantAsync(contexto.EmpresaId, cancellationToken);
         var identidad = IdentidadVisualEmpresaCodec.Leer(config?.IdentidadVisualJson);
+        if (!string.IsNullOrWhiteSpace(empresa.LogoUrl))
+            HttpContext.Items[typeof(R2TenantShellVisualContext)] = new R2TenantShellVisualContext(contexto.EmpresaId,contexto.UsuarioId,empresa.LogoUrl);
         return Ok(ApiResponse<object>.Ok(new
         {
             EmpresaId = contexto.EmpresaId,

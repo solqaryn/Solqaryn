@@ -18,6 +18,35 @@ if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() != head
 changed = subprocess.check_output(["git","diff","--name-only",before,head],text=True).splitlines()
 if not changed:
     raise SystemExit("Empty QA batch")
+# AUTH-09: publicación por equivalencia del logo administrativo.
+if before == "f9df330abafaa8bd1461460f57e125a66cc5858d" and set(changed) == set(["backend/src/API/Filters/R2VisualResultFilter.cs","backend/src/API/Controllers/TenantContextController.cs","backend/tests/Solqaryn.Tests/R2TenantShellVisualContextTests.cs","docs/QA_AUTH09_ADMIN_BRANDING.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"]):
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("AUTH09 branding predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    overlay=".github/qa/qa-auth09/ux-followup/admin-branding-candidate.json"
+    if subprocess.check_output(["git","hash-object",overlay],text=True).strip()!="6b76c3fdc182cb57e315a63354c6806378370612":
+        raise SystemExit("AUTH09 branding overlay mismatch")
+    approved=json.loads(Path(overlay).read_bytes())["files"]
+    if set(approved)!=set(["backend/src/API/Filters/R2VisualResultFilter.cs","backend/src/API/Controllers/TenantContextController.cs","backend/tests/Solqaryn.Tests/R2TenantShellVisualContextTests.cs"]):
+        raise SystemExit("AUTH09 branding source set mismatch")
+    for name,contents in approved.items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("AUTH09 branding approved source mismatch: "+name)
+    def branding_api(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/"+path],text=True))
+    directed=branding_api("runs/52192613074"); job=branding_api("jobs/161395650214")
+    steps={x["name"]:x["conclusion"] for x in job["steps"]}
+    if (directed["head_sha"],directed["head_branch"])!=("220a943467c501541b507a6bee75e1dc4eb5e054","qa") or job["run_id"]!=52192613074 or steps.get("Validar identidad y autorización visual")!="success" or steps.get("Scope Lock y candidato exacto")!="success":
+        raise SystemExit("AUTH09 branding directed tests not approved")
+    package=branding_api("runs/52193370310"); packjob=branding_api("jobs/161398086930"); artifact=branding_api("artifacts/18009851500")
+    if (package["head_sha"],package["head_branch"],package["conclusion"])!=("f9df330abafaa8bd1461460f57e125a66cc5858d","qa","success") or packjob["run_id"]!=52193370310 or packjob["conclusion"]!="success":
+        raise SystemExit("AUTH09 branding package not approved")
+    if artifact["expired"] or artifact["size_in_bytes"]!=217275893 or artifact["digest"]!="sha256:acee5fd66fc54576ab6705c27f76e8afaacb1df86489a93b7a595a983152387d":
+        raise SystemExit("AUTH09 branding artifact mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_AUTH09_ADMIN_BRANDING_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE")
+    raise SystemExit(0)
 # AUTH-09: normalización de un espacio de prueba y smoke del runtime publicado.
 if before == "091db436b42e572e519f5077e3db88c90e7dc9ce" and set(changed) == {".github/qa/qa-auth09/ux-followup/native-zoom-actions.cjs", ".github/qa/qa-ui01-cierre-plan.py"}:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:

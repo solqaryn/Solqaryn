@@ -1,3 +1,7 @@
+## QA — Entrega visual administrativa estrictamente vinculada a la membresía (2026-12-27)
+
+La identidad del shell empresarial acredita sólo su logo exacto mediante un marcador de servidor, restringido a la ruta GET, actor, empresa y referencia. R2 revalida sesión, membresía y propiedad antes de emitir la capacidad. No se amplía el contexto de datos ni escritura. [Contrato](docs/QA_AUTH09_ADMIN_BRANDING.md).
+
 ## QA — frontera de entrada de empresa y estilos comerciales diferidos (2026-12-27)
 
 El gateway entrega documentos públicos/entrada privada con referencia estricta al origen HTTPS sin ruta/consulta; las demás respuestas mantienen no-referrer. El código efímero debe originarse en empresa acreditada, canjearse únicamente en ámbito administrativo y validar membresía. Los estilos comerciales se montan con su encabezado y no aumentan el paquete administrativo inicial; botones usan iconos y stock por variante.

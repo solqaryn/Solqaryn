@@ -1,0 +1,7 @@
+# QA AUTH-09 — Entrega del logo administrativo (2026-12-27 HN)
+
+La ruta autenticada de identidad devolvía el logo R2 de la empresa tras verificar la membresía, pero el filtro de capacidades no podía reconocer esa autorización puntual. El marcador interno se emite únicamente después de verificar la membresía y leer el logo; exige GET, ruta de identidad exacta, actor, empresa y referencia exactos. No confiere permisos EF, de escritura ni de otros recursos. La autoridad R2 conserva la comprobación vigente de membresía, versión de sesión y propiedad.
+
+Pruebas dirigidas: [52192613074](https://github.com/solqaryn/Solqaryn/actions/runs/52192613074), job 161395650214, compilación sin avisos ni errores y 12/12 pruebas de almacenamiento, identidad y aislamiento. La comprobación adicional con Python recibió 403: Cloudflare registró "Comprobación de integridad del navegador" a las 18:09:45 HN; no se modificó ese control. Una comprobación independiente desde el VPS obtuvo HTTP 200, logo de plataforma asignado y WebP válido de 16990 bytes, sin exponer capacidad. El 403 de la ventana compartida sigue sin correlación confirmada. Pendientes: validar marcas y favicon reales en ambas sesiones tras desplegar, sin alterar roles, datos, DNS ni producción.
+
+Empaquetado exacto separado: [52193370310](https://github.com/solqaryn/Solqaryn/actions/runs/52193370310). No representa certificación de AUTH-09.

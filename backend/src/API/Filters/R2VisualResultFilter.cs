@@ -29,6 +29,20 @@ public sealed record R2PublicVisualContext(int EmpresaId, ModalidadDireccionTien
             ? publication : null;
 }
 
+// Sólo el controlador de identidad, después de comprobar la membresía y leer
+// el logo de esa empresa, habilita la entrega de ese único recurso visual.
+public sealed record R2TenantShellVisualContext(int EmpresaId,int UsuarioId,string LogoReferencia)
+{
+    public static bool Allows(HttpContext context,int tenant,int actor,string reference) =>
+        HttpMethods.IsGet(context.Request.Method) &&
+        context.Request.Path == $"/tenant-context/{tenant}/identidad" &&
+        context.User.Identity?.IsAuthenticated == true &&
+        context.Items.TryGetValue(typeof(R2TenantShellVisualContext),out var value) &&
+        value is R2TenantShellVisualContext identity &&
+        identity.EmpresaId == tenant && identity.UsuarioId == actor &&
+        string.Equals(identity.LogoReferencia,reference,StringComparison.Ordinal);
+}
+
 public sealed class R2VisualResultFilter(AppDbContext db, IR2VisualDelivery delivery,
     R2VisualAuthority authority,R2VisualCapability capabilities,TimeProvider clock,
     IOptions<JsonOptions> options):IAsyncResultFilter
@@ -127,7 +141,8 @@ public sealed class R2VisualResultFilter(AppDbContext db, IR2VisualDelivery deli
                     if(mode is null || address is null)return null;
                     effectiveActor=null;effectiveVersion=null;
                 }
-                else if(!(actor.HasValue && version.HasValue && (db.CommercialReadEmpresaId==tenant || platform)))return null;
+                else if(!(actor.HasValue && version.HasValue && (db.CommercialReadEmpresaId==tenant || platform ||
+                    R2TenantShellVisualContext.Allows(context.HttpContext,tenant,actor.Value,reference))))return null;
             }
             else if(resource.UsuarioId is int owner && (actor!=owner || version is null))return null;
             var grant=new R2VisualGrant(resource,effectiveActor,effectiveVersion,revision,platform,mode,address,
