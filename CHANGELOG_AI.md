@@ -1,3 +1,7 @@
+## 2026-12-27 HN — QA AUTH-09: alias público Vercel
+
+Se devuelve la dirección principal únicamente para el alias de publicación por slug de QA; se conserva el rechazo de rutas administrativas. Evidencia exacta: [52221732370](https://github.com/solqaryn/Solqaryn/actions/runs/52221732370), 72/72 pruebas dirigidas. Plataforma: 3/3 accesos autenticados funcionales en Render; p95 observado 19.049 s, aceptado por propietario como no bloqueante del entorno gratuito, no acreditado como cumplimiento de rendimiento VPS. Empresa VPS conserva su evidencia previa. Pendientes prueba real de cliente, despliegue portal y cierre formal; matriz 33/83. Sin cambios de datos, DNS ni producción.
+
 ## 2026-12-27 HN — QA AUTH-09: recuperación táctil exacta
 
 Se amplía a 44 px el área accionable del título de portada y de las tarjetas de catálogo hasta 768 px; se conserva el recorte de dos líneas y el diseño de escritorio. Se recuperan exclusivamente 26 fallos de 2.400 casos (corrida 52211552377); Chromium 26/26 en [52217706889](https://github.com/solqaryn/Solqaryn/actions/runs/52217706889), smoke de los dos runtimes servidos [52217428992](https://github.com/solqaryn/Solqaryn/actions/runs/52217428992) aprobado de forma separada. Esta publicación no certifica el runtime anterior, no modifica backend, datos, DNS o producción. Despliegue y validaciones autenticadas pendientes; matriz 33/83.

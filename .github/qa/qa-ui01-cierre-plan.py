@@ -174,6 +174,32 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# AUTH-09: recuperación exacta del alias público QA; no certifica runtime.
+alias_paths={"frontend/server/storefront-publication.js","frontend/server/qa-shared-render-alias.test.cjs"}
+if before=="a6e540975860b98536bb3419fa1acac611dd78dc" and set(changed)==alias_paths|{".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("AUTH09 client alias predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    overlay=".github/qa/qa-auth09/client-alias-candidate.json"
+    if subprocess.check_output(["git","hash-object",overlay],text=True).strip()!="f80328ce1f0730767a69e9f68baf6431b290ce95":
+        raise SystemExit("AUTH09 client alias overlay mismatch")
+    candidate=json.loads(Path(overlay).read_text())
+    if set(candidate["files"])!=alias_paths:
+        raise SystemExit("AUTH09 client alias exact scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("AUTH09 approved alias source mismatch: "+name)
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/52221732370"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161489006781"],text=True))
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","success") or job["run_id"]!=52221732370 or job["conclusion"]!="success":
+        raise SystemExit("AUTH09 client alias prior run mismatch")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/161489006781/logs"],text=True)
+    if "QA_AUTH09_CLIENT_ALIAS=PASS" not in log:
+        raise SystemExit("AUTH09 client alias exact evidence missing")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_AUTH09_CLIENT_ALIAS_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
+    raise SystemExit(0)
 # AUTH-09: publicación exacta de los 26 casos táctiles recuperados; no certifica runtime.
 touch_files = {"frontend/src/app/features/storefront/storefront.component.scss", "frontend/src/app/features/storefront/storefront-commercial-shared.scss"}
 touch_publish_files=touch_files | {".github/qa/qa-ui01-cierre-plan.py", "CHANGELOG_AI.md"}
