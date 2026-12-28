@@ -66,8 +66,8 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 0c6708a4735c8103be12aed46477395b63464a8d
-          test "$(git hash-object .github/qa/qa-com02/editor-candidate.json)" = cb47bf56477b3e3f54fe6a7e6a79568575d16856
+          test "$(git rev-parse HEAD^)" = dd02705b6255fc7e2dc1b95d14070146c30f23fa
+          test "$(git hash-object .github/qa/qa-com02/editor-candidate.json)" = 41c173a8ad5909dd46bd9000348baad672b8c9ed
           test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-com02/editor-candidate.json .github/workflows/qa-com02-editor-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
@@ -76,6 +76,8 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/161789949966 | jq -e '.run_id==52313563073 and any(.steps[]; .name=="Backend exacto autoridad y MySQL" and .conclusion=="success") and any(.steps[]; .name=="Frontend unidades lint y presupuesto" and .conclusion=="success")' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52314805931 | jq -e '.head_sha=="0c6708a4735c8103be12aed46477395b63464a8d" and .status=="completed" and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/161794202736 | jq -e '.run_id==52314805931 and any(.steps[]; .name=="Reconstruir API exacta ya aprobada para navegador" and .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52316125456 | jq -e '.head_sha=="dd02705b6255fc7e2dc1b95d14070146c30f23fa" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161798722506 | jq -e '.run_id==52316125456 and any(.steps[]; .name=="Recuperación causal de rutas y presupuesto estricto" and .conclusion=="success") and any(.steps[]; .name=="Editor real A B lector plataforma y 16 resoluciones" and .conclusion=="failure")' >/dev/null
           python3 - <<'PY'
           import json,pathlib,subprocess
           payload=json.loads(pathlib.Path('.github/qa/qa-com02/editor-candidate.json').read_text())
@@ -85,9 +87,9 @@ jobs:
           previous=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-com02/editor-candidate.json'],text=True))
           assert previous['base']==payload['base']
           assert all(payload['original'][k]==v for k,v in previous['original'].items())
-          assert set(payload['files'])-set(previous['files'])=={"frontend/src/app/app.routes.centros-costo.spec.ts","frontend/src/app/testing/qa-responsive-catalog.ts"}
+          assert set(payload['files'])==set(previous['files'])
           assert {p for p in previous['files'] if previous['files'][p]!=payload['files'][p]}=={"frontend/e2e/qa-com02-vitrina.qa.ts"}
-          assert set(payload['original'])-set(previous['original'])=={"frontend/src/app/app.routes.centros-costo.spec.ts","frontend/src/app/testing/qa-responsive-catalog.ts"}
+          assert payload['original']==previous['original']
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -121,17 +123,13 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Recuperación causal de rutas y presupuesto estricto
+      - name: Preparar dependencias del navegador sin repetir pruebas aprobadas
         working-directory: frontend
         shell: bash
         run: |
           set -euo pipefail
           npm ci
-          npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts
-          npm run lint
-          npm run build:prod 2>&1 | tee "$RUNNER_TEMP/com02-prod.log"
-          if grep -q 'bundle initial exceeded maximum budget' "$RUNNER_TEMP/com02-prod.log"; then exit 1; fi
-          echo QA_COM02_FRONTEND_BUDGET=PASS
+          echo QA_COM02_PRIOR_FRONTEND_BUDGET_ROUTE_EQUIVALENT=PASS
       - name: Preparar API y MySQL aislado
         working-directory: backend
         shell: bash
@@ -189,10 +187,11 @@ jobs:
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-com02-vitrina.qa.ts'/;s/fullyParallel: true/fullyParallel: false/" playwright.qa-responsive.config.ts > playwright.qa-com02.config.ts
               npx playwright test --config=playwright.qa-com02.config.ts --grep 'COM02 ' --list
-              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-com02-vitrina.xml npx playwright test --config=playwright.qa-com02.config.ts --grep 'COM02 ' --workers=1 --retries=0 --reporter=list,junit
+              mkdir -p "$RUNNER_TEMP/com02-evidence"
+              PLAYWRIGHT_JUNIT_OUTPUT_FILE="$RUNNER_TEMP/com02-evidence/qa-com02-vitrina.xml" npx playwright test --config=playwright.qa-com02.config.ts --grep 'COM02 ' --workers=1 --retries=0 --reporter=list,junit
               python3 - <<'PY'
-          import xml.etree.ElementTree as E
-          c=list(E.parse('test-results/qa-com02-vitrina.xml').iter('testcase'))
+          import xml.etree.ElementTree as E, os
+          c=list(E.parse(os.path.join(os.environ['RUNNER_TEMP'],'com02-evidence/qa-com02-vitrina.xml')).iter('testcase'))
           assert len(c)==3 and all(x.find(k) is None for x in c for k in ('failure','error','skipped'))
           print('QA_COM02_BROWSER=PASS A_B=PASS RBAC=PASS WIDTHS=16 KEYBOARD=PASS CANCEL_NO_WRITE=PASS')
           PY
@@ -208,6 +207,7 @@ jobs:
           name: qa-com02-evidence
           path: |
             ${{ runner.temp }}/com02-evidence/*.trx
-            frontend/test-results/qa-com02-vitrina.xml
+            ${{ runner.temp }}/com02-evidence/qa-com02-vitrina.xml
+            frontend/test-results/**/error-context.md
           if-no-files-found: warn
           retention-days: 14
