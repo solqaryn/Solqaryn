@@ -13,17 +13,21 @@
     <div class="editor-controls">
       <section class="editor-panel palette-panel" aria-label="Paletas de colores">
         <h3>1. Elige una paleta</h3>
+        <div class="palette-filter" role="group" aria-label="Familias de paletas">
+          @for(opcion of filtros; track opcion){<button type="button" [class.active]="filtro()===opcion" [attr.aria-pressed]="filtro()===opcion" [attr.aria-label]="'Filtrar '+opcion" (click)="filtro.set(opcion)">{{opcion}}</button>}
+        </div>
+        <p class="hint palette-status">Paleta del borrador: <strong>{{paletaActiva()}}</strong> · Catálogo {{version}}</p>
         <div class="palette-grid">
-          @for (paleta of paletas; track paleta.nombre) {
-            <button type="button" class="palette-card" [class.selected]="paletaActiva()===paleta.nombre" [attr.aria-pressed]="paletaActiva()===paleta.nombre" [disabled]="!editable()||ocupado()" (click)="aplicarPaleta(paleta.tema)">
-              <strong>{{paleta.nombre}}</strong><span class="swatches" aria-hidden="true">@for (color of muestras(paleta.tema); track $index) {<span [style.background-color]="color"></span>}</span>
+          @for (paleta of paletasVisibles(); track paleta.nombre) {
+            <button type="button" class="palette-card" [class.selected]="paletaActiva()===paleta.nombre" [attr.aria-pressed]="paletaActiva()===paleta.nombre" [attr.aria-label]="paleta.nombre" [disabled]="!editable()||ocupado()" (click)="aplicarPaleta(paleta.tema)">
+              <strong>{{paleta.nombre}}</strong><span class="swatches" aria-hidden="true">@for (color of muestras(paleta.tema); track $index) {<span [style.background-color]="color"></span>}</span><span class="palette-codes" aria-label="Colores principales">{{muestras(paleta.tema).join(" · ")}}</span>
             </button>
           }
-          <div class="palette-card custom" [class.selected]="paletaActiva()==='Personalizada'">
-            <strong>Personalizada</strong><span class="swatches" aria-hidden="true">@for (color of [colores()['--preview-primary'],colores()['--preview-primary-dark'],colores()['--preview-accent'],colores()['--preview-bg'],colores()['--preview-surface']]; track $index) {<span [style.background-color]="color"></span>}</span>
-          </div>
+          <button type="button" class="palette-card custom" [class.selected]="paletaActiva()==='Personalizada'" [attr.aria-pressed]="paletaActiva()==='Personalizada'" aria-label="Personalizada" [disabled]="!editable()||ocupado()||!personalizadaDisponible()" (click)="recuperarPersonalizada()">
+            <strong>Personalizada</strong><span class="swatches" aria-hidden="true">@for (color of muestrasBorrador(); track $index) {<span [style.background-color]="color"></span>}</span><span class="palette-codes">Recuperar personalización previa</span>
+          </button>
         </div>
-        <p class="hint">La selección modifica únicamente el borrador.</p>
+        <p class="hint">La selección modifica únicamente el borrador. Si personalizas los campos, conservas tu último borrador al cambiar de paleta en este ámbito.</p>
       </section>
       <section class="editor-panel fields-panel" aria-label="Personalizar colores">
         <h3>2. Personaliza</h3>
@@ -32,6 +36,10 @@
     </div>
     <section class="editor-panel preview-panel" aria-label="Vista previa local de identidad">
       <h3>Vista previa en vivo</h3>
+      <div class="palette-filter preview-comparison" role="group" aria-label="Comparar versión de colores">
+        <button type="button" [class.active]="comparacion()==='borrador'" [attr.aria-pressed]="comparacion()==='borrador'" (click)="comparacion.set('borrador')">Borrador</button>
+        <button type="button" [class.active]="comparacion()==='guardado'" [attr.aria-pressed]="comparacion()==='guardado'" (click)="comparacion.set('guardado')">Guardado</button>
+      </div>
       <div class="preview-toolbar">
         <div class="scope-tabs" role="group" aria-label="Superficie de vista previa">
           <button type="button" [class.active]="superficie()==='erp'" [attr.aria-pressed]="superficie()==='erp'" (click)="superficie.set('erp')">ERP</button>

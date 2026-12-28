@@ -112,7 +112,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
           </section><section class="tenant-settings-section tenant-settings-wide">
           <p class="hint">Colores del sistema para esta empresa. Deja en blanco los que deben seguir usando el tema predeterminado.</p>
-          <app-identidad-visual-editor ambito="empresa" [contexto]="form.controls.nombre.value || 'Empresa activa'" [tema]="form.controls.tema.getRawValue()" [editable]="puedeEditar() && contextoCargado()" [ocupado]="saving() || confirmando() || conflict()" [modificado]="seccionModificada('tema')" (paletaSeleccionada)="aplicarPaletaBorrador($event)">
+          <app-identidad-visual-editor ambito="empresa" [contexto]="form.controls.nombre.value || 'Empresa activa'" [tema]="form.controls.tema.getRawValue()" [temaGuardado]="temaGuardadoVisual()" [contextoClave]="'empresa:'+empresaId()" [revisionBorrador]="revisionBorradorVisual()" [editable]="puedeEditar() && contextoCargado()" [ocupado]="saving() || confirmando() || conflict()" [modificado]="seccionModificada('tema')" (paletaSeleccionada)="aplicarPaletaBorrador($event)">
             <div editor-campos formGroupName="tema">
               @for (grupo of gruposVisuales; track grupo.titulo) {
                 <details class="visual-group" [open]="$first">
@@ -222,6 +222,8 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private readonly identidadShell = inject(EmpresaIdentidadService);
   readonly camposTema = CAMPOS_TEMA;
   readonly gruposVisuales = GRUPOS_VISUALES;
+  readonly revisionBorradorVisual=signal(0);
+  temaGuardadoVisual():Partial<TemaVisual>{return this.baseFormulario?.tema??{};}
   aplicarPaletaBorrador(tema:TemaVisual):void {
     if (!this.puedeMutar()) return;
     this.form.controls.tema.patchValue(tema);
@@ -377,7 +379,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       datosVigentes: () => base === this.baseFormulario && borrador === JSON.stringify(this.form.getRawValue()) && docFirma===JSON.stringify(seccion==="datos"?this.selectorDocumento?.resultado():undefined)&&monedaFirma===JSON.stringify(seccion==="localizacion"?this.selectorMoneda?.resultado():undefined),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Descartar cambios de esta tarjeta','Las demás tarjetas conservarán sus cambios.')),
       aceptar: valor => valor === true,
-      ejecutar: async () => {this.form.patchValue(Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k => [k,base[k]])));if(seccion==="datos")this.selectorDocumento?.reset();if(seccion==="localizacion")this.selectorMoneda?.reset();}
+      ejecutar: async () => {this.form.patchValue(Object.fromEntries(SECCIONES_EMPRESA[seccion].map(k => [k,base[k]])));if(seccion==='tema')this.revisionBorradorVisual.update(n=>n+1);if(seccion==="datos")this.selectorDocumento?.reset();if(seccion==="localizacion")this.selectorMoneda?.reset();}
     });
   }
 

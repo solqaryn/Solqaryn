@@ -174,6 +174,63 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-02: publicación exacta del catálogo aprobado antes de LIVE.
+vis02_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis02-paletas.qa.ts"])
+if before=="90702f87fe9e51e7ddfdb2b53d4688598f4ba510" and set(changed)==vis02_sources|{"docs/evidencias/QA_VIS_02_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import xml.etree.ElementTree as XML
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS02 predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    candidate_path=".github/qa/qa-vis02/palette-candidate.json"
+    if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="360259da9d05f204713927f75cf888a9eccb173e":
+        raise SystemExit("VIS02 overlay mismatch")
+    candidate=json.loads(Path(candidate_path).read_text())
+    if set(candidate["files"])!=vis02_sources:
+        raise SystemExit("VIS02 scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS02 approved source mismatch: "+name)
+    def vis02_run(run_id,job_id,sha,state):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(sha,"qa","completed",state) or job["run_id"]!=run_id or job["conclusion"]!=state:
+            raise SystemExit("VIS02 approved run mismatch")
+        return {step["name"]:step["conclusion"] for step in job["steps"]}
+    unit=vis02_run(52238198847,161541350425,"262c5571d2a812032c30c202db4ade572e043f1b","failure")
+    if unit.get("Unidades de paleta, lint y presupuesto inicial")!="success":
+        raise SystemExit("VIS02 unit/budget evidence missing")
+    partial=vis02_run(52239516864,161545550788,"2625ab89bda124be21c1d32fb62799040bbf674e","failure")
+    if partial.get("Conservar evidencia dirigida")!="success":
+        raise SystemExit("VIS02 partial JUnit missing")
+    art_id=18027951315
+    art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+    if art.get("digest")!="sha256:893f52c4be425e1221240d325f9680fbc38bb15737375d03184b059664df5ae2" or art.get("expired"):
+        raise SystemExit("VIS02 prior artifact mismatch")
+    with tempfile.TemporaryDirectory() as dest:
+        archive=Path(dest)/"evidence.zip"
+        with archive.open("wb") as out:
+            subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+        with zipfile.ZipFile(archive) as bundle:
+            names=[n for n in bundle.namelist() if n.endswith("qa-vis02-paletas.xml")]
+            if len(names)!=1:
+                raise SystemExit("VIS02 JUnit not found")
+            cases=list(XML.fromstring(bundle.read(names[0])).iter("testcase"))
+        good={c.attrib["name"] for c in cases if all(c.find(k) is None for k in ("failure","error","skipped"))}
+        if good!={"plataforma editor A VIS02 paletas y comparación aislada","plataforma lector A VIS02 paletas y comparación aislada","empresa lector A VIS02 paletas y comparación aislada"}:
+            raise SystemExit("VIS02 retained cases mismatch")
+    old=json.loads(subprocess.check_output(["git","show","262c5571d2a812032c30c202db4ade572e043f1b:"+candidate_path],text=True))
+    if {p for p,v in candidate["files"].items() if old["files"][p]!=v}!={"frontend/e2e/qa-vis02-paletas.qa.ts"}:
+        raise SystemExit("VIS02 prior unit equivalence mismatch")
+    steps=vis02_run(52240266124,161547882680,before,"success")
+    if any(steps.get(s)!="success" for s in ("Scope QA y candidato de catálogo exacto","Preparar API y MySQL aislado","Preparar navegador y frontend local","Editor real aislado y 16 resoluciones por ámbito","Conservar evidencia dirigida")):
+        raise SystemExit("VIS02 new company proof missing")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS02_SOURCE_EQUIVALENCE=PASS; LIVE=PENDING")
+    raise SystemExit(0)
 # VIS-01: cierre documental después de verificación viva y limpieza.
 vis01_close_base="883098905fbe2d5e8e99d8567b14ec7707fd9bca"
 vis01_close_paths={"docs/evidencias/QA_VIS_01_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}

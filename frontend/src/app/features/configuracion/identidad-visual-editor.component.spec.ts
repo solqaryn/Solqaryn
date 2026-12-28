@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { IdentidadVisualEditorComponent, GRUPOS_VISUALES, PALETAS_VISUALES, colorHexVisual } from './identidad-visual-editor.component';
-import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
+import { IdentidadVisualEditorComponent, GRUPOS_VISUALES, PALETAS_VISUALES, CATALOGO_PALETAS_VERSION, colorHexVisual } from './identidad-visual-editor.component';
+import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
 
 describe('VIS-01 editor de identidad visual', () => {
   it('preserva exactamente los quince campos y cinco grupos sin duplicarlos', () => {
@@ -44,5 +44,42 @@ describe('VIS-01 editor de identidad visual', () => {
     expect(f.nativeElement.textContent).toContain('Empresa QA B');
     expect(f.nativeElement.textContent).not.toContain('Plataforma QA');
     expect(f.nativeElement.textContent).toContain('Sin cambios pendientes');
+  });
+
+  it('VIS02 versiona los cinco estilos y catorce variantes explícitas, con contraste básico semántico',()=>{
+    expect(CATALOGO_PALETAS_VERSION).toBe('VIS02.1');
+    expect(PALETAS_VISUALES.map(p=>p.nombre)).toEqual(['Institucional','Elegante','Natural','Festiva','Moderna','Borgoña','Esmeralda','Zafiro','Ciruela','Tierra','Champagne','Salvia','Turquesa','Rojo','Verde','Dorado','Blanco','Plata','Azul']);
+    const luminancia=(h:string)=>{const [r,g,b]=(h.slice(1).match(/../g)??[]).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
+    const contraste=(a:string,b:string)=>(Math.max(luminancia(a),luminancia(b))+.05)/(Math.min(luminancia(a),luminancia(b))+.05);
+    for(const p of PALETAS_VISUALES){
+      for(const c of CAMPOS_TEMA)expect(colorHexVisual(p.tema[c.clave])).toBeTruthy();
+      for(const pair of [[p.tema.textoPrincipal,p.tema.fondoPrincipal],[p.tema.textoSecundario,p.tema.fondoTarjetas],['#ffffff',p.tema.botonesPrincipales],['#ffffff',p.tema.menuLateral],['#ffffff',p.tema.colorSecundario],[p.tema.encabezados,p.tema.colorAcento]])expect(contraste(pair[0],pair[1])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('compara guardado y borrador sin emitir; conserva la personalización sólo en su contexto',()=>{
+    const f=TestBed.createComponent(IdentidadVisualEditorComponent), draft={...PALETAS_VISUALES[0].tema,colorPrimario:'#223344',colorSecundario:'#445566'};
+    const original={...PALETAS_VISUALES[0].tema};
+    f.componentRef.setInput('ambito','empresa');f.componentRef.setInput('contexto','QA Empresa A');f.componentRef.setInput('contextoClave','empresa:1');
+    f.componentRef.setInput('tema',draft);f.componentRef.setInput('temaGuardado',original);f.componentRef.setInput('editable',true);
+    const emitted:TemaVisual[]=[];f.componentInstance.paletaSeleccionada.subscribe(v=>emitted.push(v));f.detectChanges();
+    f.componentInstance.comparacion.set('guardado');f.detectChanges();
+    expect(f.componentInstance.colores()['--preview-primary']).toBe(original.colorPrimario);expect(emitted).toHaveLength(0);
+    f.componentInstance.comparacion.set('borrador');f.detectChanges();expect(f.componentInstance.colores()['--preview-primary-dark']).toBe('#445566');
+    const alt=PALETAS_VISUALES.find(p=>p.nombre==='Borgoña')!;
+    f.componentInstance.aplicarPaleta(alt.tema);expect(f.componentInstance.personalizadaDisponible()).toBe(true);expect(emitted[0]).toEqual(alt.tema);
+    f.componentRef.setInput('tema',alt.tema);f.detectChanges();f.componentInstance.recuperarPersonalizada();expect(emitted[1]).toEqual(draft);
+    f.componentRef.setInput('contexto','QA Empresa B');f.componentRef.setInput('contextoClave','empresa:2');f.componentRef.setInput('tema',original);f.componentRef.setInput('temaGuardado',original);f.detectChanges();
+    expect(f.componentInstance.personalizadaDisponible()).toBe(false);f.componentInstance.recuperarPersonalizada();expect(emitted).toHaveLength(2);
+    f.componentRef.setInput('ambito','plataforma');f.componentRef.setInput('contextoClave','plataforma');f.detectChanges();expect(f.componentInstance.personalizadaDisponible()).toBe(false);
+  });
+  it('no recupera borrador después de un descarte explícito y no concede edición al lector',()=>{
+    const f=TestBed.createComponent(IdentidadVisualEditorComponent);
+    const draft={...PALETAS_VISUALES[0].tema,colorPrimario:'#223344'};
+    f.componentRef.setInput('ambito','empresa');f.componentRef.setInput('contexto','QA Empresa A');f.componentRef.setInput('tema',draft);f.componentRef.setInput('editable',true);f.detectChanges();
+    f.componentInstance.aplicarPaleta(PALETAS_VISUALES[2].tema);expect(f.componentInstance.personalizadaDisponible()).toBe(true);
+    f.componentRef.setInput('revisionBorrador',1);f.detectChanges();expect(f.componentInstance.personalizadaDisponible()).toBe(false);
+    f.componentRef.setInput('editable',false);f.detectChanges();
+    const emitted:unknown[]=[];f.componentInstance.paletaSeleccionada.subscribe(v=>emitted.push(v));f.componentInstance.aplicarPaleta(PALETAS_VISUALES[3].tema);expect(emitted).toEqual([]);
+    f.componentInstance.filtro.set('Festiva');f.detectChanges();expect(f.componentInstance.paletasVisibles().length).toBe(7);
   });
 });

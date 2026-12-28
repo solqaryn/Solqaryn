@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
 
@@ -23,13 +23,31 @@ const BASE: TemaVisual = {
 };
 const plantilla = (primario:string,secundario:string,acento:string,fondo:string,menu:string):TemaVisual =>
   ({...BASE,colorPrimario:primario,colorSecundario:secundario,colorAcento:acento,fondoPrincipal:fondo,menuLateral:menu,botonesPrincipales:primario});
-export const PALETAS_VISUALES = [
-  {nombre:'Institucional',tema:{...BASE}},
-  {nombre:'Elegante',tema:plantilla('#0b2d62','#0f766e','#e9dec7','#f5f6f7','#0b203c')},
-  {nombre:'Natural',tema:plantilla('#14532d','#3f7850','#d8c7a6','#f8f5ed','#143c29')},
-  {nombre:'Festiva',tema:plantilla('#991b1b','#166534','#eab308','#fffaf0','#451a1a')},
-  {nombre:'Moderna',tema:plantilla('#1d4ed8','#087b92','#a78bfa','#f5f7fb','#172554')}
-] as const;
+export const CATALOGO_PALETAS_VERSION = 'VIS02.1' as const;
+export type FamiliaPaleta = 'Institucional'|'Elegante'|'Natural'|'Festiva'|'Moderna';
+type PaletaVisual = { nombre:string; familia:FamiliaPaleta; destacada:boolean; tema:TemaVisual };
+export const PALETAS_VISUALES: readonly PaletaVisual[] = [
+  {nombre:'Institucional',familia:'Institucional',destacada:true,tema:{...BASE}},
+  {nombre:'Elegante',familia:'Elegante',destacada:true,tema:plantilla('#0b2d62','#0f766e','#e9dec7','#f5f6f7','#0b203c')},
+  {nombre:'Natural',familia:'Natural',destacada:true,tema:plantilla('#14532d','#3f7850','#d8c7a6','#f8f5ed','#143c29')},
+  {nombre:'Festiva',familia:'Festiva',destacada:true,tema:plantilla('#991b1b','#166534','#eab308','#fffaf0','#451a1a')},
+  {nombre:'Moderna',familia:'Moderna',destacada:true,tema:plantilla('#1d4ed8','#087b92','#a78bfa','#f5f7fb','#172554')},
+  {nombre:'Borgoña',familia:'Elegante',destacada:false,tema:plantilla('#731b37','#5c243b','#d9b8c3','#fcf5f7','#401525')},
+  {nombre:'Esmeralda',familia:'Elegante',destacada:false,tema:plantilla('#065f46','#047857','#c9e4d6','#f2faf5','#12372a')},
+  {nombre:'Zafiro',familia:'Elegante',destacada:false,tema:plantilla('#1e3a8a','#075985','#bdd5fa','#f2f6fc','#14294d')},
+  {nombre:'Ciruela',familia:'Elegante',destacada:false,tema:plantilla('#581c87','#6b215b','#e1c5e7','#faf5fc','#371544')},
+  {nombre:'Tierra',familia:'Natural',destacada:false,tema:plantilla('#78350f','#6a4423','#d4a373','#faf6ef','#3f2a1d')},
+  {nombre:'Champagne',familia:'Natural',destacada:false,tema:plantilla('#625025','#715d35','#f3e2bf','#fffaf1','#3c3426')},
+  {nombre:'Salvia',familia:'Natural',destacada:false,tema:plantilla('#3f5e45','#4f694d','#c6d7bf','#f3f7f1','#293e30')},
+  {nombre:'Turquesa',familia:'Natural',destacada:false,tema:plantilla('#115e59','#0e6670','#a9e4dc','#f0faf9','#163d43')},
+  {nombre:'Rojo',familia:'Festiva',destacada:false,tema:plantilla('#991b1b','#7f1d1d','#fecaca','#fff5f5','#481616')},
+  {nombre:'Verde',familia:'Festiva',destacada:false,tema:plantilla('#166534','#14532d','#bbf7d0','#f2faf3','#183b26')},
+  {nombre:'Dorado',familia:'Festiva',destacada:false,tema:plantilla('#854d0e','#713f12','#facc15','#fffae8','#422d12')},
+  {nombre:'Blanco',familia:'Festiva',destacada:false,tema:plantilla('#334155','#475569','#ffffff','#f8fafc','#1e293b')},
+  {nombre:'Plata',familia:'Festiva',destacada:false,tema:plantilla('#3f4f66','#475569','#cbd5e1','#f1f5f9','#263343')},
+  {nombre:'Azul',familia:'Festiva',destacada:false,tema:plantilla('#1e40af','#075985','#bfdbfe','#eff6ff','#172554')}
+];
+type FiltroPaleta = 'Destacadas'|'Todas'|FamiliaPaleta;
 export function colorHexVisual(valor: string | null | undefined): string | null {
   if (typeof valor !== 'string' || !/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(valor.trim())) return null;
   const hex=valor.trim().toLowerCase();
@@ -48,25 +66,49 @@ export class IdentidadVisualEditorComponent {
   readonly ambito=input.required<'empresa'|'plataforma'>();
   readonly contexto=input.required<string>();
   readonly tema=input.required<Partial<TemaVisual>>();
+  readonly temaGuardado=input<Partial<TemaVisual>>({});
+  readonly contextoClave=input('');
+  readonly revisionBorrador=input(0);
   readonly editable=input(false);
   readonly ocupado=input(false);
   readonly modificado=input(false);
   readonly paletaSeleccionada=output<TemaVisual>();
   readonly paletas=PALETAS_VISUALES;
+  readonly version=CATALOGO_PALETAS_VERSION;
+  readonly filtros:readonly FiltroPaleta[]=['Destacadas','Todas','Institucional','Elegante','Natural','Festiva','Moderna'];
+  readonly filtro=signal<FiltroPaleta>('Destacadas');
+  readonly paletasVisibles=computed(()=>this.paletas.filter(p=>this.filtro()==='Todas'||(this.filtro()==='Destacadas'?p.destacada:p.familia===this.filtro())));
+  readonly comparacion=signal<'borrador'|'guardado'>('borrador');
+  private readonly claveContexto=computed(()=>this.ambito()+':'+(this.contextoClave()||this.contexto()));
+  private readonly personalizada=signal<{clave:string;tema:TemaVisual}|null>(null);
+  readonly personalizadaDisponible=computed(()=>this.personalizada()?.clave===this.claveContexto());
+  constructor(){effect(()=>{this.claveContexto();this.revisionBorrador();this.temaGuardado();this.personalizada.set(null);this.comparacion.set('borrador');this.filtro.set('Destacadas');});}
   readonly superficie=signal<'erp'|'publica'>('erp');
   readonly dispositivo=signal<'escritorio'|'movil'>('escritorio');
   readonly paletaActiva=computed(()=>this.paletas.find(p=>CAMPOS_TEMA.every(c=>colorHexVisual(p.tema[c.clave])===colorHexVisual(this.tema()[c.clave])))?.nombre??'Personalizada');
   readonly colores=computed(()=>{
     const estilos:Record<string,string>={};
+    const fuente=this.comparacion()==='guardado'?this.temaGuardado():this.tema();
     for(const campo of CAMPOS_TEMA){
       const fallback=BASE[campo.clave as CampoTema];
-      estilos[campo.variableCss.replace('--color-','--preview-')]=colorHexVisual(this.tema()[campo.clave])??`var(${campo.variableCss}, ${fallback})`;
+      estilos[campo.variableCss.replace('--color-','--preview-')]=colorHexVisual(fuente[campo.clave])??`var(${campo.variableCss}, ${fallback})`;
     }
     return estilos;
   });
+  muestrasBorrador():string[]{return ['colorPrimario','colorSecundario','colorAcento','fondoPrincipal','fondoTarjetas'].map(k=>colorHexVisual(this.tema()[k as CampoTema])??BASE[k as CampoTema]);}
   muestras(tema:TemaVisual):string[]{return [tema.colorPrimario,tema.colorSecundario,tema.colorAcento,tema.fondoPrincipal,tema.fondoTarjetas];}
   aplicarPaleta(tema:TemaVisual):void{
     if (!this.editable() || this.ocupado()) return;
+    if(this.paletaActiva()==='Personalizada'){
+      const copia=Object.fromEntries(CAMPOS_TEMA.map(c=>[c.clave,this.tema()[c.clave]??''])) as unknown as TemaVisual;
+      this.personalizada.set({clave:this.claveContexto(),tema:copia});
+    }
+    this.comparacion.set('borrador');
     this.paletaSeleccionada.emit({...tema});
+  }
+  recuperarPersonalizada():void{
+    const draft=this.personalizada();
+    if(!this.editable()||this.ocupado()||!draft||draft.clave!==this.claveContexto())return;
+    this.comparacion.set('borrador');this.paletaSeleccionada.emit({...draft.tema});
   }
 }

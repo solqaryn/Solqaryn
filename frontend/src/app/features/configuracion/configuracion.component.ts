@@ -191,6 +191,8 @@ export class ConfiguracionComponent implements OnInit {
   readonly errorTema = signal<string | null>(null);
   tema: TemaVisual = this.temaVacio();
   private temaOriginal: TemaVisual = this.temaVacio();
+  readonly revisionBorradorVisual=signal(0);
+  temaGuardadoVisual():TemaVisual { return this.temaOriginal; }
 
   constructor(
     private empresaService: EmpresaConfiguracionService,
@@ -556,7 +558,7 @@ export class ConfiguracionComponent implements OnInit {
       datosVigentes: () => this.temaCargado && borrador === JSON.stringify(this.tema),
       solicitar: () => this.alerts.confirmar(datosConfirmacionInstitucional('cancelar', 'Colores de la plataforma', 'Solo se descartarán los cambios de la vista previa; no se escribirá en el servidor.')),
       aceptar: valor => valor === true,
-      ejecutar: async () => { this.tema = { ...this.temaOriginal }; this.previsualizar(); }
+      ejecutar: async () => { this.tema = { ...this.temaOriginal }; this.revisionBorradorVisual.update(n=>n+1); this.previsualizar(); }
     });
   }
 

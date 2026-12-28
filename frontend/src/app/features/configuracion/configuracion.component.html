@@ -128,7 +128,7 @@
     @if (loadingTema()) { <div class="loading"><mat-spinner></mat-spinner></div> }
     @else if (!temaDisponible()) { <p class="hint" role="status">No se pudo consultar el tema de plataforma.</p> }
     @else {
-      <app-identidad-visual-editor ambito="plataforma" [contexto]="form.controls.nombreComercial.value || 'SOLQARYN'" [tema]="tema" [editable]="puedeEditar()" [ocupado]="guardandoTema() || restaurandoTema() || confirmando() || requiereRecarga()" [modificado]="temaModificado()" (paletaSeleccionada)="aplicarPaletaBorrador($event)">
+      <app-identidad-visual-editor ambito="plataforma" [contexto]="form.controls.nombreComercial.value || 'SOLQARYN'" [tema]="tema" [temaGuardado]="temaGuardadoVisual()" contextoClave="plataforma" [revisionBorrador]="revisionBorradorVisual()" [editable]="puedeEditar()" [ocupado]="guardandoTema() || restaurandoTema() || confirmando() || requiereRecarga()" [modificado]="temaModificado()" (paletaSeleccionada)="aplicarPaletaBorrador($event)">
         <div editor-campos>
           @for (grupo of gruposVisuales; track grupo.titulo) {
             <details class="visual-group" [open]="$first">
