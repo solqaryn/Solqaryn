@@ -175,7 +175,9 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
 # AUTH-10: registro de integración y dependencia externa diferida; no certifica entrega real.
-if before=="26c9f8442f47f736ab698eada92a128f17714b52" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}:
+if (before=="26c9f8442f47f736ab698eada92a128f17714b52" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}) or (before=="80b68dc008f5d9999f0b1fdd82a427890f1e7f40" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md",".github/qa/qa-ui01-cierre-plan.py"}):
+    if before=="80b68dc008f5d9999f0b1fdd82a427890f1e7f40" and (subprocess.check_output(["git","rev-parse","HEAD~2"],text=True).strip()!="26c9f8442f47f736ab698eada92a128f17714b52" or set(subprocess.check_output(["git","diff","--name-only","26c9f8442f47f736ab698eada92a128f17714b52",head],text=True).splitlines())!={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}):
+        raise SystemExit("AUTH10 deferred recovery scope mismatch")
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("AUTH10 deferred predecessor mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
