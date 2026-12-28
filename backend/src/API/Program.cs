@@ -50,8 +50,11 @@ var isRender = string.Equals(Environment.GetEnvironmentVariable("RENDER"), "true
 var isVps = builder.Configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps";
 if(isVps&&(isRender||!builder.Environment.IsStaging()||Environment.GetEnvironmentVariable("SOLQARYN_ENV")!="QA"))throw new InvalidOperationException("Hostinger sólo autorizado para candidato QA configurado.");
 var useR2 = builder.Configuration["MediaStorage:Provider"]=="r2";
-if(useR2 && (!isVps || builder.Configuration["MediaStorage:Environment"]!="qa"))
-    throw new InvalidOperationException("R2 sólo autorizado en QA Hostinger.");
+var renderSharedQa = isRender && R2QaRuntimeBinding.IsSharedRenderQa(builder.Configuration);
+if(isRender && builder.Environment.IsStaging() && !renderSharedQa)
+    throw new InvalidOperationException("Render QA requiere la base activa compartida y R2 privado.");
+if(useR2 && (!(isVps || renderSharedQa) || builder.Configuration["MediaStorage:Environment"]!="qa"))
+    throw new InvalidOperationException("R2 sólo autorizado en QA Hostinger o Render QA compartido.");
 RenderEnvironmentContractSnapshot? renderEnvironmentContract = null;
 if (isRender) renderEnvironmentContract = RenderEnvironmentContractGuard.ValidateProcessEnvironment(builder.Environment.EnvironmentName);
 if (!string.IsNullOrWhiteSpace(port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
@@ -107,12 +110,12 @@ builder.Services.AddScoped<IProductoVarianteRepository, ProductoVarianteReposito
 builder.Services.AddScoped<ICategoriaRepository, CategoriaRepository>();
 builder.Services.AddScoped<ISucursalRepository, SucursalRepository>();
 builder.Services.AddScoped<ISucursalGaleriaRepository, SucursalGaleriaRepository>();
-builder.Services.AddScoped<ISucursalGaleriaStorage>(sp => new CloudinarySucursalGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
+if(!useR2) builder.Services.AddScoped<ISucursalGaleriaStorage>(sp => new CloudinarySucursalGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<ISucursalGaleriaService, SucursalGaleriaService>();
 // QA-only registry gallery routes resolve these lazily after flag and tenant checks.
 builder.Services.AddScoped<IRegistroGaleriaPropiedad, RegistroGaleriaPropiedad>();
 builder.Services.AddScoped<IRegistroGaleriaRepository, RegistroGaleriaRepository>();
-builder.Services.AddScoped<IRegistroGaleriaStorage>(sp => new CloudinaryRegistroGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
+if(!useR2) builder.Services.AddScoped<IRegistroGaleriaStorage>(sp => new CloudinaryRegistroGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<IRegistroGaleriaService, RegistroGaleriaService>();
 builder.Services.AddScoped<IHistorialComercialRepository, HistorialComercialRepository>();
 builder.Services.AddScoped<HistorialComercialService>();
@@ -169,7 +172,7 @@ builder.Services.AddScoped<IContactoRecuperacionPersonalService>(sp=>sp.GetRequi
 builder.Services.AddScoped<IContactoRecuperacionClienteService>(sp=>sp.GetRequiredService<ContactoRecuperacionService>());
 builder.Services.AddSingleton<ContactoRecuperacionClaves>();
 builder.Services.AddSingleton<IEntregaVerificacionContacto, EntregaVerificacionContactoDeshabilitada>();
-builder.Services.AddScoped<IPerfilImagenStorageService, CloudinaryPerfilImagenStorageService>();
+if(!useR2) builder.Services.AddScoped<IPerfilImagenStorageService, CloudinaryPerfilImagenStorageService>();
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 builder.Services.AddScoped<IEmpresaService, EmpresaService>();
 builder.Services.AddScoped<IProductoService, ProductoService>();
@@ -243,8 +246,8 @@ builder.Services.AddScoped<IContactoTelefonicoService, ContactoTelefonicoService
 builder.Services.AddDocumentosIdentidad();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
-builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
-builder.Services.AddScoped<ICompraDocumentoStorageService, CloudinaryCompraDocumentoStorageService>();
+if(!useR2) builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
+if(!useR2) builder.Services.AddScoped<ICompraDocumentoStorageService, CloudinaryCompraDocumentoStorageService>();
 if(useR2)
 {
     builder.Services.AddR2QaMedia(builder.Configuration);
@@ -648,6 +651,24 @@ if (isRender && app.Environment.IsStaging())
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if(renderSharedQa)
+    {
+        var expectedUuid=builder.Configuration["SOLQARYN_QA_SHARED_DB_UUID"];
+        if(!Guid.TryParseExact(expectedUuid,"D",out var expected))
+            throw new InvalidOperationException("Falta la identidad de la base QA activa.");
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            await using var command=db.Database.GetDbConnection().CreateCommand();
+            command.CommandText="SELECT @@server_uuid";
+            var actual=Convert.ToString(await command.ExecuteScalarAsync());
+            if(!Guid.TryParse(actual,out var observed)||observed!=expected)
+                throw new InvalidOperationException("La base QA compartida no coincide con la instancia activa autorizada.");
+            _=scope.ServiceProvider.GetRequiredService<IR2VisualDelivery>();
+            _=scope.ServiceProvider.GetRequiredService<R2VisualCapability>();
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
     var applied = await db.Database.GetAppliedMigrationsAsync();
     if (!applied.Contains(CanonicalMySqlPhysicalContract.StorefrontAccountMigrationId))
         throw new InvalidOperationException("QA requires the authorized storefront account tenant migration.");

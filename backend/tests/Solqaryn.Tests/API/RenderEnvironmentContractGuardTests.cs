@@ -164,6 +164,18 @@ public sealed class RenderEnvironmentContractGuardTests
         Assert.Contains("Database__ServerVersion", exProd.Message);
     }
 
+    [Fact]
+    public void SharedQa_NoCloudinary_RejectsCrossEnvironmentAndResidualKeys()
+    {
+        var qa=Canonical("Staging","solqaryn.onrender.com","false","Solqaryn.QA.API","Solqaryn.QA.Frontend","solqaryn_qa","https://solqarynqa-nu.vercel.app","https://solqaryn.onrender.com","SOLQARYN QA");
+        foreach(var key in qa.Keys.Where(k=>k.StartsWith("Cloudinary__",StringComparison.Ordinal)).ToArray())qa.Remove(key);
+        qa["SOLQARYN_QA_SHARED_DB_ACTIVE"]="true";qa["SOLQARYN_ENV"]="QA";qa["MediaStorage__Provider"]="r2";qa["MediaStorage__Environment"]="qa";
+        Assert.Equal(24,RenderEnvironmentContractGuard.Validate("Staging",qa).ManagedKeyCount);
+        qa["Cloudinary__ApiKey"]="residual";Assert.Throws<InvalidOperationException>(()=>RenderEnvironmentContractGuard.Validate("Staging",qa));qa.Remove("Cloudinary__ApiKey");
+        qa["MediaStorage__Provider"]="cloudinary";Assert.Throws<InvalidOperationException>(()=>RenderEnvironmentContractGuard.Validate("Staging",qa));
+        var dev=CanonicalDev();dev["SOLQARYN_QA_SHARED_DB_ACTIVE"]="true";Assert.Throws<InvalidOperationException>(()=>RenderEnvironmentContractGuard.Validate("Development",dev));
+    }
+
     private static Dictionary<string, string?> CanonicalDev() =>
         Canonical(
             "Development",

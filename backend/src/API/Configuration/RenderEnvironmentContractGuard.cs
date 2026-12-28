@@ -105,30 +105,40 @@ public static class RenderEnvironmentContractGuard
         IReadOnlyDictionary<string, string?> variables)
     {
         var expected = ResolveExpected(environmentName);
+        var sharedQa = variables.TryGetValue("SOLQARYN_QA_SHARED_DB_ACTIVE", out var shared) && shared == "true";
+        if(sharedQa && expected.AspNetEnvironment != "Staging")
+            throw new InvalidOperationException("La base QA compartida no se admite fuera de Staging.");
+        var required = sharedQa ? RequiredKeys.Where(k => !k.StartsWith("Cloudinary__", StringComparison.Ordinal)).ToArray() : RequiredKeys;
+        if(sharedQa)
+        {
+            Expect(variables, "SOLQARYN_ENV", "QA");
+            Expect(variables, "MediaStorage__Provider", "r2");
+            Expect(variables, "MediaStorage__Environment", "qa");
+        }
 
         var managedKeys = variables.Keys
             .Where(IsManagedKey)
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
 
-        var missing = RequiredKeys
+        var missing = required
             .Except(managedKeys, StringComparer.Ordinal)
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
 
         var extra = managedKeys
-            .Except(RequiredKeys, StringComparer.Ordinal)
+            .Except(required, StringComparer.Ordinal)
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
 
-        if (missing.Length > 0 || extra.Length > 0 || managedKeys.Length != ExpectedManagedKeyCount)
+        if (missing.Length > 0 || extra.Length > 0 || managedKeys.Length != required.Length)
         {
             throw new InvalidOperationException(
-                $"Contrato Render inválido. Esperadas {ExpectedManagedKeyCount} claves administradas; " +
+                $"Contrato Render inválido. Esperadas {required.Length} claves administradas; " +
                 $"observadas {managedKeys.Length}; faltantes=[{string.Join(",", missing)}]; extras=[{string.Join(",", extra)}].");
         }
 
-        var empty = RequiredKeys
+        var empty = required
             .Where(key => !variables.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
@@ -147,7 +157,7 @@ public static class RenderEnvironmentContractGuard
         Expect(variables, "Jwt__Audience", expected.JwtAudience);
         Expect(variables, "Jwt__ExpiraMinutos", "120");
         Expect(variables, "Security__LoginRateLimitPerMinute", "20");
-        Expect(variables, "Cloudinary__EnvironmentPrefix", expected.CloudinaryPrefix);
+        if(!sharedQa) Expect(variables, "Cloudinary__EnvironmentPrefix", expected.CloudinaryPrefix);
         Expect(variables, "Cors__AllowedOrigins__0", expected.CorsOrigin);
         Expect(variables, "AppSettings__BackendPublicUrl", expected.BackendPublicUrl);
         Expect(variables, "AppSettings__EnlacePublicoFacturaHorasValidez", "24");
@@ -226,7 +236,7 @@ public static class RenderEnvironmentContractGuard
         string key,
         string expected)
     {
-        var actual = variables[key]?.Trim();
+        var actual = variables.TryGetValue(key,out var supplied) ? supplied?.Trim() : null;
         if (!string.Equals(actual, expected, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(

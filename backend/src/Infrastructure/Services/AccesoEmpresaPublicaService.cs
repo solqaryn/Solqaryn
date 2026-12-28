@@ -58,6 +58,7 @@ public sealed class AccesoEmpresaPublicaService(AppDbContext db, IJwtService jwt
 
     private string RaizPublica()
     {
+        if(cfg is not null && Solqaryn.Infrastructure.Services.Media.R2QaRuntimeBinding.IsSharedRenderQa(cfg))return "solqarynqapublica.vercel.app";
         if(cfg?["TiendaPublicacion:ProveedorHosting"]!="hostinger-vps")return "solqarynqa.cloud";
         var raiz=cfg["TiendaPublicacion:VpsPublicHost"];
         if(string.IsNullOrWhiteSpace(raiz)||raiz!=raiz.ToLowerInvariant()||

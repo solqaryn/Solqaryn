@@ -8,7 +8,7 @@ const RESERVED=new Set(['api','admin','login','dashboard','tienda','tiendas','as
 function canonicalBase(entry,customHosts=[],managedDomains=false,binding=QA) {
  const ROOT=new URL(binding.publicOrigin).hostname;
  if(!entry||!SLUG.test(entry.slug)||RESERVED.has(entry.slug)||!['slug','subdominio','dominio'].includes(entry.principal))return null;
- if(entry.principal==='subdominio')return `https://${entry.slug}.${ROOT}`;
+ if(entry.principal==='subdominio')return `https://${entry.slug}.${binding.previewSlugOnly?'solqarynqa.cloud':ROOT}`;
  if(entry.principal==='dominio'){
   const h=entry.dominioPrincipal;
   if(typeof h==='string'&&HOST.test(h)&&(managedDomains||customHosts.includes(h))&&h!==ROOT&&!h.endsWith('.'+ROOT)&&!h.endsWith('.vercel.app')&&!h.endsWith('.onrender.com'))return `https://${h}`;

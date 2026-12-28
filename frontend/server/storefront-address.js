@@ -54,6 +54,13 @@ function registryOptions(req,env=process.env) {
   if(managedDomains&&host&&host===req.headers.host&&host!=='solqarynqa.cloud'&&!host.endsWith('.solqarynqa.cloud')&&
     !host.endsWith('.vercel.app')&&!host.endsWith('.onrender.com')&&!host.endsWith('.internal')&&!host.endsWith('.local')&&
     !host.endsWith('.solqaryn.com')&&host!=='solqaryn.com'&&!customHosts.includes(host))customHosts.push(host);
+  // Only the authorized public QA project may serve this exact Vercel alias.
+  // No caller-controlled upstream, wildcard or new DNS publication.
+  if(env.VERCEL_PROJECT_ID==='prj_z69NAWydOeWL05OAss4KqBfo9r7i' &&
+     host==='solqarynqapublica.vercel.app' && req.headers.host===host) {
+    const {QA}=require('./hosting-publication-binding');
+    return {customHosts,managedDomains,binding:Object.freeze({...QA,publicOrigin:'https://solqarynqapublica.vercel.app',previewSlugOnly:true})};
+  }
   return {customHosts,managedDomains};
 }
 module.exports = { classifyStorefrontAddress, isDedicatedQaStoreHost, registryOptions };

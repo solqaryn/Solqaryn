@@ -19,7 +19,7 @@ function esCloudinaryImage(url: string): boolean {
 function esR2QaImage(url: string): boolean {
   try {
     const parsed = new URL(url);
-    return parsed.origin === 'https://admin.solqarynqa.cloud'
+    return (parsed.origin === 'https://admin.solqarynqa.cloud' || parsed.origin === 'https://solqarynqa-nu.vercel.app')
       && /^\/api\/media-r2\/visual\/[A-Za-z0-9_-]{40,2048}$/.test(parsed.pathname)
       && !parsed.username && !parsed.password && !parsed.hash;
   } catch {

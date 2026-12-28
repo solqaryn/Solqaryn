@@ -15,7 +15,7 @@ export class StorefrontVerifiedScope {
     const raiz='solqarynqa.cloud';
     const host=url.hostname;
     if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash||
-      (host===raiz?url.pathname!=='/'+slug:host===`${slug}.${raiz}`?url.pathname!=='/':
+      ((host===raiz||host==='solqarynqapublica.vercel.app')?url.pathname!=='/'+slug:host===`${slug}.${raiz}`?url.pathname!=='/':
         url.pathname!=='/'||!host.includes('.')||host.endsWith('.'+raiz)||host.endsWith('.vercel.app')||host.endsWith('.onrender.com')))
       throw new Error('Dirección principal no verificada.');
     this.value.set({slug,ambito,basePath,ruta,principal:url.origin+(url.pathname==='/'?'':url.pathname)});

@@ -19,6 +19,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
+RUN install -d -m 0700 -o "$APP_UID" /run/qa-media
 COPY --from=build /app/publish .
 
 COPY --chmod=0755 backend/ops/qa-hostinger-start.sh /app/qa-hostinger-start.sh

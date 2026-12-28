@@ -23,8 +23,7 @@ internal sealed class R2PrivateGalleryStorage : IDisposable
 
     public R2PrivateGalleryStorage(IConfiguration config)
     {
-        if (config["TiendaPublicacion:ProveedorHosting"] != "hostinger-vps" ||
-            config["MediaStorage:Environment"] != "qa" ||
+        if (!R2QaRuntimeBinding.IsAuthorized(config) ||
             config["MediaStorage:R2:Bucket"] != Bucket ||
             !Regex.IsMatch(config["MediaStorage:R2:AccountId"] ?? "", @"\A[a-f0-9]{32}\z"))
             throw new BusinessRuleException("El almacenamiento privado R2 QA no está configurado.");

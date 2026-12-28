@@ -57,12 +57,28 @@ internal sealed class R2VisualDelivery(R2PrivateGalleryStorage storage) : IR2Vis
     }
 }
 
+public static class R2QaRuntimeBinding
+{
+    public static bool IsSharedRenderQa(IConfiguration c) =>
+        c["RENDER"]=="true" && c["ASPNETCORE_ENVIRONMENT"]=="Staging" &&
+        c["SOLQARYN_ENV"]=="QA" && c["SOLQARYN_QA_SHARED_DB_ACTIVE"]=="true" &&
+        c["Database:ApplyMigrationsOnStartup"]=="false" &&
+        c["TiendaPublicacion:ProveedorHosting"]!="hostinger-vps" &&
+        c["MediaStorage:Provider"]=="r2" && c["MediaStorage:Environment"]=="qa";
+
+    public static bool IsAuthorized(IConfiguration c) =>
+        c["MediaStorage:Environment"]=="qa" &&
+        (c["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps" || IsSharedRenderQa(c));
+
+    public static string VisualOrigin(IConfiguration c) =>
+        IsSharedRenderQa(c) ? "https://solqarynqa-nu.vercel.app" : "https://admin.solqarynqa.cloud";
+}
+
 public static class R2QaMediaRegistration
 {
     public static IServiceCollection AddR2QaMedia(this IServiceCollection services,IConfiguration configuration)
     {
-        if(configuration["MediaStorage:Environment"]!="qa"||
-           configuration["TiendaPublicacion:ProveedorHosting"]!="hostinger-vps")
+        if(!R2QaRuntimeBinding.IsAuthorized(configuration))
             throw new InvalidOperationException("R2 media sólo está autorizado en QA de Hostinger.");
         services.AddSingleton(_=>new R2PrivateGalleryStorage(configuration));
         services.AddScoped<IImageStorageService,R2ImageStorageService>();

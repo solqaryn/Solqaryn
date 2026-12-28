@@ -16,6 +16,8 @@ import { STOREFRONT_CONFIG, STOREFRONT_ADMIN_ENTRY } from './app/features/storef
 registerLocaleData(localeEsHn, 'es-HN');
 instalarRespuestaTactil(document);
 const plataforma='solqarynqa.cloud';
+const previewQa='solqarynqapublica.vercel.app';
+const esPlataforma=(h:string)=>h===plataforma||h===previewQa;
 const reservados=new Set(['api','admin','login','dashboard','tienda','tiendas','assets','configuracion','usuarios','roles','health','www','mx-qa','productos','producto','categorias','categoria','carrito','checkout','cuenta','pedido','ofertas','servicio-publico','servicio-publicacion-direccion']);
 const slug=/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 const idslug=/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,178}[A-Za-z0-9])?$/;
@@ -27,7 +29,7 @@ function matcher(page:string):UrlMatcher {
    const path=globalThis.location.pathname;
    if(path.length>512||path.includes('//')||/[%\\?#\x00-\x20\x7f]/.test(path))return null;
    let start=0;
-   if(host===plataforma) {
+   if(esPlataforma(host)) {
      if(!segmentos[0]||!slug.test(segmentos[0].path)||reservados.has(segmentos[0].path))return null;
      start=1;
    }else if(host.endsWith('.'+plataforma)){
@@ -59,9 +61,9 @@ class PublicQaRoot { constructor(){ actualizarFaviconIdentidad(document); } }
 class NotFound {constructor(){ limpiarMarcaPublica(document); document.title='Dirección no disponible'; }}
 bootstrapApplication(PublicQaRoot, {
  providers:[provideZoneChangeDetection({eventCoalescing:true}),
-  {provide:STOREFRONT_ADMIN_ENTRY,useValue:`https://admin.${plataforma}/entrada-empresa`},
+  {provide:STOREFRONT_ADMIN_ENTRY,useValue:globalThis.location.hostname===previewQa?'https://solqarynqa-nu.vercel.app/entrada-empresa':`https://admin.${plataforma}/entrada-empresa`},
   {provide:STOREFRONT_CONFIG,useValue:Object.freeze({utilizarDatosBaseDatos:true,modoCarrito:"ambos",mostrarControlesVistaPrevia:false,endpointCheckoutTarjeta:null,origenesCheckoutPermitidos:Object.freeze([])})},{provide:RouteReuseStrategy,useClass:ScopedReuse},
-  provideRouter([{matcher:segments=>globalThis.location.hostname===plataforma&&segments.length===0?{consumed:[]}:null,component:StorefrontDirectorioPublicoComponent},...pages.map(page=>({
+  provideRouter([{matcher:segments=>esPlataforma(globalThis.location.hostname)&&segments.length===0?{consumed:[]}:null,component:StorefrontDirectorioPublicoComponent},...pages.map(page=>({
     matcher:matcher(page),data:{journeyPage:page,tiendaPublicada:true,soloOfertas:page==='ofertas'},
     component:StorefrontJourneyComponent,providers:[StorefrontVerifiedScope,provideHttpClient(withInterceptors([storefrontPublicTransport]))]
   })),{path:'**',component:NotFound}]),

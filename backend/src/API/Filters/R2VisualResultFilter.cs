@@ -45,7 +45,7 @@ public sealed record R2TenantShellVisualContext(int EmpresaId,int UsuarioId,stri
 
 public sealed class R2VisualResultFilter(AppDbContext db, IR2VisualDelivery delivery,
     R2VisualAuthority authority,R2VisualCapability capabilities,TimeProvider clock,
-    IOptions<JsonOptions> options):IAsyncResultFilter
+    IOptions<JsonOptions> options,IConfiguration configuration):IAsyncResultFilter
 {
     private static readonly HashSet<string> VisualFields=new(StringComparer.OrdinalIgnoreCase)
     {"url","logoUrl","fotoPerfilUrl","imagenPrincipalUrl","productoImagenPrincipalUrl","empresaLogoUrl","imagenUrl","urlImagen"};
@@ -148,7 +148,7 @@ public sealed class R2VisualResultFilter(AppDbContext db, IR2VisualDelivery deli
             var grant=new R2VisualGrant(resource,effectiveActor,effectiveVersion,revision,platform,mode,address,
                 effectiveActor.HasValue?expiry:now+1800);
             if(grant.Expires<=now || !await authority.AllowsAsync(grant,context.HttpContext.RequestAborted))return null;
-            return "https://admin.solqarynqa.cloud/api/media-r2/visual/"+capabilities.Seal(grant);
+            return R2QaRuntimeBinding.VisualOrigin(configuration)+"/api/media-r2/visual/"+capabilities.Seal(grant);
         }
     }
 }
