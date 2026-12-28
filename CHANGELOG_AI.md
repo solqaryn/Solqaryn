@@ -1,3 +1,7 @@
+## 2026-12-27 HN — QA AUTH-09: recuperación táctil exacta
+
+Se amplía a 44 px el área accionable del título de portada y de las tarjetas de catálogo hasta 768 px; se conserva el recorte de dos líneas y el diseño de escritorio. Se recuperan exclusivamente 26 fallos de 2.400 casos (corrida 52211552377); Chromium 26/26 en [52217706889](https://github.com/solqaryn/Solqaryn/actions/runs/52217706889), smoke de los dos runtimes servidos [52217428992](https://github.com/solqaryn/Solqaryn/actions/runs/52217428992) aprobado de forma separada. Esta publicación no certifica el runtime anterior, no modifica backend, datos, DNS o producción. Despliegue y validaciones autenticadas pendientes; matriz 33/83.
+
 # QA — Candidato de coexistencia Render/Vercel (2026-12-27 HN)
 - Adaptación exclusiva QA: túnel a MySQL privado activo, guard UUID, R2 compartido, retiro causal de Cloudinary en configuración QA, alias público exacto Vercel. Sin despliegue ni datos cambios. Ver docs/QA_RENDER_VERCEL_BASE_COMPARTIDA_R2.md. MAPA_ARQUITECTURA: ACTUALIZADO. Matriz 33/83, AUTH-09 pendiente.
 

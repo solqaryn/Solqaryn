@@ -174,6 +174,32 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# AUTH-09: publicación exacta de los 26 casos táctiles recuperados; no certifica runtime.
+touch_files = {"frontend/src/app/features/storefront/storefront.component.scss", "frontend/src/app/features/storefront/storefront-commercial-shared.scss"}
+if before == "33ed1daa30233f7c843335e397dd330c1efdc541" and set(changed) == touch_files | {".github/qa/qa-ui01-cierre-plan.py", "CHANGELOG_AI.md"}:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("AUTH09 touch predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    overlay=".github/qa/qa-auth09/qa-touch-recovery-candidate.json"
+    if subprocess.check_output(["git","hash-object",overlay],text=True).strip()!="d1cc839187e920d13904ce9f15fd4f21aa2bb7c8":
+        raise SystemExit("AUTH09 touch overlay mismatch")
+    candidate=json.loads(Path(overlay).read_text())
+    if set(candidate["files"])!=touch_files or sum(map(len,candidate["cases"].values()))!=26:
+        raise SystemExit("AUTH09 touch exact scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("AUTH09 approved source mismatch: "+name)
+    run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/52217706889"],text=True))
+    job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161476103386"],text=True))
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","success") or job["run_id"]!=52217706889 or job["conclusion"]!="success":
+        raise SystemExit("AUTH09 touch prior run mismatch")
+    log=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161476103386/logs"],text=True)
+    if "QA_TOUCH_RECOVERY=PASS cases=26 prior_run=52211552377" not in log or "QA_TOUCH_CANDIDATE_SCOPE=PASS" not in log:
+        raise SystemExit("AUTH09 touch exact recovery evidence missing")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_AUTH09_TOUCH_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
+    raise SystemExit(0)
 # Recuperación puntual del smoke: no cambia aplicación, pruebas ni barridos.
 identity_hostinger_base = "745ce28987cf71557d7ad7d1328fba564b36f0ac"
 identity_hostinger_files = {

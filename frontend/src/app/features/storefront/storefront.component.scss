@@ -165,6 +165,9 @@ h1, h2, h3 { color: var(--color-heading); }
 
 .hero-visual { border:0; color:inherit; font:inherit; cursor:pointer; }
 .hero-visual:disabled,.hero-title-link:disabled { cursor:default; }
-.hero-title-link { all:unset; cursor:pointer; overflow-wrap:anywhere; }
+.hero-title-link { all:unset; display:inline-flex; align-items:center; min-inline-size:44px; min-block-size:44px; max-inline-size:100%; cursor:pointer; overflow-wrap:anywhere; }
+@media (min-width: 769px) and (pointer: fine) {
+  .hero-title-link { display:inline; min-inline-size:0; min-block-size:0; }
+}
 .hero-title-link:focus-visible,.hero-visual:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
 .hero-title-link:hover:not(:disabled) { text-decoration:underline; }

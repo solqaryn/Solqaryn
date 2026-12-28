@@ -158,6 +158,22 @@
   :is(.product-media,.category-product-media,.related-media) :is(img,app-store-art) { block-size:clamp(78px,10vw,112px); }
 }
 
+/* El nombre también abre el producto. El área táctil mínima no depende de
+   si el texto ocupa una o dos líneas; la línea completa conserva el recorte. */
+.storefront article[data-commercial-card]:is(.product-card,.category-product-card,.related-card)
+:is(h2,h3):has(> a) { display:block; overflow:visible; }
+.storefront article[data-commercial-card]:is(.product-card,.category-product-card,.related-card)
+:is(h2,h3) > a {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  overflow:hidden; min-inline-size:44px; min-block-size:44px; max-inline-size:100%;
+}
+@media (min-width: 769px) and (pointer: fine) {
+  .storefront article[data-commercial-card]:is(.product-card,.category-product-card,.related-card)
+  :is(h2,h3):has(> a) { display:-webkit-box; overflow:hidden; }
+  .storefront article[data-commercial-card]:is(.product-card,.category-product-card,.related-card)
+  :is(h2,h3) > a { display:inline; overflow:visible; min-inline-size:0; min-block-size:0; }
+}
+
 /* Acciones de producto institucionales, accesibles y adaptables. */
 .storefront .commercial-icon-action { display:inline-flex; align-items:center; justify-content:center; min-block-size:44px; min-inline-size:44px; padding:6px; text-align:center; }
 .storefront .commercial-icon-action app-store-icon { inline-size:22px; block-size:22px; flex:0 0 auto; }
