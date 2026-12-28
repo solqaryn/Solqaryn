@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-01 certificado en QA
+
+Equivalencia y presupuesto649,45 kB, 64 controles aislados, dos recorridos vivos plataforma/empresa (52235115484 y 52235643155 intento2). Plan de empresa sintética restituido, identidades/roles revocados, secreto temporal eliminado con readback. Sin cambios de aplicación en este cierre documental. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-02.
+
 ## 2026-12-27 HN — QA VIS-01 presupuesto inicial recuperado
 
 Se reemplaza NgStyle y dependencia CommonModule de la vista previa por quince propiedades CSS nativas, sin cambiar reglas de edición ni persistencia. Presupuesto de 650 kB conservado: 649,45 kB, 3/3 unitarias y 4/4 Chromium de 16 anchos, cero escrituras (52233087719). Sin esquema, backend, producción ni cambio arquitectónico. MAPA_ARQUITECTURA: SIN_CAMBIO. Cierre vivo pendiente.

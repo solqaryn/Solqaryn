@@ -174,6 +174,45 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-01: cierre documental después de verificación viva y limpieza.
+if before=="883098905fbe2d5e8e99d8567b14ec7707fd9bca" and set(changed)=={"docs/evidencias/QA_VIS_01_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS01 closure predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--exit-code","cbd109c91135133a007b026d2416a3a492c59924",before,"--","frontend","backend","scripts","render.yaml"])
+    checks=((52233087719,161525142996,"6dd9a41841b0fd13ab19f48c9866b09bab1db9c6","success"),(52233870210,161527635117,"cbd109c91135133a007b026d2416a3a492c59924","success"),(52235115484,161531554167,"e69a48d65517c4806e08c0777edd143cc1947c64","failure"),(52235643155,161535312312,"883098905fbe2d5e8e99d8567b14ec7707fd9bca","success"))
+    for run_id,job_id,expected,state in checks:
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(expected,"qa","completed",state) or job["run_id"]!=run_id or job["conclusion"]!=state:
+            raise SystemExit("VIS01 closure run mismatch")
+    release="cbd109c91135133a007b026d2416a3a492c59924"
+    api="e64f7073f998acf30e5835622384b8b172b2631e"
+    for art_id,digest,scope in ((18025262746,"sha256:b01a34ce34f3b5990db37232133eb8b6b80223d749532797e83daee970347af9","platform"),(18026216348,"sha256:4ca98e13cea0e90d91ae510271d82c70341e7dc9c8c7edb3ec34c1b2a9afda01","company")):
+        art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+        if art.get("digest")!=digest or art.get("expired"):
+            raise SystemExit("VIS01 closure artifact mismatch")
+        with tempfile.TemporaryDirectory() as target:
+            archive=Path(target)/"evidence.zip"
+            with archive.open("wb") as out:
+                subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+            with zipfile.ZipFile(archive) as bundle:
+                names=[n for n in bundle.namelist() if n.endswith("qa-vis01-live.json")]
+                if len(names)!=1:
+                    raise SystemExit("VIS01 live JSON missing")
+                evidence=json.loads(bundle.read(names[0]))
+        row=evidence.get(scope) or {}
+        if evidence.get("release")!=release or evidence.get("apiRelease")!=api or evidence.get("preflight") is not True or evidence.get("postflight") is not True or row.get("scope")!=scope or any(row.get(k) is not True for k in ("login","editor","preview","cancel","readonlyOtherScope","noWrites")) or row.get("viewport")!=[360,375,1280]:
+            raise SystemExit("VIS01 live evidence mismatch")
+        if scope=="company" and row.get("tenant")!=202:
+            raise SystemExit("VIS01 live tenant mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS01_CLOSURE=PASS; LIVE_SCOPES=2; CLEANUP_OPERATOR_VERIFIED")
+    raise SystemExit(0)
 # VIS-01: optimizacion del peso inicial con nueva evidencia completa.
 vis01_budget_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts"])
 if before=="6dd9a41841b0fd13ab19f48c9866b09bab1db9c6" and set(changed)==vis01_budget_sources|{"docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
