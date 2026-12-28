@@ -176,7 +176,7 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
     raise SystemExit(0)
 # VIS-06: publicación exacta de calendario estacional y contexto de plataforma.
 vis06_sources=set(["backend/src/Domain/Entities/TemaCalendario.cs","backend/src/Application/DTOs/TemaCalendarioDto.cs","backend/src/Application/Interfaces/ITemaCalendarioRepository.cs","backend/src/Application/Services/TemaCalendarioPolicy.cs","backend/src/Application/Services/TemaCalendarioService.cs","backend/src/Infrastructure/Persistence/Configurations/TemaCalendarioConfiguration.cs","backend/src/Infrastructure/Repositories/TemaCalendarioRepository.cs","backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs","backend/src/Infrastructure/Persistence/QaTemaCalendarioPhysicalContract.cs","backend/src/Application/DTOs/TemaVisualDto.cs","backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/API/Program.cs","backend/src/API/Controllers/TemaCalendarioController.cs","backend/src/API/Controllers/TemaVisualController.cs","backend/src/API/Controllers/TenantContextController.cs","backend/src/Application/Services/TiendaBootstrapService.cs","backend/src/API/Filters/PublicHttpCacheAttribute.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioTests.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioMySqlTests.cs","frontend/src/app/features/configuracion/tema-calendario.component.ts","frontend/src/app/features/configuracion/tema-calendario.component.html","frontend/src/app/features/configuracion/tema-calendario.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/services/tema-visual.service.ts","frontend/src/app/services/tema-visual.public-qa.service.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts","frontend/src/app/services/theme-applier.service.ts","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts","frontend/e2e/qa-vis06-calendario.qa.ts","frontend/src/app/app.component.ts","frontend/src/app/app-shell-entrada.spec.ts"])
-if before=="8e0697576e6a7bdd5307aad9770a3e33d0155c00" and set(changed)==vis06_sources|{"docs/evidencias/QA_VIS_06_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+if before=="44b528c5f3846ab8aa6be4ade85c106d5b7ea203" and set(changed)=={"docs/evidencias/QA_VIS_06_CANDIDATO_2026-12-28.md",".github/qa/qa-ui01-cierre-plan.py"}:
     import tempfile
     import zipfile
     import hashlib
@@ -184,6 +184,17 @@ if before=="8e0697576e6a7bdd5307aad9770a3e33d0155c00" and set(changed)==vis06_so
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("VIS06 predecessor mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
+    exact_candidate="8e0697576e6a7bdd5307aad9770a3e33d0155c00"
+    if subprocess.check_output(["git","rev-parse",before+"^"],text=True).strip()!=exact_candidate:
+        raise SystemExit("VIS06 recovery parent mismatch")
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","ARCHITECTURE.md","CHANGELOG_AI.md"])
+    prior_changes=set(subprocess.check_output(["git","diff","--name-only",exact_candidate,before],text=True).splitlines())
+    if prior_changes!=vis06_sources|{"docs/evidencias/QA_VIS_06_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+        raise SystemExit("VIS06 prior publication scope mismatch")
+    doc="docs/evidencias/QA_VIS_06_CANDIDATO_2026-12-28.md"
+    prior_doc=subprocess.check_output(["git","show",before+":"+doc],text=True)
+    if Path(doc).read_text()!="\n".join(line.rstrip() for line in prior_doc.split("\n")):
+        raise SystemExit("VIS06 documentation correction mismatch")
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/ops","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     candidate_path=".github/qa/qa-vis06/calendar-candidate.json"
     if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="92b9e6dbbc0ab9b65411b63220bcca9c500004bc":
@@ -195,7 +206,7 @@ if before=="8e0697576e6a7bdd5307aad9770a3e33d0155c00" and set(changed)==vis06_so
         if Path(name).read_bytes()!=contents.encode("utf-8"):
             raise SystemExit("VIS06 source mismatch: "+name)
     for name,blob in candidate["original"].items():
-        if subprocess.check_output(["git","rev-parse",before+":"+name],text=True).strip()!=blob:
+        if subprocess.check_output(["git","rev-parse",exact_candidate+":"+name],text=True).strip()!=blob:
             raise SystemExit("VIS06 original mismatch: "+name)
     initial=json.loads(subprocess.check_output(["git","show","c0a0df7446aa5405308ecf6f88513d8e2f8de034:"+candidate_path],text=True))
     recovery=json.loads(subprocess.check_output(["git","show","d68937510dd77ec9961db279fd5fb74dfd47533e:"+candidate_path],text=True))
@@ -225,7 +236,7 @@ if before=="8e0697576e6a7bdd5307aad9770a3e33d0155c00" and set(changed)==vis06_so
     r1=vis06_run(52263299219,161622198493,"c0a0df7446aa5405308ecf6f88513d8e2f8de034","failure")
     r2=vis06_run(52264211303,161625188241,"d68937510dd77ec9961db279fd5fb74dfd47533e","failure")
     r3=vis06_run(52265928971,161630823289,"046ded23aca68a3412da8d8cd80f7a879fcb8d4b","failure")
-    r4=vis06_run(52267183646,161634964769,before,"success")
+    r4=vis06_run(52267183646,161634964769,exact_candidate,"success")
     if (r1.get(u),r2.get(m),r2.get(n),r2.get(e),r2.get(a),r3.get(u),r3.get(m),r3.get(n),r3.get(e),r3.get(a),r4.get(u),r4.get(m),r4.get(n),r4.get(e),r4.get(a))!=("success","success","success","failure","success","success","success","success","failure","success","success","success","success","success","success"):
         raise SystemExit("VIS06 causal step mismatch")
     def vis06_cases(art_id,digest,run_id,require_sql=False):
