@@ -14,24 +14,6 @@ jobs:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: solqaryn_qa_route_audit
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=12
-    env:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
-      Database__ServerVersion: '8.4.0'
-      QA_COM03_MYSQL: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -45,8 +27,8 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 233f6d8de5c85dd7372a7a363ab39d0b53b24498
-          test "$(git hash-object .github/qa/qa-com03/price-candidate.json)" = 18a0f5633d723179a8da637b33b5cfc417bffd82
+          test "$(git rev-parse HEAD^)" = b7306fefab50e79c7ab513d6e29f49318b74377c
+          test "$(git hash-object .github/qa/qa-com03/price-candidate.json)" = 762919f6d9f026c87fef36df2de82c6880bdbc51
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-com03/price-candidate.json .github/workflows/qa-com03-price-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           node scripts/verify-project-scope.mjs
@@ -54,6 +36,10 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/161849291690 | jq -e '.run_id==52330861492 and any(.steps[]; .name=="Backend exacto y precio, aislamiento, factura MySQL" and .conclusion=="success") and any(.steps[]; .name=="Frontend lint y compilaciones exactas" and .conclusion=="failure")' >/dev/null
           gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161849291690/logs > "$RUNNER_TEMP/approved-backend.log"
           grep -E 'Passed! .*Failed:[[:space:]]+0, Passed:[[:space:]]+51, Skipped:[[:space:]]+0, Total:[[:space:]]+51' "$RUNNER_TEMP/approved-backend.log"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52332123400 | jq -e '.head_sha=="b7306fefab50e79c7ab513d6e29f49318b74377c" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161853616434 | jq -e '.run_id==52332123400 and any(.steps[]; .name=="Backend cupón privado y límites dirigidos" and .conclusion=="success") and any(.steps[]; .name=="Frontend lint y compilaciones exactas" and .conclusion=="failure")' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161853616434/logs > "$RUNNER_TEMP/approved-private.log"
+          grep -E 'Passed! .*Failed:[[:space:]]+0, Passed:[[:space:]]+1, Skipped:[[:space:]]+0, Total:[[:space:]]+1' "$RUNNER_TEMP/approved-private.log"
           python3 - <<'PY'
           import json,pathlib,subprocess
           payload=json.loads(pathlib.Path('.github/qa/qa-com03/price-candidate.json').read_text())
@@ -62,9 +48,9 @@ jobs:
           assert payload['original']=={"backend/src/API/Controllers/TiendaController.cs":"40a9f814dd1b2d9927c9b3c00431cb919be5f47e","backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerCheckoutTests.cs":"17bd93ddc9660a84a454f864f2788831b474ac46","backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerExactVariantTests.cs":"fa87e524f9d88ed274e61182e2d7879e3be0ff74","backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerDestacadosTests.cs":"cb941b1b9f0fc83601e3b64bfcb0bb4d8b5c7b01","backend/src/Application/Services/CatalogoPublicoService.cs":"2577ea0c4727a062ce723bcb90b4fa9a6cda67df","backend/src/API/Filters/PublicHttpCacheAttribute.cs":"cb2ff830be49e7a76eded29853a673c404ddd3f2","backend/tests/Solqaryn.Tests/CatalogoPublicoCacheTests.cs":"3b52f8988c43611d257707dc79ab065f253a19e2","backend/src/Application/Services/CalculoService.cs":"a782bb999751670ae6d16593d238f012a1f2db8c","backend/src/Application/Services/PromocionPublicaService.cs":"c4fc51d6eec941bb4004920a625225a955d6b776","backend/tests/Solqaryn.Tests/PublicHttpCacheAttributeTests.cs":"baa76ce6a230763e6ae1e3d58b1bc05fa86fd0b7","backend/src/Infrastructure/Persistence/AppDbContext.cs":"c5d72f4fe85b8db82f1b9652b22568a1df645eda","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs":"fc2c5754f8561621d965231e789b2a069ff5f2d4","backend/src/Application/Interfaces/ICatalogoPublicoService.cs":"2b69ee8208764d05792c475737690ce1127535c0","backend/src/Application/DTOs/TiendaBootstrapDto.cs":"c993b3399d3b5acc4ab9690e57d27b335f3fe32e","backend/src/Application/Services/TiendaBootstrapService.cs":"10ce8f81f077c9c3f1ab535d58d40bed9faabaa5","backend/src/API/Program.cs":"865d8a025ed8fcfe19ee5625d4fe97bc8787fd0b","frontend/src/app/features/storefront/storefront.models.ts":"d90a99d3eccf87ba644cf8af8143968544fa7553","frontend/src/app/features/storefront/storefront.component.ts":"635fe00e8cb10c5e1732a9727f11acd522bc0de7","frontend/src/app/features/storefront/storefront.component.html":"bec8278963bc1620b724ae8dd4b4999d1f64858a","frontend/src/app/features/storefront/storefront.component.scss":"f64b2857dcd805b3cfdc4156079a7383d3699ea9","backend/tests/Solqaryn.Tests/PromocionPublicaServiceTests.cs":"6cbe873af8bba7a4ca5d494b0d1528734e40cad1","backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs":"90159f62325b551291ef1987242b4f06d6cdd872","frontend/scripts/validate-http-cache-contract.mjs":"ddf0beb1a306f25e347a01d55d6b379186cf6b3a","frontend/scripts/validate-storefront-fase9.mjs":"31ed80aacaf1899d35580df8c36857e2c05fac81","backend/src/Application/Services/CheckoutTiendaService.cs":"34ec8a760793a129793eaea7ff37376084d5f3c7","backend/tests/Solqaryn.Tests/TiendaPublicaTests.cs":"ffed299477fd26a8de4b267288e5c4b2c4a83012","frontend/scripts/validate-storefront-fase6.mjs":"34f4d0ac3cfa62fc0364531aa70d160ed18389cb","frontend/scripts/validate-storefront-transversal.mjs":"2d13af9694164af340b6e618cc1bb581d06e305e","backend/tests/Solqaryn.Tests/CalculoServiceTests.cs":"6a01b467458609e2251a93e72b428affd76bb923"}
           previous=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-com03/price-candidate.json'],text=True))
           assert previous['base']==payload['base']
-          assert set(payload['files'])-set(previous['files'])==set(["frontend/scripts/validate-storefront-fase6.mjs","frontend/scripts/validate-storefront-transversal.mjs","backend/tests/Solqaryn.Tests/CalculoServiceTests.cs"])
-          assert all(previous['files'][k]==payload['files'][k] for k in previous['files'])
-          assert all(previous['original'][k]==payload['original'][k] for k in previous['original'])
+          assert set(payload['files'])==set(previous['files'])
+          assert {k for k in previous['files'] if previous['files'][k]!=payload['files'][k]}=={"frontend/scripts/validate-storefront-transversal.mjs"}
+          assert previous['original']==payload['original']
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -76,20 +62,6 @@ jobs:
           git diff --check
           diff -u <(printf '%s\n' 'backend/src/API/Controllers/TiendaController.cs' 'backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerCheckoutTests.cs' 'backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerExactVariantTests.cs' 'backend/tests/Solqaryn.Tests/API/Controllers/TiendaControllerDestacadosTests.cs' 'backend/src/Application/Services/CatalogoPublicoService.cs' 'backend/src/API/Filters/PublicHttpCacheAttribute.cs' 'backend/tests/Solqaryn.Tests/CatalogoPublicoCacheTests.cs' 'backend/src/Application/Services/DescuentoPrecioPolicy.cs' 'backend/src/Application/Services/CalculoService.cs' 'backend/src/Application/Services/PromocionPublicaService.cs' 'backend/tests/Solqaryn.Tests/PublicHttpCacheAttributeTests.cs' 'backend/src/Application/DTOs/CampanaPublicaDto.cs' 'backend/src/Application/Interfaces/ICampanaPublicaRepository.cs' 'backend/src/Infrastructure/Persistence/AppDbContext.cs' 'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs' 'backend/src/Application/Interfaces/ICatalogoPublicoService.cs' 'backend/src/Application/Services/CampanaPublicaService.cs' 'backend/src/Application/DTOs/TiendaBootstrapDto.cs' 'backend/src/Application/Services/TiendaBootstrapService.cs' 'backend/src/API/Program.cs' 'frontend/src/app/features/storefront/storefront.models.ts' 'frontend/src/app/features/storefront/storefront.component.ts' 'frontend/src/app/features/storefront/storefront.component.html' 'frontend/src/app/features/storefront/storefront.component.scss' 'backend/tests/Solqaryn.Tests/PromocionPublicaServiceTests.cs' 'backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs' 'backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs' 'frontend/scripts/validate-http-cache-contract.mjs' 'frontend/scripts/validate-storefront-fase9.mjs' 'backend/src/Application/Services/CheckoutTiendaService.cs' 'backend/tests/Solqaryn.Tests/TiendaPublicaTests.cs' 'frontend/scripts/validate-storefront-fase6.mjs' 'frontend/scripts/validate-storefront-transversal.mjs' 'backend/tests/Solqaryn.Tests/CalculoServiceTests.cs' | sort) <(git diff --name-only | sort)
           node scripts/verify-project-scope.mjs
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.401'
-          cache: true
-          cache-dependency-path: backend/**/*.csproj
-      - name: Backend cupón privado y límites dirigidos
-        shell: bash
-        working-directory: backend
-        run: |
-          set -euo pipefail
-          dotnet restore Solqaryn.sln
-          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
-          mkdir -p "$RUNNER_TEMP/com03-evidence"
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~COM03_CodigoPrivado_ClienteYLimitesConservanAutoridadERP' --logger 'trx;LogFileName=com03-private-directed.trx' --results-directory "$RUNNER_TEMP/com03-evidence"
       - uses: actions/setup-node@v4
         with:
           node-version: '24.21.0'
@@ -104,15 +76,16 @@ jobs:
           hash -r
           npm ci
           npm run lint
-          npm run build -- --configuration production
+          npm run build -- --configuration production 2>&1 | tee "$RUNNER_TEMP/com03-admin-build.log"
+          python3 - <<'PY'
+          import pathlib,re,os
+          log=re.sub(r'\x1b\[[0-9;]*m','',pathlib.Path(os.environ['RUNNER_TEMP'],'com03-admin-build.log').read_text())
+          matches=re.findall(r'Initial total\s*\|\s*([\d.]+)\s*(kB|MB|bytes)',log,re.IGNORECASE)
+          assert len(matches)==1,matches
+          value,unit=matches[0];kb=float(value)*({'kb':1,'mb':1000,'bytes':0.001}[unit.lower()])
+          assert kb<=650 and not re.search(r'initial exceeded maximum budget',log,re.IGNORECASE),kb
+          print(f'QA_COM03_FRONTEND_BUDGET=PASS initial_kB={kb:.2f}')
+          PY
           ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
           node public-qa/package-build.mjs
           echo QA_COM03_FRONTEND=PASS
-      - name: Evidencia dirigida
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qa-com03-evidence
-          path: ${{ runner.temp }}/com03-evidence/*.trx
-          if-no-files-found: warn
-          retention-days: 14
