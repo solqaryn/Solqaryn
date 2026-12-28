@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-04 certificado en QA
+
+Sandbox ERP/web: 15 tokens efectivos, 8 unitarias, lint, 649,32 kB, 80 controles Chromium; prueba QA viva ambos ámbitos 52250501001, raíz intacta, navegación local, descarte, cero escrituras. Plan original restituido, accesos revocados, secreto eliminado. Cierre documental MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-05.
+
 ## 2026-12-28 HN — QA VIS-04 sandbox visual candidato aprobado
 
 Plantilla y estilos del sandbox ERP/web detallados; quince tokens efectivos, formulario y búsqueda ilustrativos, estados, sin rutas ni escrituras. 8 unitarias, lint, 649,32 kB, cinco casos ×16 anchos con recuperación de un ensayo CSSOM (52247922219 y 52248927116). MAPA_ARQUITECTURA: ACTUALIZADO. Cierre vivo pendiente, sin backend/esquema/producción.
