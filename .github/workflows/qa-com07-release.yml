@@ -1,0 +1,43 @@
+name: QA - COM07 publicar corrección exacta aprobada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com07-release.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y fuente exacta de la recuperación
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '6438fbab4e35775e8e15131a6027a71fb313939b'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          p=json.loads(pathlib.Path('.github/qa/qa-com07/security-recovery.json').read_text())
+          names=set(p['files'])
+          assert names=={'backend/src/Application/Services/CampanaPublicaService.cs','backend/tests/Solqaryn.Tests/QaCom07CampaignSecurityTests.cs'}
+          assert set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())==names|{'.github/workflows/qa-com07-release.yml'}
+          for f,c in p['files'].items():assert pathlib.Path(f).read_bytes()==c.encode('utf8'),f
+          print('QA_COM07_RELEASE_SOURCE=PASS FILES=2')
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/runs/52372293503 | jq -e '.head_sha=="8acb2795f2ceffb7e1e7a53cc9c30c1481a22ce2" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18083007004 | jq -e '.workflow_run.id==52372293503 and .digest=="sha256:09b46b741f3b4d64cc30b83cef681b77d300e43ad4716a18ed66d3db53485f7f" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52373442923 | jq -e '.head_sha=="6438fbab4e35775e8e15131a6027a71fb313939b" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161995289067 | jq -e '.run_id==52373442923 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18081998809 | jq -e '.workflow_run.id==52373442923 and .digest=="sha256:e2e50f62a7ce60911814cb40c4712a15fb8ad1c17e79d12887bfea9f3f27b711" and .expired==false' >/dev/null
+          printenv GITHUB_SHA
+          echo QA_COM07_RELEASE_EVIDENCE=PASS TOTAL=11

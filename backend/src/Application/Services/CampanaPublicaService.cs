@@ -13,8 +13,10 @@ public sealed class CampanaPublicaService(
 {
     public async Task<List<SeccionCampanaPublicaDto>> ObtenerAsync(int empresaId, CancellationToken ct = default, string? moneda = null)
     {
+        ct.ThrowIfCancellationRequested();
         var utc=DateTime.UtcNow;
         var criterios = await campanas.ListarPublicasAsync(empresaId, utc, ct);
+        ct.ThrowIfCancellationRequested();
         var secciones = criterios.Where(c => c.Limite is >= 1 and <= 50)
             .Select(c => (Criterio:c, Productos:new List<TiendaProductoResumenDto>(),
                 Ids:c.Productos.ToHashSet(), Categorias:c.Categorias.ToHashSet(), Vistos:new HashSet<int>())).ToList();
@@ -24,10 +26,12 @@ public sealed class CampanaPublicaService(
             var c=seccion.Criterio;
             if (!CampanaVitrinaPolicy.RankingValido(c.RankingDias,c.RankingCanal,c.RankingCriterio)) continue;
             var idsRanking=await campanas.ListarRankingAsync(empresaId,c,utc,moneda,ct);
+            ct.ThrowIfCancellationRequested();
             foreach (var lote in idsRanking.Distinct().Chunk(50))
             {
                 ct.ThrowIfCancellationRequested();
                 var resumen=await catalogo.ObtenerResumenPorIdsAsync(lote,ct);
+                ct.ThrowIfCancellationRequested();
                 var porId=resumen.ToLookup(p=>p.Id);
                 foreach(var id in lote)
                 {
@@ -43,10 +47,12 @@ public sealed class CampanaPublicaService(
         var normales=secciones.Where(x=>x.Criterio.Tipo!=TipoSeccionVitrina.MasVendido).ToList();
         if(normales.Count==0)return Proyectar();
         var ids = await productos.GetOrderedIdsAsync(new ProductoPagedRequest { Activo = true }, ct);
+        ct.ThrowIfCancellationRequested();
         foreach (var lote in ids.Chunk(50))
         {
             ct.ThrowIfCancellationRequested();
             var resumen = await catalogo.ObtenerResumenPorIdsAsync(lote, ct);
+            ct.ThrowIfCancellationRequested();
             foreach (var producto in resumen)
             {
                 var tieneOferta = producto.OfertaActiva || producto.Modelos.Any(m => m.OfertaActiva);
@@ -77,7 +83,11 @@ public sealed class CampanaPublicaService(
             if (normales.All(x => x.Productos.Count >= x.Criterio.Limite)) break;
         }
         return Proyectar();
-        List<SeccionCampanaPublicaDto> Proyectar()=>secciones.Where(x => x.Productos.Count > 0).Select(x => new SeccionCampanaPublicaDto(
-            x.Criterio.Id, x.Criterio.Titulo, x.Criterio.Tipo.ToString(), x.Productos)).ToList();
+        List<SeccionCampanaPublicaDto> Proyectar()
+        {
+            ct.ThrowIfCancellationRequested();
+            return secciones.Where(x => x.Productos.Count > 0).Select(x => new SeccionCampanaPublicaDto(
+                x.Criterio.Id, x.Criterio.Titulo, x.Criterio.Tipo.ToString(), x.Productos)).ToList();
+        }
     }
 }
