@@ -1,6 +1,6 @@
 # SOLQARYN QA — AUTH-09: cierre funcional y mediciones de concurrencia
 
-**Fecha:** 27 de diciembre de 2026 (Honduras), 28 de diciembre UTC.  
+**Fecha:** 27 de diciembre de 2026 (Honduras), 28 de diciembre UTC.
 **Estado:** certificado en el alcance funcional QA y evidencia de concurrencia; excepciones de rendimiento del nivel gratuito y acceso original VPS diferidas por decisión expresa del propietario. No certifica un SLA ni autoriza producción.
 
 ## Evidencia de recorrido real e integridad

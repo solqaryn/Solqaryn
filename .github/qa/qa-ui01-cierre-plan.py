@@ -175,14 +175,16 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
 # AUTH-09: acta funcional y pendientes del propietario; no cambia runtime.
-if before=="3022ba235c645d3eb4ac22fd198b829e5f6de29b" and set(changed)=={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}:
+if (before=="3022ba235c645d3eb4ac22fd198b829e5f6de29b" and set(changed)=={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}) or (before=="f8ad9d4d64ca2adeba6f750baa5220c79b20c84e" and set(changed)=={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md",".github/qa/qa-ui01-cierre-plan.py"}):
+    if before=="f8ad9d4d64ca2adeba6f750baa5220c79b20c84e" and (subprocess.check_output(["git","rev-parse","HEAD~2"],text=True).strip()!="3022ba235c645d3eb4ac22fd198b829e5f6de29b" or set(subprocess.check_output(["git","diff","--name-only","3022ba235c645d3eb4ac22fd198b829e5f6de29b",head],text=True).splitlines())!={"docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}):
+        raise SystemExit("AUTH09 closure recovery scope mismatch")
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("AUTH09 closure predecessor mismatch")
     subprocess.check_call(["git","diff","--check",before,head])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     run=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/runs/52223382847"],text=True))
     job=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/161494295571"],text=True))
-    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(before,"qa","completed","success") or job["run_id"]!=52223382847 or job["conclusion"]!="success":
+    if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=("3022ba235c645d3eb4ac22fd198b829e5f6de29b","qa","completed","success") or job["run_id"]!=52223382847 or job["conclusion"]!="success":
         raise SystemExit("AUTH09 client live evidence mismatch")
     log=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/solqaryn/Solqaryn/actions/jobs/161494295571/logs"],text=True)
     lines=[line.split("QA_AUTH09_CLIENT=",1)[-1] for line in log.splitlines() if "QA_AUTH09_CLIENT={" in line]
