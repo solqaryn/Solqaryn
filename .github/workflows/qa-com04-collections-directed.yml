@@ -1,0 +1,123 @@
+name: QA - COM04 temporada y liquidación dirigidas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com04-collections-directed.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-com04-collections-directed
+  cancel-in-progress: false
+jobs:
+  directed:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      QA_COM04_MYSQL: 'true'
+      QA_COM03_MYSQL: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA y candidato exacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 2d329f89f4663af0e12dbc4b5d8f9f254fce16c9
+          test "$(git hash-object .github/qa/qa-com04/collections-candidate.json)" = c2ab9be83013db31c6444d5972e47e678795f5f5
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-com04/collections-candidate.json .github/workflows/qa-com04-collections-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          node scripts/verify-project-scope.mjs
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          payload=json.loads(pathlib.Path('.github/qa/qa-com04/collections-candidate.json').read_text())
+          assert payload['base']=='2d329f89f4663af0e12dbc4b5d8f9f254fce16c9'
+          assert set(payload['files'])==set(["backend/src/Application/DTOs/CampanaPublicaDto.cs","backend/src/Application/DTOs/TiendaProductoResumenDto.cs","backend/src/Application/Services/CatalogoPublicoService.cs","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs","backend/src/Application/Services/CampanaPublicaService.cs","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront.component.html","frontend/src/app/features/storefront/storefront.component.scss","backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs","frontend/src/app/features/storefront/storefront.component.ts","backend/tests/Solqaryn.Tests/QaCom04ColeccionesTests.cs"])
+          assert payload['original']=={"backend/src/Application/DTOs/CampanaPublicaDto.cs":"fe717b65efbb22702da09522d531ed41e0770a18","backend/src/Application/DTOs/TiendaProductoResumenDto.cs":"5eafb130c3fc41157e1f860df180b18072d3a73a","backend/src/Application/Services/CatalogoPublicoService.cs":"841ba7a3fd11f0f90ca254c2018ceebdd6457ec7","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs":"7eae4cffc5a070484edd0e233cb581091732da7f","backend/src/Application/Services/CampanaPublicaService.cs":"4ccea1cbc9cdae2359ab402bacb2850ae8160358","frontend/src/app/features/storefront/storefront.models.ts":"ea189f2a47d4523e4c187b80a3e8ddaa484065f9","frontend/src/app/features/storefront/storefront.component.html":"46db5943063b669b09e1dc479dcc21921439b7db","frontend/src/app/features/storefront/storefront.component.scss":"0e06d7351f7ee7e1b041530ca77d8bc23b0a79e8","backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs":"40d645fdeb6ad7b238318ab56a0d98701c128a3c","frontend/src/app/features/storefront/storefront.component.ts":"b610b25e70392ff3285f374337c00c31635898eb"}
+          for path,content in payload['files'].items():
+              if path in payload['original']:
+                  assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
+              else:
+                  assert not pathlib.Path(path).exists()
+              p=pathlib.Path(path);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(content.encode('utf-8'))
+          PY
+          git add -N 'backend/tests/Solqaryn.Tests/QaCom04ColeccionesTests.cs'
+          git diff --check
+          diff -u <(printf '%s\n' 'backend/src/Application/DTOs/CampanaPublicaDto.cs' 'backend/src/Application/DTOs/TiendaProductoResumenDto.cs' 'backend/src/Application/Services/CatalogoPublicoService.cs' 'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs' 'backend/src/Application/Services/CampanaPublicaService.cs' 'frontend/src/app/features/storefront/storefront.models.ts' 'frontend/src/app/features/storefront/storefront.component.html' 'frontend/src/app/features/storefront/storefront.component.scss' 'backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs' 'frontend/src/app/features/storefront/storefront.component.ts' 'backend/tests/Solqaryn.Tests/QaCom04ColeccionesTests.cs' | sort) <(git diff --name-only | sort)
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Backend exacto colecciones, stock operativo y MySQL A/B
+        shell: bash
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          mkdir -p "$RUNNER_TEMP/com04-evidence"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom04ColeccionesTests|FullyQualifiedName~QaCom03CampanaPublicaTests' --logger 'trx;LogFileName=com04-directed.trx' --results-directory "$RUNNER_TEMP/com04-evidence"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          c=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'])/'com04-evidence/com04-directed.trx').find('.//{*}Counters')
+          assert c is not None and int(c.attrib['total'])==5 and int(c.attrib['passed'])==5 and int(c.attrib['failed'])==0
+          print('QA_COM04_BACKEND=PASS 5/5')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend lint y compilaciones exactas
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@11.19.0
+          hash -r
+          npm ci
+          npm run lint
+          npm run build -- --configuration production 2>&1 | tee "$RUNNER_TEMP/com04-admin-build.log"
+          python3 - <<'PY'
+          import os,re,pathlib
+          s=pathlib.Path(os.environ['RUNNER_TEMP'],'com04-admin-build.log').read_text()
+          s=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',s)
+          a=re.findall(r'Initial total\s*\|\s*([\d.]+)\s*(kB|MB)',s)
+          assert a, 'No initial total in build'
+          n=float(a[-1][0])*(1000 if a[-1][1]=='MB' else 1)
+          assert n<=650, f'initial {n} kB exceeds strict 650 kB'
+          print(f'QA_COM04_FRONTEND_BUDGET=PASS {n} kB')
+          PY
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          echo QA_COM04_FRONTEND=PASS
+      - name: Evidencia dirigida
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-com04-evidence
+          path: ${{ runner.temp }}/com04-evidence/*.trx
+          if-no-files-found: warn
+          retention-days: 14
