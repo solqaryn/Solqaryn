@@ -1,0 +1,57 @@
+name: QA - AUTH09 navegador real Hostinger
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-hostinger-browser.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth09-baseline
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad exacta y alcance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 25c2490c8063d8ec90c7d07095be6b0acf0e6765
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code d85feca9dcdcea63c2214e99b86118c0c201bb06 HEAD -- backend/src backend/ops
+          git diff --exit-code 6761f805f11c4fb95fa6a9c0be5e504d8544335a HEAD -- frontend/src frontend/server frontend/api frontend/angular.json frontend/package.json frontend/package-lock.json
+          node --check .github/qa/qa-auth09/medir-login-hostinger-browser.mjs
+          printf '%s\n' '.github/workflows/qa-auth09-hostinger-browser.yml' '.github/qa/qa-auth09/medir-login-hostinger-browser.mjs' | sort > "$RUNNER_TEMP/expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium real sin recompilación
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          timeout 5m npm ci
+          timeout 4m ./node_modules/.bin/playwright install chromium
+      - name: Formulario legítimo y medición concurrente
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_AUTH09_TEST_PASSWORD }}
+          QA_LIVE_EXPECTED_COMPANY: ${{ vars.SOLQARYN_QA_AUTH09_TEST_COMPANY }}
+        run: node .github/qa/qa-auth09/medir-login-hostinger-browser.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-auth09-browser-live-sin-pii
+          path: ${{ runner.temp }}/qa-auth09-browser.json
+          if-no-files-found: warn
+          retention-days: 14
