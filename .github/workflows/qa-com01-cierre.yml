@@ -1,0 +1,60 @@
+name: QA COM-01 cierre contractual
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-com01-cierre.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = a981c1811a962eb533d7a983888fcd0cb2733da5
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-com01-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_01_ACTA_CIERRE_2026-12-28.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencia exacta sin repetir pruebas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/52308133825 > "$RUNNER_TEMP/run.json"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161771592330 > "$RUNNER_TEMP/job.json"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161771592330/logs > "$RUNNER_TEMP/live.log"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18055447481/zip > "$RUNNER_TEMP/live.zip"
+          echo "74269fb03cabff8ad0feafdfebea151745f077c95bb4dc1f756bed3089060e0f  $RUNNER_TEMP/live.zip" | sha256sum -c -
+          grep -q 'QA_COM01_LIVE=PASS catalog=PASS AB=PASS concurrency=PASS RBAC=PASS public_private=PASS' "$RUNNER_TEMP/live.log"
+          python3 - <<'PY'
+          import json,os,pathlib,zipfile
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          run=json.loads((p/'run.json').read_text());job=json.loads((p/'job.json').read_text())
+          assert (run['head_sha'],run['head_branch'],run['status'],run['conclusion'])==('a981c1811a962eb533d7a983888fcd0cb2733da5','qa','completed','success')
+          assert job['run_id']==52308133825 and job['conclusion']=='success'
+          with zipfile.ZipFile(p/'live.zip') as z:
+              assert z.namelist()==['qa-com01-live.json']
+              x=json.loads(z.read('qa-com01-live.json'))
+          assert x['backend']=='589b9ed40dc19fe49017e1ff4c74c13edd01b55a' and x['frontend']=='394384cae6561d1b6b77d942b8eac5e14223b067'
+          assert x['preflight'] and x['postflight'] and x['crossTenant'] and x['anonymous']
+          assert all(x['platform'][k] for k in ['login','catalog','directCompanyDenied'])
+          a=x['empresaA']; b=x['empresaB'];r=x['reader']
+          assert all(a[k] for k in ['login','draft','publication','concurrentPause']) and a['version']==3 and a['negativeGuards']==4
+          assert b['login'] and b['isolated'] and b['version']==1 and a['id']!=b['id']
+          assert r['login'] and r['read'] and r['writeDenied']==2
+          assert all(x[k]['viewport']==[360,375,1280] for k in ['platform','empresaA','empresaB'])
+          doc=pathlib.Path('docs/evidencias/QA_COM_01_ACTA_CIERRE_2026-12-28.md').read_text()
+          for m in ['QA_COM01_AUDIT_RECONCILED A=3 B=1 ERP_prices_unchanged=PASS','QA_COM01_LIVE_CLEANUP_ALL=PASS','151 migraciones','74269fb03cabff8ad0feafdfebea151745f077c95bb4dc1f756bed3089060e0f']:
+              assert m in doc
+          print('QA_COM01_CLOSURE=PASS LIVE_ACTORS=4 AUDIT_OPERATOR_VERIFIED A=3 B=1 CLEANUP_OPERATOR_VERIFIED')
+          PY

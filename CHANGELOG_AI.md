@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-01 cierre contractual QA
+
+Contrato maestro, MySQL/EF y 14 unidades dirigidas, regresión backend 3360/3360; respaldo cifrado y ensayo, migración aditiva y grants mínimos; Render exacto y Vercel sin cambios. LIVE 52308133825 cuatro actores, aislamiento, RBAC, concurrencia, auditoría A3/B1 y precios intactos; limpieza y secreto retirado. Cierre documental sin cambios de arquitectura. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente COM-02 una vez formalizado el gate.
+
 ## 2026-12-28 HN — COM-01 candidato contractual preparado
 
 Secciones comerciales por empresa, selección normalizada, prioridad, vigencia, límite, publicación y modo. Integridad física tenant, permisos empresariales separados, versión y auditoría estricta. Conserva motor de descuentos/precios ERP. Validación dirigida previa; pendiente control exacto de snapshot, ensayo contra respaldo restaurado, aplicación autorizada y verificación LIVE. Sin certificación anticipada. MAPA_ARQUITECTURA: ACTUALIZADO.
