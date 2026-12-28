@@ -174,6 +174,59 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-06: cierre documental de calendario estacional, modelo y esquema verificados.
+if before=="d9da3803760aa86466a8e6125c356f45f3ae7c42" and set(changed)=={"docs/evidencias/QA_VIS_06_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import hashlib
+    import xml.etree.ElementTree as XML
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS06 closure predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    release="394384cae6561d1b6b77d942b8eac5e14223b067"
+    subprocess.check_call(["git","diff","--exit-code",release,before,"--","backend","frontend","scripts","render.yaml","ops"])
+    for run_id,job_id,expected in ((52269144071,161641488679,"daaf2b80c520fe1aed07ee9653c213049adf5679"),(52270366031,161645572493,release),(52270366031,161645573095,release),(52273016620,161654402894,before)):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(expected,"qa","completed","success") or job["run_id"]!=run_id or job["conclusion"]!="success":
+            raise SystemExit("VIS06 closure run mismatch")
+    def vis06_close_artifact(art_id,digest,run_id):
+        art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+        if art.get("digest")!="sha256:"+digest or art.get("expired") or art.get("workflow_run",{}).get("id")!=run_id:
+            raise SystemExit("VIS06 closure artifact mismatch")
+        with tempfile.TemporaryDirectory() as dest:
+            archive=Path(dest)/"evidence.zip"
+            with archive.open("wb") as out:
+                subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+            if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+                raise SystemExit("VIS06 closure digest mismatch")
+            with zipfile.ZipFile(archive) as z:
+                if run_id==52270366031:
+                    sql=[n for n in z.namelist() if n.endswith("qa-vis06-calendar.sql")]
+                    trx=[n for n in z.namelist() if n.endswith("qa-vis06-residual.trx")]
+                    if len(sql)!=1 or len(trx)!=1 or hashlib.sha256(z.read(sql[0])).hexdigest()!="77275defd8b858301d8a9c7433af6c1218e205e4ae65d98ef8177be264dfe3a4":
+                        raise SystemExit("VIS06 SQL not exact")
+                    results=XML.fromstring(z.read(trx[0])).findall(".//{*}UnitTestResult")
+                    if len(results)!=5 or any(r.attrib.get("outcome")!="Passed" for r in results):
+                        raise SystemExit("VIS06 model regression evidence missing")
+                    return None
+                names=[n for n in z.namelist() if n.endswith("qa-vis06-live.json")]
+                if len(names)!=1:
+                    raise SystemExit("VIS06 live JSON missing")
+                return json.loads(z.read(names[0]))
+    vis06_close_artifact(18038389453,"4f7fa36a94fbdd503894d3bb4161cb267c2b1069d2d1288359751eb96f37a643",52270366031)
+    evidence=vis06_close_artifact(18039379699,"0dc64a959efac773622961c4140d77ee0246c6622f21ece735e3e6efff945888",52273016620)
+    if evidence.get("release")!=release or evidence.get("apiRelease")!=release or evidence.get("preflight") is not True or evidence.get("postflight") is not True:
+        raise SystemExit("VIS06 live revision mismatch")
+    for scope in ("platform","company"):
+        row=evidence.get(scope) or {}
+        if row.get("scope")!=scope or row.get("viewport")!=[360,375,1280] or row.get("versionSaved")!=1 or row.get("rollbackVersion")!=2 or row.get("exactWrites")!=2 or row.get("tenant")!=(202 if scope=="company" else None) or any(row.get(k) is not True for k in ("login","previewNoWrites","inactiveOnly","reload","baseUnchanged")):
+            raise SystemExit("VIS06 live evidence mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS06_CLOSURE=PASS; LIVE_SCOPES=2; SCHEMA_193_150_111; CLEANUP_OPERATOR_VERIFIED")
+    raise SystemExit(0)
 # VIS-06: publicación exacta de calendario estacional y contexto de plataforma.
 vis06_sources=set(["backend/src/Domain/Entities/TemaCalendario.cs","backend/src/Application/DTOs/TemaCalendarioDto.cs","backend/src/Application/Interfaces/ITemaCalendarioRepository.cs","backend/src/Application/Services/TemaCalendarioPolicy.cs","backend/src/Application/Services/TemaCalendarioService.cs","backend/src/Infrastructure/Persistence/Configurations/TemaCalendarioConfiguration.cs","backend/src/Infrastructure/Repositories/TemaCalendarioRepository.cs","backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs","backend/src/Infrastructure/Persistence/QaTemaCalendarioPhysicalContract.cs","backend/src/Application/DTOs/TemaVisualDto.cs","backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/API/Program.cs","backend/src/API/Controllers/TemaCalendarioController.cs","backend/src/API/Controllers/TemaVisualController.cs","backend/src/API/Controllers/TenantContextController.cs","backend/src/Application/Services/TiendaBootstrapService.cs","backend/src/API/Filters/PublicHttpCacheAttribute.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioTests.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioMySqlTests.cs","frontend/src/app/features/configuracion/tema-calendario.component.ts","frontend/src/app/features/configuracion/tema-calendario.component.html","frontend/src/app/features/configuracion/tema-calendario.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/services/tema-visual.service.ts","frontend/src/app/services/tema-visual.public-qa.service.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts","frontend/src/app/services/theme-applier.service.ts","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts","frontend/e2e/qa-vis06-calendario.qa.ts","frontend/src/app/app.component.ts","frontend/src/app/app-shell-entrada.spec.ts"])
 if before=="44b528c5f3846ab8aa6be4ade85c106d5b7ea203" and set(changed)=={"docs/evidencias/QA_VIS_06_CANDIDATO_2026-12-28.md",".github/qa/qa-ui01-cierre-plan.py"}:

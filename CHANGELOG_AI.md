@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-06 certificado en QA
+
+Calendario estacional versionado, ámbito/zone/UTC, prioridad, expiración y herencia; 140 unitarias previas, 34 backend, 11 Chromium causales, 649,83 kB. Snapshot corregido, EF sin cambios pendientes, 5 MySQL adicionales verdes, SQL exacto. Respaldo cifrado y ensayo íntegro 191 tablas; esquema activo 193/150/111 y grants mínimos. Render y Vercel admin/público exactos; LIVE 52273016620 ambos ámbitos, guardado/recarga/restauro sin activar temporada, limpieza y secreto retirado. MAPA_ARQUITECTURA: SIN_CAMBIO en cierre documental. Siguiente VIS-07.
+
 ## 2026-12-28 HN — QA VIS-06 candidato de calendario estacional aprobado
 
 Programación por plataforma y empresa, precedencia, zona horaria, expiración, contraste, versionado y rollback; API privada y actualización efectiva ERP/web por reloj. 140 unitarias previas, 34 pruebas backend incl. MySQL y recuperación causal de 11 casos Chromium; siete unidades del shell, lint y presupuesto estricto recuperados (649,83 kB). MAPA_ARQUITECTURA: ACTUALIZADO. Ensayo y migración física aditiva, despliegue y validación vivo pendientes; producción intacta.
