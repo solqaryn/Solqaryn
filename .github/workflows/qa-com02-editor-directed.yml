@@ -58,24 +58,33 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Scope QA y candidato exacto
+      - name: Scope QA y recuperación exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = c6ad6e65b4a8961c721cc95ac85d7241b474ea3b
-          test "$(git hash-object .github/qa/qa-com02/editor-candidate.json)" = 13ce3cb470a4fdff42153c71ace0ccce724ca0a3
+          test "$(git rev-parse HEAD^)" = e914fdd40200ea53d0edbdb3b545360a85a31b0a
+          test "$(git hash-object .github/qa/qa-com02/editor-candidate.json)" = ccbc362e047b16a8c05976a0002c679c00d5b540
           test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-com02/editor-candidate.json .github/workflows/qa-com02-editor-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           node scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52313563073 | jq -e '.head_sha=="e914fdd40200ea53d0edbdb3b545360a85a31b0a" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161789949966 | jq -e '.run_id==52313563073 and any(.steps[]; .name=="Backend exacto autoridad y MySQL" and .conclusion=="success") and any(.steps[]; .name=="Frontend unidades lint y presupuesto" and .conclusion=="success")' >/dev/null
           python3 - <<'PY'
           import json,pathlib,subprocess
           payload=json.loads(pathlib.Path('.github/qa/qa-com02/editor-candidate.json').read_text())
           assert payload['base']=='c6ad6e65b4a8961c721cc95ac85d7241b474ea3b'
           assert set(payload['files'])==set(["backend/src/API/Controllers/CampanasVitrinaController.cs","backend/src/Application/DTOs/CampanaVitrinaDto.cs","backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs","backend/src/Application/Services/CampanaVitrinaService.cs","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs","backend/tests/Solqaryn.Tests/QaCom02VitrinaEditorTests.cs","backend/tests/Solqaryn.Tests/QaCom02VitrinaMySqlTests.cs","frontend/e2e/qa-com02-vitrina.qa.ts","frontend/src/app/app.routes.ts","frontend/src/app/core/auth/permisos-runtime.service.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.html","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.scss","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.spec.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.service.ts","frontend/src/app/shared/navigation/app-navigation-menu.config.ts","frontend/src/app/shared/navigation/navigation-contract.json"])
           assert payload['original']=={"backend/src/Application/DTOs/CampanaVitrinaDto.cs":"93aa679a0d72e47b753aaf428b59c9ba1088321b","backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs":"235662f4cca5d8de444c3d410f202587ef9790df","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs":"cd2b2335a53c531642308a58e758cf6a2fe47d50","backend/src/Application/Services/CampanaVitrinaService.cs":"7c771ecc491899af5a8aa07bf645c3f08092c075","backend/src/API/Controllers/CampanasVitrinaController.cs":"2caca5992b02e18fc1e54bb1ae36bf728160e220","frontend/src/app/app.routes.ts":"b6d0db7ec6fe8a6fbd3bb118eef9e1b892cd1d02","frontend/src/app/shared/navigation/app-navigation-menu.config.ts":"8c38d926b4ff25dcef7ff5de495e578ee6cd1c8b","frontend/src/app/shared/navigation/navigation-contract.json":"26f7889dc86c5bc20a7af9e24206ea6f381d3bb8","frontend/src/app/core/auth/permisos-runtime.service.ts":"317b3e078a3d0b1ae483de2ce9d158ae3b15dd6d"}
+          previous=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-com02/editor-candidate.json'],text=True))
+          assert previous['base']==payload['base'] and previous['original']==payload['original'] and set(previous['files'])==set(payload['files'])
+          assert {p for p in payload['files'] if previous['files'][p]!=payload['files'][p]}=={"frontend/src/app/app.routes.ts","frontend/e2e/qa-com02-vitrina.qa.ts"}
+          r=payload['files']["frontend/src/app/app.routes.ts"].replace('canActivate: guardasEmpresa','canActivate: [authGuard, permisoGuard]').replace('const guardasEmpresa = [authGuard, permisoGuard];\n\n','')
+          assert r==previous['files']["frontend/src/app/app.routes.ts"]
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -96,31 +105,30 @@ jobs:
           dotnet-version: '10.0.401'
           cache: true
           cache-dependency-path: backend/**/*.csproj
-      - name: Backend exacto autoridad y MySQL
+      - name: Reconstruir API exacta ya aprobada para navegador
         working-directory: backend
         shell: bash
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom02VitrinaEditorTests' --logger 'trx;LogFileName=com02-unit.trx' --results-directory "$RUNNER_TEMP/com02-evidence"
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom02VitrinaMySqlTests' --logger 'trx;LogFileName=com02-mysql.trx' --results-directory "$RUNNER_TEMP/com02-evidence"
-          echo QA_COM02_BACKEND=PASS
+          echo QA_COM02_PRIOR_BACKEND_EQUIVALENT=PASS
       - uses: actions/setup-node@v4
         with:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Frontend unidades lint y presupuesto
+      - name: Recuperación causal de rutas y presupuesto estricto
         working-directory: frontend
         shell: bash
         run: |
           set -euo pipefail
           npm ci
-          npm run test:unit -- --include=src/app/features/vitrina-comercial/vitrina-comercial.model.spec.ts
+          npm run test:unit -- --include='src/app/app.routes.*.spec.ts'
           npm run lint
-          npm run build:prod
-          echo QA_COM02_FRONTEND=PASS
+          npm run build:prod 2>&1 | tee "$RUNNER_TEMP/com02-prod.log"
+          if grep -q 'bundle initial exceeded maximum budget' "$RUNNER_TEMP/com02-prod.log"; then exit 1; fi
+          echo QA_COM02_FRONTEND_BUDGET=PASS
       - name: Preparar API y MySQL aislado
         working-directory: backend
         shell: bash
@@ -177,6 +185,7 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-com02-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-com02-vitrina.qa.ts'/;s/fullyParallel: true/fullyParallel: false/" playwright.qa-responsive.config.ts > playwright.qa-com02.config.ts
+              npx playwright test --config=playwright.qa-com02.config.ts --grep 'COM02 ' --list
               PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-com02-vitrina.xml npx playwright test --config=playwright.qa-com02.config.ts --grep 'COM02 ' --workers=1 --retries=0 --reporter=list,junit
               python3 - <<'PY'
           import xml.etree.ElementTree as E
