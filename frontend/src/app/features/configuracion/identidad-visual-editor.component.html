@@ -42,7 +42,21 @@
           <button type="button" aria-label="Móvil" [class.active]="dispositivo()==='movil'" [attr.aria-pressed]="dispositivo()==='movil'" (click)="dispositivo.set('movil')"><mat-icon aria-hidden="true">smartphone</mat-icon></button>
         </div>
       </div>
-      <div class="preview-frame" [class.mobile]="dispositivo()==='movil'" [ngStyle]="colores()" aria-label="Ejemplo ilustrativo, sin datos reales">
+      <div class="preview-frame" [class.mobile]="dispositivo()==='movil'" [style.--preview-primary]="colores()['--preview-primary']"
+        [style.--preview-primary-dark]="colores()['--preview-primary-dark']"
+        [style.--preview-accent]="colores()['--preview-accent']"
+        [style.--preview-bg]="colores()['--preview-bg']"
+        [style.--preview-surface]="colores()['--preview-surface']"
+        [style.--preview-sidebar]="colores()['--preview-sidebar']"
+        [style.--preview-topbar]="colores()['--preview-topbar']"
+        [style.--preview-heading]="colores()['--preview-heading']"
+        [style.--preview-button]="colores()['--preview-button']"
+        [style.--preview-text]="colores()['--preview-text']"
+        [style.--preview-text-muted]="colores()['--preview-text-muted']"
+        [style.--preview-success]="colores()['--preview-success']"
+        [style.--preview-warning]="colores()['--preview-warning']"
+        [style.--preview-danger]="colores()['--preview-danger']"
+        [style.--preview-info]="colores()['--preview-info']" aria-label="Ejemplo ilustrativo, sin datos reales">
         @if(superficie()==='erp'){
           <div class="sample-erp">
             <aside class="sample-menu"><strong>SOLQARYN</strong><span>Inicio</span><span>Productos</span><span>Ventas</span></aside>

@@ -1,3 +1,7 @@
+## 2026-12-27 HN — QA VIS-01 presupuesto inicial recuperado
+
+Se reemplaza NgStyle y dependencia CommonModule de la vista previa por quince propiedades CSS nativas, sin cambiar reglas de edición ni persistencia. Presupuesto de 650 kB conservado: 649,45 kB, 3/3 unitarias y 4/4 Chromium de 16 anchos, cero escrituras (52233087719). Sin esquema, backend, producción ni cambio arquitectónico. MAPA_ARQUITECTURA: SIN_CAMBIO. Cierre vivo pendiente.
+
 ## 2026-12-27 HN — QA VIS-01 editor unificado, candidato aprobado
 
 Se incorpora superficie común de identidad visual en configuración de empresa y plataforma: contexto/permiso, paletas de borrador, cinco grupos con quince campos, vista previa ilustrativa ERP/web y dispositivos, cambios pendientes y confirmación vigente. Conserva API, esquema, datos y reglas de seguridad. Pruebas unitarias 28/28, lint y compilación aprobados en 52226450870; empresa 2/2 en 52228607485; diagnóstico 52230424513 y recuperación delimitada de plataforma en 52231480110, con ajuste exclusivamente presentacional de una etiqueta de recordatorio financiero. La lógica de Automatización transversal permanece intacta. Publicación exacta pendiente de validación viva en Vercel administrativo QA. MAPA_ARQUITECTURA: ACTUALIZADO. No despliegue a producción.

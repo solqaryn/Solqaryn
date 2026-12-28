@@ -20,3 +20,7 @@ Fecha institucional: 27 de diciembre de 2026 (HN). Estado: candidato técnico; n
 ## Pendiente de cierre
 
 Desplegar exclusivamente el frontend administrativo de QA Vercel, comprobar revisión exacta, sesión y vista previa con datos sintéticos y retirar cualquier identidad temporal. No cambiar Render, frontend público, MySQL, DNS ni producción. Actualizar matriz única únicamente después de comprobar cierre. Los requerimientos externos autorizados diferidos permanecen en su documento único.
+
+## Optimización validada del paquete inicial
+
+El control de producción encontró 653,98 kB frente al presupuesto de 650 kB y el despliegue anterior de 649,32 kB. La optimización elimina NgStyle y CommonModule de la vista previa, usando las quince propiedades CSS nativas, sin cambiar valores ni comportamiento. Primer ensayo: 650,36 kB; control final exacto [52233087719](https://github.com/solqaryn/Solqaryn/actions/runs/52233087719) (candidato `6dd9a41841b0fd13ab19f48c9866b09bab1db9c6`, overlay `67f2505cece0c9917c872a107e01a36208fc1a0e`): **649,45 kB; presupuesto aprobado**, 3/3 unitarias (quince propiedades), 4/4 Chromium × 16 anchos (64 controles), sin escrituras de vista previa. No se incrementó el límite ni se omitieron validaciones. El control previo [52232369612](https://github.com/solqaryn/Solqaryn/actions/runs/52232369612) acreditó equivalencia exacta de los componentes publicados inicialmente. Cierre vivo pendiente.

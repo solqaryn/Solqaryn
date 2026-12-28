@@ -36,6 +36,8 @@ describe('VIS-01 editor de identidad visual', () => {
     f.componentInstance.superficie.set('publica'); f.componentInstance.dispositivo.set('movil'); f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Cambios sin guardar');
     expect(f.nativeElement.querySelector('.preview-frame.mobile .sample-public')).not.toBeNull();
+    const preview=f.nativeElement.querySelector('.preview-frame') as HTMLElement;
+    for(const campo of CAMPOS_TEMA) expect(preview.style.getPropertyValue(campo.variableCss.replace('--color-','--preview-'))).toBe(PALETAS_VISUALES[1].tema[campo.clave]);
     expect(document.documentElement.getAttribute('style')).toBe(root);
     f.componentRef.setInput('ambito','empresa'); f.componentRef.setInput('contexto','Empresa QA B');
     f.componentRef.setInput('tema',{});f.componentRef.setInput('modificado',false);f.detectChanges();

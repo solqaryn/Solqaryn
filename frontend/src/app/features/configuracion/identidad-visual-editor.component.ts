@@ -1,4 +1,3 @@
-import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
@@ -40,7 +39,7 @@ export function colorHexVisual(valor: string | null | undefined): string | null 
 @Component({
   selector:'app-identidad-visual-editor',
   standalone:true,
-  imports:[CommonModule,MatIconModule],
+  imports:[MatIconModule],
   changeDetection:ChangeDetectionStrategy.OnPush,
   templateUrl:'./identidad-visual-editor.component.html',
   styleUrl:'./identidad-visual-editor.component.scss'

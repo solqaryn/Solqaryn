@@ -174,6 +174,38 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-01: optimizacion del peso inicial con nueva evidencia completa.
+vis01_budget_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts"])
+if before=="6dd9a41841b0fd13ab19f48c9866b09bab1db9c6" and set(changed)==vis01_budget_sources|{"docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS01 budget predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    budget_path=".github/qa/qa-vis01/budget-candidate.json"
+    if subprocess.check_output(["git","hash-object",budget_path],text=True).strip()!="67f2505cece0c9917c872a107e01a36208fc1a0e":
+        raise SystemExit("VIS01 budget overlay mismatch")
+    budget=json.loads(Path(budget_path).read_text())
+    if set(budget["files"])!=vis01_budget_sources or set(budget["original"])!=vis01_budget_sources:
+        raise SystemExit("VIS01 budget scope mismatch")
+    for name,contents in budget["files"].items():
+        if subprocess.check_output(["git","rev-parse",before+":"+name],text=True).strip()!=budget["original"][name] or Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS01 budget approved source mismatch: "+name)
+    # El candidato previo acredita geometría, permisos y equivalencia de archivos no modificados.
+    for run_id,job_id,expected in ((52232369612,161522882035,"568e43b572cf6327d8e399074c1d54489cc9a078"),(52233087719,161525142996,before)):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(expected,"qa","completed","success") or job["run_id"]!=run_id or job["conclusion"]!="success":
+            raise SystemExit("VIS01 budget run mismatch")
+        required=("Scope Lock QA y plan de pruebas",) if run_id==52232369612 else ("Scope QA y candidato de presupuesto exacto","Presupuesto de paquete inicial y unidad de vista previa","Preparar API y MySQL aislado","Preparar navegador y frontend local","Editor real aislado y 16 resoluciones por ámbito","Conservar evidencia dirigida")
+        steps={step["name"]:step["conclusion"] for step in job["steps"]}
+        if any(steps.get(s)!="success" for s in required):
+            raise SystemExit("VIS01 budget required evidence missing")
+    # Se verifica el resto del runtime por identidad binaria con publicación previa.
+    subprocess.check_call(["git","diff","--exit-code","568e43b572cf6327d8e399074c1d54489cc9a078",before,"--","frontend","backend"])
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS01_BUDGET_SOURCE_EQUIVALENCE=PASS; LIVE=PENDING")
+    raise SystemExit(0)
 # VIS-01: publicacion de fuentes exactas aprobadas, no cierre de runtime.
 vis01_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis01-editor.qa.ts","frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts"])
 vis01_base="70a00f221fdb6c54c5fc6bebd249a3d3a07a783b"
