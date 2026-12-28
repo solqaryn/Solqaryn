@@ -1,4 +1,4 @@
-name: QA - COM05 diagnóstico exclusivo importe neto
+name: QA - COM05 recuperación importe neto, modelo y frontend
 on:
   push:
     branches: [qa]
@@ -46,9 +46,9 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 1073acdb68aff28e6813d0d992f77073ef41b125
+          test "$(git rev-parse HEAD^)" = 1f8c684d8323ee878a3a23623c3344b7d86161d9
           diff -u <(printf '%s\n' .github/qa/qa-com05/ranking-candidate.json .github/workflows/qa-com05-ranking-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-com05/ranking-candidate.json)" = 2c2fc3108c6af7bf138e08671ba996408a090483
+          test "$(git hash-object .github/qa/qa-com05/ranking-candidate.json)" = 0f03d13c35b56c78f10b3ecdf12f7585c148331a
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-com05/ranking-candidate.json .github/workflows/qa-com05-ranking-directed.yml | sort) <(git diff --name-only ccf606c8f7788e2e72b1a4d520179194747d938d HEAD | sort)
           node scripts/verify-project-scope.mjs
@@ -60,7 +60,7 @@ jobs:
           assert payload['original']=={"backend/src/Domain/Entities/CampanaVitrina.cs":"b0999c529125a60e0bd43ce413d59bba2a8929d4","backend/src/Application/DTOs/CampanaVitrinaDto.cs":"a73bf3bdf24c38fac8805638eb08c28580fa2256","backend/src/Application/Services/CampanaVitrinaPolicy.cs":"fc50676dad1ae6449a0f24c747030eadebe224b1","backend/src/Application/Services/CampanaVitrinaService.cs":"10da6b1feac6b9e6a3f969e303744a128abf8cc6","backend/src/Application/DTOs/CampanaPublicaDto.cs":"68626ad522b7c7d35f3007a73b371681795bb3e1","backend/src/Application/Interfaces/ICampanaPublicaRepository.cs":"8a3e5f7ef36b6246f1970e9316112eb86612a5ba","backend/src/Infrastructure/Persistence/Configurations/CampanaVitrinaConfiguration.cs":"5331748dc5732e08a0f9a59568fd75919eba840c","backend/src/Infrastructure/Persistence/AppDbContext.cs":"55894064455755860592cf587ce5ec7c9798e0c8","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCampanasVitrina.cs":"5bb388d06ec578f84e9cfa20b6c55c77dc8c0af2","backend/src/Application/Services/TiendaBootstrapService.cs":"0a8cec9c7a95735b1e4c7c979b50fe2da2e8f05d","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs":"bfd1d9dc1f4dcf261d9e94a567ae2e85a60797dc","backend/src/Application/Services/CampanaPublicaService.cs":"6a552daaeae6b4afe158f211ab909092d8c02a4c","frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.ts":"3e63e5665c14f4054be041fe37bafaee11533b12","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.ts":"04c4a8a20eb1c666061086757f61466aba7613e0","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.html":"747901cd07dcd7b24e087dea2e9e356cb4f9e4eb","frontend/src/app/features/storefront/storefront.models.ts":"54fca129fbb6f52dcc2377d01544072882c05174","frontend/src/app/features/storefront/storefront.component.ts":"9acea5e9fc5f8b75a897e99c6ce1490905440b50","frontend/src/app/features/storefront/storefront.component.html":"7f8e116f934ba4a0dccd8f29c54899526c5bcb12","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs":"03f519225951dc53779a702e2bb3416284ba60dd","backend/tests/Solqaryn.Tests/QaCom01VitrinaTests.cs":"e0bd17133a7632af509a06e75195df82993699ae","backend/tests/Solqaryn.Tests/QaCom01VitrinaMySqlTests.cs":"a0720627ec3606c2545f9c6df2dc05c68e08e6fa"}
           anterior=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-com05/ranking-candidate.json'],text=True))
           assert anterior['base']==payload['base'] and anterior['original']==payload['original']
-          assert {p for p in payload['files'] if payload['files'][p]!=anterior['files'][p]}=={'backend/tests/Solqaryn.Tests/QaCom05RankingTests.cs'}
+          assert {p for p in payload['files'] if payload['files'][p]!=anterior['files'][p]}=={'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs'}
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -77,7 +77,7 @@ jobs:
           dotnet-version: '10.0.401'
           cache: true
           cache-dependency-path: backend/**/*.csproj
-      - name: Diagnóstico del único caso MySQL pendiente y evidencia anterior
+      - name: Recuperación del único caso MySQL pendiente y evidencia anterior
         shell: bash
         working-directory: backend
         env:
