@@ -277,6 +277,8 @@ public sealed class CatalogoPublicoService : ICatalogoPublicoService
             PorcentajeAhorro = ofertaProducto?.PorcentajeAhorro ?? 0,
             CantidadDisponible = cantidadPublica,
             EstaAgotado = cantidadPublica <= 0,
+            StockAutoritativoDisponible = variantes.Any(v => inventario.TryGetValue(v.Id, out var e) &&
+                e.TieneFuenteAutoritativa && e.CantidadDisponible > 0),
             EstadoDisponibilidad = cantidadPublica <= 0
                 ? "Agotado"
                 : modelos.Any(modelo => modelo.EstadoDisponibilidad == "Últimas unidades")

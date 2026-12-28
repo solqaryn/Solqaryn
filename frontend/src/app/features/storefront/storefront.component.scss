@@ -181,3 +181,4 @@ h1, h2, h3 { color: var(--color-heading); }
 .campaign-card h3 button { min-height: 44px; width: 100%; text-align: start; background: transparent; border: 0; padding: 4px; overflow-wrap: anywhere; }
 .campaign-price { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .campaign-price del { color: var(--color-text-muted, var(--color-text)); }
+.campaign-stock { margin: 4px 0 0; font-size: .875rem; color: var(--color-text-muted, var(--color-text)); }

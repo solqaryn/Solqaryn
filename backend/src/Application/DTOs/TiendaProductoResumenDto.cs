@@ -22,6 +22,9 @@ public sealed class TiendaProductoResumenDto
     public decimal PorcentajeAhorro { get; init; }
     public int CantidadDisponible { get; init; }
     public bool EstaAgotado { get; init; }
+    // Indicador interno: una colección no anuncia stock heredado sin existencia operativa.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool StockAutoritativoDisponible { get; init; }
     public string EstadoDisponibilidad { get; init; } = "Agotado";
     public bool EsDestacado { get; init; }
     public DateTime FechaCreacion { get; init; }

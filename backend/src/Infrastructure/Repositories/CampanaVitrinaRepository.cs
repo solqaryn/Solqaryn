@@ -33,17 +33,20 @@ public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRep
             .AsNoTracking()
             .Where(x => x.EmpresaId == empresaId && x.Estado == EstadoCampanaVitrina.Publicada &&
                 (x.Tipo == TipoSeccionVitrina.Oferta || x.Tipo == TipoSeccionVitrina.Descuento ||
-                 x.Tipo == TipoSeccionVitrina.Promocion) &&
+                 x.Tipo == TipoSeccionVitrina.Promocion || x.Tipo == TipoSeccionVitrina.Temporada ||
+                 x.Tipo == TipoSeccionVitrina.Liquidacion) &&
                 (x.InicioUtc == null || x.InicioUtc <= utc) && (x.FinUtc == null || utc < x.FinUtc))
             .OrderBy(x => x.Prioridad).ThenBy(x => x.Id).Take(CampanaVitrinaPolicy.MaxCampanas)
             .Select(x => new { x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite,
+                SeleccionConfigurada = x.Productos.Any(p => p.EmpresaId == empresaId) ||
+                    x.Categorias.Any(c => c.EmpresaId == empresaId),
                 Productos = x.Productos.Where(p => p.EmpresaId == empresaId).Select(p => p.ProductoId).ToList(),
                 Categorias = x.Categorias.Where(c => c.EmpresaId == empresaId &&
                     db.Set<Categoria>().Any(cat => cat.Id == c.CategoriaId && cat.Activa && !cat.Eliminada &&
                         EF.Property<int?>(cat, "EmpresaId") == empresaId)).Select(c => c.CategoriaId).ToList() })
             .AsSplitQuery().ToListAsync(cancellationToken);
         return filas.Select(x => new CriterioCampanaPublica(x.Id, x.Tipo, x.Modo, x.Titulo, x.Limite,
-            x.Productos, x.Categorias)).ToList();
+            x.Productos, x.Categorias, x.SeleccionConfigurada)).ToList();
     }
 
     private IQueryable<Producto> Productos(int empresa) => db.Set<Producto>().AsNoTracking()

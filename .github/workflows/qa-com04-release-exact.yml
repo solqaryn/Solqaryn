@@ -1,0 +1,52 @@
+name: QA COM-04 publicación exacta
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com04-release-exact.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exacto:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope y fuentes exactas constatadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF" = 'true:solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 7175ac7b75442f8aef96d000d1dedaa91540ff5d
+          test "$(git hash-object .github/qa/qa-com04/collections-candidate.json)" = c2ab9be83013db31c6444d5972e47e678795f5f5
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' '.github/workflows/qa-com04-release-exact.yml' 'ARCHITECTURE.md' 'CHANGELOG_AI.md' 'PROJECT_CONTEXT.md' 'PROJECT_INDEX.md' 'backend/src/Application/DTOs/CampanaPublicaDto.cs' 'backend/src/Application/DTOs/TiendaProductoResumenDto.cs' 'backend/src/Application/Services/CampanaPublicaService.cs' 'backend/src/Application/Services/CatalogoPublicoService.cs' 'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs' 'backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs' 'backend/tests/Solqaryn.Tests/QaCom04ColeccionesTests.cs' 'docs/adr/QA_COM04_TEMPORADA_LIQUIDACION.md' 'frontend/src/app/features/storefront/storefront.component.html' 'frontend/src/app/features/storefront/storefront.component.scss' 'frontend/src/app/features/storefront/storefront.component.ts' 'frontend/src/app/features/storefront/storefront.models.ts' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence .agents scripts render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/52343226944 | jq -e '.head_sha=="7175ac7b75442f8aef96d000d1dedaa91540ff5d" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161891659665 | jq -e '.run_id==52343226944 and .conclusion=="success"' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/161891659665/logs > "$RUNNER_TEMP/candidate.log"
+          grep -Eq '^[0-9T:.Z-]+ QA_COM04_BACKEND=PASS 5/5[[:space:]]*$' "$RUNNER_TEMP/candidate.log"
+          grep -Eq '^[0-9T:.Z-]+ QA_COM04_FRONTEND_BUDGET=PASS 649.99 kB[[:space:]]*$' "$RUNNER_TEMP/candidate.log"
+          grep -Eq '^[0-9T:.Z-]+ QA_COM04_FRONTEND=PASS[[:space:]]*$' "$RUNNER_TEMP/candidate.log"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18070925974/zip > "$RUNNER_TEMP/candidate.zip"
+          echo "f92b916894244a7e6e3896e19087f4723caee0e0fb181b14378ca3e339e9d49f  $RUNNER_TEMP/candidate.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,pathlib,subprocess,zipfile,os,xml.etree.ElementTree as E
+          payload=json.loads(pathlib.Path('.github/qa/qa-com04/collections-candidate.json').read_text())
+          assert payload['base']=='2d329f89f4663af0e12dbc4b5d8f9f254fce16c9'
+          assert set(payload['files'])==set(["backend/src/Application/DTOs/CampanaPublicaDto.cs","backend/src/Application/DTOs/TiendaProductoResumenDto.cs","backend/src/Application/Services/CatalogoPublicoService.cs","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs","backend/src/Application/Services/CampanaPublicaService.cs","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront.component.html","frontend/src/app/features/storefront/storefront.component.scss","backend/tests/Solqaryn.Tests/QaCom03CampanaPublicaTests.cs","frontend/src/app/features/storefront/storefront.component.ts","backend/tests/Solqaryn.Tests/QaCom04ColeccionesTests.cs"])
+          for path,content in payload['files'].items():
+              assert pathlib.Path(path).read_bytes()==content.encode('utf-8'),path
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'candidate.zip') as z:
+              assert len(z.namelist())==1 and z.namelist()[0].endswith('com04-directed.trx')
+              c=E.fromstring(z.read(z.namelist()[0])).find('.//{*}Counters')
+              assert c is not None and int(c.attrib['total'])==5 and int(c.attrib['passed'])==5 and int(c.attrib['failed'])==0
+          print('QA_COM04_RELEASE_EXACT=PASS SOURCE_FILES=11 TESTS=5 SCHEMA_UNCHANGED=PASS')
+          PY

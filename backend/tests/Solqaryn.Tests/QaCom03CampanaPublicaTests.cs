@@ -66,7 +66,7 @@ public sealed class QaCom03CampanaPublicaTests
             db.AddRange(Fila(a.Id,"A válida",TipoSeccionVitrina.Oferta,EstadoCampanaVitrina.Publicada,ahora.AddMinutes(1),1),
                 Fila(a.Id,"A vencida",TipoSeccionVitrina.Oferta,EstadoCampanaVitrina.Publicada,ahora),
                 Fila(a.Id,"A privada",TipoSeccionVitrina.Promocion,EstadoCampanaVitrina.Borrador),
-                Fila(a.Id,"A otro punto",TipoSeccionVitrina.Temporada,EstadoCampanaVitrina.Publicada),
+                Fila(a.Id,"A otro punto",TipoSeccionVitrina.MasVendido,EstadoCampanaVitrina.Publicada),
                 Fila(b.Id,"B válida",TipoSeccionVitrina.Descuento,EstadoCampanaVitrina.Publicada));
             await db.SaveChangesAsync();
             var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext()};

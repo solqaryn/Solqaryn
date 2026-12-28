@@ -468,3 +468,6 @@ Ruta `/cargas-masivas`; `CargasMasivasController`, `ICargaMasivaService`, `Carga
 - `CatalogoPublicoService.cs`, `PublicHttpCacheAttribute.cs`, `CheckoutTiendaService.cs`, `TiendaController.cs`: precios frescos, fiscal/moneda inyectados, expiración y snapshot.
 - `frontend/src/app/features/storefront/storefront.component.{ts,html,scss}` y modelos: sección accesible y precio real con reducción sólo acreditada.
 - `QaCom03CampanaPublicaTests`, `COM03_Catalogo_Cotizacion_Cambio_Regla_Conflicto_FacturaSnapshot_A_B`, `COM03_CodigoPrivado_ClienteYLimitesConservanAutoridadERP`, controles causales; `.github/workflows/qa-com03-price-directed.yml` (sin alteración de presupuesto). [ADR](docs/adr/QA_COM03_PROMOCIONES_PRECIO_PUBLICO.md).
+
+## QA COM-04 — Temporada y liquidación
+Colecciones 4/5 por empresa verificada, estado publicado y fecha UTC, orden prioridad/ID y límite sin duplicados. Manual con selección; automática acotada cuando existen referencias, sin ampliar una categoría inactiva. Stock variante operativa autoritativa y disponibilidad positiva; agotados, inactivos o sin fuente fuera. Precio único ERP COM-03, normal si no hay descuento real; sin alterar inventario. Portal conserva título táctil y muestra disponibilidad. [ADR](docs/adr/QA_COM04_TEMPORADA_LIQUIDACION.md). Validación real y cierre pendientes.

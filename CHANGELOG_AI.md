@@ -3669,3 +3669,7 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 
 ## 2026-12-28 — QA COM-03 candidato ofertas, descuento y promoción
 - Mismo motor ERP: descuento válido, prioridad, acumulación, moneda y variante; condiciones privadas y cupos contingentes no se presentan como universales. Lecturas de precio frescas entre runtimes; campañas públicas sólo para registro/tenant verificado, sin permisos de administración. Checkout fiscal/monetario inyectado y expiración coherente; snapshot de pedido/factura preservado. Backend dirigido 51/51 + 1/1 cupón privado aprobados; guardas estáticas ajustadas al contrato (no elusión); prueba de frontend [52333114842](https://github.com/solqaryn/Solqaryn/actions/runs/52333114842), lint completo, build administrativo inicial 649.99 kB (límite 650 sin aumento), build publicQa y empaquetado aprobados. Sin migración, DNS, pagos, compras ni producción. LIVE y cierre formal pendientes. [ADR](docs/adr/QA_COM03_PROMOCIONES_PRECIO_PUBLICO.md).
+
+## 2026-12-28 HN — COM-04 candidato temporada y liquidación
+
+Proyección pública por tenant de colecciones 4/5, stock autoritativo >0, selección automática acotada y precio ERP normal si no hay rebaja, vigencia, dedup y disponibilidad visible. Pruebas dirigidas 5/5 cero omitidos, lint y ambos builds aprobados (administrativo 649.99/650 kB); sin DDL, migración, permisos, DNS, producción ni compras. MAPA_ARQUITECTURA: ACTUALIZADO. LIVE pendiente.
