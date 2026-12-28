@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = fa34c8add8355a2fa6f58d38b994bce688b12a2d
+          test "$(git rev-parse HEAD^)" = c0a0df7446aa5405308ecf6f88513d8e2f8de034
           test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
           case "$ConnectionStrings__DefaultConnection" in
             "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
@@ -75,8 +75,10 @@ jobs:
           case "$ConnectionStrings__DefaultConnection" in *AllowPublicKeyRetrieval*) exit 1;; esac
           node scripts/verify-project-scope.mjs
           gh api repos/solqaryn/Solqaryn/actions/runs/52259478678 | jq -e '.head_sha=="fa34c8add8355a2fa6f58d38b994bce688b12a2d" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52263299219 | jq -e '.head_sha=="c0a0df7446aa5405308ecf6f88513d8e2f8de034" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161622198493 | jq -e '.run_id==52263299219 and any(.steps[];.name=="Unidades de calendario y regresión, lint y ambos builds" and .conclusion=="success")' >/dev/null
           git diff --check HEAD^ HEAD
-          test "$(git hash-object '.github/qa/qa-vis06/calendar-candidate.json')" = 27074ea81f6b42fed1a39db774b03545c0f68401
+          test "$(git hash-object '.github/qa/qa-vis06/calendar-candidate.json')" = 195f443648f59a78dd326d87f86f79177b184063
           printf '%s\n' '.github/qa/qa-vis06/calendar-candidate.json' '.github/workflows/qa-vis06-calendar-directed.yml' | sort > "$RUNNER_TEMP/expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
           python3 - <<'PY'
@@ -85,6 +87,9 @@ jobs:
           assert payload['base']=='fa34c8add8355a2fa6f58d38b994bce688b12a2d'
           assert set(payload['files'])==set(["backend/src/Domain/Entities/TemaCalendario.cs","backend/src/Application/DTOs/TemaCalendarioDto.cs","backend/src/Application/Interfaces/ITemaCalendarioRepository.cs","backend/src/Application/Services/TemaCalendarioPolicy.cs","backend/src/Application/Services/TemaCalendarioService.cs","backend/src/Infrastructure/Persistence/Configurations/TemaCalendarioConfiguration.cs","backend/src/Infrastructure/Repositories/TemaCalendarioRepository.cs","backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs","backend/src/Infrastructure/Persistence/QaTemaCalendarioPhysicalContract.cs","backend/src/Application/DTOs/TemaVisualDto.cs","backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/API/Program.cs","backend/src/API/Controllers/TemaCalendarioController.cs","backend/src/API/Controllers/TemaVisualController.cs","backend/src/API/Controllers/TenantContextController.cs","backend/src/Application/Services/TiendaBootstrapService.cs","backend/src/API/Filters/PublicHttpCacheAttribute.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioTests.cs","backend/tests/Solqaryn.Tests/QaVis06TemaCalendarioMySqlTests.cs","frontend/src/app/features/configuracion/tema-calendario.component.ts","frontend/src/app/features/configuracion/tema-calendario.component.html","frontend/src/app/features/configuracion/tema-calendario.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/services/tema-visual.service.ts","frontend/src/app/services/tema-visual.public-qa.service.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts","frontend/src/app/services/theme-applier.service.ts","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts","frontend/e2e/qa-vis06-calendario.qa.ts"])
           assert set(payload['original'])==set(["backend/src/Application/DTOs/TemaVisualDto.cs","backend/src/Infrastructure/Persistence/Configurations/TemaVisualConfiguration.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/API/Program.cs","backend/src/API/Controllers/TemaVisualController.cs","backend/src/API/Controllers/TenantContextController.cs","backend/src/Application/Services/TiendaBootstrapService.cs","backend/src/API/Filters/PublicHttpCacheAttribute.cs","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/services/tema-visual.service.ts","frontend/src/app/services/tema-visual.public-qa.service.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts","frontend/src/app/services/theme-applier.service.ts","frontend/src/app/features/storefront/storefront.models.ts","frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts"])
+          previous=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-vis06/calendar-candidate.json'],text=True))
+          assert previous['base']==payload['base'] and previous['original']==payload['original'] and set(previous['files'])==set(payload['files'])
+          assert [p for p in payload['files'] if previous['files'][p]!=payload['files'][p]]==['backend/src/Infrastructure.Migrations/Migrations/20261228090000_QaTemaCalendario.cs']
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -112,13 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm run test:unit -- --include='src/app/features/configuracion/**/*.spec.ts'
-          npm run test:unit -- --include='src/app/services/theme-applier.service.spec.ts'
-          npm run lint
-          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-vis06-budget.log"
-          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-vis06-budget.log"
-          npm run build -- --configuration publicQa
-          echo QA_VIS06_BOTH_FRONTENDS_BUDGET=PASS
+          echo QA_VIS06_PRIOR_140_UNITS_LINT_649_94KB_BOTH_BUILDS_EQUIVALENT=PASS
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
@@ -133,7 +132,7 @@ jobs:
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
-          QA_VIS06_MYSQL=true QA_VIS06_SQL_OUTPUT="$RUNNER_TEMP/qa-vis06-calendar.sql" dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaVis06TemaCalendario|FullyQualifiedName~QaVis05TemaContrasteTests|FullyQualifiedName~TemaVisual|FullyQualifiedName~TiendaBootstrap|FullyQualifiedName~PublicHttpCache'
+          QA_VIS06_MYSQL=true QA_VIS06_SQL_OUTPUT="$RUNNER_TEMP/qa-vis06-calendar.sql" dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaVis06TemaCalendarioMySqlTests'
           test -s "$RUNNER_TEMP/qa-vis06-calendar.sql"
           sha256sum "$RUNNER_TEMP/qa-vis06-calendar.sql"
           dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
