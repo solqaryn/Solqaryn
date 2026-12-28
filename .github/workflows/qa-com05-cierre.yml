@@ -20,11 +20,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '6f8d25636870423ac9884610f9b3f5e69b57c138'
+          test "$(git rev-parse HEAD^)" = '062a321a647c33835277526e6857cb7ee7a20bdf'
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
+          git diff --check 6f8d25636870423ac9884610f9b3f5e69b57c138 HEAD
           git diff --exit-code 2d4935058a5c8c5028e1b4b4500ccbf6abd29566 HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          diff -u <(printf '%s\n' .github/workflows/qa-com05-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM05_RANKING_NETO_ERP.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-com05-cierre.yml docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM05_RANKING_NETO_ERP.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-com05-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM05_RANKING_NETO_ERP.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md | sort) <(git diff --name-only 6f8d25636870423ac9884610f9b3f5e69b57c138 HEAD | sort)
+          git diff --exit-code HEAD^ HEAD --ignore-space-at-eol -- docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM05_RANKING_NETO_ERP.md
       - name: Conciliar las evidencias exactas de COM05
         env:
           GH_TOKEN: ${{ github.token }}
