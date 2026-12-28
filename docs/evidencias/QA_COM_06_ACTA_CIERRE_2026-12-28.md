@@ -1,0 +1,27 @@
+# Acta de cierre QA COM-06 — Web pública dinámica por empresa
+
+**Fecha:** 28 de diciembre de 2026 (Honduras). **Ámbito:** SOLQARYN, rama `qa`, Vercel administrativo y portal independiente, Render QA y única base MySQL QA privada. **Estado:** pruebas técnicas y reales aprobadas, restauración y limpieza confirmadas; cierre documental exacto..
+
+## Contrato
+
+Menú dinámico derivado de las mismas secciones visibles del catálogo; únicamente las campañas vigentes, publicadas y con productos elegibles generan enlaces y bloques. Orden por prioridad y desempate por ID. Las rutas fijas Inicio, Productos, Categorías y Ofertas conservan su contrato. Enlaces de sección conservan ruta, consulta y foco accesible; al seleccionar desde móvil se cierra el diálogo. Galería institucional reutilizada por campaña y producto, con rotación cada cinco segundos, controles accesibles, pausa, reducción de movimiento, imagen única/fallo y apertura del detalle real. Sin nuevas fuentes de datos, esquema, lógica de precios, existencias, permisos ni endpoints administrativos públicos.
+
+## Evidencia exacta
+
+| Control | Evidencia y resultado |
+|---|---|
+| Candidato aislado | [52366428928](https://github.com/solqaryn/Solqaryn/actions/runs/52366428928), job 161971174151, commit `9becf17b4238e2c15e05afab24cb9ca928753124`. QA_COM06_DIRECTED=PASS MODALITIES=3 WIDTHS=64 NAV_ORDER=PASS HIDE=PASS GALLERY=PASS DEEP_LINK=PASS ISOLATION=PASS SEO=PASS. Tres hosts A simulados mediante gateway real, B aislada; lint/builds exactos, carrusel institucional y navegación, captura de 320 px revisada. ZIP 18079997424 SHA256 `5da9a78631e9d7862d97de069ba35000286f34015367c522b7be956a0d2aa1a7`. |
+| Publicación | [52367520776](https://github.com/solqaryn/Solqaryn/actions/runs/52367520776) verde: siete archivos exactos del candidato, Scope Lock y evidencia previa. Product SHA `984fcaa74ccfb1700811a9014222324779be3e4a`. |
+| CI causal | [52367521254](https://github.com/solqaryn/Solqaryn/actions/runs/52367521254): higiene/scope, backend 3371/3371, frontend producción/routing y Chromium, aislamiento MySQL 3/3. Smoke histórico Hostinger rojo por diferencias reales vs revisión de su runtime separado; no declarado aprobado. |
+| Recorrido en QA real, primera corrida | [52368596223](https://github.com/solqaryn/Solqaryn/actions/runs/52368596223) job161978619812, 3 actores autenticados, 4 denegaciones cruzadas, preflight y 16 anchos A. Falló NAV_ORDER_A al releer menú escritorio oculto después de recarga móvil, no código de producto. Artefacto18079554056 SHA256 `c8edf03ff0a6d36188f5ce9d338982c0142d86f366797477a8f0a6d91998398b`. Tres capturas 320/768/1440 revisadas. |
+| Recuperación dirigida | [52369815985](https://github.com/solqaryn/Solqaryn/actions/runs/52369815985) job 161982794724: `QA_COM06_RECOVERY=PASS PRIOR_ACTORS=3 NEW_EDITOR=1 PRIOR_WIDTHS_A=16 NEW_WIDTHS_B=16 PUBLIC_CHECKS=8 DEEP_LINKS=2 ORDER_PAUSE_RESTORE=PASS ISOLATION=PASS EXACT_POSTFLIGHT=PASS`. Scope y evidencia anterior preservados; prueba corregida selecciona menú móvil en recarga, B 16 anchos, A/B enlaces/recargas, orden, pausa y restauración. ZIP 18081941197 SHA256 `66d842bd2b1f493871e8a42a882938a098ae1feb3df5917c12bb107512093717`. Tres capturas B revisadas; seis en total.. |
+
+## Entorno y límites de alcance
+
+Ambos frontends Vercel de QA sirven `984fcaa74ccfb1700811a9014222324779be3e4a`: admin `dpl_6gj86cDxYnumhciMtRBeu6kegVsf`, portal `dpl_Eyg58VJ5f7aQHY7Es9AoQ9W2Tczu`, READY. Render mantiene `2d4935058a5c8c5028e1b4b4500ccbf6abd29566`; ningún fuente de backend fue modificado. MySQL única base activa 196 tablas/152 migraciones/111 triggers, sin cambios DDL ni privilegios. R2 privado no recibe objetos en este ensayo; las rotaciones y controles fueron comprobados en Chromium aislado con imágenes sintéticas servidas por el gateway. Las tres modalidades de dirección fueron verificadas técnicamente sobre el candidato usando el contrato real del gateway; P6 acreditó los dominios en runtime VPS anterior. En el QA Render/Vercel actual, los recorridos en vivo de A/B son por slug del alias Vercel. No se certifica una conexión DNS de dominio/subdominio al nuevo runtime, que deberá repetirse al corte final autorizado. No se modificaron el VPS web, DNS, producción, MAIN/DEV, R2 ni servicios pagos.
+
+## Inspección personal y limpieza
+
+Ventana compartida: A mostró liquidación y temporada en mismo orden que el menú, tres secciones no elegibles ocultas; clic en Temporada navegó al fragmento y enfocó el encabezado esperado. B mostró sólo su temporada, su producto y precio 120 HNL versus 100 HNL de A. Se revisaron geometría y formulario de acceso administrativo. Autenticación real de tres usuarios sintéticos verificada por Chromium CI; no se emplearon credenciales personales.
+
+Primera prueba: `QA_COM06_CLEANUP_PASS actors=3`, `QA_COM06_LEASE_AND_TIMER_CLOSED`; publicaciones/plan/campañas y cuentas temporales retiradas, audit histórico preservado, secreto cifrado ausente tras recarga. La auditoría de versión final no aprobó porque la prueba se detuvo antes del cambio, no se alteró la versión inicial. Recuperación: `QA_COM06_LIVE_DB_AUDIT_PASS ERP_prices_stock_unchanged=PASS NO_ORDERS_NO_INVOICE_NO_PAYMENTS`, `QA_COM06_AUDIT_EXIT=0`, `QA_COM06_CLEANUP_PASS actors=1`, `QA_COM06_LEASE_AND_TIMER_CLOSED`. La versión de A regresó al estado publicado, prioridad 20, versión 4; B intacta, campaña vacía intacta, conservados precio y stock, cero pedidos/facturas/pagos. Ambos secretos ausentes tras recarga e identidades/publicaciones retiradas; auditoría preservada..

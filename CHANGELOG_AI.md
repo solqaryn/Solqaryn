@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-06 cierre vitrina pública dinámica QA
+
+Menú dinámico derivado sólo de campañas elegibles, enlaces con fragmento/foco y galería institucional por campaña y producto. Candidato 64 dimensiones/tres modalidades aisladas; CI causal 3371 backend, frontend/routing, MySQL 3/3. Vercel exacto 984fcaa7, Render 2d493505 sin cambios. Dos corridas LIVE combinadas con tres actores, 32 dimensiones, 8 verificaciones públicas de recuperación, 2 enlaces profundos, orden/pausa/restauración, RBAC, auditoría y limpieza. DNS real de dominio/subdominio al corte VPS, smoke legacy rojo por equivalencia real, no encubierto. Sin cambios DDL/privilegios/R2/producción/DNS. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_06_ACTA_CIERRE_2026-12-28.md).
+
 ## 2026-12-28 HN — COM-05 cierre ranking ERP neto QA
 
 23/23 pruebas dirigidas (22 preservadas + 1 recuperada por precedencia SQL), backend 3371/3371, lint/builds/gate exactos. Esquema aditivo ensayado y aplicado (196 tablas/152 migraciones/111 triggers, sin backfill, 9 privilegios columna Render QA). Render y Vercel sirven 2d493505; Chromium real plataforma y A/B, 12 comprobaciones ranking/32 tamaños, criterio/canal/ventana/restauración, aislamiento. Auditoría neta y ERP intacto, recursos y secreto retirados. Control histórico VPS y denegación del catálogo telefónico se explicitan sin falsear su estado. Sin compras/producción/DNS. MAPA_ARQUITECTURA: SIN_CAMBIO (mismas capas, contrato/esquema aditivos). [Acta](docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md).

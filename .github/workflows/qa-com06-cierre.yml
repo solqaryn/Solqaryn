@@ -1,0 +1,68 @@
+name: QA COM-06 cierre vitrina pública dinámica
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com06-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 'b4c137a18ecf09a829296fd44e0b3fe69a6213be'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 984fcaa74ccfb1700811a9014222324779be3e4a HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          diff -u <(printf '%s\n' .github/workflows/qa-com06-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_06_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM06_NAVEGACION_GALERIA_PUBLICA.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencias exactas de COM06
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/52366428928 | jq -e '.head_sha=="9becf17b4238e2c15e05afab24cb9ca928753124" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52367520776 | jq -e '.head_sha=="984fcaa74ccfb1700811a9014222324779be3e4a" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          for id in 161975167380 161975167463 161975167488 161975167640; do
+            gh api repos/solqaryn/Solqaryn/actions/jobs/$id | jq -e '.run_id==52367521254 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161975168534 | jq -e '.run_id==52367521254 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52368596223 | jq -e '.head_sha=="4ae1e52af8dabc9e1fd57377d785c4826ccc8c35" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52369815985 | jq -e '.head_sha=="b4c137a18ecf09a829296fd44e0b3fe69a6213be" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161982794724 | jq -e '.run_id==52369815985 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18079997424/zip > "$RUNNER_TEMP/directed.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18079554056/zip > "$RUNNER_TEMP/first.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18081941197/zip > "$RUNNER_TEMP/recovery.zip"
+          echo "5da9a78631e9d7862d97de069ba35000286f34015367c522b7be956a0d2aa1a7  $RUNNER_TEMP/directed.zip" | sha256sum -c -
+          echo "c8edf03ff0a6d36188f5ce9d338982c0142d86f366797477a8f0a6d91998398b  $RUNNER_TEMP/first.zip" | sha256sum -c -
+          echo "66d842bd2b1f493871e8a42a882938a098ae1feb3df5917c12bb107512093717  $RUNNER_TEMP/recovery.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,pathlib,zipfile
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(p/'directed.zip') as z:
+              assert any(n.endswith('portada-a-320.png') for n in z.namelist())
+          with zipfile.ZipFile(p/'first.zip') as z:
+              assert len([n for n in z.namelist() if n.endswith('.png')])==3
+              f=json.loads(z.read('qa-com06-live.json'))
+          with zipfile.ZipFile(p/'recovery.zip') as z:
+              assert len([n for n in z.namelist() if n.endswith('.png')])==3
+              r=json.loads(z.read('qa-com06-recovery.json'))
+          assert f['backend']==r['backend']=='2d4935058a5c8c5028e1b4b4500ccbf6abd29566'
+          assert f['frontend']==r['frontend']=='984fcaa74ccfb1700811a9014222324779be3e4a'
+          assert f['scope'] and f['preflight'] and f['responsive']==16 and f['error']=='NAV_ORDER_A'
+          assert r['priorLiveRun']==52368596223 and r['priorActorsScope']==3 and r['priorResponsiveA']==16 and r['responsive']==16
+          assert all(r[k] is True for k in ('preflight','postflight','editor','pause','restore','publicPrivate')) and r['publicChecks']==8 and r['deepLinks']==2 and 'error' not in r
+          doc=pathlib.Path('docs/evidencias/QA_COM_06_ACTA_CIERRE_2026-12-28.md').read_text()
+          for marker in ('QA_COM06_DIRECTED=PASS MODALITIES=3 WIDTHS=64','QA_COM06_RECOVERY=PASS PRIOR_ACTORS=3 NEW_EDITOR=1 PRIOR_WIDTHS_A=16 NEW_WIDTHS_B=16','QA_COM06_LIVE_DB_AUDIT_PASS ERP_prices_stock_unchanged=PASS NO_ORDERS_NO_INVOICE_NO_PAYMENTS','QA_COM06_AUDIT_EXIT=0','QA_COM06_CLEANUP_PASS actors=3','QA_COM06_CLEANUP_PASS actors=1','QA_COM06_LEASE_AND_TIMER_CLOSED','Ambos secretos ausentes tras recarga','No se certifica una conexión DNS'):
+              assert marker in doc,marker
+          print('QA_COM06_CLOSURE=PASS DIRECTED_WIDTHS=64 LIVE_WIDTHS=32 LIVE_ACTORS=3 DEEP_LINKS=2 AUDIT_OPERATOR_VERIFIED CLEANUP_OPERATOR_VERIFIED')
+          PY
