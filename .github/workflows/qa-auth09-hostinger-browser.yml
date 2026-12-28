@@ -22,7 +22,7 @@ jobs:
       - name: Identidad exacta y alcance
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 25c2490c8063d8ec90c7d07095be6b0acf0e6765
+          test "$(git rev-parse HEAD^)" = f2d22c56675082a95a2436fa45dbbbd4d8c52a12
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code d85feca9dcdcea63c2214e99b86118c0c201bb06 HEAD -- backend/src backend/ops

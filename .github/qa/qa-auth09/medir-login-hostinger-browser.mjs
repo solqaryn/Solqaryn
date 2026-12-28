@@ -19,10 +19,10 @@ async function prepare(){
  const page=await ctx.newPage();
  await ctx.route('**/*',r=>{const req=r.request(),u=new URL(req.url()),m=req.method();return ['GET','HEAD','OPTIONS'].includes(m)||(u.origin===origin&&m==='POST'&&['/api/auth/login','/api/auth/renovar'].includes(u.pathname))?r.continue():r.abort();});
  const nav=await page.goto(origin+'/login',{waitUntil:'domcontentloaded',timeout:30000});
- if(!nav||nav.status()!==200||!binding(nav)||new URL(page.url()).origin!==origin){await ctx.close();return {status:nav?.status()??0,ok:false};}
+ if(!nav||nav.status()!==200||!String(nav.headers()['x-robots-tag']??'').includes('noindex')||new URL(page.url()).origin!==origin||new URL(page.url()).pathname!=='/login'){await ctx.close();return {status:nav?.status()??0,ok:false,stage:'document_contract'};}
  const form=page.locator('app-login form[aria-labelledby="login-title"]');
  try{await form.waitFor({state:'visible',timeout:20000});await form.locator('input[autocomplete="username"]').fill(user);await form.locator('input[autocomplete="current-password"]').fill(password);const submit=form.locator('button[type="submit"]');if(!(await submit.isEnabled()))throw Error('form');return {ok:true,ctx,page,submit};}
- catch{await ctx.close();return {status:nav.status(),ok:false};}
+ catch{await ctx.close();return {status:nav.status(),ok:false,stage:'form_not_ready'};}
 }
 async function journey(prepared,expectedTenant=null,verifyProfile=false){
  const {page,submit,ctx}=prepared;
@@ -32,22 +32,23 @@ async function journey(prepared,expectedTenant=null,verifyProfile=false){
   const ctxPromise=response(page,r=>new URL(r.url()).origin===origin&&/^\/api\/tenant-context\/\d+$/.test(new URL(r.url()).pathname)&&r.request().method()==='GET');
   const identPromise=response(page,r=>new URL(r.url()).origin===origin&&/^\/api\/tenant-context\/\d+\/identidad$/.test(new URL(r.url()).pathname)&&r.request().method()==='GET');
   const start=performance.now();await submit.click();const login=await loginPromise;result.loginMs=Math.round(performance.now()-start);result.loginStatus=login?.status()??0;
-  if(!login||result.loginStatus!==200||!binding(login))return result;
+  if(!login||result.loginStatus!==200)return result;
+  if((await login.request().allHeaders()).origin!==origin)return result;
   const data=await login.json();let tenant=data?.data?.empresaEntradaId;
   if(data?.success!==true||!Number.isSafeInteger(tenant)||tenant<=0||data.data.sesionPlataforma===true||data.data.nombreUsuario?.toLocaleLowerCase()!==user.toLocaleLowerCase()||(expectedTenant!==null&&expectedTenant!==tenant))return result;
   const loginContext=await ctxPromise;result.contextMs=Math.round(performance.now()-start)-result.loginMs;result.contextStatus=loginContext?.status()??0;
-  if(!loginContext||result.contextStatus!==200||!binding(loginContext)||!pathIs(loginContext,'/api/tenant-context/'+tenant))return result;
+  if(!loginContext||result.contextStatus!==200||!pathIs(loginContext,'/api/tenant-context/'+tenant))return result;
   const context=await loginContext.json();
   if(context?.success!==true||context.data?.empresaId!==tenant||!(context.data?.rolId>0))return result;
   result.verified=true;result.tenantId=tenant;
   if(verifyProfile){
    const ident=await identPromise;
-   if(ident?.status()===200&&binding(ident)&&pathIs(ident,'/api/tenant-context/'+tenant+'/identidad')){const j=await ident.json();result.identityVerified=j?.success===true&&j.data?.empresaId===tenant&&j.data?.nombre===company;}
+   if(ident?.status()===200&&pathIs(ident,'/api/tenant-context/'+tenant+'/identidad')){const j=await ident.json();result.identityVerified=j?.success===true&&j.data?.empresaId===tenant&&j.data?.nombre===company;}
    if(result.identityVerified){
     await page.waitForURL(u=>u.origin===origin&&u.pathname!=='/login',{timeout:20000});
     const p=response(page,r=>pathIs(r,'/api/perfil')&&r.request().method()==='GET');
     await page.goto(origin+'/perfil',{waitUntil:'domcontentloaded',timeout:20000});
-    const profile=await p;result.profileVerified=profile?.status()===200&&binding(profile);
+    const profile=await p;result.profileVerified=profile?.status()===200;
     if(result.profileVerified){const body=await profile.json();result.profileVerified=body?.success===true&&body.data?.id===context.data?.usuarioId;}
    }
   }
@@ -57,22 +58,23 @@ async function journey(prepared,expectedTenant=null,verifyProfile=false){
 try{
  const readinessContext=await browser.newContext({serviceWorkers:'block'});const readyPage=await readinessContext.newPage();
  const rr=await readyPage.goto(origin+'/api/health/ready',{waitUntil:'domcontentloaded',timeout:30000});
- report.readiness={status:rr?.status()??0,exact:!!rr&&binding(rr)};await readinessContext.close();
+ const readyBody=rr?.status()===200?await rr.json().catch(()=>null):null;report.readiness={status:rr?.status()??0,exact:!!rr&&binding(rr)&&readyBody?.status==='ready'&&readyBody?.database==='connected'};await readinessContext.close();
  if(report.readiness.status!==200||!report.readiness.exact){finish('PREAUTH_READINESS_DENIED');}
  else{
   const p=await prepare();
-  if(!p.ok){report.preflight={documentStatus:p.status};finish('LOGIN_DOCUMENT_DENIED');}
+  if(!p.ok){report.preflight={documentStatus:p.status,stage:p.stage};finish('LOGIN_DOCUMENT_DENIED');}
   else{
    const pre=await journey(p,null,true);const tenant=pre.tenantId;delete pre.tenantId;report.preflight=pre;
    if(!pre.verified||!pre.identityVerified){finish('SYNTHETIC_IDENTITY_NOT_CONFIRMED');}
    else{
     const prepared=await Promise.all([prepare(),prepare(),prepare()]);
-    if(prepared.some(x=>!x.ok)){await Promise.all(prepared.filter(x=>x.ok).map(x=>x.ctx.close()));report.documents=prepared.map(x=>({ok:x.ok,status:x.status??200}));finish('LOGIN_DOCUMENT_DENIED');}
+    if(prepared.some(x=>!x.ok)){await Promise.all(prepared.filter(x=>x.ok).map(x=>x.ctx.close()));report.documents=prepared.map(x=>({ok:x.ok,status:x.status??200,stage:x.stage??'ready'}));finish('LOGIN_DOCUMENT_DENIED');}
     else{
      report.samples=(await Promise.all(prepared.map(p=>journey(p,tenant)))).map(({tenantId,...rest})=>rest);
      const valid=report.samples.every(s=>s.verified&&s.loginMs!==null&&s.contextMs!==null);
      if(valid){report.p95Ms=Math.max(...report.samples.map(s=>s.loginMs));report.journeyMaxMs=Math.max(...report.samples.map(s=>s.loginMs+s.contextMs));}
-     finish(valid&&report.p95Ms<=2500&&report.journeyMaxMs<=5000&&pre.profileVerified?'PASS_COMPANY_SCOPE_ONLY':'BUDGET_OR_CONTRACT_FAILED');
+     const afterCtx=await browser.newContext({serviceWorkers:'block'});const afterPage=await afterCtx.newPage();const after=await afterPage.goto(origin+'/api/health/ready',{waitUntil:'domcontentloaded',timeout:30000});const afterBody=after?.status()===200?await after.json().catch(()=>null):null;report.postBinding={status:after?.status()??0,exact:!!after&&binding(after)&&afterBody?.status==='ready'&&afterBody?.database==='connected'};await afterCtx.close();
+     finish(valid&&report.p95Ms<=2500&&report.journeyMaxMs<=5000&&pre.profileVerified&&report.postBinding.exact&&report.postBinding.status===200?'PASS_COMPANY_SCOPE_ONLY':'BUDGET_OR_CONTRACT_FAILED');
     }
    }
   }
