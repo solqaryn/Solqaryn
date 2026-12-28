@@ -175,13 +175,17 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
 # VIS-01: cierre documental después de verificación viva y limpieza.
-if before=="883098905fbe2d5e8e99d8567b14ec7707fd9bca" and set(changed)=={"docs/evidencias/QA_VIS_01_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+vis01_close_base="883098905fbe2d5e8e99d8567b14ec7707fd9bca"
+vis01_close_paths={"docs/evidencias/QA_VIS_01_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}
+if (before==vis01_close_base and set(changed)==vis01_close_paths) or (before=="5482599076ad623a04cfbd005703b66672d826a4" and set(changed)=={"docs/evidencias/QA_VIS_01_ACTA_CIERRE_2026-12-28.md",".github/qa/qa-ui01-cierre-plan.py"}):
+    if before!=vis01_close_base and (subprocess.check_output(["git","rev-parse","HEAD~2"],text=True).strip()!=vis01_close_base or set(subprocess.check_output(["git","diff","--name-only",vis01_close_base,head],text=True).splitlines())!=vis01_close_paths):
+        raise SystemExit("VIS01 closure evidence pointer scope mismatch")
     import tempfile
     import zipfile
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("VIS01 closure predecessor mismatch")
-    subprocess.check_call(["git","diff","--check",before,head])
-    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",vis01_close_base,head])
+    subprocess.check_call(["git","diff","--exit-code",vis01_close_base,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     subprocess.check_call(["git","diff","--exit-code","cbd109c91135133a007b026d2416a3a492c59924",before,"--","frontend","backend","scripts","render.yaml"])
     checks=((52233087719,161525142996,"6dd9a41841b0fd13ab19f48c9866b09bab1db9c6","success"),(52233870210,161527635117,"cbd109c91135133a007b026d2416a3a492c59924","success"),(52235115484,161531554167,"e69a48d65517c4806e08c0777edd143cc1947c64","failure"),(52235643155,161535312312,"883098905fbe2d5e8e99d8567b14ec7707fd9bca","success"))
     for run_id,job_id,expected,state in checks:
@@ -191,7 +195,7 @@ if before=="883098905fbe2d5e8e99d8567b14ec7707fd9bca" and set(changed)=={"docs/e
             raise SystemExit("VIS01 closure run mismatch")
     release="cbd109c91135133a007b026d2416a3a492c59924"
     api="e64f7073f998acf30e5835622384b8b172b2631e"
-    for art_id,digest,scope in ((18025262746,"sha256:b01a34ce34f3b5990db37232133eb8b6b80223d749532797e83daee970347af9","platform"),(18026216348,"sha256:4ca98e13cea0e90d91ae510271d82c70341e7dc9c8c7edb3ec34c1b2a9afda01","company")):
+    for art_id,digest,scope in ((18025262746,"sha256:b01a34ce34f3b5990db37232133eb8b6b80223d749532797e83daee970347af9","platform"),(18025309753,"sha256:f63b359c8e4a437e76bbd5d928bc0457812088e36efbfb96751e9624d129ace1","company")):
         art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
         if art.get("digest")!=digest or art.get("expired"):
             raise SystemExit("VIS01 closure artifact mismatch")
