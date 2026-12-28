@@ -14,6 +14,9 @@
     </div>
     <nav class="container store-nav" aria-label="Navegación del catálogo">
       <a [href]="urlLocal('#catalogo')">Productos</a><a [href]="urlLocal('#categorias')">Categorías</a><a [href]="urlLocal('#contacto')">Contacto</a>
+      @for (campana of campanas; track campana.id) {
+        <a class="campaign-nav-link" [href]="urlLocal('#campana-' + campana.id)" (click)="irCampana($event,campana.id)">{{ campana.titulo }}</a>
+      }
     </nav>
   </header>
 } @else {
@@ -97,6 +100,9 @@
     <a [routerLink]="enlaces.productos">Productos</a>
     <a [routerLink]="enlaces.ofertas">Ofertas</a>
     <a [routerLink]="enlaces.categorias">Categorías</a>
+    @for (campana of campanas; track campana.id) {
+      <a class="campaign-nav-link" [href]="urlLocal('#campana-' + campana.id)" (click)="irCampana($event,campana.id)">{{ campana.titulo }}</a>
+    }
     @if (enlaceCompartir) { <button type="button" (click)="copiarEnlace()">Compartir enlace</button> }
     <span class="nav-divider" aria-hidden="true"></span>
     <button type="button" class="nav-all" [attr.aria-pressed]="!categoriaActiva" (click)="seleccionarCategoria('')"><app-store-icon nombre="rejilla" /> Todas</button>
@@ -130,6 +136,9 @@
       <a [routerLink]="enlaces.productos" (click)="cerrarMenuMovil(false)">Productos</a>
       <a [routerLink]="enlaces.ofertas" (click)="cerrarMenuMovil(false)">Ofertas</a>
       <a [routerLink]="enlaces.categorias" (click)="cerrarMenuMovil(false)">Categorías</a>
+      @for (campana of campanas; track campana.id) {
+        <a class="campaign-nav-link" [href]="urlLocal('#campana-' + campana.id)" (click)="irCampana($event,campana.id)">{{ campana.titulo }}</a>
+      }
       <a [routerLink]="paths.cuenta" [queryParams]="retornoCuenta ? {retorno: retornoCuenta} : null" (click)="cerrarMenuMovil(false)">Mi cuenta</a>
       <a [href]="enlaces.contacto" (click)="cerrarMenuMovil(false)">Contacto</a>
       @if(enlaceCompartir){<button type="button" class="mobile-share" (click)="copiarEnlace()">Compartir enlace</button>}

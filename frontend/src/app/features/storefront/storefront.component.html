@@ -3,6 +3,7 @@
     [soloPortada]="!!portadaPublicada()"
     [busqueda]="busqueda()"
     [categorias]="categoriasNavegacion()"
+    [campanas]="campanasNavegacion()"
     [categoriaActiva]="''"
     [totalUnidades]="totalUnidades()"
     [subtotal]="totalCarrito()"
@@ -114,16 +115,28 @@
     }
     @for (campana of campanas(); track campana.id) {
       <section class="container campaign-section" [attr.aria-labelledby]="'campana-'+campana.id">
-        <div class="section-head"><h2 [id]="'campana-'+campana.id">{{ campana.titulo }}</h2></div>
+        <div class="section-head"><h2 [id]="'campana-'+campana.id" tabindex="-1">{{ campana.titulo }}</h2></div>
         <div class="campaign-grid">
           @for (producto of campana.productos; track producto.id) {
             <article class="campaign-card" data-commercial-card>
-              @if (fotos(producto)[0]; as foto) {
-                @if (imagenValida(foto)) {
-                  <img [src]="imagenCloudinary(foto,320)" [alt]="producto.nombre" width="320" height="240"
-                    loading="lazy" decoding="async" (error)="errorImagen(foto)">
+              <div class="campaign-gallery" appStorefrontGallery #gallery="storefrontGallery"
+                [galleryImages]="fotos(producto)" [galleryIdentity]="'campana:' + campana.id + ':' + producto.id"
+                appStorefrontImageRotation [rotationCount]="gallery.valid().length"
+                [rotationPaused]="gallery.paused()" [rotationRestart]="gallery.restart()"
+                (rotationAdvance)="gallery.move(1)">
+                @if (gallery.current(); as foto) {
+                  <button type="button" class="campaign-image-link" [disabled]="!!portadaPublicada()"
+                    (click)="abrirDetalle(producto)" [attr.aria-label]="'Ver ' + producto.nombre">
+                    @for (frame of [foto]; track frame) {
+                      <img class="gallery-frame" [src]="imagenCloudinary(frame,320)" [attr.srcset]="srcsetCloudinary(frame)"
+                        sizes="(max-width: 480px) 90vw, 320px" [alt]="producto.nombre" width="320" height="240"
+                        loading="lazy" decoding="async" (error)="gallery.reject(frame)">
+                    }
+                  </button>
                 }
-              }
+                <app-storefront-gallery-controls [label]="producto.nombre" [count]="gallery.valid().length"
+                  [index]="gallery.index()" [paused]="gallery.paused()" (move)="gallery.manual($event)" (toggle)="gallery.toggle()" />
+              </div>
               <h3><button type="button" [disabled]="!!portadaPublicada()" (click)="abrirDetalle(producto)">{{ producto.nombre }}</button></h3>
               @if (modeloSeleccionado(producto); as modelo) {
                 <p class="campaign-price">

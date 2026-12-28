@@ -48,6 +48,13 @@ export class StorefrontHeaderComponent {
     destino.focus();
     destino.scrollIntoView({block:'start',behavior:'auto'});
   }
+  irCampana(evento: MouseEvent, id: number): void {
+    if (evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+    const destino = this.document.getElementById('campana-' + id);
+    if (!destino) return;
+    if (this.menuAbierto()) this.cerrarMenuMovil(false);
+    destino.focus({preventScroll:true});
+  }
   get retornoCuenta(){return this.paths.retornoSeguro(this.router.url);}
   readonly avisoCompartir=signal('');
   get enlaceCompartir():string|null {return this.paths.compartible(this.router.url)||this.paths.compartible(this.paths.inicio);}
@@ -58,6 +65,7 @@ export class StorefrontHeaderComponent {
   @Input() soloPortada = false;
   @Input() busqueda = '';
   @Input() categorias: readonly string[] = [];
+  @Input() campanas: readonly {id:number; titulo:string}[] = [];
   @Input() categoriaActiva = '';
   @Input() totalUnidades: number | null = 0;
   @Input() subtotal: number | null = 0;

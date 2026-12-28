@@ -1,0 +1,53 @@
+name: QA - COM06 publicación exacta de candidato aprobado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com06-release.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance, fuentes idénticas y evidencia del candidato
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '9becf17b4238e2c15e05afab24cb9ca928753124'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          test "$(git hash-object '.github/qa/qa-com06/campaign-candidate.json')" = 'bbf93c86090e9236d18b2b6dbc42ac7b8bb5e912'
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          p=json.loads(pathlib.Path('.github/qa/qa-com06/campaign-candidate.json').read_text())
+          files=set(p['files'])
+          assert files==set(["frontend/src/app/features/storefront/storefront.component.ts","frontend/src/app/features/storefront/storefront.component.html","frontend/src/app/features/storefront/storefront.component.scss","frontend/src/app/features/storefront/storefront-header.component.ts","frontend/src/app/features/storefront/storefront-header.component.html","frontend/src/app/features/storefront/storefront-header.component.scss","frontend/public-qa/test/qa-com06-campaign-browser.cjs"])
+          assert set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())==files|{'.github/workflows/qa-com06-release.yml'}
+          for f,c in p['files'].items():
+              assert pathlib.Path(f).read_bytes()==c.encode('utf8'), f
+          print('QA_COM06_RELEASE_SOURCE=PASS FILES=7')
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/runs/52366428928 > "$RUNNER_TEMP/candidate.json"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161971174151 > "$RUNNER_TEMP/job.json"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18079997424 > "$RUNNER_TEMP/artifact.json"
+          python3 - <<'PY'
+          import json,os,pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          r,j,a=[json.loads((root/f'{n}.json').read_text()) for n in ['candidate','job','artifact']]
+          assert r['head_sha']=='9becf17b4238e2c15e05afab24cb9ca928753124' and r['head_branch']=='qa' and r['conclusion']=='success'
+          assert j['run_id']==r['id'] and j['conclusion']=='success'
+          assert a['workflow_run']['id']==r['id'] and not a['expired']
+          assert a['digest']=='sha256:5da9a78631e9d7862d97de069ba35000286f34015367c522b7be956a0d2aa1a7'
+          print('QA_COM06_RELEASE_EVIDENCE=PASS')
+          PY

@@ -85,6 +85,7 @@ export class StorefrontComponent implements OnInit {
   readonly categoriasNavegacion = computed(() => this.categoriasTienda().map(categoria => categoria.nombre));
 
   readonly campanas = signal<Array<{id:number; titulo:string; tipo:SeccionCampanaPublica['tipo']; productos:ProductoTienda[]}>>([]);
+  readonly campanasNavegacion = computed(() => this.campanas().map(({id,titulo}) => ({id,titulo})));
   readonly errorCampanas = signal(false);
   readonly destacados = signal<ProductoTienda[]>([]);
   readonly cargandoDestacados = signal(true);

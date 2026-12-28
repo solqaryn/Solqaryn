@@ -112,6 +112,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .mobile-menu-panel > nav { display: grid; padding: 12px 0; border-bottom: 1px solid var(--store-line); }
 .mobile-menu-panel > nav a { min-height: 48px; display: flex; align-items: center; padding: 10px 4px; color: var(--color-heading); font-size: .9rem; font-weight: 800; }
 .mobile-menu-panel > nav a:hover { color: var(--color-primary); }
+.mobile-menu-panel > nav .campaign-nav-link { min-width: 0; overflow-wrap: anywhere; }
 .mobile-categories { padding: 19px 0; }
 .mobile-categories h3 { margin: 0 0 10px; color: var(--color-text-muted); font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; }
 .mobile-categories button { width: 100%; min-height: 44px; display: flex; align-items: center; padding: 9px 10px; border: 0; border-radius: calc(var(--radius) * .6); background: transparent; text-align: left; font-size: .76rem; }
