@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {writeFileSync}=require('node:fs');
 const ADMIN='https://solqarynqa-nu.vercel.app', RENDER='https://solqaryn.onrender.com', PUBLIC='https://solqarynqapublica.vercel.app';
 const backend='eaaaba06d18e3d8c592553b42b8b419a876d6e97',frontend='984fcaa74ccfb1700811a9014222324779be3e4a';
-const mark='QA COM08 TEMP 20261228M',prefix='qa.com08.20261228m.',route='/admin/vitrina-comercial';
+const mark='QA COM08 TEMP 20261228N',prefix='qa.com08.20261228n.',route='/admin/vitrina-comercial';
 const kinds=["OFERTA","DESCUENTO","PROMOCION","TEMPORADA","LIQUIDACION","MASVENDIDO"];
 const kindNames=["Oferta","Descuento","Promocion","Temporada","Liquidacion","MasVendido"];
 const result={backend,frontend,preflight:false,postflight:false,auth:0,negative:0,gallery:[],sections:[],quotes:[],cart:false,expiry:false,cleaned:false};
@@ -68,7 +68,7 @@ function png(k,i){
  const ih=Buffer.alloc(13);ih.writeUInt32BE(w,0);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=2;
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ih),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
-const assertTenant=t=>need(t&&['empresa','producto','categoria','variant'].every(k=>Number.isInteger(t[k])&&t[k]>0)&&kinds.every(k=>Number.isInteger(t.campanas[k]))&&/^qa-com08-20261228m-[ab]$/.test(t.slug),'FIXTURE_SCOPE');
+const assertTenant=t=>need(t&&['empresa','producto','categoria','variant'].every(k=>Number.isInteger(t[k])&&t[k]>0)&&kinds.every(k=>Number.isInteger(t.campanas[k]))&&/^qa-com08-20261228n-[ab]$/.test(t.slug),'FIXTURE_SCOPE');
 const gate=t=>'/api/productos/'+t.producto+'/variantes/'+t.variant+'/imagenes';
 function headers(actor){const h={...actor.headers};delete h['content-type'];return h;}
 async function gallery(actor,t){
@@ -97,13 +97,23 @@ async function cleanupGallery(actor,t){
 }
 async function json(response){need(response.status===200,'PUBLIC_STATUS_'+response.status);const j=await response.json();if(Object.hasOwn(j,'success'))need(j.success===true,'PUBLIC_JSON');return j.data??j;}
 function fresh(){return{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(45000)};}
+async function publicRequest(url,opts,label){
+  // Availability retry only for HTTP 503 on read-only public resolver and quotation. Other errors fail immediately.
+  for(let i=0;i<3;i++){
+    const response=await fetch(url,{...fresh(),...opts});
+    console.log('QA_COM08_HTTP '+label+' ATTEMPT_'+(i+1)+' STATUS_'+response.status);
+    if(response.status!==503||i===2)return response;
+    if(response.body)await response.body.cancel();
+    await new Promise(r=>setTimeout(r,i===0?2500:6000));
+  }
+}
 function privacy(o){
  if(!o||typeof o!=='object')return;
  for(const[k,v]of Object.entries(o)){need(!/^(empresaId|usuarioId|clienteId|costo|costoUnitario|facturaId|ventaId|valoresAnteriores|valoresNuevos|rankingDias|rankingCanal|rankingCriterio|passwordHash|token|publicId)$/i.test(k),'DTO_PRIVATE');privacy(v);}
 }
 function prices(p,k){const normal=k==='A'?100:120,offer=k==='A'?75:108;need(p.precio===normal&&p.ofertaActiva===true&&p.precioOferta===offer&&p.cantidadDisponible===8&&!p.estaAgotado,'PRICE_STOCK_'+k);}
 async function proof(t,k,hidden=false){
- const r=await fetch(PUBLIC+'/servicio-publicacion-direccion?ruta='+encodeURIComponent('/'+t.slug),fresh());
+ const r=await publicRequest(PUBLIC+'/servicio-publicacion-direccion?ruta='+encodeURIComponent('/'+t.slug),{},'RESOLVER_'+k);
  need((r.headers.get('cache-control')||'').includes('no-store'),'PUBLIC_CACHE');
  const pub=await json(r);
  need(pub.slug===t.slug&&/^[0-9a-f]{64}$/.test(pub.ambito)&&pub.portada.errorCampanas!==true,'PUBLIC_SCOPE');
@@ -119,7 +129,7 @@ async function proof(t,k,hidden=false){
   privacy(x);
  }
  const op=PUBLIC+'/servicio-publico/catalogo/checkout/validar?ruta='+encodeURIComponent('/'+t.slug);
- const quote=await json(await fetch(op,{...fresh(),method:'POST',headers:{'X-Storefront-Scope':pub.ambito,Accept:'application/json',Origin:PUBLIC,'Content-Type':'application/json'},body:JSON.stringify({items:[{productoId:t.producto,productoVarianteId:t.variant,unidades:1}]})}));
+ const quote=await json(await publicRequest(op,{method:'POST',headers:{'X-Storefront-Scope':pub.ambito,Accept:'application/json',Origin:PUBLIC,'Content-Type':'application/json'},body:JSON.stringify({items:[{productoId:t.producto,productoVarianteId:t.variant,unidades:1}]})},'QUOTE_'+k));
  const offer=k==='A'?75:108;
  need(quote.lineas.length===1&&quote.lineas[0].productoId===t.producto&&quote.lineas[0].productoVarianteId===t.variant&&quote.lineas[0].precioUnitario===offer&&quote.lineas[0].total===offer&&quote.subtotal===offer&&/^[0-9a-f]{64}$/.test(quote.huellaFiscal),'QUOTE_CONTRACT_'+k);
  return pub;
@@ -150,7 +160,17 @@ async function portal(browser,a,b){
   });
   const p=await ctx.newPage();p.setDefaultTimeout(60000);const galleryProof={};
   for(const [t,k] of [[a,'A'],[b,'B']]){
+   const resolver=r=>new URL(r.url()).origin===PUBLIC&&new URL(r.url()).pathname==='/servicio-publicacion-direccion'&&new URL(r.url()).searchParams.get('ruta')==='/'+t.slug&&r.request().method()==='GET';
+   let resolverResult=p.waitForResponse(resolver,{timeout:60000});
    await p.goto('/'+t.slug,{waitUntil:'domcontentloaded'});
+   let resolved=await resolverResult;
+   console.log('QA_COM08_HTTP DOM_RESOLVER_'+k+' ATTEMPT_1 STATUS_'+resolved.status());
+   if(resolved.status()===503){
+    const retry=p.getByRole('button',{name:'Reintentar',exact:true});await retry.waitFor({state:'visible'});
+    resolverResult=p.waitForResponse(resolver,{timeout:60000});await retry.click();resolved=await resolverResult;
+    console.log('QA_COM08_HTTP DOM_RESOLVER_'+k+' ATTEMPT_2 STATUS_'+resolved.status());
+   }
+   need(resolved.status()===200,'DOM_RESOLVER_STATUS_'+resolved.status());
    const first=p.getByRole('region',{name:mark+' OFERTA '+k,exact:true});await first.waitFor({state:'visible'});
    need(await p.locator('.campaign-section').count()===6,'DOM_SIX_'+k);
    for(const type of kinds){

@@ -14,7 +14,7 @@ jobs:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     environment: QA
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -26,16 +26,18 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 0b1232bb6b28ce22839685845a9e6e96edafe5c7
+          test "$(git rev-parse HEAD^)" = c1513acb761df580326948ed41142d77966bdabd
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-com08/qa-com08-live.cjs .github/workflows/qa-com08-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          test "$(git hash-object .github/qa/qa-com08/qa-com08-live.cjs)" = b551759b721d22d2a6fe792f4c9539f85f66659a
+          test "$(git hash-object .github/qa/qa-com08/qa-com08-live.cjs)" = ab0a4688b4c08a3c49561922535113acd481bd0d
           node --check .github/qa/qa-com08/qa-com08-live.cjs
           gh api repos/solqaryn/Solqaryn/actions/runs/52400068041 | jq -e '.head_sha=="0b1232bb6b28ce22839685845a9e6e96edafe5c7" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18094126480 | jq -e '.workflow_run.id==52400068041 and .digest=="sha256:6195e93f39c51c5f41e72b439ccd4153cdf3cce96e98ae659ea06fa0eb981009" and .expired==false' >/dev/null
-          echo QA_COM08_PRIOR_DIRECTED=PASS
+          gh api repos/solqaryn/Solqaryn/actions/runs/52402049179 | jq -e '.head_sha=="c1513acb761df580326948ed41142d77966bdabd" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18095560709 | jq -e '.workflow_run.id==52402049179 and .digest=="sha256:4db3b58f148128194c78d1782b4a1ac5ac8cceaf8064173eb7e55d2224e40d33" and .expired==false' >/dev/null
+          echo QA_COM08_PRIOR_DIRECTED=PASS QA_COM08_FAILED_ATTEMPT_PRESERVED=PASS
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -53,7 +55,7 @@ jobs:
           QA_COM08_LIVE_EPHEMERAL: ${{ secrets.SOLQARYN_QA_COM08_LIVE_EPHEMERAL }}
         run: |
           set -euo pipefail
-          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 11m node ../.github/qa/qa-com08/qa-com08-live.cjs
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 14m node ../.github/qa/qa-com08/qa-com08-live.cjs
       - name: Recuperación de limpieza R2 sólo si el recorrido falla
         if: failure()
         timeout-minutes: 3
