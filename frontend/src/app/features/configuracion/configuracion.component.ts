@@ -28,6 +28,7 @@ import { TemaVisualService } from '../../services/tema-visual.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
+import { GRUPOS_VISUALES, IdentidadVisualEditorComponent, colorHexVisual } from './identidad-visual-editor.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { EmpresaConfiguracion } from '../../core/models/empresa-configuracion.model';
 import { AuthService } from '../../core/auth/auth.service';
@@ -53,7 +54,7 @@ type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
 @Component({
   selector: 'app-configuracion',
   standalone: true,
-  imports: [LocalizacionSelectorComponent, DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
+  imports: [IdentidadVisualEditorComponent, LocalizacionSelectorComponent, DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatTooltipModule,
     ReactiveFormsModule,
     FormsModule,
     MatFormFieldModule,
@@ -149,6 +150,19 @@ export class ConfiguracionComponent implements OnInit {
   private baseFormulario?: ReturnType<ConfiguracionComponent['form']['getRawValue']>;
   private revision?: string;
   readonly campos = CAMPOS_TEMA;
+  readonly gruposVisuales = GRUPOS_VISUALES;
+  temaDisponible(): boolean { return this.temaCargado; }
+  temaModificado(): boolean { return this.campos.some(c=>this.tema[c.clave]!==this.temaOriginal[c.clave]); }
+  temaValido(): boolean { return this.campos.every(c=>!!colorHexVisual(this.tema[c.clave])); }
+  valorSelectorColor(campo: keyof TemaVisual): string { return colorHexVisual(this.tema[campo]) ?? '#0369a1'; }
+  cambiarColorBorrador(campo:keyof TemaVisual, valor:string): void {
+    if (!this.permisoPlataforma() || !this.temaCargado || this.guardandoTema() || this.restaurandoTema() || this.confirmando() || campo==='fechaActualizacion') return;
+    this.tema={...this.tema,[campo]:valor}; this.previsualizar();
+  }
+  aplicarPaletaBorrador(tema:TemaVisual): void {
+    if (!this.permisoPlataforma() || !this.temaCargado || this.guardandoTema() || this.restaurandoTema() || this.confirmando()) return;
+    this.tema={...this.tema,...tema}; this.previsualizar();
+  }
   seccionModificada(seccion: SeccionPlataforma): boolean {
     return !!this.baseFormulario && ((seccion==="facturacion"&&!!this.selectorMoneda?.modificado())||(seccion==="contacto" && !!this.selectorDocumento?.modificado()) || SECCIONES_PLATAFORMA[seccion].some(k => this.form.controls[k].value !== this.baseFormulario![k]));
   }
@@ -521,6 +535,7 @@ export class ConfiguracionComponent implements OnInit {
   }
 
   guardarTema(): Promise<void> {
+    if(!this.temaModificado() || !this.temaValido()) return Promise.resolve();
     const tema = { ...this.tema };
     const borrador = JSON.stringify(tema);
     return this.confirmarCambio('guardar', 'Cambiarán los colores predeterminados de la plataforma. Se conservarán los colores propios de cada empresa.',

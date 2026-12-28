@@ -1,0 +1,59 @@
+<section class="identity-editor" aria-label="Editor de identidad visual">
+  <header class="editor-header">
+    <p class="editor-breadcrumb">Configuración / Identidad visual</p>
+    <h2>Identidad visual</h2>
+    <div class="scope-tabs" role="tablist" aria-label="Ámbito de identidad visual">
+      <button type="button" role="tab" [attr.aria-selected]="ambito()==='empresa'" [disabled]="ambito()!=='empresa'" [class.active]="ambito()==='empresa'">Mi empresa</button>
+      <button type="button" role="tab" [attr.aria-selected]="ambito()==='plataforma'" [disabled]="ambito()!=='plataforma'" [class.active]="ambito()==='plataforma'">Plataforma</button>
+    </div>
+    <div class="editor-context"><mat-icon aria-hidden="true">{{ambito()==='empresa'?'store':'corporate_fare'}}</mat-icon><strong>{{contexto()}}</strong><span>{{ editable()?'Editando colores del ámbito autorizado':'Consulta de colores del ámbito autorizado' }}</span></div>
+    @if (!editable()) { <p class="readonly-message">Solo lectura. Los cambios requieren permiso de edición vigente.</p> }
+  </header>
+  <div class="editor-layout">
+    <div class="editor-controls">
+      <section class="editor-panel palette-panel" aria-label="Paletas de colores">
+        <h3>1. Elige una paleta</h3>
+        <div class="palette-grid">
+          @for (paleta of paletas; track paleta.nombre) {
+            <button type="button" class="palette-card" [class.selected]="paletaActiva()===paleta.nombre" [attr.aria-pressed]="paletaActiva()===paleta.nombre" [disabled]="!editable()||ocupado()" (click)="aplicarPaleta(paleta.tema)">
+              <strong>{{paleta.nombre}}</strong><span class="swatches" aria-hidden="true">@for (color of muestras(paleta.tema); track $index) {<span [style.background-color]="color"></span>}</span>
+            </button>
+          }
+          <div class="palette-card custom" [class.selected]="paletaActiva()==='Personalizada'">
+            <strong>Personalizada</strong><span class="swatches" aria-hidden="true">@for (color of [colores()['--preview-primary'],colores()['--preview-primary-dark'],colores()['--preview-accent'],colores()['--preview-bg'],colores()['--preview-surface']]; track $index) {<span [style.background-color]="color"></span>}</span>
+          </div>
+        </div>
+        <p class="hint">La selección modifica únicamente el borrador.</p>
+      </section>
+      <section class="editor-panel fields-panel" aria-label="Personalizar colores">
+        <h3>2. Personaliza</h3>
+        <ng-content select="[editor-campos]"></ng-content>
+      </section>
+    </div>
+    <section class="editor-panel preview-panel" aria-label="Vista previa local de identidad">
+      <h3>Vista previa en vivo</h3>
+      <div class="preview-toolbar">
+        <div class="scope-tabs" role="group" aria-label="Superficie de vista previa">
+          <button type="button" [class.active]="superficie()==='erp'" [attr.aria-pressed]="superficie()==='erp'" (click)="superficie.set('erp')">ERP</button>
+          <button type="button" [class.active]="superficie()==='publica'" [attr.aria-pressed]="superficie()==='publica'" (click)="superficie.set('publica')">Web pública</button>
+        </div>
+        <div class="scope-tabs device-tabs" role="group" aria-label="Tamaño de vista previa">
+          <button type="button" aria-label="Escritorio" [class.active]="dispositivo()==='escritorio'" [attr.aria-pressed]="dispositivo()==='escritorio'" (click)="dispositivo.set('escritorio')"><mat-icon aria-hidden="true">desktop_windows</mat-icon></button>
+          <button type="button" aria-label="Móvil" [class.active]="dispositivo()==='movil'" [attr.aria-pressed]="dispositivo()==='movil'" (click)="dispositivo.set('movil')"><mat-icon aria-hidden="true">smartphone</mat-icon></button>
+        </div>
+      </div>
+      <div class="preview-frame" [class.mobile]="dispositivo()==='movil'" [ngStyle]="colores()" aria-label="Ejemplo ilustrativo, sin datos reales">
+        @if(superficie()==='erp'){
+          <div class="sample-erp">
+            <aside class="sample-menu"><strong>SOLQARYN</strong><span>Inicio</span><span>Productos</span><span>Ventas</span></aside>
+            <div class="sample-body"><header class="sample-bar">{{contexto()}}</header><div class="sample-main"><h4>Resumen</h4><div class="sample-cards"><article><span>Ventas de ejemplo</span><strong>1.250</strong></article><article><span>Productos de ejemplo</span><strong>24</strong></article></div><article class="sample-chart"><span>Actividad de ejemplo</span><div class="sample-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article><span class="sample-action">Acción principal</span></div></div>
+          </div>
+        } @else {
+          <div class="sample-public"><header class="sample-bar">{{contexto()}}</header><div class="sample-main"><p class="sample-search">Buscar productos</p><div class="sample-categories" aria-hidden="true"><span><mat-icon>category</mat-icon></span><span><mat-icon>shopping_bag</mat-icon></span><span><mat-icon>checkroom</mat-icon></span></div><article class="sample-product"><div class="sample-image"><mat-icon aria-hidden="true">shopping_bag</mat-icon></div><h4>Producto de ejemplo</h4><span class="sample-action">Ver producto</span></article></div></div>
+        }
+      </div>
+      <p class="hint">Ejemplo ilustrativo, no cambia el tema aplicado ni guarda información.</p>
+    </section>
+  </div>
+  <div class="editor-footer"><span role="status"><mat-icon aria-hidden="true">{{modificado()?'edit':'check_circle'}}</mat-icon> {{modificado()?'Cambios sin guardar':'Sin cambios pendientes'}}</span><ng-content select="[editor-acciones]"></ng-content></div>
+</section>

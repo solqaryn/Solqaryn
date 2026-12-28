@@ -1,3 +1,7 @@
+## 2026-12-27 HN — QA VIS-01 editor unificado, candidato aprobado
+
+Se incorpora superficie común de identidad visual en configuración de empresa y plataforma: contexto/permiso, paletas de borrador, cinco grupos con quince campos, vista previa ilustrativa ERP/web y dispositivos, cambios pendientes y confirmación vigente. Conserva API, esquema, datos y reglas de seguridad. Pruebas unitarias 28/28, lint y compilación aprobados en 52226450870; empresa 2/2 en 52228607485; diagnóstico 52230424513 y recuperación delimitada de plataforma en 52231480110, con ajuste exclusivamente presentacional de una etiqueta de recordatorio financiero. La lógica de Automatización transversal permanece intacta. Publicación exacta pendiente de validación viva en Vercel administrativo QA. MAPA_ARQUITECTURA: ACTUALIZADO. No despliegue a producción.
+
 ## 2026-12-27 HN — QA AUTH-10 integración y entrega externa diferida
 
 Consulta viva de esquema confirma 192 tablas, 149 migraciones, 111 triggers y tres migraciones AUTH. Formularios Vercel administrativo y público abren, sin canales habilitados; no se enviaron mensajes. Se preserva evidencia técnica previa y se difiere entrega/consumo real por orden del propietario. Sin cambio de aplicación, datos, proveedores o producción. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-01.

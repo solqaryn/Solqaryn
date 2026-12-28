@@ -174,10 +174,61 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-01: publicacion de fuentes exactas aprobadas, no cierre de runtime.
+vis01_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis01-editor.qa.ts","frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts"])
+if before=="70a00f221fdb6c54c5fc6bebd249a3d3a07a783b" and set(changed)==vis01_sources|{"docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import xml.etree.ElementTree as XML
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS01 predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    candidate_path=".github/qa/qa-vis01/editor-candidate.json"
+    if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="9e889670ea5a99a91b3dc5c8f96e15957443d222":
+        raise SystemExit("VIS01 overlay mismatch")
+    candidate=json.loads(Path(candidate_path).read_text())
+    if set(candidate["files"])!=vis01_sources:
+        raise SystemExit("VIS01 scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS01 approved source mismatch: "+name)
+    def vis01_run(run_id,job_id,sha,state):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(sha,"qa","completed",state) or job["run_id"]!=run_id or job["conclusion"]!=state:
+            raise SystemExit("VIS01 approved run mismatch")
+        return {step["name"]:step["conclusion"] for step in job["steps"]}
+    unit=vis01_run(52226450870,161504069554,"7eeb61c0789c6b270a2476c834afdff56e64e4bd","failure")
+    if unit.get("Preparar navegador y frontend local")!="success":
+        raise SystemExit("VIS01 unit and lint evidence missing")
+    tenant=vis01_run(52228607485,161510968971,"d9d897dcee1af601d6c3749b36334dbbb11c4b47","failure")
+    if tenant.get("Conservar evidencia dirigida")!="success":
+        raise SystemExit("VIS01 company proof missing")
+    artifact=json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/artifacts/18022454691"],text=True))
+    if artifact.get("digest")!="sha256:468f249cd41752733f184d886dfd837fec73c096b8b08552258b0c2fc0bca584" or artifact.get("expired"):
+        raise SystemExit("VIS01 company artifact mismatch")
+    with tempfile.TemporaryDirectory() as target:
+        subprocess.check_call(["gh","run","download","52228607485","--name","qa-vis01-editor-candidato","--dir",target])
+        xml=list(Path(target).rglob("qa-vis01-editor.xml"))
+        if len(xml)!=1:
+            raise SystemExit("VIS01 company JUnit missing")
+        all_cases=list(XML.parse(xml[0]).iter("testcase"))
+        company=[c for c in all_cases if any(x in c.attrib["name"] for x in ("empresa editor VIS01","empresa lector VIS01"))]
+        if len(company)!=2 or any(c.find(k) is not None for c in company for k in ("failure","error","skipped")):
+            raise SystemExit("VIS01 company cases not approved")
+    old=json.loads(subprocess.check_output(["git","show","d9d897dcee1af601d6c3749b36334dbbb11c4b47:"+candidate_path],text=True))
+    changed_source={p for p,v in candidate["files"].items() if old["files"].get(p)!=v}
+    if changed_source!={"frontend/e2e/qa-vis01-editor.qa.ts","frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts"}:
+        raise SystemExit("VIS01 prior green source equivalence mismatch")
+    steps=vis01_run(52231480110,161520092498,before,"success")
+    if any(steps.get(s)!="success" for s in ("Scope QA y equivalencia de pruebas iniciales","Preparar API y MySQL aislado","Preparar navegador y frontend local","Editor real aislado y 16 resoluciones por ámbito","Conservar evidencia dirigida")):
+        raise SystemExit("VIS01 required predeployment evidence missing")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS01_SOURCE_EQUIVALENCE=PASS; LIVE=PENDING")
+    raise SystemExit(0)
 # AUTH-10: registro de integración y dependencia externa diferida; no certifica entrega real.
-if (before=="26c9f8442f47f736ab698eada92a128f17714b52" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}) or (before=="80b68dc008f5d9999f0b1fdd82a427890f1e7f40" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md",".github/qa/qa-ui01-cierre-plan.py"}):
-    if before=="80b68dc008f5d9999f0b1fdd82a427890f1e7f40" and (subprocess.check_output(["git","rev-parse","HEAD~2"],text=True).strip()!="26c9f8442f47f736ab698eada92a128f17714b52" or set(subprocess.check_output(["git","diff","--name-only","26c9f8442f47f736ab698eada92a128f17714b52",head],text=True).splitlines())!={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}):
-        raise SystemExit("AUTH10 deferred recovery scope mismatch")
+if before=="26c9f8442f47f736ab698eada92a128f17714b52" and set(changed)=={"docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md","docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md"}:
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("AUTH10 deferred predecessor mismatch")
     subprocess.check_call(["git","diff","--check",before,head])

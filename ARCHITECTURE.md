@@ -1,3 +1,7 @@
+## QA — VIS-01 editor unificado de identidad visual (2026-12-27 HN)
+
+El componente standalone `IdentidadVisualEditorComponent` comparte presentación de configuración de plataforma y empresa, con ámbito visible y pestaña ajena deshabilitada. Sus paletas y vista previa ERP/web móvil/escritorio actúan sobre borrador local, sin consumir datos comerciales ni escribir. Los formularios propietarios conservan autoridad sobre permisos, validación de los quince campos existentes, confirmación de descarte/restauración y guardado por sus APIs vigentes. La configuración empresarial conserva titularidad y reinicia estado ante cambio de contexto. Se ajusta sólo la presentación de una etiqueta de recordatorio financiero ya existente para evitar desbordamiento; no cambia automatización operativa. El portal público y backend no cambian; contratos, tablas, migraciones, R2 y seguridad permanecen intactos. Reversión por revert de fuentes y despliegue administrativo anterior. [Evidencia](docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md). MAPA_ARQUITECTURA: ACTUALIZADO. Cierre de runtime pendiente.
+
 ## QA — Entrega visual administrativa estrictamente vinculada a la membresía (2026-12-27)
 
 La identidad del shell empresarial acredita sólo su logo exacto mediante un marcador de servidor, restringido a la ruta GET, actor, empresa y referencia. R2 revalida sesión, membresía y propiedad antes de emitir la capacidad. No se amplía el contexto de datos ni escritura. [Contrato](docs/QA_AUTH09_ADMIN_BRANDING.md).

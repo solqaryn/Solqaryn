@@ -10,7 +10,8 @@ import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { CAMPOS_TEMA } from '../../core/models/tema-visual.model';
+import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
+import { GRUPOS_VISUALES, IdentidadVisualEditorComponent } from './identidad-visual-editor.component';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -40,7 +41,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 @Component({
   selector: 'app-empresa-configuracion-tenant-card',
   standalone: true,
-  imports: [LocalizacionSelectorComponent, DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [IdentidadVisualEditorComponent, LocalizacionSelectorComponent, DireccionSelectorComponent, MonedaSelectorComponent, DocumentoSelectorComponent, TelefonoReglaSelectorComponent, MatSlideToggleModule, MatTooltipModule, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
   template: `
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
@@ -109,15 +110,29 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           <app-telefono-regla-selector #selectorWa [valor]="form.controls.whatsApp.value" [original]="whatsappBase()"></app-telefono-regla-selector>
           </div>
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section tenant-settings-wide"><h3>Colores del sistema para esta empresa</h3>
-          <p class="hint">Usa un color hexadecimal (por ejemplo, #0369a1). Deja en blanco los que deben seguir usando el tema predeterminado.</p>
-          <div class="grid" formGroupName="tema">
-            @for (campo of camposTema; track campo.clave) {
-              <mat-form-field appearance="outline"><mat-label>{{ campo.etiqueta }}</mat-label><input matInput [formControlName]="campo.clave" maxlength="7" placeholder="#0369a1"><mat-error>Introduce un color hexadecimal válido.</mat-error></mat-form-field>
-            }
-          </div>
-
-          @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('tema')" [disabled]="!seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de tema" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('tema')" [disabled]="!seccionValida('tema') || !seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Guardar tema" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
+          </section><section class="tenant-settings-section tenant-settings-wide">
+          <p class="hint">Colores del sistema para esta empresa. Deja en blanco los que deben seguir usando el tema predeterminado.</p>
+          <app-identidad-visual-editor ambito="empresa" [contexto]="form.controls.nombre.value || 'Empresa activa'" [tema]="form.controls.tema.getRawValue()" [editable]="puedeEditar() && contextoCargado()" [ocupado]="saving() || confirmando() || conflict()" [modificado]="seccionModificada('tema')" (paletaSeleccionada)="aplicarPaletaBorrador($event)">
+            <div editor-campos formGroupName="tema">
+              @for (grupo of gruposVisuales; track grupo.titulo) {
+                <details class="visual-group" [open]="$first">
+                  <summary><mat-icon aria-hidden="true">{{grupo.icono}}</mat-icon> {{grupo.titulo}}</summary>
+                  <div class="grid">
+                    @for (campo of grupo.campos; track campo.clave) {
+                      <mat-form-field appearance="outline"><mat-label>{{campo.etiqueta}}</mat-label><input matInput [formControlName]="campo.clave" maxlength="7" placeholder="#0369a1"><mat-error>Introduce un color hexadecimal válido.</mat-error></mat-form-field>
+                    }
+                  </div>
+                </details>
+              }
+            </div>
+            <div editor-acciones class="actions">
+              @if (puedeEditar()) {
+                <button mat-icon-button type="button" (click)="cancelarSeccion('tema')" [disabled]="!seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de tema" matTooltip="Descartar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button>
+                <button mat-icon-button type="button" (click)="restaurarBorradorTema()" [disabled]="saving() || confirmando() || conflict()" aria-label="Restaurar colores heredados" matTooltip="Restaurar colores heredados"><mat-icon aria-hidden="true">restart_alt</mat-icon></button>
+                <button mat-icon-button color="primary" type="button" (click)="guardar('tema')" [disabled]="!seccionValida('tema') || !seccionModificada('tema') || saving() || confirmando() || conflict()" aria-label="Guardar tema" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button>
+              }
+            </div>
+          </app-identidad-visual-editor>
           </section><section class="tenant-settings-section"><h3>Pie de página público</h3>
           <p class="hint">Visibilidad y textos del catálogo público de esta empresa.</p>
           <label><input type="checkbox" formControlName="piePaginaActivo"> Mostrar pie de página</label>
@@ -181,6 +196,8 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
+    .visual-group{min-width:0;border:1px solid #d0d9e2;border-radius:.4rem;margin-block-end:.4rem}.visual-group summary{display:flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.45rem .6rem;cursor:pointer;font-weight:600}.visual-group>.grid{padding:.6rem}
+
     :host{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}.tenant-card{margin-top:1.25rem;padding:clamp(10px,2vw,20px);width:100%;max-width:100%;min-width:0;box-sizing:border-box}.header-row,.section-title,.actions,.mail-status,.conflict,.readonly,.logo-row,.logo-actions{display:flex;align-items:center;gap:.75rem}.header-row,.section-title{justify-content:space-between;flex-wrap:wrap}h2,h3{margin:0}.tenant-form{display:grid;width:100%;max-width:100%;min-width:0;box-sizing:border-box;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));align-items:start}.tenant-settings-section{min-width:0;width:100%;max-width:100%;box-sizing:border-box;grid-template-columns:minmax(0,1fr);border:1px solid var(--color-border);border-radius:12px;padding:clamp(12px,2vw,20px);display:grid;gap:12px}.tenant-settings-section .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;width:100%;max-width:100%;min-width:0}.grid mat-form-field{min-width:0;width:100%;max-width:100%}.tenant-settings-section .grid{align-items:start}.tenant-settings-section .grid>app-telefono-regla-selector,.tenant-settings-section .grid>app-documento-selector,.tenant-settings-section .grid>app-direccion-selector,.tenant-settings-section .grid>app-moneda-selector,.tenant-settings-section .grid>app-localizacion-selector{grid-column:1/-1;min-width:0}.tenant-settings-section h3,.section-title span,.tenant-settings-section .hint{overflow-wrap:anywhere;min-width:0}.tenant-settings-wide{grid-column:1/-1}.tenant-settings-section .logo-subtitle{font-size:1rem}.tenant-form>.state{grid-column:1/-1}.hint{margin:.25rem 0;opacity:.78}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.wide{grid-column:1/-1}.state{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;text-align:center}.error,.conflict{color:var(--color-error,#b3261e)}.state.error{flex-wrap:wrap}.mail-status,.conflict,.readonly{padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.mail-status.configured{color:#1b5e20}.logo-row{align-items:flex-start;flex-wrap:wrap;width:100%;max-width:100%;min-width:0}.tenant-logo,.logo-placeholder{width:120px;height:72px;border:1px solid rgba(0,0,0,.12);border-radius:8px;object-fit:contain;background:rgba(0,0,0,.02)}.logo-placeholder{display:grid;place-items:center}.logo-actions{flex-wrap:wrap;min-width:0;max-width:100%}.templates{display:grid;gap:.5rem}.templates article{display:grid;grid-template-columns:minmax(140px,1fr) auto;gap:.25rem 1rem;padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.templates small{grid-column:1/-1;opacity:.75}.actions{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%}.readonly{width:fit-content}@media(max-width:760px){.tenant-settings-section .grid,.grid{grid-template-columns:minmax(0,1fr)}.wide{grid-column:auto}.header-row>button,.actions button,.conflict button{flex:0 0 auto}.conflict{align-items:flex-start;flex-wrap:wrap}.logo-actions{width:100%}.tenant-logo,.logo-placeholder{max-width:100%;box-sizing:border-box}.templates article{grid-template-columns:minmax(0,1fr) auto}}
   `]
 })
@@ -204,6 +221,15 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private readonly tema = inject(ThemeApplierService);
   private readonly identidadShell = inject(EmpresaIdentidadService);
   readonly camposTema = CAMPOS_TEMA;
+  readonly gruposVisuales = GRUPOS_VISUALES;
+  aplicarPaletaBorrador(tema:TemaVisual):void {
+    if (!this.puedeMutar()) return;
+    this.form.controls.tema.patchValue(tema);
+  }
+  restaurarBorradorTema():void {
+    if (!this.puedeMutar()) return;
+    this.form.controls.tema.patchValue(Object.fromEntries(this.camposTema.map(c=>[c.clave,''])));
+  }
   private readonly destroyRef = inject(DestroyRef);
 
   readonly empresaId = this.tenant.empresaIdVerificada;
