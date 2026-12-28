@@ -20,4 +20,3 @@ Fecha institucional: 27 de diciembre de 2026 (HN). Estado: candidato técnico; n
 ## Pendiente de cierre
 
 Desplegar exclusivamente el frontend administrativo de QA Vercel, comprobar revisión exacta, sesión y vista previa con datos sintéticos y retirar cualquier identidad temporal. No cambiar Render, frontend público, MySQL, DNS ni producción. Actualizar matriz única únicamente después de comprobar cierre. Los requerimientos externos autorizados diferidos permanecen en su documento único.
-

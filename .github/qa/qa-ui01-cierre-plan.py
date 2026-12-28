@@ -176,13 +176,17 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
     raise SystemExit(0)
 # VIS-01: publicacion de fuentes exactas aprobadas, no cierre de runtime.
 vis01_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/configuracion.component.scss","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis01-editor.qa.ts","frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts"])
-if before=="70a00f221fdb6c54c5fc6bebd249a3d3a07a783b" and set(changed)==vis01_sources|{"docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+vis01_base="70a00f221fdb6c54c5fc6bebd249a3d3a07a783b"
+vis01_publication_paths=vis01_sources|{"docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}
+if (before==vis01_base and set(changed)==vis01_publication_paths) or (before=="551d34111369ba7be1d192e5a71b213febf94d24" and set(changed)=={"docs/evidencias/QA_VIS_01_CANDIDATO_2026-12-27.md",".github/qa/qa-ui01-cierre-plan.py"}):
+    if before!=vis01_base and (subprocess.check_output(["git","rev-parse","HEAD~2"],text=True).strip()!=vis01_base or set(subprocess.check_output(["git","diff","--name-only",vis01_base,head],text=True).splitlines())!=vis01_publication_paths):
+        raise SystemExit("VIS01 format recovery scope mismatch")
     import tempfile
     import xml.etree.ElementTree as XML
     if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
         raise SystemExit("VIS01 predecessor mismatch")
-    subprocess.check_call(["git","diff","--check",before,head])
-    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    subprocess.check_call(["git","diff","--check",vis01_base,head])
+    subprocess.check_call(["git","diff","--exit-code",vis01_base,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     candidate_path=".github/qa/qa-vis01/editor-candidate.json"
     if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="9e889670ea5a99a91b3dc5c8f96e15957443d222":
         raise SystemExit("VIS01 overlay mismatch")
@@ -220,7 +224,7 @@ if before=="70a00f221fdb6c54c5fc6bebd249a3d3a07a783b" and set(changed)==vis01_so
     changed_source={p for p,v in candidate["files"].items() if old["files"].get(p)!=v}
     if changed_source!={"frontend/e2e/qa-vis01-editor.qa.ts","frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts"}:
         raise SystemExit("VIS01 prior green source equivalence mismatch")
-    steps=vis01_run(52231480110,161520092498,before,"success")
+    steps=vis01_run(52231480110,161520092498,vis01_base,"success")
     if any(steps.get(s)!="success" for s in ("Scope QA y equivalencia de pruebas iniciales","Preparar API y MySQL aislado","Preparar navegador y frontend local","Editor real aislado y 16 resoluciones por ámbito","Conservar evidencia dirigida")):
         raise SystemExit("VIS01 required predeployment evidence missing")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
