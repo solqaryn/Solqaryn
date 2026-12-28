@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-05 cierre ranking ERP neto QA
+
+23/23 pruebas dirigidas (22 preservadas + 1 recuperada por precedencia SQL), backend 3371/3371, lint/builds/gate exactos. Esquema aditivo ensayado y aplicado (196 tablas/152 migraciones/111 triggers, sin backfill, 9 privilegios columna Render QA). Render y Vercel sirven 2d493505; Chromium real plataforma y A/B, 12 comprobaciones ranking/32 tamaños, criterio/canal/ventana/restauración, aislamiento. Auditoría neta y ERP intacto, recursos y secreto retirados. Control histórico VPS y denegación del catálogo telefónico se explicitan sin falsear su estado. Sin compras/producción/DNS. MAPA_ARQUITECTURA: SIN_CAMBIO (mismas capas, contrato/esquema aditivos). [Acta](docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md).
+
 ## 2026-12-28 HN — COM-04 cierre temporada y liquidación QA
 
 5/5 MySQL dirigido, 3369/3369 backend, 176 Chromium regresión, compilaciones y gate exactos; Render y Vercel sirven 63d26dca. Chromium real plataforma y A/B, 32 vistas, precios ERP 100/120, stock 8, aislamiento; recuperación exclusiva 52350072108 pausa/reactivación confirmada. Auditoría MySQL y limpieza de ambas pruebas, secretos retirados; sin DDL, producción, DNS ni compras. Controles históricos VPS documentados sin declararlos verdes. MAPA_ARQUITECTURA: SIN_CAMBIO. [Acta](docs/evidencias/QA_COM_04_ACTA_CIERRE_2026-12-28.md).

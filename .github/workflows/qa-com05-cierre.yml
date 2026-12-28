@@ -1,0 +1,60 @@
+name: QA COM-05 cierre ranking neto ERP
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com05-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '6f8d25636870423ac9884610f9b3f5e69b57c138'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 2d4935058a5c8c5028e1b4b4500ccbf6abd29566 HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          diff -u <(printf '%s\n' .github/workflows/qa-com05-cierre.yml CHANGELOG_AI.md docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md docs/adr/QA_COM05_RANKING_NETO_ERP.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar las evidencias exactas de COM05
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/runs/52356778731 | jq -e '.head_sha=="549a8b587caf24771e2a10aa787f6b399785551d" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52358784094 | jq -e '.head_sha=="2d4935058a5c8c5028e1b4b4500ccbf6abd29566" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          for id in 161945269223 161945269227 161945269270 161945269310; do
+            gh api repos/solqaryn/Solqaryn/actions/jobs/$id | jq -e '.run_id==52358784513 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/runs/52362623463 | jq -e '.head_sha=="6f8d25636870423ac9884610f9b3f5e69b57c138" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161958203354 | jq -e '.run_id==52362623463 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18075652686/zip > "$RUNNER_TEMP/directed.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18077764250/zip > "$RUNNER_TEMP/live.zip"
+          echo "f302d2c2e355b452efcc53cc653124a3f3241064f3e4c09ecd22c2fb43d2b2ef  $RUNNER_TEMP/directed.zip" | sha256sum -c -
+          echo "d8fcc6aa6955a31a68fe6e38b2809441de2379c6520a0d6c38be5326b9cbeba8  $RUNNER_TEMP/live.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,pathlib,zipfile,hashlib,xml.etree.ElementTree as E
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(p/'directed.zip') as z:
+              c=E.fromstring(z.read('com05-directed.trx')).find('.//{*}Counters').attrib
+              assert c['total']=='1' and c['passed']=='1' and c['failed']=='0'
+              assert hashlib.sha256(z.read('migration.sql')).hexdigest()=='d628b6d547c695a029c0bc1b0caf8488dd8e055ebba581d954ba541d3e80e651'
+          with zipfile.ZipFile(p/'live.zip') as z:
+              assert len([n for n in z.namelist() if n.endswith('.png')])==6
+              j=json.loads(z.read('qa-com05-live.json'))
+          assert j['backend']==j['frontend']=='2d4935058a5c8c5028e1b4b4500ccbf6abd29566'
+          assert all(j[k] is True for k in ('preflight','postflight','editor','scope','publicPrivate')) and j['rankChecks']==12 and j['responsive']==32 and 'error' not in j
+          doc=pathlib.Path('docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md').read_text()
+          for marker in ('QA_COM05_REHEARSAL=PASS','QA_COM05_ACTIVE_DDL=PASS','QA_COM05_RUNTIME_GRANTS=PASS','QA_COM05_EXACT_POSTDEPLOY_SMOKE=PASS','QA_COM05_LIVE=PASS RANKINGS=PASS RESPONSIVE=PASS RBAC=PASS EXACT_POSTFLIGHT=PASS','QA_COM05_DB_AUDIT_PASS NET_UNITS=3,4,4,20 ERP_prices_stock_unchanged=PASS NO_PAYMENT_NO_KARDEX_NO_FISCAL','QA_COM05_CLEANUP_PASS actors=3','QA_COM05_LEASE_AND_TIMER_CLOSED','ausente tras recarga'):
+              assert marker in doc,marker
+          print('QA_COM05_CLOSURE=PASS RANK_CHECKS=12 WIDTHS=32 LIVE_ACTORS=3 AUDIT_OPERATOR_VERIFIED CLEANUP_OPERATOR_VERIFIED')
+          PY
