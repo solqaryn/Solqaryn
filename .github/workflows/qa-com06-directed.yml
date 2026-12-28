@@ -1,0 +1,93 @@
+name: QA - COM06 navegador dirigido campaña dinámica por empresa
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com06-directed.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-com06-directed
+  cancel-in-progress: false
+jobs:
+  directed:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA y candidato exacto sin publicar producto
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '1ad2398f371dbbb0a7e1e64e5259861d23c579c9'
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-com06/campaign-candidate.json .github/workflows/qa-com06-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object '.github/qa/qa-com06/campaign-candidate.json')" = 'bbf93c86090e9236d18b2b6dbc42ac7b8bb5e912'
+          node scripts/verify-project-scope.mjs
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          p=json.loads(pathlib.Path('.github/qa/qa-com06/campaign-candidate.json').read_text())
+          assert p['base']=='1ad2398f371dbbb0a7e1e64e5259861d23c579c9'
+          assert set(p['files'])==set(["frontend/src/app/features/storefront/storefront.component.ts","frontend/src/app/features/storefront/storefront.component.html","frontend/src/app/features/storefront/storefront.component.scss","frontend/src/app/features/storefront/storefront-header.component.ts","frontend/src/app/features/storefront/storefront-header.component.html","frontend/src/app/features/storefront/storefront-header.component.scss","frontend/public-qa/test/qa-com06-campaign-browser.cjs"])
+          assert p['original']=={"frontend/src/app/features/storefront/storefront.component.ts":"e5a6a5652f732351a6dfc9e30711b46d9c560152","frontend/src/app/features/storefront/storefront.component.html":"34fde66099a483bba6f1829d517a4563d59269d2","frontend/src/app/features/storefront/storefront.component.scss":"e1f7c042d8cf674ee03e83a60465ae4137917d1e","frontend/src/app/features/storefront/storefront-header.component.ts":"93f0a790d5cb90d2a248424e33cb0ef9b860d55b","frontend/src/app/features/storefront/storefront-header.component.html":"63909bb90c15daeb958563c65391dca753152a23","frontend/src/app/features/storefront/storefront-header.component.scss":"b8e3cc30194e7d2ca58f8bd63bb439f5325c8433"}
+          for name,content in p['files'].items():
+              path=pathlib.Path(name)
+              if name in p['original']:
+                  assert subprocess.check_output(['git','rev-parse','HEAD:'+name],text=True).strip()==p['original'][name]
+              else:
+                  assert not path.exists()
+              path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content.encode('utf8'))
+          PY
+          git add -N 'frontend/public-qa/test/qa-com06-campaign-browser.cjs'
+          git diff --check
+          diff -u <(printf '%s\n' frontend/src/app/features/storefront/storefront.component.ts frontend/src/app/features/storefront/storefront.component.html frontend/src/app/features/storefront/storefront.component.scss frontend/src/app/features/storefront/storefront-header.component.ts frontend/src/app/features/storefront/storefront-header.component.html frontend/src/app/features/storefront/storefront-header.component.scss frontend/public-qa/test/qa-com06-campaign-browser.cjs | sort) <(git diff --name-only | sort)
+          node scripts/verify-project-scope.mjs
+          node --check 'frontend/public-qa/test/qa-com06-campaign-browser.cjs'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Lint y compilaciones exactas
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@11.19.0
+          hash -r
+          npm ci
+          npm run lint
+          npm run build -- --configuration production 2>&1 | tee "$RUNNER_TEMP/com06-admin-build.log"
+          python3 - <<'PY'
+          import os,re,pathlib
+          s=pathlib.Path(os.environ['RUNNER_TEMP'],'com06-admin-build.log').read_text()
+          s=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',s)
+          a=re.findall(r'Initial total\s*\|\s*([\d.]+)\s*(kB|MB)',s)
+          assert a, 'No initial total in build'
+          n=float(a[-1][0])*(1000 if a[-1][1]=='MB' else 1)
+          assert n<=650, f'initial {n} kB exceeds strict 650 kB'
+          print(f'QA_COM06_FRONTEND_BUDGET=PASS {n} kB')
+          PY
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+      - name: Navegador dirigido con tres direcciones aisladas y dos empresas
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ../.github/qa/install-chromium.sh
+          node public-qa/test/qa-com06-campaign-browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-com06-candidate-evidence
+          path: |
+            frontend/test-results/com06/
+            ${{ runner.temp }}/com06-admin-build.log
+          if-no-files-found: warn
+          retention-days: 14
