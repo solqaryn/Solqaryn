@@ -1,6 +1,10 @@
+## QA — COM-02 editor administrativo comercial (2026-12-28 HN)
+
+[ADR COM-02](docs/adr/QA_COM02_EDITOR_VITRINA_COMERCIAL.md). Vitrina comercial privada Angular lazy en /admin/vitrina-comercial, RBAC y tenant verificado; paginación del listado y selector de referencias empresariales mínimas, stock desde InventarioPublicoService sin duplicar autoridad. Estado, calendario UTC, preview local, confirmación y descarte, control de versión y respuesta exacta. Sin migración ni proyección pública, no se habilitan roles/planes automáticamente. Cierre vivo pendiente.
+
 ## QA — COM-01 contrato maestro de vitrina comercial (2026-12-28 HN)
 
-[ADR COM-01](docs/adr/QA_COM01_CONTRATO_VITRINA_COMERCIAL.md). Módulo de presentación por tenant, tres tablas de campañas y referencias con integridad compuesta; API privada, RBAC por plan y rol, vigencias UTC, versionado y auditoría transaccional. El ERP conserva toda autoridad del precio. Editor COM-02 y consulta pública COM-03 son sus propios alcances. Migración aditiva, sin publicación ni roles/planes preexistentes habilitados. Evidencia real pendiente.
+[ADR COM-01](docs/adr/QA_COM01_CONTRATO_VITRINA_COMERCIAL.md). Módulo de presentación por tenant, tres tablas de campañas y referencias con integridad compuesta; API privada, RBAC por plan y rol, vigencias UTC, versionado y auditoría transaccional. El ERP conserva toda autoridad del precio. Editor COM-02 y consulta pública COM-03 son sus propios alcances. Migración aditiva, sin publicación ni roles/planes preexistentes habilitados. [COM-01 certificado](docs/evidencias/QA_COM_01_ACTA_CIERRE_2026-12-28.md).
 
 ## QA — VIS-06 calendario estacional de identidad visual (2026-12-28 HN)
 

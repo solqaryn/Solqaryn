@@ -13,6 +13,7 @@
       {"route":"/modelos","modulo":"Modelos","accion":"Ver"},
       {"route":"/metodos-pago","modulo":"MetodosPago","accion":"Ver"},
       {"route":"/descuentos","modulo":"Descuentos","accion":"Ver"},
+      {"route":"/admin/vitrina-comercial","modulo":"VitrinaComercial","accion":"Ver"},
       {"route":"/impuestos","modulo":"Impuestos","accion":"Ver"}
     ]},
     {"id":"operacion","children":[

@@ -1,3 +1,7 @@
+## 2026-12-28 HN — COM-02 candidato editor de vitrina comercial
+
+Ruta privada y navegación filtrada por VitrinaComercial.Ver, paginación y selector tenant, stock de autoridad ERP, calendario UTC, preview sin escritura, permisos de estado, confirmación de guardado/descarte y validación exacta de versión. Backend/Angular/MySQL y Chromium dirigidos (evidencia en ADR), sin cambio de esquema ni motor comercial; LIVE pendiente. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## 2026-12-28 HN — COM-01 cierre contractual QA
 
 Contrato maestro, MySQL/EF y 14 unidades dirigidas, regresión backend 3360/3360; respaldo cifrado y ensayo, migración aditiva y grants mínimos; Render exacto y Vercel sin cambios. LIVE 52308133825 cuatro actores, aislamiento, RBAC, concurrencia, auditoría A3/B1 y precios intactos; limpieza y secreto retirado. Cierre documental sin cambios de arquitectura. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente COM-02 una vez formalizado el gate.

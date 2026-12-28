@@ -22,6 +22,7 @@ const RUTAS_PROTEGIDAS = [
   { ruta: '/usuarios', modulo: 'Usuarios', accion: 'Ver' },
   { ruta: '/roles', modulo: 'Roles', accion: 'Ver' },
   { ruta: '/descuentos', modulo: 'Descuentos', accion: 'Ver' },
+  { ruta: '/admin/vitrina-comercial', modulo: 'VitrinaComercial', accion: 'Ver' },
   { ruta: '/impuestos', modulo: 'Impuestos', accion: 'Ver' },
   { ruta: '/permisos', modulo: 'Permisos', accion: 'Administrar' },
   { ruta: '/auditoria', modulo: 'Auditoria', accion: 'Ver', soloAdministrador: true },

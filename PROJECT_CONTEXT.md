@@ -1,5 +1,8 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA COM-02 editor de vitrina (2026-12-28 HN)
+- COM-01 certificado, 42/83 puntos de la matriz. [Contrato](docs/evidencias/QA_COM_01_ACTA_CIERRE_2026-12-28.md). COM-02 añade sólo editor privado y búsqueda/paginación de referencias propias; no toca motor de precios, base física ni publicación pública. [ADR](docs/adr/QA_COM02_EDITOR_VITRINA_COMERCIAL.md). LIVE pendiente; producción intacta.
+
 ## QA VPS — dominio propio gestionado (2026-12-27 HN; candidato)
 - [Prueba DNS/TLS independiente y política de expiración](docs/QA_VPS_DOMINIOS_GESTIONADOS.md). Operador aislado; ninguna credencial DNS en API; el origen y el dominio deben coincidir. Sin cambios de esquema ni DNS, validación dirigida pendiente.
 

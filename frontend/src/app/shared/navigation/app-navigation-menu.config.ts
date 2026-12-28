@@ -38,6 +38,7 @@ export const GRUPOS_NAVEGACION: readonly GrupoNavegacion[] = [
     enlace("/modelos", "Modelos", "devices", "Modelos"),
     enlace("/metodos-pago", "Métodos de pago", "payments", "MetodosPago"),
     enlace("/descuentos", "Descuentos", "sell", "Descuentos"),
+    enlace("/admin/vitrina-comercial", "Vitrina comercial", "storefront", "VitrinaComercial"),
     enlace("/impuestos", "Impuestos", "request_quote", "Impuestos")
   ] },
   { id: "operacion", nombre: "Operación", enlaces: [

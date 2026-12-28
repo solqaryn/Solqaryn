@@ -45,6 +45,12 @@ export const RESPONSIVE_ROUTES = [
   '/inventario/existencias', '/inventario/existencias/nueva', '/inventario/existencias/1/editar', '/inventario/trazabilidad/1'
 ] as const;
 
+/** Ruta empresarial nueva, con fixture de plan y permiso específico.
+ * Su cobertura vive en qa-com02-vitrina.qa.ts; no implica conceder módulos
+ * nuevos a los actores históricos ni repetir las 150 rutas ya acreditadas.
+ */
+export const COM02_RESPONSIVE_ROUTES = ['/admin/vitrina-comercial'] as const;
+
 export const RESPONSIVE_VIEWPORTS = [
   { name: '320', width: 320, height: 568, mobile: true },
   { name: '360', width: 360, height: 800, mobile: true },

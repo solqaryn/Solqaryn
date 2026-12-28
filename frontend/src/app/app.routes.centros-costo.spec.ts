@@ -15,7 +15,7 @@ import { plataformaGuard } from './core/guards/plataforma.guard';
 import { permisoGuard } from './core/guards/permiso.guard';
 import { appConfig } from './app.config';
 import { GRUPOS_NAVEGACION, coincideEnlace, rutaSinParametros } from './shared/navigation/app-navigation-menu.config';
-import { canonicalRoute, REQUIRED_QA_WIDTHS, RESPONSIVE_ROUTES, RESPONSIVE_VIEWPORTS } from './testing/qa-responsive-catalog';
+import { canonicalRoute, REQUIRED_QA_WIDTHS, RESPONSIVE_ROUTES, COM02_RESPONSIVE_ROUTES, RESPONSIVE_VIEWPORTS } from './testing/qa-responsive-catalog';
 import { rutaHostTiendaPublicada, rutaSlugTiendaPublicada } from './features/storefront/storefront-publicacion-route';
 
 function segmentoRuta(route: Routes[number]): string {
@@ -136,16 +136,16 @@ describe('QA — Inventario de pantallas y permisos', () => {
     });
   }
 
-  it('enumera las 155 inscripciones (153 fijas y dos matchers públicos) y conserva autenticación y permiso en pantallas con contrato RBAC', () => {
+  it('enumera las 156 inscripciones (154 fijas y dos matchers públicos) y conserva autenticación y permiso en pantallas con contrato RBAC', () => {
     TestBed.configureTestingModule({ providers: appConfig.providers });
     const inventario = recorrer(TestBed.inject(Router).config);
-    expect(inventario).toHaveLength(155);
+    expect(inventario).toHaveLength(156);
     const global = TestBed.inject(Router).config.find(item=>item.path==='plataforma');
     expect(global?.canActivate).toEqual([plataformaGuard]);
     expect(global?.loadComponent).toBeTypeOf('function');
     expect(inventario.filter(item=>item.ruta==='/plataforma')).toEqual([expect.objectContaining({tipo:'pantalla',autenticacion:true,permiso:true})]);
     expect(inventario.filter(item => item.tipo === 'selector-publico').map(item=>item.ruta)).toEqual(['/{host-publicado}', '/{slug-publicado}']);
-    expect(inventario.filter(item => item.tipo === 'pantalla')).toHaveLength(151);
+    expect(inventario.filter(item => item.tipo === 'pantalla')).toHaveLength(152);
     expect(inventario.filter(item => item.tipo === 'redireccion')).toHaveLength(2);
     expect(new Set(inventario.map(item => item.ruta)).size).toBe(inventario.length);
     expect(inventario.filter(item => item.modulo !== null && (!item.autenticacion || !item.permiso || !item.accion))).toEqual([]);
@@ -155,10 +155,17 @@ describe('QA — Inventario de pantallas y permisos', () => {
       .filter(item => (item.tipo === 'pantalla' || item.ruta === '/') && !item.ruta.startsWith('/plataforma'))
       .map(item => canonicalRoute(item.ruta)).sort();
     expect(new Set(esperadas).size).toBe(esperadas.length);
-    expect([...RESPONSIVE_ROUTES].sort()).toEqual(esperadas);
-    // /plataforma se prueba con una sesión global independiente; el barrido
-    // empresarial conserva exactamente las 149 pantallas y su redirección.
-    expect(esperadas).toHaveLength(150);
+    expect([...RESPONSIVE_ROUTES, ...COM02_RESPONSIVE_ROUTES].sort()).toEqual(esperadas);
+    // La ruta nueva tiene un fixture de plan/rol explícito y un barrido de 16
+    // anchos dedicado. Mantener las 150 rutas históricas y su evidencia intactas.
+    expect(RESPONSIVE_ROUTES).toHaveLength(150);
+    expect(COM02_RESPONSIVE_ROUTES).toEqual(['/admin/vitrina-comercial']);
+    expect(new Set([...RESPONSIVE_ROUTES, ...COM02_RESPONSIVE_ROUTES]).size).toBe(151);
+    expect(esperadas).toHaveLength(151);
+    const vitrina=TestBed.inject(Router).config.find(item=>item.path==='admin/vitrina-comercial');
+    expect(vitrina?.canActivate).toEqual([authGuard,permisoGuard]);
+    expect(vitrina?.data).toMatchObject({modulo:'VitrinaComercial',accion:'Ver'});
+    expect(vitrina?.loadComponent).toBeTypeOf('function');
     expect(RESPONSIVE_ROUTES).not.toContain('/plataforma');
     expect(RESPONSIVE_ROUTES).not.toContain('/plataforma/configuracion');
     const configGlobal=TestBed.inject(Router).config.find(item=>item.path==='plataforma/configuracion');
@@ -170,7 +177,7 @@ describe('QA — Inventario de pantallas y permisos', () => {
     for (const item of inventario) {
       console.info('[QA-RUTA] ' + JSON.stringify(item));
     }
-    console.info('[QA-RUTAS] 151 pantallas fijas (149 del barrido empresarial y dos de plataforma con guard y ensayo global independiente), 2 redirecciones y 2 matchers públicos (certificación dinámica independiente). Este inventario no certifica renderizado ni API real.');
+    console.info('[QA-RUTAS] 152 pantallas fijas (149 históricas del barrido empresarial, una COM02 con fixture y 16 anchos dedicados, dos de plataforma con guard independiente), 2 redirecciones y 2 matchers públicos. El inventario no certifica renderizado ni API real.');
   });
 });
 

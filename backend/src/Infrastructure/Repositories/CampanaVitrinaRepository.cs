@@ -2,6 +2,8 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using Solqaryn.Application.Exceptions;
+using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Common;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
@@ -18,6 +20,49 @@ public sealed class CampanaVitrinaRepository(AppDbContext db):ICampanaVitrinaRep
         await Consulta(empresaId).OrderBy(x=>x.Prioridad).ThenBy(x=>x.Id).Take(CampanaVitrinaPolicy.MaxCampanas).ToListAsync(ct);
     public Task<CampanaVitrina?> ObtenerAsync(int empresaId,int id,CancellationToken ct=default) =>
         Consulta(empresaId).SingleOrDefaultAsync(x=>x.Id==id,ct);
+
+    private IQueryable<Producto> Productos(int empresa) => db.Set<Producto>().AsNoTracking()
+        .Where(x=>EF.Property<int?>(x,"EmpresaId")==empresa && !x.Eliminado);
+    private IQueryable<Categoria> Categorias(int empresa) => db.Set<Categoria>().AsNoTracking()
+        .Where(x=>EF.Property<int?>(x,"EmpresaId")==empresa && !x.Eliminada);
+
+    private static async Task<List<ReferenciaCampanaVitrina>> ProyectarProductos(IQueryable<Producto> q,int empresa,CancellationToken ct)
+    {
+        var filas=await q.Select(x=>new {x.Id,x.Nombre,x.Activo,
+            Variantes=x.Variantes.Where(v=>v.Activo&&!v.Eliminado&&EF.Property<int?>(v,"EmpresaId")==empresa).Select(v=>v.Id).ToList()})
+            .ToListAsync(ct);
+        return filas.Select(x=>new ReferenciaCampanaVitrina(x.Id,x.Nombre,x.Activo,x.Variantes)).ToList();
+    }
+    private static async Task<List<ReferenciaCampanaVitrina>> ProyectarCategorias(IQueryable<Categoria> q,CancellationToken ct)
+    {
+        var filas=await q.Select(x=>new {x.Id,x.Nombre,x.Activa}).ToListAsync(ct);
+        return filas.Select(x=>new ReferenciaCampanaVitrina(x.Id,x.Nombre,x.Activa,Array.Empty<int>())).ToList();
+    }
+    public async Task<PagedResult<ReferenciaCampanaVitrina>> BuscarReferenciasAsync(int empresaId,bool productos,string termino,int pagina,int tamano,CancellationToken ct=default)
+    {
+        int total;
+        List<ReferenciaCampanaVitrina> filas;
+        if(productos)
+        {
+            var q=Productos(empresaId).Where(x=>x.Activo && (termino==""||x.Nombre.Contains(termino)));
+            total=await q.CountAsync(ct);
+            filas=await ProyectarProductos(q.OrderBy(x=>x.Nombre).ThenBy(x=>x.Id).Skip((pagina-1)*tamano).Take(tamano),empresaId,ct);
+        }
+        else
+        {
+            var q=Categorias(empresaId).Where(x=>x.Activa && (termino==""||x.Nombre.Contains(termino)));
+            total=await q.CountAsync(ct);
+            filas=await ProyectarCategorias(q.OrderBy(x=>x.Nombre).ThenBy(x=>x.Id).Skip((pagina-1)*tamano).Take(tamano),ct);
+        }
+        return new(){Items=filas,Page=pagina,PageSize=tamano,TotalCount=total};
+    }
+    public async Task<IReadOnlyList<ReferenciaCampanaVitrina>> LeerReferenciasAsync(int empresaId,bool productos,IReadOnlyList<int> ids,CancellationToken ct=default)
+    {
+        if(ids.Count==0)return Array.Empty<ReferenciaCampanaVitrina>();
+        return productos
+            ? await ProyectarProductos(Productos(empresaId).Where(x=>ids.Contains(x.Id)).OrderBy(x=>x.Id),empresaId,ct)
+            : await ProyectarCategorias(Categorias(empresaId).Where(x=>ids.Contains(x.Id)).OrderBy(x=>x.Id),ct);
+    }
 
     public async Task GuardarAsync(CampanaVitrina fila,long versionEsperada,Func<Task> auditoria,CancellationToken ct=default)
     {

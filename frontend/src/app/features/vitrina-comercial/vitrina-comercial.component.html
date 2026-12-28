@@ -1,0 +1,97 @@
+<section class="vitrina" aria-label="Vitrina comercial">
+  <header class="heading"><div><h1>Vitrina comercial</h1><p>Administra secciones y campañas de esta empresa. El precio y el stock son autoridad del ERP.</p></div>
+    @if (autorizado('Ver') && autorizado('Crear') && !borrador()) {
+      <button mat-icon-button type="button" aria-label="Nueva campaña" matTooltip="Nueva campaña" title="Nueva campaña" [disabled]="cargando() || !!error() || ocupado()" (click)="abrir()"><mat-icon aria-hidden="true">add</mat-icon></button>
+    }
+  </header>
+  @if (!autorizado('Ver')) {<p role="alert">No tienes acceso a la vitrina comercial.</p>}
+  @else {
+    @if (aviso()) {<p class="notice" role="status">{{ aviso() }}</p>}
+    @if (borrador(); as d) {
+      <section class="panel" aria-label="Editor de campaña">
+        <header class="heading"><div><h2>{{ editarId()===null?'Nueva campaña':'Editar campaña' }}</h2><p>Guarda únicamente los cambios confirmados.</p></div>
+          <div class="actions">
+            <button mat-icon-button type="button" aria-label="Vista previa" title="Vista previa" matTooltip="Vista previa" [attr.aria-pressed]="preview()" [disabled]="ocupado()" (click)="preview.set(!preview())"><mat-icon aria-hidden="true">visibility</mat-icon></button>
+            <button mat-icon-button type="button" aria-label="Descartar cambios" title="Descartar cambios" matTooltip="Descartar cambios" [disabled]="ocupado()" (click)="descartar()"><mat-icon aria-hidden="true">close</mat-icon></button>
+            <button mat-icon-button type="button" class="primary" aria-label="Guardar campaña" title="Guardar campaña" matTooltip="Guardar campaña" [disabled]="!puedeGuardar()" (click)="guardar()"><mat-icon aria-hidden="true">save</mat-icon></button>
+          </div>
+        </header>
+        <fieldset [disabled]="ocupado() || conflicto() || !autorizado(editarId()===null?'Crear':'Editar')">
+          <legend>Configuración</legend>
+          <div class="form-grid">
+            <label class="wide">Título<input type="text" maxlength="80" required autocomplete="off" [ngModel]="d.titulo" (ngModelChange)="actualizar('titulo',$event)"></label>
+            <label>Tipo<select [ngModel]="d.tipo" (ngModelChange)="actualizar('tipo',$event)">@for (t of tipos; track t; let i=$index) {<option [ngValue]="i+1">{{ t }}</option>}</select></label>
+            <label>Modo<select [ngModel]="d.modo" (ngModelChange)="actualizar('modo',$event)">@for (m of modos; track m; let i=$index) {<option [ngValue]="i+1">{{ m }}</option>}</select></label>
+            <label>Estado<select [ngModel]="d.estado" (ngModelChange)="actualizar('estado',$event)">@for (e of estados; track e; let i=$index) {<option [ngValue]="i+1" [disabled]="!estadoDisponible(i+1)">{{ e }}</option>}</select></label>
+            <label>Prioridad (menor = primero)<input type="number" min="1" max="100" step="1" required [ngModel]="d.prioridad" (ngModelChange)="actualizar('prioridad',$event)"></label>
+            <label>Cantidad máxima<input type="number" min="1" max="50" step="1" required [ngModel]="d.limite" (ngModelChange)="actualizar('limite',$event)"></label>
+          </div>
+          <h3>Calendario de vigencia</h3><p class="hint">En UTC. Inicio inclusive; final exclusivo. Sin fecha, el extremo queda abierto.</p>
+          <div class="form-grid">
+            <label>Inicio UTC<input type="datetime-local" [value]="campoUtc(d.inicio)" (change)="fecha('inicio',$any($event.target).value)"></label>
+            <label>Fin UTC<input type="datetime-local" [value]="campoUtc(d.fin)" (change)="fecha('fin',$any($event.target).value)"></label>
+          </div>
+        </fieldset>
+        <div class="catalog-grid">
+          @for (clase of clases; track clase) {
+            <fieldset [disabled]="ocupado() || conflicto() || !autorizado(editarId()===null?'Crear':'Editar')" [attr.aria-label]="clase==='productos'?'Selección de productos':'Selección de categorías'">
+              <legend>{{ clase==='productos'?'Productos':'Categorías' }}</legend>
+              <label>{{ clase==='productos'?'Buscar productos':'Buscar categorías' }}<input type="search" maxlength="80" [value]="catalogo()[clase].termino" (input)="buscarOpcion(clase,$any($event.target).value)"></label>
+              @if (catalogo()[clase].cargando) {<p role="status">Buscando…</p>}
+              @else if (catalogo()[clase].error) {
+                <div class="inline"><p role="alert">{{ catalogo()[clase].error }}</p><button mat-icon-button type="button" [attr.aria-label]="'Reintentar '+clase" (click)="cargarOpciones(clase)"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>
+              } @else {
+                @if (!catalogo()[clase].items.length) {<p role="status">Sin resultados.</p>}
+                <ul class="options">
+                  @for (o of catalogo()[clase].items; track o.id) {
+                    <li><div><strong>{{ o.nombre }}</strong>@if (clase==='productos') {<small>{{ o.stockDisponible===null?'Stock sin fuente confirmada':'Stock disponible: '+o.stockDisponible }}</small>}</div>
+                      <button mat-icon-button type="button" [attr.aria-label]="'Seleccionar '+o.nombre" [matTooltip]="'Seleccionar '+o.nombre" [disabled]="d[clase].includes(o.id)||!o.activa||d[clase].length>=100" (click)="marcar(clase,o)"><mat-icon aria-hidden="true">add_circle_outline</mat-icon></button></li>
+                  }
+                </ul>
+                <div class="pager"><button mat-icon-button type="button" [attr.aria-label]="'Página anterior '+clase" [disabled]="catalogo()[clase].pagina<=1" (click)="moverOpcion(clase,-1)"><mat-icon aria-hidden="true">chevron_left</mat-icon></button><span>Página {{catalogo()[clase].pagina}} · {{catalogo()[clase].total}} resultados</span><button mat-icon-button type="button" [attr.aria-label]="'Página siguiente '+clase" [disabled]="catalogo()[clase].pagina*12>=catalogo()[clase].total" (click)="moverOpcion(clase,1)"><mat-icon aria-hidden="true">chevron_right</mat-icon></button></div>
+              }
+              <h3>Seleccionadas ({{ d[clase].length }}/100)</h3>
+              @if (!d[clase].length) {<p class="hint">Sin referencias seleccionadas.</p>}
+              <ul class="options selected">
+                @for (id of d[clase]; track id) {
+                  <li><div><strong>{{opcion(clase,id)?.nombre || 'Referencia no disponible #' + id}}</strong>
+                    @if (!opcion(clase,id)?.activa) {<small>Retira la referencia no disponible antes de guardar.</small>}
+                    @else if (clase==='productos') {<small>{{opcion(clase,id)?.stockDisponible===null?'Stock sin fuente confirmada':'Stock disponible: '+opcion(clase,id)?.stockDisponible}}</small>}</div>
+                    <button mat-icon-button type="button" [attr.aria-label]="'Quitar '+(opcion(clase,id)?.nombre || id)" (click)="quitar(clase,id)"><mat-icon aria-hidden="true">remove_circle_outline</mat-icon></button></li>
+                }
+              </ul>
+            </fieldset>
+          }
+        </div>
+        @if (preview()) {
+          <section class="preview" aria-label="Vista previa de campaña">
+            <h3>Vista previa local (no publica)</h3><h4>{{d.titulo || 'Sin título'}}</h4>
+            <p>{{tipos[d.tipo-1]}} · {{modos[d.modo-1]}} · {{estados[d.estado-1]}}</p>
+            <p>{{vigente(d,ahora())?'Vigente según borrador y reloj actual':'No vigente según borrador'}} · máximo {{d.limite}}</p>
+            <ul>@for (id of d.productos.slice(0,d.limite); track id) {<li>{{opcion('productos',id)?.nombre || 'Referencia no disponible'}} — {{opcion('productos',id)?.stockDisponible===null?'Stock sin fuente confirmada':opcion('productos',id)?.stockDisponible}}</li>}</ul>
+            <p>{{d.categorias.length}} categorías seleccionadas. La proyección pública y el cálculo real de ofertas se resuelven posteriormente por el ERP.</p>
+          </section>
+        }
+        @if (errores().length) {<ul class="validation" aria-label="Validaciones de campaña">@for (e of errores(); track e) {<li>{{e}}</li>}</ul>}
+      </section>
+    } @else {
+      <section class="panel" aria-label="Listado de campañas">
+        <div class="heading"><h2>Campañas</h2><label>Buscar campañas<input type="search" maxlength="80" [value]="termino()" (input)="buscar($any($event.target).value)"></label></div>
+        @if (cargando()) {<p role="status">Cargando campañas…</p>}
+        @else if (error()) {<div class="inline"><p role="alert">{{error()}}</p><button mat-icon-button type="button" aria-label="Reintentar campañas" title="Reintentar" matTooltip="Reintentar" (click)="cargar()"><mat-icon aria-hidden="true">refresh</mat-icon></button></div>}
+        @else {
+          @if (!filas().length) {<p role="status">No hay campañas para mostrar.</p>}
+          <ul class="campaigns">
+            @for (c of filas(); track c.id) {
+              <li><div class="campaign-info"><h3>{{c.titulo}}</h3><span>{{tipos[c.tipo-1]}} · {{modos[c.modo-1]}}</span><span>{{estados[c.estado-1]}} — {{c.vigente?'Vigente':'No vigente'}}</span></div>
+                <dl><div><dt>Prioridad</dt><dd>{{c.prioridad}}</dd></div><div><dt>Máximo</dt><dd>{{c.limite}}</dd></div><div><dt>Inicio UTC</dt><dd>{{(c.inicio | date:'yyyy-MM-dd HH:mm':'UTC')||'Sin inicio'}}</dd></div><div><dt>Fin UTC</dt><dd>{{(c.fin | date:'yyyy-MM-dd HH:mm':'UTC')||'Sin fin'}}</dd></div></dl>
+                <div class="actions">@if (autorizado('Editar')){<button mat-icon-button type="button" [attr.aria-label]="'Editar '+c.titulo" [matTooltip]="'Editar '+c.titulo" (click)="abrir(c)"><mat-icon aria-hidden="true">edit</mat-icon></button>}</div>
+              </li>
+            }
+          </ul>
+          <div class="pager"><button mat-icon-button type="button" aria-label="Página anterior campañas" [disabled]="pagina()<=1" (click)="mover(-1)"><mat-icon aria-hidden="true">chevron_left</mat-icon></button><span>Página {{pagina()}} · {{total()}} campañas</span><button mat-icon-button type="button" aria-label="Página siguiente campañas" [disabled]="pagina()*10>=total()" (click)="mover(1)"><mat-icon aria-hidden="true">chevron_right</mat-icon></button></div>
+        }
+      </section>
+    }
+  }
+</section>
