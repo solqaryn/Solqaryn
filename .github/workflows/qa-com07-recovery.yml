@@ -1,0 +1,77 @@
+name: QA - COM07 recuperación de seguridad, concurrencia y vigencia
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com07-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-com07-recovery
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin modificar producto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c6685d9054bffa2fb357520e2770196a706f11b0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-com07/qa-com07-recovery.cjs .github/workflows/qa-com07-recovery.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git hash-object .github/qa/qa-com07/qa-com07-recovery.cjs)" = 3347a053b6c9c34f678f64b912a01105d2b8e936
+          node --check .github/qa/qa-com07/qa-com07-recovery.cjs
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18083458634 > "$RUNNER_TEMP/prior-com07.json"
+          python3 - <<'PY2'
+          import json,os,pathlib
+          a=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'prior-com07.json').read_text())
+          assert a['digest']=='sha256:b90a857cbca3920f1f723db985781320b324eb5b57621af2fc0e5a3998087c19' and not a['expired']
+          assert a['workflow_run']['id']==52376228558 and a['workflow_run']['head_sha']=='c6685d9054bffa2fb357520e2770196a706f11b0'
+          PY2
+          gh run download 52376228558 -n qa-com07-live-sin-pii -D "$RUNNER_TEMP/prior-com07" -R solqaryn/Solqaryn
+          python3 - <<'PY2'
+          import json,os,pathlib
+          p=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'prior-com07'/'qa-com07-live.json').read_text())
+          assert p['preflight'] and p['auth']==3 and p['negative']==11 and p['writes']==0 and p['error']=='READ_COMPANYA_403'
+          assert p['backend']=='eaaaba06d18e3d8c592553b42b8b419a876d6e97' and p['frontend']=='984fcaa74ccfb1700811a9014222324779be3e4a'
+          print('QA_COM07_PRIOR_PROOF=PASS AUTH=3 NEGATIVE=11 WRITES=0')
+          PY2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Concurrencia de UI, RBAC, expiración y aislamiento A/B
+        working-directory: frontend
+        env:
+          QA_COM07_LIVE_EPHEMERAL: ${{ secrets.SOLQARYN_QA_COM07_RECOVERY_EPHEMERAL }}
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" node ../.github/qa/qa-com07/qa-com07-recovery.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-com07-recovery-sin-pii
+          path: |
+            ${{ runner.temp }}/qa-com07-live.json
+            ${{ runner.temp }}/qa-com07-*.png
+          if-no-files-found: warn
+          retention-days: 14
