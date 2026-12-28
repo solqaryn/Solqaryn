@@ -67,14 +67,39 @@
         [style.--preview-info]="colores()['--preview-info']" aria-label="Ejemplo ilustrativo, sin datos reales">
         @if(superficie()==='erp'){
           <div class="sample-erp">
-            <aside class="sample-menu"><strong>SOLQARYN</strong><span>Inicio</span><span>Productos</span><span>Ventas</span></aside>
-            <div class="sample-body"><header class="sample-bar">{{contexto()}}</header><div class="sample-main"><h4>Resumen</h4><div class="sample-cards"><article><span>Ventas de ejemplo</span><strong>1.250</strong></article><article><span>Productos de ejemplo</span><strong>24</strong></article></div><article class="sample-chart"><span>Actividad de ejemplo</span><div class="sample-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article><span class="sample-action">Acción principal</span></div></div>
+            <aside class="sample-menu" aria-label="Menú ilustrativo"><strong class="sample-brand">SOLQARYN</strong><span>Inicio</span><span>Productos</span><span>Ventas</span></aside>
+            <div class="sample-body">
+              <header class="sample-bar">{{contexto()}}</header>
+              <div class="sample-main">
+                <h4>Resumen de ejemplo</h4>
+                <div class="sample-cards" aria-label="Indicadores de ejemplo"><article><span>Ventas de ejemplo</span><strong class="sample-kpi">1.250</strong></article><article><span>Productos de ejemplo</span><strong class="sample-kpi">24</strong></article></div>
+                <article class="sample-chart"><span>Actividad de ejemplo</span><div class="sample-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article>
+                <article class="sample-form" aria-label="Formulario de ejemplo">
+                  <h4>Formulario de ejemplo</h4><label>Nombre<input value="Registro de ejemplo" readonly tabindex="-1"></label>
+                  <span class="sample-action">Guardar ejemplo</span>
+                </article>
+                <div class="sample-states" aria-label="Colores de estado de ejemplo">
+                  <span class="sample-success"><mat-icon aria-hidden="true">check_circle</mat-icon>Éxito</span>
+                  <span class="sample-warning"><mat-icon aria-hidden="true">warning</mat-icon>Advertencia</span>
+                  <span class="sample-danger"><mat-icon aria-hidden="true">error</mat-icon>Error</span>
+                  <span class="sample-info"><mat-icon aria-hidden="true">info</mat-icon>Información</span>
+                </div>
+              </div>
+            </div>
           </div>
         } @else {
-          <div class="sample-public"><header class="sample-bar">{{contexto()}}</header><div class="sample-main"><p class="sample-search">Buscar productos</p><div class="sample-categories" aria-hidden="true"><span><mat-icon>category</mat-icon></span><span><mat-icon>shopping_bag</mat-icon></span><span><mat-icon>checkroom</mat-icon></span></div><article class="sample-product"><div class="sample-image"><mat-icon aria-hidden="true">shopping_bag</mat-icon></div><h4>Producto de ejemplo</h4><span class="sample-action">Ver producto</span></article></div></div>
+          <div class="sample-public">
+            <header class="sample-bar">{{contexto()}}</header>
+            <div class="sample-main">
+              <label class="sample-search"><mat-icon aria-hidden="true">search</mat-icon><input aria-label="Buscador ilustrativo" value="Buscar productos" readonly tabindex="-1"></label>
+              <h4>Categorías de ejemplo</h4>
+              <div class="sample-categories" aria-label="Categorías circulares de ejemplo"><span><mat-icon aria-hidden="true">category</mat-icon></span><span><mat-icon aria-hidden="true">shopping_bag</mat-icon></span><span><mat-icon aria-hidden="true">checkroom</mat-icon></span></div>
+              <article class="sample-product"><div class="sample-image"><mat-icon aria-hidden="true">shopping_bag</mat-icon></div><h4>Producto de ejemplo</h4><span class="sample-kpi">100,00</span><span class="sample-action">Ver producto</span></article>
+            </div>
+          </div>
         }
       </div>
-      <p class="hint">Ejemplo ilustrativo, no cambia el tema aplicado ni guarda información.</p>
+      <p class="hint">Datos de ejemplo. La navegación es local: no abre rutas, no modifica el tema aplicado ni guarda información.</p>
     </section>
   </div>
   <div class="editor-footer"><span role="status"><mat-icon aria-hidden="true">{{modificado()?'edit':'check_circle'}}</mat-icon> {{modificado()?'Cambios sin guardar':'Sin cambios pendientes'}}</span><ng-content select="[editor-acciones]"></ng-content></div>

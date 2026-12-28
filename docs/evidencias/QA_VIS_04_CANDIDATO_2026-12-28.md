@@ -1,0 +1,10 @@
+# QA VIS-04 — vista previa ERP y web pública (28/12/2026 HN)
+
+El editor común presenta un sandbox ilustrativo: menú, marca, cabecera, KPI, tarjetas, formulario de ejemplo de sólo lectura, botón visual y cuatro tokens de estado; la vista pública contiene buscador ilustrativo, categorías circulares y producto con imagen simbólica. No hay rutas ficticias, formularios de envío ni datos comerciales. Los quince tokens se aplican sólo al contenedor local, sin modificar UI aplicada. Los selectores ERP/web, escritorio/móvil y Borrador/Guardado mantienen navegación local. La personalización y el descarte conservan autoridad e aislamiento existentes. La accesibilidad integral de contraste corresponde a VIS-05.
+
+- Candidato `efb61f8d2e9542c5cec6851b3c30d0c1bf77e9ae`: [52247922219](https://github.com/solqaryn/Solqaryn/actions/runs/52247922219), job161572200640. 8/8 unitarias dirigidas, lint, compilación y paquete 649,32 kB/650 aprobados. Cuatro recorridos Chromium aprobados (plataforma lector, empresa A editor/lector y B editor); la única prueba restante se detuvo al comparar atributo style ausente con cadena vacía, sin token distinto.
+- Corrección exclusiva del ensayo para comparar CSSOM real y durante borrador; no altera fuente ejecutable. Recuperación `ebca2b70de10dfe121b9b468e7a1963ac3280fd9`, [52248927116](https://github.com/solqaryn/Solqaryn/actions/runs/52248927116), job161575379129, plataforma editor PASS. Total 5×16=80 controles responsive, aplicación efectiva de los 15 tokens, aislamiento A/B, preview sin escrituras, descarte y estado raíz íntegro.
+- JUnit parcial 18031172145, digest `sha256:a526c99395b1d19c5b5f2322436b91325e8b7b9835eaa53a54316c9bb3d5299e`; JUnit recuperación 18029979126, digest `sha256:0e76d3542bc0f5e27fe897ded8b088d7e86db39faeeb947cfd13c5fd0a996748`.
+- Pendiente validación viva de ambos ámbitos en Vercel QA; no se repiten casos ya aprobados.
+
+Sin cambios de backend, esquema, base de datos, almacenamiento, catálogo real, portal público, DNS o producción. Reversión por revert de las fuentes y despliegue administrativo anterior. Matriz 37/83.

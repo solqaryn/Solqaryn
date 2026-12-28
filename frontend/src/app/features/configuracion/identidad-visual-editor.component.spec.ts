@@ -96,4 +96,20 @@ describe('VIS-01 editor de identidad visual', () => {
     expect(c.valorVisible('colorPrimario')).toBe('No confirmado');expect(c.origenCampo('colorPrimario')).toBe('Herencia sin confirmar');
     f.componentRef.setInput('temaHeredado',PALETAS_VISUALES[1].tema);f.detectChanges();expect(c.valorEfectivo('colorPrimario')).toBe(PALETAS_VISUALES[1].tema.colorPrimario);
   });
+  it('VIS04 ofrece únicamente ejemplos locales ERP y web sin navegación externa ni formulario de escritura',()=>{
+    const f=TestBed.createComponent(IdentidadVisualEditorComponent);
+    f.componentRef.setInput('ambito','empresa');f.componentRef.setInput('contexto','QA A');f.componentRef.setInput('tema',PALETAS_VISUALES[2].tema);f.detectChanges();
+    const frame=()=>f.nativeElement.querySelector('.preview-frame') as HTMLElement;
+    expect(frame().querySelector('.sample-menu .sample-brand')).not.toBeNull();
+    expect(frame().querySelector('.sample-form input[readonly]')).not.toBeNull();
+    expect(frame().querySelectorAll('.sample-states span')).toHaveLength(4);
+    expect(frame().querySelector('a,form,button[type=submit]')).toBeNull();
+    f.componentInstance.superficie.set('publica');f.componentInstance.dispositivo.set('movil');f.detectChanges();
+    expect(frame().classList.contains('mobile')).toBe(true);
+    expect(frame().querySelector('.sample-search input[readonly]')).not.toBeNull();
+    expect(frame().querySelectorAll('.sample-categories span')).toHaveLength(3);
+    expect(frame().querySelector('.sample-product')).not.toBeNull();
+    expect(frame().querySelector('a,form,button[type=submit]')).toBeNull();
+    expect(frame().textContent).toContain('Producto de ejemplo');
+  });
 });

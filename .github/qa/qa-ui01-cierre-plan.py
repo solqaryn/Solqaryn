@@ -174,6 +174,60 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-04: publicación exacta del sandbox visual y prueba recuperada.
+vis04_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis04-preview.qa.ts"])
+if before=="ebca2b70de10dfe121b9b468e7a1963ac3280fd9" and set(changed)==vis04_sources|{"docs/evidencias/QA_VIS_04_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import xml.etree.ElementTree as XML
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS04 predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    candidate_path=".github/qa/qa-vis04/preview-candidate.json"
+    if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="d0b2c96b620f2f9c2b408a756968c9b44a288531":
+        raise SystemExit("VIS04 overlay mismatch")
+    candidate=json.loads(Path(candidate_path).read_text())
+    if set(candidate["files"])!=vis04_sources:
+        raise SystemExit("VIS04 scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS04 source mismatch: "+name)
+    def vis04_run(run_id,job_id,sha,state):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(sha,"qa","completed",state) or job["run_id"]!=run_id or job["conclusion"]!=state:
+            raise SystemExit("VIS04 approved run mismatch")
+        return {step["name"]:step["conclusion"] for step in job["steps"]}
+    prior=vis04_run(52247922219,161572200640,"efb61f8d2e9542c5cec6851b3c30d0c1bf77e9ae","failure")
+    if any(prior.get(s)!="success" for s in ("Unidades de preview, lint y presupuesto inicial","Conservar evidencia dirigida")):
+        raise SystemExit("VIS04 old evidence missing")
+    art_id=18031172145
+    art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+    if art.get("digest")!="sha256:a526c99395b1d19c5b5f2322436b91325e8b7b9835eaa53a54316c9bb3d5299e" or art.get("expired"):
+        raise SystemExit("VIS04 partial artifact mismatch")
+    with tempfile.TemporaryDirectory() as dest:
+        archive=Path(dest)/"evidence.zip"
+        with archive.open("wb") as out:
+            subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+        with zipfile.ZipFile(archive) as bundle:
+            names=[n for n in bundle.namelist() if n.endswith("qa-vis04-preview.xml")]
+            if len(names)!=1:
+                raise SystemExit("VIS04 JUnit missing")
+            cases=list(XML.fromstring(bundle.read(names[0])).iter("testcase"))
+        good={c.attrib["name"] for c in cases if all(c.find(k) is None for k in ("failure","error","skipped"))}
+        if good!={"plataforma lector A VIS04 sandbox de preview","empresa editor A VIS04 sandbox de preview","empresa lector A VIS04 sandbox de preview","empresa editor B VIS04 sandbox de preview"}:
+            raise SystemExit("VIS04 retained cases mismatch")
+    old=json.loads(subprocess.check_output(["git","show","efb61f8d2e9542c5cec6851b3c30d0c1bf77e9ae:"+candidate_path],text=True))
+    if {p for p,v in candidate["files"].items() if old["files"][p]!=v}!={"frontend/e2e/qa-vis04-preview.qa.ts"}:
+        raise SystemExit("VIS04 executable equivalence mismatch")
+    steps=vis04_run(52248927116,161575379129,before,"success")
+    if any(steps.get(s)!="success" for s in ("Scope QA y candidato de preview exacto","Preparar API y MySQL aislado","Preparar navegador y frontend local","Editor real aislado y 16 resoluciones por ámbito","Conservar evidencia dirigida")):
+        raise SystemExit("VIS04 platform proof missing")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS04_SOURCE_EQUIVALENCE=PASS; LIVE=PENDING")
+    raise SystemExit(0)
 # VIS-03: cierre documental con validación viva y limpieza acreditadas.
 if before=="b506d7a6ebf120b663564f463b485591346247c6" and set(changed)=={"docs/evidencias/QA_VIS_03_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
     import tempfile

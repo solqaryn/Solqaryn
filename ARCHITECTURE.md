@@ -1,3 +1,7 @@
+## QA — VIS-04 sandbox de vista previa detallado (2026-12-28 HN)
+
+El editor visual compartido amplía únicamente su plantilla y estilos encapsulados: menú, cabecera, KPI, formulario ilustrativo readonly, botones/estados, buscador, categorías circulares y producto. Los quince tokens existentes se verifican en elementos representativos, sin enlaces externos ni envío, con selección local ERP/web, móvil/escritorio y descarte. Conserva el contexto autenticado y aislamiento del contenedor, sin nueva API, esquema, datos reales, portal público ni cambios de seguridad. [Evidencia](docs/evidencias/QA_VIS_04_CANDIDATO_2026-12-28.md). MAPA_ARQUITECTURA: ACTUALIZADO. Contraste integral y persistencia quedan en sus puntos específicos.
+
 ## QA — VIS-03 campos y herencia selectiva (2026-12-28 HN)
 
 El mismo editor proyecta los quince campos del DTO en cinco grupos, con selector visual/HEX, valor efectivo y origen. La empresa consulta los colores públicos de plataforma mediante el servicio existente y descarta respuestas de otro contexto; vacío representa herencia conforme a IdentidadVisualEmpresaCodec, sin nueva tabla, endpoint ni configuración duplicada. La restauración selectiva recupera sólo el campo guardado en borrador; la persistencia mantiene confirmaciones, permiso y conflicto por versión de empresa. La vista previa no escribe. No se cambia backend, esquema, portal público ni almacenamiento. [Evidencia](docs/evidencias/QA_VIS_03_CANDIDATO_2026-12-28.md). MAPA_ARQUITECTURA: ACTUALIZADO. Cierre vivo pendiente.
