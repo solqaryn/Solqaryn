@@ -292,6 +292,19 @@ jobs:
           q "INSERT INTO ConfigEmpresas (EmpresaId,Moneda,ZonaHoraria,ImpuestosJson,EmisionJson,CorreoConfigurado,Version,FechaCreacion,FechaActualizacion) SELECT 1,'HNL','America/Tegucigalpa','{}','{}',0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM ConfigEmpresas WHERE EmpresaId=1);"
           test "$(q 'SELECT COUNT(*) FROM ConfigEmpresas WHERE EmpresaId=1')" = 1
           moneda="$(q 'SELECT Moneda FROM ConfigEmpresas WHERE EmpresaId=1')"
+          # Topología sintética exclusiva del MySQL descartable, dos empresas.
+          test "$(q 'SELECT COUNT(*) FROM Empresas WHERE Id IN (1,2)')" = 2
+          for pair in 1:A 2:B; do
+            owner="${pair%:*}"; suffix="${pair#*:}"; cod="PHY-${GITHUB_RUN_ID}$suffix"
+            q "START TRANSACTION;
+            INSERT INTO Sucursales(EmpresaId,Codigo,Nombre,Activa,Eliminado,FechaCreacion,FechaActualizacion) VALUES($owner,'$cod','Sucursal física $suffix',1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+            SET @s=LAST_INSERT_ID();
+            INSERT INTO Almacenes(SucursalId,Codigo,Nombre,Tipo,Activo,Eliminado,FechaCreacion,FechaActualizacion) VALUES(@s,'$cod','Almacén físico $suffix',2,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+            SET @a=LAST_INSERT_ID();
+            INSERT INTO UbicacionesAlmacen(AlmacenId,Codigo,Nombre,Tipo,Activa,Eliminado,FechaCreacion,FechaActualizacion) VALUES(@a,'$cod','Ubicación física $suffix',1,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
+            COMMIT;"
+          done
+          echo QA_PHY01_TOPOLOGIA_AB=PASS
           echo QA_UX04B_MONEDA_EMPRESA=PASS
           [[ "$banco" =~ ^[0-9]+$ && "$moneda" =~ ^[A-Z]{3}$ ]]
           printf 'QA_UX04_BANK_ID=%s\nQA_UX04_CURRENCY=%s\n' "$banco" "$moneda" >> "$GITHUB_ENV"
