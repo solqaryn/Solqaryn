@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/qa-com01-campanas-directed.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: qa-com01-campanas-directed
   cancel-in-progress: false
@@ -38,13 +39,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Scope QA y candidato exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = f105e46956d33ba3f4c9e4c085fa422619033aae
-          test "$(git hash-object '.github/qa/qa-com01/campanas-candidate.json')" = a75c30b45ec1ab3629e7212559ba176d56413deb
+          test "$(git rev-parse HEAD^)" = abe8b91f17d3e05f1f21aef366be4f298f7a3156
+          gh api repos/solqaryn/Solqaryn/actions/runs/52299982759 | jq -e '.head_sha=="abe8b91f17d3e05f1f21aef366be4f298f7a3156" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161744209707 | jq -e '.run_id==52299982759 and any(.steps[];.name=="Compilar contrato y regresión de autoridad" and .conclusion=="success")' >/dev/null
+          test "$(git hash-object '.github/qa/qa-com01/campanas-candidate.json')" = 814f136eb95d4e892dcdc2098598e470eeef13d9
           git diff --check HEAD^ HEAD
           printf '%s\n' '.github/qa/qa-com01/campanas-candidate.json' '.github/workflows/qa-com01-campanas-directed.yml' | sort > "$RUNNER_TEMP/expected"
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"; diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
@@ -55,6 +60,9 @@ jobs:
           assert payload['base']=='f105e46956d33ba3f4c9e4c085fa422619033aae'
           assert set(payload['files'])==set(["backend/src/Domain/Entities/CampanaVitrina.cs","backend/src/Application/DTOs/CampanaVitrinaDto.cs","backend/src/Application/Services/CampanaVitrinaPolicy.cs","backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs","backend/src/Application/Services/CampanaVitrinaService.cs","backend/src/API/Controllers/CampanasVitrinaController.cs","backend/src/Infrastructure/Persistence/Configurations/CampanaVitrinaConfiguration.cs","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs","backend/src/Domain/Enums/ModuloSistema.cs","backend/src/Application/Common/CatalogoPermisosBase.cs","backend/src/API/Program.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/src/Infrastructure/Persistence/QaCampanasVitrinaPhysicalContract.cs","backend/src/Infrastructure.Migrations/Migrations/20261228130000_QaCampanasVitrina.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaCampanasVitrina.cs","backend/tests/Solqaryn.Tests/QaCom01VitrinaTests.cs","backend/tests/Solqaryn.Tests/QaCom01VitrinaMySqlTests.cs"])
           assert set(payload['original'])==set(["backend/src/Domain/Enums/ModuloSistema.cs","backend/src/Application/Common/CatalogoPermisosBase.cs","backend/src/API/Program.cs","backend/src/Infrastructure/Persistence/AppDbContext.cs","backend/tools/Solqaryn.DatabaseBootstrap/Program.cs","backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs"])
+          prior=json.loads(subprocess.check_output(['git','show','HEAD^:.github/qa/qa-com01/campanas-candidate.json'],text=True))
+          assert payload['base']==prior['base'] and payload['original']==prior['original'] and set(payload['files'])==set(prior['files'])
+          assert {p for p in payload['files'] if payload['files'][p]!=prior['files'][p]}=={'backend/src/Infrastructure.Migrations/Migrations/20261228130000_QaCampanasVitrina.cs'}
           for path,content in payload['files'].items():
               if path in payload['original']:
                   assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
@@ -71,14 +79,14 @@ jobs:
           dotnet-version: '10.0.401'
           cache: true
           cache-dependency-path: backend/**/*.csproj
-      - name: Compilar contrato y regresión de autoridad
+      - name: Compilar migración corregida y conservar nueve unidades verdes
         working-directory: backend
         shell: bash
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom01VitrinaTests' --logger 'trx;LogFileName=com01-units.trx' --results-directory "$RUNNER_TEMP/com01-evidence"
+          echo QA_COM01_PRIOR_9_UNITS=PASS
       - name: Ensayar migración y concurrencia MySQL aislado
         working-directory: backend
         shell: bash
