@@ -22,7 +22,7 @@ const datos: EmpresaConfiguracion = {
   usarAnioAutomaticoCopyright: true, encabezadoActivo: true, piePaginaActivo: true,
   moneda: 'HNL', zonaHoraria: 'America/Tegucigalpa', formatoFecha: 'dd/MM/yyyy'
 };
-const tema = Object.fromEntries(CAMPOS_TEMA.map(c => [c.clave, '#123456'])) as unknown as TemaVisual;
+const tema = {...Object.fromEntries(CAMPOS_TEMA.map(c => [c.clave, '#123456'])),fondoPrincipal:'#f3f7fb',fondoTarjetas:'#ffffff'} as unknown as TemaVisual;
 
 describe('UX-03 confirmaciones de configuración global', () => {
   let c: ConfiguracionComponent;
@@ -67,6 +67,16 @@ describe('UX-03 confirmaciones de configuración global', () => {
     expect(c.form.controls.nombreComercial.value).toBe('Borrador QA');
     expect(c.tema.colorPrimario).toBe('#234567');
     expect(c.logoPreview()).toBe(preview);
+  });
+
+  it('VIS05 rechaza contraste insuficiente antes de solicitar confirmación o escribir',async()=>{
+    c.tema.textoPrincipal='#ffffff';
+    expect(c.temaModificado()).toBe(true);
+    expect(c.temaValido()).toBe(false);
+    await c.guardarTema();
+    expect(alerts.confirmar).not.toHaveBeenCalled();
+    expect(colores.update).not.toHaveBeenCalled();
+    expect(c.tema.textoPrincipal).toBe('#ffffff');
   });
 
   it('no permite dos solicitudes, espera aceptación y conserva el contexto de plataforma', async () => {

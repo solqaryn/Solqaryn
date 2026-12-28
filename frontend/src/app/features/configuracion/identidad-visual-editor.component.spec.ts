@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { IdentidadVisualEditorComponent, GRUPOS_VISUALES, PALETAS_VISUALES, CATALOGO_PALETAS_VERSION, colorHexVisual } from './identidad-visual-editor.component';
+import { IdentidadVisualEditorComponent, GRUPOS_VISUALES, PALETAS_VISUALES, CATALOGO_PALETAS_VERSION, colorHexVisual, temaContrasteSeguro } from './identidad-visual-editor.component';
+import { ColorContrastService } from '../../services/color-contrast.service';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
 
 describe('VIS-01 editor de identidad visual', () => {
@@ -111,5 +112,37 @@ describe('VIS-01 editor de identidad visual', () => {
     expect(frame().querySelector('.sample-product')).not.toBeNull();
     expect(frame().querySelector('a,form,button[type=submit]')).toBeNull();
     expect(frame().textContent).toContain('Producto de ejemplo');
+  });
+  it('VIS05 mide los seis pares sin redondear y acepta paletas claras, oscuras, mixtas y festivas',()=>{
+    const c=new ColorContrastService(),base=PALETAS_VISUALES[0].tema;
+    for(const p of PALETAS_VISUALES)expect(temaContrasteSeguro(p.tema,null,c)).toBe(true);
+    expect(temaContrasteSeguro({...base,fondoPrincipal:'#121212',fondoTarjetas:'#1d1d1d',textoPrincipal:'#fff',textoSecundario:'#d1d5db',encabezados:'#f8fafc'},null,c)).toBe(true);
+    expect(temaContrasteSeguro({...base,fondoPrincipal:'#fff',fondoTarjetas:'#000',textoPrincipal:'#757575',textoSecundario:'#757575',encabezados:'#757575'},null,c)).toBe(true);
+    expect(temaContrasteSeguro({...base,textoSecundario:'#6b7280'},null,c)).toBe(false);
+    expect(temaContrasteSeguro({textoPrincipal:'#fff'},base,c)).toBe(false);
+    expect(temaContrasteSeguro({},base,c)).toBe(true);
+    expect(temaContrasteSeguro({},null,c)).toBe(false);
+  });
+  it('VIS05 bloquea el blanco sobre blanco y no sustituye el borrador hasta acción explícita',()=>{
+    const f=TestBed.createComponent(IdentidadVisualEditorComponent),base={...PALETAS_VISUALES[0].tema},draft={...base,textoPrincipal:'#ffffff'};
+    f.componentRef.setInput('ambito','plataforma');f.componentRef.setInput('contexto','QA plataforma');f.componentRef.setInput('tema',draft);f.componentRef.setInput('editable',true);f.detectChanges();
+    const c=f.componentInstance,changes:unknown[]=[];c.sugerenciaSeleccionada.subscribe(x=>changes.push(x));
+    expect(c.contrasteGuardar()).toBe(false);expect(c.medicionesContraste()).toHaveLength(17);
+    const s=c.sugerenciasContraste().find(s=>s.campo==='textoPrincipal')!;expect(s.valor).toBeTruthy();
+    expect(draft.textoPrincipal).toBe('#ffffff');expect(changes).toEqual([]);
+    c.aplicarSugerencia('textoPrincipal',s.valor);expect(changes).toEqual([{campo:'textoPrincipal',valor:s.valor}]);
+    f.componentRef.setInput('tema',{...draft,textoPrincipal:s.valor});f.detectChanges();expect(c.contrasteGuardar()).toBe(true);
+    f.componentRef.setInput('tema',draft);f.componentRef.setInput('editable',false);f.detectChanges();c.aplicarSugerencia('textoPrincipal',s.valor);expect(changes).toHaveLength(1);
+  });
+  it('VIS05 muestra los colores derivados y ratios sin afirmar conformidad universal',()=>{
+    const f=TestBed.createComponent(IdentidadVisualEditorComponent),tema={...PALETAS_VISUALES[3].tema};
+    f.componentRef.setInput('ambito','empresa');f.componentRef.setInput('contexto','QA empresa');f.componentRef.setInput('tema',tema);f.detectChanges();
+    const c=f.componentInstance;expect(c.contrasteGuardar()).toBe(true);
+    expect(c.medicionesContraste().filter(r=>r.derivado).length).toBe(11);
+    for(const r of c.medicionesContraste())expect(r.ratio!).toBeGreaterThanOrEqual(r.minimo);
+    expect(f.nativeElement.textContent).toContain('La medición cubre estos pares, no toda la aplicación');
+    const frame=f.nativeElement.querySelector('.preview-frame') as HTMLElement;
+    expect(frame.style.getPropertyValue('--preview-on-warning')).toBeTruthy();
+    expect(frame.querySelector('.sample-skeleton')).not.toBeNull();
   });
 });

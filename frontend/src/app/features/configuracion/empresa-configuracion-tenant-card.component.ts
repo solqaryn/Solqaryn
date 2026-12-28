@@ -11,8 +11,9 @@ import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas'
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
-import { GRUPOS_VISUALES, IdentidadVisualEditorComponent } from './identidad-visual-editor.component';
+import { GRUPOS_VISUALES, IdentidadVisualEditorComponent, temaContrasteSeguro } from './identidad-visual-editor.component';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
+import { ColorContrastService } from '../../services/color-contrast.service';
 import { TemaVisualService } from '../../services/tema-visual.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
@@ -113,7 +114,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
           </section><section class="tenant-settings-section tenant-settings-wide">
           <p class="hint">Colores de esta empresa. Puedes heredar cada campo de la plataforma sin perder los demás.</p>
-          <app-identidad-visual-editor #editor ambito="empresa" [temaHeredado]="temaHeredado()" [contexto]="form.controls.nombre.value || 'Empresa activa'" [tema]="form.controls.tema.getRawValue()" [temaGuardado]="temaGuardadoVisual()" [contextoClave]="'empresa:'+empresaId()" [revisionBorrador]="revisionBorradorVisual()" [editable]="puedeEditar() && contextoCargado()" [ocupado]="saving() || confirmando() || conflict()" [modificado]="seccionModificada('tema')" (paletaSeleccionada)="aplicarPaletaBorrador($event)">
+          <app-identidad-visual-editor #editor ambito="empresa" [temaHeredado]="temaHeredado()" [contexto]="form.controls.nombre.value || 'Empresa activa'" [tema]="form.controls.tema.getRawValue()" [temaGuardado]="temaGuardadoVisual()" [contextoClave]="'empresa:'+empresaId()" [revisionBorrador]="revisionBorradorVisual()" [editable]="puedeEditar() && contextoCargado()" [ocupado]="saving() || confirmando() || conflict()" [modificado]="seccionModificada('tema')" (paletaSeleccionada)="aplicarPaletaBorrador($event)" (sugerenciaSeleccionada)="cambiarCampoTema($event.campo,$event.valor)">
             <div editor-campos formGroupName="tema">
               @for (grupo of gruposVisuales; track grupo.titulo) {
                 <details class="visual-group" [open]="$first">
@@ -231,6 +232,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private readonly tema = inject(ThemeApplierService);
   private readonly temaPlataforma = inject(TemaVisualService);
   readonly temaHeredado=signal<TemaVisual|null>(null);
+  private readonly contrasteTema=inject(ColorContrastService);
   private readonly identidadShell = inject(EmpresaIdentidadService);
   readonly camposTema = CAMPOS_TEMA;
   readonly gruposVisuales = GRUPOS_VISUALES;
@@ -384,7 +386,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     return seccion==="localizacion"&&!!this.selectorMoneda?.modificado() || seccion==="datos"&&!!this.selectorDocumento?.modificado() || SECCIONES_EMPRESA[seccion].some(k => JSON.stringify(actual[k]) !== JSON.stringify(this.baseFormulario![k]));
   }
   seccionValida(seccion: SeccionEmpresa): boolean {
-    return (seccion!=="localizacion"||this.selectorMoneda?.resultado().valido!==false)&&SECCIONES_EMPRESA[seccion].every(k => this.form.controls[k].valid);
+    return (seccion!=='tema'||temaContrasteSeguro(this.form.controls.tema.getRawValue(),this.temaHeredado(),this.contrasteTema))&&(seccion!=="localizacion"||this.selectorMoneda?.resultado().valido!==false)&&SECCIONES_EMPRESA[seccion].every(k => this.form.controls[k].valid);
   }
   async cancelarSeccion(seccion: SeccionEmpresa): Promise<void> {
     if (!this.puedeMutar() || !this.baseFormulario || !this.seccionModificada(seccion)) return;

@@ -1,3 +1,7 @@
+## 2026-12-28 HN — QA VIS-05 candidato de contraste y estados aprobado
+
+Controles cliente/servidor de seis pares semánticos, 17 mediciones, sugerencia explícita, bloqueo seguro, estados y foco. 132 unitarias Angular, 19 dirigidas .NET, lint y 649,34 kB; 2 casos API + 5 Chromium ×16 resoluciones. Fuente exacta y evidencia causal de cuatro corridas. MAPA_ARQUITECTURA: ACTUALIZADO. Despliegue QA y verificación viva pendientes; sin migración o producción.
+
 ## 2026-12-28 HN — VIS-04 certificado en QA
 
 Sandbox ERP/web: 15 tokens efectivos, 8 unitarias, lint, 649,32 kB, 80 controles Chromium; prueba QA viva ambos ámbitos 52250501001, raíz intacta, navegación local, descarte, cero escrituras. Plan original restituido, accesos revocados, secreto eliminado. Cierre documental MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-05.

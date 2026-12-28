@@ -25,10 +25,11 @@ import { clasificarResultadoError, RechazoOperacion } from '../../shared/alerts/
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { EmpresaConfiguracionService, CapacidadesConfiguracionPlataforma } from '../../services/empresa-configuracion.service';
 import { TemaVisualService } from '../../services/tema-visual.service';
+import { ColorContrastService } from '../../services/color-contrast.service';
 import { ThemeApplierService } from '../../services/theme-applier.service';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
-import { GRUPOS_VISUALES, IdentidadVisualEditorComponent, colorHexVisual } from './identidad-visual-editor.component';
+import { GRUPOS_VISUALES, IdentidadVisualEditorComponent, colorHexVisual, temaContrasteSeguro } from './identidad-visual-editor.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { EmpresaConfiguracion } from '../../core/models/empresa-configuracion.model';
 import { AuthService } from '../../core/auth/auth.service';
@@ -153,7 +154,8 @@ export class ConfiguracionComponent implements OnInit {
   readonly gruposVisuales = GRUPOS_VISUALES;
   temaDisponible(): boolean { return this.temaCargado; }
   temaModificado(): boolean { return this.campos.some(c=>this.tema[c.clave]!==this.temaOriginal[c.clave]); }
-  temaValido(): boolean { return this.campos.every(c=>!!colorHexVisual(this.tema[c.clave])); }
+  private readonly contrasteTema=inject(ColorContrastService);
+  temaValido(): boolean { return this.campos.every(c=>!!colorHexVisual(this.tema[c.clave]))&&temaContrasteSeguro(this.tema,null,this.contrasteTema); }
   valorSelectorColor(campo: keyof TemaVisual): string { return colorHexVisual(this.tema[campo]) ?? '#0369a1'; }
   cambiarColorBorrador(campo:keyof TemaVisual, valor:string): void {
     if (!this.permisoPlataforma() || !this.temaCargado || this.guardandoTema() || this.restaurandoTema() || this.confirmando() || campo==='fechaActualizacion') return;
@@ -538,9 +540,10 @@ export class ConfiguracionComponent implements OnInit {
 
   guardarTema(): Promise<void> {
     if(!this.temaModificado() || !this.temaValido()) return Promise.resolve();
+    const borrador = JSON.stringify(this.tema);
     const tema = { ...this.tema };
-    const borrador = JSON.stringify(tema);
-    return this.confirmarCambio('guardar', 'Cambiarán los colores predeterminados de la plataforma. Se conservarán los colores propios de cada empresa.',
+    for(const campo of this.campos){if(campo.clave!=='fechaActualizacion')tema[campo.clave]=tema[campo.clave].trim();}
+    return this.confirmarCambio('guardar', 'Cambiarán los colores predeterminados de la plataforma. Los colores propios de cada empresa se conservarán; la herencia puede requerir revisar contraste.',
       () => this.temaCargado && borrador === JSON.stringify(this.tema), this.guardandoTema,
       () => this.temaVisualService.update(tema), data => {
         this.tema = { ...data }; this.temaOriginal = { ...data }; this.refrescarTemaEfectivo();

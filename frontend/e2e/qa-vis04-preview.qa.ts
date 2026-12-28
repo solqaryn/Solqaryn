@@ -67,10 +67,10 @@ const fields=[
  ['Botones principales','--preview-button','.sample-form .sample-action','backgroundColor'],
  ['Texto principal','--preview-text','.sample-form input','color'],
  ['Texto secundario','--preview-text-muted','.sample-cards span','color'],
- ['Éxito','--preview-success','.sample-success','color'],
- ['Advertencia','--preview-warning','.sample-warning','color'],
- ['Error','--preview-danger','.sample-danger','color'],
- ['Información','--preview-info','.sample-info','color']
+ ['Éxito','--preview-success','.sample-success','backgroundColor'],
+ ['Advertencia','--preview-warning','.sample-warning','backgroundColor'],
+ ['Error','--preview-danger','.sample-danger','backgroundColor'],
+ ['Información','--preview-info','.sample-info','backgroundColor']
 ] as const;
 const rgb=(hex:string)=>'rgb('+[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')+')';
 const testColors=['#112233','#223344','#334455','#445566','#556677','#667788','#778899','#8899aa','#99aabb','#aabbcc','#bbccdd','#137346','#a65c12','#b83042','#2957ab'];

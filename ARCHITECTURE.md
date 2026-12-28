@@ -1,3 +1,7 @@
+## QA — VIS-05 contraste semántico y estados (2026-12-28 HN)
+
+TemaContrastePolicy en aplicación valida seis combinaciones efectivas texto/fondos (4,5:1) con TemaVisualService y EmpresaConfiguracionService, incl. herencia efectiva. El editor compartido Angular mide las parejas explícitas, derivadas y foco; bloquea guardado inseguro, ofrece cambios explícitos y visualiza estados representativos con texto, iconos y movimiento reducido. Sin nuevo contrato de datos ni migración; se mantienen lecturas heredadas. [Evidencia](docs/evidencias/QA_VIS_05_CANDIDATO_2026-12-28.md). MAPA_ARQUITECTURA: ACTUALIZADO. Cierre vivo pendiente.
+
 ## QA — VIS-04 sandbox de vista previa detallado (2026-12-28 HN)
 
 El editor visual compartido amplía únicamente su plantilla y estilos encapsulados: menú, cabecera, KPI, formulario ilustrativo readonly, botones/estados, buscador, categorías circulares y producto. Los quince tokens existentes se verifican en elementos representativos, sin enlaces externos ni envío, con selección local ERP/web, móvil/escritorio y descarte. Conserva el contexto autenticado y aislamiento del contenedor, sin nueva API, esquema, datos reales, portal público ni cambios de seguridad. [Evidencia](docs/evidencias/QA_VIS_04_CANDIDATO_2026-12-28.md). MAPA_ARQUITECTURA: ACTUALIZADO. Contraste integral y persistencia quedan en sus puntos específicos.

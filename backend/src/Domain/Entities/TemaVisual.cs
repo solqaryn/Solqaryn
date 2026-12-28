@@ -19,7 +19,7 @@ public class TemaVisual
     public string Encabezados { get; set; } = "#0f172a";
     public string BotonesPrincipales { get; set; } = "#0284c7";
     public string TextoPrincipal { get; set; } = "#111827";
-    public string TextoSecundario { get; set; } = "#6b7280";
+    public string TextoSecundario { get; set; } = "#69717d";
     public string ColorExito { get; set; } = "#10b981";
     public string ColorAdvertencia { get; set; } = "#f59e0b";
     public string ColorError { get; set; } = "#ef4444";

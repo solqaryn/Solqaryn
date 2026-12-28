@@ -33,6 +33,7 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
     private readonly IMonedaBaseService? _monedaBase;
     private readonly IDireccionGeograficaService? _direcciones;
     private readonly ILocalizacionRegionalService? _regional;
+    private readonly ITemaVisualService? _temaVisual;
 
     // Constructor histórico conservado para compatibilidad con pruebas y consumidores legacy.
     public EmpresaConfiguracionService(
@@ -51,12 +52,12 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
         IImageStorageService imageStorage,
         IAuditoriaService auditoria,
         IEmpresaRepository empresaRepository,
-        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null,IDireccionGeograficaService? direcciones=null,ILocalizacionRegionalService? regional=null)
+        IUsuarioScopeService usuarioScopeService, IContactoTelefonicoService? telefonia = null,IDocumentoIdentidadService? documentos=null,IUnitOfWork? unidad=null,IMonedaBaseService? monedaBase=null,IDireccionGeograficaService? direcciones=null,ILocalizacionRegionalService? regional=null,ITemaVisualService? temaVisual=null)
         : this(repository, imageStorage, auditoria)
     {
         _empresaRepository = empresaRepository;
         _usuarioScopeService = usuarioScopeService;
-        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;_direcciones=direcciones;_regional=regional;
+        _telefonia = telefonia;_documentos=documentos;_unidad=unidad;_monedaBase=monedaBase;_direcciones=direcciones;_regional=regional;_temaVisual=temaVisual;
     }
 
     public async Task<EmpresaConfiguracionDto> GetActivaAsync()
@@ -419,7 +420,14 @@ public class EmpresaConfiguracionService : IEmpresaConfiguracionService
                 var whatsapp=await ContactoTelefonicoEdicion.ResolverAsync(_telefonia,dto.WhatsAppEntrada,visual.WhatsApp,config.WhatsApp,config.WhatsAppE164,config.WhatsAppReglaId,cancellationToken);
                 visual.WhatsApp=whatsapp.Valor;config.WhatsAppE164=whatsapp.E164;config.WhatsAppReglaId=whatsapp.ReglaId;
             }
-            IdentidadVisualEmpresaCodec.AplicarConfig(config, IdentidadVisualEmpresaCodec.Guardar(visual));
+            var visualValidada=IdentidadVisualEmpresaCodec.Guardar(visual);
+            if(dto.Seccion=="tema" || (dto.Seccion is null && JsonSerializer.Serialize(visual.Tema)!=JsonSerializer.Serialize(actual.Tema)))
+            {
+                if(_temaVisual is null) throw new BusinessRuleException("No se pudo confirmar el tema de plataforma para validar contraste.");
+                var tema=IdentidadVisualEmpresaCodec.CombinarTema(IdentidadVisualEmpresaCodec.Leer(visualValidada)?.Tema, await _temaVisual.GetAsync());
+                TemaContrastePolicy.Validar(tema);
+            }
+            IdentidadVisualEmpresaCodec.AplicarConfig(config, visualValidada);
         }
         config.Version++;
 

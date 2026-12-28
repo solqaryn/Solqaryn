@@ -174,6 +174,79 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-05: publicación exacta de contraste y estados, con recuperación causal.
+vis05_sources=set(["backend/src/Domain/Entities/TemaVisual.cs","backend/src/Application/Services/TemaVisualService.cs","backend/src/Application/Services/EmpresaConfiguracionService.cs","backend/src/Application/Services/TemaContrastePolicy.cs","backend/tests/Solqaryn.Tests/QaVis05TemaContrasteTests.cs","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis04-preview.qa.ts","frontend/e2e/qa-vis05-contraste.qa.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts"])
+if before=="2aea1532247a4c66fd01b1afcb039869c73a6cd2" and set(changed)==vis05_sources|{"docs/evidencias/QA_VIS_05_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import xml.etree.ElementTree as XML
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS05 predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend/ops","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    candidate_path=".github/qa/qa-vis05/contrast-candidate.json"
+    if subprocess.check_output(["git","hash-object",candidate_path],text=True).strip()!="9a6071ab223dd50c6bda50c8f0059bc16533a888":
+        raise SystemExit("VIS05 overlay mismatch")
+    candidate=json.loads(Path(candidate_path).read_text())
+    if candidate["base"]!="82f64291166f44c4f6a6b80afacbc7ad7ef5d274" or set(candidate["files"])!=vis05_sources:
+        raise SystemExit("VIS05 scope mismatch")
+    for name,contents in candidate["files"].items():
+        if Path(name).read_bytes()!=contents.encode("utf-8"):
+            raise SystemExit("VIS05 source mismatch: "+name)
+    for name,blob in candidate["original"].items():
+        if subprocess.check_output(["git","rev-parse",before+":"+name],text=True).strip()!=blob:
+            raise SystemExit("VIS05 original mismatch: "+name)
+    # Todas las recuperaciones conservaron los binarios; solo cambió el ensayo, no el producto.
+    prior1=json.loads(subprocess.check_output(["git","show","9958a05c6013c4fc6111671c684f779bd9c0627d:"+candidate_path],text=True))
+    prior2=json.loads(subprocess.check_output(["git","show","808d15dd8407713a29926e5af22d095c0692c206:"+candidate_path],text=True))
+    prior3=json.loads(subprocess.check_output(["git","show","b5e88f0806df8a32afce5adcb30ee6bdad15b4af:"+candidate_path],text=True))
+    change1="frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts"
+    change2="frontend/e2e/qa-vis05-contraste.qa.ts"
+    if set(prior1["files"])!=vis05_sources-{change1} or prior2!=prior3:
+        raise SystemExit("VIS05 recovery scope mismatch")
+    if any(prior1["files"][n]!=prior2["files"][n] for n in prior1["files"]) or any(prior3["files"][n]!=candidate["files"][n] for n in vis05_sources-{change2}):
+        raise SystemExit("VIS05 recovery source mismatch")
+    def vis05_run(run_id,job_id,sha,state):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(sha,"qa","completed",state) or job["run_id"]!=run_id or job["conclusion"]!=state:
+            raise SystemExit("VIS05 run mismatch")
+        return {step["name"]:step["conclusion"] for step in job["steps"]}
+    u="Unidades de contraste, lint y presupuesto inicial"
+    m="Preparar API y MySQL aislado"
+    e="Editor real aislado y 16 resoluciones por ámbito"
+    a="Conservar evidencia dirigida"
+    r1=vis05_run(52252441816,161586659583,"9958a05c6013c4fc6111671c684f779bd9c0627d","failure")
+    r2=vis05_run(52252793547,161587754840,"808d15dd8407713a29926e5af22d095c0692c206","failure")
+    r3=vis05_run(52253451706,161589894968,"b5e88f0806df8a32afce5adcb30ee6bdad15b4af","failure")
+    r4=vis05_run(52254570193,161593512221,before,"success")
+    if (r1.get(u),r2.get(u),r2.get(m),r3.get(m),r3.get(e),r3.get(a),r4.get(e),r4.get(a))!=("failure","success","failure","success","failure","success","success","success"):
+        raise SystemExit("VIS05 causal step mismatch")
+    def vis05_cases(art_id,digest,run_id):
+        art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+        if art.get("digest")!="sha256:"+digest or art.get("expired") or art.get("workflow_run",{}).get("id")!=run_id:
+            raise SystemExit("VIS05 artifact mismatch")
+        with tempfile.TemporaryDirectory() as dest:
+            archive=Path(dest)/"evidence.zip"
+            with archive.open("wb") as out:
+                subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+            with zipfile.ZipFile(archive) as bundle:
+                names=[n for n in bundle.namelist() if n.endswith("qa-vis05-contraste.xml")]
+                if len(names)!=1:
+                    raise SystemExit("VIS05 evidence missing")
+                cases=list(XML.fromstring(bundle.read(names[0])).iter("testcase"))
+                return {c.attrib["name"] for c in cases if not any(c.find(x) is not None for x in ("failure","error","skipped"))},len(cases)
+    api_cases,api_count=vis05_cases(18033611044,"a9b7e4cf4484cce4d47b3acbc92de05d5f0a8c048ba6f5d20564debdafc7e5e7",52253451706)
+    preview_cases,preview_count=vis05_cases(18033047948,"02836811e42acdeb18f9b0998df1fce355c88898e92f26a2c1638569dd1e31fc",52254570193)
+    if api_count!=7 or api_cases!={"plataforma VIS05 API rechaza contraste insuficiente","empresa VIS05 API rechaza contraste insuficiente"}:
+        raise SystemExit("VIS05 partial API evidence mismatch")
+    expected={"plataforma editor A VIS05 contraste y estados","plataforma lector A VIS05 contraste y estados","empresa editor A VIS05 contraste y estados","empresa lector A VIS05 contraste y estados","empresa editor B VIS05 contraste y estados"}
+    if preview_count!=5 or preview_cases!=expected:
+        raise SystemExit("VIS05 final preview mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS05_SOURCE_EQUIVALENCE=PASS; LIVE=PENDING; BROWSER_CASES=7")
+    raise SystemExit(0)
 # VIS-04: cierre documental con vista previa viva y limpieza comprobadas.
 if before=="7f5b024d89eb896ca05829d1c8cd5cccbf0063ca" and set(changed)=={"docs/evidencias/QA_VIS_04_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
     import tempfile

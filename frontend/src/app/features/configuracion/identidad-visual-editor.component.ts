@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { ColorContrastService } from '../../services/color-contrast.service';
 import { CAMPOS_TEMA, TemaVisual } from '../../core/models/tema-visual.model';
 
 type CampoTema = Exclude<keyof TemaVisual, 'fechaActualizacion'>;
@@ -54,6 +55,28 @@ export function colorHexVisual(valor: string | null | undefined): string | null 
   return hex.length===4 ? '#'+[...hex.slice(1)].map(c=>c+c).join('') : hex;
 }
 
+type TextoTema = 'textoPrincipal'|'textoSecundario'|'encabezados';
+const TEXTOS:readonly TextoTema[]=['textoPrincipal','textoSecundario','encabezados'];
+const FONDOS=['fondoPrincipal','fondoTarjetas'] as const;
+const etiqueta=(campo:keyof TemaVisual)=>CAMPOS_TEMA.find(c=>c.clave===campo)?.etiqueta??campo;
+function valorContraste(tema:Partial<TemaVisual>,heredado:Partial<TemaVisual>|null,campo:keyof TemaVisual):string|null{
+  const propio=tema[campo];
+  return propio?colorHexVisual(propio):colorHexVisual(heredado?.[campo]);
+}
+export function temaContrasteSeguro(tema:Partial<TemaVisual>,heredado:Partial<TemaVisual>|null,contraste:ColorContrastService):boolean{
+  return TEXTOS.every(t=>FONDOS.every(f=>{
+    const frente=valorContraste(tema,heredado,t),fondo=valorContraste(tema,heredado,f);
+    return !!frente&&!!fondo&&(contraste.contrastBetween(frente,fondo)??0)>=4.5;
+  }));
+}
+const DERIVADOS=[
+  ['Marca','colorPrimario','--preview-on-brand'],['Secundario','colorSecundario','--preview-on-secondary'],
+  ['Acento','colorAcento','--preview-on-accent'],['Menú','menuLateral','--preview-on-sidebar'],
+  ['Cabecera','barraSuperior','--preview-on-topbar'],['Botón','botonesPrincipales','--preview-on-button'],
+  ['Éxito','colorExito','--preview-on-success'],['Advertencia','colorAdvertencia','--preview-on-warning'],
+  ['Error','colorError','--preview-on-danger'],['Información','colorInformacion','--preview-on-info']
+] as const;
+
 @Component({
   selector:'app-identidad-visual-editor',
   standalone:true,
@@ -74,6 +97,8 @@ export class IdentidadVisualEditorComponent {
   readonly ocupado=input(false);
   readonly modificado=input(false);
   readonly paletaSeleccionada=output<TemaVisual>();
+  readonly sugerenciaSeleccionada=output<{campo:TextoTema;valor:string}>();
+  private readonly contrasteServicio=inject(ColorContrastService);
   readonly paletas=PALETAS_VISUALES;
   readonly version=CATALOGO_PALETAS_VERSION;
   readonly filtros:readonly FiltroPaleta[]=['Destacadas','Todas','Institucional','Elegante','Natural','Festiva','Moderna'];
@@ -100,12 +125,48 @@ export class IdentidadVisualEditorComponent {
     if(this.ambito()==='empresa' && !valor) return this.temaHeredado() ? 'Heredado de plataforma' : 'Herencia sin confirmar';
     return valor===this.temaGuardado()[campo] ? 'Guardado' : 'Borrador propio';
   }
+  readonly contrasteGuardar=computed(()=>temaContrasteSeguro(this.tema(),this.ambito()==='empresa'?this.temaHeredado():null,this.contrasteServicio));
+  readonly medicionesContraste=computed(()=>{
+    const tema=this.tema(),heredado=this.ambito()==='empresa'?this.temaHeredado():null;
+    const valor=(c:keyof TemaVisual)=>valorContraste(tema,heredado,c);
+    const filas:{nombre:string;ratio:number|null;minimo:number;derivado?:string}[]=[];
+    for(const t of TEXTOS)for(const f of FONDOS){
+      const a=valor(t),b=valor(f);filas.push({nombre:etiqueta(t)+' / '+etiqueta(f),ratio:a&&b?this.contrasteServicio.contrastBetween(a,b):null,minimo:4.5});
+    }
+    for(const [nombre,c] of DERIVADOS){
+      const fondo=valor(c),fg=fondo?this.contrasteServicio.foregroundFor(fondo):undefined;
+      filas.push({nombre:nombre+' / texto derivado',ratio:fondo&&fg?this.contrasteServicio.contrastBetween(fg,fondo):null,minimo:4.5,derivado:fg});
+    }
+    const superficie=valor('fondoTarjetas'),primario=valor('colorPrimario');
+    const foco=superficie&&primario?this.contrasteServicio.ensureReadable(primario,[superficie]):undefined;
+    filas.push({nombre:'Foco derivado / tarjeta',ratio:foco&&superficie?this.contrasteServicio.contrastBetween(foco,superficie):null,minimo:3,derivado:foco});
+    return filas;
+  });
+  readonly sugerenciasContraste=computed(()=>{
+    const tema=this.tema(),heredado=this.ambito()==='empresa'?this.temaHeredado():null;
+    const fondos=FONDOS.map(c=>valorContraste(tema,heredado,c));
+    if(fondos.some(c=>!c))return [];
+    const backgrounds=fondos as string[];
+    return TEXTOS.flatMap(c=>{
+      const actual=valorContraste(tema,heredado,c);
+      if(!actual||backgrounds.every(b=>(this.contrasteServicio.contrastBetween(actual,b)??0)>=4.5))return [];
+      const sugerido=this.contrasteServicio.ensureReadable(actual,backgrounds);
+      return [{campo:c,etiqueta:etiqueta(c),valor:backgrounds.every(b=>(this.contrasteServicio.contrastBetween(sugerido,b)??0)>=4.5)?sugerido:null}];
+    });
+  });
+  ratioVisible(ratio:number):string{return (Math.floor(ratio*100)/100).toFixed(2);}
+  aplicarSugerencia(campo:TextoTema,valor:string|null):void{
+    if(!valor||!this.editable()||this.ocupado()||!this.sugerenciasContraste().some(s=>s.campo===campo&&s.valor===valor))return;
+    this.comparacion.set('borrador');this.sugerenciaSeleccionada.emit({campo,valor});
+  }
   readonly colores=computed(()=>{
     const estilos:Record<string,string>={};
     const fuente=this.comparacion()==='guardado'?this.temaGuardado():this.tema();
     for(const campo of CAMPOS_TEMA){
       estilos[campo.variableCss.replace('--color-','--preview-')]=this.valorEfectivo(campo.clave,fuente);
     }
+    for(const [,campo,variable] of DERIVADOS)estilos[variable]=this.contrasteServicio.foregroundFor(this.valorEfectivo(campo,fuente));
+    estilos['--preview-focus']=this.contrasteServicio.ensureReadable(this.valorEfectivo('colorPrimario',fuente),[this.valorEfectivo('fondoTarjetas',fuente)]);
     return estilos;
   });
   muestrasBorrador():string[]{return ['colorPrimario','colorSecundario','colorAcento','fondoPrincipal','fondoTarjetas'].map(k=>this.valorEfectivo(k as CampoTema));}

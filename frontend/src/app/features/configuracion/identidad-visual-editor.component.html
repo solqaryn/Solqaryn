@@ -33,6 +33,32 @@
         <h3>2. Personaliza</h3>
         <ng-content select="[editor-campos]"></ng-content>
       </section>
+      <section class="editor-panel contrast-panel" aria-label="Contraste accesible del borrador">
+        <h3>3. Revisa el contraste</h3>
+        <p class="hint">Objetivo AA: texto normal 4,5:1 en fondo principal y tarjetas; foco 3:1. El guardado exige los seis pares de texto. Los colores de texto sobre marcas, botones y estados se derivan y se indican; no se guardan como sustituciones.</p>
+        <p role="status" [class.contrast-bad]="!contrasteGuardar()" [attr.data-contraste-guardar]="contrasteGuardar()?'ok':'bloqueado'">
+          <mat-icon aria-hidden="true">{{contrasteGuardar()?'check_circle':'warning'}}</mat-icon>
+          {{contrasteGuardar()?'Contraste de texto listo para guardar':'Guardado bloqueado: ajusta los pares de texto o confirma los colores heredados.'}}
+        </p>
+        <details class="contrast-details" open>
+          <summary>Mediciones de los pares semánticos</summary>
+          <ul class="contrast-list">
+            @for(fila of medicionesContraste();track fila.nombre){
+              <li [attr.data-contraste]="fila.ratio===null?'pendiente':fila.ratio>=fila.minimo?'ok':'bajo'">
+                <span>{{fila.nombre}} @if(fila.derivado){<small>{{fila.derivado}} (derivado)</small>}</span>
+                @if(fila.ratio!==null){<strong>{{ratioVisible(fila.ratio)}}:1 · {{fila.ratio>=fila.minimo?'Cumple':'Insuficiente'}}</strong>}@else{<strong>Sin confirmar</strong>}
+              </li>
+            }
+          </ul>
+        </details>
+        @for(s of sugerenciasContraste();track s.campo){
+          <div class="contrast-suggestion" [attr.data-contraste-campo]="s.campo">
+            <span>{{s.etiqueta}}: {{s.valor?'Sugerencia '+s.valor:'Ajusta las superficies; no hay sugerencia segura.'}}</span>
+            @if(s.valor){<button type="button" [attr.aria-label]="'Aplicar sugerencia '+s.etiqueta" [disabled]="!editable()||ocupado()" (click)="aplicarSugerencia(s.campo,s.valor)"><mat-icon aria-hidden="true">palette</mat-icon> Aplicar al borrador</button>}
+          </div>
+        }
+        <p class="hint">No se reemplaza ningún color elegido sin tu acción. Un tema antiguo puede utilizar protección de lectura al mostrarse, sin modificar lo almacenado. La medición cubre estos pares, no toda la aplicación.</p>
+      </section>
     </div>
     <section class="editor-panel preview-panel" aria-label="Vista previa local de identidad">
       <h3>Vista previa en vivo</h3>
@@ -64,7 +90,18 @@
         [style.--preview-success]="colores()['--preview-success']"
         [style.--preview-warning]="colores()['--preview-warning']"
         [style.--preview-danger]="colores()['--preview-danger']"
-        [style.--preview-info]="colores()['--preview-info']" aria-label="Ejemplo ilustrativo, sin datos reales">
+        [style.--preview-info]="colores()['--preview-info']"
+        [style.--preview-on-brand]="colores()['--preview-on-brand']"
+        [style.--preview-on-secondary]="colores()['--preview-on-secondary']"
+        [style.--preview-on-accent]="colores()['--preview-on-accent']"
+        [style.--preview-on-sidebar]="colores()['--preview-on-sidebar']"
+        [style.--preview-on-topbar]="colores()['--preview-on-topbar']"
+        [style.--preview-on-button]="colores()['--preview-on-button']"
+        [style.--preview-on-success]="colores()['--preview-on-success']"
+        [style.--preview-on-warning]="colores()['--preview-on-warning']"
+        [style.--preview-on-danger]="colores()['--preview-on-danger']"
+        [style.--preview-on-info]="colores()['--preview-on-info']"
+        [style.--preview-focus]="colores()['--preview-focus']" aria-label="Ejemplo ilustrativo, sin datos reales">
         @if(superficie()==='erp'){
           <div class="sample-erp">
             <aside class="sample-menu" aria-label="Menú ilustrativo"><strong class="sample-brand">SOLQARYN</strong><span>Inicio</span><span>Productos</span><span>Ventas</span></aside>
@@ -75,9 +112,10 @@
                 <div class="sample-cards" aria-label="Indicadores de ejemplo"><article><span>Ventas de ejemplo</span><strong class="sample-kpi">1.250</strong></article><article><span>Productos de ejemplo</span><strong class="sample-kpi">24</strong></article></div>
                 <article class="sample-chart"><span>Actividad de ejemplo</span><div class="sample-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article>
                 <article class="sample-form" aria-label="Formulario de ejemplo">
-                  <h4>Formulario de ejemplo</h4><label>Nombre<input value="Registro de ejemplo" readonly tabindex="-1"></label>
+                  <h4>Formulario de ejemplo</h4><label>Nombre<input class="sample-focus" value="Registro de ejemplo" readonly tabindex="-1"></label>
                   <span class="sample-action">Guardar ejemplo</span>
                 </article>
+                <div class="sample-placeholder-states" aria-label="Carga y vacío de ejemplo"><span><i class="sample-skeleton" aria-hidden="true"></i>Cargando ejemplo</span><span><mat-icon aria-hidden="true">inbox</mat-icon>Sin registros de ejemplo</span></div>
                 <div class="sample-states" aria-label="Colores de estado de ejemplo">
                   <span class="sample-success"><mat-icon aria-hidden="true">check_circle</mat-icon>Éxito</span>
                   <span class="sample-warning"><mat-icon aria-hidden="true">warning</mat-icon>Advertencia</span>

@@ -43,6 +43,7 @@ public class TemaVisualService : ITemaVisualService
     public async Task<TemaVisualDto> UpdateAsync(ActualizarTemaVisualDto dto)
     {
         ValidarColores(dto);
+        TemaContrastePolicy.Validar(dto);
 
         var tema = await ObtenerOCrearAsync();
 
@@ -78,6 +79,7 @@ public class TemaVisualService : ITemaVisualService
     {
         var tema = await ObtenerOCrearAsync();
         var predeterminado = new TemaVisual(); // valores por defecto de la clase
+        TemaContrastePolicy.Validar(ToDto(predeterminado));
 
         tema.ColorPrimario = predeterminado.ColorPrimario;
         tema.ColorSecundario = predeterminado.ColorSecundario;
