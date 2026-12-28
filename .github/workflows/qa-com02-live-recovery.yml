@@ -1,0 +1,73 @@
+name: QA - COM02 recuperación empresarial real
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com02-live-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-com02-live-recovery
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin modificar producto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 394933e336e9319c3eebe93ba227b5abcf1bd808
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-com02/qa-com02-live-recovery.cjs .github/workflows/qa-com02-live-recovery.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git hash-object .github/qa/qa-com02/qa-com02-live-recovery.cjs)" = d0dfd80b1cab0bc22ace5e292e4754c73fda9e34
+          node --check .github/qa/qa-com02/qa-com02-live-recovery.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52322667016 | jq -e '.head_sha=="394933e336e9319c3eebe93ba227b5abcf1bd808" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18061976236/zip > "$RUNNER_TEMP/platform.zip"
+          echo '3c5cce36b116154df0b8dbc9bc8a915ac48953e393d6036b4902c0c49d23f65d  '"$RUNNER_TEMP/platform.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,zipfile,pathlib
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'platform.zip') as z:
+              assert z.namelist()==['qa-com02-live.json']
+              x=json.loads(z.read('qa-com02-live.json'))
+          assert x['backend']==x['frontend']=='9052f937f463cd4894fb21bd8bf471c9a215bc91'
+          assert x['preflight'] and all(x['platform'][k] for k in ('login','catalog','directDenied'))
+          assert x['empresaA'] is None and x['empresaB'] is None and x['reader'] is None and x['error']=='TIMEOUT'
+          print('QA_COM02_PRIOR_PLATFORM=PASS NO_REPEAT')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Recuperación A/B y lector, espera de editor y 16 resoluciones
+        working-directory: frontend
+        env:
+          QA_COM02_EPHEMERAL: ${{ secrets.SOLQARYN_QA_COM02_RECOVERY_EPHEMERAL }}
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" node ../.github/qa/qa-com02/qa-com02-live-recovery.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-com02-live-sin-pii
+          path: ${{ runner.temp }}/qa-com02-live.json
+          if-no-files-found: warn
+          retention-days: 14
