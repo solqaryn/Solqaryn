@@ -43,6 +43,9 @@ public sealed class QaSucursalGaleriaMySqlTests
                 // migraciones históricas o marcadores V10.
                 Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM SucursalesGalerias").SingleAsync());
                 Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM CentrosCosto").SingleAsync());
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Cajas").SingleAsync());
+                // PHY01 reusa el mismo índice V8. Desmontar sólo su FK en el banco descartable.
+                await setup.Database.ExecuteSqlRawAsync("ALTER TABLE Cajas DROP FOREIGN KEY FK_Cajas_Fisica_EmpresaSucursal");
                 await setup.Database.ExecuteSqlRawAsync("ALTER TABLE CentrosCosto DROP FOREIGN KEY FK_CentrosCosto_SucursalOwner");
                 await setup.Database.ExecuteSqlRawAsync("DROP TABLE SucursalesGalerias");
                 await setup.Database.ExecuteSqlRawAsync("ALTER TABLE Sucursales DROP INDEX UX_Sucursales_EmpresaId_Id");
@@ -62,6 +65,8 @@ public sealed class QaSucursalGaleriaMySqlTests
                 // de su índice. La comprobación V10 debe pasar antes de continuar.
                 await setup.Database.MigrateAsync();
                 await setup.Database.ExecuteSqlRawAsync(QaCentroCostoOwnershipV10.CompositeForeignKeyDdl);
+                await setup.Database.ExecuteSqlRawAsync(QaCajaFisicaPhysicalContract.ForeignKeys.Single(x=>x.Contains("FK_Cajas_Fisica_EmpresaSucursal",StringComparison.Ordinal)));
+                await QaCajaFisicaPhysicalContract.VerificarAsync(setup);
                 Assert.Empty(await setup.Database.GetPendingMigrationsAsync());
                 Assert.False(setup.Database.HasPendingModelChanges());
                 await QaSucursalGaleriaSchema.VerifyPhysicalAsync(setup);
