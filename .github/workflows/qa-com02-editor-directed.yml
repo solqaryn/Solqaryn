@@ -1,0 +1,201 @@
+name: QA - COM02 editor comercial dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com02-editor-directed.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-com02-editor-directed
+  cancel-in-progress: false
+jobs:
+  editor:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: COM02 editor comercial, catálogo y seguridad
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      QA_COM02_MYSQL: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'qa_platform_master'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_BROWSER_ADMIN_USERNAME: 'e2e_admin_browser'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope QA y candidato exacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c6ad6e65b4a8961c721cc95ac85d7241b474ea3b
+          test "$(git hash-object .github/qa/qa-com02/editor-candidate.json)" = 13ce3cb470a4fdff42153c71ace0ccce724ca0a3
+          test "$PHASE7_API_URL:$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:5005:http://127.0.0.1:4200
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-com02/editor-candidate.json .github/workflows/qa-com02-editor-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          node scripts/verify-project-scope.mjs
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          payload=json.loads(pathlib.Path('.github/qa/qa-com02/editor-candidate.json').read_text())
+          assert payload['base']=='c6ad6e65b4a8961c721cc95ac85d7241b474ea3b'
+          assert set(payload['files'])==set(["backend/src/API/Controllers/CampanasVitrinaController.cs","backend/src/Application/DTOs/CampanaVitrinaDto.cs","backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs","backend/src/Application/Services/CampanaVitrinaService.cs","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs","backend/tests/Solqaryn.Tests/QaCom02VitrinaEditorTests.cs","backend/tests/Solqaryn.Tests/QaCom02VitrinaMySqlTests.cs","frontend/e2e/qa-com02-vitrina.qa.ts","frontend/src/app/app.routes.ts","frontend/src/app/core/auth/permisos-runtime.service.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.html","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.scss","frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.spec.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.ts","frontend/src/app/features/vitrina-comercial/vitrina-comercial.service.ts","frontend/src/app/shared/navigation/app-navigation-menu.config.ts","frontend/src/app/shared/navigation/navigation-contract.json"])
+          assert payload['original']=={"backend/src/Application/DTOs/CampanaVitrinaDto.cs":"93aa679a0d72e47b753aaf428b59c9ba1088321b","backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs":"235662f4cca5d8de444c3d410f202587ef9790df","backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs":"cd2b2335a53c531642308a58e758cf6a2fe47d50","backend/src/Application/Services/CampanaVitrinaService.cs":"7c771ecc491899af5a8aa07bf645c3f08092c075","backend/src/API/Controllers/CampanasVitrinaController.cs":"2caca5992b02e18fc1e54bb1ae36bf728160e220","frontend/src/app/app.routes.ts":"b6d0db7ec6fe8a6fbd3bb118eef9e1b892cd1d02","frontend/src/app/shared/navigation/app-navigation-menu.config.ts":"8c38d926b4ff25dcef7ff5de495e578ee6cd1c8b","frontend/src/app/shared/navigation/navigation-contract.json":"26f7889dc86c5bc20a7af9e24206ea6f381d3bb8","frontend/src/app/core/auth/permisos-runtime.service.ts":"317b3e078a3d0b1ae483de2ce9d158ae3b15dd6d"}
+          for path,content in payload['files'].items():
+              if path in payload['original']:
+                  assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()==payload['original'][path]
+              else:
+                  assert not pathlib.Path(path).exists()
+              p=pathlib.Path(path);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(content.encode('utf-8'))
+          PY
+          git add -N 'backend/tests/Solqaryn.Tests/QaCom02VitrinaEditorTests.cs' 'backend/tests/Solqaryn.Tests/QaCom02VitrinaMySqlTests.cs' 'frontend/e2e/qa-com02-vitrina.qa.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.html' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.scss' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.spec.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.service.ts'
+          git diff --check
+          diff -u <(printf '%s\n' 'backend/src/API/Controllers/CampanasVitrinaController.cs' 'backend/src/Application/DTOs/CampanaVitrinaDto.cs' 'backend/src/Application/Interfaces/ICampanaVitrinaRepository.cs' 'backend/src/Application/Services/CampanaVitrinaService.cs' 'backend/src/Infrastructure/Repositories/CampanaVitrinaRepository.cs' 'backend/tests/Solqaryn.Tests/QaCom02VitrinaEditorTests.cs' 'backend/tests/Solqaryn.Tests/QaCom02VitrinaMySqlTests.cs' 'frontend/e2e/qa-com02-vitrina.qa.ts' 'frontend/src/app/app.routes.ts' 'frontend/src/app/core/auth/permisos-runtime.service.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.html' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.scss' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.spec.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.model.ts' 'frontend/src/app/features/vitrina-comercial/vitrina-comercial.service.ts' 'frontend/src/app/shared/navigation/app-navigation-menu.config.ts' 'frontend/src/app/shared/navigation/navigation-contract.json' | sort) <(git diff --name-only | sort)
+          node scripts/verify-project-scope.mjs
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"; echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Backend exacto autoridad y MySQL
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom02VitrinaEditorTests' --logger 'trx;LogFileName=com02-unit.trx' --results-directory "$RUNNER_TEMP/com02-evidence"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom02VitrinaMySqlTests' --logger 'trx;LogFileName=com02-mysql.trx' --results-directory "$RUNNER_TEMP/com02-evidence"
+          echo QA_COM02_BACKEND=PASS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend unidades lint y presupuesto
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/features/vitrina-comercial/vitrina-comercial.model.spec.ts
+          npm run lint
+          npm run build:prod
+          echo QA_COM02_FRONTEND=PASS
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Preparar navegador y frontend local
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ../.github/qa/install-chromium.sh --mysql-client
+          # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
+          # no queda oculto detras de un timeout de nohup/ng serve.
+          npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+      - name: Editor real A B lector plataforma y 16 resoluciones
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/qa-com02-frontend.log"
+          node scripts/serve-qa-audit.mjs > "$log" 2>&1 &
+          server_pid=$!
+          trap 'rc=$?; kill "$server_pid" 2>/dev/null || true; if [ "$rc" -ne 0 ]; then cat "$log"; fi; exit "$rc"' EXIT
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "$server_pid" 2>/dev/null; then exit 1; fi
+            if curl --fail --silent --show-error --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login -o "$RUNNER_TEMP/qa-com02-login.html" 2>/dev/null &&
+              cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-com02-login.html"; then
+              curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
+              sed "s/'responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'/'qa-com02-vitrina.qa.ts'/;s/fullyParallel: true/fullyParallel: false/" playwright.qa-responsive.config.ts > playwright.qa-com02.config.ts
+              PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-com02-vitrina.xml npx playwright test --config=playwright.qa-com02.config.ts --grep 'COM02 ' --workers=1 --retries=0 --reporter=list,junit
+              python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          c=list(E.parse('test-results/qa-com02-vitrina.xml').iter('testcase'))
+          assert len(c)==3 and all(x.find(k) is None for x in c for k in ('failure','error','skipped'))
+          print('QA_COM02_BROWSER=PASS A_B=PASS RBAC=PASS WIDTHS=16 KEYBOARD=PASS CANCEL_NO_WRITE=PASS')
+          PY
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Conservar evidencia dirigida
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-com02-evidence
+          path: |
+            ${{ runner.temp }}/com02-evidence/*.trx
+            frontend/test-results/qa-com02-vitrina.xml
+          if-no-files-found: warn
+          retention-days: 14
