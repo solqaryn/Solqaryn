@@ -1,0 +1,56 @@
+name: QA - COM01 contrato comercial real autenticado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-com01-live.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-com01-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin modificar producto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 589b9ed40dc19fe49017e1ff4c74c13edd01b55a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+          git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
+          test "$(git hash-object .github/qa/qa-com01/qa-com01-live.cjs)" = 566ef7a15f856222257e5009f7a38578dacaba46
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Login real, catálogo plataforma, A/B concurrencia y RBAC
+        working-directory: frontend
+        env:
+          QA_COM01_EPHEMERAL: ${{ secrets.SOLQARYN_QA_COM01_EPHEMERAL }}
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" node ../.github/qa/qa-com01/qa-com01-live.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-com01-live-sin-pii
+          path: ${{ runner.temp }}/qa-com01-live.json
+          if-no-files-found: warn
+          retention-days: 14
