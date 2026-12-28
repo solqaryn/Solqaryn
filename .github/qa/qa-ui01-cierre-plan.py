@@ -174,6 +174,49 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-03: cierre documental con validación viva y limpieza acreditadas.
+if before=="b506d7a6ebf120b663564f463b485591346247c6" and set(changed)=={"docs/evidencias/QA_VIS_03_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS03 closure predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    release="9c682dbd92667fa6ea10b7f7a92897af0927adf3"
+    api="e64f7073f998acf30e5835622384b8b172b2631e"
+    subprocess.check_call(["git","diff","--exit-code",release,before,"--","frontend","backend","scripts","render.yaml"])
+    for run_id,job_id,expected in ((52245122200,161563300197,release),(52246337562,161568239685,before)):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(expected,"qa","completed","success") or job["run_id"]!=run_id or job["conclusion"]!="success":
+            raise SystemExit("VIS03 closure run mismatch")
+        if run_id==52246337562 and run.get("run_attempt")!=2:
+            raise SystemExit("VIS03 attempt mismatch")
+    art_id=18030876328
+    art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+    if art.get("digest")!="sha256:a1b0d2d45d3db5780bf277ed601c9a29fc6f02be66311d5d0ddebc75d075b447" or art.get("expired"):
+        raise SystemExit("VIS03 artifact mismatch")
+    with tempfile.TemporaryDirectory() as dest:
+        archive=Path(dest)/"evidence.zip"
+        with archive.open("wb") as out:
+            subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+        with zipfile.ZipFile(archive) as z:
+            names=[n for n in z.namelist() if n.endswith("qa-vis03-live.json")]
+            if len(names)!=1:
+                raise SystemExit("VIS03 live JSON missing")
+            evidence=json.loads(z.read(names[0]))
+    if evidence.get("release")!=release or evidence.get("apiRelease")!=api or evidence.get("preflight") is not True or evidence.get("postflight") is not True:
+        raise SystemExit("VIS03 live revision mismatch")
+    for scope in ("platform","company"):
+        row=evidence.get(scope) or {}
+        if row.get("scope")!=scope or row.get("fields")!=15 or row.get("viewport")!=[360,375,1280] or any(row.get(k) is not True for k in ("login","editor","invalidRejected","restore","discard","secondary","noWrites")):
+            raise SystemExit("VIS03 live evidence mismatch")
+        if scope=="company" and (row.get("tenant")!=202 or row.get("inherit") is not True):
+            raise SystemExit("VIS03 tenant inheritance mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS03_CLOSURE=PASS; LIVE_SCOPES=2; CLEANUP_OPERATOR_VERIFIED")
+    raise SystemExit(0)
 # VIS-03: publicación de fuentes exactas de herencia previamente aprobadas.
 vis03_sources=set(["frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis03-herencia.qa.ts"])
 if before=="3bba3afd29ec5c17631e5d5b183c5d31357e0bee" and set(changed)==vis03_sources|{"docs/evidencias/QA_VIS_03_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:

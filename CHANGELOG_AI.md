@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-03 certificado en QA
+
+127 unitarias, lint, 80 controles responsive, concurrencia/HEX/cruce rechazados en MySQL aislado; Vercel/Render LIVE ambos ámbitos (52246337562 intento2), 15 campos, herencia real y descarte sin escrituras. Plan original restaurado, actores/roles/sesiones revocados y secreto eliminado. Cierre documental, MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-04.
+
 ## 2026-12-28 HN — QA VIS-03 campos y herencia candidato aprobado
 
 Quince campos con valor/origen, herencia por campo de plataforma, selector nativo y restauración selectiva en borrador. 127 unitarias, lint, 649,32 kB, Chromium 5×16 anchos sin escrituras de preview, sexto caso MySQL aislado de concurrencia, formato y aislamiento. Run52244327002/job161560763729. Sin cambio de backend/esquema/producción. [Contrato](docs/evidencias/QA_VIS_03_CANDIDATO_2026-12-28.md). MAPA_ARQUITECTURA: ACTUALIZADO. Despliegue y cierre vivo pendientes.
