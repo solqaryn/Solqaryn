@@ -1,0 +1,88 @@
+name: QA AUTH09 - Identidad visual administrativa
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-admin-branding.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth09-admin-branding
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y candidato exacto
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 433051af830e99ddbe4a2f556d16d612e6fb6bf3
+          test "$(git hash-object '.github/qa/qa-auth09/ux-followup/admin-branding-candidate.json')" = 6b76c3fdc182cb57e315a63354c6806378370612
+          printf '%s\n' '.github/qa/qa-auth09/ux-followup/admin-branding-candidate.json' '.github/workflows/qa-auth09-admin-branding.yml' | sort > "$RUNNER_TEMP/expected"
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/actual"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          python3 - <<'PY'
+          import pathlib,json
+          payload=json.loads(pathlib.Path('.github/qa/qa-auth09/ux-followup/admin-branding-candidate.json').read_text())
+          assert payload['base']=='433051af830e99ddbe4a2f556d16d612e6fb6bf3'
+          assert set(payload['files'])==set(["backend/src/API/Filters/R2VisualResultFilter.cs","backend/src/API/Controllers/TenantContextController.cs","backend/tests/Solqaryn.Tests/R2TenantShellVisualContextTests.cs"])
+          for path,content in payload['files'].items():
+              target=pathlib.Path(path)
+              target.parent.mkdir(parents=True,exist_ok=True)
+              assert all(line==line.rstrip() for line in content.splitlines()),path
+              target.write_bytes(content.encode('utf-8'))
+          PY
+          git diff --check
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Validar identidad y autorización visual
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln -c Release --no-restore
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj -c Release --no-build --filter '(FullyQualifiedName~R2TenantShellVisualContextTests|FullyQualifiedName~QaIdentidadVisualEmpresaTests|FullyQualifiedName~R2Visual)&Category!=Integration' --logger 'console;verbosity=normal'
+      - name: Verificar marca pública de plataforma sin exponer capacidad
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,urllib.parse
+          admin='https://admin.solqarynqa.cloud'
+          with urllib.request.urlopen(admin+'/api/empresa-configuracion/publica',timeout=20) as f:
+              d=json.load(f)
+          assert d.get('success') is True
+          url=d['data'].get('logoUrl')
+          assert isinstance(url,str)
+          u=urllib.parse.urlsplit(url)
+          assert u.scheme=='https' and u.netloc=='admin.solqarynqa.cloud' and u.path.startswith('/api/media-r2/visual/') and not u.query and not u.fragment
+          with urllib.request.urlopen(url,timeout=20) as f:
+              assert f.status==200 and f.headers.get_content_type()=='image/webp'
+              assert f.read(12).startswith(b'RIFF')
+          print('QA_PLATFORM_LOGO_DELIVERY=PASS')
+          PY
+      - name: Empaquetar backend candidato, sin desplegar
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qa-auth09-branding-back"
+          dotnet publish src/API/Solqaryn.API.csproj -c Release --no-build -o "$out"
+          test -s "$out/Solqaryn.API.dll"
+          printf '%s\n' '6b76c3fdc182cb57e315a63354c6806378370612' > "$out/candidate.git-blob"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          tar -C "$out" -czf "$RUNNER_TEMP/qa-auth09-branding-back.tar.gz" .
+          (cd "$RUNNER_TEMP"; sha256sum qa-auth09-branding-back.tar.gz > qa-auth09-branding-back.tar.gz.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth09-admin-branding-candidate
+          path: |
+            ${{ runner.temp }}/qa-auth09-branding-back.tar.gz
+            ${{ runner.temp }}/qa-auth09-branding-back.tar.gz.sha256
+          retention-days: 7
