@@ -174,6 +174,50 @@ if before == "ed11a957ff2276662d069b32dc8037d2f62f6d1d" and set(changed) == auth
         out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
     print("QA_AUTH09_SOURCE_EQUIVALENCE=PASS; CIERRE_VIVO=PENDIENTE_DESPLIEGUE")
     raise SystemExit(0)
+# VIS-05: cierre documental y contraste vivo autenticado.
+if before=="cf68d939f73c62987ed252e8d9c06a3080d8efc0" and set(changed)=={"docs/evidencias/QA_VIS_05_ACTA_CIERRE_2026-12-28.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:
+    import tempfile
+    import zipfile
+    import hashlib
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()!=before:
+        raise SystemExit("VIS05 closure predecessor mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","frontend","scripts","render.yaml","ops",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    release="fa8eb28f4f2335b7fe13fbcf108a07dd018c659b"
+    subprocess.check_call(["git","diff","--exit-code",release,before,"--","backend","frontend","scripts","render.yaml","ops"])
+    for run_id,job_id,expected in ((52256879621,161601044142,release),(52258685034,161606947769,before)):
+        run=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/runs/{run_id}"],text=True))
+        job=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/jobs/{job_id}"],text=True))
+        if (run["head_sha"],run["head_branch"],run["status"],run["conclusion"])!=(expected,"qa","completed","success") or job["run_id"]!=run_id or job["conclusion"]!="success":
+            raise SystemExit("VIS05 closure run mismatch")
+    art_id=18033858661
+    digest="a8547cf7fbc47f0f7a2e338010bd28fb159fb9f71a9c8525ff845babe9776dec"
+    art=json.loads(subprocess.check_output(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}"],text=True))
+    if art.get("digest")!="sha256:"+digest or art.get("expired") or art.get("workflow_run",{}).get("id")!=52258685034:
+        raise SystemExit("VIS05 live artifact mismatch")
+    with tempfile.TemporaryDirectory() as dest:
+        archive=Path(dest)/"evidence.zip"
+        with archive.open("wb") as out:
+            subprocess.check_call(["gh","api",f"repos/solqaryn/Solqaryn/actions/artifacts/{art_id}/zip"],stdout=out)
+        if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+            raise SystemExit("VIS05 live digest mismatch")
+        with zipfile.ZipFile(archive) as z:
+            names=[n for n in z.namelist() if n.endswith("qa-vis05-live.json")]
+            if len(names)!=1:
+                raise SystemExit("VIS05 live JSON missing")
+            evidence=json.loads(z.read(names[0]))
+    if evidence.get("release")!=release or evidence.get("apiRelease")!=release or evidence.get("preflight") is not True or evidence.get("postflight") is not True:
+        raise SystemExit("VIS05 live revision mismatch")
+    for scope in ("platform","company"):
+        row=evidence.get(scope) or {}
+        if row.get("scope")!=scope or row.get("pairs")!=17 or row.get("minimumText")!=4.5 or row.get("minimumControl")!=3 or row.get("viewport")!=[360,375,1280] or any(row.get(k) is not True for k in ("login","editor","blockedUnsafe","explicitSuggestion","states","reducedMotion","rootUnchanged","discard","noWrites")):
+            raise SystemExit("VIS05 live evidence mismatch")
+        if row.get("tenant")!=(202 if scope=="company" else None):
+            raise SystemExit("VIS05 tenant mismatch")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        out.write("auth09_visual_predeploy=true\nci=false\nsweep=false\nsmoke=false\none_shot=false\npost_v10=false\n")
+    print("QA_VIS05_CLOSURE=PASS; LIVE_SCOPES=2; CLEANUP_OPERATOR_VERIFIED")
+    raise SystemExit(0)
 # VIS-05: publicación exacta de contraste y estados, con recuperación causal.
 vis05_sources=set(["backend/src/Domain/Entities/TemaVisual.cs","backend/src/Application/Services/TemaVisualService.cs","backend/src/Application/Services/EmpresaConfiguracionService.cs","backend/src/Application/Services/TemaContrastePolicy.cs","backend/tests/Solqaryn.Tests/QaVis05TemaContrasteTests.cs","frontend/src/app/features/configuracion/identidad-visual-editor.component.ts","frontend/src/app/features/configuracion/configuracion.component.ts","frontend/src/app/features/configuracion/configuracion.component.html","frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts","frontend/src/app/features/configuracion/identidad-visual-editor.component.html","frontend/src/app/features/configuracion/identidad-visual-editor.component.scss","frontend/src/app/features/configuracion/identidad-visual-editor.component.spec.ts","frontend/e2e/qa-vis04-preview.qa.ts","frontend/e2e/qa-vis05-contraste.qa.ts","frontend/src/app/features/configuracion/configuracion-confirmaciones.spec.ts"])
 if before=="2aea1532247a4c66fd01b1afcb039869c73a6cd2" and set(changed)==vis05_sources|{"docs/evidencias/QA_VIS_05_CANDIDATO_2026-12-28.md","ARCHITECTURE.md","CHANGELOG_AI.md",".github/qa/qa-ui01-cierre-plan.py"}:

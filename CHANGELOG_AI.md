@@ -1,3 +1,7 @@
+## 2026-12-28 HN — VIS-05 certificado en QA
+
+Contraste accesible delimitado: 17 medidas, seis pares explícitos UI/API, foco, estados, sugerencia explícita; 132 unitarias Angular, 19 backend, 7 Chromium (80 controles responsive), lint, 649,34 kB. Render/Vercel revisión exacta, LIVE 52258685034 ambos ámbitos sin escrituras; plan restaurado, actores/roles/sesiones revocados y secreto eliminado. Auditor histórico inaccesible por clave retirada, distinguido de comprobación read-only del esquema activo; sin migración. MAPA_ARQUITECTURA: SIN_CAMBIO. Siguiente VIS-06.
+
 ## 2026-12-28 HN — QA VIS-05 candidato de contraste y estados aprobado
 
 Controles cliente/servidor de seis pares semánticos, 17 mediciones, sugerencia explícita, bloqueo seguro, estados y foco. 132 unitarias Angular, 19 dirigidas .NET, lint y 649,34 kB; 2 casos API + 5 Chromium ×16 resoluciones. Fuente exacta y evidencia causal de cuatro corridas. MAPA_ARQUITECTURA: ACTUALIZADO. Despliegue QA y verificación viva pendientes; sin migración o producción.
