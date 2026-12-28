@@ -23,12 +23,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 48846aa2dcc1c55068bdcc317a58f22d2ab512a5
+          test "$(git rev-parse HEAD^)" = fd784411349ed8a107ae7657123f3a3f90b42696
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
           git diff --exit-code HEAD^ HEAD -- backend frontend scripts .agents AGENTS.md render.yaml
-          test "$(git hash-object .github/qa/qa-vis07/qa-vis07-live.cjs)" = 3374bd29e4092cceead0cc443b3f12b344b157c8
+          test "$(git hash-object .github/qa/qa-vis07/qa-vis07-live.cjs)" = c1a816594d7034efa5111724a8760f174821fe00
       - uses: actions/setup-node@v4
         with:
           node-version: '24.21.0'

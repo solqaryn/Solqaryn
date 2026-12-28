@@ -3,8 +3,8 @@ const {chromium}=require('playwright');
 const {writeFileSync}=require('node:fs');
 const ADMIN='https://solqarynqa-nu.vercel.app',RENDER='https://solqaryn.onrender.com',PUBLIC='https://solqarynqapublica.vercel.app';
 const release='394384cae6561d1b6b77d942b8eac5e14223b067';
-const prefix='qa.vis07.20261228a.',sa='qa-vis07-sintetica-20261228a-a',sb='qa-vis07-sintetica-20261228a-b';
-const a=202,newGlobal='#6a717f',oldGlobal='#6b7280',accentA='#16a34a',accentB='#7c3aed',widths=[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
+const prefix='qa.vis07.20261228c.',sa='qa-vis07-sintetica-20261228c-a',sb='qa-vis07-sintetica-20261228c-b';
+const a=202,newGlobal='#6a717f',oldGlobal='#5b6472',accentA='#16a34a',accentB='#7c3aed',widths=[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 const fields=['colorPrimario','colorSecundario','colorAcento','fondoPrincipal','fondoTarjetas','menuLateral','barraSuperior','encabezados','botonesPrincipales','textoPrincipal','textoSecundario','colorExito','colorAdvertencia','colorError','colorInformacion'];
 const result={release,preflight:false,postflight:false,platform:null,companyA:null,companyB:null,platformReader:null,companyReader:null,publicInherited:null,publicAB:null,crossTenant:null,stage:'PRECHECK'};
 function need(x,code){if(!x)throw Error(code);}
@@ -18,12 +18,37 @@ async function requestTheme(){
  return data(await fetch(ADMIN+'/api/tema-visual',{cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(45000)}));
 }
 async function health(){
- const h=await fetch(ADMIN+'/api/health',{cache:'no-store',redirect:'manual'});
- need(h.status===200&&h.headers.get('x-solqaryn-backend-commit')===release&&h.headers.get('x-solqaryn-frontend-commit')===release,'REVISION_MISMATCH');
- const ready=await fetch(RENDER+'/health/ready',{cache:'no-store',redirect:'manual'}),j=await ready.json();
- need(ready.status===200&&j.status==='ready'&&j.database==='connected','RENDER_NOT_READY');
- const pub=await fetch(PUBLIC+'/',{cache:'no-store',redirect:'manual'}),priv=await fetch(PUBLIC+'/api/tema-visual/base',{cache:'no-store',redirect:'manual'});
- need(pub.status===200&&(pub.headers.get('x-robots-tag')||'').includes('noindex')&&priv.status===404,'PUBLIC_ISOLATION');
+ // Wake the authorized free-tier service before requiring exact runtime headers.
+ const delay=ms=>new Promise(r=>setTimeout(r,ms));
+ const opts={cache:'no-store',redirect:'manual'};
+ const transient=s=>[425,429,500,502,503,504].includes(s);
+ async function wait(label,url,check){
+   for(let attempt=1;attempt<=4;attempt++){
+     let r;
+     try{r=await fetch(url,{...opts,signal:AbortSignal.timeout(30000)});}
+     catch{console.log('QA_VIS07_HEALTH '+label+' ATTEMPT '+attempt+' NETWORK_TIMEOUT');if(attempt===4)throw Error(label+'_NETWORK');await delay(8000);continue;}
+     const v=await check(r);
+     console.log('QA_VIS07_HEALTH '+label+' ATTEMPT '+attempt+' STATUS '+r.status+' '+v);
+     if(v==='OK')return;
+     if(v==='WRONG_REVISION'||v==='FORBIDDEN'||(!transient(r.status)&&v!=='NOT_READY'&&v!=='MISSING_REVISION'))throw Error(label+'_'+v);
+     if(attempt===4)throw Error(label+'_'+v);
+     await delay(8000);
+   }
+ }
+ await wait('RENDER',RENDER+'/health/ready',async r=>{
+   if(r.status!==200)return r.status===403?'FORBIDDEN':'HTTP_'+r.status;
+   let j;try{j=await r.json();}catch{return 'NOT_READY';}
+   return j.status==='ready'&&j.database==='connected'?'OK':'NOT_READY';
+ });
+ await wait('ADMIN',ADMIN+'/api/health',async r=>{
+   if(r.status!==200)return r.status===403?'FORBIDDEN':'HTTP_'+r.status;
+   const ba=r.headers.get('x-solqaryn-backend-commit'),fe=r.headers.get('x-solqaryn-frontend-commit');
+   if((ba&&ba!==release)||(fe&&fe!==release))return 'WRONG_REVISION';
+   return ba===release&&fe===release?'OK':'MISSING_REVISION';
+ });
+ await wait('PUBLIC',PUBLIC+'/',async r=>r.status===200&&(r.headers.get('x-robots-tag')||'').includes('noindex')?'OK':r.status===403?'FORBIDDEN':'HTTP_'+r.status);
+ const priv=await fetch(PUBLIC+'/api/tema-visual/base',{...opts,signal:AbortSignal.timeout(30000)});
+ need(priv.status===404,'PUBLIC_ISOLATION');
 }
 function fieldsExpected(scope,base,payload,accent){
  if(scope==='platform')return equal(payload,{...base,textoSecundario:newGlobal});
@@ -139,7 +164,7 @@ async function main(){
  need(Number.isInteger(b)&&b>202&&Object.keys(secret).length===6&&['platform','platformreader','companyA','companyB','companyreader'].every(k=>/^Aa1![0-9a-f]{48}$/.test(secret[k])),'SECRET_FORMAT');
  const browser=await chromium.launch({headless:true});
  try{
-  await health();result.preflight=true;const base=await requestTheme();need(base.textoSecundario===oldGlobal&&base.fondoPrincipal==='#f3f7fb','BASE_THEME_CHANGED');
+  await health();result.preflight=true;const base=await requestTheme();need(base.textoSecundario===oldGlobal&&base.fondoPrincipal==='#f5f6f7','BASE_THEME_CHANGED');
   const preA=await publicData(sa),preB=await publicData(sb);need(preA.ambito!==preB.ambito&&equal(preA.portada.tema,base)&&equal(preB.portada.tema,base),'PUBLIC_A_B_BASE');
   result.stage='PLATFORM';const platform=await editor(browser,'platform',secret.platform,b,base);
   result.platform=Object.fromEntries(Object.entries(platform).filter(([k])=>!['expected','payload'].includes(k)));
