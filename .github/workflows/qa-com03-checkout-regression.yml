@@ -1,0 +1,71 @@
+name: QA COM-03 regresión checkout pendiente exacta
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-com03-checkout-regression.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-com03-checkout-regression
+  cancel-in-progress: false
+jobs:
+  integracion:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y equivalencia del codigo certificado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 5dc51802e533910ff4929931a56b6a8efa5a52a6
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-com03-checkout-regression.yml
+          git diff --exit-code 5dc51802e533910ff4929931a56b6a8efa5a52a6 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/52333521652 | jq -e '.head_sha=="5dc51802e533910ff4929931a56b6a8efa5a52a6" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/161849291690 | jq -e '.run_id==52330861492 and any(.steps[]; .name=="Backend exacto y precio, aislamiento, factura MySQL" and .conclusion=="success")' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.401'
+      - name: Checkout controlador real a factura y cobros sobre MySQL descartable
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests&FullyQualifiedName!~COM03_Catalogo_Cotizacion_Cambio_Regla_Conflicto_FacturaSnapshot_A_B' --logger "trx;LogFileName=qa-com03-checkout-regression.trx" --logger "console;verbosity=normal"
+      - name: Verificar exactamente tres pruebas restantes
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          t=E.parse('backend/tests/Solqaryn.Tests/TestResults/qa-com03-checkout-regression.trx')
+          c=t.find('.//{*}Counters')
+          assert c is not None and int(c.attrib['total'])==3 and int(c.attrib['passed'])==3 and int(c.attrib['failed'])==0
+          print('QA_COM03_CHECKOUT_REMAINING=PASS 3/3')
+          PY
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-com03-checkout-regression-trx
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-com03-checkout-regression.trx
+          retention-days: 14
+          if-no-files-found: warn
