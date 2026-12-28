@@ -34,7 +34,6 @@ jobs:
       QA_COM04_MYSQL: 'true'
       QA_COM03_MYSQL: 'true'
       QA_COM01_MYSQL: 'true'
-      QA_COM05_SQL_OUTPUT: ${{ runner.temp }}/com05-evidence/migration.sql
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -46,10 +45,12 @@ jobs:
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = ccf606c8f7788e2e72b1a4d520179194747d938d
+          test "$(git rev-parse HEAD^)" = 8d44cbd1766276ff8986b443e530fc67b7f36365
+          test "$(git rev-parse HEAD^^)" = ccf606c8f7788e2e72b1a4d520179194747d938d
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-com05-ranking-directed.yml
           test "$(git hash-object .github/qa/qa-com05/ranking-candidate.json)" = 2b5a99e95de9b339e57b8835e70827080912f313
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-com05/ranking-candidate.json .github/workflows/qa-com05-ranking-directed.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/qa/qa-com05/ranking-candidate.json .github/workflows/qa-com05-ranking-directed.yml | sort) <(git diff --name-only ccf606c8f7788e2e72b1a4d520179194747d938d HEAD | sort)
           node scripts/verify-project-scope.mjs
           python3 - <<'PY'
           import json,pathlib,subprocess
@@ -81,6 +82,7 @@ jobs:
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
           mkdir -p "$RUNNER_TEMP/com05-evidence"
+          export QA_COM05_SQL_OUTPUT="$RUNNER_TEMP/com05-evidence/migration.sql"
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCom05RankingTests|FullyQualifiedName~QaCom04ColeccionesTests|FullyQualifiedName~QaCom03CampanaPublicaTests|FullyQualifiedName~QaCom01VitrinaTests|FullyQualifiedName~QaCom01VitrinaAuthorityTests|FullyQualifiedName~QaCom01VitrinaMySqlTests' --logger 'trx;LogFileName=com05-directed.trx' --results-directory "$RUNNER_TEMP/com05-evidence"
           python3 - <<'PY'
           import os,pathlib,xml.etree.ElementTree as E
