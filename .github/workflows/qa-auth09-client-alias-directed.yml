@@ -1,0 +1,45 @@
+name: QA - Recuperación dirigida cliente alias Vercel
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth09-client-alias-directed.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth09-client-alias
+  cancel-in-progress: false
+jobs:
+  alias:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y candidato aislado
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d60e466dadd4e7f8fd4bcfc3e98f50ac900d9cc9
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          python3 - <<'PY'
+          import json,pathlib,subprocess
+          o=json.loads(pathlib.Path('.github/qa/qa-auth09/client-alias-candidate.json').read_text())
+          assert o['base']=='d60e466dadd4e7f8fd4bcfc3e98f50ac900d9cc9'
+          expected={'frontend/server/storefront-publication.js','frontend/server/qa-shared-render-alias.test.cjs'}
+          assert set(o['files'])==expected
+          for path,data in o['files'].items():pathlib.Path(path).write_text(data,encoding='utf-8')
+          assert set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())==expected
+          PY
+          git diff --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - name: Principal verificada y aislamiento de dirección
+        run: |
+          set -euo pipefail
+          node --test frontend/server/qa-shared-render-alias.test.cjs frontend/public-qa/test/public-edge.test.js frontend/public-qa/test/public-journey.test.js frontend/public-qa/test/p6-directory.test.js
+          echo QA_AUTH09_CLIENT_ALIAS=PASS
